@@ -142,11 +142,12 @@ const Part = z.discriminatedUnion('kind', [
      * - `works`: it has not ended. Perhaps it waits for a person
      * - `read`: something was read, or a rule, a helper or a piece of know-how has answered
      * - `not_done`: it was refused or has failed, and nothing happened
+     * - `before`: the action was done already, for something else than this answer, so it was not done again
      * - `claimed`, `sent`: an action is on its way
      * - `done`, `failed`: how an action ended
      * - `unknown`: nobody knows yet whether the action happened. Nobody should do it once more
      */
-    state: z.enum(['works', 'read', 'not_done', 'claimed', 'sent', 'done', 'failed', 'unknown']),
+    state: z.enum(['works', 'read', 'not_done', 'before', 'claimed', 'sent', 'done', 'failed', 'unknown']),
     /** When it began. */
     at: Time,
     /** How long it worked, without the time for which it waited for a person. Null while it works, or when nobody has written it down. */

@@ -1,5 +1,5 @@
 /** Where the person writes. What they have written stays until the Runtime has taken it, and the same message counts once, however often it is sent. */
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { ApiError, Unreachable } from '../../api/client.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -16,9 +16,11 @@ export interface ComposerProps {
   /** What stands in the conversation as the newest message of the person. After an answer that got lost, it says whether the message has come. */
   newest: string | null
   onTaken(): void
+  /** What stands beside the button that sends. */
+  children?: ReactNode
 }
 
-export function Composer({ agent, send, newest, onTaken }: ComposerProps) {
+export function Composer({ agent, send, newest, onTaken, children }: ComposerProps) {
   const texts = useTexts()
   const { t } = texts
   const { voice } = useConsole()
@@ -78,30 +80,31 @@ export function Composer({ agent, send, newest, onTaken }: ComposerProps) {
       <div role="alert" className="empty:hidden">
         {error && <Notice kind="bad">{refusalWords(texts, error)}</Notice>}
       </div>
-      <div className="flex items-end gap-2">
-        <label htmlFor={id} className="sr-only">
-          {t('chat.write', { agent })}
-        </label>
-        <textarea
-          ref={field}
-          id={id}
-          rows={2}
-          value={text}
-          readOnly={isSending}
-          placeholder={t('chat.write', { agent })}
-          aria-describedby={`${id}-how`}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={press}
-          className={`${FIELD} field-sizing-content max-h-60 resize-none py-2`}
-        />
-        <Button type="submit" look="main" disabled={isSending}>
+      <label htmlFor={id} className="sr-only">
+        {t('chat.write', { agent })}
+      </label>
+      <textarea
+        ref={field}
+        id={id}
+        rows={2}
+        value={text}
+        readOnly={isSending}
+        placeholder={t('chat.write', { agent })}
+        aria-describedby={`${id}-how`}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={press}
+        className={`${FIELD} field-sizing-content max-h-60 min-h-16 resize-none py-2`}
+      />
+      <div className="flex items-start justify-end gap-2">
+        <p id={`${id}-how`} className="min-w-0 flex-1 text-label text-secondary">
+          {t('chat.send.how')}
+        </p>
+        {children}
+        <Button type="submit" look="main" className="shrink-0" disabled={isSending}>
           <Icon name="send" />
           {t('chat.send')}
         </Button>
       </div>
-      <p id={`${id}-how`} className="text-label text-secondary">
-        {t('chat.send.how')}
-      </p>
     </form>
   )
 }

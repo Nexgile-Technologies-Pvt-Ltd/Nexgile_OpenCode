@@ -54,6 +54,7 @@ export function TalkView({ place, about, onChange, talk, state: { messages, hasE
   const { list, end, keepPlace, toEnd } = useScrolling(messages)
   useNewsHeard(messages, about.agentTitle, place)
   const agent = visible(about.agentTitle)
+  const stop = isAtWork && <Stop place={place} conversation={about.id} talk={talk} />
   const earlier = async (): Promise<void> => {
     keepPlace()
     await talk.earlier()
@@ -74,9 +75,11 @@ export function TalkView({ place, about, onChange, talk, state: { messages, hasE
         ))}
       </ol>
       <div className="sticky bottom-0 z-10 space-y-2 border-t border-subtle bg-paper pt-3 pb-3">
-        {isAtWork && <Stop place={place} conversation={about.id} talk={talk} />}
         {about.state === 'ended' ? (
-          <p className="text-label text-secondary">{t('chat.ended')}</p>
+          <>
+            {stop}
+            <p className="text-label text-secondary">{t('chat.ended')}</p>
+          </>
         ) : (
           <Composer
             agent={agent}
@@ -90,7 +93,9 @@ export function TalkView({ place, about, onChange, talk, state: { messages, hasE
               toEnd()
               void talk.refresh()
             }}
-          />
+          >
+            {stop}
+          </Composer>
         )}
       </div>
       <div ref={end} />

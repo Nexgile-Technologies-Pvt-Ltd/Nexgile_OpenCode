@@ -98,7 +98,7 @@ An email says that something waits, until when, and where. It does not say what:
 A package can bring [words of its own](outside-answers.md#an-email-in-your-own-words) for an approval or a question. They stand in the email when the area has the part `flows` on, and a value of the case stands in them only when the package asks for its kind and the area allows it. No email ever has a button that decides.
 
 - The first email goes out at once (within 10 seconds). What comes in the next 10 minutes is one email. Up to 20 things have a line of their own.
-- Whoever [talks with the agent](conversations.md#approvals-and-questions) that asks them has the card before their eyes, and gets the email only when they have not answered for ten minutes.
+- Whoever [talks with the agent](conversations.md#approvals-and-questions) that asks them has the card before their eyes, and gets the email only when they have not answered for ten minutes. While their answer alone is enough, so do the others who are asked.
 - Whether an email is still needed is looked up when it is sent. Nobody gets one about what is decided.
 - Who asked back gets an email for each answer.
 - **A yes that led to nothing.** When the gateway refuses the action although people had said yes, because a rule has changed or a limit has no room, when the run asks for something else instead, or when it ends before the action, everybody who said yes gets an email, unless it was done after all before the email goes out. The page of the approval says why (`endedReason`). Nobody hears it while something is only stopped or away: the run waits and comes again. When another request had asked for the same and it was done for that one, only the page says so.

@@ -69,6 +69,16 @@ describe('the lines of an answer', () => {
     }
   })
 
+  test('say that something was done before when the ledger gave what another run has done, and name nothing of it', () => {
+    const lineOf = (kind: UsedTool, more: object, there: TurnTool[] = []) => toolParts(all([ended('c1', kind, 5, more)]), there, titleOf, true).map(({ state, id }) => [state, id])
+    expect(lineOf(BOOK, { id: 'x' })).toEqual([['before', null]])
+    expect(lineOf(BOOK, { id: 'x', state: 'unknown' })).toEqual([['unknown', null]])
+    expect(lineOf(BOOK, { id: 'x' }, [kept({ id: 'x', tool: { kind: 'action', id: 'book-refund' }, state: 'done', same: [] })])).toEqual([['done', 'x']])
+    // a program of before did not write down of which attempt it was, and a read has none
+    expect(lineOf(BOOK, { id: null })).toEqual([['done', null]])
+    expect(lineOf(INVOICE, { id: 'o1' })).toEqual([['read', 'o1']])
+  })
+
   test('that never ended did not happen once the answer is over, and work before that', () => {
     const steps = all([began('c1', INVOICE, 1)])
     expect(toolParts(steps, [], titleOf, false)).toMatchObject([{ state: 'works' }])

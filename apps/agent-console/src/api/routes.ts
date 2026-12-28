@@ -5305,7 +5305,7 @@ export interface ApiRoutes {
             id: string
           }
           title: string
-          state: "works" | "read" | "not_done" | "claimed" | "sent" | "done" | "failed" | "unknown"
+          state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
           ms: number | null
         } | {
@@ -5396,7 +5396,7 @@ export interface ApiRoutes {
             id: string
           }
           title: string
-          state: "works" | "read" | "not_done" | "claimed" | "sent" | "done" | "failed" | "unknown"
+          state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
           ms: number | null
         } | {
@@ -5789,7 +5789,7 @@ export interface ApiRoutes {
             id: string
           }
           title: string
-          state: "works" | "read" | "not_done" | "claimed" | "sent" | "done" | "failed" | "unknown"
+          state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
           ms: number | null
         } | {
@@ -5880,7 +5880,7 @@ export interface ApiRoutes {
             id: string
           }
           title: string
-          state: "works" | "read" | "not_done" | "claimed" | "sent" | "done" | "failed" | "unknown"
+          state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
           ms: number | null
         } | {
@@ -6079,7 +6079,7 @@ export interface ApiRoutes {
             id: string
           }
           title: string
-          state: "works" | "read" | "not_done" | "claimed" | "sent" | "done" | "failed" | "unknown"
+          state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
           ms: number | null
         } | {
@@ -6170,7 +6170,7 @@ export interface ApiRoutes {
             id: string
           }
           title: string
-          state: "works" | "read" | "not_done" | "claimed" | "sent" | "done" | "failed" | "unknown"
+          state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
           ms: number | null
         } | {

@@ -248,7 +248,7 @@ export function looksAs(pack: AgentPackage | null, action: string): 'person' | '
 }
 
 /** With whose account a read asks its system. An agent that works for a person can also read with an account of the application. Null: without the package nobody can say it. */
-function accessOf(pack: AgentPackage | null, read: string): 'person' | 'itself' | null {
+export function accessOf(pack: AgentPackage | null, read: string): 'person' | 'itself' | null {
   const name = pack && Object.hasOwn(pack.reads, read) ? pack.reads[read]!.connection : null
   const connections = pack?.connections?.connections ?? {}
   return name !== null && Object.hasOwn(connections, name) ? connections[name]!.access : null

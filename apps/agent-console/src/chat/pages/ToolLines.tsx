@@ -24,13 +24,14 @@ export function ToolLines({ place, conversation, answer, times }: ToolLinesProps
   const texts = useTexts()
   const words = usedInWords(texts, answer)
   if (words === null) return null
+  const waiting = new Set<string | null>([...partsOf(answer, 'approval'), ...partsOf(answer, 'question')].flatMap(({ state, call }) => (state === 'open' ? [call] : [])))
   return (
     <details className="min-w-0 text-label">
       <summary className="min-h-6 cursor-pointer text-secondary pointer-coarse:min-h-11">{words}</summary>
       <ul className="mt-1 divide-y divide-subtle rounded-lg border border-subtle px-3">
         {partsOf(answer, 'tool').map((tool, index) => (
           <li key={tool.call ?? tool.id ?? index} className="py-2">
-            <ToolLine place={place} conversation={conversation} tool={tool} times={times} />
+            <ToolLine place={place} conversation={conversation} tool={tool} waits={waiting.has(tool.call)} times={times} />
           </li>
         ))}
       </ul>
@@ -38,11 +39,11 @@ export function ToolLines({ place, conversation, answer, times }: ToolLinesProps
   )
 }
 
-function ToolLine({ place, conversation, tool, times }: Omit<ToolLinesProps, 'answer'> & { tool: Part<'tool'> }) {
+function ToolLine({ place, conversation, tool, waits, times }: Omit<ToolLinesProps, 'answer'> & { tool: Part<'tool'>; /** Somebody has to answer first. */ waits: boolean }) {
   const { t, language } = useTexts()
   const [isOpen, setOpen] = useState(false)
   const { kind } = tool.tool
-  const state = tool.state === 'read' ? null : t(`chat.tool.${tool.state}`)
+  const state = tool.state === 'read' ? null : t(waits ? 'chat.tool.waits' : `chat.tool.${tool.state}`)
   const line = (
     <>
       <span className="font-medium break-words">{visible(tool.title)}</span>

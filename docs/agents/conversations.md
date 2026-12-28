@@ -109,7 +109,7 @@ An action goes through [the same twelve checks](gateway.md#the-twelve-checks) as
 - **A yes counts once**, also from two windows, or from the conversation and the inbox at the same moment. The second one hears `late`.
 - **What was approved is what happens**, to the cent. When the data behind it has changed since, the action does not happen, and somebody is asked anew with what has changed.
 - **When a system does not say what became of an action**, its line stays `sent` while the Runtime looks whether it happened, and then `unknown`. The answer ends with the problem `result_unknown` and cannot be tried again, so that nothing happens twice. An [operator says](gateway.md#what-comes-back) what happened.
-- **Emails.** Whoever talks with the agent has the card before their eyes. So they get the email that something waits only when they have not answered for ten minutes. Everybody else gets it at once.
+- **Emails.** Whoever talks with the agent has the card before their eyes. So they get the email that something waits only when they have not answered for ten minutes. When their answer alone is enough, everybody else who may answer gets it only then too. When somebody else has to answer, that person gets it at once.
 
 `GET /conversations/<id>/tools/<tool>` gives what stands behind a line: what the agent asked, and the documents that it was given. What the system answered is there only for whoever may see it in [the run](database.md#who-reads-what-was-read) too: for data that was read with the own access of the person, and for operators and auditors in their own conversations.
 

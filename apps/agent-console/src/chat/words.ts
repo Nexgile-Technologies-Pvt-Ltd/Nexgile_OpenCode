@@ -46,7 +46,8 @@ export function standingOf(texts: Texts, asked: Asked, tool?: Pick<Part<'tool'>,
   if (state === 'refused') return { words: t('chat.card.refused'), tone: 'bad' }
   if (state === 'over' || state === 'withdrawn') return { words: t(`chat.card.${state}`), tone: 'plain' }
   switch (tool?.state) {
-    case 'done': return { words: t('chat.card.done'), tone: 'good' }
+    case 'done':
+    case 'before': return { words: t('chat.card.done'), tone: 'good' }
     case 'claimed':
     case 'sent': return { words: t('chat.card.on_its_way'), tone: 'waiting' }
     case 'unknown': return { words: t('chat.card.unknown'), tone: 'bad' }
