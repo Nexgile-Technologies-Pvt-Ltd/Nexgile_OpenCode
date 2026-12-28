@@ -4,6 +4,7 @@ export { type NewTalk, type Talk, type TalkAddress, type TalkBook, talkOf, type 
 export type { SeenCard } from './cards.ts'
 export { type A2aConnector, type A2aConnectorOptions, createA2aConnector, type NoLook } from './connector.ts'
 export { FOLLOW_TIMES, type FollowerDeps, type FollowTimes, TaskFollower } from './follower.ts'
+export { MemoryBook } from './memory-book.ts'
 export { StoredTalks } from './stored.ts'
 export { isAtWork, isOver, type Task } from './protocol.ts'
 export { type A2aSettings, A2aSettingsSchema, a2aSettingsProblem, notAllowed, SKILL_WAYS, type SkillWay, USUAL_DAYS, USUAL_SECONDS } from './settings.ts'

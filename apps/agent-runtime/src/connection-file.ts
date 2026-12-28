@@ -1,11 +1,12 @@
 /**
  * A connection in a YAML file, for a command that needs no settings of the Runtime: `try-read` and `check-map`. docs/agents/databases.md,
- * http.md, mcp.md, ready-connections.md, servicenow.md and sharepoint.md say what stands in "settings:".
+ * http.md, mcp.md, other-agents.md, ready-connections.md, servicenow.md and sharepoint.md say what stands in "settings:".
  */
 import { readFileSync } from 'node:fs'
 import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
 import { needsNoSecret } from '@nexgile/agent-runtime/connectors'
+import { a2aSettingsProblem, createA2aConnector, MemoryBook } from '@nexgile/agent-runtime/connectors/a2a'
 import { appSettingsProblem, createAppConnector } from '@nexgile/agent-runtime/connectors/app'
 import { createHttpConnector, httpSettingsProblem } from '@nexgile/agent-runtime/connectors/http'
 import { createMcpConnector, type McpConnection, mcpSettingsProblem } from '@nexgile/agent-runtime/connectors/mcp'
@@ -19,15 +20,16 @@ const PlaceSchema = z.union([z.strictObject({ env: z.string().min(1) }), z.stric
 type Place = z.infer<typeof PlaceSchema>
 const SettingsSchema = z.record(z.string(), z.json())
 const DatabaseFile = z.strictObject({ kind: z.literal('sql').optional(), settings: SettingsSchema, password: PlaceSchema })
-const ServerFile = z.strictObject({ kind: z.enum(['app', 'http', 'mcp', 'servicenow', 'sharepoint']), settings: SettingsSchema, secret: PlaceSchema.optional() })
+const ServerFile = z.strictObject({ kind: z.enum(['a2a', 'app', 'http', 'mcp', 'servicenow', 'sharepoint']), settings: SettingsSchema, secret: PlaceSchema.optional() })
 
 /** What is wrong with the settings of a kind. */
-const PROBLEM_OF = { app: (settings: unknown) => appSettingsProblem(settings), http: httpSettingsProblem, mcp: mcpSettingsProblem, servicenow: serviceNowSettingsProblem, sharepoint: sharePointSettingsProblem }
+const PROBLEM_OF = { a2a: a2aSettingsProblem, app: (settings: unknown) => appSettingsProblem(settings), http: httpSettingsProblem, mcp: mcpSettingsProblem, servicenow: serviceNowSettingsProblem, sharepoint: sharePointSettingsProblem }
 type ServerKind = keyof typeof PROBLEM_OF
 const isServerKind = (kind: unknown): kind is ServerKind => typeof kind === 'string' && Object.hasOwn(PROBLEM_OF, kind)
 
 export type OpenedConnection = { path: string } & (
   | { kind: 'sql'; connector: ReturnType<typeof createSqlConnector> }
+  | { kind: 'a2a'; connection: { settings: JsonObject; secret: string | null }; connector: ReturnType<typeof createA2aConnector> }
   | { kind: 'app'; settings: JsonObject; connector: ReturnType<typeof createAppConnector> }
   | { kind: 'http'; connector: ReturnType<typeof createHttpConnector> }
   | { kind: 'mcp'; connection: McpConnection; connector: ReturnType<typeof createMcpConnector> }
@@ -56,6 +58,8 @@ export function openConnectionFile(path: string, env: Record<string, string | un
   const connection = { settings: settings as JsonObject, secret: place ? secretAt(place, env) : null }
   const options = { connectionOf: () => Promise.resolve(connection) }
   switch (kind) {
+    // nobody can call a command, so it asks how a task stands
+    case 'a2a': return { kind, path, connection, connector: createA2aConnector({ ...options, talks: new MemoryBook() }) }
     case 'app': return { kind, path, settings: connection.settings, connector: createAppConnector(options) }
     case 'http': return { kind, path, connector: createHttpConnector(options) }
     case 'mcp': return { kind, path, connection, connector: createMcpConnector(options) }

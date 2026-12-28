@@ -34,3 +34,13 @@ test('a token that the Runtime signs is for the copy then, and keeps who we are'
   const far = { signed_token: { algorithm: 'RS256', audience: 'https://login.example.com' } }
   expect(settingsAt({ url: at, client_certificate: true, sign_in: far }, THERE)).toEqual({ url: THERE, client_certificate: true, sign_in: far })
 })
+
+test('of an agent of another platform the card moves, and nothing leads to another host any more', () => {
+  const card = (base: string) => `${base}/.well-known/agent-card.json`
+  const at = 'https://freight.example.com/agents/freight'
+  const signIn = (base: string) => ({ oauth: { token_url: `${base}/token`, client_id: 'x' } })
+  expect(settingsAt({ url: card(at), agent_at: 'https://work.example.com', sign_in: signIn(at), hide: ['person'] }, `${THERE}/`)).toEqual({ url: card(THERE), sign_in: signIn(THERE), hide: ['person'] })
+  expect(settingsAt({ url: card(at), sign_in: 'none' }, THERE)).toEqual({ url: card(THERE), sign_in: 'none' })
+  // a card with an address of its own: whoever makes the copy says where that one lies
+  expect(settingsAt({ url: 'https://freight.example.com/v1/card', agent_at: 'https://work.example.com', sign_in: 'none' }, `${THERE}/card`)).toEqual({ url: `${THERE}/card`, sign_in: 'none' })
+})

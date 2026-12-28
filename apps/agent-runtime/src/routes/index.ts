@@ -12,6 +12,7 @@ import { channelRoutes } from './channels.ts'
 import { connectRoutes } from './connect.ts'
 import { connectionRoutes } from './connections.ts'
 import { mcpServerRoutes } from './mcp-servers.ts'
+import { otherAgentRoutes } from './other-agents.ts'
 import { conversationRoutes } from './conversations.ts'
 import { decisionRoutes } from './decision.ts'
 import { doorRoutes } from './door.ts'
@@ -52,6 +53,7 @@ export const ROUTES: readonly Route[] = [
   ...meRoutes,
   ...connectionRoutes,
   ...mcpServerRoutes,
+  ...otherAgentRoutes,
   ...myConnectionRoutes,
   ...areaAccountRoutes,
   ...connectRoutes,

@@ -159,16 +159,21 @@ export class Systems {
   /**
    * Looks for the work of an attempt by its number, when the connector leaves one beside a record. Null: it does not, or nothing is there
    * now. Then the check of the package decides, because somebody may have taken the number away. It decides too while something stands around
-   * the calls: a recording would not hold this look, and its replay must not reach the system.
+   * the calls: a recording would not hold this look, and its replay must not reach the system. Of an agent of another platform this look is
+   * how its answer comes at all, so there it goes the way of every call.
    */
   async find(asking: Asking, tool: PreparedAction, call: WriteCall): Promise<Evidence | null> {
-    if (this.parts.aroundCalls) return null
+    const { aroundCalls } = this.parts
+    if (aroundCalls && tool.connection.kind !== 'a2a') return null
     const way = await this.wayTo(asking, tool, { ...call, timeoutMs: READ_WITHIN_MS })
     if ('code' in way || !way.connector.findWrite) return null
     const { connector } = way
     const told = await this.told(asking, connector, way.call)
     if ('code' in told) return null
-    const found = await this.inTime<FoundWrite | null>(asking, tool, way.call, () => connector.findWrite!(told, asking.signal))
+    const found = await this.inTime<FoundWrite | null>(asking, tool, way.call, async () => {
+      const send = () => connector.findWrite!(told, asking.signal)
+      return aroundCalls ? foundIn(await aroundCalls('write', way.call, async () => outcomeOf(await send()))) : send()
+    })
     if (found && 'exchange' in found) await this.exchanged(asking, tool, found.exchange)
     if (found?.kind === 'not_known' && found.waitsFor !== undefined) return atWork(found.waitsFor, found.waitsUntil)
     // that is the answer to the call itself, so no look can say anything else
@@ -380,6 +385,18 @@ export class Systems {
 
 /** So long after the end of a task somebody looks by themselves, when nobody has said that it was given up. */
 const AFTER_TASK_MS = 600_000
+/** The end of a call that an agent of another platform has taken before, as what stands around the calls knows an end, and back. */
+const outcomeOf = (found: FoundWrite | null): ToolOutcome => {
+  if (found?.kind === 'answered') return { ...found, kind: 'done', at: '', version: null, more: false }
+  return found?.kind === 'refused' || found?.kind === 'not_known' ? found : { kind: 'not_known', code: NOTHING_THERE, message: '' }
+}
+const foundIn = (outcome: ToolOutcome): FoundWrite | null => {
+  if (outcome.kind === 'done') return { ...outcome, kind: 'answered' }
+  if (outcome.kind === 'not_sent') return { kind: 'not_known', code: outcome.code, message: outcome.message }
+  return outcome.kind === 'not_known' && outcome.code === NOTHING_THERE ? null : outcome
+}
+const NOTHING_THERE = 'nothing_there'
+
 const atWork = (waitsFor: string, until: string | undefined): Evidence => ({ saw: 'at_work', waitsFor, until: new Date((until === undefined ? 0 : Date.parse(until)) + AFTER_TASK_MS) })
 
 /**

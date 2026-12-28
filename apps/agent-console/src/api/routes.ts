@@ -805,6 +805,15 @@ export interface ApiRoutes {
       secret: "kept" | "missing" | "none"
     }
   }
+  /** An agent of another platform tells that a task of ours has gone on. The Runtime then asks that agent at once how the task stands: what stands in the call itself is not read. */
+  'other_agents.called': {
+    params: {
+      address: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
   /** The business systems that agents use with the account of the person they work for, and whether you have connected yours. */
   'my_connections.list': {
     params: {
@@ -5901,7 +5910,7 @@ export interface ApiRoutes {
         deadlineAt: string | null
         costUsd: string
         waitsFor: Array<{
-          about: "approval" | "question" | "event" | "time" | "worker"
+          about: "approval" | "question" | "event" | "time" | "worker" | "agent"
           id: string
           role: string | null
           people: Array<string>
@@ -5959,7 +5968,7 @@ export interface ApiRoutes {
       deadlineAt: string | null
       costUsd: string
       waitsFor: Array<{
-        about: "approval" | "question" | "event" | "time" | "worker"
+        about: "approval" | "question" | "event" | "time" | "worker" | "agent"
         id: string
         role: string | null
         people: Array<string>
@@ -9033,6 +9042,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'mcp_servers.look_again': { method: 'POST', path: '/api/v1/areas/{area}/mcp-servers/{connection}/look', roles: ['builder', 'administrator'] },
   'mcp_servers.for_package': { method: 'POST', path: '/api/v1/areas/{area}/mcp-servers/{connection}/for-package', roles: ['builder', 'administrator'] },
   'mcp_servers.save': { method: 'PUT', path: '/api/v1/areas/{area}/mcp-servers/{connection}', roles: ['administrator'] },
+  'other_agents.called': { method: 'POST', path: '/api/v1/agent-calls/{address}', roles: null },
   'my_connections.list': { method: 'GET', path: '/api/v1/areas/{area}/my-connections', roles: ['*'] },
   'my_connections.connect': { method: 'POST', path: '/api/v1/areas/{area}/my-connections/{connection}/connect', roles: ['*'] },
   'my_connections.take_back': { method: 'DELETE', path: '/api/v1/areas/{area}/my-connections/{connection}', roles: ['*'] },

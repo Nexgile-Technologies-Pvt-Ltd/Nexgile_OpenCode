@@ -5,7 +5,7 @@
 import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { innerName, inputFileName, isSameInput, named, ordered, ownValues, RecordingSchema, stepName, tapeLines, withNamesOfFiles, type AskedOfModel, type GivenFile, type OwnValues, type RecordedCall, type RecordedRun, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
-import type { JsonObject, ModelClient, ModelRequest, ToolConnector } from '@nexgile/agent-runtime/contracts'
+import { AT_WORK, type JsonObject, type ModelClient, type ModelRequest, type ToolConnector, type ToolOutcome } from '@nexgile/agent-runtime/contracts'
 import { stepAtWork } from '@nexgile/agent-runtime/engine'
 import { type Files, filesStandingIn } from '@nexgile/agent-runtime/files'
 import type { AroundCalls, PeopleAccess } from '@nexgile/agent-runtime/gateway'
@@ -39,8 +39,8 @@ export interface TapeOptions {
 }
 
 const TAPE = 'tape.jsonl'
-/** No answer of a system: nothing was sent, or nobody waited for it, and whoever goes on with the run asks once more. */
-const ASKED_AGAIN: ReadonlySet<string> = new Set(['canceled', NO_WORKER, HELD_BACK])
+/** No answer of a system: nothing was sent, it is not done yet, or nobody waited for it, and whoever goes on with the run asks once more. */
+const ASKED_AGAIN: ReadonlySet<string> = new Set(['canceled', NO_WORKER, HELD_BACK, AT_WORK])
 export const tapeIn = (folder: string): string => join(folder, TAPE)
 
 export function readRecording(path: string): Recording {
@@ -77,6 +77,10 @@ interface FileOfInput {
   file: FileRow
 }
 const withNamed = (input: JsonObject, files: readonly FileOfInput[]): RecordedRun['input'] => withNamesOfFiles(input, new Map(files.map(({ name, file }) => [file.id, name])))
+
+/** The files that came with an answer, as they stand in a line of the tape, and back. */
+const withText = (answer: ToolOutcome): unknown => (answer.kind === 'done' && answer.files ? { ...answer, files: answer.files.map(({ bytes, ...file }) => ({ ...file, bytes: Buffer.from(bytes).toString('base64') })) } : answer)
+const withBytes = (answer: ToolOutcome): ToolOutcome => (answer.kind === 'done' && answer.files ? { ...answer, files: answer.files.map(({ bytes, ...file }) => ({ ...file, bytes: new Uint8Array(Buffer.from(String(bytes), 'base64')) })) } : answer)
 
 interface PlaceOfRun {
   root: string
@@ -224,9 +228,9 @@ export class Tape {
     const place = await this.place(areaId)
     if (!place) return player ? { kind: 'not_sent', code: 'no_replay', message: misfit('This is no call of a run.') } : send()
     const asked = named({ connection, operation, input }, place.own)
-    if (player) return player.askSystem(place, kind, asked, JSON.stringify(input))
+    if (player) return withBytes(player.askSystem(place, kind, asked, JSON.stringify(input)))
     const answer = await send()
-    if (answer.kind === 'done' || !ASKED_AGAIN.has(answer.code)) this.keep(place, { kind, asked, answer })
+    if (answer.kind === 'done' || !ASKED_AGAIN.has(answer.code)) this.keep(place, { kind, asked, answer: withText(answer) })
     return answer
   }
 

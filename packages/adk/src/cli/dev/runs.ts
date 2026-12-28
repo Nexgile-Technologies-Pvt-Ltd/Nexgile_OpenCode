@@ -285,6 +285,14 @@ export class Runs {
         if (does === 'recall') return entries.length === 0 ? 'looks into its memory, which is empty' : `remembers ${entries.length === 1 ? '1 entry' : `${entries.length} entries`} from earlier cases`
         return refused === null ? `keeps for later cases, as entry ${entries[0]}: ${input.text}` : `wanted to keep something for later cases, and nothing was kept (${refused})`
       }
+      case 'other_agent.told': {
+        const { agent, host, text, data } = event as unknown as { agent: string; host: string; text: string | null; data: unknown }
+        return `tells ${agent} at ${host}: ${text ?? valueText(data)}`
+      }
+      case 'other_agent.answered': {
+        const { agent, state, text, files } = event as unknown as { agent: string; state: string; text: string | null; files: string[] }
+        return `${agent} says (${state.replaceAll('_', ' ')})${text === null ? '' : `: ${text}`}${files.length === 0 ? '' : `, with ${files.join(', ')}`}`
+      }
       case 'code.asked':
         return `runs a program in ${event.language === 'python' ? 'Python' : 'JavaScript'} in a sealed box`
       case 'code.ended': {

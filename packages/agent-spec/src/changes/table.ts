@@ -182,7 +182,7 @@ const http = {
 } satisfies Shape['fields']
 const TOOL: Shape = { name: 'call', fields: { tool: value(unclear), digest: value(unclear) } }
 /** A skill of an agent of another platform. What it is told leaves the company. */
-const askedSkill = (who: 'agent' | 'person'): Shape => ({ name: 'call', fields: { skill: value(unclear), digest: value(unclear), message: { as: 'text', risk: unclear, optional: true }, data: { as: 'values', one: unclear, optional: true }, asks_back: value(unclear, absent(who)) } })
+const askedSkill = (who: 'agent' | 'person'): Shape => ({ name: 'agent_call', fields: { skill: value(unclear), digest: value(unclear), message: { as: 'text', risk: unclear, optional: true }, data: { as: 'values', one: unclear, optional: true }, asks_back: value(unclear, absent(who)) } })
 const FUNCTION: Shape = { name: 'call', fields: { function: value(unclear), version: value(unclear) } }
 /** What a ready connection does. */
 const APP = { action: value(unclear), version: value(unclear), values: { as: 'values', one: unclear, optional: true } } satisfies Shape['fields']

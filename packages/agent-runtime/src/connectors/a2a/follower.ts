@@ -43,6 +43,8 @@ export class TaskFollower {
   private readonly closing = new AbortController()
   private rounds: Promise<void> = Promise.resolve()
   private wake: (() => void) | null = null
+  /** True while it looks. */
+  isLooking = false
 
   constructor(
     private readonly deps: FollowerDeps,
@@ -88,6 +90,11 @@ export class TaskFollower {
 
   /** Does what is due now. How many tasks it has looked at. */
   async round(): Promise<number> {
+    this.isLooking = true
+    return this.look().finally(() => (this.isLooking = false))
+  }
+
+  private async look(): Promise<number> {
     const { store, clock, log } = this.deps
     const now = clock.now()
     const due = await store.asAdministrator((tx) => takeDueTalks(tx, { now, until: new Date(now.getTime() + this.times.leaseMs), limit: LIMIT }), 'other_agents.due')

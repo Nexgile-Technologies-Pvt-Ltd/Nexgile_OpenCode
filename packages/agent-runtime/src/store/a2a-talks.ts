@@ -147,9 +147,9 @@ export async function forgetTalks(tx: AreaTx, runIds: readonly string[]): Promis
 }
 
 /** Which tasks of a run are not over, for whoever looks at the run. */
-export async function listOpenTalks(tx: AreaTx, runId: string): Promise<Array<Pick<Talk, 'id' | 'agent' | 'connection' | 'skill' | 'state'> & { begunAt: Date; endsAt: Date }>> {
+export async function listOpenTalks(tx: AreaTx, runId: string): Promise<Array<Pick<Talk, 'id' | 'agent' | 'connection' | 'skill' | 'state'> & { begunAt: Date; endsAt: Date; lookAt: Date }>> {
   return all(
-    await sqlOf(tx)<Pick<Talk, 'id' | 'agent' | 'connection' | 'skill' | 'state'> & { begunAt: Date; endsAt: Date }>`
-      select id, agent, connection, skill, state, begun_at as "begunAt", ends_at as "endsAt" from a2a_talks where area_id = ${tx.area} and run_id = ${runId} and state <> 'over' order by begun_at, id`,
+    await sqlOf(tx)<Pick<Talk, 'id' | 'agent' | 'connection' | 'skill' | 'state'> & { begunAt: Date; endsAt: Date; lookAt: Date }>`
+      select id, agent, connection, skill, state, begun_at as "begunAt", ends_at as "endsAt", look_at as "lookAt" from a2a_talks where area_id = ${tx.area} and run_id = ${runId} and state <> 'over' order by begun_at, id`,
   )
 }

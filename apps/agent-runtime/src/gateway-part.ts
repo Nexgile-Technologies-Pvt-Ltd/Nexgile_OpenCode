@@ -5,8 +5,10 @@
  * Several Runtimes decide about the same calls and limits, so they take the time from their database (#1459).
  */
 import { pause } from '@nexgile/agent-runtime/clock'
+import { StoredTalks } from '@nexgile/agent-runtime/connectors/a2a'
 import type { CompanyChecks } from '@nexgile/agent-runtime/company-checks'
 import type { ContentChecks, Observations, Questions, Stops } from '@nexgile/agent-runtime/contracts'
+import { StoredCameAlong } from '@nexgile/agent-runtime/files'
 import { attemptEvents, Gateway, StoredAsksBack, StoredFacts, StoredSignIns, StoredUses, type GatewayParts } from '@nexgile/agent-runtime/gateway'
 import { StoredPages } from '@nexgile/agent-runtime/knowledge'
 import { PostgresLedger, sweepArea } from '@nexgile/agent-runtime/ledger'
@@ -15,6 +17,7 @@ import { createPolicyDecider } from '@nexgile/agent-runtime/policy'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { getRecovery, listAreas, type Store } from '@nexgile/agent-runtime/store'
 import { StoredRights } from '@nexgile/agent-runtime/teams'
+import type { FileDesk } from './files-part.ts'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -48,17 +51,24 @@ interface Base {
   questions: Pick<Questions, 'ask'>
   operators: GatewayParts['operators']
   documents?: GatewayParts['documents']
+  files: FileDesk
   log: Log
   time: SharedTime
 }
 
-export async function createGateway({ settings, store, releases, record, approvals, content, companyChecks, stops, observations, connectors, trySystems, aroundCalls, personAccess, questions, operators, documents, log, time }: Base): Promise<GatewayInProgram> {
+export async function createGateway({ settings, store, releases, record, approvals, content, companyChecks, stops, observations, connectors, trySystems, aroundCalls, personAccess, questions, operators, documents, files, log, time }: Base): Promise<GatewayInProgram> {
   const closing = new AbortController()
   const { clock } = time
   const facts = new StoredFacts(store, { isForTests: (areaId) => settings.areas.some(({ id, forTests }) => id === areaId && forTests) })
   const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store), keys: settings.encryptionKeys })
-  const gateway = new Gateway({ packages: releases, policy: companyChecks.beside(createPolicyDecider({ packages: releases })), facts, stops, observations, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log }), uses: new StoredUses({ store, clock, log }), personAccess, asksBack: new StoredAsksBack({ store, questions, clock }), operators, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), ...(documents && { documents }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
+  const gateway = new Gateway({ packages: releases, policy: companyChecks.beside(createPolicyDecider({ packages: releases })), facts, stops, observations, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log }), uses: new StoredUses({ store, clock, log }), personAccess, asksBack: new StoredAsksBack({ store, questions, clock }), tasks: new StoredTalks({ store, clock }), cameAlong: cameAlong({ store, files, record, clock }), operators, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), ...(documents && { documents }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
   return { gateway, facts, ledger, part: gatewayPart({ gateway, ledger, store, log, time }, closing) }
+}
+
+/** What comes with the answer of an agent of another platform is looked at like every other file, and an area without files gets none. */
+function cameAlong(options: ConstructorParameters<typeof StoredCameAlong>[0] & { files: FileDesk }): NonNullable<GatewayParts['cameAlong']> {
+  const stored = new StoredCameAlong(options)
+  return { keep: async (scope, from, files, signal) => (options.files.isOn(scope.areaId) ? stored.keep(scope, from, files, signal) : files.map(() => ({ why: 'Files are switched off in this area.' }))) }
 }
 
 interface Sweeping {

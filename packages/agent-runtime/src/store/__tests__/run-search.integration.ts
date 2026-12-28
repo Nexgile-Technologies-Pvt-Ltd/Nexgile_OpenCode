@@ -2,8 +2,8 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
-  addAccessKey, addAttempt, addDecision, addQuestion, addRun, addApproval, addStart, appendRunEvent, destroyCaseKey, endApproval, endStep, getRun, getRunFacts, listRuns, listWaitsFor, moveApproval, moveRun, moveStep, namesOfIds, putEventWait, putPerson, searchRuns, setReleaseState, startStep, takeCase,
-  type InboxTimes, type RunSearch,
+  addAccessKey, addAttempt, addDecision, addQuestion, addRun, addApproval, addStart, appendRunEvent, beginTalk, destroyCaseKey, endApproval, endStep, getRun, getRunFacts, listRuns, listWaitsFor, moveApproval, moveRun, moveStep, namesOfIds, putEventWait, putPerson, searchRuns, setReleaseState, startStep, takeCase,
+  type InboxTimes, type RunSearch, talkBecame, waitForTalk,
 } from '../index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../testing/index.ts'
 
@@ -198,6 +198,18 @@ test('what a run waits for when it is no person: events with their key, the time
   expect(found.slice(1, 11).map(({ id, name, key, until }) => [id, name, key, until])).toEqual(Array.from({ length: 10 }, (_, n) => [`money/0${n}`, 'invoice-paid', n === 1 || n === 2 ? null : `INV-${n}`, minute(90)]))
   expect(found.slice(11)).toEqual(['code', 'wanted'].map((id) => ({ ...nobody, about: 'worker' as const, id, name: 'shop', key: 'get-order', since: minute(4), until: null })))
   expect([await of('over'), await of('old')]).toEqual([[], []])
+
+  // agents of other platforms: one that works, one whose end is known already, and one for which nobody waits
+  const talk = (id: string, state: 'at_work' | 'over', isWaited: boolean) => t.store.inArea('finance', async (tx) => {
+    const { talk: begun } = await beginTalk(tx, { id, connection: 'freight', skill: 'find', agent: 'Freight agent', runId: 'outside', work: id, messageId: id, address: { url: 'https://freight.test', binding: 'JSONRPC', version: '1.0', tenant: null }, callBackDigest: null, isWrite: false, endsAt: minute(99) }, minute(5))
+    await talkBecame(tx, begun, { state: 'at_work', taskId: 'their', contextId: null, lookInMs: 0 }, minute(6))
+    if (isWaited) await waitForTalk(tx, { id, turn: 1 }, { runId: 'outside', requestKey: id }, `wait of ${id}`)
+    if (state === 'over') await talkBecame(tx, { ...begun, state: 'at_work' }, { state, taskId: 'their', contextId: null }, minute(7))
+  })
+  await talk('t-works', 'at_work', true)
+  await talk('t-over', 'over', true)
+  await talk('t-alone', 'at_work', false)
+  expect((await of('outside')).filter(({ about }) => about === 'agent')).toEqual([{ ...nobody, about: 'agent', id: 't-works', name: 'Freight agent', key: 'freight', since: minute(6), until: minute(99) }])
 
   // the step goes on
   await t.store.inArea('finance', (tx) => endStep(tx, { runId: 'outside', key: 'sleep/7', state: 'done', at: minute(30) }))

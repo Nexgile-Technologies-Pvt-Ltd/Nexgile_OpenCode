@@ -125,6 +125,10 @@ test('a ready connection gets settings that fit the system that the package name
   const pkg = (kind: object) => ({ connections: { connections: { 'to-do': kind } }, agents: {} }) as unknown as AgentPackage
   const valueOf = (kind: object, files: string[] = []) => settingsOfReplay({ settings: { time_zone: 'UTC' }, runs: [{}, { files: files.map((name) => ({ name })) }] } as Recording, 'x.json', pkg(kind)).value as { features?: string[]; connections: Record<string, unknown> }
   expect(valueOf({ kind: 'app', app: 'todoist' })).toMatchObject({ features: ['connections'], connections: { 'to-do': { kind: 'app', test: true, settings: { app: 'todoist', sign_in: 'key', made_up: 'http://127.0.0.1:9' }, secret: { env: 'NEXGILE_DEV_KEY' } } } })
+  const skill = (name: string, connection = 'to-do') => ({ connection, call: { skill: name, digest: 'sha256:x' } })
+  expect(settingsOfReplay({ settings: { time_zone: 'UTC' }, runs: [] } as unknown as Recording, 'x.json', { ...pkg({ kind: 'a2a' }), reads: { a: skill('find'), b: skill('look', 'other') }, actions: { c: skill('change') } } as unknown as AgentPackage).value).toMatchObject({
+    features: ['a2a'], connections: { 'to-do': { kind: 'a2a', settings: { url: 'http://127.0.0.1:9/.well-known/agent-card.json', sign_in: 'none', skills: { find: 'reads', change: 'changes' } } } },
+  })
   // an older Runtime does not know the word "features", so it stands there only when it is needed
   expect(valueOf({ kind: 'http' })).not.toHaveProperty('features')
   // a file of an answer needs no switch, and neither does that of a step with the name "input"
