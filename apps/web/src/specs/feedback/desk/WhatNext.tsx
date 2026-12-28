@@ -11,6 +11,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LoaderCircle, Sparkles } from 'lucide-react'
 import { THEME_ANSWER_LIMITS, type GiveThemeAnswerInput, type ThemeAnswerGiven, type ThemeDetail, type ThemeVerdictAnswerKind } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { relativeTime } from '../../../cloud/agents/relative-time'
 import { formatDateTime } from '../../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
@@ -166,7 +167,7 @@ export function WhatNext(props: WhatNextProps) {
     before.current = seen
     setIsNotNow(false)
     setOpenedAgain(null)
-    if (seen && (!document.activeElement || document.activeElement === document.body)) decided.current?.focus({ preventScroll: true })
+    if (seen && isFocusLost()) decided.current?.focus({ preventScroll: true })
   }, [seen])
 
   const press = (answer: ThemeVerdictAnswerKind) => {

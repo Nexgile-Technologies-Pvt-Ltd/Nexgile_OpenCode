@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { STUDIO_ASSISTANT_LIMITS as L, StudioDraftAccepted, StudioDraftRefused, type StudioDraft } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { studioEnv } from '../../env.ts'
 import { readPackage } from '../tools.ts'
 import { ACTION, assistantWorld, edited, READER, REFUND, until, WORKFLOW, type AssistantWorld, type ModelTurn, type ToolSaid } from './assistant-world.ts'
 
@@ -76,7 +77,7 @@ describe('an answer', () => {
     expect(token).toEqual({ scopes: ['specs:read'] })
     // its token ends with the answer, and a call that was on its way changes nothing
     expect(await world.client(req.mcp!.token).then(() => 'open', () => 'closed')).toBe('closed')
-    await expect(readPackage(world.app.deps, { orgId: world.A, projectId: id, chatId, messageId: answerId, userId: editor.userId }, {})).rejects.toMatchObject({ code: 'forbidden' })
+    await expect(readPackage({ ...world.app.deps, locksHold: studioEnv(world.app.deps).locksHold }, { orgId: world.A, projectId: id, chatId, messageId: answerId, userId: editor.userId }, {})).rejects.toMatchObject({ code: 'forbidden' })
   })
 
   test('reads the files, the guide and the business map', async () => {
