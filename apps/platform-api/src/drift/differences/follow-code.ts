@@ -9,6 +9,7 @@
  *   - Its line says something else: what it says and the value it comes to follow. When all sides come to one value the
  *     difference is **gone**, with the commit; when one that was gone is not in step any more it is open again.
  *   - It is nowhere: the place says so (`gone_at`), and the difference stays for the next check of the agent.
+ * A place that was kept without its extract, because the host did not answer (check-code.ts), is read whatever the push touched.
  *
  * Two pushes at once cannot undo each other: a place is written only while it is at the commit it was read at. What the
  * host did not answer is tried again. Log: `drift.differences.followed` with counts and a short commit, never a path.
@@ -162,6 +163,8 @@ function placeNow(p: PlaceRow, found: Found, commit: string, at: Date): PlaceRow
   const said = codeSide(found.lines.slice(from - 1, to).join('\n'), from, { file: found.lines })
   const place: PlaceRow = { ...p, commit, path: found.path, lineFrom: said?.lineFrom ?? from, lineTo: said?.lineTo ?? to, goneAt: null }
   if (!said || said.says === p.says) return place
+  // read for the first time (check-code.ts)
+  if (p.says === null) return { ...place, says: said.says }
   const value = p.value === null || p.says === null ? null : followValue(p.says, said.says, p.value, 'code')
   return { ...place, says: said.says, value, since: at, byUserId: null, byName: null, changedAt: at }
 }
@@ -181,7 +184,7 @@ export async function followCodeOfDifferences(env: DifferencesEnv, orgId: string
     orgId,
     (tx) => tx.named('drift.differences.behind')<{ id: string; commit: string }>`
       select x.difference_id as id, x.commit_sha as commit from drift_difference_places x join drift_differences d on d.org_id = x.org_id and d.id = x.difference_id
-      where x.org_id = ${tx.orgId} and x.project_id = ${projectId} and x.repository_id = ${repositoryId} and x.commit_sha <> ${head.commitSha} and not d.before_merge and d.ended_why is distinct from 'same'
+      where x.org_id = ${tx.orgId} and x.project_id = ${projectId} and x.repository_id = ${repositoryId} and (x.commit_sha <> ${head.commitSha} or x.says is null) and not d.before_merge and d.ended_why is distinct from 'same'
       order by x.commit_sha, x.difference_id`,
     { name: 'drift.differences.behind' },
   )
@@ -197,8 +200,8 @@ export async function followCodeOfDifferences(env: DifferencesEnv, orgId: string
       const at = new Date(env.now())
       for (const p of read) {
         if (p.repositoryId !== repositoryId || p.commit !== base) continue
-        // code that was not found any more may have come back in any file
-        if (all && !all.has(p.path!) && p.goneAt === null) {
+        // code that was not found any more may have come back in any file, and nobody has read one that is kept without its extract
+        if (all && !all.has(p.path!) && p.goneAt === null && p.says !== null) {
           now.set(p.position, { ...p, commit: head.commitSha })
           continue
         }

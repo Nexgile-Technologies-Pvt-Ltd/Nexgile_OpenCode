@@ -116,7 +116,7 @@ const PERMISSIONS: AutomationEffectivePermissions = {
   webhookAllowedHosts: [],
   allowedSourceSlugs: [],
   mayRunAgentPrompt: true,
-  agentTools: { ...toolsDraftOf(null), suggest_spec_change: 'confirm', comment_on_document: 'allow', add_comment: 'deny', search_knowledge: 'deny' },
+  agentTools: { ...toolsDraftOf(null), suggest_spec_change: 'confirm', comment_on_document: 'allow', report_difference: 'allow', add_comment: 'deny', search_knowledge: 'deny' },
 }
 
 function run(overrides: Partial<AutomationRun> = {}): AutomationRun {
@@ -189,7 +189,7 @@ describe('the tools of an agent prompt', () => {
     // the reads grow with the project agent (platform-api's agent-prompt test keeps the lists equal); the writes are
     // three, and FB-3's three feedback writes
     expect(AGENT_PROMPT_READ_TOOL_NAMES.length).toBeGreaterThanOrEqual(18)
-    expect(AGENT_PROMPT_WRITE_TOOL_NAMES).toEqual(['suggest_spec_change', 'comment_on_document', 'add_comment', 'propose_document', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    expect(AGENT_PROMPT_WRITE_TOOL_NAMES).toEqual(['suggest_spec_change', 'comment_on_document', 'report_difference', 'add_comment', 'propose_document', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
     // SGN-4.2: the page of a programme's week is written by an automation that names it; it may be Allow
     expect([defaultToolPolicy('write_programme_week'), toolAlwaysAsks('write_programme_week'), defaultToolPolicy('read_programme_state')]).toEqual(['deny', false, 'allow'])
     expect([defaultToolPolicy('propose_document'), toolAlwaysAsks('propose_document'), toolAlwaysAsks('add_comment')]).toEqual(['deny', true, false])
@@ -213,7 +213,12 @@ describe('the tools of an agent prompt', () => {
   test("the body names only the tools set otherwise than their default; a tool the app no longer knows is left out", () => {
     const table = { ...toolsDraftOf({ read_spec_document: 'allow', retired_tool: 'deny' }), comment_on_document: 'allow' as const, search_specs: 'deny' as const, add_comment: 'confirm' as const }
     expect(table).not.toHaveProperty('retired_tool')
-    expect(toolsBodyOf(table)).toEqual({ search_specs: 'deny', comment_on_document: 'allow' })
+    // DFT-2: a difference goes with the comments, so it is named once the two are not the same
+    expect(toolsBodyOf(table)).toEqual({ search_specs: 'deny', comment_on_document: 'allow', report_difference: 'confirm' })
+    expect(toolsBodyOf({ ...table, report_difference: 'allow' })).toEqual({ search_specs: 'deny', comment_on_document: 'allow' })
+    expect(toolsDraftOf({ comment_on_document: 'allow' }).report_difference).toBe('allow')
+    expect(toolsDraftOf({ comment_on_document: 'allow', report_difference: 'deny' }).report_difference).toBe('deny')
+    expect([toolsDraftOf(null).report_difference, toolsDraftOf({ comment_on_document: 'deny' }).report_difference]).toEqual(['confirm', 'deny'])
     expect(toolsBodyOf(toolsDraftOf(null))).toEqual({})
   })
 })
@@ -381,7 +386,7 @@ describe('the editor of an agent prompt', () => {
     expect(html.match(/checked=""[^>]*value="allow"/g)?.length).toBe(AGENT_PROMPT_READ_TOOL_NAMES.length)
     // FB-3: the three feedback writes wait for a person by default too, as every write does
     expect(html.match(/checked=""[^>]*value="confirm"/g)?.length).toBe(AGENT_PROMPT_WRITE_TOOL_NAMES.length - 2)
-    expect(AGENT_PROMPT_WRITE_TOOL_NAMES.length).toBe(8)
+    expect(AGENT_PROMPT_WRITE_TOOL_NAMES.length).toBe(9)
     // RPO-8: a new document waits for a person or is not made: no Allow to choose, and the row says why
     const row = html.split('<li ').find((li) => li.includes('data-agent-tool="propose_document"'))!
     expect([...row.matchAll(/data-agent-tool-option="([a-z]+)"/g)].map((m) => m[1])).toEqual(['confirm', 'deny'])
@@ -489,6 +494,32 @@ describe("a run's calls that waited for a person", () => {
     )
     expect(lines.map((line) => argumentWords(line.name, tr))).toEqual(['Evidence in the code'])
     expect(lines[0]!.value).toBe('- src/late.ts:14 (1.3)\n  const LATE_DAYS = 365\n- src/flags.ts:233–236')
+  })
+
+  test('DFT-2: a difference that waits for a person reads as the documents by their names, the lines with their file and commit, and what the agent thinks', () => {
+    const [requirements, repository] = ['00000000-0000-4000-8000-0000000000e1', '00000000-0000-4000-8000-0000000000f1']
+    const code = { repository, commit: 'a1b2c3d4'.repeat(5), path: 'jobs/clear-baskets.ts', line: 14, extract: 'const KEEP_DAYS = 60', value: '60 days' }
+    const args = {
+      project: 'BIL',
+      question: 'How long is a basket kept?',
+      documents: [{ document: requirements, quote: 'The shop SHALL keep a saved basket for 90 days.', value: '90 days' }],
+      code: [code, { ...code, repository: 'acme/shop' }],
+      opinion: { side: 'text', reason: '60 days appears in no document.' },
+    }
+    const html = calls({ calls: [call({ tool: 'report_difference', document: null, arguments: args, names: [{ id: requirements, name: 'Saved basket · Requirements' }] })] })
+    const text = textOf(html)
+    for (const shown of [
+      'Report differences between code and documents',
+      'How long is a basket kept?',
+      'Document: Saved basket · Requirements',
+      'jobs/clear-baskets.ts:14 (a1b2c3d) const KEEP_DAYS = 60',
+      'acme/shop: jobs/clear-baskets.ts:14 (a1b2c3d)',
+      'What the agent thinks Side that is right: text Reason: 60 days appears in no document.',
+    ])
+      expect(text.replace(/\s+/g, ' ')).toContain(shown)
+    for (const id of [requirements, repository]) expect(html).not.toContain(id)
+    // a document that is gone keeps its id
+    expect(calls({ calls: [call({ tool: 'report_difference', document: null, arguments: args })] })).toContain(requirements)
   })
 
   test("FB-3: a triage call speaks of the feedback, not of a work item and a document; the names inside a new theme are words too", () => {

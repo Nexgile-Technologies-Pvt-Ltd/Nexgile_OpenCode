@@ -9,6 +9,7 @@ import {
   agentChatProposalStateLines,
   type AgentChatPastProposal,
   AGENT_CHAT_TEST_CASES_TOOL_LINE,
+  AGENT_CHAT_DIFFERENCES_TOOL_LINE,
   AGENT_CHAT_TEST_LINKS_TOOL_LINE,
   AGENT_CHAT_PARITY_READ_LINE,
   AGENT_CHAT_CUTOVER_TOOL_LINE,
@@ -964,6 +965,20 @@ describe('buildAgentChatInstructions', () => {
       buildAgentChatInstructions(input({ writesAvailable: true, testLinksAvailable: true, toolsAvailable: false })),
     ]) {
       expect(q).not.toContain('propose_test_links');
+    }
+  });
+
+  it('DFT-2: report_difference is offered with the writes while differences are on, and leaves the decision to a person; never otherwise', () => {
+    const p = buildAgentChatInstructions(input({ writesAvailable: true, differencesAvailable: true }));
+    expect(p).toContain(AGENT_CHAT_DIFFERENCES_TOOL_LINE);
+    expect(p).toContain('people decide which side is right');
+    expect(p.indexOf(AGENT_CHAT_DIFFERENCES_TOOL_LINE)).toBeLessThan(p.indexOf('These act as the person who asked'));
+    for (const q of [
+      buildAgentChatInstructions(input({ writesAvailable: true })),
+      buildAgentChatInstructions(input({ differencesAvailable: true })),
+      buildAgentChatInstructions(input({ writesAvailable: true, differencesAvailable: true, toolsAvailable: false })),
+    ]) {
+      expect(q).not.toContain('- report_difference');
     }
   });
 

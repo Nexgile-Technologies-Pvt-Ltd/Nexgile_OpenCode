@@ -44,6 +44,7 @@ const withList = (name: string) => (input: Record<string, unknown>): boolean => 
 export const RESTRICTED_TOOL_RULES: Readonly<Partial<Record<SpecsMcpToolName, Rule>>> = {
   suggest_spec_change: 'waits',
   comment_on_document: 'waits',
+  report_difference: 'waits',
   add_comment: 'waits',
   create_work_item: 'waits',
   update_work_item: 'waits',

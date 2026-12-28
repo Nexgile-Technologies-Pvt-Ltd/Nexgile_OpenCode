@@ -138,6 +138,7 @@ export const SPEC_AGENT_STEP_TOOLS: Readonly<Record<string, StepTool>> = {
   // what it writes: a person decides about each
   suggest_spec_change: tool('write', 'Suggesting a change in', 'Suggested a change in', 'a document'),
   comment_on_document: tool('write', 'Commenting on', 'Commented on', 'a document'),
+  report_difference: tool('write', 'Reporting', 'Reported', 'a difference between code and documents'),
   add_comment: tool('write', 'Commenting on', 'Commented on', 'a work item'),
   suggest_quality_targets: tool('write', 'Suggesting quality targets in', 'Suggested quality targets in', 'a document'),
   suggest_measured_targets: tool('write', 'Suggesting measured targets in', 'Suggested measured targets in', 'a document'),

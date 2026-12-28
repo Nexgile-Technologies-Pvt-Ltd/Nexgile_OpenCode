@@ -27,6 +27,7 @@ import { CODE_COVERAGE_LIMITS, coveredPercent } from '../src/schemas/specs-desig
 import { REVERSE_ENGINEERING_STEPS, ReverseEngineeringState, WORKFLOW_STATE_LIMITS, WORKFLOW_STATE_SCHEMAS, WorkflowState } from '../src/schemas/specs-workflows.ts'
 import { WIREFRAME_LIMITS } from '../src/schemas/specs-attachments.ts'
 import { DEMAND_LIMITS } from '../src/schemas/specs-demands.ts'
+import { DIFFERENCE_LIMITS } from '../src/schemas/specs-differences.ts'
 
 const ITEM = 'NEX-2'
 const DOC = '01900000-0000-7000-8000-000000000001'
@@ -76,6 +77,13 @@ const VALID: Record<string, Record<string, unknown>> = {
   suggest_spec_change: { document: DOC, kind: 'replace', quote: { exact: 'old text' }, text: 'new text', note: 'clearer' },
   list_feedback_themes: { project: 'NEX', status: 'open' },
   list_document_comments: { organisation: 'acme', document: DOC, status: 'all', limit: 100, cursor: 'next-page' },
+  report_difference: {
+    project: 'NEX',
+    question: 'How long is a basket kept?',
+    documents: [{ document: DOC, quote: 'The shop SHALL keep a saved basket for 90 days.', place: 'AC-002.2', value: '90 days' }],
+    code: [{ repository: 'acme/shop', commit: 'a'.repeat(40), path: 'jobs/clear-baskets.ts', line: 14, extract: 'const KEEP_DAYS = 60', value: '60 days' }],
+    opinion: { side: 'text', reason: '60 days appears in no document and in no meeting.' },
+  },
   comment_on_document: { document: DOC, quote: { exact: 'old text', prefix: 'the ', suffix: ' here' }, body: 'Is this still true? 🙂' },
   list_test_cases: { project: 'NEX', query: 'checkout', status: 'active', workItem: 'NEX-2', criterion: 'cart:2.3', limit: 20 },
   get_test_case: { project: 'NEX', case: 'TC-12' },
@@ -189,7 +197,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("a hundred and eighteen tools (LNK-1's one, LRN-3's one, DOC-7's two, the one that asks other systems, SCP-3's one, STU-3's six, SCP-14's one, SCP-10's one, IMP-9's one, DBR-7's one, SCP-6's one, DBR-10's four, DBR-2's one, RPO-10's two, RPL-8's one, IMP-8's two, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
+  test("a hundred and nineteen tools (DFT-2's one, LNK-1's one, LRN-3's one, DOC-7's two, the one that asks other systems, SCP-3's one, STU-3's six, SCP-14's one, SCP-10's one, IMP-9's one, DBR-7's one, SCP-6's one, DBR-10's four, DBR-2's one, RPO-10's two, RPL-8's one, IMP-8's two, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -255,6 +263,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'add_comment',
       'suggest_spec_change',
       'comment_on_document',
+      'report_difference',
       'propose_document',
       'propose_structure',
       'propose_work_items',
@@ -310,7 +319,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(118)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(119)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -694,8 +703,41 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(propose.safeParse({ summary: 'A', files: Array.from({ length: 201 }, (_, n) => ({ path: `${n}.yaml`, content: '' })) }).success).toBe(false)
   })
 
+  test('DFT-2: report_difference takes a question, two places or more with their words, and what the agent thinks', () => {
+    const input = SPECS_MCP_TOOLS.report_difference.input
+    const one = VALID.report_difference as { project: string; question: string; documents: Array<Record<string, unknown>>; code: Array<Record<string, unknown>>; opinion: Record<string, unknown> }
+    const [passage, lines] = [one.documents[0]!, one.code[0]!]
+    const ok = (change: Record<string, unknown>) => input.safeParse({ ...one, ...change }).success
+    // two documents that contradict each other, without code; a document that says nothing, by the place where it should
+    expect(ok({ code: undefined, documents: [passage, { ...passage, place: undefined, value: undefined }] })).toBe(true)
+    expect(ok({ documents: [{ document: DOC, place: 'AC-002.2' }] })).toBe(true)
+    // one place alone is no difference, and nothing says anything when no document and no code does
+    expect(ok({ code: [] })).toBe(false)
+    expect(ok({ code: undefined })).toBe(false)
+    expect(ok({ documents: [] })).toBe(false)
+    expect(ok({ code: undefined, documents: [{ document: DOC, place: 'AC-1' }, { document: DOC, place: 'AC-2' }] })).toBe(false)
+    expect(ok({ documents: [{ document: DOC }] })).toBe(false)
+    // at most what one difference has
+    const { places, questionChars, textChars, codeChars, opinionChars, valueChars } = DIFFERENCE_LIMITS
+    expect(ok({ documents: Array.from({ length: places - 1 }, () => passage) })).toBe(true)
+    expect(ok({ documents: Array.from({ length: places }, () => passage) })).toBe(false)
+    expect(ok({ code: Array.from({ length: places }, () => lines) })).toBe(false)
+    expect([ok({ question: 'q'.repeat(questionChars) }), ok({ question: 'q'.repeat(questionChars + 1) }), ok({ question: '  ' }), ok({ question: 'How\nlong?' })]).toEqual([true, false, false, false])
+    expect([ok({ documents: [{ ...passage, quote: 'q'.repeat(textChars) }] }), ok({ documents: [{ ...passage, quote: 'q'.repeat(textChars + 1) }] })]).toEqual([true, false])
+    expect([ok({ documents: [{ ...passage, quote: 'Two lines\nof it' }] }), ok({ documents: [{ ...passage, quote: 'a\u0000b' }] })]).toEqual([true, false])
+    expect([ok({ code: [{ ...lines, extract: 'c'.repeat(codeChars) }] }), ok({ code: [{ ...lines, extract: 'c'.repeat(codeChars + 1) }] })]).toEqual([true, false])
+    expect([ok({ documents: [{ ...passage, value: 'v'.repeat(valueChars + 1) }] }), ok({ code: [{ ...lines, value: 'a\nb' }] })]).toEqual([false, false])
+    for (const wrong of [{ commit: 'main' }, { commit: 'abc1234' }, { line: 0 }, { line: 1.5 }, { path: '../secret' }, { path: 'src\\a.ts' }, { repository: 'shop' }]) expect([wrong, ok({ code: [{ ...lines, ...wrong }] })]).toEqual([wrong, false])
+    // what it thinks, never a decision
+    for (const side of ['code', 'text', 'unsure']) expect([side, ok({ opinion: { side, reason: 'Because.' } })]).toEqual([side, true])
+    expect([ok({ opinion: undefined }), ok({ opinion: { side: 'code' } }), ok({ opinion: { side: 'code_wrong', reason: 'x' } }), ok({ opinion: { side: 'code', reason: ' ' } }), ok({ opinion: { side: 'code', reason: 'r'.repeat(opinionChars + 1) } })]).toEqual([false, false, false, false, false])
+    const answer = { difference: { number: 12, url: 'https://app.test/o/acme/specs/SHOP/differences/12', state: 'open' }, is: 'known' }
+    const output = SPECS_MCP_TOOLS.report_difference.output
+    expect([output.safeParse(answer).success, output.safeParse({ ...answer, notRead: 1 }).success, output.safeParse({ ...answer, is: 'decided' }).success]).toEqual([true, true, false])
+  })
+
   test("AGT-4.2: read_chat_attachment is a read of the chat's own client, by a file id and a cursor", () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_connected_system', 'read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'read_program', 'record_screen', 'record_try', 'note_program', 'read_package', 'read_package_format', 'read_business_map', 'read_documents', 'read_test_report', 'propose_package_change', 'write_programme_week', 'note_for_next_run', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_connected_system', 'read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_difference', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'read_program', 'record_screen', 'record_try', 'note_program', 'read_package', 'read_package_format', 'read_business_map', 'read_documents', 'read_test_report', 'propose_package_change', 'write_programme_week', 'note_for_next_run', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
     expect(SPECS_MCP_TOOLS.read_chat_attachment.access).toBe('read')
     expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_chat_attachment')
     const input = SPECS_MCP_TOOLS.read_chat_attachment.input

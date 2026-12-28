@@ -717,6 +717,7 @@ describe('RPO-8: Document new code', () => {
     expect(Object.entries(tools).filter(([, p]) => p !== 'allow')).toEqual([
       ['suggest_spec_change', 'deny'],
       ['comment_on_document', 'deny'],
+      ['report_difference', 'deny'],
       ['add_comment', 'deny'],
       ['propose_document', 'confirm'],
       ['triage_feedback', 'deny'],

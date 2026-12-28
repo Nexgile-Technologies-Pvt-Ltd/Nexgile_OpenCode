@@ -377,7 +377,8 @@ automations added from it are skipped. `specs.code_drift_offer` turns off the of
 A difference is a place where the code and the documents, or two documents, say different things: the requirement keeps a
 saved basket for 90 days, the job deletes it after 60. Each one is kept once, with a number in its project (`#12`), a question that
 a person can answer ("How long is a basket kept?"), its places, a state and a person who looks after it. This part describes how
-they are kept (DFT-1); no check writes them yet, and no page shows them: until then the checks comment as described on this page.
+they are kept. The project's agent reports one with its tool [`report_difference`](mcp.md#report_difference), in a chat or in a run of an
+automation; the check of a pull request does not write them yet, and no page shows them.
 
 **Places.** A difference has one to five: a requirement, a design, code. A passage of a document is known by its criterion or its
 heading, and code by its repository, commit, file and lines, each with what it says and the few words it comes to (`90 days`), since

@@ -445,6 +445,7 @@ export const PLAN_SOURCE = 'builtin/plan';
 export const AGENT_WRITE_TOOLS: readonly string[] = [
   'suggest_spec_change',
   'comment_on_document',
+  'report_difference',
   'add_comment',
   'propose_document',
   'propose_structure',

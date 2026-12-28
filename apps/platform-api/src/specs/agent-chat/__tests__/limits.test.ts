@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { AGENT_CHAT_LIMITS } from '@nexgile/platform-client'
 import { AGENT_CHAT_WRITE_LIMITS } from '@nexgile/shared/specs/agent-chat-prompt'
 import { loadConfig } from '../../../config.ts'
-import { chatRoomDecision, dailyTurnsDecision, keepAgentMentions, releaseTurnWrite, reserveTurnWrite, turnLimitMessage, turnWritesOf, type TurnWrite, type TurnWrites } from '../limits.ts'
+import { chatRoomDecision, dailyTurnsDecision, keepAgentMentions, leaveDifference, releaseDifference, releaseTurnWrite, reserveDifference, reserveTurnWrite, turnLimitMessage, turnWritesOf, type TurnWrite, type TurnWrites } from '../limits.ts'
 
 const NOON = Date.UTC(2026, 11, 4, 12, 0, 0)
 
@@ -121,6 +121,29 @@ describe("a turn's writes", () => {
     // never below none
     expect(releaseTurnWrite(NONE, suggestion(1))).toEqual(NONE)
     expect(releaseTurnWrite(NONE, { kind: 'comment', documentId: null })).toEqual(NONE)
+  })
+
+  test('DFT-2: the differences of a turn have a count of their own, beside the comments and suggestions', () => {
+    let writes = reserveTurnWrite(NONE, suggestion(1), LIMITS).writes
+    for (let i = 0; i < 3; i++) {
+      const next = reserveDifference(writes, 3)
+      expect(next.allowed).toBe(true)
+      writes = next.writes
+    }
+    expect(writes).toEqual({ suggestions: 1, comments: 0, documents: { [doc(1)]: 1 }, differences: 3 })
+    // the fourth finds no room, and changes nothing
+    expect(reserveDifference(writes, 3)).toEqual({ allowed: false, writes })
+    writes = leaveDifference(leaveDifference(writes))
+    expect(writes.differencesLeft).toBe(2)
+    // what the others count does not lose them, and a difference takes none of their room
+    expect(reserveTurnWrite(writes, { kind: 'comment', documentId: doc(2) }, LIMITS).writes).toMatchObject({ comments: 1, differences: 3, differencesLeft: 2 })
+    expect(releaseTurnWrite(writes, suggestion(1))).toEqual({ suggestions: 0, comments: 0, documents: {}, differences: 3, differencesLeft: 2 })
+    // one that was known, or that failed, gives its room back; never below none
+    expect(releaseDifference(writes)).toMatchObject({ differences: 2, differencesLeft: 2 })
+    expect(releaseDifference(NONE)).toEqual(NONE)
+    // as it is stored, and read again leniently
+    expect(turnWritesOf(JSON.parse(JSON.stringify(writes)))).toEqual(writes)
+    expect(turnWritesOf({ suggestions: 1, differences: -2, differencesLeft: 'x' })).toEqual({ suggestions: 1, comments: 0, documents: {} })
   })
 
   test('what is stored is read leniently: null, junk and negative counts are none', () => {

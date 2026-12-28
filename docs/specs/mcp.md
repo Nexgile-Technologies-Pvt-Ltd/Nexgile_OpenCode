@@ -1744,6 +1744,35 @@ answer is that thread with `existing: true`. Nothing is written, nobody is notif
 does not count against the answer's 20 comments (it still counts against the 30 comments a minute). The check runs
 under the document's lock, so two calls at once make one thread. A comment without a kind and without a label is always written.
 
+### `report_difference`
+
+Write, the chat's own client only (DFT-2). Reports that the code and the documents of a `project`, or two of its documents, say different
+things about one `question` ("How long is a basket kept?", one line, up to 300 characters). It becomes a
+[difference](drift-checks.md#differences) that waits for a person: the agent says what it thinks and why, and decides nothing.
+
+- `documents`, 1 to 5: each a `document` by its id, with the sentence of it (`quote`, up to 1,000 characters) and the `place` it stands in
+  (a criterion, a requirement or a heading), which is needed only when the sentence stands in more than one. Without `quote` the document
+  says nothing about the question, and `place` is where it should. `value` is what a place comes to: `90 days`.
+- `code`, up to 4: the `repository` (its id or `owner/name`), the whole `commit`, the `path`, the `line` and the lines themselves
+  (`extract`, up to 500 characters). Without `code` two documents contradict each other.
+- `opinion`: `side` (`code`, `text` or `unsure`: which is right) and the `reason`, one sentence with what the agent read.
+
+Every place is looked at again before anything is written. A quote must stand in the document, in one criterion, requirement or part of it;
+an extract must stand in the file at that commit, spaces and line breaks aside, and the lines nearest to `line` are taken. What is kept are the
+words of the document and the lines of the file, never what the model wrote. All that is wrong with a call is answered at once
+(`documents.0: …; code.0: …`), nothing of it is written, and the agent goes on with its other findings. When the Git host does not answer, it is
+asked three times, for at most 9 seconds together; then the difference is written down without the extract (`notRead`, how many places), which is
+read later.
+
+Answers `difference` (`number`, `url`, `state`) and `is`: `new`, `known` (it is there already, with what somebody decided since) or
+`opened_again`. The same difference is never kept twice, in whatever words the question comes. An answer or a run writes down at most 20 new
+ones; known ones do not count. The others are counted, and the refusal says how many there are so far, for the agent to say it. In a run of an
+automation the tool has the setting of `comment_on_document` until the automation names it. Needs `document.comment` on every document it
+names, and a repository that is read for the person. Errors: `not_found`, `forbidden`, `invalid_input`, `anchor_not_found`,
+`anchor_ambiguous`, `repository_not_connected`, `source_refused` (no such commit or file, a file that `.nexgileignore` hides, too large or no
+text, an extract that is not there or too short), `limit_reached` (20 in an answer, 2,000 waiting in the project), `feature_disabled` (the kill
+switch `specs.drift_differences`: the tool is not listed then), `rate_limited`, `request_id_reused`.
+
 ### `propose_document`
 
 Write, Ask the agent turns only (AGT-2.2; an automation's turn, see below). Adds a proposal for a new document to the turn's answer and answers its id
@@ -2713,6 +2742,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (DFT-2):** `report_difference`, a write tool of the project agent alone: what the code and the documents say differently, for a
+  person to decide. In a turn of the agent the arguments that name something (`repository`, `path`, `place` and others) are listed without
+  their largest length, and `repository`, `ticket`, `tracker`, `comment`, `rule` and `exact` are explained in the first tool that has them.
 - **2026-12 (KNW-3):** the outputs of `read_spec_document`, `read_knowledge_outline`, `read_knowledge_file` and `view_knowledge_image`, and each
   hit of `search_knowledge`, may have `private: true`: only the person who asks sees that page
   ([Only you](private-area.md#search-and-agents)).

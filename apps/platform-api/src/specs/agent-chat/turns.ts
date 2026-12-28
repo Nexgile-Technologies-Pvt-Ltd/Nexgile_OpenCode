@@ -88,6 +88,7 @@ import { followProjectRepositories, projectRunnerFacts } from '../agent-jobs/dis
 import { narrowFacts, withoutCode, type PersonScopeCheck } from '../agent-jobs/person-scope.ts'
 import { opensOnDemand, searchesAllCode } from '../agent-jobs/project-repositories.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId, unreachableCode } from '../agent-jobs/runner-workspace.ts'
+import { DIFFERENCES_FLAG } from '../../drift/differences/env.ts'
 import { areasOf } from '../areas/store.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { inTreeOrder } from '../feature-tree.ts'
@@ -170,7 +171,7 @@ export interface AgentChatTurnsDeps {
    * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases), and FB-3's `specs.feedback_agent`
    * (the feedback writes in the prompt), and IMP-10's `specs.security_findings` (where a weakness goes).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.folders' | 'specs.contracts' | 'specs.tests' | 'specs.test_case_rules' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.variants' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.question_sets' | 'specs.goals' | 'specs.open_points' | 'specs.change_requests' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.platform_upgrades' | 'specs.places' | 'specs.programmes' | 'specs.connected_systems' | 'specs.knowledge_connections', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.folders' | 'specs.contracts' | 'specs.tests' | 'specs.test_case_rules' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.variants' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.question_sets' | 'specs.goals' | 'specs.open_points' | 'specs.change_requests' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.platform_upgrades' | 'specs.places' | 'specs.programmes' | 'specs.connected_systems' | 'specs.knowledge_connections' | 'specs.drift_differences', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -632,6 +633,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ...(tools && deps.toolFlag('specs.platform_upgrades', { orgId: turn.orgId, userId: turn.userId }) && (await hasComparedUpgrade(tx, project.id)) ? { platformUpgradeAvailable: true } : {}),
         // RPL-8: the same with products that become one, while rows have no choice
         ...(tools && deps.toolFlag('specs.product_merge', { orgId: turn.orgId, userId: turn.userId }) && (await hasOpenMerge(tx, project.id)) ? { mergeAvailable: true } : {}),
+        // DFT-2: a difference is one of the whole project, so not for a person who sees a part of it
+        ...(tools && !narrow && deps.toolFlag(DIFFERENCES_FLAG, { orgId: turn.orgId, userId: turn.userId }) ? { differencesAvailable: true } : {}),
         // DBR-7: the same with test cases that no rule is linked to
         ...(tools && deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId }) && deps.toolFlag('specs.test_case_rules', { orgId: turn.orgId, userId: turn.userId }) && (await hasCasesToLink(tx, project.id)) ? { testLinksAvailable: true } : {}),
         // RPL-7: the project says where its features are live

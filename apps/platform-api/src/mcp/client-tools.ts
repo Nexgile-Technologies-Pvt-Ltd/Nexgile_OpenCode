@@ -55,6 +55,8 @@
  * reorganisation with `propose_move`.
  * KB-4 adds `list_done_work_items` (the items done in a range of dates, with their pull requests), which the built-in
  * skill Release notes reads.
+ * DFT-2 adds the write tool `report_difference` (code and documents that say different things, for a person to decide), the
+ * chat's client's alone (`agentOnly`), in a person's chat and in an automation's run.
  * SYNC-3 adds `get_document_changes` and `list_backlinks` (what changed in a document since a version, and the
  * documents that link to it, mention its components or depend on them), which the built-in skill Check design references
  * reads.
@@ -203,6 +205,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
 export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
   'suggest_spec_change',
   'comment_on_document',
+  'report_difference',
   'add_comment',
   'propose_document',
   'propose_structure',
@@ -285,6 +288,9 @@ export const isWorkflowTool = (tool: string): boolean => (SPECS_AGENT_WORKFLOW_T
 
 /** IMP-10: the tool that takes a security weakness to the project's security contacts. */
 export const REPORT_SECURITY_FINDING = 'report_security_finding'
+
+/** DFT-2: the tool that writes down that code and documents, or two documents, say different things (tools/report-difference.ts). */
+export const REPORT_DIFFERENCE = 'report_difference' satisfies SpecsMcpToolName
 
 /** LRN-3: the tool that keeps what an automation's next run has to know (automations/notes.ts). */
 export const NOTE_FOR_NEXT_RUN = 'note_for_next_run' satisfies SpecsMcpToolName

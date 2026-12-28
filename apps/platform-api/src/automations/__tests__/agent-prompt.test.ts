@@ -39,7 +39,7 @@ describe('the tools of an agent_prompt action', () => {
     for (const role of [...SPECS_ROLES, null]) expect(Object.hasOwn(effectiveAgentTools(action(), role), 'ask_questions')).toBe(false)
     // FB-3: the feedback writes need feedback.triage (SAG-05's feedback rights), not a specs action
     expect([...Object.keys(AGENT_WRITE_ACTIONS), ...AGENT_FEEDBACK_WRITE_TOOLS].sort()).toEqual([...AGENT_PROMPT_WRITE_TOOLS].sort())
-    expect(AGENT_WRITE_ACTIONS).toEqual({ suggest_spec_change: 'document.suggest', comment_on_document: 'document.comment', add_comment: 'document.comment', propose_document: 'spec.create', write_programme_week: 'project.manage' })
+    expect(AGENT_WRITE_ACTIONS).toEqual({ suggest_spec_change: 'document.suggest', comment_on_document: 'document.comment', report_difference: 'document.comment', add_comment: 'document.comment', propose_document: 'spec.create', write_programme_week: 'project.manage' })
     expect(unknownAgentTools({ comment_on_document: 'allow', update_work_item_status: 'allow', submit_feedback: 'deny' })).toEqual(['update_work_item_status', 'submit_feedback'])
     expect(unknownAgentTools({})).toEqual([])
   })
@@ -107,6 +107,21 @@ describe('the tools of an agent_prompt action', () => {
       expect([role, toolsTheRoleMayNotAllow(action({ write_programme_week: 'allow' }), role)]).toEqual([role, runs ? [] : ['write_programme_week']])
     }
     expect(agentToolWords('write_programme_week')).toBe("write a programme's weekly page")
+  })
+
+  test('DFT-2: a difference goes with the comments until the policy names it', () => {
+    const of = (tools: Record<string, 'allow' | 'confirm' | 'deny'>) => agentToolPolicy(tools, 'report_difference')
+    expect([of({}), of({ comment_on_document: 'allow' }), of({ comment_on_document: 'confirm' }), of({ comment_on_document: 'deny' })]).toEqual(['confirm', 'allow', 'confirm', 'deny'])
+    expect([of({ comment_on_document: 'deny', report_difference: 'allow' }), of({ comment_on_document: 'allow', report_difference: 'deny' })]).toEqual(['allow', 'deny'])
+    // it is a write like a comment: not for who may not comment, whatever the policy says
+    for (const role of [...SPECS_ROLES, null]) expect([role, effectiveAgentTools(action({ comment_on_document: 'allow' }), role).report_difference]).toEqual([role, role !== null && role !== 'viewer' ? 'allow' : 'deny'])
+    expect(toolsTheRoleMayNotAllow(action({ report_difference: 'allow' }), 'viewer')).toEqual(['report_difference'])
+    expect(agentToolWords('report_difference')).toBe('report differences between code and documents')
+    // a run that may not comment is told that once; one that may comment and not report, of the report
+    const says = (tools: Record<string, 'allow' | 'confirm' | 'deny'>) => agentPromptMessage({ automationName: 'Triage', runAsName: null, projectKey: 'NEX', instructions: 'Go.', triggerSummary: { type: 'schedule' }, tools: effectiveAgentTools(action(tools), 'editor') })
+    expect(says({ comment_on_document: 'deny' })).not.toContain('report_difference')
+    expect(says({ comment_on_document: 'allow', report_difference: 'deny' })).toContain('when the instructions need one: report_difference.')
+    expect(says({ comment_on_document: 'deny', report_difference: 'confirm' })).toMatch(/finish your answer: [^\n]*report_difference/)
   })
 
   test('a tool the policy leaves out: reads Allow, writes Confirm; a policy named for a prototype key is not inherited', () => {

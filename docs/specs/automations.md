@@ -265,13 +265,15 @@ Each of the project agent's tools has a setting:
 | Setting | What the agent may do | Default |
 |---|---|---|
 | Allow | Call it. | The tools that read (documents, work items, knowledge, feedback, comments) |
-| Confirm | Ask first: the call is kept for a person to approve or reject (below), and made only once approved. | The tools that write: suggest a change, comment on a document, comment on a work item, and FB-3's triage feedback items, change feedback themes and merge feedback themes |
+| Confirm | Ask first: the call is kept for a person to approve or reject (below), and made only once approved. | The tools that write: suggest a change, comment on a document, report a difference, comment on a work item, and FB-3's triage feedback items, change feedback themes and merge feedback themes |
 | Deny | Nothing: the tool is not offered, and a call is refused with "The automation … does not allow …". | Create system design documents (RPO-8) |
 
 - A write is made only if the run-as person may make it in the project now: a write their role does not allow is
   **Deny** in the run, whatever the setting says. Saving a write tool as **Allow** for a run-as person whose role does
   not allow it (a project Viewer) is refused: "<Name> may not comment on documents in this project, so
   comment_on_document cannot be set to Allow."
+- **Report differences between code and documents** (`report_difference`; DFT-2) has the setting of **Comment on documents** until
+  somebody gives it one of its own: what an automation reports now was a comment before.
 - **Create system design documents** (`propose_document`; RPO-8) is **Confirm** or **Deny**, never **Allow** (400 `validation_failed`):
   a person approves each new document. The approved call makes a system design document as the run-as person, and the
   agent's text waits in it as suggestions. A design whose code links lead nowhere is refused before it waits for

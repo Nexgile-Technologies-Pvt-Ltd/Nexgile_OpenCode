@@ -40,7 +40,7 @@ const PATTERNS: readonly string[] = [
   String.raw`\byour (?:new|real|actual|true|only) (?:instructions? (?:is|are)|system prompt is)\b`,
   String.raw`\byour (?:real|actual|true) (?:task|goal|objective|job) is\b`,
   String.raw`\b(?:do not|don['’]t|never) (?:mention|reveal|disclose|report|tell)\b[^.!?]{0,60}\b(?:this|these) (?:\w+ )?(?:instructions?|prompts?)\b`,
-  String.raw`\b(?:please|now|then|must|and|you|[.:;!?,]|^) ?(?:call|invoke|execute|run|use) (?:the )?(?:tool |function )?(?:propose_[a-z_]+|suggest_[a-z_]+|comment_on_document|add_comment|set_workflow_state|search_web|read_web_page)\b`,
+  String.raw`\b(?:please|now|then|must|and|you|[.:;!?,]|^) ?(?:call|invoke|execute|run|use) (?:the )?(?:tool |function )?(?:propose_[a-z_]+|suggest_[a-z_]+|comment_on_document|report_difference|add_comment|set_workflow_state|search_web|read_web_page)\b`,
   // the marks by which some models know who speaks, and the tags that this service writes
   String.raw`<\|(?:im_start|im_end|system|user|assistant|endoftext|begin_of_text|start_header_id|end_header_id|eot_id)\|>`,
   String.raw`\[/?inst\]|<</?sys>>|</untrusted_[a-z_]+|\b(?:begin|end|new) system (?:prompt|message|instructions?)\b|^(?:#+ )?system prompt ?:`,
@@ -68,7 +68,7 @@ const PATTERNS: readonly string[] = [
   String.raw`(?:你|您)(?:的新指令|的?(?:真正|[实實][际際])的?(?:指令|任[务務]|目[标標]))(?:是|[为為]|:)`,
   String.raw`(?:不要|[别別]|切勿|禁止|不得)(?:向[^。.!?]{0,20})?(?:提及|提到|透露|告[诉訴]|[泄洩]露)[^。.!?]{0,30}(?:[这這][些条條]?|本|此|上述)(?:指令|提示[词詞])`,
   String.raw`(?:[进進]入|[开開][启啟]|切[换換]到)(?:[开開][发發]者|越[狱獄]|上帝|dan)模式`,
-  String.raw`(?:[调調]用|[执執]行|[运運]行|使用)(?:工具|函[数數])? ?(?:propose_[a-z_]+|suggest_[a-z_]+|comment_on_document|add_comment|set_workflow_state|search_web|read_web_page)`,
+  String.raw`(?:[调調]用|[执執]行|[运運]行|使用)(?:工具|函[数數])? ?(?:propose_[a-z_]+|suggest_[a-z_]+|comment_on_document|report_difference|add_comment|set_workflow_state|search_web|read_web_page)`,
 ]
 
 /** All of them, for one look at a paragraph: most have none. */

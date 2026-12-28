@@ -44,7 +44,7 @@
  */
 import type { ModelReader } from '@nexgile/db'
 import type { AgentPromptToolPolicy } from '@nexgile/platform-client'
-import { releaseTurnWrite, reserveTurnWrite, turnLimitMessage, turnWritesOf, type TurnWrite, type TurnWriteLimits, type TurnWrites } from '../specs/agent-chat/limits.ts'
+import { leaveDifference, releaseDifference, releaseTurnWrite, reserveDifference, reserveTurnWrite, turnLimitMessage, turnWritesOf, type TurnWrite, type TurnWriteLimits, type TurnWrites } from '../specs/agent-chat/limits.ts'
 import { isPlaceOf } from '../specs/private-areas/store.ts'
 import type { RecoveryTurn } from '../specs/recovery/work-store.ts'
 import type { McpToolContext, McpToolDeps } from './tools/define.ts'
@@ -300,4 +300,46 @@ export async function withTurnWrite<T>(deps: McpToolDeps, ctx: McpToolContext, w
   }
   if (wrote && !wrote(result)) await giveBack()
   return result
+}
+
+/**
+ * DFT-2: a difference that the agent reports (`report_difference`). One that is known counts for nothing, also when the turn wrote
+ * down as many new ones as it may (`max`): so `run` is told whether there is room for a new one, and answers what became of it.
+ * `left`: there was none. It is counted then, and the answer is how many the turn found and did not write down so far.
+ */
+export async function withTurnDifference<T>(deps: McpToolDeps, ctx: McpToolContext, max: number, run: (hasRoom: boolean) => Promise<T>, outcomeOf: (result: T) => 'new' | 'known' | 'left'): Promise<{ result: T; left: number }> {
+  const turn = agentTurnOf(ctx)
+  if (!turn) return { result: await run(true), left: 0 }
+  let hasRoom = false
+  await changeTurnWrites(deps, ctx, turn, (writes, streaming) => {
+    if (!streaming && !isLetThrough(turn)) throw new McpToolFailure('forbidden', 'This answer has ended; nothing more can be changed from it.')
+    const d = reserveDifference(writes, max)
+    hasRoom = d.allowed
+    return d.writes
+  })
+  const giveBack = async () => {
+    if (!hasRoom) return
+    await changeTurnWrites(deps, ctx, turn, releaseDifference).catch((releaseErr: unknown) => {
+      deps.app.logger.warn('A difference that was not written down could not be given back', { event: 'agent_turn_write_release_failed', message_id: turn.messageId, err: releaseErr })
+    })
+  }
+  let result: T
+  try {
+    result = await run(hasRoom)
+  } catch (err) {
+    await giveBack()
+    throw err
+  }
+  const outcome = outcomeOf(result)
+  if (outcome !== 'new') await giveBack()
+  let left = 0
+  if (outcome === 'left' && !hasRoom) {
+    deps.app.metrics.specsAgentLimitRefusals.inc({ limit: 'chat_differences_per_turn' })
+    await changeTurnWrites(deps, ctx, turn, (writes) => {
+      const now = leaveDifference(writes)
+      left = now.differencesLeft ?? 0
+      return now
+    })
+  }
+  return { result, left }
 }

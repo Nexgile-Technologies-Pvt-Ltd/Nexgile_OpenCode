@@ -28,7 +28,7 @@
  */
 import { AGENT_CHAT_LIMITS, AUTOMATION_LIMITS, type AgentPromptToolPolicy, type AutomationAction, type SpecsAction } from '@nexgile/platform-client'
 import { feedbackActionsOf } from '../feedback/authz.ts'
-import { isChatOnlyTool, isConfirmOnlyTool, isNamedOnlyTool, isTestOnlyTool, isWorkflowTool, NOTE_FOR_NEXT_RUN, REPORT_SECURITY_FINDING, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS, SYSTEM_TOOL } from '../mcp/client-tools.ts'
+import { isChatOnlyTool, isConfirmOnlyTool, isNamedOnlyTool, isTestOnlyTool, isWorkflowTool, NOTE_FOR_NEXT_RUN, REPORT_DIFFERENCE, REPORT_SECURITY_FINDING, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS, SYSTEM_TOOL } from '../mcp/client-tools.ts'
 import { roleAllowsSpecs, type SpecsRole } from '../specs/authz.ts'
 import { charsOf, notesLines, type NotesForRun } from './note-rules.ts'
 
@@ -57,6 +57,7 @@ export const AGENT_PROMPT_TOOLS: readonly string[] = Object.freeze([...AGENT_PRO
 export const AGENT_WRITE_ACTIONS: Readonly<Record<string, SpecsAction>> = Object.freeze({
   suggest_spec_change: 'document.suggest',
   comment_on_document: 'document.comment',
+  report_difference: 'document.comment',
   add_comment: 'document.comment',
   propose_document: 'spec.create',
   write_programme_week: 'project.manage',
@@ -69,6 +70,7 @@ export const AGENT_FEEDBACK_WRITE_TOOLS: readonly string[] = Object.freeze(['tri
 const WRITE_WORDS: Readonly<Record<string, string>> = Object.freeze({
   suggest_spec_change: 'suggest changes to documents',
   comment_on_document: 'comment on documents',
+  report_difference: 'report differences between code and documents',
   add_comment: 'comment on work items',
   propose_document: 'create documents',
   write_programme_week: "write a programme's weekly page",
@@ -89,8 +91,12 @@ export function toolsThatAlwaysAsk(tools: Readonly<Record<string, AgentPromptToo
   return Object.keys(tools).filter((t) => isConfirmOnlyTool(t) && tools[t] === 'allow')
 }
 
-/** A tool's policy: the action's, else its default (reads `allow`, writes `confirm`, one that always asks or that only a programme has `deny`). */
+/**
+ * A tool's policy: the action's, else its default (reads `allow`, writes `confirm`, one that always asks or that only a programme has `deny`).
+ * DFT-2: a difference is what a comment said before, so an automation that was set up then may report one as it may comment.
+ */
 export function agentToolPolicy(tools: Readonly<Record<string, AgentPromptToolPolicy>>, tool: string): AgentPromptToolPolicy {
+  if (tool === REPORT_DIFFERENCE && !Object.hasOwn(tools, tool)) return agentToolPolicy(tools, 'comment_on_document')
   if (isConfirmOnlyTool(tool)) return Object.hasOwn(tools, tool) && tools[tool] !== 'deny' ? 'confirm' : 'deny'
   return Object.hasOwn(tools, tool) ? (tools[tool] as AgentPromptToolPolicy) : isNamedOnlyTool(tool) ? 'deny' : isAgentWriteTool(tool) ? 'confirm' : 'allow'
 }
@@ -277,7 +283,8 @@ function messageWith(m: AgentPromptMessageInput, skillChars: number): string {
     .map((k) => [k, String(m.triggerSummary[k])] as const)
     .filter(([, v]) => ID_OR_CODE.test(v))
     .map(([k, v]) => `${k}: ${v}`)
-  const denied = AGENT_PROMPT_TOOLS.filter((t) => m.tools[t] === 'deny')
+  // DFT-2: a run that may not comment is told that, and nothing of the tool beside it
+  const denied = AGENT_PROMPT_TOOLS.filter((t) => m.tools[t] === 'deny' && !(t === REPORT_DIFFERENCE && m.tools.comment_on_document === 'deny'))
   const confirm = AGENT_PROMPT_TOOLS.filter((t) => m.tools[t] === 'confirm')
   const who = m.runAsName ? ` as ${oneLine(m.runAsName)}` : ''
   const firstRun = m.triggerSummary.type === 'first_run'

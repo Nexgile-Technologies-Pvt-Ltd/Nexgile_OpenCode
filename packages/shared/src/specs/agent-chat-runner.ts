@@ -384,6 +384,8 @@ export function specAgentChatSourceSlug(chatId: string): string {
 export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'suggest_spec_change',
   'comment_on_document',
+  // DFT-2: code and documents that say different things, for a person to decide
+  'report_difference',
   'add_comment',
   // AGT-2.2: proposals the person applies in the chat
   'propose_document',

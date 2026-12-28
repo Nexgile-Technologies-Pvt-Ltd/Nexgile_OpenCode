@@ -27,6 +27,8 @@ import { GIT_PROVIDERS } from './git.ts'
 
 export const DIFFERENCE_LIMITS = {
   places: 5,
+  /** New ones that one run of an automation, or one answer of the agent, writes down; it says how many more it found. */
+  perRun: 20,
   questionChars: 300,
   /** An extract of code, and what a passage says. */
   codeChars: 500,

@@ -343,6 +343,7 @@ const TOOLS: Record<string, Entry<Args>> = {
   add_comment: { none: MADE_HERE },
   // RVW-1: a finding names the place that says something else, which may be the file
   comment_on_document: { about: 'plan', ask: (t) => ({ organisation: place.slug, document: place.requirements, quote: quoted, body: `The plan says otherwise (${requestId()})`, kind: 'contradicts', other: { fileId: t.id, quote: SAID } }), reader: 'needs_person' },
+  report_difference: { none: MADE_HERE },
   propose_work_items: { none: MADE_HERE },
   propose_rename: { none: NO_KNOWLEDGE },
   propose_structure: { none: 'divides the specification into folders; knowledge files are not in them' },

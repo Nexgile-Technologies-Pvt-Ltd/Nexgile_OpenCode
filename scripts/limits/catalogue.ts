@@ -32,6 +32,7 @@ import {
   COMMENT_LIMITS,
   CONTRACT_LIMITS,
   DESIGN_REGISTRY_LIMITS,
+  DIFFERENCE_LIMITS,
   DRIFT_CONTRACT_CHANGES_MAX,
   DRIFT_CONTRACTS_MAX,
   EGRESS_MAX_HOSTS,
@@ -2360,6 +2361,9 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Suggestions an Ask the agent answer makes through its tools', key: 'answer', limit: withVariable(num(a.chatSuggestionsPerTurn), 'SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN'), window: '—', over: 'the tool answers `limit_reached` (`details.limit`: `suggestions_per_turn`); the agent says what it did not do', owner: 'AGT-2', variables: ['SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN'] },
     { what: "Documents an Ask the agent answer's suggestions and comments are in", key: 'answer', limit: withVariable(num(a.chatDocumentsPerTurn), 'SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN'), window: '—', over: 'a write in another document answers `limit_reached` (`documents_per_turn`)', owner: 'AGT-2', variables: ['SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN'] },
     { what: 'Comments (on documents and work items) an Ask the agent answer writes', key: 'answer', limit: withVariable(num(a.chatCommentsPerTurn), 'SPECS_AGENT_CHAT_COMMENTS_PER_TURN'), window: '—', over: 'the tool answers `limit_reached` (`comments_per_turn`)', owner: 'AGT-2', variables: ['SPECS_AGENT_CHAT_COMMENTS_PER_TURN'] },
+    // DFT-2: what the code and the documents say differently
+    { what: 'New differences between code and documents that one Ask the agent answer, or one run of an automation, writes down (known ones do not count)', key: 'answer; run', limit: num(DIFFERENCE_LIMITS.perRun), window: '—', over: 'report_difference answers `limit_reached` with how many more it found so far (`details.left`); the agent says so in its answer', owner: 'DFT-2' },
+    { what: 'Differences between code and documents of a project that wait for a decision', key: 'project', limit: num(DIFFERENCE_LIMITS.waiting), window: 'at once', over: 'a new one is not written down: report_difference answers `limit_reached`, a check goes on without it', owner: 'DFT-1' },
     { what: 'Proposals an Ask the agent answer carries (its tools and its text together)', key: 'answer', limit: num(AGENT_CHAT_LIMITS.proposalsPerMessage), window: '—', over: 'a proposal tool answers `limit_reached`; more in the text are dropped', owner: 'AGT-2' },
     { what: "People the Ask the agent's comment mentions (members of the project only)", key: 'comment', limit: num(AGENT_CHAT_LIMITS.mentionsPerComment), window: '—', over: 'the other mentions are left as plain names (`droppedMentions`); nothing is refused', owner: 'AGT-2' },
     // AGT-8: the web of one answer (search_web, read_web_page)

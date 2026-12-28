@@ -475,21 +475,33 @@ export function shortDefinition<T>(value: T): T {
   return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (saidTwice(k) ? [] : [[k, shortDefinition(v)]]))) as T
 }
 
+/** Arguments that name something that is there: a model copies them, so how long one may be tells it nothing. */
+const NAMES_OF_THINGS: ReadonlySet<string> = new Set(['project', 'spec', 'item', 'items', 'plan', 'theme', 'ticket', 'tracker', 'system', 'repository', 'path', 'paths', 'commit', 'release', 'table', 'column', 'list', 'point', 'place', 'section', 'feature', 'featureDocument', 'routine', 'rule', 'cursor'])
+
 /**
  * The arguments without `additionalProperties: false` in the objects inside them (450 tokens in the tools of one chat): the tool's own
- * list says it once. And without the form of an ID (250 tokens): an ID is copied from an answer, never made up.
+ * list says it once. And without the form of an ID (250 tokens) and the largest length of a name (350): both are copied from an
+ * answer, never made up.
  */
-function closedOnce<T>(value: T, inside = false): T {
-  if (Array.isArray(value)) return value.map((v) => closedOnce(v, true)) as T
+function closedOnce<T>(value: T, inside = false, name?: string): T {
+  if (Array.isArray(value)) return value.map((v) => closedOnce(v, true, name)) as T
   if (value === null || typeof value !== 'object') return value
-  return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => ((inside && k === 'additionalProperties' && v === false) || (k === 'format' && v === 'uuid') ? [] : [[k, closedOnce(v, true)]]))) as T
+  const isCopied = name !== undefined && NAMES_OF_THINGS.has(name)
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([k, v]) => {
+      if ((inside && k === 'additionalProperties' && v === false) || (k === 'format' && v === 'uuid') || (isCopied && k === 'maxLength')) return []
+      // under `properties` a key is an argument's own name
+      if (k === 'properties' && v !== null && typeof v === 'object') return [[k, Object.fromEntries(Object.entries(v).map(([n, p]) => [n, closedOnce(p, true, n)]))]]
+      return [[k, closedOnce(v, true, k === 'items' ? name : undefined)]]
+    }),
+  ) as T
 }
 
 /**
  * Arguments that mean the same in every tool, up to thirty times each: what they are stands in the first tool of a turn's
  * list that takes them. One that a tool describes otherwise keeps its own words.
  */
-const SAID_ONCE_A_LIST: ReadonlySet<string> = new Set(['requestId', 'project', 'cursor', 'summary', 'spec', 'document', 'item', 'prefix', 'suffix', 'plan', 'theme', 'reason'])
+const SAID_ONCE_A_LIST: ReadonlySet<string> = new Set(['requestId', 'project', 'cursor', 'summary', 'spec', 'document', 'item', 'prefix', 'suffix', 'plan', 'theme', 'reason', 'repository', 'ticket', 'tracker', 'comment', 'rule', 'exact'])
 
 /** Arguments with a long shape that two tools take in the same way (what a text rests on): the second one keeps the shape and names the first for the words. */
 const EXPLAINED_ONCE_A_LIST: ReadonlySet<string> = new Set(['sources', 'evidence', 'states'])

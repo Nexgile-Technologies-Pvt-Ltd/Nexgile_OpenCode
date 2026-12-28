@@ -479,6 +479,8 @@ export const AutomationPendingCall = z.strictObject({
   tool: z.string().max(64),
   arguments: z.record(z.string(), z.unknown()).nullable(),
   document: z.strictObject({ kind: z.string().max(64), name: z.string().max(200).nullable(), title: z.string().max(400), specSlug: z.string().max(200).nullable(), specTitle: z.string().max(400).nullable() }).nullable(),
+  /** What the other documents are that the arguments name by id (`documents` of `report_difference`): only for those who see the arguments. */
+  names: z.array(z.strictObject({ id: Id, name: z.string().max(1000) })).max(20).optional(),
   reason: z.string().max(4000).nullable(),
   status: z.enum(AUTOMATION_PENDING_CALL_STATUSES),
   result: z.strictObject({ code: z.string().max(64), text: z.string().max(4000) }).nullable(),

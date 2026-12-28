@@ -20,6 +20,10 @@ export interface DifferencesEnv {
   enabled: (orgId: string) => boolean
   /** The Git host of a connected repository, with contents read. */
   host: CodeCheckEnv['host']
+  /** What a repository's `.nexgileignore` keeps from the agent; nothing when not given (tests). */
+  hidden?: CodeCheckEnv['hidden']
+  /** Waits before a host is asked again; `Bun.sleep` when not given. */
+  wait?: (ms: number) => Promise<void>
 }
 
 export function differencesEnv(deps: AppDeps): DifferencesEnv {
@@ -32,5 +36,6 @@ export function differencesEnv(deps: AppDeps): DifferencesEnv {
     notifier: createSpecsNotifier(deps.notifier),
     enabled: (orgId) => deps.flags.isEnabled(DIFFERENCES_FLAG, { orgId }),
     host: code.host,
+    hidden: code.hidden,
   }
 }

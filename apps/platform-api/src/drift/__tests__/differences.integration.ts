@@ -15,346 +15,78 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
-import { createJobQueue, type JobQueue } from '@nexgile/db'
-import { Difference, DifferenceCounts, DifferenceList, DIFFERENCE_LIMITS } from '@nexgile/platform-client'
-import type { z } from 'zod'
-import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
-import { createFakeGitLab, type FakeGitLab } from '../../../test/fakes/fake-gitlab.ts'
-import { createFakeNetwork } from '../../../test/fakes/fake-network.ts'
-import { FakeGitRepository, type FileContent } from '../../../test/fakes/git-repository.ts'
-import { githubConfigOf } from '../../../test/helpers/github.ts'
-import { testFixtures } from '../../../test/helpers/github-world.ts'
-import { writeMarkdown } from '../../../test/helpers/feature-rules.ts'
-import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../test/helpers/two-orgs.ts'
-import { FlagService, staticFlagSource } from '../../flags/flags.ts'
-import type { AppDeps } from '../../http/deps.ts'
-import { JobRegistry, RetryJobAt, type JobContext } from '../../jobs/registry.ts'
-import { createGitTokenDeps } from '../../modules/git/connections.ts'
-import type { GitEvent } from '../../modules/git/event-bus.ts'
-import { createCapturingLogger } from '../../observability/logger.ts'
-import { MetricsRegistry } from '../../observability/metrics.ts'
+import { DIFFERENCE_LIMITS } from '@nexgile/platform-client'
+import { addMember, type Person } from '../../../test/helpers/two-orgs.ts'
+import { RetryJobAt } from '../../jobs/registry.ts'
 import type { ExportPartContext } from '../../privacy/index.ts'
-import { materializeInTx } from '../../specs/collab/materialize.ts'
-import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
-import { differencesEnv, endDifferences, recordDifferences, registerDifferences, settlePullRequest, startDifferencePushes, type DifferencesEnv, type FoundBy, type FoundDifference } from '../differences/index.ts'
+import { putMember } from '../../specs/store.ts'
+import { endDifferences, settlePullRequest, type FoundBy, type FoundDifference } from '../differences/index.ts'
 import { differencesPart } from '../differences/privacy.ts'
-import { DIFFERENCES_PUSH_JOB, DIFFERENCES_TELL_JOB, TELL_AFTER_MS } from '../differences/queue.ts'
+import { DIFFERENCES_PUSH_JOB } from '../differences/queue.ts'
+import {
+  A,
+  actor,
+  app,
+  audited,
+  basket,
+  byAutomation,
+  byPullRequest,
+  code,
+  CODE,
+  commit,
+  counts,
+  decide,
+  deps,
+  DESIGN,
+  design,
+  env,
+  failure,
+  follow,
+  gh,
+  git,
+  GITHUB,
+  GITLAB,
+  gitlab,
+  handOver,
+  headOf,
+  list,
+  log,
+  n,
+  nextTest,
+  off,
+  on,
+  one,
+  org,
+  P,
+  path,
+  pr,
+  push,
+  pushEvent,
+  record,
+  reopen,
+  repo,
+  requirement,
+  REQUIREMENTS,
+  run,
+  scene,
+  type Scene,
+  sctx,
+  startWorld,
+  steps,
+  stopWorld,
+  told,
+  toldNow,
+  w,
+  withBasket,
+  write,
+} from './differences-world.ts'
 
 setDefaultTimeout(90_000)
 
-type Host = 'github' | 'gitlab'
-type Files = Record<string, FileContent>
-const GITHUB = 'octo-org/shop'
-const GITLAB = 'acme/platform/shop'
-const GITLAB_PROJECT = 9718
-
-let gh: FakeGitHub
-let gitlab: FakeGitLab
-let w: OrgsWorld
-let app: WorldApp
-let off: WorldApp
-let deps: AppDeps
-let env: DifferencesEnv
-let queue: JobQueue
-let stopPushes: () => void
-let sctx: SpecsContext
-let A = ''
-const on = { differences: true }
-const P = {} as Record<'owner' | 'admin' | 'editor' | 'commenter' | 'viewer' | 'outsider', Person>
-const git: Record<Host, string> = { github: '', gitlab: '' }
-const repo = {} as Record<Host, FakeGitRepository>
-const registry = new JobRegistry()
-const log = createCapturingLogger({ env: 'test', version: 'test' })
-const org = () => `/api/v1/orgs/${A}`
-
-let deliveries = 0
-/** The host's event of a push, as its webhook brings it to the bus. */
-const pushEvent = (host: Host, branch: string, before: string | null, after: string | null): GitEvent => {
-  const none = '0'.repeat(40)
-  const payload = { ref: `refs/heads/${branch}`, before: before ?? none, after: after ?? none, ...(after === null ? { deleted: true } : {}) }
-  return {
-    provider: host,
-    orgId: A,
-    repositoryId: git[host],
-    event: host === 'github' ? 'push' : 'Push Hook',
-    action: null,
-    deliveryId: `dft-${++deliveries}`,
-    payload: { ...payload, ...(host === 'github' ? { repository: { default_branch: 'main' } } : { object_kind: 'push', project: { default_branch: 'main' } }) },
-  } as unknown as GitEvent
-}
-
-/** Runs the queued jobs of a kind that are due at `at` (all of them without it); what each failed with, or null. */
-async function run(kind: string, at?: number): Promise<Array<Error | null>> {
-  if (at === undefined) await w.t.admin`update jobs set run_at = now() where kind = ${kind} and status in ('queued', 'failed')`
-  else await w.t.admin`update jobs set run_at = now() where kind = ${kind} and status in ('queued', 'failed') and run_at <= ${new Date(at)}`
-  const out: Array<Error | null> = []
-  for (const job of await queue.claim('differences-test', [kind], 200, 60)) {
-    const ctx: JobContext = { jobId: job.id, kind: job.kind, orgId: job.orgId, attempt: job.attempt, maxAttempts: job.maxAttempts, log: log.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date(w.clock.now) }
-    const failed = await registry.get(job.kind)!.handler(job.payload, ctx).then(
-      () => null,
-      (err: unknown) => err as Error,
-    )
-    await (failed ? queue.fail(job.id, 'differences-test', failed) : queue.complete(job.id, 'differences-test'))
-    out.push(failed)
-  }
-  return out
-}
-const follow = async () => expect((await run(DIFFERENCES_PUSH_JOB)).filter(Boolean)).toEqual([])
-/** Two minutes later: who was told, with how many and which one. */
-async function told(): Promise<Array<{ who: string; differences: number; number: number | null }>> {
-  w.clock.now += TELL_AFTER_MS + 1
-  expect((await run(DIFFERENCES_TELL_JOB)).filter(Boolean)).toEqual([])
-  return toldNow()
-}
-async function toldNow() {
-  const rows = (await w.t.admin`delete from notifications where org_id = ${A} and type = 'specs.drift.differences_waiting' returning user_id, payload`) as Array<{ user_id: string; payload: { differences: number; number: number | null } }>
-  const name = (id: string) => Object.entries(P).find(([, p]) => p.userId === id)?.[0] ?? id
-  return rows.map((r) => ({ who: name(r.user_id), differences: r.payload.differences, number: r.payload.number })).sort((a, b) => a.who.localeCompare(b.who))
-}
-
-beforeAll(async () => {
-  const fixtures = testFixtures()
-  fixtures.repositories = [{ fullName: GITHUB, id: 52_180, private: true, defaultBranch: 'main' }]
-  fixtures.installations = [{ id: 42, account: 'octo-org', repositorySelection: 'selected', repositories: [GITHUB], users: ['octo-owner'] }]
-  gh = await startFakeGitHub({ port: 0, fixtures })
-  gitlab = createFakeGitLab({ baseUrl: 'https://gitlab.test' })
-  gitlab.addGroup({ id: 77, fullPath: 'acme' })
-  gitlab.addGroup({ id: 78, fullPath: 'acme/platform', parentId: 77 })
-  gitlab.addProject({ id: GITLAB_PROJECT, path: 'shop', groupId: 78 })
-  gitlab.seedRepository(GITLAB_PROJECT, { 'README.md': '# Shop\n' })
-  repo.github = new FakeGitRepository(join(gh.gitRoot, `${GITHUB}.git`))
-  repo.gitlab = new FakeGitRepository(gitlab.repositoryPath(GITLAB_PROJECT))
-  const net = createFakeNetwork()
-  net.route('gitlab.test', { addresses: ['93.184.215.14'], port: gitlab.port })
-  w = await orgsWorld({ config: { github: githubConfigOf(gh) } })
-  const c = await twoOrgs(w, 'differ')
-  A = c.orgA.id
-  P.owner = c.members.A.owner
-  P.admin = c.members.A.admin
-  P.editor = c.members.A.editor
-  P.viewer = c.members.A.viewer
-  P.commenter = await w.signIn('differ-commenter@a.test')
-  await addMember(w, A, P.commenter, 'editor')
-  P.outsider = c.members.B.owner
-  const gitTokens = {
-    ...createGitTokenDeps({ db: w.t.db, config: w.config, auditSink: w.deps.auditSink, logger: log.logger, keys: w.deps.keys, registry: new MetricsRegistry(), now: () => w.clock.now }),
-    fetchRules: { resolve: net.resolve, fetch: net.fetch },
-  }
-  deps = { ...w.deps, gitTokens, logger: log.logger, now: () => w.clock.now }
-  app = w.app({ deps: { gitTokens } })
-  const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.drift_differences', { enabled: false }]])), logger: w.deps.logger })
-  await flags.start()
-  off = w.app({ deps: { gitTokens, flags } })
-  sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 10_000 }, now: () => w.clock.now }
-  queue = createJobQueue(w.t.db)
-  env = { ...differencesEnv(deps), enabled: () => on.differences }
-  registerDifferences(registry, deps)
-  stopPushes = startDifferencePushes(deps, deps.git.bus)
-  const now = new Date()
-  const installation = Bun.randomUUIDv7()
-  await w.t.admin`
-    insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
-    values (${installation}, ${A}, 'github', '42', 'octo-org', 'organization', 'selected', ${{ contents: 'write', metadata: 'read', pull_requests: 'write' }}::jsonb, ${P.owner.userId}, ${now}, ${now})`
-  git.github = Bun.randomUUIDv7()
-  await w.t.admin`
-    insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
-    values (${git.github}, ${A}, ${installation}, 'github', '52180', ${GITHUB}, 'main', true, ${`${gh.webUrl}/${GITHUB}`}, ${`${gh.webUrl}/${GITHUB}.git`}, ${now})`
-  const token = `glpat-${randomBytes(15).toString('base64url')}`
-  gitlab.addToken(token, { kind: 'project', targetId: GITLAB_PROJECT, scopes: ['read_api', 'read_repository'] })
-  const connected = await app.call(P.owner, 'POST', `${org()}/git/connections`, { provider: 'gitlab', baseUrl: 'https://gitlab.test', token, label: 'shop' })
-  expect(connected.status).toBe(201)
-  git.gitlab = connected.body.repositories[0].id
-}, 120_000)
-
-afterAll(async () => {
-  stopPushes?.()
-  gitlab?.stop()
-  if (w) {
-    const lines = [...log.lines, ...w.lines].join('\n')
-    // no path, no extract, no question and no reason in a log line
-    for (const word of ['jobs/case-', 'KEEP_DAYS', 'is a basket kept', 'only the example']) expect(lines.includes(word)).toBe(false)
-    await w.close()
-  }
-  await gh?.stop()
-}, 60_000)
-
-beforeEach(async () => {
-  gh.clearFaults()
-  on.differences = true
-  // the pushes of this test are not looked at for the projects of earlier ones
-  await w.t.admin`update spec_projects set archived_at = now() where org_id = ${A} and archived_at is null`
-  await w.t.admin`delete from jobs where kind in (${DIFFERENCES_PUSH_JOB}, ${DIFFERENCES_TELL_JOB})`
-  await toldNow()
-  w.clock.now += 3_601_000
-})
-
-// ── helpers ─────────────────────────────────────────────────────────────────
-
-const REQUIREMENTS = (days = '90 days', more = '') => `# Requirements
-
-## Requirement 1: Accounts
-
-### Acceptance criteria
-
-1.1 The shop SHALL sign a shopper out after 30 minutes.
-
-## Requirement 2: Saved basket
-
-### Acceptance criteria
-
-2.1 WHEN a shopper leaves THEN the shop SHALL keep the basket.
-2.2 The shop SHALL keep a saved basket for ${days}.
-2.3 The shop SHALL delete a saved basket ${days} after the last visit.
-${more}`
-const DESIGN = (days = '90 days') => `# Design
-
-## Overview
-
-The shop has a store for baskets.
-
-## Clean-up of baskets
-
-The job clear-baskets runs every night. It deletes baskets that nobody opened for ${days}.
-
-## Sign-in
-
-A session ends after 30 minutes.
-`
-/** `jobs/clear-baskets.ts` with the constant on line 6, after `above` more lines. */
-const CODE = (days: number | string = 60, above = 0, name = 'KEEP_DAYS') => `import { db } from '../db'
-import { log } from '../log'
-
-${'// more words of the job\n'.repeat(above)}const DAY_MS = 24 * 60 * 60 * 1000
-/** Baskets that nobody opened for this long are deleted. */
-const ${name} = ${days}
-
-export async function clearBaskets(now: Date) {
-  const before = new Date(now.getTime() - ${name} * DAY_MS)
-  const count = await db.baskets.deleteOlderThan(before)
-  log.info('baskets deleted', { count })
-}
-`
-
-let n = 0
-interface Scene {
-  host: Host
-  projectId: string
-  specId: string
-  /** The project's connection. */
-  at: string
-  requirements: string
-  design: string
-  /** The scene's own folder. */
-  dir: string
-  /** The job's file and the commit that has it. */
-  file: string
-  commit: string
-}
-
-const actor = () => ({ userId: P.owner.userId, source: 'person' as const })
-let messages = 0
-const headOf = (host: Host) => repo[host].head('main')
-function commit(host: Host, files: Files): string {
-  return repo[host].write('main', files, { parent: headOf(host)!, message: `commit ${++messages}` })!
-}
-/** A push of these files to the default branch, with its event and its jobs: the new head. */
-async function push(s: Scene, files: Files): Promise<string> {
-  const before = headOf(s.host)
-  const after = commit(s.host, files)
-  await deps.git.bus.publish(pushEvent(s.host, 'main', before, after))
-  await follow()
-  return after
-}
-
-/** A project with a spec, both documents, its repository, and the job's file that says 60. */
-async function scene(o: { host?: Host; repository?: boolean } = {}): Promise<Scene> {
-  const host = o.host ?? 'github'
-  const key = `DF${++n}`
-  const made = await w.t.db.withOrg(
-    A,
-    async (tx) => {
-      const project = await createProject(tx, sctx, actor(), { name: 'Shop', key, description: 'DFT-1', visibility: 'private' })
-      for (const role of ['editor', 'commenter', 'viewer'] as const) await putMember(tx, sctx, actor(), project.id, P[role].userId, role)
-      const { spec, documents } = await createSpec(tx, sctx, actor(), project.id, { name: 'Baskets', type: 'feature', description: 'Baskets of the shop' })
-      const of = (kind: string) => documents.find((d) => d.kind === kind)!.id
-      await writeMarkdown(tx, of('requirements'), REQUIREMENTS())
-      await writeMarkdown(tx, of('design'), DESIGN())
-      return { projectId: project.id, specId: spec.id, requirements: of('requirements'), design: of('design') }
-    },
-    { userId: P.owner.userId },
-  )
-  let at = ''
-  if (o.repository !== false) {
-    const connection = await app.call(P.owner, 'POST', `${org()}/spec-projects/${made.projectId}/repositories`, { gitRepositoryId: git[host] })
-    expect(connection.status).toBe(201)
-    at = connection.body.id
-  }
-  const dir = `jobs/case-${n}`
-  const file = `${dir}/clear-baskets.ts`
-  return { host, ...made, at, dir, file, commit: commit(host, { [file]: CODE() }) }
-}
-
-type Code = FoundDifference['code'][number]
-/** The constant as a check reads it at a commit. */
-function code(s: Scene, o: Partial<Code> & { text?: string; name?: string } = {}): Code {
-  const at = o.commit ?? s.commit
-  const path = o.path ?? s.file
-  const text = o.text ?? Buffer.from(Bun.spawnSync(['git', '-C', repo[s.host].dir, 'show', `${at}:${path}`]).stdout).toString()
-  const lines = text.split('\n')
-  const line = o.lineFrom ?? lines.findIndex((l) => l.startsWith(`const ${o.name ?? 'KEEP_DAYS'} =`)) + 1
-  return { repositoryId: git[s.host], commit: at, path, lineFrom: line, code: o.code ?? lines[line - 1]!, value: o.value === undefined ? '60 days' : o.value, file: lines }
-}
-const requirement = (s: Scene, anchor = '2.2', more: Partial<FoundDifference['passages'][number]> = {}) => ({ documentId: s.requirements, anchor, value: '90 days', ...more })
-const design = (s: Scene, more: Partial<FoundDifference['passages'][number]> = {}) => ({ documentId: s.design, anchor: 'Clean-up of baskets', says: 'It deletes baskets that nobody opened for 90 days.', value: '90 days', ...more })
-/** The difference of the plan: requirement 90, design 90, code 60. */
-const basket = (s: Scene, o: Partial<FoundDifference> = {}): FoundDifference => ({ question: 'How long is a basket kept?', passages: [requirement(s), design(s)], code: [code(s)], opinion: { side: 'text', reason: 'The pull request says that baskets take too much space.' }, ...o })
-
-const pr = (s: Scene, number = 214, merged = true) => ({ repositoryId: git[s.host], number, title: 'Smaller basket table', author: 'mia-member', mergedAt: merged ? new Date(w.clock.now - 60_000) : null })
-let keys = 0
-const byPullRequest = (s: Scene, o: { number?: number; merged?: boolean; commit?: string; key?: string } = {}): FoundBy => ({ by: 'pull_request', key: o.key ?? `check-${++keys}`, commit: o.commit ?? s.commit, pullRequest: pr(s, o.number, o.merged ?? true) })
-const byAutomation = (s: Scene, o: { commit?: string; key?: string } = {}): FoundBy => ({ by: 'automation', key: o.key ?? `run-${++keys}`, commit: o.commit ?? s.commit, repositoryId: git[s.host] })
-const record = (s: Scene, source: FoundBy, ...found: FoundDifference[]) => recordDifferences(env, A, s.projectId, source, found)
-/** A scene with the difference of the plan, that waits. */
-async function withBasket(o: Parameters<typeof scene>[0] = {}): Promise<Scene> {
-  const s = await scene(o)
-  expect(await record(s, byPullRequest(s), basket(s))).toEqual([{ is: 'new', id: expect.any(String), number: 1 }])
-  await follow()
-  return s
-}
-
-const path = (s: Scene, rest = '') => `${org()}/spec-projects/${s.projectId}/differences${rest}`
-type Diff = z.infer<typeof Difference>
-async function list(s: Scene, query = 'state=all', who = P.viewer): Promise<Diff[]> {
-  const res = await app.call(who, 'GET', path(s, query ? `?${query}` : ''))
-  expect(res.status).toBe(200)
-  return DifferenceList.parse(res.body).items
-}
-async function one(s: Scene, number = 1, who = P.viewer): Promise<Diff> {
-  const res = await app.call(who, 'GET', path(s, `/${number}`))
-  expect(res.status).toBe(200)
-  return Difference.parse(res.body)
-}
-const counts = async (s: Scene, who = P.viewer) => DifferenceCounts.parse((await app.call(who, 'GET', path(s, '/counts'))).body)
-const decide = (s: Scene, who: Person, body: unknown, number = 1) => app.call(who, 'POST', path(s, `/${number}/decide`), body)
-const handOver = (s: Scene, who: Person, userId: string | null, number = 1) => app.call(who, 'POST', path(s, `/${number}/hand-over`), { userId })
-const reopen = (s: Scene, who: Person, number = 1) => app.call(who, 'POST', path(s, `/${number}/reopen`))
-const failure = (res: { status: number; body: any }) => [res.status, res.body?.error?.code, res.body?.error?.details?.reason].filter((v) => v !== undefined)
-
-/** The text of a document as its room writes it down. */
-async function write(documentId: string, markdown: string, who = P.editor): Promise<void> {
-  const out = await w.t.db.withOrg(A, (tx) => materializeInTx(tx, { audit: w.deps.auditSink } as never, { documentId, markdown, actorUserId: who.userId, maxBytes: 1_000_000 }), { userId: who.userId })
-  expect(out.status).toBe('changed')
-}
-
-/** The audit rows of a project's differences, oldest first. */
-async function audited(s: Scene): Promise<Array<{ action: string; actor: string | null; details: Record<string, unknown> }>> {
-  const rows = (await w.t.admin`
-    select action, actor_type, actor_id, details from audit_events where org_id = ${A} and action like 'specs.difference.%' and details ->> 'project_id' = ${s.projectId} order by id`) as Array<{ action: string; actor_type: string; actor_id: string | null; details: Record<string, unknown> }>
-  return rows.map((r) => ({ action: r.action.slice('specs.difference.'.length), actor: r.actor_type === 'user' ? r.actor_id : null, details: r.details }))
-}
-const steps = async (s: Scene) => (await audited(s)).map((r) => r.action)
+beforeAll(() => startWorld('differ'), 120_000)
+afterAll(stopWorld, 60_000)
+beforeEach(nextTest)
 
 // ── the normal way ──────────────────────────────────────────────────────────
 

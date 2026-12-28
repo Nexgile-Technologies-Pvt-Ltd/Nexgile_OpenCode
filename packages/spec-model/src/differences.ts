@@ -15,7 +15,7 @@
  */
 import { codeSigns } from './code-evidence.ts';
 import { headingOf, specLines } from './grammar/spec/lines.ts';
-import { wordOverlap, wordsOf, type SourceAnchor } from './source-anchors.ts';
+import { resolveSourceAnchor, wordOverlap, wordsOf, type SourceAnchor } from './source-anchors.ts';
 import { numbersInDigits } from './written-numbers.ts';
 
 export const DIFFERENCE_SIDES = ['requirement', 'design', 'code'] as const;
@@ -377,16 +377,23 @@ export function likeness(known: readonly DifferencePlaceKey[], found: readonly D
 
 // ---- the words of a passage ----
 
-/** Everything under a place of a document: a criterion's sentence, or a heading's whole part. */
-export function wordsUnder(markdown: string, anchor: Pick<SourceAnchor, 'kind' | 'line' | 'endLine' | 'text' | 'whole'>): string {
+/** The first line behind a place of a document, or null when it goes to the end: a criterion's own lines, or a heading's whole part. */
+function endOf(markdown: string, anchor: Pick<SourceAnchor, 'kind' | 'line' | 'endLine'>): number | null {
   const own = specLines(markdown).flatMap((line) => {
     const heading = headingOf(line);
     return heading ? [{ line: line.number, level: heading.level }] : [];
   });
   const at = own.find((h) => h.line === anchor.line);
-  if (anchor.kind === 'criterion' || !at) return anchor.whole ?? anchor.text;
-  const next = own.find((h) => h.line > at.line && h.level <= at.level);
-  return `${anchor.text}\n${markdown.replace(/\r\n?/g, '\n').split('\n').slice(at.line, next ? next.line - 1 : undefined).join('\n')}`.trim();
+  if (anchor.kind === 'criterion' || !at) return anchor.endLine + 1;
+  return own.find((h) => h.line > at.line && h.level <= at.level)?.line ?? null;
+}
+
+/** Everything under a place of a document: a criterion's sentence, or a heading's whole part. */
+export function wordsUnder(markdown: string, anchor: Pick<SourceAnchor, 'kind' | 'line' | 'endLine' | 'text' | 'whole'>): string {
+  const lines = markdown.replace(/\r\n?/g, '\n').split('\n');
+  if (anchor.kind === 'criterion' || !specLines(markdown).some((line) => line.number === anchor.line && headingOf(line))) return anchor.whole ?? anchor.text;
+  const end = endOf(markdown, anchor);
+  return `${anchor.text}\n${lines.slice(anchor.line, end === null ? undefined : end - 1).join('\n')}`.trim();
 }
 
 const sentencesOf = (text: string): string[] => text.split('\n').flatMap((line) => line.split(/(?<=[.!?])\s+|(?<=[。！？])/)).filter((s) => wordsOf(s).length > 0);
@@ -407,4 +414,57 @@ export function passageNow(under: string, says: string): string | null {
     if (score >= SAME_SENTENCE && (!best || score > best.score)) best = { text, score };
   }
   return best?.text ?? null;
+}
+
+// ---- where a quoted sentence stands ----
+
+/** A list's or a quote's mark, and the number a criterion is written with, before the words of a line. */
+const LINE_MARKS = /^\s*(?:>\s*)*(?:(?:[-*+]|\d{1,9}[.)])\s+)?/;
+
+/**
+ * The places of a document that hold these words, each the innermost one: the criterion whose sentence they are of, else the
+ * requirement or the heading they stand under. In the order of the text, each place once. Capitals, spaces, line breaks and
+ * Markdown's marks do not count.
+ */
+export function placesOfQuote(markdown: string, anchors: readonly SourceAnchor[], quote: string): SourceAnchor[] {
+  const words: string[] = [];
+  const lineOf: number[] = [];
+  const lines = markdown.replace(/\r\n?/g, '\n').split('\n');
+  lines.forEach((text, i) => {
+    for (const w of wordsOf(text)) {
+      words.push(w);
+      lineOf.push(i + 1);
+    }
+  });
+  const find = (want: readonly string[]): SourceAnchor[] => {
+    const found = new Set<SourceAnchor>();
+    if (want.length === 0) return [];
+    for (let at = words.indexOf(want[0]!); at >= 0; at = words.indexOf(want[0]!, at + 1)) {
+      if (!want.every((w, i) => words[at + i] === w)) continue;
+      const [from, to] = [lineOf[at]!, lineOf[at + want.length - 1]!];
+      const holds = (a: SourceAnchor) => a.line <= from && (a.kind === 'heading' || to <= a.endLine);
+      const place = anchors.filter((a) => a.kind === 'criterion' && holds(a)).at(-1) ?? anchors.filter((a) => a.kind !== 'criterion' && holds(a)).at(-1);
+      if (place) found.add(place);
+    }
+    return [...found];
+  };
+  const asWritten = find(wordsOf(quote));
+  return asWritten.length > 0 ? asWritten : find(wordsOf(quote.split('\n').map((line) => line.replace(LINE_MARKS, '')).join('\n')));
+}
+
+export type QuotedPlace = { is: 'one'; anchor: SourceAnchor } | { is: 'none' } | { is: 'several'; anchors: SourceAnchor[] };
+
+/**
+ * The one place of a document where a quoted sentence stands. `place`, as a person or an agent names it, decides between
+ * several; when it names another one than the only place that has the words, the words are right.
+ */
+export function placeOfQuote(markdown: string, anchors: readonly SourceAnchor[], quote: string, place?: string | null): QuotedPlace {
+  const found = placesOfQuote(markdown, anchors, quote);
+  if (found.length === 0) return { is: 'none' };
+  if (found.length === 1) return { is: 'one', anchor: found[0]! };
+  const named = place ? resolveSourceAnchor(place, anchors) : null;
+  if (named && found.includes(named)) return { is: 'one', anchor: named };
+  const end = named && endOf(markdown, named);
+  const under = named ? found.filter((a) => a.line >= named.line && (end === null || a.line < end!)) : [];
+  return under.length === 1 ? { is: 'one', anchor: under[0]! } : { is: 'several', anchors: under.length > 0 ? under : found };
 }

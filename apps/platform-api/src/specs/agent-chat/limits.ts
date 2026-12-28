@@ -59,6 +59,9 @@ export interface TurnWrites {
   comments: number
   /** The documents its suggestions and comments are in, with how many of them each holds. */
   documents: Record<string, number>
+  /** DFT-2: the differences it wrote down (`report_difference`), and those it found past `DIFFERENCE_LIMITS.perRun`; absent: none. */
+  differences?: number
+  differencesLeft?: number
 }
 
 /** The per-turn limits (the `SPECS_AGENT_CHAT_*_PER_TURN` settings). */
@@ -80,13 +83,16 @@ export type TurnWriteDecision = { allowed: true; writes: TurnWrites } | { allowe
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : 0)
 
+/** The counts of differences as they are stored: a turn without any holds none. */
+const differencesOf = (w: Pick<TurnWrites, 'differences' | 'differencesLeft'>) => ({ ...(w.differences ? { differences: w.differences } : {}), ...(w.differencesLeft ? { differencesLeft: w.differencesLeft } : {}) })
+
 /** A stored `turn_writes` (null before the first write), read leniently: what is not a positive count is none. */
 export function turnWritesOf(raw: unknown): TurnWrites {
   const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}
   const docs = o.documents && typeof o.documents === 'object' && !Array.isArray(o.documents) ? (o.documents as Record<string, unknown>) : {}
   const documents: Record<string, number> = {}
   for (const [id, n] of Object.entries(docs)) if (count(n) > 0) documents[id] = count(n)
-  return { suggestions: count(o.suggestions), comments: count(o.comments), documents }
+  return { suggestions: count(o.suggestions), comments: count(o.comments), documents, ...differencesOf({ differences: count(o.differences), differencesLeft: count(o.differencesLeft) }) }
 }
 
 /**
@@ -107,12 +113,25 @@ export function reserveTurnWrite(writes: TurnWrites, write: TurnWrite, limits: T
   return {
     allowed: true,
     writes: {
+      ...writes,
       suggestions: writes.suggestions + (write.kind === 'suggestion' ? 1 : 0),
       comments: writes.comments + (write.kind === 'comment' ? 1 : 0),
       documents,
     },
   }
 }
+
+/** DFT-2: takes the place of one more difference, when there is one (`max` a turn). */
+export function reserveDifference(writes: TurnWrites, max: number): { allowed: boolean; writes: TurnWrites } {
+  const has = writes.differences ?? 0
+  return has < max ? { allowed: true, writes: { ...writes, differences: has + 1 } } : { allowed: false, writes }
+}
+
+/** DFT-2: gives back the place of a difference that was not written down. */
+export const releaseDifference = ({ differences, differencesLeft, ...rest }: TurnWrites): TurnWrites => ({ ...rest, ...differencesOf({ differences: Math.max(0, (differences ?? 0) - 1), differencesLeft }) })
+
+/** DFT-2: counts one that was found and not written down because the turn wrote as many as it may. */
+export const leaveDifference = (writes: TurnWrites): TurnWrites => ({ ...writes, differencesLeft: (writes.differencesLeft ?? 0) + 1 })
 
 /** Gives back what `reserveTurnWrite` took for a write that then failed: the count, and the document once it holds none. */
 export function releaseTurnWrite(writes: TurnWrites, write: TurnWrite): TurnWrites {
@@ -123,6 +142,7 @@ export function releaseTurnWrite(writes: TurnWrites, write: TurnWrite): TurnWrit
     else delete documents[write.documentId]
   }
   return {
+    ...writes,
     suggestions: Math.max(0, writes.suggestions - (write.kind === 'suggestion' ? 1 : 0)),
     comments: Math.max(0, writes.comments - (write.kind === 'comment' ? 1 : 0)),
     documents,

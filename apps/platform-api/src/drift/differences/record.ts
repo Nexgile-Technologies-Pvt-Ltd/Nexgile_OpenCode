@@ -17,7 +17,7 @@
  * the others of the same call are kept.
  */
 import type { OrgTx } from '@nexgile/db'
-import { DIFFERENCE_LIMITS } from '@nexgile/platform-client'
+import { DIFFERENCE_LIMITS, type DifferenceState } from '@nexgile/platform-client'
 import { followRememberedAnchors, resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
 import { likeness, locateCode, passageNow, sameCode, sameValue, wordsUnder, type DifferencePlaceKey } from '@nexgile/spec-model/differences'
 import { wordsOf } from '@nexgile/spec-model/source-anchors'
@@ -65,6 +65,8 @@ export interface FoundCode {
   value?: string | null
   /** All lines of the file, when they are at hand: for the routine the code stands in. */
   file?: readonly string[]
+  /** The Git host did not say what stands there (check-code.ts): it is kept without its extract until the file is read. */
+  unread?: true
 }
 export interface FoundDifference {
   /** What a person has to settle: "How long is a basket kept?" */
@@ -89,7 +91,7 @@ export type FoundBy =
   | { by: 'person'; key: string; userId: string }
 
 export type RecordProblem = 'no_place' | 'too_many_places' | 'no_question' | 'document_not_found' | 'place_not_found' | 'repository_not_connected' | 'no_code' | 'too_many_waiting' | 'too_many_found'
-export type RecordedDifference = { is: 'new' | 'known' | 'opened_again'; id: string; number: number } | { is: 'refused'; problem: RecordProblem }
+export type RecordedDifference = { is: 'new' | 'known' | 'opened_again'; id: string; number: number; state: DifferenceState } | { is: 'refused'; problem: RecordProblem }
 
 type NewPlace = Omit<PlaceRow, 'differenceId' | 'position'>
 interface Checked {
@@ -240,7 +242,9 @@ function joined(was: readonly PlaceRow[], found: readonly NewPlace[], at: Date):
     const i = left.findIndex((f) => isSamePlace(p, f))
     if (i < 0) return p
     const [now] = left.splice(i, 1) as [NewPlace]
-    if (!saysOther(p, now)) return { ...now, says: now.says, value: now.value ?? p.value, since: p.since ?? now.since, byUserId: p.since ? p.byUserId : now.byUserId, byName: p.since ? p.byName : now.byName, changedAt: p.changedAt }
+    // the file could not be read this time: what is known of it stays
+    if (now.kind === 'code' && now.says === null) return p
+    if ((p.kind === 'code' && p.says === null) || !saysOther(p, now)) return { ...now, says: now.says, value: now.value ?? p.value, since: p.since ?? now.since, byUserId: p.since ? p.byUserId : now.byUserId, byName: p.since ? p.byName : now.byName, changedAt: p.changedAt }
     isOther = true
     return { ...now, changedAt: at }
   })
@@ -290,8 +294,8 @@ async function update(tx: OrgTx, env: DifferencesEnv, who: Who, known: Known, fo
   return true
 }
 
-/** Writes down what a check, an automation or a person found. See the head of the file. */
-export async function recordDifferences(env: DifferencesEnv, orgId: string, projectId: string, source: FoundBy, found: readonly FoundDifference[], who: Who = SYSTEM): Promise<RecordedDifference[]> {
+/** Writes down what a check, an automation or a person found. See the head of the file. `room`: at most so many new ones; the others are answered as `too_many_found`. */
+export async function recordDifferences(env: DifferencesEnv, orgId: string, projectId: string, source: FoundBy, found: readonly FoundDifference[], who: Who = SYSTEM, opts: { room?: number } = {}): Promise<RecordedDifference[]> {
   if (!env.enabled(orgId) || found.length === 0) return []
   const pr = source.by === 'person' ? undefined : source.pullRequest
   // on the default branch already: it counts
@@ -337,7 +341,7 @@ export async function recordDifferences(env: DifferencesEnv, orgId: string, proj
         if (!repositories.has(c.repositoryId)) return 'repository_not_connected'
         const side = c.path.length > 0 && c.path.length <= 1024 && Number.isInteger(c.lineFrom) && c.lineFrom >= 1 && COMMIT.test(c.commit) ? codeSide(c.code, c.lineFrom, { value: c.value ?? null, texts, ...(c.file ? { file: c.file } : {}) }) : null
         if (!side) return 'no_code'
-        const place: NewPlace = { kind: 'code', documentId: null, specId: null, anchor: null, anchorText: null, repositoryId: c.repositoryId, commit: c.commit, path: c.path, ...side, since: pr?.mergedAt ?? (source.by === 'pull_request' ? at : null), byUserId: null, byName: sentence(pr?.author, 200), changedAt: null, goneAt: null }
+        const place: NewPlace = { kind: 'code', documentId: null, specId: null, anchor: null, anchorText: null, repositoryId: c.repositoryId, commit: c.commit, path: c.path, ...side, ...(c.unread ? { says: null, value: sentence(c.value, L.valueChars) } : {}), since: pr?.mergedAt ?? (source.by === 'pull_request' ? at : null), byUserId: null, byName: sentence(pr?.author, 200), changedAt: null, goneAt: null }
         if (!places.some((x) => isSamePlace(x, place) && x.path === place.path)) places.push(place)
       }
       return { question, places, opinion: f.opinion ? { side: f.opinion.side, reason: sentence(f.opinion.reason, L.opinionChars) } : null }
@@ -394,11 +398,15 @@ export async function recordDifferences(env: DifferencesEnv, orgId: string, proj
           if (pr && (row.prNumber === null || isOpenedAgain)) await tx.named('drift.differences.pull_request')`update drift_differences set ${pullRequestSql(tx, pr)} where org_id = ${tx.orgId} and id = ${row.id}`
         }
         seen.add(row.id)
-        results.push({ is: isOpenedAgain ? 'opened_again' : 'known', id: row.id, number: row.number })
+        results.push({ is: isOpenedAgain ? 'opened_again' : 'known', id: row.id, number: row.number, state: row.state })
         continue
       }
       if (waiting >= L.waiting) {
         results.push({ is: 'refused', problem: 'too_many_waiting' })
+        continue
+      }
+      if (results.filter((r) => r.is === 'new').length >= (opts.room ?? FOUND_MAX)) {
+        results.push({ is: 'refused', problem: 'too_many_found' })
         continue
       }
       const { question, places, opinion } = p.checked
@@ -412,7 +420,7 @@ export async function recordDifferences(env: DifferencesEnv, orgId: string, proj
       await writeFinding(tx, difference, source, at)
       await recordOf(tx, env.events, who, difference, 'specs.difference.found', { found_by: source.by, before_merge: !counts })
       if (counts) toTell.push(difference.id)
-      results.push({ is: 'new', id: difference.id, number: difference.number })
+      results.push({ is: 'new', id: difference.id, number: difference.number, state: 'open' })
     }
     if (toTell.length > 0) await askToTell(tx, projectId, pr ? `pr:${pr.repositoryId}:${pr.number}:${source.key}` : source.key, env.now())
     // the branch may have gone on since the commit that was looked at

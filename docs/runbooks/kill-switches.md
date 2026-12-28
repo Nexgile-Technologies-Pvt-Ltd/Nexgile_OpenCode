@@ -1386,7 +1386,7 @@ down on our own servers and then deleted.
 - **When**: differences between code and documents (DFT-1) misbehave: the same one is written down twice, right ones end or
   come back by themselves, people are told too often, or following pushes reads the Git hosts too much.
 - **What people see**: the differences are gone from the pages, their routes answer 403 `feature_disabled`, and nobody is
-  told. **Keeps working**: the checks of pull requests (`specs.drift_checks`) and the automation that looks for drift
+  told. The agent no longer has `report_difference` and comments on the documents instead. **Keeps working**: the checks of pull requests (`specs.drift_checks`) and the automation that looks for drift
   (`specs.code_drift`), with their comments; every difference, who looks after it and what was decided are kept.
 - **Command and back on**: `kill specs.drift_differences`, then `set specs.drift_differences --enabled true`. The next push to
   a default branch brings what the code says up to date; changes of documents were followed all the time. Per organisation

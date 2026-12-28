@@ -24,6 +24,7 @@ import { AnswerWaiting } from '../agent/chat/AnswerWaiting'
 import { visibleAnswerText } from '../agent/chat/answer'
 import { answerProblemKey } from '../agent/chat/model'
 import { ShellLink } from '../components/parts'
+import { withNames } from '../restricted/model'
 import { askPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { argumentWords, callArgumentLines, calledDocument, callIsOpen, callStatusTone, charCount, PENDING_CALL_STATUS_KEYS, runTime, toolWords, type StateTone } from './model'
@@ -80,7 +81,7 @@ function PendingCallItem({ orgSlug, projectKey, call, canDecide, busy, deciding,
   const [note, setNote] = useState('')
   const deleted = t('specs.automations.person.deleted')
   const words = (name: string) => argumentWords(name, (k) => t(k), call.tool)
-  const args = callArgumentLines(call.arguments, { words })
+  const args = callArgumentLines(withNames(call.arguments, call.names ?? []) as AutomationPendingCall['arguments'], { words })
   const document = calledDocument(call.document, orgSlug, projectKey, (k) => t(k))
   const noteChars = charCount(note)
   const noteOver = noteChars > AUTOMATION_LIMITS.pendingCallNoteChars

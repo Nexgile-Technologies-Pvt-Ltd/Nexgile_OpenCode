@@ -247,7 +247,7 @@ describe('the tools of a turn', () => {
     await withTurn(await turnOf(f.people.editor), async (c) => {
       const names = (await c.listTools()).tools.map((t) => t.name).sort()
       expect(names).toEqual(
-        [...new Set([...SPECS_MCP_READ_TOOLS.filter((t) => !programOnly(t)), 'add_comment', 'comment_on_document', 'file_bug', 'read_ticket_file', 'suggest_spec_change', 'set_workflow_state', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes', ...SPECS_MCP_CHAT_ONLY_TOOLS])].sort(),
+        [...new Set([...SPECS_MCP_READ_TOOLS.filter((t) => !programOnly(t)), 'add_comment', 'comment_on_document', 'report_difference', 'file_bug', 'read_ticket_file', 'suggest_spec_change', 'set_workflow_state', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes', ...SPECS_MCP_CHAT_ONLY_TOOLS])].sort(),
       )
       // GRN-2's Questions card is the chat's own too, and AGT-8's web search
       expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['ask_questions', 'check_platform_upgrade', 'list_demands', 'list_topics', 'propose_closing', 'propose_contract', 'propose_cutover', 'propose_delete', 'propose_demand_links', 'propose_demands', 'propose_difference_reasons', 'propose_document', 'propose_goal_links', 'propose_merge', 'propose_move', 'propose_open_point', 'propose_parity', 'propose_question_sets', 'propose_rename', 'propose_structure', 'propose_terms', 'propose_test_cases', 'propose_test_links', 'propose_wireframe', 'propose_work_item_changes', 'propose_work_items', 'read_demand_section', 'read_parity_folder', 'read_web_page', 'record_topics', 'search_web', 'suggest_from_copy', 'suggest_measured_targets', 'suggest_quality_targets'])

@@ -433,7 +433,7 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'list_backlinks',
   'get_connections',
 ] as const
-export const AGENT_PROMPT_WRITE_TOOL_NAMES = ['suggest_spec_change', 'comment_on_document', 'add_comment', 'propose_document', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const
+export const AGENT_PROMPT_WRITE_TOOL_NAMES = ['suggest_spec_change', 'comment_on_document', 'report_difference', 'add_comment', 'propose_document', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const
 /** RPO-8: writes that make something at once instead of suggesting it: a person approves each call (Confirm), or none is made (Deny, the default). */
 export const AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES = ['propose_document'] as const satisfies ReadonlyArray<(typeof AGENT_PROMPT_WRITE_TOOL_NAMES)[number]>
 /** Writes that are Deny until a policy names them, so that a run of any other automation is told nothing of them: those above, and SGN-4.2's page of a programme's week, which only a programme has. */

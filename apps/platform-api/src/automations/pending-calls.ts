@@ -216,11 +216,21 @@ const documentIdOf = (row: Pick<PendingCallRow, 'arguments'>): string | null => 
   return typeof id === 'string' && UUID.test(id) ? id.toLowerCase() : null
 }
 
+/** The documents that a call names in a list, by their ids (`report_difference`). */
+const documentIdsIn = (row: Pick<PendingCallRow, 'arguments'>): string[] => {
+  const { documents } = row.arguments
+  const ids = (Array.isArray(documents) ? documents : []).flatMap((d: unknown) => {
+    const id = typeof d === 'object' && d !== null ? (d as { document?: unknown }).document : null
+    return typeof id === 'string' && UUID.test(id) ? [id.toLowerCase()] : []
+  })
+  return [...new Set(ids)].slice(0, 20)
+}
+
 type CalledDocument = NonNullable<z.input<typeof AutomationPendingCall>['document']>
 
 /** What the calls' documents are, by id: a person who decides reads a name, not an id. Only those of the run's own project. */
 async function calledDocuments(tx: OrgTx, rows: readonly PendingCallRow[]): Promise<Map<string, CalledDocument>> {
-  const ids = [...new Set(rows.map(documentIdOf).filter((id): id is string => id !== null))]
+  const ids = [...new Set(rows.flatMap((r) => [documentIdOf(r) ?? [], documentIdsIn(r)].flat()))]
   if (ids.length === 0) return new Map()
   const found = await tx.named('automations.pending_call_documents')<CalledDocument & { id: string }>`
     select d.id::text as id, d.kind, case when d.spec_id is null or d.kind = 'contract' then d.name end as name,
@@ -231,6 +241,14 @@ async function calledDocuments(tx: OrgTx, rows: readonly PendingCallRow[]): Prom
       and d.project_id in (select a.project_id from automation_runs r join automations a on a.org_id = r.org_id and a.id = r.automation_id
         where r.org_id = ${tx.orgId} and r.id = any(${`{${[...new Set(rows.map((r) => r.runId))].join(',')}}`}::uuid[]))`
   return new Map(found.map(({ id, ...document }) => [id, document]))
+}
+
+const namesOf = (row: PendingCallRow, documents: ReadonlyMap<string, CalledDocument>): { names?: Array<{ id: string; name: string }> } => {
+  const names = documentIdsIn(row).flatMap((id) => {
+    const d = documents.get(id)
+    return d ? [{ id, name: d.specTitle ? `${d.specTitle} · ${d.title}` : d.title }] : []
+  })
+  return names.length > 0 ? { names } : {}
 }
 
 /** A call as the API shows it; its arguments and reason only to those who may decide. */
@@ -246,6 +264,7 @@ export async function pendingCallsJson(tx: OrgTx, rows: readonly PendingCallRow[
     tool: r.tool,
     arguments: showArguments ? r.arguments : null,
     document: documents.get(documentIdOf(r) ?? '') ?? null,
+    ...namesOf(r, documents),
     reason: showArguments ? r.reason : null,
     status: r.status,
     result: r.result,

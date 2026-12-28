@@ -180,8 +180,14 @@ export const toolAlwaysAsks = (tool: string): boolean => (AGENT_PROMPT_CONFIRM_O
 /** SGN-4.2: a tool only a programme has a use for: another project's editor does not show it. */
 export const isProgrammeTool = (tool: string): boolean => (AGENT_PROMPT_PROGRAMME_TOOL_NAMES as readonly string[]).includes(tool)
 
-/** A tool's policy when the action leaves it out: reads Allow, writes Confirm, one that always asks or that only a programme has Deny (as platform-api decides). */
-export const defaultToolPolicy = (tool: string): AgentPromptToolPolicy => ((AGENT_PROMPT_NAMED_ONLY_TOOL_NAMES as readonly string[]).includes(tool) ? 'deny' : isAgentWriteTool(tool) ? 'confirm' : 'allow')
+/**
+ * A tool's policy when the action leaves it out: reads Allow, writes Confirm, one that always asks or that only a programme has Deny (as platform-api
+ * decides). DFT-2: a difference is what a comment said before, so it has the policy of comments (`tools`: the action's).
+ */
+export function defaultToolPolicy(tool: string, tools: Readonly<Record<string, AgentPromptToolPolicy>> | null = null): AgentPromptToolPolicy {
+  if (tool === 'report_difference') return tools && Object.hasOwn(tools, 'comment_on_document') ? tools.comment_on_document! : defaultToolPolicy('comment_on_document')
+  return (AGENT_PROMPT_NAMED_ONLY_TOOL_NAMES as readonly string[]).includes(tool) ? 'deny' : isAgentWriteTool(tool) ? 'confirm' : 'allow'
+}
 
 export const TOOL_POLICY_KEYS: Readonly<Record<AgentPromptToolPolicy, string>> = {
   allow: 'specs.automations.toolPolicy.allow',
@@ -244,6 +250,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   get_connections: 'specs.automations.tool.getConnections',
   suggest_spec_change: 'specs.automations.tool.suggestSpecChange',
   comment_on_document: 'specs.automations.tool.commentOnDocument',
+  report_difference: 'specs.automations.tool.reportDifference',
   add_comment: 'specs.automations.tool.addComment',
   propose_document: 'specs.automations.tool.proposeDocument',
   write_programme_week: 'specs.automations.tool.writeProgrammeWeek',
@@ -295,14 +302,14 @@ export function toolWords(tool: string, t: (key: string) => string): string {
 /** The editor's table: every tool of the project agent with its policy (the action's, else its default). */
 export function toolsDraftOf(tools: Readonly<Record<string, AgentPromptToolPolicy>> | null | undefined): Record<string, AgentPromptToolPolicy> {
   const out: Record<string, AgentPromptToolPolicy> = {}
-  for (const tool of AGENT_TOOLS) out[tool] = tools && Object.hasOwn(tools, tool) ? tools[tool]! : defaultToolPolicy(tool)
+  for (const tool of AGENT_TOOLS) out[tool] = tools && Object.hasOwn(tools, tool) ? tools[tool]! : defaultToolPolicy(tool, tools)
   return out
 }
 
 /** What the body names: the tools set otherwise than their default, in the table's order (a tool the app does not know is left out). */
 export function toolsBodyOf(tools: Readonly<Record<string, AgentPromptToolPolicy>>): Record<string, AgentPromptToolPolicy> {
   const out: Record<string, AgentPromptToolPolicy> = {}
-  for (const tool of AGENT_TOOLS) if (Object.hasOwn(tools, tool) && tools[tool] !== defaultToolPolicy(tool)) out[tool] = tools[tool]!
+  for (const tool of AGENT_TOOLS) if (Object.hasOwn(tools, tool) && tools[tool] !== defaultToolPolicy(tool, tools)) out[tool] = tools[tool]!
   return out
 }
 
@@ -1566,6 +1573,8 @@ const ARGUMENT_KEYS: Readonly<Record<string, string>> = {
   brief: 'specs.automations.argument.brief',
   case: 'specs.automations.argument.case',
   sides: 'specs.automations.argument.sides',
+  side: 'specs.automations.argument.side',
+  opinion: 'specs.automations.argument.opinion',
   concerns: 'specs.automations.argument.concerns',
   place: 'specs.automations.argument.place',
   assumed: 'specs.openPoints.assumption.assumed',
@@ -1591,6 +1600,11 @@ function spelledOut(name: string): string {
 /** Lines of code that a text rests on, as people write them: "src/late.ts:14–16 (1.3)" and the lines themselves below. */
 function codeText(value: object): string | null {
   const { path, lineFrom, lineTo, rule, quote, repository, ...others } = value as Record<string, unknown>
+  if (typeof path === 'string' && typeof others.line === 'number' && typeof others.extract === 'string') {
+    // report_difference: the commit it was read at, and no id of the repository
+    const place = `${typeof repository === 'string' && repository.includes('/') ? `${repository}: ` : ''}${path}:${others.line}${typeof others.commit === 'string' ? ` (${others.commit.slice(0, 7)})` : ''}`
+    return `${place}\n${others.extract}`
+  }
   if (typeof path !== 'string' || typeof lineFrom !== 'number' || Object.keys(others).length > 0) return null
   const lines = typeof lineTo === 'number' && lineTo !== lineFrom ? `${lineFrom}–${lineTo}` : String(lineFrom)
   const place = `${typeof repository === 'string' ? `${repository}: ` : ''}${path}:${lines}${typeof rule === 'string' && rule ? ` (${rule})` : ''}`

@@ -8,6 +8,8 @@ import {
   locateCode,
   numbersOf,
   passageNow,
+  placeOfQuote,
+  placesOfQuote,
   sameCode,
   sameValue,
   sidesAgree,
@@ -182,5 +184,72 @@ describe('the words of a passage', () => {
     expect(passageNow(at('#saved-basket', MD.replace('kept for 90 days', 'kept for 60 days')), says)).toBe('A saved basket is kept for 60 days.');
     expect(passageNow(at('#saved-basket', MD.replace('A saved basket is kept for 90 days. ', '')), says)).toBeNull();
     expect(passageNow('- WHEN a day passes THE system SHALL keep 60 baskets.', 'WHEN a day passes THE system SHALL keep 90 baskets.')).toBe('WHEN a day passes THE system SHALL keep 60 baskets.');
+  });
+});
+
+describe('where a quoted sentence stands', () => {
+  const REQ = [
+    '# Requirements Document',
+    '',
+    '## Introduction',
+    '',
+    'A shop with baskets that are kept for a while.',
+    '',
+    '## Requirements',
+    '',
+    '### Requirement 1: Saved basket',
+    '',
+    '**User Story:** As a buyer, I want my basket to wait for me.',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN a buyer leaves THEN the system SHALL keep the basket for **90 days**.',
+    '2. WHEN the days are over THEN the system SHALL',
+    '   remove the basket.',
+    '',
+    '### Requirement 2: Emails',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN a basket waits THEN the system SHALL write after 60 days.',
+    '',
+  ].join('\n');
+  const DOC = '# Design\n\n## Saved basket\n\nA basket is kept for 90 days.\n\n| Name | Value |\n| --- | --- |\n| KEEP_DAYS | 90 |\n\n## Emails\n\nWe write after 60 days.\n\n### Again\n\nWe write after 60 days.\n';
+  const ids = (md: string, kind: string, quote: string) => placesOfQuote(md, sourceAnchorsOf(md, kind), quote).map((a) => a.id);
+  test('in the criterion, however its marks and its line breaks were copied', () => {
+    expect(ids(REQ, 'requirements', 'keep the basket for 90 days')).toEqual(['1.1']);
+    expect(ids(REQ, 'requirements', '1. WHEN a buyer leaves THEN the system SHALL keep the basket for **90 days**.')).toEqual(['1.1']);
+    expect(ids(REQ, 'requirements', '- WHEN a buyer leaves THEN the system SHALL keep')).toEqual(['1.1']);
+    expect(ids(REQ, 'requirements', 'the system SHALL remove the basket')).toEqual(['1.2']);
+  });
+  test('else under the nearest heading above it', () => {
+    expect(ids(REQ, 'requirements', 'kept for a while')).toEqual(['#introduction']);
+    expect(ids(DOC, 'design', 'A basket is kept for 90 days.')).toEqual(['#saved-basket']);
+    expect(ids(DOC, 'design', '| KEEP_DAYS | 90 |')).toEqual(['#saved-basket']);
+    expect(ids(DOC, 'design', '## Saved basket\n\nA basket is kept')).toEqual(['#saved-basket']);
+  });
+  test('twice is told as two, nowhere as none', () => {
+    expect(ids(DOC, 'design', 'We write after 60 days.')).toEqual(['#emails', '#again']);
+    expect(ids(DOC, 'design', 'We write after 45 days.')).toEqual([]);
+    expect(ids(DOC, 'design', ' … ')).toEqual([]);
+    expect(ids('Kept for 90 days.\n\n# Design\n', 'design', 'Kept for 90 days.')).toEqual([]);
+  });
+  test('two criteria are the part that has both', () => {
+    expect(ids(REQ, 'requirements', 'keep the basket for 90 days. 2. WHEN the days are over')).toEqual(['#acceptance-criteria']);
+  });
+  test('several places: the one that is named, or the one under it', () => {
+    const one = (quote: string, place?: string) => {
+      const found = placeOfQuote(DOC, sourceAnchorsOf(DOC, 'design'), quote, place);
+      return found.is === 'one' ? found.anchor.id : found.is === 'several' ? found.anchors.map((a) => a.id) : null;
+    };
+    const twice = 'We write after 60 days.';
+    expect(one(twice)).toEqual(['#emails', '#again']);
+    expect(one(twice, 'Again')).toBe('#again');
+    expect(one(twice, 'Emails')).toBe('#emails');
+    expect(one(twice, 'Design')).toEqual(['#emails', '#again']);
+    expect(one(twice, 'Payment')).toEqual(['#emails', '#again']);
+    expect(one(twice, 'Saved basket')).toEqual(['#emails', '#again']);
+    expect(one('A basket is kept for 90 days.', 'Emails')).toBe('#saved-basket');
+    expect(one('nobody wrote this', 'Emails')).toBeNull();
   });
 });

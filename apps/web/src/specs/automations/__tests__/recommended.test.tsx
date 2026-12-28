@@ -249,6 +249,8 @@ describe('a Recommended entry in words', () => {
       tools: [
         { tool: 'suggest_spec_change', from: 'deny', to: 'confirm' },
         { tool: 'comment_on_document', from: 'allow', to: 'confirm' },
+        // DFT-2: it goes with the comments until a version names it
+        { tool: 'report_difference', from: 'allow', to: 'confirm' },
         { tool: 'add_comment', from: 'confirm', to: 'deny' },
       ],
       nothing: false,
