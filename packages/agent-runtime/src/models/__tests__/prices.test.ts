@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { compare, fromNumber, highest, isDecimal, perMillion, sum } from '../decimal.ts'
 import { listedModel } from '../price-list.ts'
 import { costOf, highestCostOf, type ModelPrices } from '../prices.ts'
-import { ownPrices, readModelSettings, type ConnectionSettings } from '../settings.ts'
+import { ownPrices, readModelSettings, type WritingConnection } from '../settings.ts'
 
 describe('decimal', () => {
   test('nothing is rounded', () => {
@@ -113,10 +113,10 @@ describe('cost of a call', () => {
 })
 
 describe('the list that comes with the program', () => {
-  const of = (value: Record<string, unknown>): ConnectionSettings => {
+  const of = (value: Record<string, unknown>): WritingConnection => {
     const reading = readModelSettings({ connections: { c: value }, areas: {} })
     if (!reading.ok) throw new Error(JSON.stringify(reading.problems))
-    return reading.settings.connections.c!
+    return reading.settings.connections.c as WritingConnection
   }
   const key = { env: 'KEY' }
 

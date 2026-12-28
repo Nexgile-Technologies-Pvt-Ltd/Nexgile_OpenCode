@@ -28,6 +28,17 @@ export function likeness(a: string, b: string): number {
   return shared >= START && (shared >= 0.6 * Math.max(a.length, b.length) + 0.75 || (ENDINGS.has(a.slice(shared)) && ENDINGS.has(b.slice(shared)))) ? 0.6 : 0
 }
 
+/**
+ * The beginning that this word and each form of it have, so that an index finds them all: "retu" for "returns". Among what begins like it are
+ * other words, too, and `likeness` tells them apart. The word itself when it is too short to have forms.
+ */
+export function startOf(word: string): string {
+  if (word.length < START) return word
+  let at = Math.min(word.length, Math.ceil(0.6 * word.length + 0.75))
+  for (let end = START; end < at; end++) if (ENDINGS.has(word.slice(end))) at = end
+  return word.slice(0, Math.max(START, at))
+}
+
 /** Finds the words of a question among others. Each word is held only to those that begin like it, so a long question costs as much as a short one. */
 export class Finder {
   private readonly words: string[]

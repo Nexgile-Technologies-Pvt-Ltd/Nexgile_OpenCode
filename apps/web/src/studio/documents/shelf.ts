@@ -7,7 +7,7 @@ import type { TFunction } from 'i18next'
 import { idFrom, rightOf, type Command } from '@nexgile/agent-spec/edit'
 import { divide } from '@nexgile/agent-spec/documents'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
-import { filePath, PACKAGE_LIMITS, type Agent, type Json, type PackageDocument, type Read } from '@nexgile/agent-spec/schema'
+import { filePath, PACKAGE_LIMITS, SEARCH_WAYS, type Agent, type Json, type PackageDocument, type Read, type SearchWay } from '@nexgile/agent-spec/schema'
 import { ownerOf } from '../edit/new-things'
 
 type Fields = { [name: string]: Json }
@@ -118,6 +118,31 @@ export function letAsk(t: TFunction, files: PackageFiles, model: PackageModel, a
 export function stopAsking(model: PackageModel, asking: Asking, agent: Agent): Command[] {
   const reads = new Set(readsOf(model, asking).map(({ id }) => refOf(id)))
   return [{ do: 'setField', file: filePath('agents', agent.id), path: ['tools'], value: toolsOf(agent).filter((tool) => !reads.has(tool)) }]
+}
+
+// --- How a question is compared (docs/agents/search.md) ---
+
+/** The searches whose way the page can choose. One for a decision takes only approved pages, and a package has none of these. */
+const searchesOf = (model: PackageModel): Read[] => readsOf(model, 'search').filter(({ use }) => use !== 'decide')
+const wayOf = ({ call }: Read): SearchWay => ('search' in call && call.by) || 'words'
+
+/** `mixed`: the project has several searches, and they do it in different ways. Null: there is no search yet. */
+export function comparedBy(model: PackageModel): SearchWay | 'mixed' | null {
+  const ways = new Set(searchesOf(model).map(wayOf))
+  return ways.size === 0 ? null : ways.size > 1 ? 'mixed' : [...ways][0]!
+}
+
+/** Sets it for all searches of the project. What the page has written itself for the model changes with it, and the words of a person stay. */
+export function compareBy(t: TFunction, model: PackageModel, way: SearchWay): Command[] {
+  const made: Record<SearchWay, string> = { words: t('studio.documents.made.about'), meaning: t('studio.documents.made.aboutMeaning'), both: t('studio.documents.made.aboutMeaning') }
+  return searchesOf(model).filter((read) => wayOf(read) !== way).flatMap((read): Command[] => {
+    const file = filePath('reads', read.id)
+    return [
+      // without the field it is the words: then the package is as one from before
+      { do: 'setField', file, path: ['call', 'by'], ...(way !== 'words' && { value: way }) },
+      ...(read.description !== undefined && read.description !== made[way] && SEARCH_WAYS.some((one) => made[one] === read.description) ? [{ do: 'setField' as const, file, path: ['description'], value: made[way] }] : []),
+    ]
+  })
 }
 
 // --- New documents --------------------------------------------------------------------------------------------------------------------------

@@ -30,6 +30,7 @@ import type { FileDesk } from './files-part.ts'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
 import type { Part } from './parts.ts'
+import type { SearchInProgram } from './search-part.ts'
 import type { ReplayClock } from './recording/clock.ts'
 import type { Tape } from './recording/tape.ts'
 import type { Settings } from './settings.ts'
@@ -103,6 +104,8 @@ export interface Runtime {
   readonly conversations: Conversations
   /** Where people talk with agents in the chat program that they use anyway. */
   readonly channels: ChannelDesk
+  /** The search by meaning in the documents that agents read. */
+  readonly search: SearchInProgram
   /** The connection with Nexgile Studio. Null: the settings name none. */
   readonly studio: StudioLink | null
   /** The company's sign-in service, and the part that asks it again about people who are signed in. Null in development, which has none. */

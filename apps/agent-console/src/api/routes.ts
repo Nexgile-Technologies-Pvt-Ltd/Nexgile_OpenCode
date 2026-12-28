@@ -1125,6 +1125,7 @@ export interface ApiRoutes {
         title: string
         connections: Array<string>
       }>
+      missingFeatures?: Array<string>
     }
   }
   /** One release, with what the area does not have for it now, and what its tests say here. */
@@ -1176,6 +1177,7 @@ export interface ApiRoutes {
         title: string
         connections: Array<string>
       }>
+      missingFeatures?: Array<string>
       canBeOpened: boolean
       tests: {
         result: "passed" | "failed" | "passed_with_exception" | null
@@ -1718,6 +1720,7 @@ export interface ApiRoutes {
         title: string
         connections: Array<string>
       }>
+      missingFeatures?: Array<string>
     }
   }
   /** The entries of the business map whose source is not as it was: those of the caller first, then the newest, 500 at most. And the sources that could not be read at the last look. */

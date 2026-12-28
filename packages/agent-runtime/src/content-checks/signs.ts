@@ -9,7 +9,7 @@
 import type { ContentKind } from '../contracts/index.ts'
 import { numberOfPerson, personOf } from './persons.ts'
 
-const LABELS: Readonly<Record<ContentKind, string>> = {
+export const LABELS: Readonly<Record<ContentKind, string>> = {
   card: 'card', iban: 'iban', us_ssn: 'ssn', email: 'email', phone: 'phone', secret: 'key', own: 'own',
   name: 'person', address: 'address', birth_date: 'birthdate', user_name: 'user',
   tax_id: 'taxid', national_id: 'idnumber', health_id: 'healthid', passport: 'passport', driving_licence: 'licence', number_plate: 'plate', bank_code: 'bank',

@@ -1,0 +1,161 @@
+/**
+ * The search by meaning in the whole program (#1994): a package whose read asks for it is installed, its documents are read in the background, and
+ * a case finds what says the same in other words. Behind the switch `knowledge`: with it off, nothing of all this is there.
+ */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { handbookFiles, HANDBOOK, type HandbookOptions, type MadeUpVectorModel, madeUpModels, madeUpVectorModel } from '@nexgile/agent-runtime/testing'
+import { listTroubles } from '@nexgile/agent-runtime/store'
+import type { Program } from '../program.ts'
+import { addPerson, call, type TestCaller } from './callers.ts'
+import { newRelease } from './installed-release.ts'
+import { createInstallation, type TestInstallation } from './test-program.ts'
+import { until } from './test-runs.ts'
+
+setDefaultTimeout(60_000)
+const AREA = '/api/v1/areas/finance'
+
+let t: TestInstallation
+let program: Program | null = null
+let olga: TestCaller
+beforeAll(async () => {
+  t = await createInstallation()
+})
+afterAll(() => t.drop())
+
+/** One program at a time: the library of the engine allows one in a process. */
+async function startWith(features: Array<'knowledge'>, model: MadeUpVectorModel | null = madeUpVectorModel()): Promise<Program> {
+  await program?.stop()
+  const settings = t.settings()
+  program = await t.start({ search: { models: madeUpModels(model) } }, { ...settings, areas: settings.areas.map((area) => ({ ...area, features: area.id === 'finance' ? features : [] })) })
+  olga ??= await addPerson(program, 'Olga', { finance: ['operator'] })
+  return program
+}
+async function installed(options: HandbookOptions = {}, version?: string): Promise<{ id: string; digest: string; body: Record<string, unknown> }> {
+  const { status, body } = await call(program!, olga, 'POST', `${AREA}/releases`, await newRelease({ files: handbookFiles(options), ...(version && { version }) }))
+  expect([status, body.error]).toEqual([201, undefined])
+  return { id: body.release.id, digest: body.release.digest, body }
+}
+const activate = (id: string) => call(program!, olga, 'POST', `${AREA}/releases/${id}/activate`, { reason: 'It is tested' })
+async function activated(options: HandbookOptions = {}): Promise<string> {
+  const { id, digest } = await installed(options)
+  await isRead(digest)
+  expect(await activate(id)).toMatchObject({ status: 200 })
+  return id
+}
+const isRead = (digest: string) => until('the documents are read', () => program!.runtime.search.indexer.untilReady('finance', digest, 5_000))
+
+let count = 0
+interface Told { found: Array<{ title: string; address: string; place: string; text: string }>; notes: string[]; pages: string[] }
+/** Asks the workflow, and gives what it found with what the record says beside it. */
+async function ask(question: string): Promise<Told> {
+  const { status, body } = await call(program!, olga, 'POST', `${AREA}/workflows/ask/runs`, { input: { number: `q-${++count}`, question } })
+  expect([status, body.error]).toEqual([201, undefined])
+  let run: any
+  await until('the case is over', async () => (run = (await call(program!, olga, 'GET', `${AREA}/runs/${body.runId}`)).body).endedAt !== null && run.isSettled)
+  expect([run.state, run.error]).toEqual(['done', null])
+  const events: any[] = (await call(program!, olga, 'GET', `${AREA}/runs/${body.runId}/events`)).body.events.map(({ event }: any) => event)
+  const read = events.find(({ type }) => type === 'action.done')
+  return { found: read.output, notes: read.notes, pages: read.documents.map(({ page }: any) => page) }
+}
+const rows = async (table: string): Promise<number> => Number((await t.owner.unsafe(`select count(*)::int as n from ${table}`))[0].n)
+
+describe('with the switch off', () => {
+  test('a package without the field works as ever, and one that asks for the meaning says what it lacks', async () => {
+    const model = madeUpVectorModel()
+    await startWith([], model)
+    const before = await installed({ by: null })
+    expect(before.body).not.toHaveProperty('missingFeatures')
+    expect(await activate(before.id)).toMatchObject({ status: 200 })
+    expect((await ask('Erstattung')).found).toMatchObject([{ title: 'Money back', place: 'Money back > Erstattung' }])
+    expect((await ask('refund')).found).toEqual([])
+
+    const { id, body } = await installed({ by: 'both' })
+    expect(body.missingFeatures).toEqual(['knowledge'])
+    expect((await call(program!, olga, 'GET', `${AREA}/releases/${id}`)).body.missingFeatures).toEqual(['knowledge'])
+    const refused = await activate(id)
+    expect(refused).toMatchObject({ status: 409, body: { error: { reason: 'missing_features', fields: [{ field: 'knowledge' }] } } })
+    expect(refused.body.error.message).toBe('This release uses the part "knowledge" of the Runtime, and it is switched off in this area. Whoever runs the Runtime writes "features: [knowledge]" to the area in its settings.')
+    // "words" is what every search does
+    expect((await installed({ by: 'words' })).body).not.toHaveProperty('missingFeatures')
+    expect([await rows('search_shelves'), model.calls, model.questions]).toEqual([0, [], []])
+  })
+})
+
+describe('with the switch on', () => {
+  test('a question in other words finds the right part with its page, and the record names the document', async () => {
+    const model = madeUpVectorModel()
+    await startWith(['knowledge'], model)
+    const { id, digest } = await installed()
+    await isRead(digest)
+    // the documents were read when it was installed, and not at the first question
+    expect(model.calls.flat().length).toBe(4)
+    expect(await activate(id)).toMatchObject({ status: 200 })
+    const { found, notes, pages } = await ask('When do I get a refund?')
+    expect(found[0]).toEqual({ title: 'Money back', address: 'documents/money.md', version: expect.any(String), place: 'Money back > Erstattung', text: 'Die Erstattung kommt nach 14 Tagen.' } as never)
+    expect(notes).toEqual([])
+    expect(pages[0]).toBe('documents/money')
+    expect((await ask('P-20')).found[0]).toMatchObject({ place: 'Money back > Parts' })
+    expect((await ask('Is there a downtime?')).found[0]).toMatchObject({ title: 'When something stands still' })
+  })
+
+  test('a release that is active answers while a new one is read, and a deleted one takes its index with it', async () => {
+    let open = () => {}
+    const gate = new Promise<void>((resolve) => { open = resolve })
+    let isHeld = false
+    await startWith(['knowledge'], madeUpVectorModel({ before: (kind) => (kind === 'passage' && isHeld ? gate : undefined) }))
+    await activated()
+    isHeld = true
+    const next = await installed({ documents: { ...HANDBOOK, parcels: '---\nid: parcels\ntitle: Parcels\n---\n\n# Parcels\n\nDer Versand kostet 7 Euro.\n' } })
+    await until('its words are there', async () => (await program!.runtime.search.indexer.states('finance')).some(({ owner, readyAt }) => owner === next.digest && readyAt === null))
+    expect((await ask('refund')).found[0]).toMatchObject({ place: 'Money back > Erstattung' })
+    // activated before its documents are read, it compares words, and says so
+    expect(await activate(next.id)).toMatchObject({ status: 200 })
+    const early = await ask('shipping')
+    expect(early.found).toEqual([])
+    expect(early.notes).toEqual([expect.stringContaining('Only words were compared this time, not meanings, because the documents are still being read for that.')])
+    open()
+    await isRead(next.digest)
+    expect((await ask('shipping')).found[0]).toMatchObject({ title: 'Parcels', text: 'Der Versand kostet 7 Euro.' })
+
+    const third = await installed({ documents: { only: '---\nid: only\ntitle: Only\n---\n\n# Only\n\nThe price is 5 euros.\n' } })
+    await isRead(third.digest)
+    const has = async () => Number((await t.owner`select count(*)::int as n from search_vectors v join search_shelves s on s.area_id = v.area_id and s.id = v.shelf_id where s.owner = ${third.digest}`)[0].n)
+    expect(await has()).toBe(1)
+    expect(await call(program!, olga, 'POST', `${AREA}/releases/${third.id}/delete`, { reason: 'Not needed' })).toMatchObject({ status: 204 })
+    // in the same step, and not when somebody looks the next time
+    expect(await has()).toBe(0)
+    expect(Number((await t.owner`select count(*)::int as n from search_shelves where owner = ${third.digest}`)[0].n)).toBe(0)
+  })
+
+  test('without a model the words are compared, the operators read what is missing, and with one it goes away by itself', async () => {
+    await startWith(['knowledge'], null)
+    const told = async () => (await program!.runtime.store.inArea('finance', (tx) => listTroubles(tx))).filter(({ code }) => code.startsWith('search.')).map(({ code }) => code)
+    await until('it is told', async () => (await told()).includes('search.no_model'))
+    const { found, notes } = await ask('Erstattung')
+    expect(found[0]).toMatchObject({ place: 'Money back > Erstattung' })
+    // a model has read this shelf before, and nobody can ask it any more
+    expect(notes).toEqual([expect.stringContaining('because no model is set up for that')])
+    await startWith(['knowledge'])
+    await until('it is settled', async () => !(await told()).includes('search.no_model'))
+    expect((await ask('refund')).notes).toEqual([])
+  })
+
+  test('switched off again, the active release goes on with its words, what was read stays, and the operators hear of it', async () => {
+    await startWith(['knowledge'])
+    const read = await rows('search_vectors')
+    expect(read).toBeGreaterThan(0)
+    t.lines.length = 0
+    await startWith([])
+    expect(t.lines.find(({ event }) => event === 'release_lacks')).toMatchObject({ package: 'handbook', features: 'knowledge' })
+    const { found, notes } = await ask('Erstattung')
+    expect(found[0]).toMatchObject({ place: 'Money back > Erstattung' })
+    expect(notes).toEqual([expect.stringContaining('because these documents are not read for that here')])
+    expect(await rows('search_vectors')).toBe(read)
+    await startWith(['knowledge'])
+    expect((await ask('refund')).notes).toEqual([])
+  })
+
+  test('no question and no text of a document stands in the log', async () => {
+    expect(JSON.stringify(t.lines)).not.toMatch(/Erstattung|refund\?|14 Tagen|downtime/)
+  })
+})

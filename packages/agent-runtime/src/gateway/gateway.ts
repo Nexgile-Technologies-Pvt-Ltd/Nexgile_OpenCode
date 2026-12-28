@@ -1072,7 +1072,7 @@ export class Gateway implements ActionGateway {
       this.releases.set(key, known)
       return known
     }
-    const made = this.parts.packages.load(areaId, digest).then((pkg) => pkg && new PreparedRelease(pkg))
+    const made = this.parts.packages.load(areaId, digest).then((pkg) => pkg && new PreparedRelease(pkg, this.parts.documents ? { index: this.parts.documents, release: digest } : null))
     this.releases.set(key, made)
     made.then(
       (release) => release || this.releases.delete(key),

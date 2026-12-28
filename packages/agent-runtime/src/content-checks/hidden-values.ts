@@ -5,7 +5,7 @@
 
 import type { ContentKind } from '../contracts/index.ts'
 import { People } from './persons.ts'
-import { newTag, signOf } from './signs.ts'
+import { LABELS, newTag, signOf } from './signs.ts'
 
 export interface CaseRef {
   areaId: string
@@ -82,4 +82,18 @@ export class MemoryHiddenValues implements HiddenValues {
     known.values.clear()
     known.people = new People([], known.counts.get('name') ?? 0)
   }
+}
+
+/**
+ * For texts that belong to no case, such as the documents that a model of a vendor turns into vectors: each value gets a sign that only says what
+ * stood there, and nothing is kept.
+ */
+export const forgottenValues: HiddenValues = {
+  async signsFor(_ref, values) {
+    return values.map(({ kind }) => `[${LABELS[kind]}]`)
+  },
+  async valuesOf() {
+    return new Map()
+  },
+  async forget() {},
 }

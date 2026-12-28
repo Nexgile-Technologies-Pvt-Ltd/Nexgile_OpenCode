@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { Glob } from 'bun'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { serverHasVector } from '@nexgile/db/src/testing.ts'
 import * as store from '../index.ts'
 import type { AreaTx } from '../index.ts'
 import { sqlOf } from '../internal.ts'
@@ -17,7 +18,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'BY_ITS_DAYS', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL']
+const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'BY_ITS_DAYS', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
@@ -96,6 +97,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
 }
 
 const at = new Date('2026-12-04T10:00:00Z')
+const HAS_VECTOR = await serverHasVector()
 
 /** Rows of `sales`, by their ids. */
 interface Ids {
@@ -137,6 +139,12 @@ const VIEW = { id: 'view-of-sales', personId: PERSON, name: 'slow ones', isShare
 const TAX: store.OfferedFunction = { name: 'computeTax', version: '1', kind: 'read' }
 const TICKET: store.Ticket = { id: 'begun-call', ticket: 'ticket' }
 const MOST: store.OfferLimits = { workers: 10, offers: 10, since: at }
+const SHELF = '01950000-0000-7000-8000-000000000001'
+const HANDBOOK = '01950000-0000-7000-8000-000000000002'
+/** Its vectors are still to be made. */
+const NEWS = '01950000-0000-7000-8000-000000000003'
+const VECTOR = Array.from({ length: 384 }, () => 1 / Math.sqrt(384))
+const WORK = { document: NEWS, model: 'm', shelf: SHELF, title: 'Handbook', digest: 'same parts' }
 const callOf = (runId: string, id: string): store.NewCall => ({ ...TAX, id, runId, question: id, step: id, connection: 'prices', input: SEALED, outputSchema: null, endsWithRun: true, at })
 const NOBODY: store.CallError = { code: 'no_worker', message: 'x', again: true, nothingHappened: true }
 const TIMES = { repeatKey: 'k', timeoutMs: 60_000, beginBy: null }
@@ -508,6 +516,38 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listUntoldRuns: { call: (tx) => store.listUntoldRuns(tx), answer: [] },
   markToldRun: { call: (tx, ids) => store.markToldRun(tx, { runId: ids.runId, step: 'book', stopId: 'over' }, at), answer: undefined },
   listIdleStops: { call: (tx) => store.listIdleStops(tx), answer: [] },
+  // search.ts: the same owner has another shelf in another area
+  takeShelf: { call: (tx) => store.takeShelf(tx, 'release', 'digest'), answer: null },
+  listShelves: { call: (tx) => store.listShelves(tx, 'release'), answer: [] },
+  deleteShelf: { call: (tx) => store.deleteShelf(tx, SHELF), answer: false },
+  listReleasesToSearch: { call: (tx) => store.listReleasesToSearch(tx), answer: [] },
+  deleteShelfOf: { call: (tx) => store.deleteShelfOf(tx, 'release', 'digest'), answer: false },
+  addSearchDocument: { call: (tx) => store.addSearchDocument(tx, SHELF, { id: Bun.randomUUIDv7(), name: 'mine', title: 't', digest: 'd', about: {}, parts: [] }, at), answer: 'refused' },
+  addShelfModel: { call: (tx) => store.addShelfModel(tx, SHELF, { model: 'another', uses: {} }, at), answer: 'refused' },
+  setModelUses: { call: (tx) => store.setModelUses(tx, 'm', { connection: 'mine' }), answer: 0 },
+  listShelfModels: { call: (tx) => store.listShelfModels(tx, SHELF), answer: [] },
+  deleteOldVectors: { call: (tx) => store.deleteOldVectors(tx, 'm', 10), answer: 0 },
+  takeSearchWork: { call: (tx) => store.takeSearchWork(tx, 'm', 'mine', new Date('2030-01-01'), new Date('2030-01-02')), answer: null },
+  holdSearchWork: { call: (tx) => store.holdSearchWork(tx, WORK, 'their program', new Date('2030-01-01')), answer: false },
+  copyVectors: { call: (tx) => store.copyVectors(tx, WORK), answer: 0 },
+  partsWithoutVector: { call: (tx) => store.partsWithoutVector(tx, WORK, 0, 10), answer: [] },
+  addVectors: { call: (tx) => store.addVectors(tx, WORK, [{ number: 1, vector: VECTOR }]), answer: 'refused' },
+  endSearchWork: { call: (tx) => store.endSearchWork(tx, WORK, 'their program', at), answer: undefined },
+  giveUpSearchWork: { call: (tx) => store.giveUpSearchWork(tx, WORK, 'their program', at), answer: undefined },
+  letGoSearchWork: { call: (tx) => store.letGoSearchWork(tx, 'their program'), answer: 0 },
+  listShelfStates: { call: (tx) => store.listShelfStates(tx), answer: [] },
+  sizeOfEdition: { call: (tx) => store.sizeOfEdition(tx, SHELF, 1), answer: { documents: 0, parts: 0, words: 0 } },
+  // the function of PostgreSQL behind it works with the rights of the owner of the tables, and holds itself to the area
+  partsWithWords: { call: (tx) => store.partsWithWords(tx, SHELF, 1, ["'refund'"], 10), answer: [] },
+  readParts: { call: (tx) => store.readParts(tx, [{ document: HANDBOOK, number: 1 }]), answer: [] },
+  readDocumentParts: { call: (tx) => store.readDocumentParts(tx, HANDBOOK), answer: [] },
+  readSearchDocuments: { call: (tx) => store.readSearchDocuments(tx, [HANDBOOK]), answer: [] },
+  // both ways: comparing all of them, and by the index
+  nearestParts: { call: (tx) => (HAS_VECTOR ? Promise.all([10, 100_000].map((parts) => store.nearestParts(tx, { shelf: SHELF, edition: 1, model: 'm', vector: VECTOR, most: 10, parts }))) : Promise.resolve([[], []])), answer: [[], []] },
+  readVectors: { call: (tx) => store.readVectors(tx, [HANDBOOK], 'm', null, 10), answer: [] },
+  documentsWithVectors: { call: (tx) => store.documentsWithVectors(tx, SHELF, 1, 'm'), answer: [] },
+  documentsWithDigest: { call: (tx) => store.documentsWithDigest(tx, SHELF, 1, ['same parts']), answer: [] },
+  vectorSupport: { call: (tx) => store.vectorSupport(tx).then(({ state }) => (state === 'ready') === HAS_VECTOR), answer: true },
   // troubles.ts: the same trouble is another one in another area
   addTrouble: { call: (tx) => store.addTrouble(tx, TROUBLE).then((x) => x.times), answer: 1 },
   hasTrouble: { call: (tx) => store.hasTrouble(tx, { ...TROUBLE, code: 'model.not_allowed' }), answer: false },
@@ -800,6 +840,7 @@ let owner: SQL
 beforeAll(async () => {
   t = await createTestStore()
   owner = new SQL(t.ownerUrl, { max: 1 })
+  if (HAS_VECTOR) await owner`create extension vector`
   await t.store.asAdministrator((tx) => store.putPerson(tx, { id: PERSON, issuer: 'https://id.example.com', subject: 's-1', email: 'sam@example.com', name: 'Sam', at }))
   await t.store.asAdministrator((tx) => store.putPerson(tx, { id: GONE, issuer: 'https://id.example.com', subject: 's-2', email: 'lee@example.com', name: 'Lee', at }))
   await t.store.asAdministrator((tx) => store.putReceivers(tx, ['record'], at))
@@ -837,6 +878,17 @@ beforeAll(async () => {
     await store.putAgentSign(tx, ASKED, { at, answers: true, tookMs: 5, problem: null })
     await store.putNextSign(tx, ASKED, { at: new Date(0), costs: [[at.getTime(), 5]] })
     const theirCase = (await store.getRun(tx, runId))!.caseId
+    await store.takeShelf(tx, 'release', 'digest', { id: SHELF, at })
+    const part = { place: 'Rules', text: 'A refund.', length: 2, words: ['refund'] }
+    const document = { name: 'handbook', title: 'Handbook', digest: 'same parts', about: {}, parts: [part] }
+    await store.addSearchDocument(tx, SHELF, { ...document, id: HANDBOOK }, at)
+    await store.addShelfModel(tx, SHELF, { model: 'm', uses: {} }, at)
+    await store.addVectors(tx, { document: HANDBOOK, model: 'm', shelf: SHELF }, [{ number: 1, vector: VECTOR }])
+    await store.takeSearchWork(tx, 'm', 'first', at, at)
+    await store.endSearchWork(tx, { document: HANDBOOK, model: 'm', shelf: SHELF }, 'first', at)
+    await store.addSearchDocument(tx, SHELF, { ...document, id: NEWS, name: 'news' }, at)
+    await store.takeSearchWork(tx, 'm', 'their program', at, at)
+    await store.addShelfModel(tx, SHELF, { model: 'old', uses: {} }, at)
     await store.addTryWorld(tx, { caseId: theirCase, place: 'shop', id: 'world-of-sales', urls: {}, at })
     await store.addTryCase(tx, { package: 'refunds', workflow: 'refund', key: 'try', caseId: 'try-of-sales', runId, until: new Date(0), at })
     await store.putRight(tx, theirCase, 'invoice', { runId, step: 'read', agentId: 'reader', givenTo: 'clerk', givenStep: 'read/clerk/1' }, at)
@@ -970,7 +1022,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null, settings_number = 0 where id = 'finance'`
-      for (const table of ['area_setting_proposals', 'area_settings', 'files', 'chat_agents', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['area_setting_proposals', 'area_settings', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -1198,8 +1250,8 @@ describe('no query is made from a text', () => {
   })
 
   test('every function takes the transaction of its area first', () => {
-    // `own-connections.ts` asks for no row: it runs before there is an area. `ear.ts` only listens
-    for (const file of files.filter((name) => !['index.ts', 'open.ts', 'own-connections.ts', 'ear.ts', 'internal.ts', 'errors.ts', 'objects.ts', 'buckets.ts', 'values.ts', 'saveable.ts'].includes(name))) {
+    // `own-connections.ts` asks for no row: it runs before there is an area. `ear.ts` only listens, and `vector-indexes.ts` belongs to the migration
+    for (const file of files.filter((name) => !['index.ts', 'open.ts', 'own-connections.ts', 'vector-indexes.ts', 'ear.ts', 'internal.ts', 'errors.ts', 'objects.ts', 'buckets.ts', 'values.ts', 'saveable.ts'].includes(name))) {
       const text = readFileSync(join(FOLDER, file), 'utf8')
       const heads = [...text.matchAll(/^export (?:async )?function (\w+)(?:<[^(]*>)?\(\s*([^),]*)/gm)]
       expect([file, heads.length > 0]).toEqual([file, true])

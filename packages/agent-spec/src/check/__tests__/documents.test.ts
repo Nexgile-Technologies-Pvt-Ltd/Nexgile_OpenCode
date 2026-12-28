@@ -44,6 +44,25 @@ describe('an answer that is compared with documents', () => {
   })
 })
 
+describe('how a question is compared (#1994)', () => {
+  /** The letters lie in the package itself. */
+  const own = (by: string): [Change, ...Change[]] => [
+    swap(READ, 'object: customer\nconnection: ledgerly\ncall: { method: GET, path: "/customers/{customerId}/letters" }\n', `connection: handbook\ncall: { search: "\${input.customerId}"${by}, limit: 5 }\n`),
+    swap('connections.yaml', 'connections:\n', 'connections:\n  handbook: { kind: documents, title: The letters, access: itself }\n'),
+    write('documents/handbook.md', '---\nid: handbook\ntitle: Handbook\n---\n\n# Letters\n\nEach letter gets an answer within two days.\n'),
+  ]
+  test.each(['', ', by: words', ', by: meaning', ', by: both'])('the documents of the package know every way: %j', (by) => {
+    expect(codes('credit', ...own(by))).toEqual([])
+  })
+  test('another system searches in its own way, and the answer says what to do', () => {
+    for (const by of ['words', 'meaning', 'both']) {
+      const changes = documents(null).with(0, swap(READ, 'object: customer\nconnection: ledgerly\ncall: { method: GET, path: "/customers/{customerId}/letters" }\n', `connection: handbook\ncall: { search: "\${input.customerId}", by: ${by}, limit: 5 }\n`)) as [Change, ...Change[]]
+      expect(codes('credit', ...changes)).toEqual([`WRONG_CONNECTION ${READ} call.by`])
+    }
+  })
+  test('a way that does not exist is no way', () => expect(codes('credit', ...own(', by: magic')).join()).toContain(READ))
+})
+
 describe('an agent that searches and acts', () => {
   const searching: [Change, ...Change[]] = [swap(CLERK, 'tools: [read:get-customer, action:write-note]', 'tools: [read:get-customer, read:find-letters, action:write-note]'), swap('policies/finance.cedar', 'permit (principal == Agent::"clerk", action in [', 'permit (principal == Agent::"clerk", action in [Action::"find-letters", ')]
   test('with each kind of search, and not with another read', () => {

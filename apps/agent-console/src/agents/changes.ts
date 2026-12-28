@@ -90,7 +90,7 @@ function standing(texts: Texts, value: Record<string, unknown>): string {
 
 /** Why the Runtime said no to something with a release, in words of the Console: `reason` of the answer (docs/agents/releases.md). */
 const REFUSALS = new Set([
-  'another_is_active', 'bad_signature', 'digest_differs', 'format_too_new', 'in_use', 'key_expired', 'key_revoked', 'missing_connections', 'missing_models', 'not_a_release', 'package_invalid', 'release_revoked', 'release_unusable', 'taken_back', 'test_report_missing',
+  'another_is_active', 'bad_signature', 'digest_differs', 'format_too_new', 'in_use', 'key_expired', 'key_revoked', 'missing_connections', 'missing_features', 'missing_models', 'not_a_release', 'package_invalid', 'release_revoked', 'release_unusable', 'taken_back', 'test_report_missing',
   'tests_not_passed', 'unknown_key', 'version_taken',
 ])
 export const refusalText = ({ t }: Texts, reason: string | null): string | null => (reason !== null && REFUSALS.has(reason) ? t(`agents.release.refused.${reason}` as TextKey) : null)

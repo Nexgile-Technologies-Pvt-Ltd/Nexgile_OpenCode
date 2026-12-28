@@ -374,6 +374,15 @@
               "maxLength": 10000,
               "description": "What is searched: \"${input.question}\"."
             },
+            "by": {
+              "type": "string",
+              "enum": [
+                "words",
+                "meaning",
+                "both"
+              ],
+              "description": "What of the question is compared with the documents of the package. \"words\", when nothing is written: the words. \"meaning\": what it says, also in other words and in another language. \"both\": what stands high in one of the two comes first."
+            },
             "limit": {
               "type": "integer",
               "minimum": 1,

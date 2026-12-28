@@ -8808,6 +8808,12 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "missingFeatures": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
@@ -9054,6 +9060,12 @@
                           "connections"
                         ],
                         "additionalProperties": false
+                      }
+                    },
+                    "missingFeatures": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
                       }
                     }
                   },
@@ -9421,6 +9433,12 @@
                           "connections"
                         ],
                         "additionalProperties": false
+                      }
+                    },
+                    "missingFeatures": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
                       }
                     },
                     "canBeOpened": {
@@ -13893,6 +13911,12 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "missingFeatures": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
@@ -14139,6 +14163,12 @@
                           "connections"
                         ],
                         "additionalProperties": false
+                      }
+                    },
+                    "missingFeatures": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
                       }
                     }
                   },

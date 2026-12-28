@@ -6,4 +6,4 @@ export { costOf, highestCostOf, type ModelPrices, type TokenRates } from './pric
 export { sum } from './decimal.ts'
 export { localSecrets, SecretMissing, type SecretSource } from '../secrets/local.ts'
 export { withoutSecrets } from '../secrets/without.ts'
-export { dollarsFor, isSameReserve, type ModelChoice, modelChoice, modelSettings, problemsOf, readModelSettings, SAME_RESERVE, type KeyPlace, type ModelSettings, type SettingsProblem, type SettingsReading } from './settings.ts'
+export { EMBEDDING_ROLE, dollarsFor, isSameReserve, type ModelChoice, modelChoice, modelSettings, problemsOf, readModelSettings, SAME_RESERVE, type KeyPlace, type ModelSettings, type SettingsProblem, type SettingsReading } from './settings.ts'

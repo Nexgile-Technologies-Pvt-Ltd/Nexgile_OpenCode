@@ -13,7 +13,7 @@ import { missingFor } from '../identity/needs.ts'
 import { CannotRun, type Releases } from '../interpreter/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getRelease, hasTrouble, isAway, listActiveReleases, listConnections, listIdentities, listReleases,
+  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, deleteShelfOf, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getRelease, hasTrouble, isAway, listActiveReleases, listConnections, listIdentities, listReleases,
   listReleasesInUse, lockReleases, type ReleaseInUse, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, wasReleaseActive, whyRetired,
 } from '../store/index.ts'
 import { readReport, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
@@ -21,7 +21,7 @@ import { followRelease } from '../triggers/rows.ts'
 import { asTried, draftDigest } from '../tries/draft.ts'
 import { problemsInArchive, sayProblem } from './check-archive.ts'
 import { compareArchives, type Comparison } from './compare.ts'
-import { connectionsOf, modelsOf } from './check.ts'
+import { connectionsOf, featuresOf, modelsOf } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { tellReleaseKeyEnds } from './key-ends.ts'
 import { readArchive } from './read-archive.ts'
@@ -85,7 +85,10 @@ export class StoredReleases implements Releases {
       if (release.digest !== digest) return refuse('version_taken', `${name} ${version} is installed already, with other files. A version never changes: give this one a new number.`, { name, version })
       const now = isNew ? release : await this.broughtAgain(input, read, release)
       // Null: somebody has deleted it in this moment, so it is a new one
-      if (now) return { kind: 'installed', isNew, release: now, missing: await this.missingIn(areaId, read.model) }
+      if (now) {
+        this.options.onChange?.(areaId)
+        return { kind: 'installed', isNew, release: now, missing: await this.missingIn(areaId, read.model) }
+      }
     }
   }
 
@@ -177,7 +180,9 @@ export class StoredReleases implements Releases {
       const isAsked = active?.releaseId !== releaseId
       const tests = isAsked ? await this.tests(areaId, release.digest, wasActive) : null
       try {
-        return await this.activateIn(areaId, { release, pkg, instead, isAsked, refusals: tests?.reasons ?? [], warnings: tests?.warnings ?? [] }, { actor: by.actor, reason })
+        const result = await this.activateIn(areaId, { release, pkg, instead, isAsked, refusals: tests?.reasons ?? [], warnings: tests?.warnings ?? [] }, { actor: by.actor, reason })
+        if (result.kind === 'active') this.options.onChange?.(areaId)
+        return result
       } catch (error) {
         if (!(error instanceof ChangedMeanwhile)) throw error
       }
@@ -198,6 +203,7 @@ export class StoredReleases implements Releases {
       const missing = await this.missingOf(tx, pkg)
       if (missing.connections.length > 0) return { kind: 'refused', reason: 'missing_connections', names: missing.connections, message: `This release needs ${listed(missing.connections, 'the connection', 'the connections')}, which this area does not have, or has as another kind. Set ${missing.connections.length === 1 ? 'it' : 'them'} up first.` }
       if (missing.models.length > 0) return { kind: 'refused', reason: 'missing_models', names: missing.models, message: `The settings of this area name no model for ${listed(missing.models, 'the role', 'the roles')}, which this release uses.` }
+      if (missing.features.length > 0) return { kind: 'refused', reason: 'missing_features', names: missing.features, message: `This release uses ${listed(missing.features, 'the part', 'the parts')} of the Runtime, and ${missing.features.length === 1 ? 'it is' : 'they are'} switched off in this area. Whoever runs the Runtime writes "features: [${missing.features.join(', ')}]" to the area in its settings.` }
       // Pressed twice, or two people wanted the same
       const before = (await getActiveRelease(tx, release.package))?.releaseId ?? null
       if (before === releaseId) return { kind: 'active', release: there, before: there, missing, warnings: [] }
@@ -292,6 +298,8 @@ export class StoredReleases implements Releases {
         const why = active?.releaseId === releaseId ? 'It is the active one.' : openRuns > 0 ? `${openRuns} ${openRuns === 1 ? 'run of it is' : 'runs of it are'} open.` : 'The record still has runs of it.'
         return { kind: 'refused', reason: 'in_use', message: `This release cannot be deleted. ${why}` }
       }
+      // what the search has of its documents goes in the same step
+      await deleteShelfOf(tx, 'release', release.digest)
       await addAreaEvent(tx, clock, { type: 'release.deleted', v: 1, actor: by.actor, details: { releaseId, package: release.package, version: release.version, digest: release.digest, reason } })
       return { kind: 'removed' }
     }, 'releases.remove')
@@ -559,14 +567,23 @@ export class StoredReleases implements Releases {
       if (!pkg) continue
       const rates = dollarsFor ? currenciesOf(pkg).filter((currency) => dollarsFor(currency) === null) : []
       const missing = { ...(await this.missingIn(areaId, pkg)), rates }
-      if (missing.connections.length + missing.models.length + rates.length === 0) continue
+      if (missing.connections.length + missing.models.length + missing.features.length + rates.length === 0) continue
       const { id, package: name, version } = release
       const named = [...missing.connections.map((one) => `the connection "${one}" (${kindOf(pkg, one)})`), ...missing.models.map((one) => `a model for the role "${one}"`), ...rates.map((one) => `what one ${one} is worth (models.exchangeRates.${one})`)]
-      const message = `The settings of this area do not have what ${name} ${version} needs: ${named.join(', ')}. A case that comes to it waits there. Put it into the settings, and the cases go on by themselves.`
+      const off = missing.features.map((one) => `"${one}"`).join(', ')
+      const message = [
+        ...(named.length > 0 ? [`The settings of this area do not have what ${name} ${version} needs: ${named.join(', ')}. A case that comes to it waits there. Put it into the settings, and the cases go on by themselves.`] : []),
+        ...(off === '' ? [] : [`${name} ${version} uses what is switched off in this area: ${off}. Its cases go on without it as far as they can. Write it to areas.${areaId}.features in the settings.`]),
+      ].join(' ')
       await store.inArea(areaId, (tx) => addTrouble(tx, { code: 'release.lacks', about: { release: id, package: name, version }, message, at: clock.now() }), 'releases.lacks')
       lacking.push({ release, missing })
     }
     return lacking
+  }
+
+  private featuresOff(areaId: string, pkg: AgentPackage): string[] {
+    const on = this.options.features?.(areaId)
+    return on ? featuresOf(pkg).filter((name) => !on.includes(name)) : []
   }
 
   private missingIn(areaId: string, pkg: AgentPackage): Promise<Missing> {
@@ -578,7 +595,7 @@ export class StoredReleases implements Releases {
     const access = missingFor([pkg], await listIdentities(tx), this.options.isForTests(tx.area) ? connectionsOf(pkg) : [])
     const roles = new Set(Object.keys(this.options.models(tx.area)))
     const { needed, reserves } = modelsOf(pkg)
-    return { connections: connectionsOf(pkg).filter((name) => there.get(name) !== kindOf(pkg, name)), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)), access }
+    return { connections: connectionsOf(pkg).filter((name) => there.get(name) !== kindOf(pkg, name)), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)), access, features: this.featuresOff(tx.area, pkg) }
   }
 }
 

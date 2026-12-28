@@ -101,4 +101,20 @@ describe('settings of the models', () => {
     const reading = readModelSettings({ connections: {}, areas: JSON.parse('{"__proto__": {"main": {"connection": "c", "model": "m"}}}') as unknown })
     expect(reading.ok && 'main' in reading.settings.areas).toBe(false)
   })
+
+  test('the model for the search by meaning: on this machine, or of a vendor that has one', () => {
+    const connections = { here: { kind: 'on-this-machine', folder: '/app/models/granite' }, claude: { kind: 'anthropic', key }, own: { kind: 'openai-compatible', address: 'http://models.example.test/v1', key: 'none' } }
+    const of = (embedding: unknown, more: Record<string, unknown> = {}) => problems({ connections, areas: { finance: { embedding, ...more } } })
+    const granite = 'granite-embedding-311m-multilingual-r2'
+    expect(of({ connection: 'here', model: granite }, { main: { connection: 'claude', model: 'm' } })).toEqual([])
+    expect(of({ connection: 'own', model: 'any', dimensions: 1024 })).toEqual([])
+    expect(of({ connection: 'here', model: 'another' })).toEqual([`models.areas.finance.embedding.model: the model that runs on this machine is "${granite}"`])
+    expect(of({ connection: 'here', model: granite, dimensions: 384 })).toEqual(['models.areas.finance.embedding.dimensions: the model on this machine has vectors of one length'])
+    expect(of({ connection: 'claude', model: 'm' })[0]).toStartWith('models.areas.finance.embedding.connection: Anthropic has no model that makes vectors.')
+    expect(of({ connection: 'own', model: 'any', dimensions: 4000 })[0]).toStartWith('models.areas.finance.embedding.dimensions: ')
+    expect(problems({ connections, areas: { finance: { main: { connection: 'here', model: granite } } } })).toEqual(['models.areas.finance.main.connection: the model on this machine makes vectors and writes no texts: it is for the role "embedding"'])
+    expect(problems({ connections, areas: { finance: { main: { connection: 'own', model: 'm', dimensions: 256 } } } })).toEqual(['models.areas.finance.main.dimensions: is for the role "embedding" alone'])
+    expect(withConnection({ kind: 'on-this-machine' })[0]).toStartWith('models.connections.c.folder')
+    expect(withConnection({ kind: 'on-this-machine', folder: '/x', processes: 0 })[0]).toStartWith('models.connections.c.processes')
+  })
 })

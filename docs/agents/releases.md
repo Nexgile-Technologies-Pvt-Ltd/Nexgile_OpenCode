@@ -68,6 +68,7 @@ It answers 201 for a new release, and 200 when exactly this release was there, s
 | `version_taken` | 409 | This version is installed with other files. A version never changes: give the new one a new number |
 | `missing_connections` | 409, when it is activated | The area has no connection of a name in `connections.yaml`, or has it as another `kind`. The message says which |
 | `missing_models` | 409, when it is activated | The settings of the area name no model for a role that an agent uses |
+| `missing_features` | 409, when it is activated | It uses a [part of the Runtime](runtime.md#new-parts-of-an-area) that is switched off in this area. The message says which, and `missingFeatures` of its page and of the installation too |
 | `tests_not_passed` | 409, when it is activated | [Its tests](#its-tests) are no proof here and now. `fields` has a line `tests.<reason>` for each reason |
 | `another_is_active` | 409, when it is activated | Somebody else was faster. The message says which release is active |
 | `release_revoked` | 409 | Nobody trusts its key any more |
@@ -155,7 +156,7 @@ Below `/api/v1/areas/<area>`, described in [runtime-openapi.json](runtime-openap
 | `GET /releases/<release>/changes` | `builder`, `operator`, `auditor`, `administrator` | What it does that the active release of its package does not, or that the one `from` does not: `changes` as [changes.md](changes.md) describes them, at most 300, with what lets it do more first, and `total` for each risk. For the active one it compares with the release that it replaced. The words of a source of the business map are left out |
 | `GET /studio/releases` | every role | `connection`: how the Runtime is known in Studio and when it answered last, or null. `releases`: those that Studio has, each with its `state` there and with the same one of this area (`installed`) |
 | `POST /studio/releases/<digest>/install` | `operator` | Fetches it from Studio and installs it; answers like `POST /releases`. 503 with `studio_away`: the file did not arrive. 409 with `taken_back`: it was taken back |
-| `POST /releases` | `operator` | `{ release, missingConnections, missingModels, missingReserves, missingAccess }` |
+| `POST /releases` | `operator` | `{ release, missingConnections, missingModels, missingReserves, missingAccess, missingFeatures? }` |
 | `POST /releases/<release>/activate` | `operator` | Takes `{ reason, instead? }`, answers `{ release, before, missingReserves, missingAccess, warnings }` |
 | `POST /releases/<release>/retire` | `operator` | Takes `{ reason }`, answers `{ release, openRuns }` |
 | `POST /releases/<release>/delete` | `operator` | Takes `{ reason }`, answers 204 |

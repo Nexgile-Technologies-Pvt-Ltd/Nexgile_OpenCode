@@ -1,0 +1,167 @@
+# Search by meaning
+
+Somebody asks "How much holiday do I have?", and the handbook says "Everybody has 30 days of annual leave". A search by words finds nothing there. A search by meaning finds it, also when the question is in German and the handbook in English.
+
+This page is about the documents that [come with a package](knowledge.md#documents-of-a-package). Whoever builds an agent reads the first part, and whoever runs the Runtime reads it from [Switch it on](#switch-it-on).
+
+## In a package
+
+```yaml
+# ontology/reads/search-documents.yaml, shortened
+connection: documents
+call: { search: "${input.question}", by: both, limit: 5 }
+```
+
+| `by` | How the question is compared | For |
+| --- | --- | --- |
+| nothing, or `words` | With the words of each part, and their endings. As every package before | Names, terms that everybody writes the same way |
+| `meaning` | A model turns the question and each part of a document into a list of numbers, a vector. Near vectors mean similar things | Questions in the words of whoever asks |
+| `both` | Both, and the two lists are put together | Nearly always the right choice |
+
+In Studio, the page **Documents** of a project has the choice as "How a question is compared", for all searches of the project at once (switch [`studio.gaps.kbs`](new-parts.md#the-switches-of-studio)). It also tells the model in the description of the read what the search does now. The form of a read has it as a field.
+
+- **`by` holds only for a connection of the kind `documents`.** SharePoint and the others search in their own way.
+- **A code is found by its spelling.** The meaning says nothing about "P-20" or "ERR-4711". With `both`, a part that has such a code comes first. When there is nothing but codes in a question, no meaning is compared.
+- **A number of points for a word and a likeness of two vectors cannot be added.** So `both` goes by the places in the two lists: a part that stands high in both comes first. A part that shares only one unimportant word with the question comes behind what was found by its meaning.
+- **Nothing near enough is nothing.** The model on this machine has a least likeness. Below it, a part is not found, and the agent hears that there is nothing. A vendor's model has none, because nobody has measured it: with `meaning`, something always comes back.
+- What an agent gets for each part is the same as with words: title, place, version and text, through the same rules, limits, [checks of the content](content-checks.md) and the same record.
+- An older Runtime does not know `by`, and refuses the package.
+
+**When the meaning cannot be compared, the words are,** and the agent gets a note with its result that says so and why: no model is set up, the documents are still being read, or the model does not answer. A search never fails because of this. The note stands in the record of the run.
+
+A [test of the package](tests.md) has no index and no model: it compares words and gives the same note. Try a search by meaning in a Runtime for tests.
+
+## Switch it on
+
+Two things in [the settings](runtime.md#settings): the part `knowledge` for the area, and a model with the role `embedding`.
+
+```yaml
+models:
+  connections:
+    here: { kind: on-this-machine, folder: /app/models/granite }
+  areas:
+    finance:
+      embedding: { connection: here, model: granite-embedding-311m-multilingual-r2 }
+areas:
+  finance:
+    features: [knowledge]
+```
+
+Without `features`, nothing of this page is there, and everything is as it was. A release with `by: meaning` or `by: both` can be installed all the same, and the Runtime says which switch is missing. It is not activated before the switch is on. When the switch is taken away later, the active release goes on with words, with the note, and the log says so (`release_lacks`). What was read stays and is used again when the switch is back.
+
+### The model on this machine
+
+It is the one that Specs uses, too ([ADR 0021](../adr/0021-search-by-meaning.md)): `granite-embedding-311m-multilingual-r2`, Apache-2.0, for German, English and many other languages. No text leaves the machine, and it needs no network.
+
+| | |
+| --- | --- |
+| Its files | Two, 347 MB together. Build the image with `--build-arg SEARCH_MODEL=granite`, and they lie in `/app/models/granite`. Or bring them once with `bun run models:fetch <folder>` of this repository, on any machine, and mount the folder. Their checksums are looked at when they are fetched |
+| Processors | One process for questions, and up to four for documents, one processor each. `processes: 2` in the connection sets another number. They have the lowest priority of the system, so agents do not wait for them |
+| Memory | About 700 MB for each process at work. Those for documents end after a minute without work. The program starts fewer of them when there is less memory, and leaves 1 GB to everything else |
+| In Kubernetes | The [chart](install.md#7-write-the-choices-for-the-cluster) gives a container 1 GiB, which is too little. `resources: { limits: { memory: 3Gi } }` has room for the questions and two processes for documents |
+
+### A model of a vendor
+
+Every kind of connection works except `anthropic`, which has no such model. It has to be a model for vectors, such as `text-embedding-3-large`, `gemini-embedding-001`, `amazon.titan-embed-text-v2:0`, `cohere.embed-v4:0`, or one on a server of your own.
+
+```yaml
+      embedding: { connection: own-server, model: qwen3-embedding-0.6b, dimensions: 1024 }
+```
+
+- `dimensions` is the length of a vector, for a model that lets one choose. At most 3,072.
+- **The texts go to the vendor,** all of them once, and each question. Before, the [rules of the area for contents](content-checks.md) take out what no model may see. A text that they refuse is not sent. It is found by its words alone.
+- The tokens are counted for the [numbers of the area](telemetry.md#numbers), with the operation `embeddings`. A limit in money for them does not exist.
+- `nexgile-agent-runtime try-models` asks it for the vectors of two texts, before an agent needs it ([models.md](models.md#try-the-models)).
+- Tried with made-up services that refuse what the documents of the vendors forbid, not yet with real accounts.
+
+### pgvector
+
+With the extension [pgvector](https://github.com/pgvector/pgvector) 0.8.0 or later in the database of the Runtime, PostgreSQL finds the nearest vectors with an index. Without it everything works, and the Runtime compares the question with every part itself. That is exact, and good for up to 50,000 parts in one package.
+
+1. Install pgvector on the server. Managed services have it.
+2. As a superuser, or as the admin user of the service, in the database of the Runtime: `CREATE EXTENSION vector`.
+3. Start the Runtime again, or run `migrate`. It makes the indexes, without holding up anybody. The program at work notices the extension by itself, but the indexes come only with this step.
+
+The log says at each start how it stands (`database_search`). When the extension goes away again, the next start and the next search work without it. Nothing is lost: the vectors are kept in a column of a usual type.
+
+## What happens when a release is installed
+
+1. The documents are divided into parts, as for the search by words, and written to the database of the Runtime.
+2. The model reads each part. Several Runtimes with one database share this work, document by document. After a crash, another one goes on behind the last batch within a minute.
+3. When all is read, the search by meaning answers.
+
+Until then the release answers with its words, and says so. A release that was active before keeps its own index and is not touched. So install a new release a few minutes before it is activated.
+
+- **Which releases are read:** the active one, those with open runs, and the three newest of each package. The index of another one is deleted, and made again when somebody activates it.
+- A document that did not change since another release takes over the vectors of that one.
+- **When a release is deleted, its index goes in the same step.**
+- **Another model** in the settings means that everything is read again. As long as that takes, the vectors of the old model answer, when its connection is still in the settings. Then the new ones do, and the old ones are deleted.
+- While the area or the whole Runtime [is stopped](stops.md), no document is read.
+
+## When something is wrong
+
+An operator reads it in the Console under [Problems](console.md#problems). Each entry goes away by itself when the reason is gone.
+
+| Entry | What it means | What to do |
+| --- | --- | --- |
+| `search.no_model` | Agents search by meaning, and no model has the role `embedding` | Write one to the settings |
+| `search.model_away` | The model gives no vectors. The entry says why: a key, an address, a folder without the files, a process that ended | Repair that. The Runtime asks again by itself, first after 5 seconds, then more seldom, at the latest every 10 minutes |
+| `search.left_out` | The model did not take some parts, or the rules for contents do not let them out | Look at the document that the log names (`search_document_read`, `refused`) |
+| `search.no_pgvector` | The database has no pgvector that is new enough | [Install it](#pgvector), if there are many documents or searches take long |
+
+The log has names of documents and numbers, never a question or a text: `search_shelf_filled` and `search_document_read` for the work, `search_model_away` and `search_index_failed` when it does not go on, `search_without_meaning` when a question was answered with words only.
+
+## Measured
+
+On a machine in the cloud with four virtual processors (Intel Xeon, 2.1 GHz), 16 GB of memory, and PostgreSQL 16 with pgvector 0.8.1 beside the program.
+
+**Does it find the right part?** 60 questions in German and English about 20 made-up documents, written before anybody searched in them (`scripts/knowledge-search-eval`). How often is the right part among the first five?
+
+| Questions | Words | Meaning | Both |
+| --- | --- | --- | --- |
+| 45 that say it in other words | 13 | 43 | 43 |
+| 7 in the other language than the document | 0 | 7 | 7 |
+| 5 with the words of the document | 5 | 5 | 5 |
+| 3 with a code | 3 | 3 | 3 |
+| **All 60** | **21** | **58** | **58 (97 %)** |
+
+No question was worse off with `both` than with words. Of 20 questions that the documents do not answer, 15 found nothing by meaning.
+
+**How long does a search take?** 95 of 100 searches, without the vector of the question, for which the model on this machine needs 20 to 40 ms more:
+
+| Parts in one package | Words | Meaning | Both |
+| --- | --- | --- | --- |
+| 20,000, with pgvector | 80 ms | 10 ms | 76 ms |
+| 100,000, with pgvector | 133 ms | 18 ms | 145 ms |
+| 50,000, without pgvector | 107 ms | 47 ms | 118 ms |
+
+The index does not look at every vector. Of the ten parts that are really the nearest, it found 99.8 of 100 in the made-up ones, and 99.2 of 100 in 1,959 parts of real texts.
+
+**How long does it take to read documents?** The model on this machine read 1,000 pages of 1,800 characters in 5 minutes and 54 seconds with four processes: 5.5 parts of 900 characters in a second. The processors are the limit: each of them reads about 400 tokens in a second, whatever the way of asking. A text that is there already is not read again.
+
+```sh
+bun run models:fetch
+TEST_DATABASE_URL=postgres://… bun test ./packages/agent-runtime/src/search/__tests__/questions.integration.ts
+TEST_DATABASE_URL=postgres://… bun run apps/agent-runtime/scripts/measure-search.ts [--parts 100000] [--without-pgvector]
+TEST_DATABASE_URL=postgres://… bun run apps/agent-runtime/scripts/measure-search.ts --read docs --pages 1000
+```
+
+## What stays open
+
+- **`use: decide`** is not possible for documents of a package, with any `by`: nobody approves them one by one ([knowledge.md](knowledge.md#documents-of-a-package)).
+- A question whose answer is spread over several documents is one for [facts](knowledge.md#facts-out-of-documents).
+- Documents that many agents share, and settings such as weights and filters, are being built ([#1964](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1964)).
+
+## For developers
+
+| Where | What |
+| --- | --- |
+| `packages/agent-runtime/src/search` | `search.ts` asks (`DocumentSearch.ask`), `words.ts` finds by words, `one-by-one.ts` compares without pgvector, `join.ts` puts the lists together, `codes.ts` knows a code. `shelves.ts` writes documents, `indexer.ts` keeps the vectors up to date, `models.ts` takes the model of the settings, `here.ts` and `vendor-models.ts` ask it |
+| `packages/agent-runtime/src/store/search.ts` | Every query. The tables stand in [database.md](database.md#tables), and `vector-indexes.ts` makes the indexes of pgvector |
+| `packages/text-vectors` | The model on this machine in its worker process. Specs uses the same |
+| `packages/agent-runtime/src/connectors/own-documents` | The connector asks the index of its release, and compares words itself when there is none |
+| `apps/agent-runtime/src/search-part.ts` | All of it in the program: `runtime.search` |
+
+A **shelf** is a set of documents that are searched together: one for each release (`kind: 'release'`, `owner` its digest). Its documents have an edition from which on they hold and one until which they do, so a set can change while somebody searches in it. A search names the shelf, the question, `by`, and how many parts it wants. It answers with the parts, how each was found (`words`, `meaning` or `both`), and `without`: why no meaning was compared.
+
+**Tests** use `madeUpModels(madeUpVectorModel())` of `@nexgile/agent-runtime/testing`, which knows a few things by several names, `startEmbeddingVendors()`, made-up vendors that are as strict as the real ones, and `handbookFiles()`, a small package that searches.

@@ -59,26 +59,39 @@ export async function readVectorSupport(sql: Ask): Promise<VectorSupport> {
   return vectorSupportOf(row ?? { created: null, offered: null })
 }
 
+/** What a search does without pgvector, and the guide that says how to get it. */
+export interface WithoutVector {
+  off: string
+  guide: string
+}
+const OF_SPECS: WithoutVector = { off: 'search by meaning stays off and Knowledge is searched by words', guide: VECTOR_GUIDE }
+
 /** What is missing and what to do about it, as one sentence for a log line; null when nothing is. */
-export function vectorAdvice(support: VectorSupport): string | null {
-  const off = 'search by meaning stays off and Knowledge is searched by words'
+export function vectorAdvice(support: VectorSupport, { off, guide }: WithoutVector = OF_SPECS): string | null {
   if (support.state === 'ready') return null
   if (support.state === 'not_created')
-    return `${off}: this database does not use the server's pgvector ${support.offered} yet; as a superuser (on a managed service, its admin user) run CREATE EXTENSION vector in it (${VECTOR_GUIDE})`
+    return `${off}: this database does not use the server's pgvector ${support.offered} yet; as a superuser (on a managed service, its admin user) run CREATE EXTENSION vector in it (${guide})`
   const update = `ALTER EXTENSION vector UPDATE`
   if (support.state === 'too_old')
     return support.offered !== null && versionAtLeast(support.offered, VECTOR_MIN_VERSION)
-      ? `${off}: this database uses pgvector ${support.created}, and ${VECTOR_MIN_VERSION} or later is needed; as a superuser run ${update} in it (${VECTOR_GUIDE})`
-      : `${off}: this database uses pgvector ${support.created}, and ${VECTOR_MIN_VERSION} or later is needed; install it on the server, then as a superuser run ${update} in this database (${VECTOR_GUIDE})`
-  return `${off}: the server has ${support.offered === null ? 'no pgvector' : `only pgvector ${support.offered}`}; install pgvector ${VECTOR_MIN_VERSION} or later on it, then as a superuser run CREATE EXTENSION vector in this database (${VECTOR_GUIDE})`
+      ? `${off}: this database uses pgvector ${support.created}, and ${VECTOR_MIN_VERSION} or later is needed; as a superuser run ${update} in it (${guide})`
+      : `${off}: this database uses pgvector ${support.created}, and ${VECTOR_MIN_VERSION} or later is needed; install it on the server, then as a superuser run ${update} in this database (${guide})`
+  return `${off}: the server has ${support.offered === null ? 'no pgvector' : `only pgvector ${support.offered}`}; install pgvector ${VECTOR_MIN_VERSION} or later on it, then as a superuser run CREATE EXTENSION vector in this database (${guide})`
 }
 
 /** The vectors' table (migration 0175), and the lengths its vectors have: 384 for ADR 0021's model and its smaller one. */
 const VECTOR_TABLE = 'knowledge_chunk_vectors'
 export const VECTOR_LENGTHS: readonly number[] = [384]
 
+/** A table with vectors in its column `embedding` (real[]), and the lengths of which it holds many. The Runtime of agents has one of its own (#1994). */
+export interface VectorTable {
+  name: string
+  lengths: readonly number[]
+}
+const KNOWLEDGE: VectorTable = { name: VECTOR_TABLE, lengths: VECTOR_LENGTHS }
+
 /** The index that finds the nearest vectors of a length. */
-export const vectorIndexName = (length: number) => `${VECTOR_TABLE}_near_${length}`
+export const vectorIndexName = (length: number, table = VECTOR_TABLE) => `${table}_near_${length}`
 
 /** Reserved connection of the migration runner. */
 type Runner = Ask & { unsafe(sql: string): PromiseLike<unknown> }
@@ -88,22 +101,22 @@ type Runner = Ask & { unsafe(sql: string): PromiseLike<unknown> }
  * answers which it made. No migration can: it needs pgvector, which may come to a database long after its migrations.
  * So the runner does this at the end of every run; an index a stopped run left unfinished is made again.
  */
-export async function ensureVectorIndexes(conn: Runner): Promise<string[]> {
+export async function ensureVectorIndexes(conn: Runner, { name: table, lengths }: VectorTable = KNOWLEDGE): Promise<string[]> {
   const made: string[] = []
-  const [table] = (await conn`select to_regclass('public.knowledge_chunk_vectors') is not null as there`) as Array<{ there: boolean }>
-  if (!table?.there) return made
+  const [found] = (await conn`select to_regclass(${`public.${table}` as never}) is not null as there`) as Array<{ there: boolean }>
+  if (!found?.there) return made
   const existing = (await conn`
     select c.relname as name, i.indisvalid as valid from pg_index i join pg_class c on c.oid = i.indexrelid
-    where i.indrelid = 'public.knowledge_chunk_vectors'::regclass`) as Array<{ name: string; valid: boolean }>
-  for (const length of VECTOR_LENGTHS) {
-    const name = vectorIndexName(length)
-    const found = existing.find((x) => x.name === name)
-    if (found?.valid) continue
-    // `name` and `length` are constants of this file, not input (OPS-05 custom rules).
+    where i.indrelid = to_regclass(${`public.${table}` as never})`) as Array<{ name: string; valid: boolean }>
+  for (const length of lengths) {
+    const name = vectorIndexName(length, table)
+    const known = existing.find((x) => x.name === name)
+    if (known?.valid) continue
+    // `name`, `table` and `length` are constants of the program, not input (OPS-05 custom rules).
     // nosemgrep: sql-built-from-strings
-    if (found) await conn.unsafe(`drop index concurrently public.${name}`)
+    if (known) await conn.unsafe(`drop index concurrently public.${name}`)
     // nosemgrep: sql-built-from-strings
-    await conn.unsafe(`create index concurrently ${name} on public.${VECTOR_TABLE} using hnsw ((embedding::halfvec(${length})) halfvec_cosine_ops) where cardinality(embedding) = ${length}`)
+    await conn.unsafe(`create index concurrently ${name} on public.${table} using hnsw ((embedding::halfvec(${length})) halfvec_cosine_ops) where cardinality(embedding) = ${length}`)
     made.push(name)
   }
   return made

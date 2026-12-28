@@ -14,7 +14,7 @@ import type { GoogleAccess } from './google-access.ts'
 import type { ListedModel } from './price-list.ts'
 import type { SecretSource } from '../secrets/local.ts'
 import { MOST_THINKING_TOKENS } from './highest-use.ts'
-import type { ConnectionSettings, ModelChoice } from './settings.ts'
+import type { ModelChoice, WritingConnection } from './settings.ts'
 
 /** When nobody says how much a model can read and write. */
 const DEFAULT_CONTEXT_TOKENS = 128_000
@@ -56,7 +56,7 @@ export interface CallTools {
   signal: AbortSignal
 }
 
-export const apiOf = (connection: ConnectionSettings): Api => {
+export const apiOf = (connection: WritingConnection): Api => {
   switch (connection.kind) {
     case 'openai-compatible':
       return connection.api === 'responses' ? 'openai-responses' : 'openai-completions'
@@ -76,7 +76,7 @@ const THINKING_TOKENS: Record<ModelChoice['thinking'], number> = { off: 0, low: 
 
 export async function vendorCall(
   name: string,
-  connection: ConnectionSettings,
+  connection: WritingConnection,
   chosen: ModelChoice,
   listed: ListedModel | null,
   tools: CallTools,
@@ -229,7 +229,7 @@ function takingTurns(messages: readonly BedrockMessage[]): BedrockMessage[] {
   return turns
 }
 
-function addressOf(connection: ConnectionSettings): string {
+export function addressOf(connection: WritingConnection): string {
   switch (connection.kind) {
     case 'amazon-bedrock':
       return connection.address ?? `https://bedrock-runtime.${connection.region}.amazonaws.com${connection.region.startsWith('cn-') ? '.cn' : ''}`

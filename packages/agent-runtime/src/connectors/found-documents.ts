@@ -65,14 +65,7 @@ export async function answerOf(question: string, documents: readonly Document[],
   const room = most - shown.length
   const { chosen, more } = await chooseParts(question, read.map((document) => ({ of: document, parts: document.parts })), room, { isFromEach: isForDecision, signal })
 
-  const told = new Set<Document>()
-  const entries: Entry[] = chosen.map(({ of, place, text }) => {
-    const isFirst = !told.has(of)
-    told.add(of)
-    // what is missing in a document has to be read together with its text
-    const notes = isFirst ? of.notes.map((note) => `[Note: ${note}]\n`).join('') : ''
-    return { of, alsoAt: of.alsoAt, place, text: notes + text, isRead: true }
-  })
+  const entries = entriesOf(chosen.map(({ of, place, text }) => ({ of, alsoAt: of.alsoAt, place, text })))
   const left = unread.slice(shown.length)
   entries.push(...shown.map((of, i): Entry => {
     // the last one names those for which there is no room
@@ -81,7 +74,7 @@ export async function answerOf(question: string, documents: readonly Document[],
   }))
 
   return {
-    output: entries.map(wantsText(schema) ? textOf : fieldsOf),
+    output: writtenAs(schema, entries),
     // the copy of a document stands in "also_at"
     shown: new Set(documents.filter((one) => entries.some(({ of, alsoAt }) => of.address === one.address || alsoAt.includes(one.address)))),
     more: more || left.length > 0,
@@ -91,6 +84,24 @@ export async function answerOf(question: string, documents: readonly Document[],
     ],
   }
 }
+
+/** The answer out of parts that an index has chosen, the best one first. Each document is one and the same object in all of them. `alsoIn`: others with the same text. */
+export function answerWith(chosen: ReadonlyArray<{ of: ReadDocument; alsoIn: readonly ReadDocument[]; place: string; text: string }>, more: boolean, schema: DataSchema | null): Found {
+  const entries = entriesOf(chosen.map(({ of, alsoIn, place, text }) => ({ of, alsoAt: alsoIn.map(({ address }) => address), place, text })))
+  return { output: writtenAs(schema, entries), shown: new Set(chosen.flatMap(({ of, alsoIn }) => [of, ...alsoIn])), more, notes: [] }
+}
+
+/** What is missing in a document has to be read together with its text, and once is enough. */
+function entriesOf(chosen: ReadonlyArray<{ of: ReadDocument; alsoAt: string[]; place: string; text: string }>): Entry[] {
+  const told = new Set<ReadDocument>()
+  return chosen.map(({ of, alsoAt, place, text }) => {
+    const notes = told.has(of) ? '' : of.notes.map((note) => `[Note: ${note}]\n`).join('')
+    told.add(of)
+    return { of, alsoAt, place, text: notes + text, isRead: true }
+  })
+}
+
+const writtenAs = (schema: DataSchema | null, entries: readonly Entry[]): Json => entries.map(wantsText(schema) ? textOf : fieldsOf)
 
 /** Two texts can have millions of signs, so nothing is made of them only to compare them. */
 const isSameText = (a: readonly Part[], b: readonly Part[]): boolean => a.length === b.length && a.every(({ place, text }, i) => text === b[i]!.text && place === b[i]!.place)

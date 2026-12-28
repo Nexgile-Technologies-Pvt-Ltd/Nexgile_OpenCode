@@ -56,6 +56,7 @@ export interface Connectors {
 
 export { personSignInOf, settingsAt } from './settings.ts'
 export { databaseForms, type DatabaseForm, type FormField } from './sql/index.ts'
+export { shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
 export function connectorsOf({ store, secretOf, people, toolChanged, fetch, documentsFetch = fetch, others = {}, urlOf, now }: ConnectorsParts): Connectors {

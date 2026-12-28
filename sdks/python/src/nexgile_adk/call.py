@@ -170,9 +170,13 @@ def query(text: str, *, limit: int, person: Literal["row_rules", "in_query"] | N
     return ReadCall(written(query=text, person=person, limit=limit, behind=maybe_duration(behind)))
 
 
-def search(text: str | Callable[[Requested], Value], *, limit: int) -> ReadCall:
-    """Parts of documents: ``call.search(lambda c: c.input.question, limit=5)``."""
-    return ReadCall(written(search=value_with(text, Requested()), limit=limit))
+def search(text: str | Callable[[Requested], Value], *, limit: int, by: Literal["words", "meaning", "both"] | None = None) -> ReadCall:
+    """Parts of documents: ``call.search(lambda c: c.input.question, by="both", limit=5)``.
+
+    ``by`` says what of the question is compared with the documents of the package. ``"words"``, when nothing is written: the words.
+    ``"meaning"``: what it says, also in other words and in another language. ``"both"``: what stands high in one of the two comes first.
+    """
+    return ReadCall(written(search=value_with(text, Requested()), by=by, limit=limit))
 
 
 def facts(

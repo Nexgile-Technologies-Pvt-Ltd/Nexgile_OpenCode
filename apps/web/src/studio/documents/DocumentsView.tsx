@@ -17,6 +17,7 @@ import type { DraftKeeper } from '../code/kept-drafts'
 import { EditNotes, EditTools } from '../edit/EditNotes'
 import { useEditing, type Editing } from '../edit/use-editing'
 import { EmptyState } from '../EmptyState'
+import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { CARD, PAGE_STACK, SECTION_TITLE } from '../layout'
 import { studioProjectPath } from '../paths'
@@ -27,6 +28,7 @@ import { AskThem } from './AskThem'
 import { DocumentPage } from './DocumentPage'
 import { stateOf } from './facts'
 import { FactsPage } from './FactsPage'
+import { HowCompared } from './HowCompared'
 import type { FactsPlace } from './LookUp'
 import { documentsOf } from './shelf'
 import { WhoAsks } from './WhoAsks'
@@ -45,6 +47,7 @@ function ForEditors({ project, version, files, findings, onReload, history, clie
 function Shown({ projectId, files, model, editing, client }: { projectId: string; files: PackageFiles; model: PackageModel; editing: Editing | null; client: StudioClient }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
+  const hasMeaning = useGap('kbs', org.orgId)
   const query = new URLSearchParams(useShellSearch())
   const open = query.get('document')
   const facts = query.get('facts')
@@ -83,6 +86,7 @@ function Shown({ projectId, files, model, editing, client }: { projectId: string
             <AskThem documents={documents} hrefOf={hrefOf} />
             <FactsCard model={model} href={factsHref({})} mayEdit={editing !== null} />
             <WhoAsks asking="search" projectId={projectId} files={files} model={model} editing={editing} />
+            {hasMeaning && <HowCompared model={model} editing={editing} />}
             <DocumentList documents={documents} hrefOf={hrefOf} />
           </>
         )}

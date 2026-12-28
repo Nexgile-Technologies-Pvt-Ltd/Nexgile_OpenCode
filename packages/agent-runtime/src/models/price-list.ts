@@ -5,7 +5,7 @@
 import type { Api, Model } from '@earendil-works/pi-ai'
 import { fromNumber } from './decimal.ts'
 import type { ModelPrices, TokenRates } from './prices.ts'
-import type { ConnectionSettings } from './settings.ts'
+import type { WritingConnection } from './settings.ts'
 
 export interface ListedModel {
   prices: ModelPrices | null
@@ -17,7 +17,7 @@ export interface ListedModel {
 }
 
 /** Finds a model by the name that its vendor uses, or null. */
-export async function listedModel(connection: ConnectionSettings, name: string): Promise<ListedModel | null> {
+export async function listedModel(connection: WritingConnection, name: string): Promise<ListedModel | null> {
   const candidates = await modelsOf(connection)
   const found = candidates.find(model => model.id === name)
   if (!found) return null
@@ -31,7 +31,7 @@ export async function listedModel(connection: ConnectionSettings, name: string):
   }
 }
 
-async function modelsOf(connection: ConnectionSettings): Promise<ReadonlyArray<Model<Api>>> {
+async function modelsOf(connection: WritingConnection): Promise<ReadonlyArray<Model<Api>>> {
   const list = await import('@earendil-works/pi-ai/providers/all')
   switch (connection.kind) {
     case 'anthropic':
