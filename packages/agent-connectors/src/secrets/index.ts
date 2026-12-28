@@ -37,7 +37,9 @@ export function partsFor({ sign_in: signIn, client_certificate: shows = false }:
 function ofWay(signIn: unknown): Part[] {
   if (signIn === 'none' || signIn === undefined) return []
   if (typeof signIn !== 'object' || signIn === null) return [need('token')]
-  const [[way, given] = ['', {}]] = Object.entries(signIn) as [string, Record<string, unknown>][]
+  const [[way, said] = ['', {}]] = Object.entries(signIn) as [string, unknown][]
+  // a page asks before anybody has checked the settings
+  const given = (typeof said === 'object' && said !== null ? said : {}) as Record<string, unknown>
   switch (way) {
     case 'header': return [need('key')]
     case 'basic':

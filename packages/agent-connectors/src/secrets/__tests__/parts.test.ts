@@ -34,3 +34,8 @@ test.each([
 test('settings that say nothing need nothing', () => {
   expect([partsFor({}), partsFor({ sign_in: null })]).toEqual([[], [{ name: 'token', isRequired: true, isLong: false }]])
 })
+
+test('a way to sign in that nobody has checked yet never ends the program', () => {
+  for (const signIn of [[null], { signed_token: null }, { aws: 'x' }, { oauth: 7 }, {}, []]) expect(Array.isArray(partsFor({ sign_in: signIn }))).toBe(true)
+  expect(partsFor({ sign_in: { signed_token: null } }).map(({ name }) => name)).toEqual(['key', 'key_password'])
+})
