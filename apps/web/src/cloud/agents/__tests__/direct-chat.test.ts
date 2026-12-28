@@ -95,7 +95,7 @@ test('an answer that reached the greatest length is kept, and is known not to be
 
 test('a workspace starts for a message by itself only after its person allowed it once in this browser', () => {
   const kept = new Map<string, string>()
-  const before = globalThis.localStorage
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) } })
   try {
     expect(ANSWERS_IN_WORKSPACE).toBe('cloud.cowork.direct.workspaceAnswers')
@@ -107,7 +107,9 @@ test('a workspace starts for a message by itself only after its person allowed i
     allowAnswersInWorkspace('ada/acme')
     expect(mayAnswerInWorkspace('ada/acme')).toBe(false)
   } finally {
-    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: before })
+    // as it was, or not there at all: a value that stays read-only breaks every later test that brings a storage of its own
+    if (before) Object.defineProperty(globalThis, 'localStorage', before)
+    else Reflect.deleteProperty(globalThis, 'localStorage')
   }
 })
 

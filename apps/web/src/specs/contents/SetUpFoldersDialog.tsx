@@ -191,7 +191,7 @@ export function SetUpFoldersDialog({ folders, items, features, repositories, may
                         className="mt-0.5 size-4 shrink-0 accent-accent"
                       />
                       {there[i] ? <Folder aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-foreground/60" /> : <FolderPlus aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />}
-                      <span className={`min-w-0 break-words ${isLeft ? 'text-foreground/50 line-through' : ''}`}>
+                      <span className={`min-w-0 break-words ${isLeft ? 'text-foreground/65 line-through' : ''}`}>
                         <span className="font-medium">{folder.name}</span>
                         {there[i] && <span className="text-foreground/65"> {t('specs.contents.setUp.there')}</span>}
                         {folder.description && <span className="block text-foreground/70">{folder.description}</span>}
