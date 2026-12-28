@@ -831,6 +831,8 @@ describe('the specs module sources', () => {
         // DOC-7: the specification in folders; everybody who reads the documents reads it, Editors change it
         'specs.contents.get specs.document.read spec_project',
         'specs.contents.headings specs.document.read spec_project',
+        'specs.contents.tree specs.document.read spec_project',
+        'specs.contents.search specs.document.read spec_project',
         'specs.contents.addFolder specs.document.edit spec_project',
         'specs.contents.changeFolder specs.document.edit spec_project',
         'specs.contents.deleteFolder specs.document.edit spec_project',

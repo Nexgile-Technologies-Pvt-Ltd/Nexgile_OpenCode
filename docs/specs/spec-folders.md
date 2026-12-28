@@ -98,6 +98,24 @@ Above the title stand its place and its neighbours: **Full index**, the folders 
 before and after it in the order of the index, so that the whole specification can be read from the first page to the last. What is in no folder
 says so. A project without folders shows none of this, and somebody with a part of the project sees no numbers.
 
+## The tree beside a document
+
+The tree at the left of a document has the same folders, in the same order, and goes further down: each document opens to its **requirements**,
+with their number and their name. A document without requirements opens to its headings.
+
+A number beside a document or a folder says how much is **open** there, and a dot marks the requirement it is on:
+
+- comments of a [kind](comments.md#the-kind-of-a-comment) that nobody settled: something contradicts, is missing, is unclear, stands twice or differs from the code,
+- [differences](drift-checks.md#differences) that wait for a decision,
+- [open points](open-points.md) without an answer,
+- questions about a source that nobody answered.
+
+The designs have a tree of their own, **Designs**, beside every design. What is open only on the design of a spec is counted there.
+
+It is orange when one of them waits for you, or for somebody you [stand in for](deputies.md), and grey when all of them wait for others. A thing
+that is open at two places of a spec counts once there. What you may not open is not in the tree and in none of its numbers. When something
+cannot be counted, the tree is there without numbers.
+
 ## The agent writes in an organised way
 
 **[Ask the agent](ask-the-agent.md)** is the chat on the right of the project's pages. On a screen of 1,440 px and wider it stands open beside the

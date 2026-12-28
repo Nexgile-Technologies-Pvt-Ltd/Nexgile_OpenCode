@@ -44,6 +44,8 @@ const ROUTES = [
   // DOC-7: what is theirs, in its folders, without numbers and without what a folder is for
   'specs.contents.get',
   'specs.contents.headings',
+  'specs.contents.tree',
+  'specs.contents.search',
   'specs.features.tree',
   'specs.features.ofSpec',
   'specs.features.changes',

@@ -525,6 +525,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.contents.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contents) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-7 |
 | `specs.contents.headings` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contents/headings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-7 |
 | `specs.contents.move` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/contents/move) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-7 |
+| `specs.contents.search` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contents/tree/search) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-7 |
+| `specs.contents.tree` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contents/tree) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-7 |
 | `specs.contractScope.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contract-scope) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contractScope.mark` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/contract-scope/marks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contracts.compare` (GET /api/v1/orgs/:orgId/contracts/:documentId/compare) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |

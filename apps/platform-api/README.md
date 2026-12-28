@@ -4266,13 +4266,17 @@ already is on the run's row, written in the transaction of the change.
 
 **The specification in folders (DOC-7; migration `0407_spec_folders.sql`; guide
 [docs/specs/spec-folders.md](../../docs/specs/spec-folders.md); [ADR 0035](../../docs/adr/0035-specification-in-folders.md)).**
-`src/specs/folders/`: `store.ts` (the rows), `service.ts` (the changes and the headings), `routes.ts`. The rules (order, numbers, what a move
-changes) are `@nexgile/spec-model/spec-contents`, which the web app uses too.
+`src/specs/folders/`: `store.ts` (the rows), `service.ts` (the changes and the headings), `routes.ts`; `spec-tree.ts`, `spec-tree-store.ts` and
+`outlines.ts` for the tree beside a document (PGE-4). The rules (order, numbers, what a move changes) are `@nexgile/spec-model/spec-contents`,
+which the web app uses too; `@nexgile/spec-model/document-parts` says which parts a document has and which of them an anchor or the words of a
+comment are in.
 
 | Route below `…/spec-projects/:projectId/contents` | Who | |
 | --- | --- | --- |
 | `GET` | `specs.document.read` | Folders, places, every spec with its work item counts, and the project's product, steering and system design documents; also while the kill switch is off |
 | `GET /headings?documents=` | `specs.document.read` | The headings of up to 60 documents, each with the block its page opens at; one the person does not read is left out |
+| `GET /tree` | `specs.document.read` | Folders, places, specs with their documents, project documents and features, each with its requirements (or headings) and what is open on it (`openFlags`: `open`, and `mine` for the reader). Two questions to the database whatever the size; `counted: false` when the second fails |
+| `GET /tree/search?q=` | `specs.document.read` | The parts of up to 200 documents that have all of the words, in their name or their text |
 | `POST /folders`, `PATCH /folders/:folderId`, `DELETE /folders/:folderId` | `specs.document.edit` | 409 `name_taken` beside a folder of that name; deleting moves up what is in it and deletes nothing else |
 | `POST /move` | `specs.document.edit` | Folders, specs and documents, up to 500 at once; 409 `tree_invalid` (`cycle`, `too_deep`, `not_sibling`) |
 | `POST /arrange` | `specs.document.edit` | A structure of folders with what goes into them and new specs, all or nothing; a folder that is there is used |
