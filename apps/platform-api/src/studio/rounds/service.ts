@@ -98,7 +98,10 @@ export async function startRound(env: RoundEnv, tx: OrgTx, actor: StudioActor, p
   await knownVersion(tx, projectId, version)
   const named = await namedIn(tx, projectId, body)
   const { orderId } = await makeOrder(env, tx, actor, { do: 'simulate', runtimeId, area, projectId, version, round: { users, wishes, turns, usd, atOnce, seed } })
-  await insertRound(tx, projectId, { id: orderId, ...named, turns, atOnce, seed, usd })
+  // what the page has said before the start, from a round that is over. Without one the Runtime works it out, and it only guesses how much is written
+  const each = await costOfEach(tx, projectId)
+  const expectedUsd = each && (Number(each) * users.length * wishes.length).toFixed(6)
+  await insertRound(tx, projectId, { id: orderId, ...named, turns, atOnce, seed, usd, expectedUsd })
   return roundJson(await oneRound(tx, projectId, orderId))
 }
 

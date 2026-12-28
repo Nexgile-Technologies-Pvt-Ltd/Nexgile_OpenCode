@@ -50,7 +50,9 @@ describe('a round in the real program', () => {
     expect(whyOf(talks)).toEqual([])
     expect(talks.map(({ place, result }) => [place, result])).toEqual(Array.from({ length: 20 }, (_, place) => [place, 'good']))
     expect(report).toMatchObject({ end: 'all', common: null, models: { main: 'made-up-1', judge: 'made-up-judge', 'simulated-user': 'made-up-user' } })
-    expect(Number(report.costUsd)).toBeLessThan(Number(report.expectedUsd))
+    // what is said before the first message is right within a quarter
+    const part = Number(report.costUsd) / Number(report.expectedUsd)
+    expect([part > 0.75, part < 1.25]).toEqual([true, true])
     // every one of the four who want their money gets it in their own shop, once, after somebody said yes
     const booked = talks.filter(({ messages }) => messages.some(({ tools }) => tools?.some(({ title, state }) => title === 'Book a refund' && state === 'done')))
     expect(booked.map(({ user }) => user.name)).toEqual(USERS.slice(0, 4))
