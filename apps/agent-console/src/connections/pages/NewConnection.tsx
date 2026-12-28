@@ -11,7 +11,7 @@ import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { onePath } from '../address.ts'
 import { kindMore, kindName, systemName } from '../kinds.ts'
-import { freeName, namesIn } from '../names.ts'
+import { freeName, useTaken } from '../names.ts'
 import { About, Choose } from './AddConnection.tsx'
 import { FormOf } from './FormOf.tsx'
 
@@ -19,10 +19,11 @@ type Shared = Pick<ConsolePageProps, 'area' | 'me'>
 const AGENT = { path: 'connections/a2a', load: async () => (await import('../../other-agents/pages/OtherAgents.tsx')).OtherAgents }
 
 /** What every form for a new one gets. */
-function useNew({ area, me }: Shared): Omit<EditProps, 'form' | 'start'> {
+function useNew({ area, me }: Shared): Omit<EditProps, 'form' | 'start'> & Required<Pick<EditProps, 'taken'>> {
   const { address } = useConsole()
   const { known, settings, proposals } = useSettings(area, me, () => {})
-  return { area, me, held: null, name: null, settings, proposals, at: known.at, refresh: () => void known.refresh(), onSaved: (name) => address.go(onePath(area.id, name)) }
+  const taken = useTaken(area.id, settings)
+  return { area, me, held: null, name: null, settings, taken, proposals, at: known.at, refresh: () => void known.refresh(), onSaved: (name) => address.go(onePath(area.id, name)) }
 }
 
 interface OfKindProps extends Shared {
@@ -43,7 +44,7 @@ export function OfKind({ area, me, kind, app, above }: OfKindProps) {
   return (
     <Page title={kind === 'http' ? t('connect.new') : t('connect.new.of', { kind: app?.name ?? kindName(t, kind) })} of={t('connections.title')} above={above} known={forms}>
       {more && <About>{t(more)}</About>}
-      {form && <FormOf {...shared} form={form} app={app?.id ?? null} {...(kind !== 'http' && { proposed: freeName(kind, namesIn(shared.settings)) })} />}
+      {form && <FormOf {...shared} form={form} app={app?.id ?? null} {...(kind !== 'http' && { proposed: freeName(kind, shared.taken) })} />}
     </Page>
   )
 }
@@ -60,7 +61,7 @@ export function Copied({ area, me, from, above }: Shared & { from: string; above
   const { kind = '', settings = NOTHING } = theirs.data ?? {}
   const system = kind === 'sql' ? String(settings.system) : null
   const form = useMemo((): Form | null | undefined => forms.data && formOf(forms.data, kind as Kind, system), [forms.data, kind, system])
-  const free = freeName(name, namesIn(shared.settings))
+  const free = freeName(name, shared.taken)
   // what the other area says a moment later does not change what somebody writes here
   const start = useMemo(() => (form ? { name: free, draft: draftOf(form, settings, false) } : undefined), [form, free, theirs.data?.change])
   const said = (

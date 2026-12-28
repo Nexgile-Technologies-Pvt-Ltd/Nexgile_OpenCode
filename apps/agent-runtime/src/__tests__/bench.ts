@@ -19,6 +19,7 @@ import { sealSetting, settingDigest } from '@nexgile/agent-runtime/area-settings
 import { madeUpPart } from '@nexgile/agent-runtime/releases/testing'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { readPackage } from '@nexgile/agent-spec/files'
+import { readTool } from '@nexgile/agent-spec/mcp'
 import { readPublicKey } from '@nexgile/agent-spec/release'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
@@ -26,7 +27,7 @@ import { startAzure, startEmbeddingVendors, startVendors, type VendorPlan } from
 import { activateRelease, addApproval, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdSettings, linkChannelPerson, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
 import { DEV_ENTRA, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TODOIST, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, PEOPLE, slackUser, startFakeApps, type World } from '../../../../infra/dev/fake-apps.ts'
 import { DEV_LEDGERLY, DEV_SERVICELY, startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys } from '../../../../infra/dev/fake-business.ts'
-import { startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
+import { KEY as MCP_KEY, startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { type FaultOrder, isOver } from '../../../../infra/dev/fake-warehouses/core.ts'
 import { startWarehouses, type SystemName } from '../../../../infra/dev/fake-warehouses/world.ts'
@@ -503,6 +504,13 @@ function nextConsole(): string {
 /** The made-up warehouses, and two accounts in the database of this Runtime. They start with the first test that asks for them. */
 const made: { databases?: ReturnType<typeof startDatabases> } = {}
 const databases = () => (made.databases ??= startDatabases())
+/** What a read over a connection of the area brings, or what went wrong. */
+async function over(areaId: string, connection: string, operation: JsonObject, input: JsonObject = {}): Promise<unknown> {
+  const found = await program!.runtime.connectors.of(areaId, connection)
+  if (!found) return 'no connection'
+  const outcome = await found.read({ areaId, connection, operation, input, outputSchema: null, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: 20_000 })
+  return outcome.kind === 'done' ? outcome.output : `${outcome.kind} ${outcome.code}`
+}
 async function startDatabases() {
   const { hostname, port: at, pathname } = new URL(installation.env.DB_OWNER_URL!)
   const id = crypto.randomUUID().slice(0, 8)
@@ -573,11 +581,15 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** One made-up system of each kind that can be asked here, with what somebody types to connect it (#2009). */
   async systems() {
     const { ledgerly, servicely } = business.openWorld().urls
+    const ledger = mcp.servers.of('ledger')
     return {
       ledgerly: { url: ledgerly, key: DEV_LEDGERLY.apiKeys.clerk, ...DEV_LEDGERLY.basic },
       servicely: { url: servicely, user: 'svc.agents', password: DEV_SERVICELY.users['svc.agents'].password },
       todoist: { url: apps.url, key: DEV_TODOIST.personalToken('eddie') },
       handbook: { url: mcp.servers.of('handbook').url },
+      parts: { url: ledger.url, key: MCP_KEY, digest: (await readTool(ledger.kind.content.tools!.find(({ name }) => name === 'part_stock')!))!.digest! },
+      // where a client asks for the account of a person
+      signIn: { authorize_url: `${business.url}/a`, token_url: `${business.url}/t` },
     }
   },
   /** The number of a delivery, read over a connection of the area, or what went wrong. */
@@ -602,10 +614,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   /** The rows of a question, read over a connection of the area, or what went wrong. */
   async rows({ area, connection, query }) {
-    const found = await program!.runtime.connectors.of(area, connection)
-    if (!found) return 'no connection'
-    const outcome = await found.read({ areaId: area, connection, operation: { query, limit: 5 }, input: {}, outputSchema: null, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: 20_000 })
-    return outcome.kind === 'done' ? outcome.output : `${outcome.kind} ${outcome.code}`
+    return over(area, connection, { query, limit: 5 })
+  },
+  /** What an agent gets that reads over a connection of the area, or what went wrong. `operation`: as a release says it for this kind. */
+  async reads({ area, connection, operation, input }) {
+    return over(area, connection, operation, input)
   },
   /** A freight agent of another platform for one test: where its card is, and what it takes. */
   async freight() {

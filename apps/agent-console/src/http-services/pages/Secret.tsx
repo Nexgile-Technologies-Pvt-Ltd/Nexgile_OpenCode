@@ -2,6 +2,8 @@
 import type { ReactNode } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { SOON_DAYS } from '../../connections/state.ts'
+import type { Typed } from '../../connections/typed.ts'
+import type { TextKey } from '../../i18n/index.ts'
 import { useNow, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -64,21 +66,22 @@ export function Kept({ parts, replace, words = OF_SERVICE }: { parts: readonly S
 }
 
 /** For so many days the secret of before goes on beside the new one. */
-export type GoesOn = '0' | '1' | '7' | '30'
-const GO_ON: readonly GoesOn[] = ['0', '1', '7', '30']
+const GO_ON: ReadonlyArray<Typed['goesOn']> = ['0', '1', '7', '30']
 
 interface NewSecretTimesProps {
   endsOn: string
   setEndsOn(day: string): void
   error: ReactNode
   /** Null: the one of before ends with the new one, because the system takes only one, or there is none. */
-  goesOn: GoesOn | null
-  setGoesOn(days: GoesOn): void
+  goesOn: Typed['goesOn'] | null
+  setGoesOn(days: Typed['goesOn']): void
+  /** When the one of before is used. */
+  goesOnHint?: TextKey
   timeZone: string | undefined
 }
 
 /** Beside a new secret: when it ends, and how long the one of before still holds. */
-export function NewSecretTimes({ endsOn, setEndsOn, error, goesOn, setGoesOn, timeZone }: NewSecretTimesProps) {
+export function NewSecretTimes({ endsOn, setEndsOn, error, goesOn, setGoesOn, goesOnHint = 'connect.secret.goesOn.hint', timeZone }: NewSecretTimesProps) {
   const { t } = useTexts()
   const today = dayOf(useNow(60_000), timeZone)
   return (
@@ -87,7 +90,7 @@ export function NewSecretTimes({ endsOn, setEndsOn, error, goesOn, setGoesOn, ti
         {(shared) => <input {...shared} type="date" min={today} value={endsOn} onChange={(event) => setEndsOn(event.target.value)} />}
       </Field>
       {goesOn !== null && (
-        <Field field="oldUntil" label={t('connect.secret.goesOn')} hint={t('connect.secret.goesOn.hint')} error={null}>
+        <Field field="oldUntil" label={t('connect.secret.goesOn')} hint={t(goesOnHint)} error={null}>
           {(shared) => (
             <select {...shared} value={goesOn} onChange={(event) => setGoesOn(GO_ON.find((one) => one === event.target.value)!)}>
               {GO_ON.map((days) => (

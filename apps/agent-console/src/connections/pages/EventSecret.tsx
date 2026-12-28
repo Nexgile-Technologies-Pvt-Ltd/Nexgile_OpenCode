@@ -1,7 +1,7 @@
 /** The secret with which a ready system signs what it tells the Runtime. It is another one than that with which the Runtime signs in there, and somebody copies it from a page of the system. */
-import { type FormEvent, useId, useRef, useState } from 'react'
+import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react'
 import type { ApiError } from '../../api/client.ts'
-import { SecretFields, Kept } from '../../http-services/pages/Secret.tsx'
+import { Kept, NewSecretTimes, SecretFields } from '../../http-services/pages/Secret.tsx'
 import type { Held } from '../../http-services/pages/use-edit.tsx'
 import { NO_WORDS } from '../../http-services/words.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
@@ -11,12 +11,15 @@ import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { FormGrid } from '../../http-services/pages/Fields.tsx'
+import { endOfDay } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
+import { useTyped } from '../typed.ts'
 import { SecretTimes } from './SecretTimes.tsx'
 
 /** The part of the secret that it is, as the Runtime calls it. */
 const EVENTS = 'events'
+const PLACE = `secret.${EVENTS}`
 const PARTS = [{ name: EVENTS, isRequired: true, isLong: false }]
 
 interface EventSecretProps {
@@ -35,26 +38,32 @@ export function EventSecret({ area, name, held: { eventSecret, timeZone }, mayCh
   const id = useId()
   const box = useRef<HTMLElement>(null)
   const focusOn = useFocusAfterDrawing()
-  const [isOpen, setOpen] = useState(false)
-  const [value, setValue] = useState('')
-  const [isMissing, setMissing] = useState(false)
+  const { given, isReplacing: isOpen, endsOn, goesOn, type, typePart, forget } = useTyped(`${EVENTS} ${area.id}/${name}`)
+  const [wrong, setWrong] = useState<ReadonlyMap<string, ReactNode>>(new Map())
   const [state, setState] = useState<'idle' | 'sends' | 'kept' | Lost | ApiError>('idle')
   const words = { way: () => NO_WORDS, field: () => NO_WORDS, part: () => ({ label: 'connect.secret.events' as const, hint: null }) }
+  const heal = (at: string): void => setWrong((before) => new Map([...before].filter(([one]) => one !== at)))
   const open = (): void => {
-    setOpen(true)
+    type({ isReplacing: true })
     setState('idle')
     focusOn(() => box.current?.querySelector<HTMLElement>('input'))
   }
   const send = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
     if (state === 'sends') return
-    if (value.trim() === '') return setMissing(true)
+    const value = (given[EVENTS] ?? '').trim()
+    const end = endsOn === '' ? null : endOfDay(endsOn, timeZone)
+    const problems = new Map<string, ReactNode>()
+    if (value === '') problems.set(PLACE, t('connect.problem.missing'))
+    if (endsOn !== '' && (end ?? 0) <= Date.now()) problems.set('endsAt', t('connect.problem.isOver'))
+    setWrong(problems)
+    if (problems.size > 0) return focusOn(() => box.current?.querySelector<HTMLElement>('input[aria-invalid="true"]'))
     setState('sends')
     try {
-      await client('connections.put_secret', { params: { area: area.id, connection: name }, body: { parts: { [EVENTS]: value.trim() } } })
+      const oldUntil = eventSecret.state === 'kept' && goesOn !== '0' ? new Date(Date.now() + Number(goesOn) * 86_400_000).toISOString() : null
+      await client('connections.put_secret', { params: { area: area.id, connection: name }, body: { parts: { [EVENTS]: value }, endsAt: end === null ? null : new Date(end).toISOString(), oldUntil } })
       await refresh()
-      setValue('')
-      setOpen(false)
+      forget()
       setState('kept')
     } catch (error) {
       setState(failureOf(error))
@@ -77,12 +86,24 @@ export function EventSecret({ area, name, held: { eventSecret, timeZone }, mayCh
             <SecretFields
               parts={PARTS}
               words={words}
-              given={{ [EVENTS]: value }}
-              change={(_, next) => {
-                setValue(next)
-                setMissing(false)
+              given={given}
+              change={(part, next) => {
+                typePart(part, next)
+                heal(PLACE)
               }}
-              wrong={new Map(isMissing ? [[`secret.${EVENTS}`, t('connect.problem.missing')]] : [])}
+              wrong={wrong}
+            />
+            <NewSecretTimes
+              endsOn={endsOn}
+              setEndsOn={(day) => {
+                type({ endsOn: day })
+                heal('endsAt')
+              }}
+              error={wrong.get('endsAt') ?? null}
+              goesOn={eventSecret.state === 'kept' ? goesOn : null}
+              setGoesOn={(days) => type({ goesOn: days })}
+              goesOnHint="connect.secret.goesOn.events"
+              timeZone={timeZone}
             />
           </FormGrid>
           <div className="flex flex-wrap gap-3">
@@ -91,8 +112,8 @@ export function EventSecret({ area, name, held: { eventSecret, timeZone }, mayCh
             </Button>
             <Button
               onClick={() => {
-                setOpen(false)
-                setValue('')
+                forget()
+                setWrong(new Map())
                 focusOn(() => box.current?.querySelector<HTMLElement>('button'))
               }}
             >
