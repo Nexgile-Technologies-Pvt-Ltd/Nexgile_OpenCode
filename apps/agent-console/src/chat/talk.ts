@@ -146,6 +146,11 @@ export class Talk {
     void this.refresh()
   }
 
+  /** The person has said what they think of the answer that this run has made. */
+  marked(run: string, mark: 'good' | 'bad' | null): void {
+    this.#change((answer) => (answer.run === run ? { ...answer, mark } : answer))
+  }
+
   async #read(): Promise<void> {
     const at = (this.options.now ?? Date.now)()
     const { messages: before, at: last } = this.#state

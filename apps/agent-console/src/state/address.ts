@@ -4,6 +4,8 @@ export type Place =
   | { kind: 'start' }
   /** `page` is empty for the area alone; `rest` are the parts after the page, such as the id of an entry. */
   | { kind: 'area'; area: string; page: string; rest: string[] }
+  /** The pages for employees. `area` is empty for the front alone, and `page` for the first one. */
+  | { kind: 'work'; area: string; page: string; rest: string[] }
   | { kind: 'signed_in' }
   /** The page of somebody outside the company. `link` is what stands behind the "#", which no server gets. */
   | { kind: 'outside'; area: string; link: string }
@@ -30,6 +32,7 @@ export function placeOf(path: string, base: string, fragment = ''): Place {
   const [first, area, page = '', ...rest] = parts
   if (first === undefined) return { kind: 'start' }
   if (first === 'areas' && area !== undefined) return { kind: 'area', area, page, rest: rest.map(idIn) }
+  if (first === 'work') return { kind: 'work', area: area ?? '', page, rest: rest.map(idIn) }
   if (parts.length === 2 && first === 'answer') return { kind: 'outside', area: area!, link: fragment.slice(1) }
   if (parts.length === 1 && first === 'signed-in') return { kind: 'signed_in' }
   return { kind: 'unknown' }
@@ -37,6 +40,27 @@ export function placeOf(path: string, base: string, fragment = ''): Place {
 
 /** Below the address of the Runtime: `areas/finance/inbox/a1`. */
 export const areaPath = (area: string, ...parts: string[]): string => ['areas', area, ...parts].map(encodeURIComponent).join('/')
+/** The same for the pages for employees: `work/finance/chat`. */
+export const workPath = (area: string, ...parts: string[]): string => ['work', area, ...parts].map(encodeURIComponent).join('/')
+
+/**
+ * Parts of the Console, such as the card of an approval, stand on the pages for employees too, and there their ways lead to those pages. Null: employees
+ * have no such page, and then nothing says that somebody else has one.
+ */
+export function pathAtWork(path: string, area: string): string | null {
+  const [, way, question] = /^([^?]*)(.*)$/s.exec(path)!
+  const [first, of, page, ...rest] = way!.split('/').filter((part) => part !== '').map(decodeURIComponent)
+  if (first === 'work') return path
+  if (first === undefined) return workPath(area)
+  if (first !== 'areas' || of !== area) return null
+  const to = (...parts: string[]): string => workPath(area, ...parts) + question
+  if (page === undefined) return to()
+  if (page === 'inbox') return rest[0] === 'unknown' ? null : to('cases', 'asked', ...rest)
+  if (page === 'runs') return rest.length > 1 ? null : to('cases', ...rest)
+  if (page === 'starts') return to('forms', ...rest)
+  if (page === 'conversations') return to('chat', ...rest)
+  return null
+}
 
 export interface AddressOptions {
   /** The path of the Runtime with a slash at its end. */
@@ -93,12 +117,19 @@ export class Address {
     return new URLSearchParams(this.window.location.search)
   }
 
+  /** Where a way inside the Console leads from the page that is open (`pathAtWork`). Null: nowhere. */
+  leadsTo(path: string): string | null {
+    return this.place.kind === 'work' ? pathAtWork(path, this.place.area) : path
+  }
+
   /**
    * Goes to a page, `areas/finance/inbox`, also with a question behind it. `replace`: the button "back" does not come here again. `isByPerson`: it still is the
    * person who goes there, by something that is done now, so the keyboard goes along.
    */
   go(path: string, { replace = false, isByPerson = !replace }: { replace?: boolean; isByPerson?: boolean } = {}): void {
-    const url = this.base + path
+    const to = this.leadsTo(path)
+    if (to === null) return
+    const url = this.base + to
     this.cameBackFrom = null
     if (replace) {
       this.window.history.replaceState(null, '', url)

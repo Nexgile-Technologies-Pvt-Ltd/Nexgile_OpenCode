@@ -1,5 +1,5 @@
 /** The frame of a page: its heading, the age of what it shows, and what stands there while there is nothing, or no answer. */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Known } from '../state/answers.ts'
 import { EVERY_MS, useConnection, useConsole, useNow, useTexts, type Shown } from '../state/console.tsx'
 import { Button } from './Button.tsx'
@@ -7,9 +7,13 @@ import { ErrorNotice } from './ErrorNotice.tsx'
 import { PRODUCT } from './product.ts'
 import { agoIn, clockIn } from './time.ts'
 
+/** Whose pages stand below it, in the title of the window. */
+const Whose = createContext(PRODUCT)
+export const WhosePages = Whose.Provider
+
 export interface PageProps {
   title: string
-  /** Whose page it is, in the title of the window. */
+  /** Whose page it is, when it is not that of those around it. */
   of?: string | undefined
   /** What the page shows, as `useAnswer` gives it. With several, the one that the others belong to. */
   known?: Pick<Known<unknown>, 'data' | 'at' | 'error'> & Partial<Pick<Shown<unknown>, 'refresh'>>
@@ -20,7 +24,9 @@ export interface PageProps {
   children?: ReactNode
 }
 
-export function Page({ title, of = PRODUCT, known, above, actions, children }: PageProps) {
+export function Page({ title, of: own, known, above, actions, children }: PageProps) {
+  const around = useContext(Whose)
+  const of = own ?? around
   const { address } = useConsole()
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {

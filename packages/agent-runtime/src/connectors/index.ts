@@ -84,7 +84,7 @@ export { needsNoSecret } from './settings.ts'
 export { areaSignInOf, type Lacking, personSignInOf, rightsLacking, settingsAt } from './sign-in.ts'
 export type { FormField } from './form-fields.ts'
 export { type ConnectionForm, type ConnectionForms, connectionForms, type WayToSignIn } from './forms.ts'
-export { shelvedDocuments } from './own-documents/index.ts'
+export { OWN_DOCUMENTS, shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
 export function connectorsOf({ store, secretOf, people, accounts, toolChanged, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, basesOf, urlOf, readsEveryKind, now }: ConnectorsParts): Connectors {

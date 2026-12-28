@@ -81,3 +81,8 @@ export const isInNavigation = (page: Pick<ConsolePage, 'needs' | 'sees' | 'featu
 
 /** Whoever has a role of the Runtime sees all runs of the area and everything that starts them. A role that only a package names shows the runs in the name of its person. */
 export const seesAllRuns = (roles: readonly string[]): boolean => maySee({ needs: 'area.get' }, roles)
+
+/** Whether the pages for employees are there (`src/work`): whoever has a role in the area may talk with its agents, where that is on. */
+export const hasWork = (area: Pick<AreaOfMe, 'features'>): boolean => isHere({ feature: 'chat' }, area)
+/** Whoever has only roles that a package names works on the pages for employees, and does not begin on those for whoever looks after the area. */
+export const beginsAtWork = (area: Pick<AreaOfMe, 'features' | 'roles'>): boolean => hasWork(area) && !seesAllRuns(area.roles)

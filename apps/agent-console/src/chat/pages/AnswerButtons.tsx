@@ -1,0 +1,159 @@
+/** Below a whole answer: take it along, and say whether it was good, with one line why. The thumb belongs to the run that has made the answer (docs/agents/quality.md). */
+import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { ApiError } from '../../api/client.ts'
+import { isHere } from '../../pages/index.ts'
+import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { failureOf, isHeard, Lost } from '../../state/lost.ts'
+import { Button } from '../../ui/Button.tsx'
+import { ErrorWords } from '../../ui/ErrorNotice.tsx'
+import { FIELD } from '../../ui/field.ts'
+import { Icon } from '../../ui/Icon.tsx'
+import { NoAnswer } from '../../ui/NoAnswer.tsx'
+import { Waiting } from '../../ui/Page.tsx'
+import { type AnswerMessage, partsOf, type Talk, textOf } from '../talk.ts'
+import { takenAlong } from './AnswerText.tsx'
+import type { TalkPlace } from './Card.tsx'
+
+const LONGEST_WHY = 2000
+const SMALL = 'min-h-8 shrink-0 border-transparent bg-transparent px-2 text-secondary'
+
+export interface AnswerButtonsProps {
+  place: TalkPlace
+  answer: AnswerMessage
+  talk: Talk
+  /** When the conversation was heard last. */
+  at: number | null
+}
+
+export function AnswerButtons({ place, answer, talk, at }: AnswerButtonsProps) {
+  const { t } = useTexts()
+  const { client, voice } = useConsole()
+  /** The line below the thumbs is there. */
+  const [asksWhy, setAsksWhy] = useState(false)
+  const [state, setState] = useState<{ wanted: Mark; failure: ApiError | Lost | null } | null>(null)
+  const [isCopied, setCopied] = useState<boolean | null>(null)
+  const isBusy = useRef(false)
+  const text = textOf(answer)
+  const mark: Mark = answer.mark ?? null
+  const mayMark = isHere({ feature: 'quality' }, place.area) && answer.mark !== undefined
+  const failure = state?.failure ?? null
+
+  const done = (wanted: Mark): void => {
+    setState(null)
+    setAsksWhy(wanted !== null)
+    talk.marked(answer.run, wanted)
+    voice.say(t(wanted === null ? 'chat.mark.gone' : wanted === 'good' ? 'chat.mark.good.said' : 'chat.mark.bad.said'))
+  }
+  // the answer got lost, and the conversation says now that it was done after all
+  useEffect(() => {
+    if (state && failure instanceof Lost && isHeard(at, failure.since) && mark === state.wanted) done(state.wanted)
+  }, [at, mark])
+  const send = async (wanted: Mark): Promise<void> => {
+    if (isBusy.current) return
+    isBusy.current = true
+    setState({ wanted, failure: null })
+    const params = { area: place.area.id, run: answer.run }
+    try {
+      await (wanted === null ? client('quality.unmark', { params }) : client('quality.mark', { params, body: { good: wanted === 'good' } }))
+      done(wanted)
+    } catch (error) {
+      setState({ wanted, failure: failureOf(error) })
+      void talk.refresh()
+    } finally {
+      isBusy.current = false
+    }
+  }
+  const copy = async (): Promise<void> => {
+    const isDone = await navigator.clipboard.writeText(takenAlong(text, partsOf(answer, 'source'), t('chat.copy.sources'))).then(() => true, () => false)
+    setCopied(isDone)
+    voice.say(t(isDone ? 'chat.copied' : 'chat.notCopied'))
+  }
+  if (text === '' && !mayMark) return null
+  return (
+    <div className="space-y-2 print:hidden">
+      <div className="-ms-2 flex flex-wrap items-center gap-1">
+        {text !== '' && (
+          <Button title={t('chat.copy')} aria-label={t('chat.copy')} onClick={() => void copy()} className={SMALL}>
+            <Icon name={isCopied === true ? 'check' : 'copy'} />
+          </Button>
+        )}
+        {mayMark && (
+          <div role="group" aria-label={t('chat.mark')} className="flex gap-1">
+            {(['good', 'bad'] as const).map((one) => (
+              <Button key={one} title={t(`chat.mark.${one}`)} aria-label={t(`chat.mark.${one}`)} aria-pressed={mark === one} onClick={() => void send(mark === one ? null : one)} className={`${SMALL} ${mark === one ? 'bg-accent-tint! text-accent!' : ''}`}>
+                <Icon name="thumb" className={one === 'good' ? '' : 'rotate-180'} />
+              </Button>
+            ))}
+          </div>
+        )}
+        {mark !== null && !asksWhy && mayMark && (
+          <Button onClick={() => setAsksWhy(true)} className={SMALL}>
+            {t('chat.mark.why.open')}
+          </Button>
+        )}
+        {isCopied !== null && <span className="text-label text-secondary">{t(isCopied ? 'chat.copied' : 'chat.notCopied')}</span>}
+      </div>
+      {mark !== null && asksWhy && mayMark && <WhyLine key={mark} area={place.area.id} run={answer.run} mark={mark} onClose={() => setAsksWhy(false)} />}
+      <div role="alert" className="empty:hidden">
+        {failure instanceof Lost && <NoAnswer text="chat.mark.unsure" at={at} lost={failure} />}
+        {failure instanceof ApiError && <ErrorWords error={failure} />}
+      </div>
+    </div>
+  )
+}
+
+type Mark = 'good' | 'bad' | null
+
+/** One line why. The thumb counts already without it. */
+function WhyLine({ area, run, mark, onClose }: { area: string; run: string; mark: 'good' | 'bad'; onClose(): void }) {
+  const { t } = useTexts()
+  const { client, voice } = useConsole()
+  const { data, at, refresh, error: cannotRead } = useAnswer('quality.run', { params: { area, run } })
+  const mine = data?.marks.find(({ isMine }) => isMine)
+  const [text, setText] = useState<string | null>(null)
+  const [state, setState] = useState<'idle' | 'sends' | ApiError | Lost>('idle')
+  const known = mine?.good === (mark === 'good') ? (mine.why ?? '') : ''
+  const written = (text ?? known).trim()
+  const done = (): void => {
+    voice.say(t('chat.mark.why.said'))
+    onClose()
+  }
+  useEffect(() => {
+    if (state instanceof Lost && isHeard(at, state.since) && known === written) done()
+  }, [at])
+  if (cannotRead) return <ErrorWords error={cannotRead} />
+  if (!data) return <Waiting />
+  const save = async (event: FormEvent): Promise<void> => {
+    event.preventDefault()
+    if (state === 'sends') return
+    setState('sends')
+    try {
+      await client('quality.mark', { params: { area, run }, body: { good: mark === 'good', ...(written !== '' && { why: written }) } })
+      void refresh()
+      done()
+    } catch (error) {
+      setState(failureOf(error))
+      void refresh()
+    }
+  }
+  return (
+    <form onSubmit={(event) => void save(event)} className="max-w-xl space-y-2 rounded-lg border border-subtle bg-sunken px-3 py-2">
+      <label className="block text-label">
+        <span className="mb-1 block font-medium">{t(mark === 'good' ? 'chat.mark.why.good' : 'chat.mark.why.bad')}</span>
+        <input autoFocus value={text ?? known} maxLength={LONGEST_WHY} autoComplete="off" onChange={(event) => setText(event.target.value)} className={FIELD} />
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" disabled={state === 'sends'}>
+          {t('chat.mark.why.save')}
+        </Button>
+        <Button onClick={onClose} className="border-transparent bg-transparent">
+          {t('chat.mark.why.leave')}
+        </Button>
+      </div>
+      <div role="alert" className="empty:hidden">
+        {state instanceof Lost && <NoAnswer text="chat.mark.unsure" at={at} lost={state} />}
+        {state instanceof ApiError && <ErrorWords error={state} />}
+      </div>
+    </form>
+  )
+}

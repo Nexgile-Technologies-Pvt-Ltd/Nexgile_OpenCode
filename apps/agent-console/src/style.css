@@ -20,6 +20,11 @@
     -webkit-text-size-adjust: 100%;
   }
 
+  /* On the pages for employees a bar stays at the top, and the field of a conversation at the bottom: what takes the focus must not lie under them */
+  html.at-work {
+    scroll-padding-block: 4.5rem 9rem;
+  }
+
   body {
     font-family: var(--font-sans);
     font-size: var(--fs-copy);

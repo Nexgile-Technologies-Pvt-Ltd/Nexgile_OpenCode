@@ -5667,6 +5667,7 @@ export interface ApiRoutes {
             address: string
             version: string
             changedAt: string | null
+            places?: Array<string>
           } | null
         } | {
           kind: "tool"
@@ -5758,6 +5759,7 @@ export interface ApiRoutes {
             address: string
             version: string
             changedAt: string | null
+            places?: Array<string>
           } | null
         } | {
           kind: "tool"
@@ -5847,6 +5849,7 @@ export interface ApiRoutes {
         tokens: number
         costUsd: string
         run: string
+        mark?: "good" | "bad" | null
         later: Array<{
           from: number
           after: number
@@ -5982,6 +5985,7 @@ export interface ApiRoutes {
             address: string
             version: string
             changedAt: string | null
+            places?: Array<string>
           } | null
         }
       } | {
@@ -6152,6 +6156,7 @@ export interface ApiRoutes {
             address: string
             version: string
             changedAt: string | null
+            places?: Array<string>
           } | null
         } | {
           kind: "tool"
@@ -6243,6 +6248,7 @@ export interface ApiRoutes {
             address: string
             version: string
             changedAt: string | null
+            places?: Array<string>
           } | null
         } | {
           kind: "tool"
@@ -6332,6 +6338,7 @@ export interface ApiRoutes {
         tokens: number
         costUsd: string
         run: string
+        mark?: "good" | "bad" | null
         later: Array<{
           from: number
           after: number
@@ -6443,6 +6450,7 @@ export interface ApiRoutes {
             address: string
             version: string
             changedAt: string | null
+            places?: Array<string>
           } | null
         } | {
           kind: "tool"
@@ -6534,6 +6542,7 @@ export interface ApiRoutes {
             address: string
             version: string
             changedAt: string | null
+            places?: Array<string>
           } | null
         } | {
           kind: "tool"
@@ -6623,6 +6632,7 @@ export interface ApiRoutes {
         tokens: number
         costUsd: string
         run: string
+        mark?: "good" | "bad" | null
         later: Array<{
           from: number
           after: number

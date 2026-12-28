@@ -80,7 +80,7 @@ export function createOwnDocuments(source: FactSource, { now = () => new Date(),
         return {
           kind: 'done', at, version: null, output: fitted(schema, found.output, SYSTEM), more: found.more,
           notes: notesOf(NOTHING, by, answer, found),
-          documents: [...found.shown].map((one) => foundOf(one, null)),
+          documents: [...found.shown].map((one) => foundOf(one, null, [], found)),
         }
       }, outer, signal)
     },

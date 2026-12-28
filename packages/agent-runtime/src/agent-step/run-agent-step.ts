@@ -56,7 +56,7 @@ import { askRule, readSkill, type StepRule } from './own-tools.ts'
 import { buildFirstMessage, buildInstructions, chatMessage, type PromptParts, type ServerPrompt, type SourceText } from './prompt.ts'
 import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
 import { SameQuestions } from './same-questions.ts'
-import { signOf, Sources } from './sources.ts'
+import { placesOf, signOf, Sources } from './sources.ts'
 import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
 import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
@@ -844,7 +844,10 @@ class AgentStep {
     if (!documents || !tool.documents) return `\nThis answer is ${signOf(this.sources.add({ title: titleOfRead(tool.title ?? tool.ref.id, input), ...read }))}.`
     const used = documents.filter(({ why }) => why === null)
     if (used.length === 0) return ''
-    const lines = used.map(({ page, version, address, changedAt, title }) => `${signOf(this.sources!.add({ title, ...read, document: { page, version, address, changedAt } }))} ${title}`)
+    const lines = used.map(({ page, version, address, changedAt, title, places: all, parts }) => {
+      const places = placesOf(all ?? parts.map(({ place }) => place))
+      return `${signOf(this.sources!.add({ title, ...read, document: { page, version, address, changedAt, ...(places.length > 0 && { places }) } }))} ${title}`
+    })
     // their titles come from outside
     return `\nThe documents of this answer have these signs:\n${markAsData(`signs of ${tool.ref.id}`, lines.join('\n'))}`
   }

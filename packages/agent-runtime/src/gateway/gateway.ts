@@ -364,7 +364,7 @@ export class Gateway implements ActionGateway {
     const { observationId } = await this.parts.observations.keep({ scope: request.scope, tool: request.tool, input: p.shown, forPerson: request.forPerson, at: seen.at, version: seen.version, output, ...(tool.use && { documents: pagesOf(seen.sources, tool.use) }) })
     if (back && back.answers.length > 0) await this.parts.asksBack!.noteRead(askedAbout(request), observationId)
     const { sources, notes } = seen
-    const documents = sources.map(({ parts: _, ...one }) => one)
+    const documents = sources.map(({ parts: _, places: __, ...one }) => one)
     return this.end(p, `done/${observationId}`, { type: 'action.done', v: 3, requestKey, receipt: observationId, output, allowedBy, saw: null, notes, documents }, doneWith(output, observationId, notes, sources))
   }
 

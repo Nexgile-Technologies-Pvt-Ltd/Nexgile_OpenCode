@@ -41,7 +41,7 @@ export function createStandIn({ base, documents, owner }: { base: string; docume
         signal.throwIfAborted()
         const isForDecision = call.onlyPages !== undefined
         const found = await answerOf(question, fits, limit, schema, { isForDecision, signal })
-        const told = await Promise.all((isForDecision ? fits : [...found.shown]).map(async (one) => ({ ...foundOf(one, found.shown.has(one) ? null : 'no_room', isForDecision ? await bestParts(question, one as ReadDocument, signal) : []), approved })))
+        const told = await Promise.all((isForDecision ? fits : [...found.shown]).map(async (one) => ({ ...foundOf(one, found.shown.has(one) ? null : 'no_room', isForDecision ? await bestParts(question, one as ReadDocument, signal) : [], found), approved })))
         return {
           kind: 'done', at: new Date().toISOString(), version: null, output: fitted(schema, found.output, system), more: found.more, documents: told,
           notes: [`Read in ${system}.`, ...notesOf(`Nothing was found in ${system}.`, by, null, found)],

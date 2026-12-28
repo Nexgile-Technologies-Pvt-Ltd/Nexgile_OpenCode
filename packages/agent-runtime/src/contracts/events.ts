@@ -407,7 +407,7 @@ interface ActionDone2 extends Omit<ActionDone1, 'v'> {
 interface ActionDone3 extends Omit<ActionDone2, 'v'> {
   v: 3
   /** Those that a read has found, also what could not be used. Their text is in `output`. */
-  documents: Omit<SourceDocument, 'parts'>[]
+  documents: Omit<SourceDocument, 'parts' | 'places'>[]
 }
 
 interface ActionRefused1 {

@@ -1,0 +1,63 @@
+/**
+ * The pages for employees, at `/work`: talk with the agents they may use, fill in forms, and find their own cases (docs/agents/work.md). They are a front of their
+ * own on the same program: a person sees and does here what their roles allow in the Console too, and nothing here says that there is one.
+ */
+import { useEffect, useMemo } from 'react'
+import type { Answer } from '../api/client.ts'
+import { hasWork, type AreaOfMe } from '../pages/index.ts'
+import { NoSuchPage } from '../shell/NoSuchPage.tsx'
+import { OpenPage, PageGuard } from '../shell/OpenPage.tsx'
+import { type Place, workPath } from '../state/address.ts'
+import { useAnswer, useConsole } from '../state/console.tsx'
+import { WhosePages } from '../ui/Page.tsx'
+import { visible } from '../ui/outside.ts'
+import { giveColour } from './look.ts'
+import { type WorkPage, WORK_PAGES } from './work-pages.ts'
+import { Main, WorkFrame } from './WorkFrame.tsx'
+
+const [CHAT] = WORK_PAGES as [WorkPage]
+
+export function WorkApp({ me, place }: { me: Answer<'me.get'>; place: Extract<Place, { kind: 'work' }> }) {
+  const { address, memory } = useConsole()
+  const areas: readonly AreaOfMe[] = me.areas.filter(hasWork)
+  const area = areas.find(({ id }) => id === place.area) ?? null
+  const page = area && (WORK_PAGES.find(({ path }) => path === place.page) ?? null)
+
+  const last = memory.get('area')
+  const start = place.area === '' ? (areas.find(({ id }) => id === last) ?? areas[0]) : area && place.page === '' ? area : undefined
+  const goTo = start ? workPath(start.id, CHAT.path) : null
+  useEffect(() => {
+    if (goTo !== null) address.go(goTo, { replace: true })
+  }, [address, goTo])
+  useEffect(() => {
+    if (area) memory.set('area', area.id)
+  }, [area?.id, memory])
+
+  return area ? <InArea key={area.id} me={me} areas={areas} area={area} page={page} rest={place.rest} isGoing={goTo !== null} /> : <WorkFrame me={me} areas={areas} area={null} page="" look={null}>{goTo === null && <Main><NoSuchPage /></Main>}</WorkFrame>
+}
+
+interface InAreaProps {
+  me: Answer<'me.get'>
+  areas: readonly AreaOfMe[]
+  area: AreaOfMe
+  page: WorkPage | null
+  rest: readonly string[]
+  /** The address goes on to another page in this moment. */
+  isGoing: boolean
+}
+
+function InArea({ me, areas, area, page, rest, isGoing }: InAreaProps) {
+  const { data = null } = useAnswer('work.get', { params: { area: area.id } })
+  // asked again from time to time, with the same answer
+  const look = useMemo(() => data, [JSON.stringify(data)])
+  useEffect(() => (look?.colour ? giveColour(look.colour) : undefined), [look?.colour])
+  return (
+    <WhosePages value={visible(look?.name ?? area.name)}>
+      <WorkFrame me={me} areas={areas} area={area} page={page?.path ?? ''} look={look}>
+        <PageGuard fallback={null}>
+          {page ? <OpenPage key={page.path} page={{ ...page, path: `work/${page.path}` }} area={area} me={me} look={look} rest={rest} /> : !isGoing && <Main><NoSuchPage /></Main>}
+        </PageGuard>
+      </WorkFrame>
+    </WhosePages>
+  )
+}

@@ -46289,6 +46289,12 @@
                                                     "string",
                                                     "null"
                                                   ]
+                                                },
+                                                "places": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
                                                 }
                                               },
                                               "required": [
@@ -46930,6 +46936,12 @@
                                                     "string",
                                                     "null"
                                                   ]
+                                                },
+                                                "places": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
                                                 }
                                               },
                                               "required": [
@@ -47573,6 +47585,20 @@
                                 "minLength": 1,
                                 "maxLength": 200,
                                 "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              "mark": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "good",
+                                      "bad"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "later": {
                                 "type": "array",
@@ -48816,6 +48842,12 @@
                                               "string",
                                               "null"
                                             ]
+                                          },
+                                          "places": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
                                           }
                                         },
                                         "required": [
@@ -50049,6 +50081,12 @@
                                                     "string",
                                                     "null"
                                                   ]
+                                                },
+                                                "places": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
                                                 }
                                               },
                                               "required": [
@@ -50690,6 +50728,12 @@
                                                     "string",
                                                     "null"
                                                   ]
+                                                },
+                                                "places": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
                                                 }
                                               },
                                               "required": [
@@ -51333,6 +51377,20 @@
                                 "minLength": 1,
                                 "maxLength": 200,
                                 "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              "mark": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "good",
+                                      "bad"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "later": {
                                 "type": "array",
@@ -52219,6 +52277,12 @@
                                                     "string",
                                                     "null"
                                                   ]
+                                                },
+                                                "places": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
                                                 }
                                               },
                                               "required": [
@@ -52860,6 +52924,12 @@
                                                     "string",
                                                     "null"
                                                   ]
+                                                },
+                                                "places": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
                                                 }
                                               },
                                               "required": [
@@ -53503,6 +53573,20 @@
                                 "minLength": 1,
                                 "maxLength": 200,
                                 "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              "mark": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "good",
+                                      "bad"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "later": {
                                 "type": "array",
