@@ -14,6 +14,11 @@ describe('the name of a file of the case in the folder', () => {
     expect(nameInFolder('input.json', new Set(['input.json']))).toBe('input-2.json')
   })
 
+  test('is cut between two letters when it is too long, and keeps its ending', () => {
+    expect(nameInFolder('ä'.repeat(100) + '.csv', new Set())).toBe('ä'.repeat(58) + '.csv')
+    expect(nameInFolder('😀'.repeat(300) + '.xlsx', new Set())).toBe('😀'.repeat(28) + '.xlsx')
+  })
+
   test('says that only the text of a made-up file is there', () => {
     expect(nameInFolder('bill.pdf', new Set(), true)).toBe('bill.pdf.txt')
     for (const name of ['bill.csv', 'letter.txt', 'page.html', 'data.json']) expect(nameInFolder(name, new Set(), true)).toBe(name)

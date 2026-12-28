@@ -2,6 +2,7 @@
  * A workflow of a release, ready to run: every expression is checked once, and found by its step. Nothing here is kept over a restart,
  * because it follows from the release alone.
  */
+import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import { orderOfResults } from '@nexgile/agent-spec/data-step'
 import type { CheckedExpression } from '@nexgile/agent-spec/expr'
 import type { CheckedPlace } from '@nexgile/agent-spec/places'
@@ -66,9 +67,12 @@ export class CheckedWorkflow {
       }
     })
     const keptNames = new Set<string>()
+    const isTalk = chatAgentOf(workflow.id) !== null
     for (const place of placesOfWorkflow(workflow, pkg)) {
       // What starts a run is none of its steps
       if (place.path[0] === 'triggers') continue
+      // and nobody gives an agent an input who talks with it
+      if (isTalk && place.path.at(-1) === 'with') continue
       const { checked, errors, references } = checkPlace(place)
       if (place.path[0] === 'case') {
         if (checked?.form === 'expression') this.caseKey = checked.checked

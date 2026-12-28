@@ -199,10 +199,10 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
     case 'code.asked': {
       const agent = 'id' in actor ? words.agent(actor.id) : ''
       const text = event.writtenBy === 'agent' ? sentence('runs.story.codeAskedByAgent', { agent }) : sentence('runs.story.codeAsked', { step: words.step(event.step) })
-      return say('waiting', text, fact('runs.fact.program', event.program), filesFact('runs.fact.files', event.files, words), fact('runs.fact.sites', event.sites.length > 0 ? event.sites : null))
+      return say('waiting', text, written(fact('runs.fact.program', event.program), event.program), filesFact('runs.fact.files', event.files, words), fact('runs.fact.sites', event.sites.length > 0 ? event.sites : null))
     }
     case 'code.ended': {
-      const said = [fact('runs.fact.output', event.output), fact('runs.fact.errors', event.errors), filesFact('runs.fact.newFiles', event.files, words), fact('runs.fact.took', event.times === null ? null : words.t('runs.code.seconds', { seconds: Math.round(event.times.tookMs / 100) / 10 }))]
+      const said = [written(fact('runs.fact.output', event.output), event.output), written(fact('runs.fact.errors', event.errors), event.errors), filesFact('runs.fact.newFiles', event.files, words), fact('runs.fact.took', event.times === null ? null : words.t('runs.code.seconds', { seconds: Math.round(event.times.tookMs / 100) / 10 }))]
       switch (event.result) {
         case 'done': return say('good', sentence('runs.story.codeDone'), ...said)
         case 'failed': return say('bad', sentence('runs.story.codeFailed'), ...said)
@@ -351,6 +351,9 @@ function missing(event: never): never {
 }
 
 const filesFact = (label: TextKey, files: ReadonlyArray<{ name: string }>, words: Words): Fact | null => words.fact(label, files.length === 0 ? null : files.map(({ name }) => name))
+
+/** A fact whose text is shown line by line, as somebody wrote it. */
+const written = (fact: Fact | null, text: string | null): Fact | null => (fact && text ? { ...fact, written: text } : fact)
 
 const bound = (words: Words) => ({ fact: words.fact.bind(words), facts: words.facts.bind(words), sentence: words.sentence.bind(words) })
 
