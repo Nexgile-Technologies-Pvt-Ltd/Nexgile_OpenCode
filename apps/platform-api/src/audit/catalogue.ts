@@ -6705,14 +6705,14 @@ export const AUDIT_ACTIONS = {
   },
   'studio.runtime.ordered': {
     targetType: 'studio_runtime',
-    details: z.strictObject({ kind: z.enum(['try', 'tests']), orderId: Uuid, projectId: Uuid, version: Count }),
-    description: 'A person let a Runtime run a version of a project in a test area: one try of it, or its tests.',
+    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge']), orderId: Uuid, projectId: Uuid, version: Count }),
+    description: 'A person let a Runtime run a version of a project in a test area: one try of it, its tests, or a judge that looks at marked answers.',
     sample: { kind: 'try', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01', projectId: '01934f5e-7a1b-7c3d-8e9f-000000000f02', version: 7 },
   },
   'studio.runtime.order_stopped': {
     targetType: 'studio_runtime',
-    details: z.strictObject({ kind: z.enum(['try', 'tests']), orderId: Uuid }),
-    description: 'A person stopped a try or a test run that a Runtime had not ended.',
+    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge']), orderId: Uuid }),
+    description: 'A person stopped a try, a test run or the measuring of a judge that a Runtime had not ended.',
     sample: { kind: 'tests', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01' },
   },
 
@@ -6766,6 +6766,49 @@ export const AUDIT_ACTIONS = {
     sample: { projectId: '0192f0c1-1111-7000-8000-000000000002', from: 1, number: 2, version: 9 },
   },
 
+  // QUA-1: the library of judges (ids, numbers and which kind it is; never a word of a judge, an answer or a reason, and never a mark)
+  'studio.judge.written': {
+    targetType: 'studio_judge',
+    details: z.strictObject({ version: Count, kind: z.enum(['yes_no', 'percent', 'points', 'levels', 'program']) }),
+    description: 'A person wrote a judge of the organisation, or a new version of it. No project has it before somebody takes it there. `kind`: how it counts, or that a program looks at the answer.',
+    sample: { version: 2, kind: 'points' },
+  },
+  'studio.judge.deleted': {
+    targetType: 'studio_judge',
+    details: z.strictObject({ projects: Count }),
+    description: 'A person deleted a judge of the organisation for good, with the answers that people had marked for it. `projects`: those that have the judge, which keep it.',
+    sample: { projects: 3 },
+  },
+  'studio.judge.taken': {
+    targetType: 'studio_judge',
+    details: z.strictObject({ projectId: Uuid, from: Count.nullable(), number: Count, version: Count, on: z.boolean() }),
+    description: 'A person took a judge into a project, or its newer version (`number`) in place of an older one (`from`). `version`: that of the project. `on`: it judges every test of the project from now on.',
+    sample: { projectId: '0192f0c1-1111-7000-8000-000000000002', from: 1, number: 2, version: 9, on: true },
+  },
+  'studio.judge.answers_added': {
+    targetType: 'studio_judge',
+    details: z.strictObject({ answers: Count }),
+    description: 'A person added answers that people mark, to see whether the judge finds the same. `answers`: how many.',
+    sample: { answers: 20 },
+  },
+  'studio.judge.answer_marked': {
+    targetType: 'studio_judge',
+    details: z.strictObject({ answerId: Uuid, marked: z.boolean() }),
+    description: 'A person gave an answer another mark, or took the mark away (`marked` is false).',
+    sample: { answerId: '0192f0c1-1111-7000-8000-000000000003', marked: true },
+  },
+  'studio.judge.answer_deleted': {
+    targetType: 'studio_judge',
+    details: z.strictObject({ answerId: Uuid }),
+    description: 'A person deleted an answer that people mark for a judge.',
+    sample: { answerId: '0192f0c1-1111-7000-8000-000000000003' },
+  },
+  'studio.judge.measured': {
+    targetType: 'studio_judge',
+    details: z.strictObject({ measurementId: Uuid, projectId: Uuid, version: Count, answers: Count, times: Count }),
+    description: 'A person let a connected Runtime ask a judge about the answers that people have marked, to see whether it finds the same. `times`: how often it looks at each of them.',
+    sample: { measurementId: '0192f0c1-1111-7000-8000-000000000004', projectId: '0192f0c1-1111-7000-8000-000000000002', version: 2, answers: 20, times: 1 },
+  },
   // #1771: the shared texts (ids and numbers; never a title or a text).
   'studio.text.written': {
     targetType: 'studio_text',

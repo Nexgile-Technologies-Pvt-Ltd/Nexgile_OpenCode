@@ -1780,6 +1780,10 @@ The base tables:
   was decided for each), `test_data_files` (the uploads, for as long as they are there), `test_data_tables` (the finished tables: columns,
   how many rows, and where in the object storage they start) and `test_case_data` (which rows a test case uses). No row of a table is in
   the database, so none is in its backups. Expand only.
+- `0451_studio_judges.sql` (QUA-1, [Judges](../agents/judges.md#the-library-of-the-organisation)) adds, on the tenant convention, `studio_judges` and
+  `studio_judge_versions`: the judges that an organisation writes once for all its projects; `studio_judge_answers`: answers that people
+  mark, their texts encrypted with the organisation's key; and `studio_judge_measurements`: what a judge said to them in a connected
+  Runtime, with the reasons encrypted. `studio_runtime_orders` takes the kind `judge`. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

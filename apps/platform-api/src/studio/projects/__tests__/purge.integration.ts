@@ -35,6 +35,8 @@ const FEW: Record<string, string> = {
   studio_project_people: 'at most 500 for each project',
   // what is in the app store stays there, and forgets the project
   studio_store_entries: 'at most 200 in an organisation', studio_store_versions: 'they stay with their entry',
+  // what was measured in it stays with the judge, and forgets the project
+  studio_judge_measurements: 'at most 20 for each judge',
 }
 /** What an organisation has beside its projects and too many of for one statement, with how many may go at once. */
 const OF_ORG: Record<string, number> = { studio_runtime_numbers: 2_000, studio_runtime_agent_numbers: 2_000, studio_runtime_agents: 2_000, studio_runtime_nonces: 2_000, studio_registry_outside: 200 }
@@ -72,6 +74,11 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   await s`insert into studio_texts (id, org_id, name, version) values (${text}, ${org}, ${`text-${id.slice(-12)}`}, 1)`
   await s`insert into studio_text_versions (org_id, text_id, version, title, description, file, sha256, characters, written_at) values (${org}, ${text}, 1, 'x', 'x', 'x', ${sum}, 1, ${at})`
   await s`insert into studio_text_uses (org_id, project_id, text_id, version) values (${org}, ${id}, ${text}, 1)`
+  const judge = Bun.randomUUIDv7()
+  await s`insert into studio_judges (id, org_id, name, version, created_at) values (${judge}, ${org}, ${`judge-${id.slice(-12)}`}, 1, ${at})`
+  await s`insert into studio_judge_versions (org_id, judge_id, version, title, about, file, counts_as, least, most, good_from, note, written_at) values (${org}, ${judge}, 1, 'x', '', 'x', 'yes_no', 0, 1, 1, '', ${at})`
+  await s`insert into studio_judge_answers (org_id, id, judge_id, about_encrypted, content_encrypted, bytes, created_at) values (${org}, gen_random_uuid(), ${judge}, 'x', 'x', 1, ${at})`
+  await s`insert into studio_judge_measurements (org_id, id, judge_id, version, project_id, runtime, area, times, answers, created_at) values (${org}, gen_random_uuid(), ${judge}, 1, ${id}, 'Finance', 'test', 1, 1, ${at})`
   await s`insert into studio_registry_notes (org_id, project_id, agent, tags, changed_at) select ${org}, ${id}, 'agent-' || i, '{EU only}', ${at} from generate_series(1, ${n('studio_registry_notes')}::int) i`
   await s`insert into studio_project_people (id, org_id, project_id, user_id, may, how) values (${Bun.randomUUIDv7()}, ${org}, ${id}, ${owner}, 'manage', 'made')`
   await s`insert into studio_maps (org_id, project_id) values (${org}, ${id})`
@@ -329,7 +336,7 @@ describe('the deletion of an organisation', () => {
     // once more, as after a stop
     expect(await run()).toEqual({ projects_deleted: 0 })
     const left = Object.entries(await orgRows(B)).filter(([, n]) => n > 0).map(([table]) => table)
-    expect(left).toEqual(['studio_registry_folders', 'studio_registry_views', 'studio_runtimes', 'studio_signing_keys', 'studio_store_entries', 'studio_texts'])
+    expect(left).toEqual(['studio_judges', 'studio_registry_folders', 'studio_registry_views', 'studio_runtimes', 'studio_signing_keys', 'studio_store_entries', 'studio_texts'])
     expect(await run('rows')).toMatchObject({ organizations: 1 })
     expect(Object.values(await orgRows(B)).every((n) => n === 0)).toBe(true)
     expect(await orgRows(A)).toEqual(others)

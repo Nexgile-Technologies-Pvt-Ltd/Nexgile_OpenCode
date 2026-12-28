@@ -1069,7 +1069,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerStudioRuntimeJobs(registry)
     // LIB-1: the agents of other platforms are asked for their cards
     registerStudioRegistryJobs(registry, studioRegistryOn)
-    registerStudioExportPart()
+    registerStudioExportPart((tx, c, value) => deps.keys.decryptForOrg(tx, c, value))
     registerStudioDeletionStep()
     // STU-11: each version of a connected project is a commit, and a push that changes its folder is a version
     registerStudioGitJobs(registry, () => studioGitEnv(deps))

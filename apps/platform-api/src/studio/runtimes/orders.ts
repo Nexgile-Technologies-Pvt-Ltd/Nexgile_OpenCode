@@ -1,6 +1,6 @@
 /**
- * Orders for a Runtime (STU-12): a try of a draft (STU-10) or its tests (EVL-1), in an area that the Runtime's settings mark as one for
- * tests. Whoever orders calls `makeOrder` in the transaction of the request, and reads what came of it with `readOrder`.
+ * Orders for a Runtime (STU-12): a try of a draft (STU-10), its tests (EVL-1), or answers for a judge (QUA-1), in an area that the Runtime's
+ * settings mark as one for tests. Whoever orders calls `makeOrder` in the transaction of the request, and reads what came of it with `readOrder`.
  *
  * A Runtime takes an order with its next question, which is open most of the time. It names what it works on in every question; after
  * `LEASE_MS` without a word the order is given to the next one. The id of the order is the id of the work, so a Runtime that gets it a
@@ -10,7 +10,7 @@
  */
 import { forNobody, type OrgTx } from '@nexgile/db'
 import { STUDIO_TEST_RUNTIME_LIMITS as OURS } from '@nexgile/platform-client'
-import { STUDIO_LINK_LIMITS, StudioLinkOrder, type StudioLinkAnswer, type StudioLinkFailure, type StudioLinkOrderKind } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_LINK_LIMITS, STUDIO_LINK_TAKEN_AS, StudioLinkOrder, takesOrder, type StudioLinkAnswer, type StudioLinkFailure, type StudioLinkOrderKind } from '@nexgile/agent-spec/studio-link'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
@@ -59,7 +59,13 @@ type Work = StudioLinkOrder extends infer O ? (O extends unknown ? Omit<O, 'id' 
 export type NewOrder = Work & { runtimeId: string; projectId: string; version: number }
 
 /** The first number of the messages that has what an order of this kind needs. One that needs more says so here. */
-const LINK_OF: Record<StudioLinkOrderKind, number> = { try: 1, tests: 1 }
+export const LINK_OF: Record<StudioLinkOrderKind, number> = { try: 1, tests: 1, judge: 2 }
+
+const TOO_LARGE: Record<StudioLinkOrderKind, string> = {
+  try: 'The input is too large: a try',
+  tests: 'The locked cases of this project are too large: one order',
+  judge: 'The answers are too large: one measurement',
+}
 
 const refuse = (reason: string, message: string): never => {
   throw new ApiError('conflict', message, { details: { reason } })
@@ -80,13 +86,13 @@ export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, or
   const runtime = await usableRuntime(tx, runtimeId)
   if (!runtime) throw new ApiError('not_found', 'There is no such Runtime.')
   // a report lets a release be approved, and the locked cases are nobody else's to read
-  if (runtime.isLent && work.do !== 'try') refuse('order_not_taken', 'Our test Runtime does tries alone. The tests of a draft run in a Runtime that your organisation has connected.')
+  if (runtime.isLent && work.do !== 'try') refuse('order_not_taken', `Our test Runtime does tries alone. ${work.do === 'tests' ? 'The tests of a draft run' : 'A judge is measured'} in a Runtime that your organisation has connected.`)
   const state = stateOf(runtime, env.now())
   if (state === 'waiting' || state === 'taken_back') refuse('runtime_not_connected', 'This Runtime is not connected. Pair it first.')
   if (state === 'silent' || !('areas' in runtime.said)) refuse('runtime_silent', 'Nothing is heard of this Runtime now. Look whether its program runs and reaches Studio.')
   const said = runtime.said as Exclude<typeof runtime.said, Record<string, never>>
   if (runtime.link! < LINK_OF[work.do]) refuse('runtime_too_old', 'This Runtime is too old for it. Install a newer version of it.')
-  if (!said.takes.includes(work.do)) refuse('order_not_taken', `The settings of this Runtime do not take this. Its administrator can add "${work.do}" to "studio.orders".`)
+  if (!takesOrder(said.takes, work.do)) refuse('order_not_taken', `The settings of this Runtime do not take this. Its administrator can add "${STUDIO_LINK_TAKEN_AS[work.do][0]}" to "studio.orders".`)
   const area = said.areas.find(({ id }) => id === work.area)
   if (!area) refuse('area_unknown', 'This Runtime has no such area.')
   if (!area!.isTest) refuse('area_not_for_tests', 'A draft runs only in an area that is marked for tests, and this one is for real work.')
@@ -102,8 +108,7 @@ export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, or
   const orderId = Bun.randomUUIDv7()
   const text = JSON.stringify(StudioLinkOrder.parse({ ...work, id: orderId, link: LINK_OF[work.do] }))
   if (Buffer.byteLength(text) > STUDIO_LINK_LIMITS.orderBytes) {
-    const what = work.do === 'try' ? 'The input is too large: a try' : 'The locked cases of this project are too large: one order'
-    throw new ApiError('limit_reached', `${what} can have at most ${STUDIO_LINK_LIMITS.orderBytes / 1024 / 1024} MB.`, { details: { limit: 'studio_order_bytes', max: STUDIO_LINK_LIMITS.orderBytes } })
+    throw new ApiError('limit_reached', `${TOO_LARGE[work.do]} can have at most ${STUDIO_LINK_LIMITS.orderBytes / 1024 / 1024} MB.`, { details: { limit: 'studio_order_bytes', max: STUDIO_LINK_LIMITS.orderBytes } })
   }
   const encrypted = packEncrypted(await env.encryptForOrg(tx, { label: ORDER_LABEL, id: orderId }, text))
   await tx.named('studio.orders.insert')`

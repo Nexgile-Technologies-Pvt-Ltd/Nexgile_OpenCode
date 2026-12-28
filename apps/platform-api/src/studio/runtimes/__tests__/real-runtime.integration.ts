@@ -24,6 +24,7 @@ import { movesDatabaseClock } from '../../../../../agent-runtime/src/__tests__/m
 import { createInstallation, type TestInstallation } from '../../../../../agent-runtime/src/__tests__/test-program.ts'
 import { until } from '../../../../../agent-runtime/src/__tests__/test-runs.ts'
 import { objectsOf } from '../../../../../agent-runtime/src/objects-part.ts'
+import { startScriptedModel } from '../../../../../agent-runtime/src/package-tests/__tests__/scripted-model.ts'
 import type { Program } from '../../../../../agent-runtime/src/program.ts'
 import type { OrgsWorld, Person, TwoOrgContext, WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
@@ -671,4 +672,66 @@ test.skipIf(!hasOpenssl)('the tests of a draft run in it beside the work, also w
   for (const word of ['Nordstern', 'nordstern.test', business.url, t.folder, 'nexgile_tests_', ...secrets]) expect([word, all.includes(word)]).toEqual([word, false])
   expect(await second.stop()).toBe(0)
   expect(await databases()).toEqual([])
+})
+
+test.skipIf(!hasOpenssl)('a judge looks at the answers that people marked, also when the program is killed, and no mark leaves Studio', async () => {
+  const model = startScriptedModel()
+  try {
+    // it hangs as long as nobody lets it go on
+    let isOpen = false
+    const prompts: string[] = []
+    model.script = async ({ asked }) => {
+      prompts.push(...asked)
+      while (!isOpen) await Bun.sleep(100)
+      const isLong = asked[0]!.includes('within 14 days')
+      return { says: { reason: isLong ? 'It names the sum and the time.' : 'The time is missing.', points: [true, isLong] } }
+    }
+    settings = settings.replace('  try-out:\n    name: Versuchsfeld Nordstern\n', (lines) => `${lines}    models:
+      connections:
+        judges: { kind: openai-compatible, address: "${model.url}", key: none }
+      roles:
+        judge: { connection: judges, model: careful-model-3, prices: { input: "1.00", output: "2.00" } }
+`)
+    writeFileSync(settingsFile, settings)
+    arrived.length = 0
+    const { A } = c.members
+    const editor = await r.fresh(A.editor)
+    const studio = async (method: string, rest: string, body?: unknown, status = 200) => {
+      const answer = await w.call(editor, method, `/api/v1/orgs/${c.orgA.id}/studio${rest}`, body)
+      expect([rest, answer.status, answer.text.slice(0, 400)]).toEqual([rest, status, expect.any(String)])
+      return answer.body
+    }
+    const file = { title: 'Refund letter is complete', question: 'Does the letter say what a customer has to know?', scale: { points: ['It names the sum.', 'It says by when.'] }, good_from: 2 }
+    const { judge } = await studio('POST', '/judges', { file }, 201)
+    const texts = ['You get 120.00 euros back within 14 days.', 'You get 120.00 euros back.', 'Your 80.00 euros come within 14 days.']
+    const { answers } = await studio('POST', `/judges/${judge.id}/answers`, { answers: texts.map((text, index) => ({ name: `letter-${index + 1}`, text, input: 'Where is my money?' })) }, 201)
+    for (const [index, mark] of [2, 2, 2].entries()) await studio('PATCH', `/judges/${judge.id}/answers/${answers[index].id}`, { mark, was: null, version: 1 })
+
+    const first = await startRuntime()
+    const draft = await r.approved(packageFiles())
+    const places = async () => (await studio('GET', `/judges/${judge.id}/answers`)).places
+    await untilShown('Studio hears of the model', async () => (await places()).some(({ area, isThere, roles }: Record<string, any>) => area === 'try-out' && isThere && roles?.includes('judge')))
+    expect((await places()).find(({ area }: { area: string }) => area === 'sandbox')).toMatchObject({ isTooOld: false, roles: [] })
+    const place = (await places()).find(({ area }: { area: string }) => area === 'try-out')
+    const started = await studio('POST', `/projects/${draft}/judges/${judge.id}/measure`, { version: 1, runtimeId: place.runtimeId, area: 'try-out', times: 2 }, 201)
+    const now = async () => (await studio('GET', `/judges/${judge.id}/answers`)).measurement
+    await until('the judge is asked', async () => prompts.length > 0)
+    expect(await now()).toMatchObject({ id: started.id, state: 'running' })
+
+    // ── the program is killed in the middle, and the next one asks again
+    expect(await first.stop('SIGKILL')).not.toBe(0)
+    isOpen = true
+    const second = await startRuntime()
+    await pass(3 * MINUTE)
+    await untilShown('the result came', async () => (await now()).state !== 'running' && (await now()).state !== 'waiting', 60_000)
+    expect(await now()).toMatchObject({ id: started.id, state: 'done', message: null, model: 'careful-model-3', answers: 3, times: 2, compared: 3, agreed: 2, none: 0, steady: 3, costUsd: expect.stringMatching(/^0\.0*[1-9]/) })
+    expect((await studio('GET', `/judges/${judge.id}/answers/${answers[1].id}`)).said).toEqual(Array(2).fill({ result: 1, reason: expect.stringContaining('The time is missing.') }))
+    // the judge got the question, its points and the answer, and nothing of the marks
+    expect(prompts.every((prompt) => prompt.includes('It says by when.') && prompt.includes('euros'))).toBe(true)
+    expect(arrived.filter(({ text }) => text.includes('/package'))).toEqual([])
+    expect(second.log.filter(({ level }) => level === 'error')).toEqual([])
+    expect(await second.stop()).toBe(0)
+  } finally {
+    await model.stop()
+  }
 })

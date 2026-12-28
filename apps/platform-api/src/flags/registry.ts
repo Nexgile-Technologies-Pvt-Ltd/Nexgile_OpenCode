@@ -75,7 +75,14 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
   },
   mdl: { about: 'More models: more makers of models, and what an agent does when one fails.', routes: [] },
   saf: { about: 'Safe content: rules for texts that hold for everybody.', routes: [] },
-  qua: { about: 'Quality: judges, marks and samples, before and after a release.', routes: [] },
+  qua: {
+    about: 'Quality: judges, marks and samples, before and after a release.',
+    routes: [
+      'studio.judges.list', 'studio.judges.create', 'studio.judges.get', 'studio.judges.write', 'studio.judges.version', 'studio.judges.delete',
+      'studio.judges.answers', 'studio.judges.addAnswers', 'studio.judges.answer', 'studio.judges.mark', 'studio.judges.deleteAnswer',
+      'studio.judges.ofProject', 'studio.judges.use', 'studio.judges.measure', 'studio.judges.stop',
+    ],
+  },
   obs: { about: 'Operations: what agents do and cost, and who hears when something is wrong.', routes: [] },
   org: {
     about: 'Large organisations: units, rights for each project and budgets. While it is off, nobody makes a project that only some people see, or changes who sees one, and one that is there stays shut.',

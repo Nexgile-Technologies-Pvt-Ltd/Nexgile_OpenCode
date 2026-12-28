@@ -1,0 +1,75 @@
+/** The file of a judge: what may stand in the library, and how it counts (QUA-1). */
+import { bytesOfDraft, valueOfFile } from '@nexgile/agent-spec/files'
+import { judgeOf, patternProblem, READY, type AnyJudge } from '@nexgile/agent-spec/judges'
+import { JudgeSchema, rangeOfScale, type PackageJudge } from '@nexgile/agent-spec/schema'
+import { secretsInWords } from '@nexgile/agent-spec/secrets'
+import type { StudioJudgeCounts } from '@nexgile/platform-client'
+import { ApiError } from '../../http/errors.ts'
+
+export type Fields = Record<string, unknown>
+
+/** What a project decides, and never the library: which tests it judges, and what of their output. */
+export const OF_PROJECT = ['for', 'of'] as const
+
+export const pathOf = (name: string): string => `judges/${name}.yaml`
+
+/** What a file says, or null when nobody can read it as a judge. The file is one that somebody else has read before: it is not checked against the limits of time. */
+export function readJudge(name: string, content: string): PackageJudge | null {
+  try {
+    const { success, data } = JudgeSchema.safeParse(valueOfFile(pathOf(name), new TextEncoder().encode(content)))
+    return success ? data : null
+  } catch {
+    return null
+  }
+}
+
+/** The file as `value` says it. With `before`, the file as it was: its comments and its order stay. */
+export const writeJudge = (name: string, value: Fields, before?: string): string =>
+  new TextDecoder().decode(bytesOfDraft(pathOf(name), value, before === undefined ? undefined : new TextEncoder().encode(before)))
+
+export function countsOf(judge: AnyJudge): StudioJudgeCounts {
+  if (judge.kind === 'program') return { kind: 'program', least: 0, most: 1, goodFrom: 1 }
+  const { scale, goodFrom } = judge
+  return { kind: typeof scale === 'string' ? scale : 'points' in scale ? 'points' : 'levels', ...rangeOfScale(scale), goodFrom }
+}
+
+/** The newest version of a judge that comes with the program, as a project takes it. */
+export function readyOf(id: string): { name: string; version: number; title: string; about: string; file: PackageJudge; judge: AnyJudge } | null {
+  const ready = READY.find((one) => one.id === id)
+  if (!ready) return null
+  const file: PackageJudge = { id: ready.id, title: ready.title, version: ready.version, ready: ready.id }
+  return { name: ready.id, version: ready.version, title: ready.title, about: ready.about, file, judge: judgeOf(file)! }
+}
+
+const wrong = (path: string, message: string) => new ApiError('validation_failed', message, { details: [{ path, message }] })
+
+/** Every text in a value, with the way to it. */
+function* textsIn(value: unknown, path: string): Generator<[path: string, text: string]> {
+  if (typeof value === 'string') yield [path, value]
+  else if (Array.isArray(value)) for (const [index, one] of value.entries()) yield* textsIn(one, `${path}.${index}`)
+  else if (value && typeof value === 'object') for (const [key, one] of Object.entries(value)) yield* textsIn(one, `${path}.${key}`)
+}
+
+/** The judge that a person wrote, as a version of the library. Refuses what the format does not take, and what must not go into every project. */
+export function newVersionOf(name: string, version: number, sent: Fields): { judge: PackageJudge; file: string; title: string; about: string } & { counts: StudioJudgeCounts } {
+  const { id: _, version: __, for: ___, of: ____, ...said } = sent
+  if (said.ready !== undefined) throw wrong('file.ready', 'A judge that comes with the program is in the library already. Write a question of your own, or what a program looks at.')
+  const { data: judge, error } = JudgeSchema.safeParse({ id: name, version, ...said })
+  if (error) {
+    const details = error.issues.slice(0, 20).map(({ path, message }) => ({ path: ['file', ...path].join('.'), message }))
+    throw new ApiError('validation_failed', details[0]!.message, { details })
+  }
+  // the format takes any text here, and only the check of a whole package reads it
+  const problem = judge.check?.kind === 'pattern' ? patternProblem(judge.check.pattern) : null
+  if (problem) throw wrong('file.check.pattern', `This pattern cannot be read. ${problem}`)
+  for (const [path, text] of textsIn(judge, 'file')) {
+    if (secretsInWords(text).length > 0) throw new ApiError('validation_failed', 'A password or a key stands in this judge. Every project would get it.', { details: { reason: 'secret', field: path } })
+  }
+  return { judge, file: writeJudge(name, judge), title: judge.title, about: judge.description ?? '', counts: countsOf(judgeOf(judge)!) }
+}
+
+/** What both files ask, without what belongs to the project. */
+export function asksTheSame(a: PackageJudge, b: PackageJudge): boolean {
+  const plain = (judge: PackageJudge) => Object.fromEntries(Object.entries(judge).filter(([key]) => !(OF_PROJECT as readonly string[]).includes(key)))
+  return Bun.deepEquals(plain(a), plain(b), true)
+}

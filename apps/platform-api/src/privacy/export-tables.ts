@@ -538,6 +538,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     studio_store_versions: ['org_id', 'entry_id', 'number', 'title', 'state', 'put_in_by', 'put_in_at', 'note', 'decided_by', 'decided_at', 'reason'],
     // studio-texts.json (#1771): the versions of shared texts that the person wrote
     studio_text_versions: ['org_id', 'text_id', 'version', 'title', 'note', 'written_by', 'written_at'],
+    // studio-judges.json (QUA-1): the versions of judges that the person wrote, and the answers that they marked
+    studio_judge_versions: ['org_id', 'judge_id', 'version', 'title', 'note', 'written_by', 'written_at'],
+    studio_judge_answers: ['org_id', 'id', 'judge_id', 'ready', 'mark', 'marked_by', 'marked_at'],
     // studio-agents.json (LIB-1): the agents that the person answers for, and the lists of agents that they keep
     studio_registry_notes: ['org_id', 'project_id', 'agent', 'owner_id'],
     studio_registry_outside: ['id', 'org_id', 'name', 'owner_id'],

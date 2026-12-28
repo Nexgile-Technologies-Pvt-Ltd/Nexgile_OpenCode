@@ -1183,8 +1183,8 @@ audit rows until retention or OPS-07 removes them.
 | `studio.runtime.paired` | `studio_runtime` | `version`, `again` |  | The Runtime in the customer's network used the code and gave its public key. From then on its signed requests are heard (`again`: it took the place of another one). |
 | `studio.runtime.key_taken_back` | `studio_runtime` | `paired` |  | A person took the key of a Runtime back: nothing that it signs is heard any more. It goes on working in its network (`paired`: a Runtime was connected; otherwise only its unused code went). |
 | `studio.runtime.deleted` | `studio_runtime` | `paired` |  | A person removed a Runtime from Studio, with the numbers that it had told and its orders. |
-| `studio.runtime.ordered` | `studio_runtime` | `kind`, `orderId`, `projectId`, `version` |  | A person let a Runtime run a version of a project in a test area: one try of it, or its tests. |
-| `studio.runtime.order_stopped` | `studio_runtime` | `kind`, `orderId` |  | A person stopped a try or a test run that a Runtime had not ended. |
+| `studio.runtime.ordered` | `studio_runtime` | `kind`, `orderId`, `projectId`, `version` |  | A person let a Runtime run a version of a project in a test area: one try of it, its tests, or a judge that looks at marked answers. |
+| `studio.runtime.order_stopped` | `studio_runtime` | `kind`, `orderId` |  | A person stopped a try, a test run or the measuring of a judge that a Runtime had not ended. |
 | `studio.store.put_in` | `studio_store_entry` | `number`, `projectId`, `version`, `files`, `sizeBytes` |  | A person put a version of a project in the app store of the organisation, where it waits for its approval. |
 | `studio.store.decided` | `studio_store_entry` | `number`, `decision` |  | An owner or admin approved a version in the app store, so that everybody in the organisation sees it, or refused it. |
 | `studio.store.taken_back` | `studio_store_entry` | `number` |  | A person took a version that was not approved out of the app store again. |
@@ -1193,6 +1193,13 @@ audit rows until retention or OPS-07 removes them.
 | `studio.store.deleted` | `studio_store_entry` | `uses` |  | An owner or admin deleted a withdrawn project of the app store for good. `uses`: projects that were made from it, which stay. |
 | `studio.store.used` | `studio_store_entry` | `number`, `projectId` |  | A person made a project (`projectId`) from a version of a project in the app store of the organisation. |
 | `studio.store.newer_taken` | `studio_store_entry` | `projectId`, `from`, `number`, `version` |  | A person took the changes of a newer version from the app store into a project that was made from an older one (`from`). `version`: that of the project. |
+| `studio.judge.written` | `studio_judge` | `version`, `kind` |  | A person wrote a judge of the organisation, or a new version of it. No project has it before somebody takes it there. `kind`: how it counts, or that a program looks at the answer. |
+| `studio.judge.deleted` | `studio_judge` | `projects` |  | A person deleted a judge of the organisation for good, with the answers that people had marked for it. `projects`: those that have the judge, which keep it. |
+| `studio.judge.taken` | `studio_judge` | `projectId`, `from`, `number`, `version`, `on` |  | A person took a judge into a project, or its newer version (`number`) in place of an older one (`from`). `version`: that of the project. `on`: it judges every test of the project from now on. |
+| `studio.judge.answers_added` | `studio_judge` | `answers` |  | A person added answers that people mark, to see whether the judge finds the same. `answers`: how many. |
+| `studio.judge.answer_marked` | `studio_judge` | `answerId`, `marked` |  | A person gave an answer another mark, or took the mark away (`marked` is false). |
+| `studio.judge.answer_deleted` | `studio_judge` | `answerId` |  | A person deleted an answer that people mark for a judge. |
+| `studio.judge.measured` | `studio_judge` | `measurementId`, `projectId`, `version`, `answers`, `times` |  | A person let a connected Runtime ask a judge about the answers that people have marked, to see whether it finds the same. `times`: how often it looks at each of them. |
 | `studio.text.written` | `studio_text` | `version`, `characters` |  | A person wrote a shared text of the organisation, or a new version of it. No project has it before somebody takes it there. |
 | `studio.text.deleted` | `studio_text` | `projects` |  | A person deleted a shared text for good. `projects`: those that have it, which keep it as a skill of their own. |
 | `studio.text.taken` | `studio_text` | `projectId`, `from`, `number`, `version`, `agents` |  | A person took a shared text into a project, or its newer version (`number`) in place of an older one (`from`). `version`: that of the project. `agents`: how many of its agents read the text from now on and did not before. |

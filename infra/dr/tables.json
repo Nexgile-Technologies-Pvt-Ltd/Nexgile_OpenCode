@@ -1574,5 +1574,17 @@
   },
   "usage_lists": {
     "optional": true
+  },
+  "studio_judges": {
+    "optional": true
+  },
+  "studio_judge_versions": {
+    "optional": true
+  },
+  "studio_judge_answers": {
+    "optional": true
+  },
+  "studio_judge_measurements": {
+    "optional": true
   }
 }

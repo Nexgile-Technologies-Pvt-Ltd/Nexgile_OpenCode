@@ -3905,6 +3905,40 @@ function studioRegistryFixture(request: (ids: { folderId: string; outsideId: str
 }
 const OUTSIDE_BY_B = { name: 'By B', platform: 'p', purpose: 'x', does: 'answers', sees: 'nothing' }
 
+/** QUA-1: a fixture of a route of a judge of A, which a project of A has, with an answer that somebody of A marked and a measurement that runs. */
+function studioJudgeFixture(request: { of?: 'version' | 'answer' | 'project' | 'measure' | 'measurement'; body?: (name: string) => unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [judgeId, answerId, measurementId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [name, title, words] = [`a-secret-judge-${++n}`, `A secret judge ${n}`, 'a secret question of A']
+      const { userId } = ctx.members.A.editor
+      const db = ctx.world.t.admin
+      // Every route makes one for each role and pass: those of long ago go
+      await db`delete from studio_judges where org_id = ${A(ctx)} and id not in (select id from studio_judges where org_id = ${A(ctx)} order by id desc limit 20)`
+      await db`insert into studio_judges (id, org_id, name, version, created_by) values (${judgeId}, ${A(ctx)}, ${name}, 1, ${userId})`
+      await db`
+        insert into studio_judge_versions (org_id, judge_id, version, title, about, file, counts_as, least, most, good_from, note, written_by, written_at)
+        values (${A(ctx)}, ${judgeId}, 1, ${title}, ${words}, ${`id: ${name}\ntitle: ${title}\ndescription: ${words}\nversion: 1\nquestion: ${words}\nscale: yes_no\n`}, 'yes_no', 0, 1, 1, ${words}, ${userId}, now())`
+      const seal = (label: string, id: string, value: unknown) => ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label, id }, JSON.stringify(value))))
+      await db`
+        insert into studio_judge_answers (org_id, id, judge_id, about_encrypted, content_encrypted, bytes, mark, marked_on, marked_by, marked_at, added_by)
+        values (${A(ctx)}, ${answerId}, ${judgeId}, ${await seal('studio-judge-answer-about', answerId, { name: 'a secret letter', excerpt: 'a secret answer', characters: 15 })}, ${await seal('studio-judge-answer', answerId, { text: 'a secret answer' })}, 15, 1, 'yes_no', ${userId}, now(), ${userId})`
+      await db`
+        insert into studio_judge_measurements (org_id, id, judge_id, version, project_id, runtime, area, times, answers, created_by, created_at)
+        values (${A(ctx)}, ${measurementId}, ${judgeId}, 1, ${p.projectId}, 'a-secret-runtime', 'secret-area', 1, 1, ${userId}, now())`
+      const make = (orgId: string): FixtureRequest => ({
+        params: {
+          orgId, ...(request.of === 'project' || request.of?.startsWith('measure') ? { projectId: p.projectId } : {}), ...(request.of !== 'project' && { judgeId }),
+          ...(request.of === 'version' && { version: '1' }), ...(request.of === 'answer' && { answerId }), ...(request.of === 'measurement' && { id: measurementId }),
+        },
+        ...(request.body && { body: request.body(name) }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, judgeId, answerId, measurementId, name, title, words, 'a secret letter', 'a secret answer', 'a-secret-runtime', 'secret-area'], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** EVL-4: a fixture of a route of a set of settled cases in a project of A. The one case in it is locked. */
 function studioTestsFixture(request: { ofCase?: true; ofSet?: true; query?: Record<string, string>; body?: unknown } = {}): IsolationFixture {
   return {
@@ -6602,6 +6636,26 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     },
   },
   // #1771: the shared texts
+  'studio.judges.list': {
+    setup: async (ctx) => {
+      const { ids } = await studioJudgeFixture().setup!(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids }
+    },
+  },
+  'studio.judges.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { file: { title: 'Written by B', question: 'By B?', scale: 'yes_no' } } }, ids: [A(ctx)] }) },
+  'studio.judges.get': studioJudgeFixture(),
+  'studio.judges.write': studioJudgeFixture({ body: () => ({ base: 1, file: { title: 'Written by B', question: 'By B?', scale: 'yes_no' } }) }),
+  'studio.judges.version': studioJudgeFixture({ of: 'version' }),
+  'studio.judges.delete': studioJudgeFixture(),
+  'studio.judges.answers': studioJudgeFixture(),
+  'studio.judges.addAnswers': studioJudgeFixture({ body: () => ({ answers: [{ name: 'by-b', text: 'By B.' }] }) }),
+  'studio.judges.answer': studioJudgeFixture({ of: 'answer' }),
+  'studio.judges.mark': studioJudgeFixture({ of: 'answer', body: () => ({ mark: 0, was: 1, version: 1 }) }),
+  'studio.judges.deleteAnswer': studioJudgeFixture({ of: 'answer' }),
+  'studio.judges.ofProject': studioJudgeFixture({ of: 'project' }),
+  'studio.judges.use': studioJudgeFixture({ of: 'project', body: (name) => ({ name, on: true, base: 1 }) }),
+  'studio.judges.measure': studioJudgeFixture({ of: 'measure', body: () => ({ version: 1, runtimeId: Bun.randomUUIDv7(), area: 'finance' }) }),
+  'studio.judges.stop': studioJudgeFixture({ of: 'measurement' }),
   'studio.texts.list': {
     setup: async (ctx) => {
       const { ids } = await studioTextFixture().setup!(ctx)

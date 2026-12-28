@@ -400,7 +400,7 @@ describe('the data inventory and what an export carries', () => {
     // whoever adds one says in the file of the tables why nobody can put a secret there that the reader of the export does not see anyway
     expect(exact.map(({ name }) => name).sort()).toEqual([
       'studio_files.content', 'studio_map_entries.content', 'studio_releases.statement', 'studio_store_versions.files', 'studio_test_cases.input', 'studio_test_cases.right_answer', 'studio_test_cases.said', 'studio_test_cases.start',
-      'studio_test_reports.report', 'studio_test_sets.reading', 'studio_text_versions.file',
+      'studio_test_reports.report', 'studio_test_sets.reading', 'studio_text_versions.file', 'studio_judge_versions.file',
     ])
     expect(exact.filter(({ isWritten }) => !isWritten)).toEqual([])
   })
