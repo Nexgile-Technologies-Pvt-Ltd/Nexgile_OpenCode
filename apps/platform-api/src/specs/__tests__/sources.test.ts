@@ -960,6 +960,8 @@ describe('the specs module sources', () => {
         'specs.comparisons.compare org.read -',
         'specs.comparisons.export org.read -',
         // LNK-1: what a person may not open of the answer is only counted there (specs/connections)
+        'specs.connections.checkEvidence specs.document.read spec_project',
+        'specs.connections.evidence specs.document.read spec_project',
         'specs.connections.get specs.document.read spec_project',
         // MAP-1: the map is what the project's designs say, and what the code shows more is suggested in them
         'specs.designMap.get specs.document.read spec_project',
@@ -1043,6 +1045,7 @@ describe('the specs module sources', () => {
         'specs.workItems.removeDependency specs.workItem.write spec_work_item',
         'specs.workItems.removeLink specs.workItem.write spec_work_item',
         'specs.workItems.restore specs.workItem.write spec_work_item',
+        'specs.workItems.tick specs.workItem.write spec_work_item',
         'specs.workItems.update specs.workItem.write spec_work_item',
         'specs.workflows.get specs.project.view spec_project',
         'specs.wordTemplate.delete org.update -',
