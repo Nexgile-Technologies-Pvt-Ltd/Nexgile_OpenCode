@@ -70,3 +70,15 @@ export const LONG_TEXT = (() => {
   const piece = 'Invoice №4711 <paid> & done 🧾👩🏽‍💻 שלום עולם مرحبا بالعالم e\u0301 naïve 你好 \n'
   return piece.repeat(Math.ceil(40_000 / piece.length)).slice(0, 39_990).replace(/[\uD800-\uDBFF]$/, '.').padEnd(40_000, '.')
 })()
+
+/** What is wrong, the call, the status and words that stand in the answer. */
+export type Wrong = readonly [what: string, call: () => Promise<Got>, status: number, says: string]
+/** Goes through a table of calls that have to be refused, and gives the ones that were answered in another way: the test expects none. */
+export async function notRefused(rows: readonly Wrong[]): Promise<string[]> {
+  const out: string[] = []
+  for (const [what, call, status, says] of rows) {
+    const got = await call()
+    if (got.status !== status || !got.text.replaceAll('\\"', '"').includes(says)) out.push(`${what}: ${got.status} ${got.text.replaceAll(/\s+/g, ' ').slice(0, 300)}`)
+  }
+  return out
+}

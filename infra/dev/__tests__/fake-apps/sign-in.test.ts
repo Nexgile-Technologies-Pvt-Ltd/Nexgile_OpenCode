@@ -75,6 +75,7 @@ describe('it refuses', () => {
   it('a sign-in without PKCE, with the plain method, or for a scope that is not there', async () => {
     expect(sentTo(await authorize({ challenge: null })).get('error')).toBe('invalid_request')
     expect(sentTo(await authorize({ more: { code_challenge_method: 'plain' } })).get('error')).toBe('invalid_request')
+    expect(sentTo(await authorize({ challenge: null })).get('error_description')).toContain('code_challenge is missing')
     expect(sentTo(await authorize({ scope: 'records.delete' })).get('error')).toBe('invalid_scope')
     expect(sentTo(await authorize({ more: { response_type: 'token' } })).get('error')).toBe('unsupported_response_type')
   })

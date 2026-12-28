@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { strFromU8, unzipSync } from 'fflate'
 import { startFakeApps, type FakeApps } from '../../fake-apps.ts'
 import { googleOf, refusal } from './google-help.ts'
+import { notRefused, type Wrong } from './help.ts'
 
 let apps: FakeApps
 beforeAll(async () => {
@@ -298,3 +299,49 @@ it('a document of a million signs is filled in time, and one more is refused', a
   expect(Date.now() - began).toBeLessThan(5000)
   await refusedAs('at most 1020000 characters', { insertText: { location: { index: 1 }, text: 'x'.repeat(300_000) } })
 }, 30_000)
+
+it('names what is wrong in a request, and changes nothing', async () => {
+  const row = (what: string, request: unknown, says: string): Wrong => [what, () => batch(request), 400, says]
+  const range = { startIndex: 1, endIndex: 5 }
+  const properties = { title: 'Below' }
+  const tab = async (parentTabId?: string) => (await batch({ addDocumentTab: { tabProperties: { title: 'x', ...(parentTabId ? { parentTabId } : {}) } } })).body.replies[0].addDocumentTab.tabProperties.tabId as string
+  const third = await tab(await tab(await tab()))
+  const before = (await get()).revisionId
+  const table = (await get()).body.content.find((c: any) => c.table).startIndex
+  expect(await notRefused([
+    ['a flag that is none', () => call(mia, 'GET', `${V1}/${id}?includeTabsContent=yes`), 400, 'TYPE_BOOL'],
+    ['a view that is not there', () => call(mia, 'GET', `${V1}/${id}?suggestionsViewMode=ALL`), 400, 'suggestions_view_mode'],
+    ['two revisions', () => call(mia, 'POST', `${V1}/${id}:batchUpdate`, { requests: [{ insertText: { location: { index: 1 }, text: 'x' } }], writeControl: { requiredRevisionId: 'a', targetRevisionId: 'b' } }), 400, 'oneof'],
+    ['suggestions', () => call(mia, 'POST', `${V1}/${id}:batchUpdate`, { requests: [{ insertText: { location: { index: 1 }, text: 'x' } }], writeControl: { writeMode: 'SUGGEST' } }), 400, 'does not play suggestions'],
+    ['a name in writeControl that is not there', () => call(mia, 'POST', `${V1}/${id}:batchUpdate`, { requests: [], writeControl: { revision: 'a' } }), 400, 'write_control'],
+    row('a request that is a text', { insertText: 'x' }, "Invalid value at 'requests[0].insertText'"),
+    row('no tab named', { replaceAllText: { containsText: { text: 'x' }, replaceText: 'y', tabsCriteria: { tabIds: [] } } }, 'at least one tab'),
+    row('a pattern', { replaceAllText: { containsText: { text: 'x', searchByRegex: true }, replaceText: 'y' } }, 'does not search by a pattern'),
+    row('no place', { insertText: { text: 'x' } }, 'insertion location must be specified'),
+    row('two places', { insertText: { text: 'x', location: { index: 1 }, endOfSegmentLocation: {} } }, 'insertion location must be specified'),
+    row('a place that is no number', { insertText: { text: 'x', location: { index: 'one' } } }, 'index is a whole number'),
+    row('a text that is a number', { insertText: { text: 7, location: { index: 1 } } }, 'text is a text'),
+    row('a place below 0', { insertText: { text: 'x', location: { index: -1 } } }, 'must be a number from 0'),
+    row('a table where none is', { insertTableRow: { tableCellLocation: { tableStartLocation: { index: 1 }, rowIndex: 0, columnIndex: 0 } } }, 'there is no table at 1'),
+    row('a cell that the table has not', { insertTableRow: { tableCellLocation: { tableStartLocation: { index: table }, rowIndex: 9, columnIndex: 0 } } }, 'there is no cell 9, 0'),
+    row('no text', { insertText: { text: '', location: { index: 1 } } }, 'must not be empty'),
+    row('no range', { deleteContentRange: {} }, 'A range is needed'),
+    row('a range without an end', { deleteContentRange: { range: { startIndex: 1 } } }, 'end index'),
+    row('no table', { insertTableRow: { tableCellLocation: { rowIndex: 0 } } }, 'tableStartLocation'),
+    row('a table without rows', { insertTable: { rows: 0, columns: 2, location: { index: 1 } } }, 'at least one row'),
+    row('a table with 21 columns', { insertTable: { rows: 1, columns: 21, location: { index: 1 } } }, '1 to 20 columns'),
+    row('a page break in a table', { insertPageBreak: { location: { index: table + 3 } } }, 'not in a table'),
+    row('a field that only Google writes', { updateParagraphStyle: { range, paragraphStyle: { headingId: 'h.1' }, fields: 'headingId' } }, 'read-only'),
+    row('a named range without a name', { createNamedRange: { name: '', range } }, '1 to 256'),
+    row('a named range with a long name', { createNamedRange: { name: 'x'.repeat(257), range } }, '1 to 256'),
+    row('a named range past the end', { createNamedRange: { name: 'x', range: { startIndex: 1, endIndex: 100_000 } } }, 'must be less than the end index'),
+    row('neither a name nor a number', { deleteNamedRange: {} }, 'Either the name or the ID'),
+    row('both a name and a number', { deleteNamedRange: { name: 'x', namedRangeId: 'y' } }, 'Either the name or the ID'),
+    row('a header of another kind', { createHeader: { type: 'FIRST_PAGE' } }, 'must be DEFAULT'),
+    row('a tab in the fourth level', { addDocumentTab: { tabProperties: { ...properties, parentTabId: third } } }, 'up to three levels'),
+    row('a tab at a place that is not there', { addDocumentTab: { tabProperties: { ...properties, index: 9 } } }, 'index of a tab'),
+    row('a change of no tab', { updateDocumentTabProperties: { tabProperties: { title: 'x' }, fields: 'title' } }, 'ID of the tab is needed'),
+    row('no tab to take away', { deleteTab: {} }, 'ID of the tab is needed'),
+  ])).toEqual([])
+  expect((await get()).revisionId).toBe(before)
+})

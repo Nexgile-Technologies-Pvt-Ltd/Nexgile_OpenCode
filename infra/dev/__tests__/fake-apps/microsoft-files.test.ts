@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { startFakeApps, type FakeApps } from '../../fake-apps.ts'
 import { graphOf, refusal } from './graph-help.ts'
-import { ask, bearer, startApp, type TestApp } from './help.ts'
+import { ask, bearer, notRefused, startApp, type TestApp, type Wrong } from './help.ts'
 
 let apps: FakeApps
 let app: TestApp
@@ -300,4 +300,45 @@ it('1,250 units in a minute, where a list costs two and a permission five', asyn
   } finally {
     await calm.stop()
   }
+})
+
+it('says what is wrong in a call', async () => {
+  const at = '/me/drive/root:'
+  const [a, b, held, his] = [await file({ path: 'a.txt', text: 'a' }), await file({ path: 'b.txt', text: 'b' }), await file({ path: 'held.txt', text: 'x' }), await file({ in: 'eddie', path: 'his.txt', text: 'x' })]
+  await apps.do('microsoft', 'open', { in: 'mia', path: 'held.txt' })
+  const folder = (await post('/me/drive/root/children', { name: 'F', folder: {} })).body.id
+  const sites = await asPerson('mia', 'Sites.ReadWrite.All')
+  const row = (what: string, method: string, path: string, body: unknown, says: string, status = 400, access = mia): Wrong => [what, () => call(access, method, path, body), status, says]
+  const share = (path: string) => `/shares/u!${Buffer.from(path).toString('base64url')}/driveItem`
+  const address = (await get(`/users/editor@acme.test/drive/items/${his.id}`, await asPerson('eddie', 'Files.ReadWrite.All'))).body.webUrl
+  const company = (await post(`/me/drive/items/${a.id}/createLink`, { type: 'view', scope: 'organization' })).body.link.webUrl
+  await apps.do('microsoft', 'guest', { person: 'otto' })
+  const otto = await asPerson('otto', 'Files.ReadWrite.All')
+  expect(await notRefused([
+    row('a site that is not there', 'GET', '/sites/fabrikam.sharepoint.com:/sites/nothing', undefined, 'itemNotFound', 404, sites),
+    row('a drive that is not there', 'GET', '/drives/nothing/root', undefined, 'itemNotFound', 404),
+    row('the drive of a site that is not there', 'GET', '/sites/nothing/drive/root', undefined, 'itemNotFound', 404, sites),
+    row('the drive of somebody else', 'GET', '/users/editor@acme.test/drive', undefined, 'accessDenied', 403),
+    row('a file where a folder is', 'PUT', `${at}/F:/content`, 'x', 'There is a folder with this name', 409),
+    row('a file in a file', 'PUT', `${at}/a.txt/b.txt:/content`, 'x', 'A file has no files in it'),
+    row('a folder in a file', 'POST', `/me/drive/items/${a.id}/children`, { name: 'x', folder: {} }, 'A file has no files in it'),
+    row('a folder without a name', 'POST', '/me/drive/root/children', { folder: {} }, 'A folder is made with'),
+    row('the bytes of a folder', 'GET', `/me/drive/items/${folder}/content`, undefined, 'A folder has no content'),
+    row('a file as PDF', 'GET', `/me/drive/items/${a.id}/content?format=pdf`, undefined, 'does not make a file of another format', 406),
+    row('to upload to somebody else', 'POST', '/users/editor@acme.test/drive/root:/x.txt:/createUploadSession', {}, 'accessDenied', 403),
+    row('to upload over a file that is held', 'POST', `/me/drive/items/${held.id}/createUploadSession`, { item: { '@microsoft.graph.conflictBehavior': 'replace' } }, 'resourceLocked', 423),
+    row('to move into another drive', 'PATCH', `/me/drive/items/${a.id}`, { parentReference: { driveId: 'another', id: folder } }, 'cannot be moved between Drives'),
+    row('a name with a sign that is not allowed', 'PATCH', `/me/drive/items/${a.id}`, { name: 'a?.txt' }, 'The provided name cannot contain'),
+    row('the name of another file', 'PATCH', `/me/drive/items/${a.id}`, { name: 'B.txt' }, 'nameAlreadyExists', 409),
+    row('to take back a right that is not there', 'DELETE', `/me/drive/items/${b.id}/permissions/nothing`, undefined, 'itemNotFound', 404),
+    row('a link for the world', 'POST', `/me/drive/items/${a.id}/createLink`, { type: 'view', scope: 'world' }, "'scope' is"),
+    row('a long letter with it', 'POST', `/me/drive/items/${a.id}/invite`, { recipients: [{ email: 'editor@acme.test' }], roles: ['read'], message: 'x'.repeat(2001) }, 'at most 2,000 characters'),
+    row('to search the sites for nothing', 'GET', '/sites', undefined, "'search' is required", 400, sites),
+    row('a guest with a link for the company', 'GET', share(company), undefined, 'accessDenied', 403, otto),
+    row('the address of a file of somebody else', 'GET', share(address), undefined, 'accessDenied', 403),
+  ])).toEqual([])
+  expect(drive('mia').map((i: any) => i.path ?? i.name).sort()).toEqual(['F', 'a.txt', 'b.txt', 'held.txt'])
+  // More than 250 MB in one call
+  const large = await put(`${at}/large.bin:/content`, new Uint8Array(250 * 1024 * 1024 + 1))
+  expect([large.status, large.body.error.message]).toEqual([413, 'This method only supports files up to 250 MB in size.'])
 })

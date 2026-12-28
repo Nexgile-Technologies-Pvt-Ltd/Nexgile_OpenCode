@@ -500,10 +500,12 @@ describe('it refuses', () => {
     const raw = async (body: string, type = 'application/json') => ask(address('/a2a/v1'), 'POST', body, { ...VERSION, 'content-type': type, ...bearer(await token()) })
     expect((await raw('{"jsonrpc":')).body).toMatchObject({ id: null, error: { code: -32700 } })
     for (const body of ['[]', '{}', '{"jsonrpc":"2.0","method":"GetTask"}', '{"jsonrpc":"1.0","id":1,"method":"GetTask"}', '{"jsonrpc":"2.0","id":1,"method":"GetTask","params":[1]}']) expect((await raw(body)).body.error.code).toBe(-32600)
+    expect((await raw('[]')).body.error.message).toContain('no list of requests')
     expect((await raw('{}', 'text/plain')).status).toBe(415)
     expect((await ask(address('/a2a/v1'), 'GET', undefined, { ...VERSION, ...bearer(await token()) })).status).toBe(405)
     for (const method of ['getTask', 'message/send', 'constructor', 'toString']) expect(no(await rpc(method, {}))[0]).toBe(-32601)
     expect((await rest('POST', '/message:send', '{"message":')).status).toBe(400)
+    expect((await rest('POST', '/message:send', '[1]')).body.error).toMatchObject({ code: 400, message: expect.stringContaining('is an object') })
     expect((await rest('POST', '/message:send', {}, { 'content-type': 'text/plain' })).status).toBe(415)
     expect((await rest('GET', '/nothing')).status).toBe(404)
     const wrongVerb = await rest('PUT', '/tasks/x')
@@ -693,10 +695,16 @@ describe('version 0.3', () => {
       [words('x', { role: 'ROLE_USER' }), 'message.role'],
       [words('x', { parts: [{ text: 'x' }] }), 'message.parts[0].kind'],
       [words('x', { parts: [{ kind: 'file', file: {} }] }), 'message.parts[0].file'],
+      [words('x', { parts: [{ kind: 'file', file: 'x' }] }), 'message.parts[0].file'],
+      [{ message: 'x' }, 'message'],
       [words('x', { parts: [{ kind: 'data', data: 'x' }] }), 'message.parts[0].data'],
       [{ ...words('x'), configuration: { pushNotificationConfig: { url: app.url, authentication: {} } } }, 'configuration.pushNotificationConfig.authentication.schemes'],
       [{}, 'message'],
     ] as const) expect(no(await old('message/send', params))).toEqual([-32602, field])
+    expect((await old('message/send', { message: 'x' })).text).toContain('is an object')
+    expect((await old('message/send', words('x', { parts: [{ kind: 'file', file: 'x' }] }))).text).toContain('is an object')
+    const { id: taskId } = (await old('message/send', words('Where is my parcel?'))).body.result
+    expect((await old('tasks/pushNotificationConfig/set', { taskId })).text).toContain('is required')
   })
 
   it('calls back with the whole task', async () => {

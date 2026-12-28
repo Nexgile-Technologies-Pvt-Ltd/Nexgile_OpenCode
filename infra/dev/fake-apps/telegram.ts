@@ -257,7 +257,12 @@ export function createTelegram(around: Around): AppService {
     const wait = limits.take('telegram/all', 30, 30) ?? (chat === GROUP.id ? limits.take(`telegram/${chat}`, 20, 20 / 60) : limits.take(`telegram/${chat}`, 5, 1))
     if (wait !== null) throw new No(429, `Too Many Requests: retry after ${wait}`, { retry_after: wait })
   }
-  const parsed = (value: unknown) => (typeof value === 'string' && value !== '' ? jsonOf(Buffer.from(value)) : value)
+  /** JSON in a form or a query; an empty text is nothing. A text that is no JSON stays a text, which no method takes. */
+  const parsed = (value: unknown) => {
+    if (typeof value !== 'string') return value
+    const found = value === '' ? undefined : jsonOf(Buffer.from(value))
+    return found === undefined && value !== '' ? value : found
+  }
   function keyboardOf(value: unknown): TgMessage['keyboard'] {
     const markup = parsed(value)
     if (markup === undefined || markup === null) return null
@@ -282,6 +287,7 @@ export function createTelegram(around: Around): AppService {
   }
   function replyOf(args: Record<string, unknown>, chat: number): number | null {
     const given = parsed(args.reply_parameters)
+    if (given !== undefined && !isRecord(given)) throw bad("can't parse reply parameters JSON object")
     const id = isRecord(given) ? given.message_id : args.reply_to_message_id
     if (id === undefined) return null
     if (messages.some(m => m.chat === chat && m.id === Number(id) && !m.deleted)) return Number(id)

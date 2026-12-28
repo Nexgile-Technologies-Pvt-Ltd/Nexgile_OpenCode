@@ -4,7 +4,7 @@ import { DEV_GOOGLE, startFakeApps, type FakeApps } from '../../fake-apps.ts'
 import { readMail } from '../../fake-apps/google/mime.ts'
 import { readJwt } from '../../fake-apps/oauth.ts'
 import { googleOf, refusal } from './google-help.ts'
-import { ask, LONG_TEXT, startApp, type TestApp } from './help.ts'
+import { ask, LONG_TEXT, notRefused, startApp, type TestApp, type Wrong } from './help.ts'
 
 let apps: FakeApps
 let app: TestApp
@@ -465,5 +465,97 @@ describe('what all interfaces of Google share', () => {
     expect(state().mail_to_outside).toHaveLength(2)
     expect(await refusal(get('/profile?user=x'))).toEqual([400, 'invalidArgument'])
     expect(await refusal(get('/nothing'))).toEqual([404, 'notFound'])
+  })
+})
+
+describe('what is wrong in a call', () => {
+  const row = (what: string, path: string, body: unknown, says: string, status = 400): Wrong => [what, () => post(path, body), status, says]
+
+  it('is named for a label', async () => {
+    const own = (await post('/labels', { name: 'Own' })).body.id
+    expect(await notRefused([
+      row('without a name', '/labels', {}, 'Invalid label name'),
+      row('a name of spaces', '/labels', { name: '  ' }, 'Invalid label name'),
+      row('a name of 226 signs', '/labels', { name: 'x'.repeat(226) }, 'Invalid label name'),
+      row('mails that it neither shows nor hides', '/labels', { name: 'x', messageListVisibility: 'maybe' }, 'messageListVisibility'),
+      row('a place that is not there', '/labels', { name: 'x', labelListVisibility: 'show' }, 'labelListVisibility'),
+      ['a change of a label of Gmail', () => call(mia, 'PATCH', `${BOX}/labels/INBOX`, { name: 'x' }), 400, 'Invalid update request'],
+      ['a change of a label that is not there', () => call(mia, 'PATCH', `${BOX}/labels/Label_none`, { name: 'x' }), 404, 'not found'],
+    ])).toEqual([])
+    // 10,000 of them, a hundred in one call
+    apps.limits(false)
+    for (let i = 1; i < 10_000; i += 100) {
+      const calls = Array.from({ length: Math.min(100, 10_000 - i) }, (_, n) => `--b\r\nContent-Type: application/http\r\n\r\nPOST /gmail/v1/users/me/labels\r\nContent-Type: application/json\r\n\r\n{"name":"l${i + n}"}\r\n`)
+      await call(mia, 'POST', 'gmail.googleapis.com/batch/gmail/v1', `${calls.join('')}--b--`, { 'content-type': 'multipart/mixed; boundary=b' })
+    }
+    expect(await notRefused([row('one more than 10,000', '/labels', { name: 'too much' }, 'at most 10,000')])).toEqual([])
+    expect((await call(mia, 'DELETE', `${BOX}/labels/${own}`)).status).toBe(204)
+    expect((await post('/labels', { name: 'again' })).status).toBe(200)
+  })
+
+  it('is named for a mail, a draft and a conversation', async () => {
+    const id = (await arrives()).id
+    const all = await asPerson('mia', 'https://mail.google.com/')
+    const to = (count: number) => letter(Array.from({ length: count }, (_, i) => `p${i}@northwind.test`).join(', '), 'x')
+    const large = raw(['To: otto@northwind.test'], 'x'.repeat(36 * 1024 * 1024))
+    apps.limits(false)
+    expect(await notRefused([
+      row('labels that are a text', `/messages/${id}/modify`, { addLabelIds: 'STARRED' }, 'addLabelIds'),
+      row('a label that is a number', `/messages/${id}/modify`, { removeLabelIds: [1] }, 'removeLabelIds'),
+      row('a conversation in words', '/messages/send', { raw: letter('otto@northwind.test', 'x'), threadId: 'the last one' }, 'Invalid thread_id value'),
+      row('a mail that is no base64', '/messages/send', { raw: 'To: otto@northwind.test' }, 'Base64 decoding failed'),
+      row('a mail above 35 MB', '/messages/send', { raw: large }, 'Request is too large', 413),
+      row('501 people', '/messages/send', { raw: to(501) }, 'Too many recipients'),
+      ['a mail of another type', () => call(mia, 'POST', 'gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media', 'To: otto@northwind.test', { 'content-type': 'text/plain' }), 400, 'message/rfc822'],
+      row('a draft without a mail', '/drafts', {}, 'Missing draft message'),
+      row('many mails without their ids', '/messages/batchModify', { addLabelIds: ['STARRED'] }, 'No message ids'),
+      ['to delete many without their ids', () => post('/messages/batchDelete', { ids: [] }, all), 400, '1 to 1000'],
+      ['to delete 1001', () => post('/messages/batchDelete', { ids: Array.from({ length: 1001 }, () => id) }, all), 400, '1 to 1000'],
+      ['a conversation whose id is none', () => get('/threads/last'), 400, 'Invalid id value'],
+      ['a conversation that is not there', () => get('/threads/19ffffffffffffff'), 404, 'not found'],
+      ['the address of somebody else', () => get('/settings/sendAs/editor%40acme.test'), 404, 'not found'],
+    ])).toEqual([])
+    expect((await post('/messages/send', { raw: to(500) })).status).toBe(200)
+    expect((await get(`/messages/${id}`)).body.labelIds).not.toContain('STARRED')
+  })
+
+  it('is named for a watch, and for Pub/Sub', async () => {
+    const own = await asService(null, 'pubsub')
+    const project = `projects/${DEV_GOOGLE.project}`
+    const at = `pubsub.googleapis.com/v1/${project}`
+    const sub = `${at}/subscriptions/inbox`
+    const topicName = `${project}/topics/inbox`
+    const bus = (what: string, method: string, address: string, body: unknown, says: string, status = 400): Wrong => [what, () => call(own, method, address, body), status, says]
+    for (const name of ['inbox', 'other']) {
+      await call(own, 'PUT', `${at}/topics/${name}`, {})
+      await call(own, 'POST', `${at}/topics/${name}:setIamPolicy`, { policy: { bindings: [{ role: 'roles/pubsub.publisher', members: ['serviceAccount:gmail-api-push@system.gserviceaccount.com'] }] } })
+    }
+    expect((await call(own, 'PUT', sub, { topic: topicName })).status).toBe(200)
+    expect((await post('/watch', { topicName })).status).toBe(200)
+    expect(await notRefused([
+      row('a watch without a topic', '/watch', {}, 'Invalid topicName'),
+      row('a topic without its project', '/watch', { topicName: 'inbox' }, 'Invalid topicName'),
+      row('labels neither with nor without', '/watch', { topicName, labelFilterBehavior: 'maybe' }, 'labelFilterBehavior'),
+      row('labels that are a text', '/watch', { topicName, labelIds: 'INBOX' }, 'labelIds'),
+      row('a second topic beside the first', '/watch', { topicName: `${project}/topics/other` }, 'Only one user push notification client'),
+      bus('a topic that is not there', 'GET', `${at}/topics/none`, undefined, 'none', 404),
+      bus('a name that is too short', 'PUT', `${at}/topics/ab`, {}, 'Invalid resource name'),
+      bus('a name that Google keeps', 'PUT', `${at}/subscriptions/google-inbox`, { topic: topicName }, 'Invalid resource name'),
+      bus('rights without a list', 'POST', `${at}/topics/inbox:setIamPolicy`, { policy: {} }, 'bindings'),
+      bus('no messages', 'POST', `${at}/topics/inbox:publish`, { messages: [] }, 'message_count'),
+      bus('an empty message', 'POST', `${at}/topics/inbox:publish`, { messages: [{ data: 'eA==' }, {}] }, 'is empty'),
+      bus('the same subscription again', 'PUT', sub, { topic: topicName }, 'ALREADY_EXISTS', 409),
+      bus('a subscription without a topic', 'PUT', `${at}/subscriptions/second`, {}, 'topic is required'),
+      bus('a subscription to a topic that is not there', 'PUT', `${at}/subscriptions/second`, { topic: `${project}/topics/none` }, 'none', 404),
+      bus('a deadline of 5 seconds', 'PUT', `${at}/subscriptions/second`, { topic: topicName, ackDeadlineSeconds: 5 }, 'between 10 and 600'),
+      bus('an address that is no record', 'PUT', `${at}/subscriptions/second`, { topic: topicName, pushConfig: 'here' }, 'pushConfig'),
+      bus('a token for nobody', 'PUT', `${at}/subscriptions/second`, { topic: topicName, pushConfig: { pushEndpoint: `${app.url}/x`, oidcToken: {} } }, 'serviceAccountEmail'),
+      bus('a yes to nothing', 'POST', `${sub}:acknowledge`, { ackIds: [] }, 'No ack ids'),
+      bus('a yes to 2501', 'POST', `${sub}:acknowledge`, { ackIds: Array.from({ length: 2501 }, () => 'x') }, 'Too many ack ids'),
+      bus('more time than ten minutes', 'POST', `${sub}:modifyAckDeadline`, { ackIds: ['x'], ackDeadlineSeconds: 601 }, 'between 0 and 600'),
+    ])).toEqual([])
+    // After stop another topic may be named
+    expect((await post('/stop')).status).toBe(204)
+    expect((await post('/watch', { topicName: `${project}/topics/other` })).status).toBe(200)
   })
 })

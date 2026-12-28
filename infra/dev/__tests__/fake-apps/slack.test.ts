@@ -2,7 +2,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { headerProblem, isSignedWith } from '../../../../apps/platform-api/src/knowledge/threads/slack/signature.ts'
 import { DEV_SLACK_APP, PEOPLE, slackSignature, slackUser, startFakeApps, type FakeApps } from '../../fake-apps.ts'
-import { ask, bearer, form, LONG_TEXT, pkce, sentTo, startApp, until, type Seen, type TestApp } from './help.ts'
+import { blocksProblem } from '../../fake-apps/slack.ts'
+import { ask, bearer, form, LONG_TEXT, notRefused, pkce, sentTo, startApp, until, type Seen, type TestApp, type Wrong } from './help.ts'
 
 let apps: FakeApps
 let app: TestApp
@@ -27,6 +28,9 @@ const user = (key: string) => slackUser(PEOPLE.find(p => p.key === key)!)
 const post = (method: string, body: unknown, headers: Record<string, string> = BOT) => ask(`${apps.at('slack.com')}/api/${method}`, 'POST', body, headers)
 const get = (method: string, fields: Record<string, string> = {}, headers: Record<string, string> = BOT) => ask(`${apps.at('slack.com')}/api/${method}?${form(fields)}`, 'GET', undefined, headers)
 const channel = (name: string) => apps.state('slack').channels.find((c: any) => c.name === name)
+/** The sign-in of the app, and what it gets for the code. */
+const authorize = (more: Record<string, string> = {}) => ask(`${apps.at('slack.com')}/oauth/v2/authorize?${form({ client_id: DEV_SLACK_APP.clientId, scope: 'chat:write,users:read', redirect_uri: 'http://127.0.0.1:4150/back', state: 's', as: 'adam', ...more })}`)
+const access = (fields: Record<string, string>) => post('oauth.v2.access', form({ client_id: DEV_SLACK_APP.clientId, client_secret: DEV_SLACK_APP.clientSecret, ...fields }), {})
 const events = () => app.seen.filter(s => s.path === '/events').map(s => s.body)
 const say = (input: Record<string, unknown>) => apps.do('slack', 'say', { person: 'mia', ...input })
 /** By the check that this repository has for Slack since #916. */
@@ -384,9 +388,6 @@ describe('buttons, commands and the Home tab', () => {
 })
 
 describe('the installation with OAuth', () => {
-  const authorize = (more: Record<string, string> = {}) => ask(`${apps.at('slack.com')}/oauth/v2/authorize?${form({ client_id: DEV_SLACK_APP.clientId, scope: 'chat:write,users:read', redirect_uri: 'http://127.0.0.1:4150/back', state: 's', as: 'adam', ...more })}`)
-  const access = (fields: Record<string, string>) => post('oauth.v2.access', form({ client_id: DEV_SLACK_APP.clientId, client_secret: DEV_SLACK_APP.clientSecret, ...fields }), {})
-
   it('gives a token for 12 hours, and a new one for a refresh token that is used once', async () => {
     const { verifier, challenge: code_challenge } = pkce()
     const code = sentTo(await authorize({ code_challenge, code_challenge_method: 'S256' })).get('code')!
@@ -511,5 +512,102 @@ describe('a channel that another company shares', () => {
     await expect(apps.do('slack', 'command', { person: 'otto', command: '/agents', channel: 'with-northwind' })).rejects.toThrow('not shared')
     await expect(apps.do('slack', 'open_home', { person: 'otto' })).rejects.toThrow('not in the workspace')
     await expect(apps.do('slack', 'say', { person: 'otto', text: 'x', channel: 'finance' })).rejects.toThrow('not in finance')
+  })
+})
+
+describe('what is wrong in a call', () => {
+  const plain = (text: unknown) => ({ type: 'plain_text', text })
+  const more = (method: string, what: string, fields: unknown, error: string): Wrong => [what, () => post(method, fields), 200, `"error":"${error}"`]
+  const read = (method: string, what: string, fields: Record<string, string>, error: string): Wrong => [what, () => get(method, fields), 200, `"error":"${error}"`]
+
+  it('is named for a block, with its place', () => {
+    const action = (button: Record<string, unknown>) => ({ type: 'actions', elements: [{ type: 'button', text: plain('x'), ...button }] })
+    const table = (...rows: unknown[]) => ({ type: 'table', rows })
+    const cell = { type: 'raw_text', text: 'x' }
+    const rows: [what: string, block: unknown, says: string][] = [
+      ['a block that is a text', 'x', 'missing required field: type [json-pointer:/blocks/0]'],
+      ['a long name', { type: 'divider', block_id: 'x'.repeat(256) }, '256 characters [json-pointer:/blocks/0/block_id]'],
+      ['a section without a text', { type: 'section' }, 'missing required field: text or fields'],
+      ['a section whose text is a text', { type: 'section', text: 'x' }, 'missing required field: text [json-pointer:/blocks/0/text]'],
+      ['a section with an empty text', { type: 'section', text: plain('') }, 'must be more than 0 characters'],
+      ['a section with eleven fields', { type: 'section', fields: Array.from({ length: 11 }, () => plain('x')) }, 'must have 1 to 10 items [json-pointer:/blocks/0/fields]'],
+      ['a line below without anything', { type: 'context', elements: [] }, 'must have 1 to 10 items'],
+      ['no button', { type: 'actions', elements: [] }, 'must have 1 to 25 items'],
+      ['a button that is a text', { type: 'actions', elements: ['x'] }, 'missing required field: type [json-pointer:/blocks/0/elements/0]'],
+      ['a button with a long name', action({ action_id: 'x'.repeat(256) }), '256 characters [json-pointer:/blocks/0/elements/0/action_id]'],
+      ['a button with a long address', action({ url: `https://acme.test/${'x'.repeat(3000)}` }), 'must be less than 3001 characters'],
+      ['a green button', action({ style: 'success' }), 'must be one of primary, danger'],
+      ['two buttons with one name', { type: 'actions', elements: [1, 2].map(() => ({ type: 'button', text: plain('x'), action_id: 'same' })) }, '`action_id` same already exists'],
+      ['empty Markdown', { type: 'markdown', text: '' }, 'must be more than 0 characters'],
+      ['12,001 characters of Markdown', { type: 'markdown', text: 'x'.repeat(12_001) }, 'must be less than 12001 characters'],
+      ['a picture without words', { type: 'image', image_url: 'https://acme.test/a.png' }, 'must have 1 to 2000 characters'],
+      ['a picture without its address', { type: 'image', alt_text: 'x' }, 'missing required field: image_url'],
+      ['a table without rows', table(), 'must have 1 to 100 rows'],
+      ['a row without cells', table([]), 'must have 1 to 20 cells'],
+      ['a cell that is a text', table([cell, 'x']), 'must be one of rich_text, raw_text, raw_number [json-pointer:/blocks/0/rows/0/1/type]'],
+      ['a field without its name', { type: 'input', element: { type: 'plain_text_input' } }, 'missing required field: element or label'],
+    ]
+    expect(rows.filter(([, block, says]) => !blocksProblem([block])?.includes(says)).map(([what, block]) => `${what}: ${blocksProblem([block])}`)).toEqual([])
+    expect(blocksProblem([table([cell]), table([cell])])).toContain('only one table block is allowed')
+    expect(blocksProblem([{ type: 'markdown', text: 'x'.repeat(6001) }, { type: 'markdown', text: 'x'.repeat(6000) }])).toContain('in all markdown blocks')
+  })
+
+  it('is named for a message', async () => {
+    apps.limits(false)
+    await apps.do('slack', 'app', { scopes: ['chat:write', 'channels:history', 'reactions:write'] })
+    const asked = await say({ channel: 'finance', text: 'help' })
+    const its = { channel: asked.channel, ts: asked.ts }
+    const thread = { channel: asked.channel, thread_ts: asked.ts, recipient_user_id: user('mia') }
+    const { ts } = (await post('chat.startStream', { ...thread, recipient_team_id: 'T0MADEUP' })).body
+    const stream = { channel: asked.channel, ts }
+    expect(await notRefused([
+      more('chat.postMessage', 'empty Markdown', { channel: 'general', markdown_text: '' }, 'no_text'),
+      more('chat.postMessage', 'an answer to a time in words', { channel: 'general', text: 'x', thread_ts: 'yesterday' }, 'invalid_thread_ts'),
+      more('chat.update', 'a change of what a person wrote', { ...its, text: 'x' }, 'cant_update_message'),
+      more('chat.delete', 'what a person wrote, deleted', its, 'cant_delete_message'),
+      more('chat.appendStream', 'more text for what a person wrote', { ...its, markdown_text: 'x' }, 'message_not_owned_by_app'),
+      more('chat.startStream', 'text that grows for nobody', thread, 'missing_recipient_team_id'),
+      more('chat.appendStream', 'text and pieces', { ...stream, markdown_text: 'x', chunks: [] }, 'cannot_provide_both_markdown_text_and_chunks'),
+      more('chat.appendStream', 'pieces that are a text', { ...stream, chunks: 'x' }, 'invalid_chunks'),
+      more('chat.appendStream', '12,001 characters in one piece', { ...stream, markdown_text: 'x'.repeat(12_001) }, 'msg_too_long'),
+      more('chat.stopStream', 'an end with a wrong block', { ...stream, blocks: [{ type: 'marquee' }] }, 'invalid_blocks'),
+      more('reactions.add', 'a name with a space', { ...its, timestamp: asked.ts, name: 'thumbs up' }, 'invalid_name'),
+    ])).toEqual([])
+    expect((await get('conversations.replies', its)).body.messages.map((m: any) => m.text)).toEqual(['<@U0MADEUPBOT> help', ''])
+  })
+
+  it('is named for a list, a channel and a person', async () => {
+    const [random, old] = [channel('random').id, (await get('conversations.list')).body.channels.find((c: any) => c.name === 'old-project').id]
+    const finance = channel('finance').id
+    const { channel: direct } = await say({ text: 'x' })
+    await apps.do('slack', 'app', { scopes: ['channels:read', 'channels:join', 'channels:history', 'im:read', 'im:history', 'users:read', 'files:write'] })
+    expect(await notRefused([
+      read('conversations.list', 'a page of nothing', { limit: '0' }, 'invalid_limit'),
+      read('conversations.list', 'a place that is none', { cursor: 'x' }, 'invalid_cursor'),
+      read('conversations.list', 'a kind that is not there', { types: 'secret_channel' }, 'invalid_types'),
+      more('conversations.join', 'to join a chat', { channel: direct }, 'method_not_supported_for_channel_type'),
+      more('conversations.join', 'to join an old channel', { channel: old }, 'is_archived'),
+      read('conversations.history', 'what was said where the bot is not', { channel: random }, 'not_in_channel'),
+      read('conversations.replies', 'an answer where the bot is not', { channel: random, ts: '1.1' }, 'not_in_channel'),
+      read('conversations.history', 'a start in words', { channel: finance, oldest: 'yesterday' }, 'invalid_ts_oldest'),
+      read('conversations.history', 'an end in words', { channel: finance, latest: 'today' }, 'invalid_ts_latest'),
+      read('conversations.replies', 'the answers to nothing', { channel: finance, ts: '1700000000.000001' }, 'thread_not_found'),
+      read('users.info', 'a person who is not there', { user: 'U0NOTHING' }, 'user_not_found'),
+      more('files.completeUploadExternal', 'files that are a text', { files: 'x' }, 'invalid_arguments'),
+    ])).toEqual([])
+  })
+
+  it('is named for a page, a token and a socket', async () => {
+    const home = (view: Record<string, unknown>) => ({ user_id: user('mia'), view: { type: 'home', blocks: [], ...view } })
+    expect(await notRefused([
+      more('views.publish', 'a page of more than 250 kB', home({ private_metadata: 'x'.repeat(250_000) }), 'view_too_large'),
+      more('views.publish', 'a page with a wrong block', home({ blocks: [{ type: 'marquee' }] }), 'invalid_blocks'),
+      ['a sign-in without its code', () => ask(`${apps.at('slack.com')}/api/oauth.v2.access`, 'POST', form({ client_id: DEV_SLACK_APP.clientId, client_secret: DEV_SLACK_APP.clientSecret })), 200, '"error":"missing_argument"'],
+      ['a call with PUT', () => ask(`${apps.at('slack.com')}/api/auth.test`, 'PUT', {}, BOT), 200, '"error":"invalid_post_type"'],
+      ['a socket while the app has none', () => post('apps.connections.open', {}, bearer(DEV_SLACK_APP.appToken)), 200, '"error":"forbidden_team"'],
+    ])).toEqual([])
+    const code = sentTo(await authorize()).get('code')!
+    const got = await access({ code, redirect_uri: 'http://127.0.0.1:4150/back' })
+    expect((await post('apps.connections.open', {}, bearer(got.body.access_token))).body.error).toBe('not_allowed_token_type')
   })
 })

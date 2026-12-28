@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { startFakeApps, type FakeApps } from '../../fake-apps.ts'
 import { addressOf, columnName, placeOf, readWorkbook, writeWorkbook, type Workbook } from '../../fake-apps/microsoft/xlsx.ts'
 import { graphOf } from './graph-help.ts'
+import { notRefused, type Wrong } from './help.ts'
 
 let apps: FakeApps
 beforeAll(async () => void (apps = await startFakeApps({ port: 0 })))
@@ -207,4 +208,25 @@ describe('a file of Excel', () => {
   it('is refused as a command when it is wrong', async () => {
     for (const input of [{ path: 'a.txt' }, { tables: {} }, { tables: { 'a b': [['x']] } }, { tables: { T: [] } }, { extra: 1 }]) await expect(make(input)).rejects.toThrow()
   })
+})
+
+it('says what is wrong in a call', async () => {
+  const row = (what: string, call: () => Promise<any>, says: string, status = 400): Wrong => [what, call, status, says]
+  await post('/worksheets', { name: 'Second' })
+  // A table that came without a row of names
+  const held = readWorkbook(await content())!
+  held.tables[0]!.header = false
+  const bare = (await call(mia, 'PUT', '/me/drive/root:/bare.xlsx:/content', writeWorkbook(held))).body.id
+  const locked = (await make({ path: 'Locked.xlsx' })).id
+  await apps.do('microsoft', 'open', { in: 'mia', path: 'Locked.xlsx' })
+  expect(await notRefused([
+    row('16 million cells', () => get("/worksheets/Second/range(address='A1:XFD1000')"), 'exceeded the maximum supported number'),
+    row('a change of nothing', () => patch("/worksheets/Second/range(address='A1')", { colour: 'red' }), 'is what can be changed here'),
+    row('a sheet with a sign that is not allowed', () => post('/worksheets', { name: 'a/b' }), 'A worksheet has a name of'),
+    row('a table with a space in its name', () => patch('/tables/Payments', { name: 'All payments' }), 'A table has a name of'),
+    row('the names of a table without them', () => call(mia, 'GET', `/me/drive/items/${bare}/workbook/tables/Payments/headerRowRange`), 'a row of names', 404),
+    row('a session that perhaps keeps', () => post('/createSession', { persistChanges: 'yes' }), 'persistChanges is true or false'),
+    row('a session that keeps, on a file that is held', () => call(mia, 'POST', `/me/drive/items/${locked}/workbook/createSession`, { persistChanges: true }), 'error', 409),
+    row('the end of no session', () => post('/closeSession'), 'names the session'),
+  ])).toEqual([])
 })

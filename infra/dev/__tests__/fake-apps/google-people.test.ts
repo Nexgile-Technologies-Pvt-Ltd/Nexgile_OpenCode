@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { startFakeApps, type FakeApps } from '../../fake-apps.ts'
 import { googleOf, refusal } from './google-help.ts'
+import { notRefused, type Wrong } from './help.ts'
 
 let apps: FakeApps
 let ahead = 0
@@ -82,4 +83,21 @@ describe('the directory', () => {
     expect(await refusal(get(`people:searchDirectoryPeople?query=e&readMask=names&${DOMAIN}`, await asPerson('otto', 'directory.readonly')))).toEqual([403, 'PERMISSION_DENIED'])
     expect((await get('people/me?personFields=names')).body.names[0].displayName).toBe('Mia Member')
   })
+})
+
+it('says what is wrong in a call', async () => {
+  const row = (what: string, path: string, says: string, status = 400): Wrong => [what, () => get(path), status, says]
+  const make = (what: string, body: unknown, says: string): Wrong => [what, () => call(mia, 'POST', 'people.googleapis.com/v1/people:createContact', body), 400, says]
+  const otto = (await apps.do('google', 'contact', { person: 'mia', name: 'Otto' })).id
+  const slim = await asPerson('mia', 'directory.readonly')
+  expect(await notRefused([
+    row('more on a page than there may be', 'people/me/connections?personFields=names&pageSize=1001', 'Page size must be between 1 and 1000'),
+    row('pages of a half', 'people/me/connections?personFields=names&pageSize=1.5', 'Page size'),
+    make('a field that is not there', { shoeSize: [{}] }, 'Unknown name "shoeSize"'),
+    make('a name that is no list', { names: { givenName: 'Otto' } }, "person.names"),
+    make('two names', { names: [{ givenName: 'Otto' }, { givenName: 'Carla' }] }, 'singleton'),
+    row('a search for nothing in the directory', `people:searchDirectoryPeople?readMask=names&${DOMAIN}`, 'Query is required'),
+    row('the contacts of somebody else', 'people/123/connections?personFields=names', 'Only people/me'),
+    ['a contact with a right for the directory only', () => get(`people/${String(otto).replace('people/', '')}?personFields=names`, slim), 404, 'NOT_FOUND'],
+  ])).toEqual([])
 })

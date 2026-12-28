@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { readWorkbook } from '../../fake-apps/microsoft/xlsx.ts'
 import { startFakeApps, type FakeApps } from '../../fake-apps.ts'
 import { googleOf, refusal } from './google-help.ts'
+import { notRefused, type Wrong } from './help.ts'
 
 let apps: FakeApps
 let ahead = 0
@@ -324,5 +325,79 @@ describe('rights and limits', () => {
     expect(no[0]!.body.error).toMatchObject({ code: 429, status: 'RESOURCE_EXHAUSTED', details: [{ reason: 'RATE_LIMIT_EXCEEDED' }] })
     // A batch counts once, and writes are counted apart
     expect((await batch(...Array.from({ length: 100 }, () => ({ appendDimension: { dimension: 'ROWS', length: 1 } })))).status).toBe(200)
+  })
+})
+
+describe('what is wrong in a call', () => {
+  const NAMED = { startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: 1 }
+  const KEY = { metadataKey: 'run', visibility: 'DOCUMENT', location: { spreadsheet: true } }
+
+  it('is named for a request, and nothing is changed', async () => {
+    const row = (what: string, request: unknown, says: string): Wrong => [what, () => batch({ updateCells: { start: { sheetId: 0 }, rows: [{ values: [{ userEnteredValue: { stringValue: 'changed' } }] }], fields: 'userEnteredValue' } }, request), 400, says]
+    const range = (what: string, range: unknown, says: string) => row(what, { addProtectedRange: { protectedRange: { range } } }, says)
+    const cell = (what: string, value: unknown, says: string, fields = 'userEnteredValue') => row(what, { updateCells: { start: { sheetId: 0 }, rows: [{ values: [value] }], fields } }, says)
+    const mark = (what: string, more: Record<string, unknown>, says: string) => row(what, { createDeveloperMetadata: { developerMetadata: { ...KEY, ...more } } }, says)
+    const place = (what: string, location: unknown, says: string) => mark(what, { location }, says)
+    const rows = (sheetId: number, startIndex: number, endIndex: number) => ({ range: { sheetId, dimension: 'ROWS', startIndex, endIndex } })
+    await batch({ addSheet: { properties: { title: 'Two', sheetId: 7 } } }, { addNamedRange: { namedRange: { name: 'Totals', range: NAMED } } })
+    expect(await notRefused([
+      row('a request that is no record', { addSheet: 'Two' }, 'it is a record'),
+      range('no range', undefined, 'a range is needed'),
+      range('a row that is a text', { ...NAMED, startRowIndex: 'one' }, 'startRowIndex is a number from 0'),
+      range('a row below 0', { ...NAMED, startRowIndex: -1 }, 'startRowIndex is a number from 0'),
+      range('rows that are not there', { ...NAMED, endRowIndex: 1001 }, 'exceeds grid limits'),
+      range('no cell', { ...NAMED, endRowIndex: 0 }, 'at least one cell'),
+      row('all the rows', { deleteDimension: rows(0, 0, 1000) }, "You can't delete all the rows"),
+      row('rows that do not exist', { deleteDimension: rows(0, 1000, 1001) }, 'Cannot delete rows that do not exist'),
+      row('rows beyond the end', { insertDimension: rows(0, 1001, 1002) }, 'beyond the end of the sheet'),
+      row('neither rows nor columns', { insertDimension: { range: { sheetId: 0, startIndex: 0, endIndex: 1 } } }, 'dimension is ROWS or COLUMNS'),
+      row('an end before the start', { insertDimension: rows(0, 3, 3) }, 'name at least one'),
+      row('no more rows', { appendDimension: { sheetId: 0, dimension: 'ROWS', length: 0 } }, 'dimension and length are needed'),
+      cell('a cell that is a text', 'x', 'a cell is a record'),
+      cell('more than 50,000 signs', { userEnteredValue: { stringValue: 'x'.repeat(50_001) } }, 'maximum of 50000 characters'),
+      cell('a formula without =', { userEnteredValue: { formulaValue: 'SUM(A1)' } }, 'a formula begins with ='),
+      cell('a number format that is not there', { userEnteredFormat: { numberFormat: { type: 'ROMAN' } } }, 'a number format has a', 'userEnteredFormat'),
+      row('rows that are a text', { appendCells: { sheetId: 0, rows: 'x', fields: '*' } }, 'rows is a list'),
+      row('more cells than the range', { updateCells: { range: { sheetId: 0, ...NAMED }, rows: [{ values: [{}, {}] }], fields: '*' } }, 'do not fit there'),
+      row('a sheet without a name', { addSheet: { properties: { title: '' } } }, 'at most 100 characters'),
+      row('a sheet with the number of another', { addSheet: { properties: { sheetId: 7 } } }, 'A sheet with id 7 already exists'),
+      row('nothing to find', { findReplace: { find: '', replacement: 'x', allSheets: true } }, 'find is a text'),
+      row('a pattern', { findReplace: { find: '.*', replacement: 'x', allSheets: true, searchByRegex: true } }, 'does not search by a pattern'),
+      row('no mark', { createDeveloperMetadata: {} }, 'developerMetadata is missing'),
+      mark('a mark without a key', { metadataKey: '' }, 'Must specify a metadata key'),
+      mark('a mark with the number 0', { metadataId: 0 }, 'metadataId is a positive number'),
+      place('a mark without a place', undefined, 'Must specify a location'),
+      place('a mark on nothing', {}, 'Must specify a location'),
+      place('a mark on two rows', { dimensionRange: { ...rows(0, 0, 2).range } }, 'one row or one column'),
+      row('a filter with two ways', { deleteDeveloperMetadata: { dataFilter: { a1Range: 'A1', gridRange: NAMED } } }, 'a filter has one of'),
+      row('a name with a space', { addNamedRange: { namedRange: { name: 'The totals', range: NAMED } } }, 'Invalid name: The totals'),
+      row('a name that is there', { addNamedRange: { namedRange: { name: 'totals', range: NAMED } } }, 'already exists'),
+      row('a named range that is not there', { deleteNamedRange: { namedRangeId: 'none' } }, 'No named range with id: none'),
+      row('a lock that is not there', { deleteProtectedRange: { protectedRangeId: 1 } }, 'No protected range with id: 1'),
+    ])).toEqual([])
+    expect(await read('A1')).toEqual([['Name']])
+  })
+
+  it('is named for many ranges, and for the lock of somebody else', async () => {
+    const at = `${V4}/${id}/values`
+    const rest = (what: string, method: string, address: string, body: unknown, says: string): Wrong => [what, () => call(mia, method, address, body), 400, says]
+    await order('share_file', { file: id, with: 'eddie', role: 'writer' })
+    const lock = (await batch({ addProtectedRange: { protectedRange: { range: NAMED, editors: { users: ['member@acme.test'] } } } })).body.replies[0].addProtectedRange.protectedRange.protectedRangeId
+    const eddie = await asPerson('eddie', 'spreadsheets')
+    expect(await notRefused([
+      rest('to read none', 'GET', `${at}:batchGet`, undefined, 'at least one range'),
+      rest('a corner that is none', 'GET', `${at}/${encodeURIComponent('Sheet1!1A')}`, undefined, 'Unable to parse range'),
+      rest('to clear none', 'POST', `${at}:batchClear`, { ranges: [] }, 'at least one range'),
+      rest('to write without a range', 'POST', `${at}:batchUpdate`, { valueInputOption: 'RAW', data: [{ values: [['x']] }] }, 'a range is needed'),
+      rest('to filter by nothing', 'POST', `${at}:batchGetByDataFilter`, { dataFilters: [] }, 'at least one data filter'),
+      ['the lock of somebody else', () => call(eddie, 'POST', `${V4}/${id}:batchUpdate`, { requests: [{ deleteProtectedRange: { protectedRangeId: lock } }] }), 400, 'edit a protected cell'],
+    ])).toEqual([])
+    expect((await batch({ deleteProtectedRange: { protectedRangeId: lock } })).status).toBe(200)
+  })
+
+  it('stands in the cell of a formula', async () => {
+    const formulas = { '=1 2': '#ERROR!', '=(1': '#ERROR!', '=1/0+1': '#DIV/0!', '=IF("yes",1,2)': '#VALUE!', '=AVERAGE(A2:A3)': '#DIV/0!', '=VLOOKUP("Carla",A1:B3,3,FALSE)': '#REF!' }
+    await put(`H1:H${Object.keys(formulas).length}`, Object.keys(formulas).map(f => [f]))
+    expect((await read('H1:H')).flat()).toEqual(Object.values(formulas))
   })
 })

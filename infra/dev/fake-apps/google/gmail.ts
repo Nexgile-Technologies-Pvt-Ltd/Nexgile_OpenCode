@@ -237,7 +237,8 @@ export function createGmail(base: Base, pubsub: PubSub): Gmail {
     const { name } = c.body
     if (typeof name !== 'string' || name.trim() === '' || name.length > 225) throw invalid('Invalid label name')
     if (SYSTEM.includes(name.toUpperCase())) throw invalid('Invalid label name')
-    if (box.labels.some(l => l !== except && l.name.toLowerCase() === name.trim().toLowerCase())) throw new GoogleError(409, 'aborted', 'Label name exists or conflicts', { state: 'ABORTED' })
+    const wanted = name.trim().toLowerCase()
+    if (box.labels.some(l => l !== except && l.name.toLowerCase() === wanted)) throw new GoogleError(409, 'aborted', 'Label name exists or conflicts', { state: 'ABORTED' })
     return name.trim()
   }
   function visibility(c: GoogleCall, before: Pick<Label, 'messageListVisibility' | 'labelListVisibility'>): Pick<Label, 'messageListVisibility' | 'labelListVisibility'> {

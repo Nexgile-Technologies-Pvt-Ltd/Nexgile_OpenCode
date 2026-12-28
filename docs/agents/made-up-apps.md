@@ -270,6 +270,7 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/azure
 | A date of a series that is moved over the next one | 400 ErrorOccurrenceCrossingBoundary | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/event-update) |
 | A list of dates without its time window | 400 ErrorInvalidParameter | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/user-list-calendarview) |
 | A room that is taken | the meeting is made, and the room declines | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/user-post-events) |
+| A file of more than 250 MB in one call | 413 | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/driveitem-put-content) |
 | A site that did not say yes to an app with `Sites.Selected`; a search with that right | 403 accessDenied | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/permissions-selected-overview) |
 | A file that somebody did not share, whatever right the app has in the name of a person | 403 accessDenied | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/auth/auth-concepts) |
 | A name that is there already | 409 nameAlreadyExists, or another name with `rename` | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession) |

@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { entraId, PEOPLE, startFakeApps, type FakeApps } from '../../fake-apps.ts'
 import { graphOf, refusal } from './graph-help.ts'
+import { notRefused, type Wrong } from './help.ts'
 
 let apps: FakeApps
 beforeAll(async () => void (apps = await startFakeApps({ port: 0 })))
@@ -125,4 +126,24 @@ describe('To Do', () => {
     expect((await post(`/users/member@acme.test/todo/lists/${id}/tasks`, { title: 'x' }, app)).status).toBe(403)
     expect(await refusal(get('/me/todo/lists/made-up/tasks'))).toEqual([404, 'ErrorItemNotFound'])
   })
+})
+
+it('says what is wrong in a call', async () => {
+  const one = await task({ assignments: assigned('mia', 'eddie') })
+  const details = (await get(`/planner/tasks/${one.id}/details`)).body['@odata.etag']
+  const row = (what: string, fields: Record<string, unknown>, says: string, status = 400): Wrong => [what, () => patch(`/planner/tasks/${one.id}`, fields, one['@odata.etag']), status, says]
+  const beside = (what: string, fields: Record<string, unknown>, says: string): Wrong => [what, () => patch(`/planner/tasks/${one.id}/details`, fields, details), 400, says]
+  const all = await asApp('Tasks.ReadWrite.All')
+  expect(await notRefused([
+    ['a change without the version', () => patch(`/planner/tasks/${one.id}`, { title: 'x' }), 412, 'must be specified'],
+    row('people that are a text', { assignments: user('mia') }, 'assignments is a record'),
+    row('a person without a kind', { assignments: { [user('mia')]: {} } }, 'An assignment has'),
+    row('21 people with the two of before', { assignments: Object.fromEntries(Array.from({ length: 19 }, (_, i) => [`p${i}`, { '@odata.type': '#microsoft.graph.plannerAssignment', orderHint: ' !' }])) }, 'MaximumAssigneesInTasks', 403),
+    row('another plan', { planId: 'another' }, 'cannot be moved into another plan'),
+    beside('a field that is not there', { colour: 'red' }, "The property 'colour' does not exist"),
+    beside('a text that is a number', { description: 7 }, 'description is a text'),
+    ['a list without a name', () => post('/me/todo/lists', {}), 400, 'displayName is a text'],
+    ['a list for a mailbox without a person', () => post('/users/invoices@fabrikam.test/todo/lists', { displayName: 'x' }, all), 404, 'ErrorItemNotFound'],
+  ])).toEqual([])
+  expect((await get(`/planner/tasks/${one.id}`)).body['@odata.etag']).toBe(one['@odata.etag'])
 })
