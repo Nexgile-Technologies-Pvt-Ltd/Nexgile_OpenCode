@@ -12,6 +12,8 @@ export interface OwnPlaceState {
   id: string | null
   /** Its id, made now when there is none. */
   make(): Promise<string>
+  /** Something was kept there, and the server made the place for it. */
+  found(id: string): void
 }
 
 /** Known from the page before, so the tree does not grow a moment after it is drawn. */
@@ -47,5 +49,6 @@ export function useOwnPlace(client: Client, orgId: string, projectId: string, is
     return area.id
   }, [client, orgId, projectId, take])
   const id = now.area?.id ?? null
-  return useMemo(() => ({ mayHave: now.mayHave, id, make }), [now.mayHave, id, make])
+  const found = useCallback((made: string) => take({ area: { id: made }, mayHave: true }), [take])
+  return useMemo(() => ({ mayHave: now.mayHave, id, make, found }), [now.mayHave, id, make, found])
 }

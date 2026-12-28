@@ -3,16 +3,19 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KnowledgeHit, PlatformClient } from '@nexgile/platform-client'
 import type { SpecsProblem } from '../specs-errors'
 import { knowledgeProblem } from './model'
-import { askedName } from './SearchHits'
+import { askedName, type NamedFile } from './SearchHits'
 import { useFindFiles } from './useFileActions'
+
+/** As many as `useFindFiles` has of the others. */
+const OWN_NAMED = 8
 
 export type KnowledgeSearch =
   | { state: 'searching' }
   | { state: 'failed'; problem: SpecsProblem }
-  | { state: 'done'; query: string; hits: readonly KnowledgeHit[]; named: ReadonlyArray<{ id: string; name: string }>; notChecked: readonly string[] }
+  | { state: 'done'; query: string; hits: readonly KnowledgeHit[]; named: readonly NamedFile[]; notChecked: readonly string[] }
 
-/** `text` null: nothing is searched. */
-export function useKnowledgeSearch(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, text: string | null): { search: KnowledgeSearch; again(): void } {
+/** `ownId`: the place in which the person keeps what only they see (KNW-3); null: there is none. `text` null: nothing is searched. */
+export function useKnowledgeSearch(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, ownId: string | null, text: string | null): { search: KnowledgeSearch; again(): void } {
   const [held, setHeld] = useState<{ text: string | null; search: KnowledgeSearch }>({ text: null, search: { state: 'searching' } })
   const findFiles = useFindFiles(client, { orgId, projectId })
   const turn = useRef(0)
@@ -23,16 +26,17 @@ export function useKnowledgeSearch(client: Pick<PlatformClient, 'call'>, orgId: 
     show({ state: 'searching' })
     try {
       const name = askedName(text)
-      const [answer, named] = await Promise.all([
+      const [answer, named, own] = await Promise.all([
         client.call('specs.knowledge.search', { params: { orgId, projectId }, query: { q: text } }),
         // the passages are the answer: without the names it is still one
         name ? findFiles(name).catch(() => []) : [],
+        name && ownId !== null ? client.call('specs.knowledge.project.list', { params: { orgId, projectId: ownId }, query: { query: name, limit: OWN_NAMED } }).then(({ items }) => items.filter(({ status }) => status === 'ready'), () => []) : [],
       ])
-      show({ state: 'done', query: text, hits: answer.hits, named, notChecked: answer.notChecked ?? [] })
+      show({ state: 'done', query: text, hits: answer.hits, named: [...named, ...own.map(({ id, name }) => ({ id, name, private: true as const }))], notChecked: answer.notChecked ?? [] })
     } catch (error) {
       show({ state: 'failed', problem: knowledgeProblem(error) })
     }
-  }, [client, orgId, projectId, text, findFiles])
+  }, [client, orgId, projectId, ownId, text, findFiles])
   useEffect(() => {
     void run()
     return () => {

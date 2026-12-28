@@ -176,6 +176,22 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
   )
 }
 
+/** What is right in a folder, or at the top of a place that has the `name`. */
+export function LevelList({ where, level, name, onMore, actionsOf }: { where: KnowledgeWhere; level: TreeLevel; name: string; onMore(): void; actionsOf: ActionsOf }) {
+  const { t } = useTranslation()
+  const rowOf = useItemRow(where, actionsOf)
+  return (
+    <>
+      {level.items.length > 0 && <RowList items={level.items} rowOf={rowOf} label={t('specs.knowledge.folder.list', { name })} />}
+      <HiddenPages count={level.hidden} />
+      {level.state === 'failed' && <SpecsProblemNotice problem={{ key: 'specs.knowledge.tree.failed' }} onRetry={onMore} />}
+      {level.state !== 'failed' && level.nextCursor !== null && (
+        <SecondaryButton className="self-start" onClick={onMore} disabled={level.state === 'more'} data-knowledge-folder-more="">{t(level.state === 'more' ? 'specs.knowledge.loading' : 'specs.knowledge.tree.more')}</SecondaryButton>
+      )}
+    </>
+  )
+}
+
 export function KnowledgeFolderPage({ where, folderId, folders, isRead, level, isWriting, onMore, adds, onWrite, onRename, onMove, onCopy, onDelete, actionsOf }: {
   where: KnowledgeWhere
   folderId: string
@@ -198,7 +214,6 @@ export function KnowledgeFolderPage({ where, folderId, folders, isRead, level, i
   const { t } = useTranslation()
   const { orgSlug, projectKey } = where
   const folder = folders.find((f) => f.id === folderId)
-  const rowOf = useItemRow(where, actionsOf)
   const isGone = level?.state === 'gone' || (isRead && !folder)
   if (isGone) return <GonePage title={t('specs.knowledge.folder.title')} text={t('specs.knowledge.folder.gone')} href={knowledgePath(orgSlug, projectKey)} headingRef={where.headingRef} />
   const isOurs = where.canManage && level !== undefined && level.noPages !== 'connected'
@@ -234,12 +249,7 @@ export function KnowledgeFolderPage({ where, folderId, folders, isRead, level, i
             />
           </div>
         )}
-        {level && level.items.length > 0 && <RowList items={level.items} rowOf={rowOf} label={t('specs.knowledge.folder.list', { name: folder?.name ?? '' })} />}
-        {level && <HiddenPages count={level.hidden} />}
-        {level?.state === 'failed' && <SpecsProblemNotice problem={{ key: 'specs.knowledge.tree.failed' }} onRetry={onMore} />}
-        {level && level.state !== 'failed' && level.nextCursor !== null && (
-          <SecondaryButton className="self-start" onClick={onMore} disabled={level.state === 'more'} data-knowledge-folder-more="">{t(level.state === 'more' ? 'specs.knowledge.loading' : 'specs.knowledge.tree.more')}</SecondaryButton>
-        )}
+        {level && <LevelList where={where} level={level} name={folder?.name ?? ''} onMore={onMore} actionsOf={actionsOf} />}
       </div>
     </>
   )

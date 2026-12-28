@@ -18,8 +18,10 @@ import { kindIcon } from './tree-look'
 
 type Listed = { state: 'loading' } | { state: 'failed'; problem: SpecsProblem } | { state: 'ready'; items: readonly KnowledgeDeletion[]; nextCursor: string | null; isMore: boolean }
 
-export function DeletedPages({ where, round, restoring, onRestore, onPurge }: {
+export function DeletedPages({ where, back, round, restoring, onRestore, onPurge }: {
   where: KnowledgeWhere
+  /** Where one goes from an empty list; without it to the start of Knowledge. */
+  back?: { label: string; href: string } | undefined
   /** Another value: the list may be another one by now. */
   round: unknown
   /** What is being brought back. */
@@ -87,7 +89,7 @@ export function DeletedPages({ where, round, restoring, onRestore, onPurge }: {
         {canManage && listed.state === 'loading' && <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
         {listed.state === 'failed' && <SpecsProblemNotice problem={listed.problem} onRetry={() => void show()} />}
         {listed.state === 'ready' && listed.items.length === 0 && (
-          <EmptyWays icon={Trash2} heading={t('specs.knowledge.pages.deleted.none')} sentence={t('specs.knowledge.pages.deleted.intro', { count: KNOWLEDGE_DELETED_DAYS })} main={{ label: t('specs.knowledge.page.gone.back'), href: knowledgePath(where.orgSlug, where.projectKey) }} />
+          <EmptyWays icon={Trash2} heading={t('specs.knowledge.pages.deleted.none')} sentence={t('specs.knowledge.pages.deleted.intro', { count: KNOWLEDGE_DELETED_DAYS })} main={back ?? { label: t('specs.knowledge.page.gone.back'), href: knowledgePath(where.orgSlug, where.projectKey) }} />
         )}
         {listed.state === 'ready' && listed.items.length > 0 && (
           <>

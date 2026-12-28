@@ -1,8 +1,8 @@
 /** KNW-1: what the tree of a project's knowledge reads, when it reads it again, and what quick moves show. With a server that answers when the test says so. */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { PlatformApiError, type KnowledgeTreeItem } from '@nexgile/platform-client'
-import { levelKey, moveInto, openedToAll, OURS } from '../tree-model'
-import { KnowledgeTreeStore, TREE_GAP_MS } from '../tree-store'
+import { levelKey, MINE, moveInto, openedToAll, OURS } from '../tree-model'
+import { JoinedTree, KnowledgeTreeStore, TREE_GAP_MS } from '../tree-store'
 
 type Asked = { route: string; query: { of?: string; in?: string; cursor?: string }; body: unknown; answer(value: unknown): void; refuse(error: unknown): void }
 
@@ -11,13 +11,14 @@ const folder = (id: string, below: number): KnowledgeTreeItem => ({ ...file(id),
 const PLACE = { reading: 0, needs: { secret: 0, unread: 0, personal_data: 0, old: 0 } }
 const page = (items: KnowledgeTreeItem[], over: object = {}) => ({ items, nextCursor: null, hidden: 0, noPages: null, place: PLACE, ...over })
 const TOP = levelKey(OURS, null)
+const TOP_SPOT = { of: OURS, folderId: null } as const
 const notFound = () => new PlatformApiError({ status: 404, code: 'not_found', message: 'gone', requestId: 'r' } as never)
 const settled = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve()
 }
 
 /** A server whose answers wait until the test gives them, except those of `standing`. */
-function world(standing: Record<string, (asked: Asked) => unknown> = {}) {
+function world(standing: Record<string, (asked: Asked) => unknown> = {}, of: typeof OURS | typeof MINE = OURS) {
   const asked: Asked[] = []
   const client = {
     call: (route: string, { query = {}, body }: { query?: Asked['query']; body?: unknown }) =>
@@ -28,7 +29,7 @@ function world(standing: Record<string, (asked: Asked) => unknown> = {}) {
         asked.push(one)
       }),
   }
-  const store = new KnowledgeTreeStore(client as never, 'org', 'project')
+  const store = new KnowledgeTreeStore(client as never, 'org', of === MINE ? 'area' : 'project', of)
   const names = (key = TOP) => store.snapshot().levels.get(key)?.items.map((one) => one.name)
   /** The next question of this kind that nobody answered yet. */
   const next = (route: string, of?: string) => {
@@ -200,8 +201,8 @@ describe('moves', () => {
 
   test('show at once and are sent one after the other; everything is read again when the last is done', async () => {
     const w = await start()
-    const one = w.store.move(moveInto(file('b'), null, { folderId: 'a' }))
-    const two = w.store.move(moveInto(file('c'), null, { folderId: 'a' }))
+    const one = w.store.move(moveInto(file('b'), TOP_SPOT, { folderId: 'a' }))
+    const two = w.store.move(moveInto(file('c'), TOP_SPOT, { folderId: 'a' }))
     expect(both(w)).toEqual([['a'], ['in-a.md', 'b.md', 'c.md']])
     expect(w.store.snapshot().levels.get(TOP)!.items[0]!.below).toBe(3)
     await settled()
@@ -219,7 +220,7 @@ describe('moves', () => {
 
   test('below a page that holds nothing yet: it leaves its level at once, and the answer names the folder that the page has now', async () => {
     const w = await start()
-    const moved = w.store.move(moveInto(file('b'), null, { fileId: 'c' }))
+    const moved = w.store.move(moveInto(file('b'), TOP_SPOT, { fileId: 'c' }))
     expect(both(w)).toEqual([['a', 'c.md'], ['in-a.md']])
     await settled()
     const ask = w.next('tree.move')
@@ -233,7 +234,7 @@ describe('moves', () => {
 
   test('said again with the word that others may open it', async () => {
     const w = await start()
-    const plan = moveInto(file('b'), null, { folderId: 'a' })
+    const plan = moveInto(file('b'), TOP_SPOT, { folderId: 'a' })
     const moved = w.store.move(openedToAll(plan))
     await settled()
     expect(w.next('tree.move').body).toEqual({ item: { fileId: 'b' }, under: { folderId: 'a' }, openToAll: true })
@@ -243,7 +244,7 @@ describe('moves', () => {
 
   test('a refused one says why, and the tree shows what the server has', async () => {
     const w = await start()
-    const moved = w.store.move(moveInto(file('b'), null, { folderId: 'a' }))
+    const moved = w.store.move(moveInto(file('b'), TOP_SPOT, { folderId: 'a' }))
     await settled()
     const error = new Error('taken')
     w.next('tree.move').refuse(error)
@@ -257,7 +258,7 @@ describe('moves', () => {
   test('what was asked for before a move, or while one is on its way, never brings the old order back', async () => {
     const w = await start()
     const before = w.store.refresh()
-    const moved = w.store.move(moveInto(file('b'), null, { folderId: 'a' }))
+    const moved = w.store.move(moveInto(file('b'), TOP_SPOT, { folderId: 'a' }))
     const old = () => {
       w.next('tree.level', TOP).answer(page([folder('a', 1), file('b'), file('c')]))
       w.next('tree.level', 'ours/a').answer(page([file('in-a')]))
@@ -276,5 +277,56 @@ describe('moves', () => {
     w.next('tree.level', 'ours/a').answer(page([file('in-a'), file('b')]))
     await moved
     expect(both(w)).toEqual([['a', 'c.md'], ['in-a.md', 'b.md']])
+  })
+})
+
+describe('what the person keeps for themselves (KNW-3)', () => {
+  const MINE_TOP = levelKey(MINE, null)
+  test('is another place for the server: its levels are asked for as ours there, its sources never', async () => {
+    const w = world(around, MINE)
+    w.store.need('tree', [MINE_TOP, 'mine/a'])
+    const read = w.store.refresh()
+    // nothing was asked for that has no answer here: the folders have one, and the sources are not asked for
+    expect(w.asked.map(({ route, query }) => [route, query])).toEqual([['tree.level', { of: 'ours' }], ['tree.level', { of: 'ours', in: 'a' }]])
+    w.next('tree.level', 'ours/').answer(page([folder('a', 1)]))
+    w.next('tree.level', 'ours/a').answer(page([file('secret')]))
+    await read
+    expect(w.store.snapshot().state).toBe('ready')
+    expect(w.store.snapshot().sources).toBeNull()
+    expect([w.names(MINE_TOP), w.names('mine/a')]).toEqual([['a'], ['secret.md']])
+  })
+  test('one tree of both: each level, move and page of files goes to the place it is in', async () => {
+    const ours = world(around)
+    const mine = world(around, MINE)
+    const both = new JoinedTree(ours.store, mine.store)
+    both.need('tree', [TOP, 'sp/', MINE_TOP, 'mine/a'])
+    const read = both.refresh()
+    expect(ours.asked.map((one) => `${one.query.of}/${one.query.in ?? ''}`)).toEqual([TOP, 'sp/'])
+    expect(mine.asked.map((one) => `${one.query.of}/${one.query.in ?? ''}`)).toEqual([TOP, 'ours/a'])
+    for (const one of [...ours.asked.splice(0), ...mine.asked.splice(0)]) one.answer(page([file('b')], { nextCursor: 'n' }))
+    await read
+    void both.more('mine/a')
+    expect([ours.asked, mine.asked.splice(0).map(({ query }) => query)]).toEqual([[], [{ of: 'ours', in: 'a', cursor: 'n' }]])
+    void both.move(moveInto(file('b'), { of: MINE, folderId: 'a' }, null))
+    await settled()
+    expect(ours.asked).toEqual([])
+    expect(mine.next('tree.move').body).toEqual({ item: { fileId: 'b' }, under: null })
+    expect(mine.names('mine/a')).toEqual([])
+    expect(ours.names()).toEqual(['b.md'])
+  })
+  test('without such a place everything is ours, and a deleted folder is forgotten where it was', async () => {
+    const ours = world(around)
+    const mine = world(around, MINE)
+    const alone = new JoinedTree(ours.store, null)
+    alone.need('tree', [TOP])
+    const read = alone.refresh()
+    ours.next('tree.level', TOP).answer(page([]))
+    await read
+    expect(mine.asked).toEqual([])
+    const both = new JoinedTree(ours.store, mine.store)
+    both.need('page', ['mine/a', 'a/'])
+    both.forget({ of: MINE, folderId: 'a' })
+    void both.refresh()
+    expect(mine.asked.map((one) => `${one.query.of}/${one.query.in ?? ''}`)).toEqual([TOP])
   })
 })

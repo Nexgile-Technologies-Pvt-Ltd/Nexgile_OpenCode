@@ -1,5 +1,6 @@
 /** What a search of knowledge found: the passages with their files (SAG-02), and the files that are called so. */
 import { useTranslation } from 'react-i18next'
+import { Lock } from 'lucide-react'
 import { KNOWLEDGE_NAME_MAX_CHARS, type KnowledgeHit } from '@nexgile/platform-client'
 import { formatList } from '../../format'
 import { ShellLink } from '../components/parts'
@@ -23,6 +24,17 @@ function HitName({ hit, href }: { hit: { name: string }; href: string | null }) 
   )
 }
 
+/** KNW-3: nobody else finds it. */
+export function OnlyYou() {
+  const { t } = useTranslation()
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-tint px-2 py-0.5 text-label-sm text-accent" data-only-you="">
+      <Lock aria-hidden="true" className="size-3" />
+      {t('specs.knowledge.mine.onlyYou')}
+    </span>
+  )
+}
+
 /** SRC-6.3: files that match and are not among the hits, because their source did not say in time who may open them. */
 export function NotChecked({ sources }: { sources: readonly string[] }) {
   const { t, i18n } = useTranslation()
@@ -40,6 +52,7 @@ export function SearchHits({ hits, query, hrefOf }: { hits: readonly KnowledgeHi
         <li key={`${h.fileId}:${i}`} className="flex flex-col gap-1 px-3 py-2" data-knowledge-hit={h.fileId}>
           <span className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm">
             <HitName hit={h} href={hrefOf?.(h.fileId, h) ?? null} />
+            {h.private && <OnlyYou />}
             {h.projectId === null && <span className="text-label-sm text-foreground/65">{t('specs.knowledge.search.orgFile')}</span>}
             {h.replacedBy && <span className="min-w-0 break-words rounded-full border border-border px-2 py-0.5 text-label-sm" data-knowledge-hit-replaced="">{t('specs.knowledge.copies.replacedBy', { name: h.replacedBy.name })}</span>}
             {h.documentState && !h.replacedBy && <StateBadge mark={h.documentState} />}
@@ -72,8 +85,15 @@ export function askedName(query: string): string {
   return name.length > KNOWLEDGE_NAME_MAX_CHARS ? '' : name
 }
 
+/** `private`: only the person sees it (KNW-3). */
+export interface NamedFile {
+  id: string
+  name: string
+  private?: true
+}
+
 /** The files whose name has the words of the question. The search itself reads what is in the files, not what they are called. */
-export function NamedFiles({ files, hrefOf }: { files: ReadonlyArray<{ id: string; name: string }>; hrefOf?: TextHref | null }) {
+export function NamedFiles({ files, hrefOf }: { files: readonly NamedFile[]; hrefOf?: TextHref | null }) {
   const { t } = useTranslation()
   if (files.length === 0) return null
   return (
@@ -81,8 +101,9 @@ export function NamedFiles({ files, hrefOf }: { files: ReadonlyArray<{ id: strin
       <p className="text-foreground/70">{t('specs.knowledge.search.named')}</p>
       <ul className="flex flex-col gap-1">
         {files.map((f) => (
-          <li key={f.id} data-knowledge-named-file={f.id}>
+          <li key={f.id} className="flex min-w-0 flex-wrap items-center gap-2" data-knowledge-named-file={f.id}>
             <HitName hit={f} href={hrefOf?.(f.id) ?? null} />
+            {f.private && <OnlyYou />}
           </li>
         ))}
       </ul>

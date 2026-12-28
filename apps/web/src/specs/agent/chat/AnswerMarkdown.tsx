@@ -3,6 +3,8 @@
  * never loaded; links with their full address, opened in a new tab only on a click; citations as chips.
  */
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Lock } from 'lucide-react'
 import type { AgentChatCitation } from '@nexgile/platform-client'
 import { ShellLink } from '../../components/parts'
 import { ListItem } from '../../comments/markdown'
@@ -25,12 +27,21 @@ export interface AnswerMarkdownProps {
 }
 
 function Chip({ citation, place, onCiteHere }: { citation: AgentChatCitation; place: ChatPlace | null; onCiteHere?: AnswerMarkdownProps['onCiteHere'] }) {
+  const { t } = useTranslation()
   const label = citationLabel(citation)
   const href = citationHref(citation, place)
+  // KNW-3: nobody else can open it
+  const sign = 'private' in citation && citation.private && (
+    <>
+      <Lock aria-hidden="true" className="mr-1 size-3 shrink-0" />
+      <span className="sr-only">{`${t('specs.knowledge.mine.onlyYou')}: `}</span>
+    </>
+  )
   const className = 'mx-0.5 inline-flex max-w-full items-center rounded-full bg-accent/10 px-1.5 align-baseline text-[0.85em] font-medium text-accent'
   if (!href) {
     return (
       <span className={className} data-citation={citation.kind} title={label}>
+        {sign}
         <span className="truncate">{label}</span>
       </span>
     )
@@ -62,6 +73,7 @@ function Chip({ citation, place, onCiteHere }: { citation: AgentChatCitation; pl
         if (citation.kind === 'doc' && onCiteHere && onCiteHere(citation)) e.preventDefault()
       }}
     >
+      {sign}
       <span className="truncate">{label}</span>
     </ShellLink>
   )

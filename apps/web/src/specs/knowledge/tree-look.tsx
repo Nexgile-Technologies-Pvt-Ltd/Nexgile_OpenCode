@@ -4,7 +4,7 @@ import { isKnowledgeImageType, isKnowledgeRecordingType, KNOWLEDGE_TRANSCRIPT_CO
 import type { TreeLook } from '../contents/TreeRows'
 import { serverNow } from '../../server-clock'
 import { connectedSources, connectionKey, phaseOf, phaseWords, type SourcePhase } from './sources-model'
-import type { KnowledgeNode, KnowledgeRow, TreeSource } from './tree-model'
+import { MINE, type KnowledgeNode, type KnowledgeRow, type TreeSource } from './tree-model'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -73,15 +73,18 @@ function iconOf(node: KnowledgeNode, expanded: boolean): LucideIcon | null {
     case 'waiting':
       return LoaderCircle
     case 'hidden':
+    case 'notes':
       return Lock
   }
 }
 
-export function knowledgeLook(t: Translate, { node, expanded }: KnowledgeRow): TreeLook {
+/** `isList`: the files stand without what holds them, so those that only the person sees have the lock themselves (KNW-3). */
+export function knowledgeLook(t: Translate, { node, expanded }: KnowledgeRow, isList = false): TreeLook {
   const icon = iconOf(node, expanded)
   switch (node.kind) {
     case 'group':
     case 'drawings':
+    case 'notes':
       return { icon }
     case 'drawing': {
       if (!node.drawing.isDraft) return { icon }
@@ -106,7 +109,11 @@ export function knowledgeLook(t: Translate, { node, expanded }: KnowledgeRow): T
         const { words, icon: sign, tone } = NEEDS[needs]
         return { icon, words: t(words), mark: <Sign icon={sign} words={t(words)} tone={tone} /> }
       }
-      if (status !== 'uploading' && status !== 'processing') return { icon }
+      if (status !== 'uploading' && status !== 'processing') {
+        if (!isList || node.of !== MINE) return { icon }
+        const words = t('specs.knowledge.mine.onlyYou')
+        return { icon, words, mark: <Sign icon={Lock} words={words} tone="quiet" /> }
+      }
       const words = t(status === 'uploading' ? 'specs.knowledge.tree.arriving' : 'specs.knowledge.tree.beingRead')
       return { icon, words, mark: <Sign icon={LoaderCircle} words={words} tone="quiet" /> }
     }

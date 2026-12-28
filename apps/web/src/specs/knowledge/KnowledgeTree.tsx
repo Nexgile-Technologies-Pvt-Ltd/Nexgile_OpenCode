@@ -238,7 +238,7 @@ export function KnowledgeTree(p: KnowledgeTreeProps) {
             label={title}
             currentKey={currentKey}
             placeKey={null}
-            lookOf={(row) => knowledgeLook(t, row)}
+            lookOf={(row) => knowledgeLook(t, row, isList)}
             isMovable={mayMove}
             actionsOf={actionsOf}
             onToggle={(row, isNowOpen) => toggle(row.key, isNowOpen)}
