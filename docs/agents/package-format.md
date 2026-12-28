@@ -1665,3 +1665,6 @@ bun test src
 ```
 
 A test names each field that no package in `packages/agent-spec/fixtures` uses.
+
+The format is only the first of many places. A new kind of step, a new kind of connection and a new field each have a list of
+all files that have to know them, and a test that names those that were forgotten: [recipes](new-parts.md#recipes).

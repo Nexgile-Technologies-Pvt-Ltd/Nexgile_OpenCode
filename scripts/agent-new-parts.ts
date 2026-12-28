@@ -1,0 +1,431 @@
+/**
+ * Every place that has to know a new kind of step, a new kind of connection or a new field of the package format (BAS-1; docs/agents/new-parts.md).
+ *
+ * The compiler finds only some of them: most places look for the kinds that they have something to do with, and say nothing about another
+ * one. So each place stands here, with what to write there and how a kind is found in its text. The recipes of the page come out of these
+ * tables, and scripts/__tests__/agent-new-parts.test.ts looks for every kind in every place.
+ *
+ *   bun scripts/agent-new-parts.ts step <kind>             the recipe for a kind of step, with a tick at each place that knows it
+ *   bun scripts/agent-new-parts.ts connection <kind>       the same for a kind of connection
+ *   bun scripts/agent-new-parts.ts field <name>            the same for a field, such as `max_model_calls`
+ *   bun scripts/agent-new-parts.ts --write                 writes the recipes into docs/agents/new-parts.md
+ */
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const ROOT = join(import.meta.dir, '..')
+export const NEW_PARTS_PAGE = 'docs/agents/new-parts.md'
+
+export interface Place {
+  /** From the root of the repository. A folder: all files in it together. */
+  file: string
+  /** What to write there. It stands in the recipe. */
+  what: string
+  /** Whether the text of the file knows the name. */
+  knows: (text: string, name: string) => boolean
+  /** Names for which there is nothing to write there, and why. A name that is in neither is a forgotten one. */
+  nothing?: { for: readonly string[]; because: string }
+}
+
+const quoted = (name: string) => `['"\`]${name}['"\`]`
+const has = (pattern: (name: string) => string) => (text: string, name: string): boolean => new RegExp(pattern(name), 'm').test(text)
+
+/** `case 'wait':`, `kind === 'wait'`, `kind: 'wait'`, `kind: wait`, `kind="wait"`. */
+const compared = has((name) => `(?:\\bcase |\\b\\w*[kK]ind["']?\\]?\\)? ?(?:===|!==|==|:|=) ?)(?:${quoted(name)}|${name}\\b)`)
+/** The name between the first line with `from` and the end of what begins there: `'wait'`, or `wait` as a key. */
+const inside = (from: string) => (text: string, name: string): boolean => {
+  const begin = text.indexOf(from)
+  if (begin < 0) throw new Error(`"${from}" is not there any more: say in scripts/agent-new-parts.ts where the kinds stand now`)
+  // the first line after it that begins with a closing bracket or an empty one ends it, or its own line when it is closed there
+  const rest = text.slice(begin)
+  const line = rest.slice(0, rest.indexOf('\n') < 0 ? undefined : rest.indexOf('\n'))
+  const isOneLine = /[\]})](?: as const)?[,;)]*$/.test(line)
+  const end = rest.search(/\n[\]})]|\n\s*\n/)
+  const part = isOneLine ? line : rest.slice(0, end < 0 ? undefined : end)
+  return new RegExp(`${quoted(name)}|(?<![\\w.'"-])${name}(?=\\??:|,|\\s*[\\]})]|$)`, 'm').test(part)
+}
+const or = (...ways: Place['knows'][]): Place['knows'] => (text, name) => ways.some((way) => way(text, name))
+const and = (...ways: Place['knows'][]): Place['knows'] => (text, name) => ways.every((way) => way(text, name))
+const words = (...keys: string[]) => and(...keys.map((key) => has((name) => `"${key.replaceAll('.', '\\.')}\\.${name}(?:[A-Z]\\w*|_\\w+)?":`)))
+const inCode = has((name) => `\`${name}\``)
+const capital = (name: string) => name.split('_').map((part) => part[0]!.toUpperCase() + part.slice(1)).join('')
+
+const SPEC = 'packages/agent-spec/src'
+const RUNTIME = 'packages/agent-runtime/src'
+
+/** The text of a file, or of every file below a folder. */
+export function textOf(path: string, root = ROOT): string {
+  const at = join(root, path)
+  if (!existsSync(at)) return ''
+  if (!statSync(at).isDirectory()) return readFileSync(at, 'utf8')
+  // the tests of a folder say nothing about what it can do
+  return readdirSync(at).sort().filter((name) => !/^(?:__tests__|__pycache__|node_modules|\..*)$/.test(name)).map((name) => textOf(`${path}/${name}`, root)).join('\n')
+}
+
+/** A reason that holds for several places. */
+const LOOKED_THROUGH = 'the steps inside of a step are looked through for every kind'
+
+export const STEP_PLACES: readonly Place[] = [
+  // --- The format ---
+  {
+    file: `${SPEC}/schema/workflows.ts`,
+    what: 'The name in `STEP_KINDS`, a type of its own in `Step`, and its fields in `STEP_SCHEMAS`. A step that holds other steps also goes into `listsInside`.',
+    knows: and(inside('export const STEP_KINDS'), has((name) => `^export interface \\w+ extends \\w+ \\{ ?kind: ${quoted(name)}|^\\s+kind: ${quoted(name)}|\\bkind: ${quoted(name)}`), has((name) => `head\\(${quoted(name)}`)),
+  },
+  { file: `${SPEC}/schema/__tests__/examples.ts`, what: 'One step that is right.', knows: compared },
+  { file: 'packages/agent-spec/fixtures/v1', what: 'The step with every field of it in `everything`, or a new folder. `smallest`, `refund`, `complaints` and `credit` stay as they are: a test holds their digests.', knows: compared },
+  {
+    file: `${SPEC}/places/index.ts`,
+    what: 'What a step gives to those after it, and every place in it where a value or an expression can stand.',
+    knows: compared,
+  },
+  // --- The check, the hints and the forms ---
+  {
+    file: `${SPEC}/check/names.ts`,
+    what: 'The entry of the package that the step names, so that a wrong name is found; and whether a person can answer in it.',
+    knows: compared,
+    nothing: { for: ['choose', 'parallel', 'each', 'repeat', 'wait'], because: 'they name no entry and ask nobody' },
+  },
+  {
+    file: `${SPEC}/check/writes.ts`,
+    what: 'What the step can change outside, and whether it holds back what comes after it: what is final needs a question first.',
+    knows: compared,
+    nothing: { for: ['wait', 'code'], because: 'they change nothing that has a limit, and hold nothing back' },
+  },
+  {
+    file: `${SPEC}/check/order.ts`,
+    what: 'Whether the run can end in the step, so that nothing after it is ever done.',
+    knows: compared,
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'each', 'wait', 'code'], because: 'the run can always go on behind them' },
+  },
+  {
+    file: `${SPEC}/check/times.ts`,
+    what: 'How long the step takes at least, when the package says so: a case that is over before its end is found by it.',
+    knows: compared,
+    nothing: { for: ['read', 'rule', 'each', 'code', 'workflow', 'end'], because: 'the package does not say how long they take at least' },
+  },
+  {
+    file: `${SPEC}/check/titles.ts`,
+    what: 'Texts of the step that people read, beside its title.',
+    knows: compared,
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'each', 'repeat', 'wait', 'code', 'workflow', 'end'], because: 'people read only their title' },
+  },
+  {
+    file: `${SPEC}/check/expressions.ts`,
+    what: 'Names that only the steps inside of it know, such as `item`.',
+    knows: compared,
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'wait', 'code', 'end'], because: 'the steps inside of them know what those outside know' },
+  },
+  {
+    file: `${SPEC}/hints/half-written.ts`,
+    what: 'A step of which only half is written yet, so that hints and the canvas do not fall over it.',
+    knows: compared,
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'workflow', 'end'], because: 'they have only texts and an input, which are made whole for every kind' },
+  },
+  {
+    file: `${SPEC}/hints/names.ts`,
+    what: 'Names that a hint offers for its fields, and whether a test can give an answer for the step.',
+    knows: or(compared, inside('const PART_OF'), has((name) => `\\[(?:'\\w+', )*${quoted(name)}(?:, '\\w+')*\\]\\.includes\\(String\\(kind\\)\\)`)),
+    nothing: { for: ['choose', 'parallel', 'each', 'repeat', 'wait', 'code'], because: 'they name no entry, or name it in a field that has its hint for every kind' },
+  },
+  {
+    file: `${SPEC}/forms/names.ts`,
+    what: 'Which field of the step names an entry, so that its form offers the entries that are there.',
+    knows: has((name) => `steps\\\\\\.\\\\\\*\\\\\\.${name}\\$`),
+    nothing: { for: ['ask', 'choose', 'parallel', 'each', 'repeat', 'wait', 'code', 'end'], because: 'they name no entry, or a connection, whose field is known for every kind' },
+  },
+  {
+    file: `${SPEC}/edit/steps.ts`,
+    what: 'The lists of steps that it holds, so that the canvas can put steps in and move them.',
+    knows: or(inside('const INSIDE'), compared),
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'wait', 'code', 'workflow'], because: 'they hold no steps but those after a failure, as every kind does' },
+  },
+  // --- What works with whole workflows ---
+  {
+    file: `${SPEC}/changes/steps.ts`,
+    what: 'For the comparison of two versions: whether the step does something or guards it, and which entries it names.',
+    knows: compared,
+    nothing: { for: ['parallel', 'wait', 'code'], because: 'they do nothing by themselves that a person has to look at first' },
+  },
+  {
+    file: `${SPEC}/changes/reach.ts`,
+    what: 'Whether the step keeps later ones from being done, so that a change of it reaches them.',
+    knows: compared,
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'code', 'workflow'], because: 'a change of them reaches those that take a value from them, as for every kind' },
+  },
+  {
+    file: `${SPEC}/make-tests/coverage.ts`,
+    what: 'Whether a test has come to the step, and which tests can be proposed for it.',
+    knows: compared,
+    nothing: { for: ['read', 'ask', 'wait', 'code'], because: 'whether a test comes to them follows from the steps around them' },
+  },
+  {
+    file: `${SPEC}/one-agent/alone-in-case.ts`,
+    what: 'What one agent alone would do in place of the step, or why it cannot: the comparison with one agent.',
+    knows: compared,
+  },
+  {
+    file: `${SPEC}/one-agent/at-work.ts`,
+    what: 'Whether agents work in the step: a case shows who is at work.',
+    knows: compared,
+    nothing: { for: ['read', 'rule', 'action', 'ask', 'choose', 'parallel', 'repeat', 'wait', 'code', 'workflow', 'end'], because: `no agent works in them, and ${LOOKED_THROUGH}` },
+  },
+  // --- The Runtime ---
+  { file: `${RUNTIME}/interpreter/kinds.ts`, what: 'What the Runtime does for the step. What it does outside goes through the gateway.', knows: inside('const KINDS') },
+  {
+    file: `${RUNTIME}/interpreter/checked.ts`,
+    what: 'What is looked at before a run begins: entries that are not there, whether it can change something, and whether the run can stop in it.',
+    knows: compared,
+    nothing: { for: ['ask', 'parallel', 'each', 'code'], because: 'they name no entry, change nothing by themselves and cannot stop a run' },
+  },
+  {
+    file: `${RUNTIME}/interpreter/work.ts`,
+    what: 'Whether the step does its steps more than once, and whether the run ends in it.',
+    knows: compared,
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'wait', 'code', 'workflow'], because: 'they are done once, and the run goes on behind them' },
+  },
+  {
+    file: `${RUNTIME}/interpreter/workflow-run.ts`,
+    what: 'In `tookOf`, for a run that goes on from an earlier one: whether the step is done once more in any case.',
+    knows: has((name) => `\\[(?:'\\w+', )*${quoted(name)}(?:, '\\w+')*\\]\\.includes\\(step\\.kind\\)`),
+    nothing: { for: ['agent', 'rule', 'action', 'ask', 'each', 'repeat', 'wait', 'code', 'workflow', 'end'], because: 'a loop is known by `isLoop`, and the others are taken over when their values are the same' },
+  },
+  {
+    file: `${RUNTIME}/store/events.ts`,
+    what: 'Whether something that nobody can do twice has happened when the step is over, so that a run that goes on begins behind it.',
+    knows: has((name) => `details->>'kind' in \\((?:'\\w+', )*'${name}'`),
+    nothing: { for: ['agent', 'read', 'rule', 'choose', 'parallel', 'each', 'repeat', 'end'], because: 'what they rest on or do has an event of its own' },
+  },
+  {
+    file: `${RUNTIME}/telemetry/decision-page.ts`,
+    what: 'Where a value came from, in a few words in English and in German: the page that explains a decision.',
+    knows: (text, name) => (text.match(new RegExp(`^ +(?:sources: \\{ )?start: .*[ {]${name}: ['"]`, 'gm')) ?? []).length === 2,
+  },
+  {
+    file: `${RUNTIME}/telemetry/decision.ts`,
+    what: 'What the step adds to the reasons of a decision.',
+    knows: compared,
+    nothing: { for: ['read', 'ask', 'parallel', 'wait', 'code', 'workflow'], because: 'their events tell it, or they decide nothing' },
+  },
+  {
+    file: `${RUNTIME}/tries/steps.ts`,
+    what: 'What a person who tries a draft can do while the step waits.',
+    knows: has((name) => `step\\?\\.kind [!=]== ${quoted(name)}`),
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'each', 'repeat', 'code', 'end'], because: 'they wait for nobody, or for a question or an approval, which is shown for every kind' },
+  },
+  { file: `${RUNTIME}/interpreter/__tests__/random-workflows.ts`, what: 'The step in workflows that are made at random: they are killed at every moment, and have to come to the same end.', knows: compared, nothing: { for: ['agent'], because: 'no model is asked there: what an agent does is killed in tests of its own' } },
+  // --- What people see of a run ---
+  {
+    file: 'apps/agent-runtime/src/runs/package-names.ts',
+    what: 'The names of the steps that it holds.',
+    knows: compared,
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'wait', 'code', 'workflow', 'end'], because: 'they hold no steps but those after a failure, as every kind does' },
+  },
+  {
+    file: 'apps/agent-console/src/runs/story.ts',
+    what: 'How the story of a case tells the step: in a line of its own, by another event, or as a group.',
+    knows: or(compared, inside('const TOLD_BY_OTHERS')),
+    nothing: { for: ['agent', 'wait', 'code', 'workflow', 'end'], because: 'they have a line of their own, with their title' },
+  },
+  {
+    file: 'apps/agent-console/src/runs/run-index.ts',
+    what: 'Whether the step is done more than once: its rounds are counted.',
+    knows: or(compared, inside('const LOOPS')),
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'wait', 'code', 'workflow', 'end'], because: 'they are done once' },
+  },
+  // --- Both kits ---
+  { file: 'packages/adk/src/kit/workflow.ts', what: 'A method that writes the step, with types for what it gives.', knows: has((name) => `^  ${name}[<(]`) },
+  { file: 'packages/adk/src/kit/__tests__/packages/each-kind.ts', what: 'The step in the package that has every kind. `packages/adk/src/kit/__tests__/editor.test.ts` counts them.', knows: has((name) => `\\bw\\.${name}\\(`) },
+  { file: 'sdks/python/src/nexgile_adk/workflows.py', what: 'The same method for Python, with the same words.', knows: has((name) => `^    def ${name}_?\\(`) },
+  { file: 'sdks/python/tests/packages/everything.py', what: 'The step in the package that both kits write alike.', knows: has((name) => `\\bw\\.${name}_?\\(`) },
+  // --- Studio ---
+  { file: 'apps/web/src/studio/canvas/shapes.ts', what: 'Its icon and its shape on the canvas.', knows: and(inside('export const KIND_ICONS'), has((name) => `case ${quoted(name)}: return \\{ outline`)) },
+  { file: 'apps/web/src/studio/canvas/facts.ts', what: 'Its name, what it is and what this one does, in words.', knows: and(inside('export const KIND_WORDS'), inside('export const KIND_ABOUT'), compared) },
+  {
+    file: 'apps/web/src/studio/edit/new-things.ts',
+    what: 'What a new one begins with.',
+    knows: inside('const INSIDE'),
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'wait', 'code', 'workflow', 'end'], because: 'a new one begins with its title, and the form asks for the rest' },
+  },
+  {
+    file: 'apps/web/src/studio/try/standing.ts',
+    what: 'Where a try stands on the canvas while it is in this step.',
+    knows: compared,
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'wait', 'code', 'end'], because: 'a try stands at the step itself' },
+  },
+  { file: 'packages/shared/src/i18n/locales/en.json', what: 'The words: `studio.canvas.kind`, `studio.canvas.about` and `studio.changes.word.step`, each with the kind behind it.', knows: words('studio.canvas.kind', 'studio.canvas.about', 'studio.changes.word.step') },
+  { file: 'apps/web/e2e/studio/code.e2e.ts', what: 'A line in `EACH_KIND`: the step is changed on the canvas and in the code, and both show the same.', knows: has((name) => `^  \\[${quoted(name)}, `) },
+  // --- The pages, and what is written by a command ---
+  { file: 'docs/agents/interpreter.md', what: 'What the Runtime does for it, and what happens when it fails.', knows: inCode },
+  { file: 'docs/agents/package-format.md', what: 'Written by `cd packages/agent-spec && bun run docs`. An example of the step goes into `packages/agent-spec/scripts/format-page.ts`.', knows: compared },
+  { file: 'packages/agent-spec/json-schema/workflows.schema.json', what: 'Written by the same command.', knows: has((name) => `"const": "${name}"`) },
+]
+
+export const CONNECTION_PLACES: readonly Place[] = [
+  // --- The format ---
+  { file: `${SPEC}/schema/files.ts`, what: 'The name in `CONNECTION_KINDS`.', knows: inside('export const CONNECTION_KINDS') },
+  { file: `${SPEC}/schema/calls.ts`, what: 'What a read and an action write to call it: a line in the table, and a form of its own when none of those that are there fits.', knows: has((name) => `^ \\* \\| \`${name}\` \\|`) },
+  { file: `${SPEC}/check/names.ts`, what: 'Which forms of a call belong to it: `kindsFor` and `CALL_OF`.', knows: and(inside('const CALL_OF'), has((name) => `return \\[[^\\]]*${quoted(name)}`)) },
+  {
+    file: `${SPEC}/check/reading.ts`,
+    what: 'What a test may put in its place under `start`, when the format knows the form of it.',
+    knows: compared,
+    nothing: { for: ['http', 'mcp', 'sql', 'servicenow', 'worker', 'documents'], because: 'a test writes the state of the made-up system in the form of that system, or nothing' },
+  },
+  { file: 'packages/agent-spec/fixtures/v1', what: 'A package with a connection of it, a read and, when it can, an action. In `everything`, or in a new folder: the others stay as they are.', knows: compared },
+  // --- Both kits ---
+  { file: 'packages/adk/src/kit/agent.ts', what: 'The kind in the type of a connection.', knows: has((name) => `^  kind: (?:'\\w+' \\| )*'${name}'`) },
+  { file: 'packages/adk/src/kit/__tests__/packages/everything.ts', what: 'A connection of it in the package that both kits write alike.', knows: compared },
+  { file: 'sdks/python/src/nexgile_adk/resources.py', what: 'The kind in the type of a connection.', knows: has((name) => `kind: Literal\\[.*"${name}"`) },
+  { file: 'sdks/python/src/nexgile_adk/call.py', what: 'A line in the table, and a function when the call has a form of its own.', knows: has((name) => `^\`\`${name}\`\` `), nothing: { for: ['documents'], because: '`call.search` stands there for `sharepoint` too, and `facts` has a page of its own' } },
+  { file: 'sdks/python/tests/packages/everything.py', what: 'The same connection as in the other kit.', knows: has((name) => `['"]${name}['"]`) },
+  {
+    file: 'packages/adk/src/cli/dev/replay.ts',
+    what: 'What stands in its place when a recording is played again.',
+    knows: inside('const PLACEHOLDERS'),
+    nothing: { for: ['sharepoint', 'servicenow', 'documents'], because: 'a replay has nothing to put in their place: `documents` need no settings, and a recording with the other two cannot be played again yet' },
+  },
+  {
+    file: 'packages/adk/src/cli/dev/test-runs.ts',
+    what: 'Whether a test at a terminal brings all that stands behind it, so that nothing has to be set up.',
+    knows: has((name) => `\\[(?:'\\w+', )*'${name}'(?:, '\\w+')*\\]\\.includes\\(`),
+    nothing: { for: ['http', 'mcp', 'sql', 'servicenow', 'worker'], because: 'a system has to be there for a test' },
+  },
+  // --- The Runtime ---
+  {
+    file: `${RUNTIME}/connectors/index.ts`,
+    what: 'Its connector, in a folder of its own beside this file: settings, reads, actions, what counts as "nothing has happened", limits, a proof of the connection. Only the gateway calls it.',
+    knows: has((name) => `\\['${name}', \\w+\\]`),
+    nothing: { for: ['worker', 'documents'], because: 'the program hands in the one for workers, and documents of the package need no system' },
+  },
+  {
+    file: 'apps/agent-runtime/src/connectors-part.ts',
+    what: 'Its settings in the file of the Runtime, with the secret.',
+    knows: and(has((name) => `z\\.literal\\('${name}'\\)`), has((name) => `^  kind: (?:'\\w+' \\| )*'${name}'`)),
+    nothing: { for: ['documents'], because: 'they stand in the package and need no settings' },
+  },
+  {
+    file: 'apps/agent-runtime/src/connection-file.ts',
+    what: 'The same settings in a file for the commands `try-read` and `check-map`.',
+    knows: compared,
+    nothing: { for: ['worker', 'documents'], because: 'there is no system to try' },
+  },
+  {
+    file: 'apps/agent-runtime/src/try-read.ts',
+    what: 'What `try-read` says and tries, so that an administrator sees whether the connection works.',
+    knows: inside('const NAMES'),
+    nothing: { for: ['worker', 'documents'], because: 'there is no system to try' },
+  },
+  {
+    file: 'apps/agent-runtime/src/package-tests/systems.ts',
+    what: 'Which request a test means when it orders a fault for one read or action.',
+    knows: has((name) => `kind === ${quoted(name)} && typeof call\\.`),
+    nothing: { for: ['mcp', 'sql', 'sharepoint', 'worker', 'documents'], because: 'a fault can be ordered for all of it, and not for one call' },
+  },
+  {
+    file: 'apps/agent-runtime/src/package-tests/bench.ts',
+    what: 'What stands behind it in a test when that is not a made-up system with a world for each test.',
+    knows: or(compared, inside('const IN_TEST')),
+    nothing: { for: ['http', 'mcp', 'sql', 'servicenow'], because: 'the settings of the test name a made-up system' },
+  },
+  { file: 'infra/dev', what: 'A made-up service that refuses what the real one refuses, with the address of the page that says so. `agents:dev` starts it.', knows: has((name) => `\\b${name}\\b`) },
+  // --- Studio, and the pages ---
+  { file: 'apps/web/src/studio/store/Needs.tsx', what: 'The kind in the list of what a ready project needs.', knows: inside('const KINDS'), nothing: { for: ['documents'], because: 'they come with the project' } },
+  {
+    file: 'packages/shared/src/i18n/locales/en.json',
+    what: 'The words: `studio.changes.word.connection` and `studio.store.connection`, each with the kind behind it.',
+    knows: (text, name) => words('studio.changes.word.connection')(text, name) && (name === 'documents' || words('studio.store.connection')(text, name)),
+  },
+  { file: 'docs/agents/runtime.md', what: 'What an administrator writes into the settings, with a link to a page of its own for the system.', knows: has((name) => `\`${name}\`|kind: ${name}\\b`), nothing: { for: ['documents'], because: 'they need no settings' } },
+  { file: 'packages/agent-spec/json-schema/connections.schema.json', what: 'Written by `cd packages/agent-spec && bun run docs`, with the page of the format.', knows: has((name) => `"${name}"`) },
+]
+
+/** For a field of the format. `name` is as it stands in a file: `max_model_calls`. */
+const camel = (name: string) => name.replace(/_(\w)/g, (_, letter: string) => letter.toUpperCase())
+const label = has((name) => `"studio\\.form\\.label\\.(?:[A-Za-z]+_)*${name}":`)
+
+export const FIELD_PLACES: readonly Place[] = [
+  {
+    file: `${SPEC}/schema`,
+    what: 'The field: always `.optional()`, always with `.describe()`. A list, a text and a number have a limit in `limits.ts`.',
+    knows: has((name) => `\\b${name}\\b`),
+  },
+  { file: 'packages/agent-spec/fixtures/v1', what: 'A package that uses it: `everything`, or a new folder. The others stay as they are.', knows: has((name) => `(?:^|[\\s{,-])["']?${name}["']?:`) },
+  { file: `${SPEC}/changes/table.ts`, what: 'What a change of it means for the risk of a new version.', knows: has((name) => `\\b${name}\\b`) },
+  { file: 'packages/agent-spec/json-schema', what: 'Written by `cd packages/agent-spec && bun run docs`, with the page of the format.', knows: has((name) => `"${name}": \\{`) },
+  { file: 'packages/adk/src/kit', what: 'The same field in TypeScript, `maxModelCalls` for `max_model_calls`.', knows: has((name) => `\\b(?:${name}|${camel(name)})\\b`) },
+  { file: 'sdks/python/src/nexgile_adk', what: 'The same field in Python.', knows: has((name) => `\\b${name}_?\\b`) },
+  { file: 'packages/shared/src/i18n/locales/en.json', what: 'Its name in a form, `studio.form.label.<field>`, and the sentences for a change of it, `studio.changes.*`. The tests of Studio say which are missing.', knows: label },
+]
+
+/** What nobody can see in a text: it stands in the recipe, and whoever builds the field ticks it. */
+export const FIELD_BY_HAND: readonly string[] = [
+  '`packages/agent-spec/src/check`: what can be wrong with it that the form does not say, with a rule in [checks.md](checks.md). A name of another entry has to be there.',
+  '`packages/agent-spec/src/places`, when a value `${…}` or an expression can stand in it.',
+  '`packages/agent-spec/src/hints/names.ts` and `src/forms/names.ts`, when it names another entry.',
+  '`packages/agent-spec/src/hints/half-written.ts`, when it is a list or an object that is looked into: half of it can be written.',
+  '`packages/agent-runtime` or `apps/agent-runtime`: what the Runtime does with it, and what it does without it: exactly what it did before.',
+  '`packages/adk/src/kit/__tests__/packages/each-value.ts` and `sdks/python/tests/packages/`: both kits write it, and `map-to-code` reads it back.',
+  'Write it only when somebody has chosen something. A default that is written down changes the digest of old packages.',
+  'A Runtime from before refuses a package with the field and names it. Say so where the field is explained.',
+]
+
+/** Names in the JSON Schema files that are no fields: JSON Schema's own words, where a package holds such a schema itself. */
+const OF_JSON_SCHEMA = new Set(['$ref', 'propertyNames', 'additionalProperties'])
+/** Every name of a field of the format, wherever it stands. */
+export function fieldNames(root = ROOT): string[] {
+  const names = new Set<string>()
+  const walk = (value: unknown): void => {
+    if (value === null || typeof value !== 'object') return
+    const { properties } = value as { properties?: unknown }
+    if (properties !== null && typeof properties === 'object') for (const name of Object.keys(properties)) if (!OF_JSON_SCHEMA.has(name)) names.add(name)
+    for (const inner of Object.values(value)) walk(inner)
+  }
+  const folder = join(root, 'packages/agent-spec/json-schema')
+  for (const file of readdirSync(folder)) walk(JSON.parse(readFileSync(join(folder, file), 'utf8')))
+  return [...names]
+}
+
+/** The places that say nothing about this name: neither that they know it, nor that there is nothing to know. */
+export const forgotten = (places: readonly Place[], name: string, read: (file: string) => string = textOf): Place[] =>
+  places.filter(({ file, knows, nothing }) => !nothing?.for.includes(name) && !knows(read(file), name))
+
+export const RECIPES = { step: STEP_PLACES, connection: CONNECTION_PLACES, field: FIELD_PLACES } as const
+export type RecipeName = keyof typeof RECIPES
+
+const isRecipe = (name: string | undefined): name is RecipeName => name !== undefined && Object.hasOwn(RECIPES, name)
+const lineOf = ({ file, what }: Place, tick: ' ' | 'x', link: boolean) => `- [${tick}] ${link ? `[\`${file}\`](../../${file})` : file}: ${what}`
+
+/** The recipes as they stand in the page, each between two marks. */
+export const recipeText = (name: RecipeName): string => [...RECIPES[name].map((place) => lineOf(place, ' ', true)), ...(name === 'field' ? FIELD_BY_HAND.map((line) => `- [ ] ${line}`) : [])].join('\n')
+const between = (name: RecipeName) => new RegExp(`(<!-- recipe: ${name} -->\\n)[\\s\\S]*?(<!-- end -->)`)
+export function withRecipes(page: string): string {
+  return (Object.keys(RECIPES) as RecipeName[]).reduce((text, name) => {
+    if (!between(name).test(text)) throw new Error(`${NEW_PARTS_PAGE} has no place for the recipe "${name}"`)
+    return text.replace(between(name), (_, begin: string, end: string) => `${begin}\n${recipeText(name)}\n\n${end}`)
+  }, page)
+}
+
+const USAGE = `Usage:
+  bun scripts/agent-new-parts.ts step <kind>         what is still to do for a new kind of step
+  bun scripts/agent-new-parts.ts connection <kind>   the same for a new kind of connection
+  bun scripts/agent-new-parts.ts field <name>        the same for a new field of the format, as it stands in a file
+  bun scripts/agent-new-parts.ts --write             writes the recipes into ${NEW_PARTS_PAGE}`
+
+if (import.meta.main) {
+  const [about, name] = process.argv.slice(2)
+  if (about === '--write') {
+    const page = join(ROOT, NEW_PARTS_PAGE)
+    writeFileSync(page, withRecipes(readFileSync(page, 'utf8')))
+    console.log(`wrote ${NEW_PARTS_PAGE}`)
+  } else if (isRecipe(about) && name) {
+    const left = new Set(forgotten(RECIPES[about], name))
+    for (const place of RECIPES[about]) console.log(`${lineOf(place, left.has(place) ? ' ' : 'x', false)}${place.nothing?.for.includes(name) ? ` (nothing here: ${place.nothing.because})` : ''}`)
+    if (about === 'field') for (const line of FIELD_BY_HAND) console.log(`- [ ] by hand: ${line}`)
+    console.log(left.size === 0 ? `\nEvery place knows "${name}".` : `\n${left.size} of ${RECIPES[about].length} places say nothing about "${name}". Write it there. Where there is nothing to say, add it to "nothing" of that place in scripts/agent-new-parts.ts, when the reason there holds for it too.`)
+    process.exitCode = left.size === 0 ? 0 : 1
+  } else {
+    console.error(USAGE)
+    process.exitCode = 2
+  }
+}

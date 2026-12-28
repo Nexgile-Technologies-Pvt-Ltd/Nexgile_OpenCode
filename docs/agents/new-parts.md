@@ -1,0 +1,215 @@
+# New parts: switches, recipes and words
+
+For whoever builds something new for Studio, the Runtime or the kits. It says how a new part is switched on for one area only, which files have to change for a new kind of step, a new kind of connection and a new field, and which word stands for which thing.
+
+What was decided, and what stays as it is, stands in [ADR 0037](../adr/0037-studio-without-gaps.md). Where a new file goes, stands in [ADR 0033](../adr/0033-studio-runtime-and-adk.md#decision).
+
+## The switches of an area
+
+A new part of the Runtime is off until the settings name it for an area, `features: [chat, files]`. The names, and what each one is, stand in [the settings of the Runtime](runtime.md#new-parts-of-an-area).
+
+- What is not named is off. The program reads the file at its start. Until the next start nothing of a change holds, and the log says so (`settings_file_changed`).
+- An unknown name, a name in capitals and a name that stands there twice are mistakes in the settings: the program does not start, and says the name, its line and the names that exist.
+- People with a role in the area see on its page **Overview** in the Console what is on. `GET /api/v1/areas/<area>` and `GET /api/v1/me` have it as `features`, and without the field nothing is on. Nobody else is told.
+- A Runtime from before does not know `features`. It does not start with it, and names the line. Take the line out, or bring the newer version.
+
+On a developer's machine: `bun run agents:dev --features=chat,files` switches both on for the area Finance, and Support has none ([local-stack.md](local-stack.md)).
+
+**In code**, off means that nothing of the part is there:
+
+| Where | What to write |
+| --- | --- |
+| A route of the Runtime | `feature: 'chat'` in its line of the table (`apps/agent-runtime/src/http/routes.ts`). While it is off, people of the area get 404 as at an address that was never there, and everybody else the same answer as always. The description of the API names the switch |
+| Anything else in the Runtime | `hasFeature(settings, area, 'chat')` of `apps/agent-runtime/src/features.ts`. Work in the background asks it for each area, and does nothing for one that has it off |
+| A page of the Console | `feature: 'chat'` in its line of `PAGES` (`apps/agent-console/src/pages/index.ts`). While it is off, the page is neither in the navigation nor behind its address. A part of a page looks at `area.features` |
+| A package that needs the part | The Runtime says at the installation which switch is missing, by its name, and does not activate the release |
+| A new name | `AREA_FEATURES` in `apps/agent-runtime/src/features.ts`, its line in the table of [runtime.md](runtime.md#new-parts-of-an-area), and its words in `apps/agent-console/src/pages/Overview.tsx` |
+
+Test each part twice: switched on, and switched off. What was written while it was on stays when it is switched off, and is there again when it is on.
+
+## The switches of Studio
+
+Each epic of [the plan](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1959) has a [flag](../cloud/feature-flags.md) of its own in Studio, `studio.gaps.<group>`, beside `studio.enabled`. The group is the three letters of the epic. All are off for everybody:
+
+| Group | What is in it |
+| --- | --- |
+| `cht` | Talking with an agent on the canvas, and what a package says about a chat |
+| `chn` | Agents in Teams, Slack and Telegram, as far as Studio sets them up |
+| `kbs` | Knowledge bases, and the pages that show what a search finds |
+| `dat` | Questions to databases in plain words |
+| `cnx` | The catalogue of systems, their pages, MCP and OpenAPI |
+| `fil` | Files that agents read and write |
+| `mdl` | More makers of models, and what happens when one fails |
+| `saf` | Rules for texts that hold for everybody |
+| `qua` | Judges, marks and samples |
+| `obs` | What agents do and cost, and who hears of it |
+| `org` | Units, rights for each project, budgets |
+| `opn` | Interfaces for programs, pipelines and agents of other makers |
+| `flw` | New steps, new starts, new ways to repair a flow |
+| `sbx` | Code and a computer in a closed place |
+| `lib` | Finding, sharing and beginning |
+| `mem` | What agents remember |
+| `hst` | A Runtime that nobody has to install |
+
+| Where | What to write |
+| --- | --- |
+| A route of Studio | Its id under the group in `STUDIO_GAPS` (`apps/platform-api/src/flags/registry.ts`). While the group is off it answers 403 `feature_disabled` |
+| Other work of the platform | `flags.isEnabled('studio.gaps.cht', { orgId, userId })` |
+| A page or a button | `useGap('cht', orgId)` of `apps/web/src/studio/gaps.ts`. It is off until the platform has said that the group is on |
+| A test in the browser | `setFlag('studio.gaps.cht', '--allow-org', org.slug)`, as `apps/web/e2e/studio/support/studio.ts` does it for `studio.enabled` |
+
+To switch one on by hand: `bun run admin flags set studio.gaps.cht --enabled true --allow-org <slug> --reason "<text>" --operator <email>` ([the runbook](../runbooks/kill-switches.md)).
+
+A flag says what Studio offers, and never what a package may hold: a package with a new step can be opened, checked, compared and released where the group is off.
+
+## Recipes
+
+Each recipe is a list to tick. It names every file that has to know the new thing. The compiler finds four of the places of a step by itself, and most others say nothing when they are forgotten: a step that no check knows is a step that nobody checks.
+
+Ask at any time what is left:
+
+```sh
+bun scripts/agent-new-parts.ts step <kind>         # what is still to do for a new kind of step
+bun scripts/agent-new-parts.ts connection <kind>   # the same for a new kind of connection
+bun scripts/agent-new-parts.ts field <name>        # the same for a new field, as it stands in a file
+```
+
+Not every place has something to do with every kind. Where a new one has nothing to do, its name goes into `nothing` of that place in `scripts/agent-new-parts.ts`, beside those for which the same reason holds. So somebody has thought about each place. `bun run test:guards` fails while a place of a kind that the format has says nothing, and names the file.
+
+The lists come out of that file. After a change of it: `bun scripts/agent-new-parts.ts --write`.
+
+### A new kind of step
+
+<!-- recipe: step -->
+
+- [ ] [`packages/agent-spec/src/schema/workflows.ts`](../../packages/agent-spec/src/schema/workflows.ts): The name in `STEP_KINDS`, a type of its own in `Step`, and its fields in `STEP_SCHEMAS`. A step that holds other steps also goes into `listsInside`.
+- [ ] [`packages/agent-spec/src/schema/__tests__/examples.ts`](../../packages/agent-spec/src/schema/__tests__/examples.ts): One step that is right.
+- [ ] [`packages/agent-spec/fixtures/v1`](../../packages/agent-spec/fixtures/v1): The step with every field of it in `everything`, or a new folder. `smallest`, `refund`, `complaints` and `credit` stay as they are: a test holds their digests.
+- [ ] [`packages/agent-spec/src/places/index.ts`](../../packages/agent-spec/src/places/index.ts): What a step gives to those after it, and every place in it where a value or an expression can stand.
+- [ ] [`packages/agent-spec/src/check/names.ts`](../../packages/agent-spec/src/check/names.ts): The entry of the package that the step names, so that a wrong name is found; and whether a person can answer in it.
+- [ ] [`packages/agent-spec/src/check/writes.ts`](../../packages/agent-spec/src/check/writes.ts): What the step can change outside, and whether it holds back what comes after it: what is final needs a question first.
+- [ ] [`packages/agent-spec/src/check/order.ts`](../../packages/agent-spec/src/check/order.ts): Whether the run can end in the step, so that nothing after it is ever done.
+- [ ] [`packages/agent-spec/src/check/times.ts`](../../packages/agent-spec/src/check/times.ts): How long the step takes at least, when the package says so: a case that is over before its end is found by it.
+- [ ] [`packages/agent-spec/src/check/titles.ts`](../../packages/agent-spec/src/check/titles.ts): Texts of the step that people read, beside its title.
+- [ ] [`packages/agent-spec/src/check/expressions.ts`](../../packages/agent-spec/src/check/expressions.ts): Names that only the steps inside of it know, such as `item`.
+- [ ] [`packages/agent-spec/src/hints/half-written.ts`](../../packages/agent-spec/src/hints/half-written.ts): A step of which only half is written yet, so that hints and the canvas do not fall over it.
+- [ ] [`packages/agent-spec/src/hints/names.ts`](../../packages/agent-spec/src/hints/names.ts): Names that a hint offers for its fields, and whether a test can give an answer for the step.
+- [ ] [`packages/agent-spec/src/forms/names.ts`](../../packages/agent-spec/src/forms/names.ts): Which field of the step names an entry, so that its form offers the entries that are there.
+- [ ] [`packages/agent-spec/src/edit/steps.ts`](../../packages/agent-spec/src/edit/steps.ts): The lists of steps that it holds, so that the canvas can put steps in and move them.
+- [ ] [`packages/agent-spec/src/changes/steps.ts`](../../packages/agent-spec/src/changes/steps.ts): For the comparison of two versions: whether the step does something or guards it, and which entries it names.
+- [ ] [`packages/agent-spec/src/changes/reach.ts`](../../packages/agent-spec/src/changes/reach.ts): Whether the step keeps later ones from being done, so that a change of it reaches them.
+- [ ] [`packages/agent-spec/src/make-tests/coverage.ts`](../../packages/agent-spec/src/make-tests/coverage.ts): Whether a test has come to the step, and which tests can be proposed for it.
+- [ ] [`packages/agent-spec/src/one-agent/alone-in-case.ts`](../../packages/agent-spec/src/one-agent/alone-in-case.ts): What one agent alone would do in place of the step, or why it cannot: the comparison with one agent.
+- [ ] [`packages/agent-spec/src/one-agent/at-work.ts`](../../packages/agent-spec/src/one-agent/at-work.ts): Whether agents work in the step: a case shows who is at work.
+- [ ] [`packages/agent-runtime/src/interpreter/kinds.ts`](../../packages/agent-runtime/src/interpreter/kinds.ts): What the Runtime does for the step. What it does outside goes through the gateway.
+- [ ] [`packages/agent-runtime/src/interpreter/checked.ts`](../../packages/agent-runtime/src/interpreter/checked.ts): What is looked at before a run begins: entries that are not there, whether it can change something, and whether the run can stop in it.
+- [ ] [`packages/agent-runtime/src/interpreter/work.ts`](../../packages/agent-runtime/src/interpreter/work.ts): Whether the step does its steps more than once, and whether the run ends in it.
+- [ ] [`packages/agent-runtime/src/interpreter/workflow-run.ts`](../../packages/agent-runtime/src/interpreter/workflow-run.ts): In `tookOf`, for a run that goes on from an earlier one: whether the step is done once more in any case.
+- [ ] [`packages/agent-runtime/src/store/events.ts`](../../packages/agent-runtime/src/store/events.ts): Whether something that nobody can do twice has happened when the step is over, so that a run that goes on begins behind it.
+- [ ] [`packages/agent-runtime/src/telemetry/decision-page.ts`](../../packages/agent-runtime/src/telemetry/decision-page.ts): Where a value came from, in a few words in English and in German: the page that explains a decision.
+- [ ] [`packages/agent-runtime/src/telemetry/decision.ts`](../../packages/agent-runtime/src/telemetry/decision.ts): What the step adds to the reasons of a decision.
+- [ ] [`packages/agent-runtime/src/tries/steps.ts`](../../packages/agent-runtime/src/tries/steps.ts): What a person who tries a draft can do while the step waits.
+- [ ] [`packages/agent-runtime/src/interpreter/__tests__/random-workflows.ts`](../../packages/agent-runtime/src/interpreter/__tests__/random-workflows.ts): The step in workflows that are made at random: they are killed at every moment, and have to come to the same end.
+- [ ] [`apps/agent-runtime/src/runs/package-names.ts`](../../apps/agent-runtime/src/runs/package-names.ts): The names of the steps that it holds.
+- [ ] [`apps/agent-console/src/runs/story.ts`](../../apps/agent-console/src/runs/story.ts): How the story of a case tells the step: in a line of its own, by another event, or as a group.
+- [ ] [`apps/agent-console/src/runs/run-index.ts`](../../apps/agent-console/src/runs/run-index.ts): Whether the step is done more than once: its rounds are counted.
+- [ ] [`packages/adk/src/kit/workflow.ts`](../../packages/adk/src/kit/workflow.ts): A method that writes the step, with types for what it gives.
+- [ ] [`packages/adk/src/kit/__tests__/packages/each-kind.ts`](../../packages/adk/src/kit/__tests__/packages/each-kind.ts): The step in the package that has every kind. `packages/adk/src/kit/__tests__/editor.test.ts` counts them.
+- [ ] [`sdks/python/src/nexgile_adk/workflows.py`](../../sdks/python/src/nexgile_adk/workflows.py): The same method for Python, with the same words.
+- [ ] [`sdks/python/tests/packages/everything.py`](../../sdks/python/tests/packages/everything.py): The step in the package that both kits write alike.
+- [ ] [`apps/web/src/studio/canvas/shapes.ts`](../../apps/web/src/studio/canvas/shapes.ts): Its icon and its shape on the canvas.
+- [ ] [`apps/web/src/studio/canvas/facts.ts`](../../apps/web/src/studio/canvas/facts.ts): Its name, what it is and what this one does, in words.
+- [ ] [`apps/web/src/studio/edit/new-things.ts`](../../apps/web/src/studio/edit/new-things.ts): What a new one begins with.
+- [ ] [`apps/web/src/studio/try/standing.ts`](../../apps/web/src/studio/try/standing.ts): Where a try stands on the canvas while it is in this step.
+- [ ] [`packages/shared/src/i18n/locales/en.json`](../../packages/shared/src/i18n/locales/en.json): The words: `studio.canvas.kind`, `studio.canvas.about` and `studio.changes.word.step`, each with the kind behind it.
+- [ ] [`apps/web/e2e/studio/code.e2e.ts`](../../apps/web/e2e/studio/code.e2e.ts): A line in `EACH_KIND`: the step is changed on the canvas and in the code, and both show the same.
+- [ ] [`docs/agents/interpreter.md`](../../docs/agents/interpreter.md): What the Runtime does for it, and what happens when it fails.
+- [ ] [`docs/agents/package-format.md`](../../docs/agents/package-format.md): Written by `cd packages/agent-spec && bun run docs`. An example of the step goes into `packages/agent-spec/scripts/format-page.ts`.
+- [ ] [`packages/agent-spec/json-schema/workflows.schema.json`](../../packages/agent-spec/json-schema/workflows.schema.json): Written by the same command.
+
+<!-- end -->
+
+Then run `cd packages/agent-spec && bun run docs`, the tests of `packages/agent-spec`, `packages/agent-runtime`, `packages/adk`, `apps/agent-runtime`, `apps/agent-console` and `apps/web/src/studio`, and the tests of the Python kit.
+
+### A new kind of connection
+
+<!-- recipe: connection -->
+
+- [ ] [`packages/agent-spec/src/schema/files.ts`](../../packages/agent-spec/src/schema/files.ts): The name in `CONNECTION_KINDS`.
+- [ ] [`packages/agent-spec/src/schema/calls.ts`](../../packages/agent-spec/src/schema/calls.ts): What a read and an action write to call it: a line in the table, and a form of its own when none of those that are there fits.
+- [ ] [`packages/agent-spec/src/check/names.ts`](../../packages/agent-spec/src/check/names.ts): Which forms of a call belong to it: `kindsFor` and `CALL_OF`.
+- [ ] [`packages/agent-spec/src/check/reading.ts`](../../packages/agent-spec/src/check/reading.ts): What a test may put in its place under `start`, when the format knows the form of it.
+- [ ] [`packages/agent-spec/fixtures/v1`](../../packages/agent-spec/fixtures/v1): A package with a connection of it, a read and, when it can, an action. In `everything`, or in a new folder: the others stay as they are.
+- [ ] [`packages/adk/src/kit/agent.ts`](../../packages/adk/src/kit/agent.ts): The kind in the type of a connection.
+- [ ] [`packages/adk/src/kit/__tests__/packages/everything.ts`](../../packages/adk/src/kit/__tests__/packages/everything.ts): A connection of it in the package that both kits write alike.
+- [ ] [`sdks/python/src/nexgile_adk/resources.py`](../../sdks/python/src/nexgile_adk/resources.py): The kind in the type of a connection.
+- [ ] [`sdks/python/src/nexgile_adk/call.py`](../../sdks/python/src/nexgile_adk/call.py): A line in the table, and a function when the call has a form of its own.
+- [ ] [`sdks/python/tests/packages/everything.py`](../../sdks/python/tests/packages/everything.py): The same connection as in the other kit.
+- [ ] [`packages/adk/src/cli/dev/replay.ts`](../../packages/adk/src/cli/dev/replay.ts): What stands in its place when a recording is played again.
+- [ ] [`packages/adk/src/cli/dev/test-runs.ts`](../../packages/adk/src/cli/dev/test-runs.ts): Whether a test at a terminal brings all that stands behind it, so that nothing has to be set up.
+- [ ] [`packages/agent-runtime/src/connectors/index.ts`](../../packages/agent-runtime/src/connectors/index.ts): Its connector, in a folder of its own beside this file: settings, reads, actions, what counts as "nothing has happened", limits, a proof of the connection. Only the gateway calls it.
+- [ ] [`apps/agent-runtime/src/connectors-part.ts`](../../apps/agent-runtime/src/connectors-part.ts): Its settings in the file of the Runtime, with the secret.
+- [ ] [`apps/agent-runtime/src/connection-file.ts`](../../apps/agent-runtime/src/connection-file.ts): The same settings in a file for the commands `try-read` and `check-map`.
+- [ ] [`apps/agent-runtime/src/try-read.ts`](../../apps/agent-runtime/src/try-read.ts): What `try-read` says and tries, so that an administrator sees whether the connection works.
+- [ ] [`apps/agent-runtime/src/package-tests/systems.ts`](../../apps/agent-runtime/src/package-tests/systems.ts): Which request a test means when it orders a fault for one read or action.
+- [ ] [`apps/agent-runtime/src/package-tests/bench.ts`](../../apps/agent-runtime/src/package-tests/bench.ts): What stands behind it in a test when that is not a made-up system with a world for each test.
+- [ ] [`infra/dev`](../../infra/dev): A made-up service that refuses what the real one refuses, with the address of the page that says so. `agents:dev` starts it.
+- [ ] [`apps/web/src/studio/store/Needs.tsx`](../../apps/web/src/studio/store/Needs.tsx): The kind in the list of what a ready project needs.
+- [ ] [`packages/shared/src/i18n/locales/en.json`](../../packages/shared/src/i18n/locales/en.json): The words: `studio.changes.word.connection` and `studio.store.connection`, each with the kind behind it.
+- [ ] [`docs/agents/runtime.md`](../../docs/agents/runtime.md): What an administrator writes into the settings, with a link to a page of its own for the system.
+- [ ] [`packages/agent-spec/json-schema/connections.schema.json`](../../packages/agent-spec/json-schema/connections.schema.json): Written by `cd packages/agent-spec && bun run docs`, with the page of the format.
+
+<!-- end -->
+
+Beside this list: its page in `docs/agents`, with what an administrator sets up at the maker; the assistant's help of the format, which reads the pages; and who may sign in with it as a person ([person-access.md](person-access.md)).
+
+### A new field
+
+<!-- recipe: field -->
+
+- [ ] [`packages/agent-spec/src/schema`](../../packages/agent-spec/src/schema): The field: always `.optional()`, always with `.describe()`. A list, a text and a number have a limit in `limits.ts`.
+- [ ] [`packages/agent-spec/fixtures/v1`](../../packages/agent-spec/fixtures/v1): A package that uses it: `everything`, or a new folder. The others stay as they are.
+- [ ] [`packages/agent-spec/src/changes/table.ts`](../../packages/agent-spec/src/changes/table.ts): What a change of it means for the risk of a new version.
+- [ ] [`packages/agent-spec/json-schema`](../../packages/agent-spec/json-schema): Written by `cd packages/agent-spec && bun run docs`, with the page of the format.
+- [ ] [`packages/adk/src/kit`](../../packages/adk/src/kit): The same field in TypeScript, `maxModelCalls` for `max_model_calls`.
+- [ ] [`sdks/python/src/nexgile_adk`](../../sdks/python/src/nexgile_adk): The same field in Python.
+- [ ] [`packages/shared/src/i18n/locales/en.json`](../../packages/shared/src/i18n/locales/en.json): Its name in a form, `studio.form.label.<field>`, and the sentences for a change of it, `studio.changes.*`. The tests of Studio say which are missing.
+- [ ] `packages/agent-spec/src/check`: what can be wrong with it that the form does not say, with a rule in [checks.md](checks.md). A name of another entry has to be there.
+- [ ] `packages/agent-spec/src/places`, when a value `${…}` or an expression can stand in it.
+- [ ] `packages/agent-spec/src/hints/names.ts` and `src/forms/names.ts`, when it names another entry.
+- [ ] `packages/agent-spec/src/hints/half-written.ts`, when it is a list or an object that is looked into: half of it can be written.
+- [ ] `packages/agent-runtime` or `apps/agent-runtime`: what the Runtime does with it, and what it does without it: exactly what it did before.
+- [ ] `packages/adk/src/kit/__tests__/packages/each-value.ts` and `sdks/python/tests/packages/`: both kits write it, and `map-to-code` reads it back.
+- [ ] Write it only when somebody has chosen something. A default that is written down changes the digest of old packages.
+- [ ] A Runtime from before refuses a package with the field and names it. Say so where the field is explained.
+
+<!-- end -->
+
+## Words
+
+One word for each thing, in code, on pages and in documents. The words for what is there already stand in [the guide](README.md#words).
+
+| Word | German | Means | Auf Deutsch |
+| --- | --- | --- | --- |
+| Conversation | Gespräch | What a person and an agent write to each other, message after message, with its own record | Was ein Mensch und ein Agent einander schreiben, Nachricht für Nachricht, mit eigenem Protokoll |
+| Knowledge base | Wissensbasis | Documents of an area that agents may search, with the rules for who may read which | Dokumente eines Bereichs, in denen Agenten suchen dürfen, mit den Regeln, wer welche lesen darf |
+| Sealed box | Abgeschlossene Box | A closed place in which code runs alone, without the network, without rights and without secrets, and which is gone afterwards | Ein geschlossener Ort, an dem Code allein läuft, ohne Netzwerk, ohne Rechte und ohne Geheimnisse, und den es danach nicht mehr gibt |
+| Judge | Gutachter | A model with a written question and a scale, which gives a mark for what an agent did, and decides nothing | Ein Modell mit einer geschriebenen Frage und einer Skala, das für die Arbeit eines Agenten eine Note gibt und nichts entscheidet |
+| Budget | Budget | The most that may be spent on models, for a step, an agent, a day or a month; at its end work waits or stops | Das Höchste, was für Modelle ausgegeben werden darf, für einen Schritt, einen Agenten, einen Tag oder einen Monat; an seinem Ende wartet die Arbeit oder hört auf |
+| Unit | Einheit | A part of an organisation in Studio with its own people, projects and budget, such as a department | Ein Teil einer Organisation in Studio mit eigenen Menschen, Projekten und eigenem Budget, etwa eine Abteilung |
+| Channel | Kanal | A place outside of the Console where people write and an agent answers, such as Teams | Ein Ort außerhalb der Konsole, an dem Menschen schreiben und ein Agent antwortet, etwa Teams |
+
+Not used, because each means something else here or to a reader:
+
+| Not | But |
+| --- | --- |
+| thread, session, dialogue | conversation. A session is the time for which somebody is signed in |
+| vector store, corpus, dataset | knowledge base. What the search uses inside is the index |
+| sandbox, container, interpreter | sealed box. The interpreter is the part of the Runtime that does the steps of a workflow |
+| evaluator, grader, scorer | judge. An evaluation is the run of a set of tests |
+| quota, credits, spend cap | budget for money, limit for how much an action may do |
+| tenant, department, team, workspace | unit. A team is an agent with its helpers, and a workspace belongs to the coding product |
+| integration, connector, surface | channel for a place where people write, connection for a system that agents use |
+| bot, copilot, assistant | agent. The assistant is the one in Studio that helps to build |
+| node, block | step |
+| guardrail | limit, rule or content check, whichever it is |

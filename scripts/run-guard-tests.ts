@@ -49,6 +49,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'scripts/__tests__/text-size-classes.test.ts', keeps: 'every text-… size class is a role of packages/ui/src/styles/tokens.css' },
   { path: 'scripts/__tests__/package-scripts.test.ts', keeps: 'every script of package.json names a file that exists' },
   { path: 'scripts/__tests__/mock-module-hygiene.test.ts', keeps: 'module mocks stay out of files that share a process' },
+  { path: 'scripts/__tests__/agent-new-parts.test.ts', keeps: 'each kind of step, kind of connection and field of a package is known in every place that has to know it (scripts/agent-new-parts.ts, docs/agents/new-parts.md)' },
   { path: 'scripts/__tests__/agent-packages-scope.test.ts', keeps: 'the agent Runtime never loads the coding agent: what each folder may import (scripts/ci/agent-packages-scope.ts)' },
   { path: 'scripts/__tests__/agent-gateway.test.ts', keeps: 'nothing in the agent Runtime calls a business system but the gateway' },
   { path: 'scripts/__tests__/agents-guide.test.ts', keeps: 'docs/agents/guide names buttons and pages by the words that stand on them, and no link in docs/agents leads nowhere' },

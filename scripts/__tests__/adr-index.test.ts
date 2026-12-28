@@ -249,6 +249,7 @@ const EXPECTED_ADRS = [
   '0034-durable-engine.md',
   '0035-specification-in-folders.md',
   '0036-private-areas.md',
+  '0037-studio-without-gaps.md',
 ]
 
 /** FND-01 step 3: the issues that wait on each decision. */
@@ -289,9 +290,10 @@ const UNBLOCKS: Record<string, string[]> = {
   D34: ['RTM-2'],
   D35: ['DOC-7'],
   D36: ['KNW-3'],
+  D37: ['BAS-2'],
 }
 
-/** The "Default until decided" column of the FND epic (#368), word for word (D13 to D35 came after the epic: each ADR's own default). */
+/** The "Default until decided" column of the FND epic (#368), word for word (D13 to D37 came after the epic: each ADR's own default). */
 const EPIC_DEFAULTS: Record<string, string> = {
   D1: 'Yes',
   D2: 'A `RunnerProvider` interface; local Docker provider first',
@@ -329,6 +331,7 @@ const EPIC_DEFAULTS: Record<string, string> = {
   D34: 'Nothing waits: the choice is made.',
   D35: 'It is built this way and can be switched off (`specs.folders`); nothing about a spec depends on it.',
   D36: 'Nothing waits: the choice is made.',
+  D37: 'Nothing waits: the choice is made.',
 }
 
 function readAdrs(): { files: AdrFile[]; index: string } {
