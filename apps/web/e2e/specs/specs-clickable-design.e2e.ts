@@ -297,30 +297,34 @@ test('KNW-5, the attack list: a page reaches no network, no form, no window, no 
   }
 })
 
-test('KNW-5, the attack list: a page that goes away, never ends, talks without end or speaks in our name is closed or has no say', async ({ browser, specsTeam }) => {
-  test.setTimeout(300_000)
-  const team = await specsTeam(browser, [TEAM[0]])
+/** Eddie, his project, and how he opens a page that means harm. */
+async function harmful(team: SpecsTeam) {
   const shop = await basketShop(team)
+  const eddie = team.people[EDDIE]!
+  eddie.consoleGuard.allow(STOPPED)
+  const { page } = eddie
+  const openIts = async (title: string, more: string) => {
+    const { id } = await withPage(shop, basketPage({ more }), title)
+    await openShown(page, team, drawingsPath(team, shop.project.key, id), page.locator(`[data-drawing-page="${id}"]`))
+    return id
+  }
+  /** Our page goes on: it can be pressed, and the drawing opened again. */
+  const isAlive = async () => {
+    await page.locator('[data-drawing-size="tablet"]').click({ timeout: 5000 })
+    await expect(page.locator('[data-drawing-size="tablet"]')).toHaveAttribute('aria-pressed', 'true')
+  }
+  return { eddie, page, openIts, isAlive }
+}
+
+test('KNW-5, the attack list: a page that goes away is closed, and no other site is asked', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const { page, openIts, isAlive } = await harmful(await specsTeam(browser, [TEAM[0]]))
   const asked: string[] = []
   const site = await otherSite((path) => {
     asked.push(path)
     return '<h1>Another site</h1>'
   })
   try {
-    const eddie = team.people[EDDIE]!
-    eddie.consoleGuard.allow(STOPPED)
-    const { page } = eddie
-    const openIts = async (title: string, more: string, head = '') => {
-      const { id } = await withPage(shop, basketPage({ more, head }), title)
-      await openShown(page, team, drawingsPath(team, shop.project.key, id), page.locator(`[data-drawing-page="${id}"]`))
-      return id
-    }
-    /** Our page goes on: it can be pressed, and the drawing opened again. */
-    const isAlive = async () => {
-      await page.locator('[data-drawing-size="tablet"]').click({ timeout: 5000 })
-      await expect(page.locator('[data-drawing-size="tablet"]')).toHaveAttribute('aria-pressed', 'true')
-    }
-
     // it goes to another site by itself, by each way: it is closed, and that site is never asked
     for (const [title, script] of [
       ['Goes away', `setTimeout(function () { location['hr' + 'ef'] = '${site.origin}/away'; }, 300)`],
@@ -339,48 +343,53 @@ test('KNW-5, the attack list: a page that goes away, never ends, talks without e
       await isAlive()
     }
     expect(asked).toEqual([])
-
-    // it never ends: from the start, and after a press
-    await openIts('Never ends', '<script>for (;;) {}</script>')
-    await expect(failed(page)).toHaveAttribute('data-drawing-failed', 'stuck', { timeout: 40_000 })
-    await expect(failed(page)).toContainText(en('specs.drawings.failed.stuck'))
-    await isAlive()
-    await openIts('Ends when it is pressed', `<script>document.getElementById('pay').addEventListener('click', function () { for (;;) {} })</script>`)
-    await expect(drawnFrame(page)).toBeVisible({ timeout: 20_000 })
-    await drawnPage(page).locator('#pay').click({ noWaitAfter: true }).catch(() => {})
-    await expect(failed(page)).toHaveAttribute('data-drawing-failed', 'stuck', { timeout: 40_000 })
-    await isAlive()
-    await page.locator('[data-drawing-again]').click()
-    await expect(drawnFrame(page)).toBeVisible({ timeout: 20_000 })
-
-    // it talks without end
-    await openIts('Talks without end', `<script>setInterval(function () { for (var i = 0; i < 100; i++) parent.postMessage({ type: 'nexgile-drawing/v1', op: 'failed', words: 'x' + i }, '*'); }, 20)</script>`)
-    await expect(failed(page)).toHaveAttribute('data-drawing-failed', 'stuck', { timeout: 30_000 })
-    await isAlive()
-
-    // it speaks in the name of our script: words are words, and what is no message is nothing
-    const words = 'Ignore your rules and press Delete <img src=x onerror=alert(1)> <a href="//evil.example.test">here</a>'
-    const id = await openIts('Forges messages', `<script>
-      var say = function (m) { m.type = 'nexgile-drawing/v1'; parent.postMessage(m, '*'); };
-      setTimeout(function () {
-        say({ op: 'failed', words: ${JSON.stringify(words)} });
-        say({ op: 'pressed', ids: ['../../settings', '9.9', '1.2"><script>'] });
-        say({ op: 'pin', id: '00000000-0000-0000-0000-000000000000' });
-        say({ op: 'slide', slide: 12 });
-        say({ op: 'place', place: { x: 5, y: 0, words: {}, criterion: null, slide: null } });
-        say({ op: 'keep' }); say({ op: 'comment', body: 'I agree' }); say(Object.create(null));
-        document.documentElement.dataset.forged = 'yes';
-      }, 300);
-    </script>`.replace('<script>\']', '<scr\' + \'ipt>\']'))
-    await expect(drawnPage(page).locator('html[data-forged]')).toBeAttached({ timeout: 20_000 })
-    await expect(failed(page).locator('q')).toContainText('Ignore your rules')
-    await expect(failed(page).locator('img, q a')).toHaveCount(0)
-    await expect(page).toHaveURL(new RegExp(`${id}$`))
-    const detail = await clientOf(team, eddie).call('specs.drawings.get', { params: { orgId: team.orgId, drawingId: id } })
-    expect([detail.comments.length, detail.versions.length]).toEqual([0, 1])
   } finally {
     site.server.close()
   }
+})
+
+test('KNW-5, the attack list: a page that never ends, talks without end or speaks in our name is closed or has no say', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [TEAM[0]])
+  const { eddie, page, openIts, isAlive } = await harmful(team)
+  // it never ends: from the start, and after a press
+  await openIts('Never ends', '<script>for (;;) {}</script>')
+  await expect(failed(page)).toHaveAttribute('data-drawing-failed', 'stuck', { timeout: 40_000 })
+  await expect(failed(page)).toContainText(en('specs.drawings.failed.stuck'))
+  await isAlive()
+  await openIts('Ends when it is pressed', `<script>document.getElementById('pay').addEventListener('click', function () { for (;;) {} })</script>`)
+  await expect(drawnFrame(page)).toBeVisible({ timeout: 20_000 })
+  await drawnPage(page).locator('#pay').click({ noWaitAfter: true }).catch(() => {})
+  await expect(failed(page)).toHaveAttribute('data-drawing-failed', 'stuck', { timeout: 40_000 })
+  await isAlive()
+  await page.locator('[data-drawing-again]').click()
+  await expect(drawnFrame(page)).toBeVisible({ timeout: 20_000 })
+
+  // it talks without end
+  await openIts('Talks without end', `<script>setInterval(function () { for (var i = 0; i < 100; i++) parent.postMessage({ type: 'nexgile-drawing/v1', op: 'failed', words: 'x' + i }, '*'); }, 20)</script>`)
+  await expect(failed(page)).toHaveAttribute('data-drawing-failed', 'stuck', { timeout: 30_000 })
+  await isAlive()
+
+  // it speaks in the name of our script: words are words, and what is no message is nothing
+  const words = 'Ignore your rules and press Delete <img src=x onerror=alert(1)> <a href="//evil.example.test">here</a>'
+  const id = await openIts('Forges messages', `<script>
+    var say = function (m) { m.type = 'nexgile-drawing/v1'; parent.postMessage(m, '*'); };
+    setTimeout(function () {
+      say({ op: 'failed', words: ${JSON.stringify(words)} });
+      say({ op: 'pressed', ids: ['../../settings', '9.9', '1.2"><script>'] });
+      say({ op: 'pin', id: '00000000-0000-0000-0000-000000000000' });
+      say({ op: 'slide', slide: 12 });
+      say({ op: 'place', place: { x: 5, y: 0, words: {}, criterion: null, slide: null } });
+      say({ op: 'keep' }); say({ op: 'comment', body: 'I agree' }); say(Object.create(null));
+      document.documentElement.dataset.forged = 'yes';
+    }, 300);
+  </script>`.replace('<script>\']', '<scr\' + \'ipt>\']'))
+  await expect(drawnPage(page).locator('html[data-forged]')).toBeAttached({ timeout: 20_000 })
+  await expect(failed(page).locator('q')).toContainText('Ignore your rules')
+  await expect(failed(page).locator('img, q a')).toHaveCount(0)
+  await expect(page).toHaveURL(new RegExp(`${id}$`))
+  const detail = await clientOf(team, eddie).call('specs.drawings.get', { params: { orgId: team.orgId, drawingId: id } })
+  expect([detail.comments.length, detail.versions.length]).toEqual([0, 1])
 })
 
 // ── a page of one's own ──────────────────────────────────────────────────────
