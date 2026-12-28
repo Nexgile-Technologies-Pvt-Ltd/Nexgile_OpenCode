@@ -71,14 +71,15 @@ const PAGES: Record<string, Row> = {
   // LRN-2: above the first skill stand the one that nobody uses though there is work for it, the search with the order, and the name of the
   // area; on a phone that is two lines, two lines and one
   'skills': { path: '/skills', content: '[data-skill-area] [data-row]', reached: ['first', 'controls', 'rows', 'shown'], target: { wide: [240, 15], laptop: [240, 15], phone: [359, 15] }, today: { wide: [423, 25], laptop: [423, 24], phone: [662, 15] }, presses: { today: 2, target: 1 }, list: { row: '[data-skill-area] [data-row]', today: { rows: 4, shown: 42 }, target: { rows: 18, shown: 34 } } },
-  'ask the agent': { path: '/ask', content: '[data-chat-column]', today: { wide: [368, 20], laptop: [368, 20], phone: [690, 11] }, presses: { today: 2, target: 2 } },
+  // On a phone the list of the chats stands above the open one
+  'ask the agent': { path: '/ask', content: '[data-chat-column]', reached: ['first', 'controls'], target: { phone: [370, 15] }, today: { wide: [368, 20], laptop: [368, 20], phone: [690, 11] }, presses: { today: 2, target: 2 } },
   // On a phone the bar ends at 145 pixels; the first words stand in a box, one gap and one edge of the box below it
   'automations': { path: '/automations', content: '[data-automation-figure], [data-automations-list]', reached: ['first', 'controls'], target: { phone: [168, 15] }, today: { wide: [326, 21], laptop: [378, 21], phone: [517, 11] }, presses: { today: 2, target: 1 } },
   // Empty in this project: the state of the last check stands above what the place is for
   'security': { path: '/security', content: '[data-findings-empty]', reached: ['first', 'controls'], target: { wide: [263, 15], laptop: [263, 15], phone: [294, 15] }, today: { wide: [451, 22], laptop: [451, 22], phone: [621, 12] }, presses: { today: 2, target: 2 } },
   // Open points or oddities, the state and the filters are one line above the list; on a phone two
   'open points': { path: '/open-points', content: '[data-points-list]', reached: ['first', 'controls'], target: { wide: [183, 15], laptop: [183, 15], phone: [277, 15] }, today: { wide: [543, 35], laptop: [561, 35], phone: [994, 28] }, presses: { today: 2, target: 2 } },
-  'question sets': { path: '/question-sets', content: '[data-set-part]', today: { wide: [359, 23], laptop: [359, 23], phone: [613, 12] }, presses: { today: 2, target: 2 } },
+  'question sets': { path: '/question-sets', content: '[data-set-part]', reached: ['first', 'controls'], today: { wide: [359, 23], laptop: [359, 23], phone: [613, 12] }, presses: { today: 2, target: 2 } },
   // Above the first topic stands how many there are, and on a phone the choice between the two views too
   'topics': { path: '/topics', content: '[data-topic-group]', reached: ['first', 'controls'], target: { wide: [171, 15], laptop: [171, 15], phone: [308, 15] }, today: { wide: [515, 23], laptop: [515, 23], phone: [729, 13] }, presses: { today: 2, target: 2 } },
   // Empty in this project: what the place is for begins below the line that says whom it is told to

@@ -14,6 +14,7 @@
  * that is not in the list, such as the chat of an area of a long recovery run.
  */
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { platform } from '../../../shell/platform'
@@ -75,13 +76,14 @@ function ProjectChats({ org, project, client }: { org: CurrentOrg; project: Spec
   const changes = useMemo(() => ({ client, orgId: org.orgId, projectId: project.id }), [client, org.orgId, project.id])
   // AGT-4.3: the @ picker and the files; AGT-3.2: the "/" menu of the project's skills (no page suggests any here);
   // AGT-7: the Model picker's list
+  const { t } = useTranslation()
   const pick = useMemo(() => ({ client, orgId: org.orgId, projectId: project.id }), [client, org.orgId, project.id])
   const skills = pick
   // AGT-6: Share on work item, for a role that may comment on the whole project (SGN-7)
   const part = seesLess(project)
   const share = useMemo(() => ({ client, orgId: org.orgId, canShare: project.allowed.includes('document.comment') && !part }), [client, org.orgId, project.allowed, part])
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="ask">
+    <ProjectFrame orgSlug={org.slug} project={project} current="ask" own={{ fact: t('specs.agent.chat.fact') }}>
       <div className={`${SPECS_PANEL} min-w-0`} data-project-ask="">
         <AskAgent store={store} place={place} readiness={readiness} layout="split" changes={changes} pick={pick} skills={skills} share={share} part={part} models={pick} canDownload={typeof client.download === 'function'} />
       </div>
