@@ -42,7 +42,7 @@ type Answer = NonNullable<PackageTest['answers']>[number]
 interface Given { step: TryStep; answer: Answer }
 
 /** The answers of the try, by the step that asked, in the order in which a test gives them. */
-function answersOf(steps: readonly TryStep[], { said }: Pick<SeenTry, 'said'>, compare: (a: string, b: string) => number, kept: KeptAsMadeUp): { answers: Answer[]; isInner: boolean } {
+export function answersOf(steps: readonly TryStep[], { said }: Pick<SeenTry, 'said'>, compare: (a: string, b: string) => number, kept: KeptAsMadeUp): { answers: Answer[]; isInner: boolean } {
   const given: Given[] = []
   let isInner = false
   for (const { what, problem } of said) {

@@ -149,8 +149,11 @@ export async function findBegun(tx: AreaTx, personId: string, keys: readonly str
   return row?.id ?? null
 }
 
+/** So the ids of made-up people begin, who try drafts (`../people/testers.ts`). */
+const MADE_UP = 'try:'
+
 export interface ConversationFilter {
-  /** Left out: of everybody. */
+  /** Left out: of everybody, but not of those who try a draft: those chats stand in Studio. */
   personId?: string
   package?: string
   agent?: string
@@ -171,7 +174,7 @@ export async function listConversations(tx: AreaTx, { personId, package: name, a
       work.at_work and (exists (select 1 from approvals a where a.area_id = c.area_id and a.state = 'open' and a.run_id = any (work.open)) or exists (select 1 from questions q where q.area_id = c.area_id and q.state = 'open' and q.run_id = any (work.open))) as "waitsForPerson"
     from (
       select id from conversations where area_id = ${tx.area} and state <> 'deleting'
-        ${personId === undefined ? part`` : part`and person_id = ${personId}`}
+        ${personId === undefined ? part`and person_id not like ${`${MADE_UP}%`}` : part`and person_id = ${personId}`}
         ${id === undefined ? part`` : part`and id = ${id}`}
         ${ids === undefined ? part`` : part`and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`}
         ${name === undefined ? part`` : part`and package = ${name}`}

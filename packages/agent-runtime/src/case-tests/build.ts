@@ -4,10 +4,10 @@
  * have to stay what they are in the package.
  */
 import { evaluate } from '@nexgile/agent-spec/expr'
-import { type AgentPackage, agentOfStep, byPlace, PACKAGE_LIMITS, type PackageTest, type RecordedKind, type Step, walkSteps } from '@nexgile/agent-spec/schema'
+import { SaidByOthers } from '@nexgile/agent-spec/make-tests'
+import { type AgentPackage, agentOfStep, byPlace, DOCUMENT_KINDS, PACKAGE_LIMITS, type PackageTest, type RecordedKind, type Step, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, RunEvent } from '../contracts/index.ts'
 import { withoutAttempt } from '../evals/evidence.ts'
-import { DOCUMENTS } from '../evals/recorded.ts'
 import { checkedWorkflow } from '../interpreter/checked.ts'
 import { nameOfCase } from '../interpreter/case-name.ts'
 import { canonicalJson } from '../ledger/key.ts'
@@ -122,8 +122,8 @@ interface Call {
 class Builder {
   private readonly notes = new Set<NotInTest>()
   private readonly steps = new Map<string, Step>()
-  /** All texts that a model did not write itself: what it was given, and what systems and people said. */
-  private readonly given = new Set<string>()
+  /** What it was given, and what systems and people said. */
+  private readonly given = new SaidByOthers()
   private readonly ids: ReadonlySet<string>
   private readonly clock: TestClock
 
@@ -141,10 +141,10 @@ class Builder {
     const { seen } = this
     const [first] = seen.runs
     const calls = this.calls()
-    this.remember(first.input)
-    for (const { end } of calls) if (end && 'gave' in end) this.remember(end.gave)
-    for (const { asks } of seen.runs) for (const { answer } of asks) this.remember(answer)
-    for (const { text } of seen.files.values()) if (text !== null) this.remember(text)
+    this.given.add(first.input)
+    for (const { end } of calls) if (end && 'gave' in end) this.given.add(end.gave)
+    for (const { asks } of seen.runs) for (const { answer } of asks) this.given.add(answer)
+    for (const { text } of seen.files.values()) if (text !== null) this.given.add(text)
 
     const recorded = this.recorded(calls)
     const answers = this.answers()
@@ -188,16 +188,6 @@ class Builder {
     return typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).map(([name, one]) => [name, this.withFiles(one)])) : value
   }
 
-  private stands(text: string): boolean {
-    const plain = spaced(text)
-    for (const one of this.given) if (one.includes(plain)) return true
-    return false
-  }
-  private remember(value: Json): void {
-    if (typeof value === 'string') this.given.add(spaced(value))
-    else if (typeof value === 'object' && value !== null) for (const one of Object.values(value)) this.remember(one)
-  }
-
   // ── the systems ───────────────────────────────────────────────────────────
 
   /** Each request to a system in the order of time, with the last thing that became of it. */
@@ -230,7 +220,7 @@ class Builder {
       const { kind, id } = event.tool
       const tool = kind === 'read' ? this.pkg.reads[id] : this.pkg.actions[id]
       const connection = tool && this.pkg.connections?.connections[tool.connection]
-      if (!connection || DOCUMENTS.has(connection.kind)) continue
+      if (!connection || DOCUMENT_KINDS.has(connection.kind)) continue
       if (!end) {
         if (kind === 'action') this.notes.add('no_known_end')
         continue
@@ -270,11 +260,7 @@ class Builder {
 
   /** With what a system was asked, without what another run asks in another way: its own numbers, files, and words that a model did not find in the case. */
   private asked(input: JsonObject, isByAgent: boolean): JsonObject {
-    const isSame = (value: Json): boolean => {
-      if (typeof value === 'string') return !this.ids.has(value) && !this.seen.files.has(value) && !(isByAgent && isWritten(value) && !this.stands(value))
-      return typeof value !== 'object' || value === null || Object.values(value).every(isSame)
-    }
-    return Object.fromEntries(Object.entries(input).filter(([, value]) => isSame(value)))
+    return this.given.sameAgain(input, (text) => this.ids.has(text) || this.seen.files.has(text) || (isByAgent && this.given.isOwn(text)))
   }
 
   /** The documents that were found, each with the parts of it that somebody has read. */
@@ -283,7 +269,7 @@ class Builder {
     for (const { event, end } of calls) {
       const read = event.tool.kind === 'read' ? this.pkg.reads[event.tool.id] : undefined
       const kind = read && this.pkg.connections?.connections[read.connection]?.kind
-      if (!read || !kind || kind === 'documents' || !DOCUMENTS.has(kind) || !end || !('gave' in end)) continue
+      if (!read || !kind || kind === 'documents' || !DOCUMENT_KINDS.has(kind) || !end || !('gave' in end)) continue
       const found = byConnection.get(read.connection) ?? new Map<string, { shape: CaseShape['start'][number]['documents'][number]; data: CaseData['start'][number][number] }>()
       byConnection.set(read.connection, found)
       for (const one of Array.isArray(end.gave) ? end.gave : []) {
@@ -457,11 +443,6 @@ class Builder {
     return [...Map.groupBy(all, (one) => canonicalJson(one)).values()].map((same) => ({ shape: { action: same[0]!.action, times: same.length }, data: { ...(Object.keys(same[0]!.with).length > 0 && { with: same[0]!.with }) } }))
   }
 }
-
-/** Words, and not a number, a moment or a choice: a model writes them anew each time. */
-const isWritten = (text: string): boolean => /\p{L}/u.test(text) && /\s/.test(text.trim())
-
-const spaced = (text: string): string => text.trim().replace(/\s+/g, ' ').toLowerCase()
 
 const MINUTE = 60_000
 /** As a test writes how long something takes, never longer than it did. Null: less than a minute, which nobody waits for. */

@@ -6,7 +6,7 @@ import type { CedarEngine } from '../policy/index.ts'
 import type { Problem } from '../schema/index.ts'
 import { amountsLikeThousand } from './amounts.ts'
 import { checkApps } from './apps.ts'
-import { checkChats } from './chats.ts'
+import { checkChats, checkTalks } from './chats.ts'
 import { CODES } from './codes.ts'
 import { Conditions } from './conditions.ts'
 import { checkDocuments } from './documents.ts'
@@ -139,6 +139,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkPrompts(known, add)
   checkChats(known, add)
   checkWishes(known, add)
+  checkTalks(known, add)
   checkOutside(known, add)
   checkDocuments(known, add)
   checkRecorded(known, add)

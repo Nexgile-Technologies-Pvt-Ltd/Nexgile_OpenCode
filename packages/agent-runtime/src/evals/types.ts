@@ -104,9 +104,9 @@ export interface Evidence {
 export interface SaidInTalk {
   by: 'person' | 'agent'
   text: string
-  /** Of the agent: what it read and did for this answer, and what the text rests on. */
+  /** Of the agent: what it read and did for this answer, and what the text rests on. `tool`: the read that gave it, such as `read:get-invoice`. */
   tools: Array<{ title: string; kind: 'read' | 'action' | 'other'; state: string }>
-  sources: Array<{ title: string; place: string | null }>
+  sources: Array<{ title: string; place: string | null; tool: string }>
   /** Why there is no answer. */
   problem: Problem | null
 }
@@ -132,10 +132,10 @@ export interface Room {
   readonly clock: Clock
   /** By the names of the connections. */
   readonly systems: ReadonlyMap<string, TestSystem>
-  /** Starts what the case tests. The answer is the id of the run. With `talk`, that of the first message. */
+  /** Starts what the case tests. The answer is the id of the run. A test with `talk` begins with its first message instead. */
   start(test: PackageTest): Promise<string>
   /** Somebody writes the next message to the agent of the test. The first one begins the conversation. Only when the answer to the one before is there. */
-  say(text: string): Promise<SentInTalk>
+  say(text: string, files?: readonly TestFile[]): Promise<SentInTalk>
   /** The conversation so far. `signs`: a sign stands for each value that the area hides, as for every model that judges. */
   said(how?: { signs?: boolean }): Promise<SaidInTalk[]>
   /** What this question asks. Only for an ask of the last look, of the kind `question`. */

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { type Block, blocksOf, type Inline, inlineOf, wordsOf } from '../markdown.ts'
+import { type Block, blocksOf, holdsWords, type Inline, inlineOf, readOut, wordsOf } from '../index.ts'
 
 /** A short way to write what comes out: `<b>`, `<i>`, `<s>`, `<code>` and `[1]`. */
 const shortInline = (parts: readonly Inline[]): string => parts.map((part) => {
@@ -91,6 +91,27 @@ test('nothing of a text is lost while it comes in, piece by piece', () => {
 test('what is read out and taken along has words and no signs', () => {
   expect(wordsOf('## Refund\n\nIt is **done** [source 1].\n\n- one\n- two\n\n| a | b |\n|--|--|\n| 1 | 2 |')).toBe('Refund\n\nIt is done .\n\n- one\n- two\n\na\tb\n1\t2')
   expect(wordsOf('Paid [source 2].', (number) => ` [${number}]`)).toBe('Paid  [2].')
+})
+
+test('read out, there is no mark, no sign and no space before a point', () => {
+  expect(readOut('It is **paid** [source 1], and [source 12] over [source 3].')).toBe('It is paid, and over.')
+  expect(readOut('')).toBe('')
+})
+
+describe('whether words stand in an answer', () => {
+  test.each<[string, string, boolean]>([
+    ['It can go back within **30 days** [source 1].', '30 days', true],
+    ['It can go back within **30 days** [source 1].', 'within 30 days.', true],
+    ['It can go back within 30\n  days.', '30 DAYS', true],
+    ['The amount is\u00a0480.00', 'amount is 480.00', true],
+    ['The amount is 480.00 [source 1] EUR', '480.00 EUR', true],
+    ['It can go back.', '30 days', false],
+    ['It can go back [source 30].', '30', false],
+    // somebody may write the marks into a test
+    ['It is **paid**.', '**paid**', true],
+    ['| a | b |\n|--|--|\n| 480.00 | EUR |', '480.00', true],
+    ['Anything', '', true],
+  ])('%j holds %j: %p', (text, words, expected) => expect(holdsWords(text, words)).toBe(expected))
 })
 
 test('no text takes long, whatever stands in it', () => {

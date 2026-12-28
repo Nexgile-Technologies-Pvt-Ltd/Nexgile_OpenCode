@@ -13,6 +13,7 @@ export { MOST_TO_JUDGE, rate, type RateOptions, textFor } from './rate.ts'
 export { runTest, type RunTestOptions } from './run-test.ts'
 export { caseRunsOf, isGood, runTests, type RunTestsOptions, type TestReport } from './run-tests.ts'
 export { testRelease, type ReleaseBench, type ReleaseRun, type TestReleaseOptions } from './test-release.ts'
+export { shownIn } from './talks.ts'
 export {
   CHECKS, type ActionChanges, type AskedForm, type AttemptFact, type Bench, type CheckKind, type Evidence, type Failure, type FaultOrder, type GivenFiles, type Judge, type Look, type OpenAsk, type Rated, type Room, type RunFacts, type SaidInTalk, type SentInTalk, type TestResult, type TestSystem, type ToRate,
 } from './types.ts'

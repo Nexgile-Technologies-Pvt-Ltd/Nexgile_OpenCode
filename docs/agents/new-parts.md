@@ -33,7 +33,7 @@ Each epic of [the plan](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_
 
 | Group | What is in it |
 | --- | --- |
-| `cht` | Talking with an agent on the canvas, and what a package says about a chat |
+| `cht` | Talking with an agent of a draft under [Try it](try-a-draft.md#talk-with-an-agent) and on the canvas, and what a package says about a chat |
 | `chn` | Agents in Teams, Slack and Telegram, as far as Studio sets them up |
 | `kbs` | Knowledge bases, and the pages that show what a search finds |
 | `dat` | Questions to databases in plain words |

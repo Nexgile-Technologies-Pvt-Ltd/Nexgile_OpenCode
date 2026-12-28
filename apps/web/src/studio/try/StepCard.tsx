@@ -29,7 +29,7 @@ import { fieldsOfStep, isOfInterest, needsSomebody, tookMs, wordsOfRule, wordsOf
 import type { SaidToTry } from './try-store'
 import { PinHere } from './Pins'
 import { useSaying, type Say } from './use-saying'
-import { lineOf, memoryWhy, modelWords, STEP_STATES, stepTitle, TOOL_STATES, tookWords } from './words'
+import { lineOf, memoryWhy, modelWords, ranWords, STEP_STATES, stepTitle, TOOL_STATES, tookWords } from './words'
 
 const ICONS: Readonly<Record<TryStep['state'], LucideIcon>> = { running: LoaderCircle, waiting: Hourglass, done: CircleCheck, failed: CircleAlert, skipped: CircleSlash, canceled: CircleSlash, taken_over: Redo2, pinned: Pin }
 
@@ -48,6 +48,16 @@ export interface StepCardProps {
   start: StudioTryStart | null
   onMove(): void
 }
+
+/** How a tool and a look into the memory are shown: as a box on the page of a case, and as a quiet line below an answer. */
+export interface Look { all: string; head: string }
+const BOX: Look = { all: 'rounded-md bg-sunken px-2 py-1.5', head: SUMMARY }
+export const QUIET: Look = {
+  all: 'group min-w-0',
+  head: `flex w-fit max-w-full min-h-6 cursor-pointer list-none items-center gap-1 rounded-sm text-label-sm text-secondary hover:text-foreground [&::-webkit-details-marker]:hidden ${FOCUS}`,
+}
+/** What opens a quiet line. A box has its own sign, behind its words. */
+export const Opens = ({ look }: { look: Look }) => (look === QUIET ? <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 group-open:rotate-90 rtl:rotate-180 rtl:group-open:rotate-90" /> : null)
 
 const kindWord = (t: TFunction, kind: string): string => ((STEP_KINDS as readonly string[]).includes(kind) ? t(KIND_WORDS[kind as StepKind]) : kind)
 
@@ -157,16 +167,21 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
   )
 }
 
-function Tool({ tool, model, files, pin }: { tool: TryTool; model: PackageModel; files: TryStep['files']; pin: ReactNode }) {
+export function Tool({ tool, model, files, pin, look = BOX }: { tool: TryTool; model: PackageModel; files: TryStep['files']; pin?: ReactNode; look?: Look }) {
   const { t } = useTranslation()
   const words = wordsOfTool(model, tool)
   const Icon = iconOf(tool.kind)
   const isBad = tool.state === 'refused' || tool.state === 'failed' || tool.state === 'unknown'
   return (
     <li className="min-w-0" data-try-tool={tool.id} data-tool-state={tool.state} data-tool-pinned={tool.pinned && ''}>
-      <details open={isBad || undefined} className="rounded-md bg-sunken px-2 py-1.5">
-        <summary className={SUMMARY}>
-          <span className="min-w-0"><Icon aria-hidden="true" className="me-1 inline size-3.5 text-secondary" /><span dir="auto" className="wrap-anywhere">{words.title}</span> <span className={`text-label-sm font-normal ${isBad ? 'text-destructive' : 'text-secondary'}`}>{t(tool.pinned ? 'studio.try.tool.pinned' : TOOL_STATES[tool.state])}</span></span>
+      <details open={isBad || undefined} className={look.all}>
+        <summary className={look.head}>
+          <Opens look={look} />
+          <span className="min-w-0 grow text-start">
+            <Icon aria-hidden="true" className="me-1 inline size-3.5 text-secondary" />
+            <span dir="auto" className="wrap-anywhere">{words.title}</span>
+            <span className={`font-normal ${isBad ? 'text-destructive' : 'text-secondary'}`}> · {tool.pinned ? t('studio.try.tool.pinned') : tool.ms === undefined ? t(TOOL_STATES[tool.state]) : isBad ? `${t(TOOL_STATES[tool.state])} · ${ranWords(t, tool.ms)}` : ranWords(t, tool.ms)}</span>
+          </span>
         </summary>
         <div className="mt-2 flex min-w-0 flex-col gap-2">
           {tool.problem && <p dir="auto" className="text-destructive wrap-anywhere">{tool.problem.message}</p>}
@@ -180,7 +195,7 @@ function Tool({ tool, model, files, pin }: { tool: TryTool; model: PackageModel;
 }
 
 /** What an agent looked for in its memory, or kept in it. */
-function Memory({ used }: { used: TryMemory }) {
+export function Memory({ used, look = BOX }: { used: TryMemory; look?: Look }) {
   const { t } = useTranslation()
   const isRefused = used.refused !== null && used.refused !== 'known'
   const title = used.does === 'recall'
@@ -188,8 +203,11 @@ function Memory({ used }: { used: TryMemory }) {
     : used.refused === null ? t('studio.try.step.memory.kept') : used.refused === 'known' ? t('studio.try.step.memory.known') : t('studio.try.step.memory.refused')
   return (
     <li className="min-w-0" data-try-memory={used.does} data-memory-refused={used.refused ?? undefined}>
-      <details open={isRefused || undefined} className="rounded-md bg-sunken px-2 py-1.5">
-        <summary className={SUMMARY}><Brain aria-hidden="true" className="me-1 inline size-3.5 text-secondary" /><span className="wrap-anywhere">{title}</span></summary>
+      <details open={isRefused || undefined} className={look.all}>
+        <summary className={look.head}>
+          <Opens look={look} />
+          <span className="min-w-0 grow text-start wrap-anywhere"><Brain aria-hidden="true" className="me-1 inline size-3.5 text-secondary" />{title}</span>
+        </summary>
         <div className="mt-2 flex min-w-0 flex-col gap-2">
           {isRefused && <p className="wrap-anywhere">{memoryWhy(t, used.refused!)}</p>}
           <Shown label={t('studio.try.step.input')} value={used.input} fields={[]} name="memory-input" />

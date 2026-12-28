@@ -1,5 +1,5 @@
 /** Agents that people talk with: what a workflow around them would decide has to stand in the files of the agent and its tools (docs/agents/conversations.md). */
-import { filePath, limitsOf, type Agent } from '../schema/index.ts'
+import { filePath, limitsOf, saidInTest, type Agent } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -10,6 +10,27 @@ export function checkChats(known: Known, add: Add): void {
     checkMemories(known, agent, add)
     checkPromptValues(agent, add)
     checkTemplateValues(agent, add)
+  }
+}
+
+/** Tests of a conversation (`talk`). That people can talk with the agent at all is looked at with the wishes of simulated users. */
+export function checkTalks(known: Known, add: Add): void {
+  for (const test of Object.values(known.pkg.tests)) {
+    const agent = test.talk && test.agent !== undefined ? known.agent(test.agent) : undefined
+    if (!agent?.chat) continue
+    const { person } = test
+    const [file, of] = [filePath('tests', test.id), filePath('agents', agent.id)]
+    const open = agent.chat.open_to
+    if (person && !person.roles?.some((role) => open.includes(role))) {
+      add({ code: 'TALK_NOT_POSSIBLE', file, path: ['person', ...(person.roles ? ['roles'] : [])], message: `The person of the test may not talk with the agent "${agent.id}": it is open to ${listed(open)}.`, fix: `Give the person one of these roles ${HERE}, or add the role to "open_to" in ${of}.` })
+    }
+    const reads = new Set(known.teamOf(agent).flatMap((member) => member.tools))
+    saidInTest(test).forEach(({ answer }, index) => answer?.sources?.forEach((source, at) => {
+      const read = source.slice('read:'.length)
+      // another part of the check says that there is no such read
+      if (reads.has(source) || known.is('reads', read) !== 'there') return
+      add({ code: 'TALK_NOT_POSSIBLE', file, path: ['talk', index, 'answer', 'sources', at], message: `The agent "${agent.id}" cannot use "${source}", so no answer of it can rest on it.`, fix: `Take a read that stands in "tools" of ${of}, or add this one there.` })
+    }))
   }
 }
 

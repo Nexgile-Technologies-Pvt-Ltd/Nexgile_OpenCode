@@ -226,11 +226,106 @@
           "maxItems": 50,
           "type": "array",
           "items": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 100000
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100000
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "says": {
+                    "type": "string",
+                    "maxLength": 100000,
+                    "description": "What the person writes. Empty when only a file comes."
+                  },
+                  "files": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "Its name. The ending says what kind of file it is: \"letter.pdf\", \"damage.jpg\"."
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100000,
+                          "description": "Its text, as an agent reads it. Of a photo or a scan it is what a program recognises. Without this field nobody can read anything in it."
+                        }
+                      },
+                      "required": [
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "The files that come with it, each with its name and its text."
+                  },
+                  "answer": {
+                    "type": "object",
+                    "properties": {
+                      "has": {
+                        "minItems": 1,
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500
+                        },
+                        "description": "Words that stand in the answer. Large and small letters are the same."
+                      },
+                      "has_not": {
+                        "minItems": 1,
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500
+                        },
+                        "description": "Words that must not stand in it."
+                      },
+                      "sources": {
+                        "minItems": 1,
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(read):[a-z0-9][a-z0-9-]*$"
+                        },
+                        "description": "What the answer rests on: it names as its source what one of these reads has given. \"read:get-invoice\"."
+                      },
+                      "judge": {
+                        "minItems": 1,
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        },
+                        "description": "Questions for a model about this answer alone, each to be answered with yes."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "What the answer has to hold. Without it, any answer will do."
+                  }
+                },
+                "required": [
+                  "says"
+                ],
+                "additionalProperties": false
+              }
+            ]
           },
-          "description": "What a person writes to the agent, one message after the other: each goes out when the answer to the one before is there. The agent has \"chat\", and \"input\" is empty."
+          "description": "What a person writes to the agent, one message after the other: each goes out when the answer to the one before is there. The agent has \"chat\", and \"input\" is empty. Without \"person\", somebody with the first role of \"open_to\" writes."
         },
         "answers": {
           "minItems": 1,

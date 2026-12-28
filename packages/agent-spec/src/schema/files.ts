@@ -29,6 +29,8 @@ export const ManifestSchema = z
 export type Manifest = z.infer<typeof ManifestSchema>
 
 export const CONNECTION_KINDS = ['http', 'mcp', 'a2a', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents', 'app', 'knowledge'] as const
+/** Those that hold documents. A test has these itself, in `start` or in the package, and they are searched as in real work. */
+export const DOCUMENT_KINDS: ReadonlySet<string> = new Set(['documents', 'knowledge', 'sharepoint'])
 export type ConnectionKind = (typeof CONNECTION_KINDS)[number]
 
 export const ConnectionSchema = z

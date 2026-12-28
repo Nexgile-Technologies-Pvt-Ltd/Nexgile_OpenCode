@@ -2099,7 +2099,7 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `kept[].is` |  | any value | The value. |
 | `kept[].has` |  | list: whole number or text | What is in the list. |
 | `input` | yes | by name: any value | The input of what is tested. For a file that a person gave, its name and its text, as in an answer. |
-| `talk` |  | list: text | What a person writes to the agent, one message after the other: each goes out when the answer to the one before is there. The agent has "chat", and "input" is empty. |
+| `talk` |  | list: text or fields | What a person writes to the agent, one message after the other: each goes out when the answer to the one before is there. The agent has "chat", and "input" is empty. Without "person", somebody with the first role of "open_to" writes. |
 | `answers` |  | list: fields | What people answer. |
 | `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. |
 | `answers[].by` |  | text | In which role the person answers: the one that is asked, or the stand-in, who is asked when the deadline is over. "outside": one of the people outside the company whom the package asks. |

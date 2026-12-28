@@ -78,7 +78,7 @@ export function wayWord(t: TFunction, ids: readonly string[], id: string, path: 
   if (first === 'agent') return wordOf(t, `studio.canvas.kind.${id}`) ?? id
   return wordOf(t, `studio.form.way.${groupOf(ids, path)}.${id}`) ?? id
 }
-const groupOf = (ids: readonly string[], path: StepPath): string => (path.at(-1) === 'agents_may' ? 'agents_may' : WAYS[ids[0] ?? '']) ?? (ids.includes('expr') ? 'cell' : ids.includes('one') && ids.includes('list') ? 'values' : ids.includes('each') ? 'result' : path.at(-1) === 'undo' ? 'undo' : 'until')
+const groupOf = (ids: readonly string[], path: StepPath): string => (path.at(-1) === 'agents_may' ? 'agents_may' : WAYS[ids[0] ?? '']) ?? (ids.includes('says') ? 'talk' : ids.includes('expr') ? 'cell' : ids.includes('one') && ids.includes('list') ? 'values' : ids.includes('each') ? 'result' : path.at(-1) === 'undo' ? 'undo' : 'until')
 
 /** What a form offers only where a new part is switched on: what comes with the ready connections (CNX-3), the rows of a file (FIL-3), and questions about tables (DAT-5). */
 export interface NewParts {

@@ -21,6 +21,8 @@ export interface OrderInput<K extends StudioLinkOrderKind = StudioLinkOrderKind>
   said: OrderTalk
   /** Tells how far it is. It is said again until Studio has it, and ends when the order does. */
   tell(progress: TryProgress): Promise<void>
+  /** After `stopped`: tells how it ended and what it has cost, which nobody knows before. Said once, and no mistake when Studio does not hear it. */
+  tellLast(progress: TryProgress): Promise<void>
   /** Aborted when nobody waits for it any more: the work ends. */
   stopped: AbortSignal
   /** Aborted when this program begins to end. Work that another program can go on with, without losing anything, is left now. */

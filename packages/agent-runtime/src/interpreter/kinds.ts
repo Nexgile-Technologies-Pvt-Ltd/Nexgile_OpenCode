@@ -29,7 +29,7 @@ import { notReadable, placeOf, StepProblem } from './problems.ts'
 import { readAgain } from './read-again.ts'
 import { classify, improve, rank } from './scores.ts'
 import { tooLarge } from './size.ts'
-import { eventSignal, goOnSignal, runSignal, type RunStart } from './services.ts'
+import { eventSignal, goOnSignal, runSignal, type RunStart, type TrySupport } from './services.ts'
 import type { FileRow } from '../store/index.ts'
 import type { FileSource, FileWritten, NotWritten } from '../written-files/index.ts'
 import {
@@ -399,6 +399,8 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
   const words = turn && before ? await readAgain(services.clock, () => chatsOf(run).words(scope, turn, before, { history, key: `${name.key}/older` })) : undefined
   if (words === null) return run.fails(`${name.key}@words`, new StepProblem('data_deleted', 'What was said in this conversation is deleted.'))
   const budgets = sharedBudgets(budgetsOver(start, run.checked.pkg, ctx.retries), run.checked.pkg, services.agents)
+  // whoever tries the agent of a draft by talking to it sees what it was told
+  const onAsked = turn && start.trial && services.tries ? (given: Parameters<TrySupport['keepTold']>[1]) => services.tries!.keepTold(scope, given) : undefined
   // the person hears that there is no answer, and says when to try again
   const waitsForModel = start.waitsForModels === true && !turn && !run.checked.answersFailureOf(step)
   // As it was when the step began: one that has failed for something under an older version does not wait for it now, because its run went on
@@ -411,7 +413,7 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
     const request = agentRequest(run, step.agent, key, value, rests)
     const { limits } = request.agent
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
-    const result = await runAgentStep({ ...request, ...(words && { chat: words.message, files: words.files, isWatched: true }), ...(reader && { reader }), budgets, until: frame.deadline, allowed: run.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
+    const result = await runAgentStep({ ...request, ...(words && { chat: words.message, files: words.files, isWatched: true }), ...(reader && { reader }), ...(onAsked && { onAsked }), budgets, until: frame.deadline, allowed: run.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
     if (result.receipts.length > 0 || (result.kind === 'failed' && result.code === 'action_unknown')) hasActed(step.id, frame.stretch)
     if (result.kind === 'failed' && result.code === 'overdue') return OVERDUE
     if (result.kind === 'failed') failures++

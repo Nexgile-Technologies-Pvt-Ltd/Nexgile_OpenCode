@@ -129,6 +129,8 @@ const REFUSED_TO_HIM: Record<string, number> = {
   'studio.registry.deleteView': 404,
   // the request asks for the locked cases, which are for whoever may approve
   'studio.tests.files': 403,
+  // the request names a try that nobody has started
+  'studio.tryPins.add': 404,
   // no Runtime for tests stands ready
   'studio.tries.start': 404,
   'studio.judges.measure': 404,

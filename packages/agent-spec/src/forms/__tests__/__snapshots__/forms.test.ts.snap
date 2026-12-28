@@ -499,6 +499,10 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "array",
     "object",
   ],
+  "tests talk.*": [
+    "one",
+    "says",
+  ],
   "wishes with": [
     "agent",
     "workflow",

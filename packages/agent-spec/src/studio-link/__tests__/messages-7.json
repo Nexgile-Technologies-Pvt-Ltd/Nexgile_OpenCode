@@ -1,0 +1,51 @@
+{
+  "area": { "id": "sales-tests", "isTest": true, "open": 1, "active": [], "models": [{ "role": "main", "model": "careful-1" }], "files": true, "chat": true },
+  "order": {
+    "do": "try", "id": "0194b6a2-0000-7000-8000-0000000000f6", "link": 7, "area": "sales-tests",
+    "start": { "agent": "refunds" },
+    "input": {},
+    "model": "main",
+    "chat": {
+      "text": "And a broken one?",
+      "files": [{ "name": "note.txt", "text": "The lamp is broken." }, { "name": "photo.png", "kept": { "id": "0194b6a2-0000-7000-8000-0000000000fa", "bytes": 48123, "digest": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef" } }],
+      "after": "0194b6a2-0000-7000-8000-0000000000f5",
+      "as": { "roles": ["employee"] }
+    }
+  },
+  "progress": {
+    "steps": [
+      {
+        "key": "answer@told", "id": "answer", "kind": "told", "state": "done", "startedAt": null, "endedAt": null, "output": null, "problem": null, "costUsd": "0",
+        "input": {
+          "value": {
+            "role": "main", "call": 2, "instructions": "You work at the help desk.",
+            "messages": [
+              { "by": "person", "text": "And a broken one?", "pictures": 1 },
+              { "by": "agent", "text": "", "tools": [{ "name": "read_find_rules", "input": { "question": "broken" } }] },
+              { "by": "tool", "text": "[source 1] A broken lamp can always go back.", "tools": [{ "name": "read_find_rules", "input": null }] }
+            ],
+            "tools": [{ "name": "read_find_rules", "description": "Look into the rules", "input": { "type": "object" } }]
+          }
+        },
+        "rules": [], "models": [], "tools": [], "asks": [], "leftOut": 0, "waits": null
+      },
+      {
+        "key": "answer", "id": "refunds", "kind": "agent", "state": "running", "startedAt": "2026-12-28T17:00:00.000Z", "endedAt": null, "input": null, "output": null, "problem": null, "costUsd": "0.0121",
+        "rules": [], "models": [{ "role": "main", "model": "careful-1", "inputTokens": 900, "outputTokens": 40, "costUsd": "0.0121", "failure": null }],
+        "tools": [{ "key": "answer/rules", "kind": "read", "id": "find-rules", "input": { "value": { "question": "broken" } }, "state": "done", "output": { "value": [] }, "problem": null, "ms": 88 }],
+        "asks": [],
+        "talk": {
+          "text": "It can always go back [source 1].", "by": "agent",
+          "sources": [
+            { "number": 1, "title": "Returns and refunds", "tool": "read:find-rules", "key": "answer/rules", "document": { "address": "documents/returns.md", "version": "v1", "places": ["Returns and refunds > What is broken"] } },
+            { "number": 2, "title": "Invoice", "tool": "read:get-invoice", "key": null, "document": null }
+          ],
+          "firstWordMs": 420, "waitedMs": 0
+        },
+        "leftOut": 0, "waits": null
+      }
+    ],
+    "said": [],
+    "costUsd": "0.0121"
+  }
+}

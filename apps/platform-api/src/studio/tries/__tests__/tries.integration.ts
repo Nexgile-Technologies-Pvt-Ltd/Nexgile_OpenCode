@@ -83,7 +83,8 @@ afterAll(async () => {
 
 describe('who may do what', () => {
   type Call = { method: string; rest: (id: string) => string; body?: (id: string) => unknown; ok: number; edits?: true }
-  const CALLS: Record<keyof typeof STUDIO_TRIES_ROUTES, Call> = {
+  // those of a conversation are in try-chats.integration.ts
+  const CALLS: Record<Exclude<keyof typeof STUDIO_TRIES_ROUTES, 'studio.tries.chats' | 'studio.tries.chat'>, Call> = {
     'studio.tries.list': { method: 'GET', rest: () => '', ok: 200 },
     'studio.tries.start': { method: 'POST', rest: () => '', body: () => body(), ok: 201, edits: true },
     'studio.tries.look': { method: 'GET', rest: (id) => `/${id}`, ok: 200 },
@@ -203,7 +204,7 @@ describe('a try from its start to its end', () => {
     expect(await look(strange)).toMatchObject({ try: { state: 'not_run' }, result: null, failure: { reason: 'answer_not_understood' } })
   })
 
-  test('somebody stops it: the Runtime hears so while its question is open, and nothing that it tells later is kept', async () => {
+  test('somebody stops it: the Runtime hears so while its question is open, and tells how it ended and what it has cost; a minute later nothing is kept any more', async () => {
     const id = await running()
     await program.progress(id, { steps: [{ key: 'read' }] })
     const open = program.news({ busy: [id], free: 0, wait: true, heard: [] })
@@ -212,9 +213,15 @@ describe('a try from its start to its end', () => {
     const res = await stop(id, c.members.A.admin)
     expect([res.status, StudioTry.parse(res.body).state]).toEqual([200, 'stopped'])
     expect((await open).stopped).toEqual([id])
-    await program.progress(id, { steps: [{ key: 'more' }] })
+    const before = await look(id)
+    w.clock.now += 59_000
+    await program.progress(id, { steps: [{ key: 'read', state: 'canceled' }], costUsd: '0.016935' })
+    const after = await look(id, before.at)
+    expect([after.try.state, after.try.costUsd, after.steps.map(({ place, step }) => [place, step.key, step.state])]).toEqual(['stopped', '0.016935', [[0, 'read', 'canceled']]])
+    w.clock.now += 1_000
+    await program.progress(id, { steps: [{ key: 'more' }], costUsd: '9' })
     await program.answer(id, { result: madeUpResult() })
-    expect(await look(id)).toMatchObject({ try: { state: 'stopped' }, steps: { length: 1 }, result: null, failure: null })
+    expect(await look(id)).toMatchObject({ try: { state: 'stopped', costUsd: '0.016935' }, steps: { length: 1 }, result: null, failure: null })
     // a second click, and one before a Runtime took it
     expect((await stop(id)).status).toBe(200)
     const [waits] = (await start()) as [StudioTry]

@@ -92,7 +92,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     kept: base.around?.kept?.(kept) ?? kept,
     chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock, live: base.live, cancel }),
     journal, events, runs: base.around?.runs?.(runs) ?? runs,
-    tries: new StoredTrySupport({ store, clock, releases, content: base.content }),
+    tries: new StoredTrySupport({ store, keys: base.settings.encryptionKeys, clock, releases, content: base.content }),
     repeats: new StoredRepeatSupport({ store, record, releases }),
     onProblem: (what, error) => base.log.warn(what, errorWords(error)),
   }

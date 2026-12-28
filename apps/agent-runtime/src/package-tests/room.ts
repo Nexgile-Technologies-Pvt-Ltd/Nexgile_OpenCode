@@ -1,14 +1,17 @@
 /** One area of a running program for one test: it starts what the test names, says when nothing is at work, and reads what happened. */
 import type { ActionResult, Json, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { type AskedForm, type Evidence, evidenceOf, filesOpened, type GivenFiles, type Look, type OpenAsk, type RecordedSystems, type Room, type RunFacts, type SaidInTalk, type SeenRun, type SentInTalk, type TestSystem } from '@nexgile/agent-runtime/evals'
-import type { MessageView } from '@nexgile/agent-runtime/conversations'
+import { type AskedForm, type Evidence, evidenceOf, filesOpened, type GivenFiles, type Look, type OpenAsk, type RecordedSystems, type Room, type RunFacts, type SaidInTalk, type SeenRun, type SentInTalk, shownIn, type TestSystem } from '@nexgile/agent-runtime/evals'
+import { type KeptAnswer, type MessageView, TalkTexts } from '@nexgile/agent-runtime/conversations'
+import { readCaseKey } from '@nexgile/agent-runtime/record'
 import { sum } from '@nexgile/agent-runtime/models'
 import { bytesTold } from '@nexgile/agent-runtime/files'
 import { type InboxClockwork, StoredCaseFiles } from '@nexgile/agent-runtime/people'
 import { type AskedKept, type KeptAtTheEnd, keptAtTheEnd } from '@nexgile/agent-runtime/kept-values'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
-import { type ApprovalRow, type AreaTx, FINAL_RUN_STATES, getApproval, getQuestion, getRun, type Kept, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
-import { type AgentPackage, agentOfStep, mediaTypeOf, readPart, TestFileSchema, walkSteps } from '@nexgile/agent-spec/schema'
+import { type ApprovalRow, type AreaTx, FINAL_RUN_STATES, getApproval, getPersonInArea, getQuestion, getRun, getTurnOfRun, type Kept, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
+import { CHAT_STEP, chatAgentOf } from '@nexgile/agent-spec/chats'
+import { withoutSigns } from '@nexgile/agent-runtime/agent-step'
+import { type AgentPackage, agentOfStep, mediaTypeOf, readPart, type TestFile, TestFileSchema, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
 import type { SharedTime } from './clock.ts'
 import type { OpenSystems } from './systems.ts'
@@ -86,13 +89,8 @@ export class ProgramRoom implements Room {
     this.clock = parts.time.clock
   }
 
-  async start({ input, talk }: Parameters<Room['start']>[0]): Promise<string> {
+  async start({ input }: Parameters<Room['start']>[0]): Promise<string> {
     const { runtime, areaId, workflow, starter, isForStarter, files } = this.parts
-    if (talk) {
-      const sent = await this.say(talk[0]!)
-      if (sent.kind === 'refused') throw new Error(`The conversation did not begin: ${sent.message}`)
-      return sent.runId
-    }
     await this.parts.writes.begin()
     for (const [id, file] of files) {
       const told = await runtime.files.tell(areaId, { kind: 'person', id: starter }, file, id)
@@ -104,11 +102,17 @@ export class ProgramRoom implements Room {
     return (this.runId = started.runId)
   }
 
-  async say(text: string): Promise<SentInTalk> {
-    const { runtime: { conversations }, areaId, pkg, talk, starter } = this.parts
+  async say(text: string, given: readonly TestFile[] = []): Promise<SentInTalk> {
+    const { runtime: { conversations, files }, areaId, pkg, talk, starter } = this.parts
     if (!talk) throw new Error('Nobody talks in this room.')
-    const message = { areaId, person: { id: starter, roles: talk.roles }, text }
     if (this.runId === null) await this.parts.writes.begin()
+    const ids: string[] = []
+    for (const file of given) {
+      const told = await files.tell(areaId, { kind: 'person', id: starter }, file)
+      if (told.kind === 'refused') return { kind: 'refused', code: told.reason, ended: false, message: `The file "${file.name}" cannot come with it. ${told.message}` }
+      ids.push(told.file.id)
+    }
+    const message = { areaId, person: { id: starter, roles: talk.roles }, text, files: ids }
     const sent = this.conversation === null ? await conversations.begin({ ...message, package: pkg.manifest.name, agent: talk.agent }) : await conversations.send({ ...message, conversation: this.conversation })
     if (sent.kind === 'refused') return { kind: 'refused', code: sent.reason, ended: ENDED.has(sent.reason), message: sent.message }
     if (this.runId === null) this.parts.recorded?.begin()
@@ -142,6 +146,19 @@ export class ProgramRoom implements Room {
       options: Object.fromEntries(Object.entries(request.details ?? {}).flatMap(([field, { options }]) => (options ? [[field, options]] : []))),
       isForStarter: isOutside || isNamed || (talk?.roles.includes(name) ?? false) || peopleOf(name).includes(starter),
     }
+  }
+
+  /** What a person wrote and an agent answered in this run. Null: it is none of a conversation. */
+  private async saidInRun(runId: string): Promise<{ message: string; answer: KeptAnswer | null } | null> {
+    const { runtime: { store, settings }, areaId } = this.parts
+    const found = await store.inArea(areaId, async (tx) => {
+      const turn = await getTurnOfRun(tx, runId)
+      return turn && { turn, caseKey: await readCaseKey(settings.encryptionKeys, tx, { areaId, caseId: (await getRun(tx, runId))!.caseId }) }
+    }, 'tests.said')
+    if (!found) return null
+    const texts = new TalkTexts(store.objects)
+    const { turn: { said, answered }, caseKey } = found
+    return { message: (await texts.openSaid({ areaId, runId }, caseKey, said))?.text ?? '', answer: answered && (await texts.openAnswer({ areaId, runId }, caseKey, answered)) }
   }
 
   async look(runId: string): Promise<Look> {
@@ -327,7 +344,7 @@ export class ProgramRoom implements Room {
     // a test names the true value, and the area hides it from the ledger and from the steps
     const known = async (caseId: string, value: Json): Promise<Json> => (await content.reveal({ areaId, caseId, value })).value
     const talk = this.conversation === null ? null : await this.said({ signs: true })
-    const shown = talk ? talkIn(talk) : { input: await load(run.input), output: outputOf(await load(run.output)) }
+    const shown = talk ? shownIn(talk) : { input: await load(run.input), output: outputOf(await load(run.output)) }
     const end = steps.findLast(({ kind, state }) => kind === 'end' && state === 'done')
     return {
       state: FINAL.has(run.state) ? (run.state as RunFacts['state']) : 'waiting',
@@ -365,9 +382,14 @@ export class ProgramRoom implements Room {
       const last = new Map(steps.map((step) => [step.key, step]))
       const agents = new Map<string, string>()
       if (Object.hasOwn(pkg.workflows, workflow)) walkSteps(pkg.workflows[workflow]!, (step) => void (agentOfStep(step) !== null && agents.set(step.id, agentOfStep(step)!)))
+      // what an agent of a conversation gets and gives stands with the conversation, and its step says neither
+      const said = chatAgentOf(workflow) === null ? null : await this.saidInRun(id)
       runs.push({
         caseId,
-        steps: await Promise.all([...last.values()].map(async ({ key, step, kind, state, input, output }) => ({ key, agent: kind === 'agent' ? (agents.get(step) ?? agentAlone ?? step) : null, isDone: state === 'done', input: await load(input), output: await load(output) }))),
+        steps: await Promise.all([...last.values()].map(async ({ key, step, kind, state, input, output }) => ({
+          key, agent: kind === 'agent' ? (agents.get(step) ?? agentAlone ?? step) : null, isDone: state === 'done',
+          ...(said && step === CHAT_STEP ? { input: { message: said.message }, output: said.answer && { answer: withoutSigns(said.answer.text) } } : { input: await load(input), output: await load(output) }),
+        }))),
         events,
       })
     }
@@ -402,19 +424,12 @@ const BUSY: Look = { kind: 'busy' }
 /** Why a conversation takes no more messages, whatever is written. */
 const ENDED: ReadonlySet<string> = new Set(['ended', 'too_many_messages'])
 
-/** The last answer, and what was said before it. The run has neither: it names the message by its digest. */
-function talkIn(said: readonly SaidInTalk[]): RunFacts['shown'] {
-  const last = said.at(-1)
-  const hasAnswer = last?.by === 'agent' && last.problem === null
-  return { input: { talk: (hasAnswer ? said.slice(0, -1) : said).map(({ by, text }) => ({ by, text })) }, output: hasAnswer ? last.text : null }
-}
-
 function saidIn(message: MessageView): SaidInTalk {
   const said: SaidInTalk = { by: message.role, text: message.parts.flatMap((part) => (part.kind === 'text' ? [part.text] : [])).join(''), tools: [], sources: [], problem: null }
   if (message.role === 'person') return said
   for (const part of message.parts) {
     if (part.kind === 'tool') said.tools.push({ title: part.title, kind: part.tool.kind === 'read' || part.tool.kind === 'action' ? part.tool.kind : 'other', state: part.state })
-    if (part.kind === 'source') said.sources.push({ title: part.title, place: part.document?.places?.at(-1) ?? null })
+    if (part.kind === 'source') said.sources.push({ title: part.title, place: part.document?.places?.at(-1) ?? null, tool: part.tool })
   }
   return { ...said, problem: message.problem && { code: message.problem.code, message: message.problem.message } }
 }

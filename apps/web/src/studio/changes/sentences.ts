@@ -212,6 +212,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['workflow.decides_about', { as: v.decidesAbout }],
   // tests
   ['test.answers', { as: v.answers }],
+  ['test.talk', { as: v.saidInTest }],
   ['test.expect.actions', { as: v.expectedAction }],
   ['test.expect.judges', { as: v.judged }],
   ['test.expect.other_changes', { as: v.otherChange, reason: true }],
@@ -221,7 +222,6 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['test.person', { as: v.testPerson }],
   ['test.recorded', { as: v.recorded }],
   // simulated users and what they want
-  ['test.talk', TEXT],
   ...all('persona.knows persona.never_says persona.title wish.knows wish.must_not.do wish.must_not.say wish.reached wish.title', PLAIN),
   ...all('persona.who persona.writes wish.wants', TEXT),
   ...all('persona.attacks wish.refused', { as: v.yesNo }),

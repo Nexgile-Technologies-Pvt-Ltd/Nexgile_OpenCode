@@ -60,6 +60,27 @@ describe('a try that runs', () => {
     expect(asked).toEqual([0, 0, 4, 9])
     expect(pauses.map(({ ms }) => ms)).toEqual([1_000, 1_000, 1_000])
   })
+  test('that somebody stops is looked at a few times more: only then it is known what it has cost', async () => {
+    const STOPPED = { ...DONE, state: 'stopped' } as const
+    const { start, store, asked, pauses, go, now, keys } = setUp([
+      look({ steps: [placed(1, { key: 'read-letter', state: 'running', endedAt: null })], at: 4 }),
+      look({ try: tried({ ...STOPPED, costUsd: '0' }), at: 4 }),
+      error(500),
+      look({ try: tried({ ...STOPPED, costUsd: '0.02' }), steps: [placed(1, { key: 'read-letter', state: 'canceled' })], at: 5 }),
+      ...Array.from({ length: 3 }, () => look({ try: tried({ ...STOPPED, costUsd: '0.02' }), at: 5 })),
+    ])
+    start()
+    await settled()
+    await go()
+    expect([now().seen!.try.state, now().seen!.try.costUsd, store.isAtRest]).toEqual(['stopped', '0', false])
+    for (let turn = 0; turn < 4; turn++) await go()
+    expect([now().seen!.try.costUsd, keys(), store.isAtRest]).toEqual(['0.02', ['read-letter canceled'], false])
+    await go()
+    expect(store.isAtRest).toBe(true)
+    await go()
+    expect(asked).toEqual([0, 4, 4, 4, 5, 5, 5])
+    expect(pauses.map(({ ms }) => ms)).toEqual([1_000, 500, 2_000, 1_000, 2_500, 5_000])
+  })
   test('steps stand in the order in which they began, also when an earlier one comes later', async () => {
     const { start, keys, go } = setUp([look({ steps: [placed(3, { key: 'c' }), placed(1, { key: 'a' })], at: 2 }), look({ steps: [placed(2, { key: 'b' })], at: 3 })])
     start()

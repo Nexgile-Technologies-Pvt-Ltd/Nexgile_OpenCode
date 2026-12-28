@@ -290,9 +290,9 @@ run `studio leave` in the copy.
 - **Old Runtimes.** A field that one side does not know is left out and is no error. What changes the meaning of an order gets a new
   `STUDIO_LINK_VERSION`, and Studio gives no order to a Runtime that is too old for it. `messages-1.json` beside the tests holds the messages
   of the first programs, `messages-2.json` the order for a judge, `messages-3.json` those about the tables of a database, and
-  `messages-4.json` a try of one step alone, with whether each area runs code (`areas[].code`) and what the programs of a step printed, and
-  `messages-5.json` a try with [pinned answers](try-a-draft.md#pinned-answers), and `messages-6.json` a text that somebody tries. The schemas have
-  to read them for ever.
+  `messages-4.json` a try of one step alone, with whether each area runs code (`areas[].code`) and what the programs of a step printed,
+  `messages-5.json` a try with [pinned answers](try-a-draft.md#pinned-answers), `messages-6.json` a text that somebody tries, and `messages-7.json`
+  a [chat with an agent](try-a-draft.md#talk-with-an-agent), with whether each area has one (`areas[].chat`). The schemas have to read them for ever.
 - **The lock of a text** is `texts.ts` beside the messages: X25519, HKDF-SHA-256 and AES-256-GCM. The Runtime makes its key for it from the one with
   which it signs, so every copy of the program has the same one, and says the public half with each question (`textKey`).
 

@@ -1998,6 +1998,10 @@ The base tables:
 - `0512_studio_skills.sql` (LIB-2, [../agents/skills.md](../agents/skills.md)) makes the library of skills out of the shared texts of 0393: a version can
   have files beside its text (`studio_text_files`) and waits until a second person approved it, a skill has somebody who answers for it, and can be for some
   projects only (`studio_text_shares`). Expand only.
+- `0513_studio_try_chats.sql` (CHT-6, [try a draft](../agents/try-a-draft.md#talk-with-an-agent)) adds to `studio_tries` which conversation a message
+  to an agent belongs to (`chat_id`, the id of the first try of its first message), the number of the message in it (`chat_turn`) and the first
+  words for the list (`chat_title_encrypted`, with the organisation's key). Empty for every other try. Expand only.
+- `0514_studio_try_chats_index.sql` adds the index `studio_tries_chat_idx` for them, built while the table is in use.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

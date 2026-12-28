@@ -4,6 +4,7 @@ import type { JudgeCheck } from '../schema/judges.ts'
 import type { PartName } from '../schema/package.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import type { Json } from '../schema/values.ts'
+import { saidInTest } from '../schema/tests.ts'
 import { agentOfStep, walkSteps } from '../schema/workflows.ts'
 import type { ValuePath } from './types.ts'
 
@@ -112,6 +113,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
       add('reads', one.read, ['recorded', index, 'read'])
       add('actions', one.action, ['recorded', index, 'action'])
     })
+    saidInTest(test).forEach(({ answer }, index) => answer?.sources?.forEach((source, at) => add('reads', source.slice('read:'.length), ['talk', index, 'answer', 'sources', at])))
     test.expect.systems?.forEach((system, index) => add('reads', system.read, ['expect', 'systems', index, 'read']))
     test.expect.actions?.forEach((action, index) => add('actions', action.action, ['expect', 'actions', index, 'action']))
     test.expect.kept?.forEach(({ workflow }, index) => add('workflows', workflow, ['expect', 'kept', index, 'workflow']))

@@ -58,11 +58,12 @@ export class TestReleases {
     this.started.set(installed, all)
     // a rule and an action can have the same id
     const { kind, id } = testedBy(test)
-    const name = `${kind}:${id}${test.recorded ? ' recorded' : ''}`
+    const name = `${kind}:${id}${test.recorded ? ' recorded' : ''}${test.talk ? ' talk' : ''}`
     let started = all.get(name)
     if (!started) {
       const { pkg, workflow } = runnableOf(test.recorded ? withRecordedSystems(installed) : installed, test)
-      started = { ...pkg, workflows: { ...pkg.workflows, [workflow]: { ...pkg.workflows[workflow]!, triggers: [BY_HAND] } } }
+      // a person begins a conversation with a message, as they do outside of a test
+      started = test.talk ? pkg : { ...pkg, workflows: { ...pkg.workflows, [workflow]: { ...pkg.workflows[workflow]!, triggers: [BY_HAND] } } }
       all.set(name, started)
     }
     return started

@@ -390,8 +390,8 @@ export class ProgramBench implements Bench {
     const [judgeArea, ...free] = areas as [string, ...string[]]
     const clock = new TestClock(at ?? undefined)
     await assertDatabaseForTests(settings)
-    // a test can begin with a file, and says what stands in a knowledge base, whatever the area itself has. A script fails by itself where there is no box
-    const features = [...new Set([...area.features, 'files' as const, 'knowledge' as const, 'sealed_box' as const])]
+    // a test can talk with an agent and begin with a file, and says what stands in a knowledge base, whatever the area itself has. A script fails by itself where there is no box
+    const features = [...new Set([...area.features, 'chat' as const, 'files' as const, 'knowledge' as const, 'sealed_box' as const])]
     const own: Settings = {
       ...settings,
       listen: { host: '127.0.0.1', port: 0 },

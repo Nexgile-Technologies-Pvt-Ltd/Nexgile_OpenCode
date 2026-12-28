@@ -215,6 +215,8 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.tries.list': 'src/studio/tries/__tests__/tries.integration.ts (every answer parsed with its schema)',
   'studio.tries.start': 'src/studio/tries/__tests__/tries.integration.ts (every answer parsed with its schema)',
   'studio.tries.look': 'src/studio/tries/__tests__/tries.integration.ts (every answer parsed with its schema)',
+  'studio.tries.chats': 'src/studio/tries/__tests__/try-chats.integration.ts (every answer parsed with its schema)',
+  'studio.tries.chat': 'src/studio/tries/__tests__/try-chats.integration.ts (every answer parsed with its schema)',
   'studio.tries.input': 'src/studio/tries/__tests__/tries.integration.ts (every answer parsed with its schema)',
   'studio.tries.say': 'src/studio/tries/__tests__/tries.integration.ts (every answer parsed with its schema)',
   'studio.tries.stop': 'src/studio/tries/__tests__/tries.integration.ts (every answer parsed with its schema)',

@@ -174,8 +174,9 @@ expect:
 ```
 
 `talk` belongs to a test of one agent with `chat`. The messages go out one after the other, each when the agent has answered the one before. What
-is expected is about the whole conversation, and the output is the last answer. In such a test the messages stay the same each time, so it shows
-whether this one mistake is gone. A round shows whether there are others.
+is expected is about the whole conversation, with the last answer in `${output.last.text}`. In place of a text, a message can also have files and
+say [what its answer has to hold](tests.md#talk-with-an-agent). In such a test the messages stay the same each time, so it shows whether this one
+mistake is gone. A round shows whether there are others.
 
 ## In code
 

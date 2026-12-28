@@ -1592,6 +1592,22 @@ A wish of simulated users or a test is about a conversation with an agent that h
 - **The check says:** The wish is about a conversation with the agent "clerk", and nobody can talk with it: it has no "chat".
 - **Repair:** Add "chat" to agents/clerk.yaml, or name a workflow in line 3 of wishes/an-answer.yaml.
 
+### TALK_NOT_POSSIBLE
+
+In a test somebody talks with an agent who may not, or an answer has to rest on a read that the agent cannot use. The test could never pass, whatever the agent says. A release would wait for something that has nothing to do with the work of the agent.
+
+`tests/asks-about-an-order.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   - says: What did the customer cus-1 order last?
+-    answer: { sources: [read:find-payments] }
++    answer: { sources: [read:find-orders] }
+ expect: { state: done }
+```
+
+- **The check says:** The agent "orders" cannot use "read:find-payments", so no answer of it can rest on it.
+- **Repair:** Take a read that stands in "tools" of agents/orders.yaml, or add this one there.
+
 ### WISH_WITHOUT_LETTER
 
 A wish names the field into which the letter of the person goes, and the input of the workflow has no such text. The case would begin without the letter, or not at all.

@@ -40,7 +40,7 @@ export interface StudioLinkOptions {
   address: string
   version: string
   /** The areas of the settings. */
-  areas: ReadonlyArray<{ id: string; forTests: boolean; /** By their role, for areas for tests. */ models?: ReadonlyArray<{ role: string; model: string }>; /** It takes files. */ files?: boolean; /** Its connections to databases for tests. */ databases?: readonly string[] }>
+  areas: ReadonlyArray<{ id: string; forTests: boolean; /** By their role, for areas for tests. */ models?: ReadonlyArray<{ role: string; model: string }>; /** It takes files. */ files?: boolean; /** People can talk with agents there. */ chat?: boolean; /** Its connections to databases for tests. */ databases?: readonly string[] }>
   /** Whether code of a package runs in an area now. */
   codeOf?(area: string): Promise<StudioLinkArea['code']>
   /** The agents of the packages that are active in an area. */
@@ -224,10 +224,10 @@ export class StudioLink {
     const troubles = new Map<string, number>()
     const said: StudioLinkAsk['areas'] = []
     let active = MOST_ACTIVE
-    for (const { id, forTests, models, files, databases } of areas.slice(0, L.areas)) {
+    for (const { id, forTests, models, files, chat, databases } of areas.slice(0, L.areas)) {
       const state = await store.inArea(id, readStudioArea, 'studio.area')
       for (const [code, count] of Object.entries(state.troubles)) troubles.set(code, (troubles.get(code) ?? 0) + count)
-      said.push({ id, isTest: forTests, open: state.open, active: state.active.slice(0, Math.min(L.packages, active)), ...(forTests && models && { models: models.slice(0, L.models) }), ...(forTests && files !== undefined && { files }), ...(forTests && codeOf && { code: await codeOf(id) }), ...(forTests && databases && takes.includes('tables') && { databases: databases.slice(0, L.databases) }) })
+      said.push({ id, isTest: forTests, open: state.open, active: state.active.slice(0, Math.min(L.packages, active)), ...(forTests && models && { models: models.slice(0, L.models) }), ...(forTests && files !== undefined && { files }), ...(forTests && chat !== undefined && { chat }), ...(forTests && codeOf && { code: await codeOf(id) }), ...(forTests && databases && takes.includes('tables') && { databases: databases.slice(0, L.databases) }) })
       active -= said.at(-1)!.active.length
     }
     const { row, client } = this.known!
@@ -359,7 +359,8 @@ export class StudioLink {
         if (err instanceof StudioRefused && err.code === 'not_found') return null
         throw err
       })
-      answer = answerWith(await run({ order, archive, file, textKeys: () => client.textKeys(), said, tell, stopped, closing: this.closing.signal, leaving }))
+      const tellLast = (progress: TryProgress) => client.progress(id, progress, leaving).catch(() => {})
+      answer = answerWith(await run({ order, archive, file, textKeys: () => client.textKeys(), said, tell, tellLast, stopped, closing: this.closing.signal, leaving }))
     } catch (err) {
       // nobody waits for it, or the next program goes on with it
       if (stopped.aborted || leaving.aborted || isForNobody(err) || (err instanceof OrderLeft && this.isStopping)) return

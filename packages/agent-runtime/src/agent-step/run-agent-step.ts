@@ -476,12 +476,13 @@ class AgentStep {
     const result = await this.call(key, request, counted, {
       limits: { ...this.request.agent.limits, modelCalls: mostCalls },
       ...(reader && isAnswer && chat && { watch: () => this.watch(reader) }),
+      ...(isAnswer && this.request.onAsked && { onAsked: (given: ModelRequest) => this.request.onAsked!({ request: given, call: this.modelCalls }) }),
     })
     return result.kind === 'answered' ? result.answer : this.endWith(result)
   }
 
   /** With everything that is around every call: the stops, the content checks, the limits and budgets, and the record. */
-  private call(key: string, request: ModelRequest, counted: { messages: number; tokens: number }, more: Pick<ModelStepInput, 'limits'> & Partial<Pick<ModelStepInput, 'use' | 'ask' | 'isAskedOnce' | 'watch'>>): Promise<ModelStepResult> {
+  private call(key: string, request: ModelRequest, counted: { messages: number; tokens: number }, { onAsked, ...more }: Pick<ModelStepInput, 'limits'> & Partial<Pick<ModelStepInput, 'use' | 'ask' | 'isAskedOnce' | 'watch'>> & { onAsked?(given: ModelRequest): Promise<void> }): Promise<ModelStepResult> {
     const { ctx, models, stops, content, questions, budgets } = this.services
     const { agent, scope, workflowId, until = null, waitsForModel = false, waitsForRepair = [], calledBy, reader } = this.request
     return callModel({
@@ -492,7 +493,11 @@ class AgentStep {
       scope,
       who: { agentIds: [agent.id, ...(calledBy === undefined ? [] : [calledBy])], workflowId },
       request,
-      check: (request, signal) => this.check(request, signal),
+      check: async (request, signal) => {
+        const checked = await this.check(request, signal)
+        if (checked.note.verdict === 'pass') await onAsked?.(checked.request)
+        return checked
+      },
       ask: async (callKey, note) => {
         const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agentId: agent.id, note, until, ...(reader && { onWait: (_kind, id, state) => reader.tell({ type: 'question', key: callKey, id, state }) }) })
         if (isAllowed) this.allowed.push(...kindsWith(note, 'ask'))

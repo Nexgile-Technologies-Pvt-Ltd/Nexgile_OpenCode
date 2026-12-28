@@ -1,9 +1,9 @@
-/** The words of an agent, drawn from the parts that `markdown.ts` finds: nothing in them is a link, a picture or a program. The signs of the sources become marks. */
+/** The words of an agent, drawn from the parts that `@nexgile/agent-spec/answer-text` finds: nothing in them is a link, a picture or a program. The signs of the sources become marks. */
 import { Fragment, memo, type ReactNode } from 'react'
 import type { Texts } from '../../i18n/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
-import { type Block, blocksOf, type Inline, type Item, wordsOf } from '../markdown.ts'
+import { type Block, blocksOf, type Inline, type Item, wordsOf } from '@nexgile/agent-spec/answer-text'
 import type { Part } from '../talk.ts'
 import { sourceTitle } from '../words.ts'
 

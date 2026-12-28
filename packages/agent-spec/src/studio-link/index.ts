@@ -43,7 +43,7 @@ import { TryPins } from './pins.ts'
 import { StudioLinkRules } from './rules.ts'
 import { TablesWork } from './tables.ts'
 import { LockedAnswer, LockedText, TextKey } from './texts.ts'
-import { StudioLinkFile, TRY_LIMITS } from './tries.ts'
+import { StudioLinkFile, TryChat, TRY_LIMITS } from './tries.ts'
 
 export { type FileAt, type PlaceOfFile, putFilesIn, takeFilesOut } from './files.ts'
 export * from './rules.ts'
@@ -52,8 +52,8 @@ export * from './tables.ts'
 export * from './texts.ts'
 export * from './tries.ts'
 
-/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. */
-export const STUDIO_LINK_VERSION = 6
+/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. */
+export const STUDIO_LINK_VERSION = 7
 
 export const STUDIO_LINK_LIMITS = {
   /** How long a request stays open when there is nothing new. */
@@ -161,6 +161,8 @@ export const StudioLinkArea = z.object({
   models: z.array(z.object({ role: Id, model: z.string().max(2_048) })).max(L.models).optional(),
   /** A try can begin with a file, and a question of it can be answered with one. Only of an area for tests. */
   files: z.boolean().optional(),
+  /** Somebody can talk with an agent of a draft there: the area has the part `chat`. Only of an area for tests. */
+  chat: z.boolean().optional(),
   /** Whether code of a draft runs there, in a sealed box: `off`, when no administrator of the area has turned it on; `not_here`, when its settings have no box. Only of an area for tests. */
   code: z.enum(['on', 'off', 'not_here']).optional(),
   /** The connections of an area for tests to databases that are there for tests, when the settings take the order `tables`. */
@@ -327,6 +329,8 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
     do: z.literal('try'), ...order, input: z.unknown(),
     /** `step`: one step alone, with `input` in place of what it gets in its workflow. Only a step with code of the package. From the number 4 on. */
     start: z.union([z.object({ workflow: Id }), z.object({ agent: Id }), z.object({ step: z.object({ workflow: Id, step: Id }) })]),
+    /** A message to the agent of `start`, which has to have `chat` in its file. `input` is empty then, and there is no `from` and no `pins`. From the number 7 on. */
+    chat: TryChat.optional(),
     /** The files of `input`, whose places are empty in it. A Runtime from before #2022 does not see them, and refuses the input. */
     files: z.array(StudioLinkFile).max(TRY_LIMITS.files).optional(),
     /** The role of a model of the area (`StudioLinkArea.models`) that every agent gets in place of its own. */

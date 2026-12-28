@@ -28,6 +28,15 @@ title: An answer to a complaint
 with: { WITH }
 wants: The customer wants to know what happens with the broken lamp.
 `
+const ASKS_ABOUT_AN_ORDER = `id: asks-about-an-order
+title: Somebody asks what a customer ordered
+agent: orders
+input: {}
+talk:
+  - says: What did the customer cus-1 order last?
+    answer: { sources: [read:READ] }
+expect: { state: done }
+`
 const POLITE = `id: polite
 title: The letter is polite
 question: Does the letter speak to the customer with respect?
@@ -473,6 +482,11 @@ deadline`)),
     code: 'CANNOT_TALK', name: 'nobody-can-talk-with-this-agent', base: 'complaints', at: { file: 'wishes/an-answer.yaml', path: 'with.agent' },
     changes: [write('wishes/an-answer.yaml', WISH.replace('WITH', 'agent: clerk'))],
     repair: [write('wishes/an-answer.yaml', `${WISH.replace('WITH', 'workflow: complaint, letter: complaint')}input: { complaintId: K-1, customerId: C-1 }\n`)],
+  },
+  {
+    code: 'TALK_NOT_POSSIBLE', name: 'an-answer-rests-on-what-the-agent-cannot-read', base: 'credit', at: { file: 'tests/asks-about-an-order.yaml', path: 'talk[0].answer.sources[0]' },
+    changes: [swap('agents/orders.yaml', 'input:\n', `${TALKS}input:\n`), employees('find-orders'), write('tests/asks-about-an-order.yaml', ASKS_ABOUT_AN_ORDER.replace('READ', 'find-payments'))],
+    repair: [write('tests/asks-about-an-order.yaml', ASKS_ABOUT_AN_ORDER.replace('READ', 'find-orders'))],
   },
   {
     code: 'WISH_WITHOUT_LETTER', name: 'no-field-takes-the-letter', base: 'complaints', at: { file: 'wishes/an-answer.yaml', path: 'with.letter' },

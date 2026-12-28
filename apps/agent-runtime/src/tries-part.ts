@@ -3,6 +3,7 @@ import { pause } from '@nexgile/agent-runtime/clock'
 import { Tries, type TriesOptions, type TryTimes } from '@nexgile/agent-runtime/tries'
 import type { Workflows } from './interpreter-part.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
+import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -25,7 +26,7 @@ export const modelsIn = (areaSettings: AreaSettingsNow, area: string): Array<{ r
 
 export function createTries({ settings, areaSettings, workflows, systems, log, ...base }: Base, times?: Partial<TryTimes>): { tries: Tries; part: Part } {
   const { clock } = base
-  const tries = new Tries({ ...base, areas: settings.areas.map(({ id, forTests }) => ({ id, forTests, get models() { return modelsIn(areaSettings, id).map(({ role }) => role) } })), cancel: (request) => workflows.cancel(request) }, times)
+  const tries = new Tries({ ...base, areas: settings.areas.map(({ id, forTests }) => ({ id, forTests, chat: hasFeature(settings, id, 'chat'), get models() { return modelsIn(areaSettings, id).map(({ role }) => role) } })), cancel: (request) => workflows.cancel(request) }, times)
   const stopped = new AbortController()
   let loop = Promise.resolve()
   const run = async (): Promise<void> => {

@@ -75,6 +75,7 @@ export class MadeUpStudio {
   /** Questions that are open now. */
   open = 0
   private readonly waiting = new Map<string, Waiting>()
+  private readonly stopped = new Set<string>()
   private readonly nonces = new Set<string>()
   private news = new AbortController()
 
@@ -111,6 +112,7 @@ export class MadeUpStudio {
 
   /** Nobody waits for it any more. */
   stopOrder(id: string): void {
+    if (this.waiting.get(id)?.takenUntil) this.stopped.add(id)
     this.waiting.delete(id)
     this.tell()
   }
@@ -203,7 +205,8 @@ export class MadeUpStudio {
     // an order for a judge is about no draft
     if (what === 'package') return order?.takenUntil && order.order.do !== 'judge' ? new Response(this.drafts.get(name!) ?? (DRAFT.ok ? DRAFT.archive : null)) : refuse(404, 'not_found')
     if (what === 'progress') {
-      if (order?.takenUntil) this.progress.set(name!, [...(this.progress.get(name!) ?? []), JSON.parse(body) as TryProgress])
+      // of an order that was stopped it hears how it ended
+      if (order?.takenUntil || this.stopped.has(name!)) this.progress.set(name!, [...(this.progress.get(name!) ?? []), JSON.parse(body) as TryProgress])
       return new Response(null, { status: 204 })
     }
     if (what === 'answer') {

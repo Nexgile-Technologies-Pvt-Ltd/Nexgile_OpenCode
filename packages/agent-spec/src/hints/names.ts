@@ -1,5 +1,6 @@
 /** The names that fit at a place: the things of the package that a field can name, and the fields that another thing has. */
 import { actionOf, appOf, startOf, type AppActionFacts, type AppFacts, type AppStartFacts } from '../apps/index.ts'
+import { CHAT_STEP } from '../chats/index.ts'
 import { STEP_KINDS, workflowsOf, type PartName, type ProblemPath } from '../schema/index.ts'
 import { at, fieldsAt, Here, listAt, textAt, type Fields } from './here.ts'
 import { isNamed } from './half-written.ts'
@@ -70,6 +71,15 @@ const tools = (here: Here) => (['read', 'action', 'rule', 'object'] as const).fl
 
 /** What an agent can use, as the run writes it down. */
 const usable = (here: Here) => (['reads', 'actions', 'rules'] as const).flatMap((part) => things(here, part))
+
+/** The reads that an answer of an agent can rest on: its own and those of its helpers. All of the package, as long as it has none. */
+function sourcesOf(here: Here, id: string): Name[] {
+  const agent = here.value('agents', id)
+  const used = new Set([agent, ...listAt(agent, ['team', 'helpers']).map((helper) => here.value('agents', textAt(helper, ['agent'])))].flatMap((one) => listAt(one, ['tools'])))
+  const all = things(here, 'reads', 'read:')
+  const own = all.filter(({ name }) => used.has(name))
+  return own.length > 0 ? own : all
+}
 
 const steps = (value: unknown): Fields[] => [
   ...listAt(value, []).filter(isFields).flatMap((step) => [step, ...listAt(step, ['branches']).flatMap((branch) => steps(at(branch, ['steps']))), ...steps(at(step, ['otherwise', 'steps'])), ...steps(step.steps), ...steps(at(step, ['on_failure', 'steps']))]),
@@ -197,11 +207,13 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'faults.*.connection' || where === 'expect.other_changes.*.connection') return connections(here)
       if (where === 'faults.*.tool') return [...things(here, 'reads'), ...things(here, 'actions')]
       if (where === 'recorded.*.read') return things(here, 'reads')
+      if (where === 'talk.*.answer.sources.*') return sourcesOf(here, textAt(file, ['agent']))
       if (where === 'recorded.*.action') return things(here, 'actions')
       if (where === 'expect.judges.*.judge') return things(here, 'judges')
       if (/^expect\.judges\.\*\.check\.(?:tool|tools\.\*)$/.test(where)) return usable(here)
       const workflow = textAt(file, ['workflow'])
       // an agent, an action or a rule alone is a run with one step, which has the name of its kind
+      if (where === 'answers.*.step' && at(file, ['talk', 0]) !== undefined) return [{ name: CHAT_STEP }]
       if (where === 'answers.*.step' && workflow === '') return ['agent', 'action', 'rule'].filter((kind) => textAt(file, [kind]) !== '').map((name) => ({ name }))
       if (workflow === '') return null
       if (where === 'answers.*.step') return askingSteps(here, workflow).flatMap(named)

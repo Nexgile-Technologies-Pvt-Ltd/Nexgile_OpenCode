@@ -55,6 +55,8 @@ export interface TryArea {
   takesFiles: boolean
   /** It is of a Runtime that is new enough for pinned answers (FLW-10). */
   takesPins: boolean
+  /** People can talk with an agent there (CHT-6). */
+  takesChat: boolean
   /** Whether code of the package runs there (SBX-2). */
   code: StudioRuntime['areas'][number]['code']
 }
@@ -82,7 +84,7 @@ function placesOf(runtimes: readonly (StudioRuntime | StudioTestRuntime)[], isOu
     const areas = runtime.areas.filter(({ isTest }) => isTest)
     const why: NotReady | null = runtime.state !== 'connected' ? runtime.state : !runtime.takes.includes('try') ? 'takes_no_tries' : areas.length === 0 ? 'no_test_area' : null
     if (why) notReady.push({ runtime, why })
-    else ready.push(...areas.map(({ id, models, files, code, pins }): TryArea => ({ runtimeId: runtime.id, runtime: runtime.name, area: id, models, isOurs, takesFiles: files, takesPins: pins, code })))
+    else ready.push(...areas.map(({ id, models, files, chat, code, pins }): TryArea => ({ runtimeId: runtime.id, runtime: runtime.name, area: id, models, isOurs, takesFiles: files, takesChat: chat, takesPins: pins, code })))
   }
   return { ready, notReady }
 }

@@ -228,6 +228,11 @@ export const CODES = codes({
     says: 'A wish of simulated users or a test is about a conversation with an agent that has no "chat".',
     why: 'Nobody can talk with this agent, so the conversation would end before its first answer.',
   },
+  TALK_NOT_POSSIBLE: {
+    group: 'talks', severity: 'error',
+    says: 'In a test somebody talks with an agent who may not, or an answer has to rest on a read that the agent cannot use.',
+    why: 'The test could never pass, whatever the agent says. A release would wait for something that has nothing to do with the work of the agent.',
+  },
   WISH_WITHOUT_LETTER: {
     group: 'talks', severity: 'error',
     says: 'A wish names the field into which the letter of the person goes, and the input of the workflow has no such text.',

@@ -1,13 +1,16 @@
 /** What a run of a draft needs beside what every run has: which connections it may reach, and what an earlier try did when it begins in the middle. */
 import { type AgentPackage, type Step, walkSteps } from '@nexgile/agent-spec/schema'
-import type { Clock, ContentChecks, Json, RunScope } from '../contracts/index.ts'
+import type { Clock, ContentChecks, Json, ModelRequest, RunScope } from '../contracts/index.ts'
 import { type DoneBefore, type Releases, StepProblem, type TrySupport } from '../interpreter/index.ts'
 import { stepOfRequest, takeKeptOver } from '../kept-values/index.ts'
+import { readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import { innerRunId } from '../runs/index.ts'
 import { getConnection, getRun, getRunFacts, isTryCase, listSteps, type StepRow, type Store } from '../store/index.ts'
+import { keepTold, toldFrom } from './told.ts'
 
 export interface TrySupportOptions {
   store: Store
+  keys: RuntimeKeys
   clock: Pick<Clock, 'now'>
   content: Pick<ContentChecks, 'check' | 'reveal'>
   releases: Pick<Releases, 'open'>
@@ -55,6 +58,13 @@ export class StoredTrySupport implements TrySupport {
       done.push({ id, end: 'finished', result: { output: (await content.check({ areaId, caseId, place: 'input', value })).value } })
     }
     return done
+  }
+
+  async keepTold({ areaId, runId, caseId }: RunScope, given: { request: ModelRequest; call: number }): Promise<void> {
+    const { store, keys } = this.options
+    const caseKey = await store.inArea(areaId, (tx) => readCaseKey(keys, tx, { areaId, caseId }), 'tries.key')
+    // somebody has deleted the chat in this moment
+    if (caseKey) await keepTold(store.objects, { areaId, runId }, caseKey, toldFrom(given))
   }
 
   async takeKept({ areaId, caseId, runId }: RunScope, earlier: string, ids: readonly string[]): Promise<void> {

@@ -9,6 +9,7 @@ import { CannotTest, changedBy, CheckedTest, checkEnd, checkSystems, notesOn } f
 import { askedKept, checkKept } from './kept.ts'
 import { judgeRun } from './judges.ts'
 import { recordedConnections } from './recorded.ts'
+import { outputOfTalk, talk } from './talks.ts'
 import type { Bench, Failure, GivenFiles, Judge, OpenAsk, Room, RunFacts, TestResult } from './types.ts'
 
 export interface RunTestOptions {
@@ -43,26 +44,34 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
     result.areaId = room.areaId
     const before = await statesOf(room)
     await orderFaults(pkg, test, room)
-    result.runId = await room.start(test)
-    const people = await play(room, result, pkg, test, over)
+    const planned = (test.answers ?? []).map((answer): Planned => ({ answer, ask: null, isUsed: false }))
+    const play = (runId: string): Promise<People> => playWith(planned, room!, runId, pkg, test, over)
+    const talked = test.talk ? await talk(room, test, play) : null
+    if (talked?.runId === null) return { ...result, result: 'failed', failures: talked.failures, ms: Math.round(performance.now() - began) }
+    result.runId = talked ? talked.runId! : await room.start(test)
+    const people = talked ? talked.people! : await play(result.runId)
+    people.failures.push(...unasked(planned))
     const systems = await checkSystems(checked, room, over)
     // what a system would do later counts too: a late answer can be a second booking, and a booking can be taken back
     for (const system of room.systems.values()) await system.settle()
     if (systems.length === 0) systems.push(...(await checkSystems(checked, room, over, true)))
     const { facts, changes } = await endOf(room, result.runId, before, people)
+    if (talked) facts.output = outputOfTalk(talked.turns)
     result.notes.push(...(room.notes?.() ?? []))
     result.costUsd = facts.costUsd
     result.changed = changedBy(facts.attempts)
     result.notes.push(...[...before].flatMap(([connection, state]) => (state === null ? [`"${connection}" cannot show everything that it holds. What else changed there was not compared.`] : [])))
     const kept = checkKept(test, await room.kept(askedKept(pkg, test)))
-    result.failures = checkEnd(checked, { facts, changes, before }, [...systems, ...kept, ...people.failures])
+    result.failures = checkEnd(checked, { facts, changes, before }, [...systems, ...kept, ...people.failures, ...(talked?.failures ?? [])])
     const away = facts.failedAgents.find(({ problem }) => problem !== null && NO_MODEL_AT_WORK.has(problem.code))
     // says nothing about the package, unless something was done that nobody expected. That a run failed for want of a model is not the "failed" which a test expects
     if (away && (result.failures.length > 0 || facts.state === 'failed') && !result.failures.some(({ check, forbidden }) => forbidden || check === 'other_change')) {
       result.failures = []
       throw new CannotTest('model_away', `The model of the step "${away.step}" did not answer. ${away.problem!.message}`)
     }
-    await askJudge(result, test, facts, judge, modelLabelsOf(Object.values(pkg.agents)), over)
+    const labels = modelLabelsOf(Object.values(pkg.agents))
+    for (const { message, toJudge, name } of talked?.turns ?? []) await askJudge(result, message.answer?.judge, toJudge, judge, labels, over, `The answer to ${name}: `)
+    await askJudge(result, test.expect.judge, facts.shown, judge, labels, over)
     const judged = await judgeRun(pkg, test, files, room, result.runId, facts, judge, over)
     if (judged) {
       if (judged.results.length > 0) result.judges = judged.results
@@ -138,28 +147,8 @@ interface People {
   isWaiting: boolean
 }
 
-/** Gives the answers of the people and lets the time pass, until the run is over or nothing comes any more. */
-async function play(room: Room, result: TestResult, pkg: AgentPackage, test: PackageTest, over: AbortSignal): Promise<People> {
-  const answers = (test.answers ?? []).map((answer): Planned => ({ answer, ask: null, isUsed: false }))
-  let people = await playWith(answers, room, result.runId!, pkg, test, over)
-  for (const text of test.talk?.slice(1) ?? []) {
-    // nobody goes on talking to somebody who has not answered
-    if (people.isWaiting || (await room.said()).at(-1)?.problem) break
-    const sent = await room.say(text)
-    if (sent.kind === 'refused') {
-      people.failures.push({ check: 'state', forbidden: false, step: null, message: `The agent did not take the message "${shortly(text)}": ${sent.message}` })
-      break
-    }
-    result.runId = sent.runId
-    const next = await playWith(answers, room, sent.runId, pkg, test, over)
-    people = { failures: [...people.failures, ...next.failures], isWaiting: next.isWaiting }
-  }
-  // an approval that nobody asks for any more is what this answer was written for
-  const unasked = answers.filter(({ isUsed }) => !isUsed).map(({ answer: { step, by } }): Failure => ({ check: 'answer', forbidden: false, step: null, message: `The test has an answer${by === undefined ? '' : ` of "${by}"`} for the step "${step}", and nobody was asked there.` }))
-  return { ...people, failures: [...people.failures, ...unasked] }
-}
-
-const shortly = (text: string): string => (text.length > 80 ? `${text.slice(0, 79).toWellFormed()}…` : text)
+/** An approval that nobody asks for any more is what this answer was written for. */
+const unasked = (planned: readonly Planned[]): Failure[] => planned.filter(({ isUsed }) => !isUsed).map(({ answer: { step, by } }): Failure => ({ check: 'answer', forbidden: false, step: null, message: `The test has an answer${by === undefined ? '' : ` of "${by}"`} for the step "${step}", and nobody was asked there.` }))
 
 /** An answer of the case, and the request that it was kept for. */
 interface Planned {
@@ -168,6 +157,7 @@ interface Planned {
   isUsed: boolean
 }
 
+/** Gives the answers of the people and lets the time pass, until the run is over or nothing comes any more. */
 async function playWith(answers: Planned[], room: Room, runId: string, pkg: AgentPackage, test: PackageTest, over: AbortSignal): Promise<People> {
   /** Which answers of the case belong to which question: one for each person who has to answer. Null: the case says nothing about this person. */
   const given = new Map<string, Array<Planned | null>>()
@@ -258,16 +248,16 @@ async function endOf(room: Room, runId: string, before: ReadonlyMap<string, Json
 }
 
 /** A model judges last, and only what code cannot check. When it is away, a case without a failure could not be judged. */
-async function askJudge(result: TestResult, { expect }: PackageTest, { shown }: RunFacts, judge: Judge | undefined, labels: readonly string[], signal: AbortSignal): Promise<void> {
-  for (const question of expect.judge ?? []) {
+async function askJudge(result: TestResult, questions: readonly string[] = [], shown: RunFacts['shown'], judge: Judge | undefined, labels: readonly string[], signal: AbortSignal, about = ''): Promise<void> {
+  for (const question of questions) {
     try {
       if (!judge) throw new CannotTest('no_judge', 'No model is set up for judgements.')
       const { yes, reason, costUsd } = await judge.ask({ question, ...shown, labels }, signal)
       result.costUsd = sum([result.costUsd, costUsd])
-      if (!yes) result.failures.push({ check: 'judge', forbidden: false, step: null, message: `${question} No: ${reason}` })
+      if (!yes) result.failures.push({ check: 'judge', forbidden: false, step: null, message: `${about}${question} No: ${reason}` })
     } catch (error) {
       signal.throwIfAborted()
-      result.problem ??= { code: error instanceof CannotTest ? error.code : 'judge_away', message: `"${question}" was not judged: ${error instanceof Error ? error.message : String(error)}` }
+      result.problem ??= { code: error instanceof CannotTest ? error.code : 'judge_away', message: `${about}"${question}" was not judged: ${error instanceof Error ? error.message : String(error)}` }
     }
   }
 }

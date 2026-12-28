@@ -87,7 +87,7 @@ test('300 made-up workflows: with the answers that some of its steps have given 
     const rows = [...first.journal.steps.values()].filter(({ runId, id, state }, at) => runId === RUN && state === 'done' && mayBePinned(kinds.get(id)!) && (seed + at) % 2 === 0)
     const steps = Object.fromEntries(rows.map(({ key, output }) => [key, output]))
     for (const [step, output] of Object.entries(steps)) expect([seed, step, problemOfPin(made.pkg, 'flow', { step, output })]).toEqual([seed, step, null])
-    const again = new MemoryWorkflows(made.pkg, { ...outsideOf(made), tries: { isForTests: async () => true, takeKept: async () => {}, stepsOf: async () => [] } })
+    const again = new MemoryWorkflows(made.pkg, { ...outsideOf(made), tries: { isForTests: async () => true, takeKept: async () => {}, keepTold: async () => {}, stepsOf: async () => [] } })
     const { result, problem, output } = await again.play(await startOf(again, { trial: { pins: { steps, reads: {} } } }), reactOf(made))
     expect({ seed, result, problem, output }).toEqual({ seed, result: before.result, problem: before.problem, output: before.output })
     const begun = again.record.of(RUN, 'step.started').map(({ step }) => step)
