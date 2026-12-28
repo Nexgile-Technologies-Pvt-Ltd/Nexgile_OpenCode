@@ -51,7 +51,7 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'agents', title: 'agents.title', needs: 'agents.list', load: async () => (await withLateTexts(import('./Agents.tsx'), 'agents.release')).Agents },
   { path: 'releases', title: 'agents.releases', needs: 'releases.changes', load: async () => (await withLateTexts(import('./Releases.tsx'), 'agents.change', 'agents.changes', 'agents.release')).Releases },
   { path: 'cost', title: 'agents.cost', needs: 'costs.list', load: async () => (await withLateTexts(import('./Cost.tsx'), 'budgets', 'changes', 'setting')).Cost },
-  { path: 'problems', title: 'problems.title', needs: 'troubles.list', load: async () => (await import('./Problems.tsx')).Problems },
+  { path: 'problems', title: 'problems.title', needs: 'troubles.list', load: async () => (await withLateTexts(import('./Problems.tsx'), 'problems.about', 'problems.together')).Problems },
   { path: 'starts', title: 'starts.title', needs: 'starts.list', sees: 'starts', load: async () => (await import('./Starts.tsx')).Starts },
   { path: 'tools', title: 'tools.title', needs: 'tools.list_changes', load: async () => (await import('./Tools.tsx')).Tools },
   { path: 'sources', title: 'sources.title', needs: 'sources.list_changes', load: async () => (await import('./Sources.tsx')).Sources },
@@ -66,7 +66,7 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'outside', title: 'outside.title', needs: 'outside_rules.get', feature: 'flows', load: async () => (await withLateTexts(import('./Outside.tsx'), 'box')).Outside },
   { path: 'sealed-box', title: 'box.title', needs: 'box.get', feature: 'sealed_box', load: async () => (await withLateTexts(import('./SealedBox.tsx'), 'box')).SealedBox },
   { path: 'changes', title: 'changes.title', needs: 'settings.list', feature: 'settings', load: async () => (await withLateTexts(import('./Changes.tsx'), 'changes', 'setting')).Changes },
-  { path: 'access', title: 'access.title', needs: 'people.list', load: async () => (await withLateTexts(import('./Access.tsx'), 'keys', 'traces')).Access },
+  { path: 'access', title: 'access.title', needs: 'people.list', load: async () => (await withLateTexts(import('./Access.tsx'), 'identities', 'keys', 'traces')).Access },
 ]
 
 /** What the Console shows. What somebody may do, the Runtime decides with each request. */

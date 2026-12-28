@@ -3,7 +3,8 @@ import { isLoop, type PictureStep, type RunOnPicture, type ChosenRounds } from '
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { type ReactNode, useId, useMemo } from 'react'
 import { areaPath } from '../../state/address.ts'
-import { useAnswer, useTexts } from '../../state/console.tsx'
+import type { Known } from '../../state/answers.ts'
+import { useAnswer, useConnection, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { sizeOf } from '../../ui/FormField.tsx'
 import { Link } from '../../ui/Link.tsx'
@@ -224,8 +225,16 @@ function WentIn({ area, run, stepKey, words }: { area: string; run: string; step
       <KnownPart known={known} isSecond>
         {data && <Values value={data.input as Json} state={data.values} words={words} />}
       </KnownPart>
+      <ComesLater known={known} />
     </Part>
   )
+}
+
+/** The page says already that the Runtime does not answer. This part has nothing to show until then, and a heading without a word looks like nothing went in. */
+export function ComesLater({ known: { data, error } }: { known: Known<unknown> }) {
+  const { t } = useTexts()
+  const { awaySince } = useConnection()
+  return awaySince !== null && data === undefined && error === null && <p className="text-label text-secondary italic">{t('picture.in.later')}</p>
 }
 
 /** A value with its fields below each other, or why it is not there. */

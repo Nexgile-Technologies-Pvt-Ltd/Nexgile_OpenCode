@@ -30,6 +30,17 @@ describe('how a step stands', () => {
     expect(one({ key: 'book', kind: 'action', asks: 'finance' })).toMatchObject({ state: 'done', waitsFor: null, asksPerson: true })
   })
 
+  test('after the yes the step goes on, and waits for nobody', () => {
+    const events = record({ steps: [{ key: 'book', kind: 'action', asks: 'finance' }], end: null }).filter(({ event }) => event.type !== 'step.finished')
+    expect(runSoFar(events, NAMES).times).toMatchObject([{ state: 'open', waitsFor: null, asksPerson: true }])
+  })
+
+  test('a step that a person let go again says nothing of the end that it had before', () => {
+    const again: RunEvent = { type: 'step.retried', v: 1, step: 'book', person: 'person-1', reason: 'The ledger is back' }
+    const { times } = runSoFar(views([START, began('book'), ended('book', 'failed'), again, began('book')]), NAMES)
+    expect(times).toMatchObject([{ state: 'open', problem: null, outputValues: null, retries: 1 }])
+  })
+
   test('done once more after the run went back, the first time says nothing any more', () => {
     const { times } = runSoFar(views([START, began('read', 'read'), ended('read'), began('book'), ended('book', 'canceled'), began('read/back-1', 'read'), ended('read/back-1'), began('book/back-1'), ended('book/back-1'), END]), NAMES)
     expect(times.map(({ key, step, rounds, state }) => [key, step, rounds, state])).toEqual([
@@ -51,6 +62,13 @@ describe('what is known of a step', () => {
   test('a step that failed was tried as often as it failed, and one that was skipped never', () => {
     expect(triesOf(one({ key: 'book', kind: 'action', result: 'failed', failed: ['a', 'b'] }))).toBe(2)
     expect(triesOf(one({ key: 'book', kind: 'action', result: 'skipped' }))).toBe(0)
+  })
+
+  test('a tool of an agent that failed is no try of the step', () => {
+    const asked = (agentId: string | null): RunEvent => ({ type: 'action.asked', v: 1, requestKey: 'assess/1', step: 'assess', tool: { kind: 'read', id: 'ledger' }, agentId, forPerson: null, input: {}, undoes: null })
+    const failed: RunEvent = { type: 'action.failed', v: 1, requestKey: 'assess/1', attemptId: 'assess/1/attempt', problem: { code: 'timeout', message: '' }, saw: null }
+    const triesWith = (agentId: string | null) => runSoFar(views([START, began('assess', 'agent'), asked(agentId), failed, ended('assess'), END]), NAMES).times.map(triesOf)
+    expect([triesWith('assessor'), triesWith(null)]).toEqual([[1], [2]])
   })
 
   test('an agent has done what its helpers did, and the helper is no step of the workflow', () => {

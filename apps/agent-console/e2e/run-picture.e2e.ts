@@ -351,6 +351,68 @@ test('a slow Runtime says that it is loading, a failure can be tried again, and 
   await page.goto(`${bench.address}/areas/lounge/runs/${broken}/picture`)
   await expect(main(page).getByText('Loading…')).toBeVisible()
   await expect(picture(page)).toBeVisible({ timeout: 9_000 })
+  await page.unrouteAll()
+
+  // the line is gone: the picture stays, and what is not known yet says that it comes
+  await page.route('**/api/v1/**', (route) => route.abort())
+  await step(page, 'decide').click()
+  await expect(side(page, 'decide')).toContainText('It comes when the Runtime answers again.')
+  await expect(step(page, 'book')).toHaveAttribute('data-state', 'failed')
+  await page.unrouteAll()
+  await expect(side(page, 'decide')).toContainText('1999.99', { timeout: 15_000 })
+})
+
+test('a name with signs of every kind stands there as it was typed, and nothing is cut or on top of something else', async ({ bench, context }) => {
+  const title = `<b>Fett</b> & "Größe" 🙂 שלום ${'sehr lang '.repeat(20)}`.slice(0, 199).trim()
+  const { runId } = await bench.tell('runWithRounds', { area: 'rotunda', rounds: 2, steps: 1, caseKey: `Fall\u202e ${title}`, title })
+  const typed = /<b>Fett<\/b> & "Größe" 🙂 שלום sehr lang/
+  const page = await open(bench, context, `/${runId}/picture?step=each-line`, ['operator'], 'rotunda')
+  await expect(step(page, 'each-line')).toContainText(typed)
+  await expect(side(page, 'each-line').getByRole('heading').first()).toHaveText(typed)
+  await expect(main(page).getByRole('heading', { level: 1 })).toContainText(typed)
+  // a sign that would turn the text around is shown as a sign
+  expect(await main(page).innerText()).not.toContain('\u202e')
+  await expect(main(page).locator('b', { hasText: 'Fett' })).toHaveCount(0)
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 })
+    await noSideways(page)
+    const boxes = await main(page).locator('[data-step="each-line"], [data-step="count-1"]').evaluateAll((all) => all.map((one) => { const { top, bottom } = one.getBoundingClientRect(); return { top, bottom, isCut: one.scrollWidth > one.clientWidth + 1 } }))
+    expect(boxes).toHaveLength(2)
+    expect(boxes.some(({ isCut }) => isCut)).toBe(false)
+    expect(boxes[1]!.top).toBeGreaterThanOrEqual(boxes[0]!.bottom)
+  }
+  await expectAccessible(page)
+  await page.goto(`${bench.address}/areas/rotunda/runs/compare/${runId}/${runId}`)
+  await expect(main(page).getByRole('heading', { level: 1 })).toHaveText(new RegExp(`${typed.source}.* beside .*${typed.source}`))
+  expect(await main(page).innerText()).not.toContain('\u202e')
+  await noSideways(page)
+})
+
+test('two tabs show the same, reload and back keep the place, and after a session that ended the page is there again', async ({ bench, context }) => {
+  const { slow } = await refunds(bench)
+  const page = await open(bench, context, `/${slow}`)
+  await main(page).getByRole('link', { name: 'Picture', exact: true }).click()
+  await step(page, 'invoice').click()
+  await step(page, 'decide').click()
+  // each step that somebody looked at is no page of its own
+  await page.goBack()
+  await expect(picture(page)).toHaveCount(0)
+  await page.goForward()
+  await expect(side(page, 'decide')).toBeVisible()
+  await page.reload()
+  await expect(side(page, 'decide')).toBeVisible()
+  const other = await context.newPage()
+  await other.goto(page.url())
+  await expect(side(other, 'decide')).toBeVisible()
+  for (const tab of [page, other]) await expect(side(tab, 'decide')).toContainText('500.01')
+  expect(await side(other, 'decide').innerText()).toBe(await side(page, 'decide').innerText())
+  const cookies = await context.cookies()
+  await context.clearCookies()
+  await step(page, 'read-letter').click()
+  await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
+  await context.addCookies(cookies)
+  await page.reload()
+  await expect(side(page, 'read-letter')).toBeVisible()
 })
 
 test('light and dark, wide and on a phone, in both languages, with less movement', async ({ bench, context }) => {

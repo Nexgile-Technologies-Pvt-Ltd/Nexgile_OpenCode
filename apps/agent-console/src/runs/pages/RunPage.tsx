@@ -48,7 +48,7 @@ const FILES = { path: 'runs/files', load: async () => (await withLateTexts(impor
 /** Only in an area where work is judged. */
 const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'quality')).RunQuality }
 /** Drawn only for whoever asks for it. */
-const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'picture')).RunPicture }
+const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'picture', 'problems.together')).RunPicture }
 const EVERY_MS = 3000
 /** After so long without a new event, a run that should be at work says so. */
 const QUIET_MS = 10 * 60_000
@@ -99,7 +99,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
   useHeard(() => (run ? heard() : null), { when: [run?.state, ...forPeople.map(({ id }) => id)].join(' '), isAside: true })
   return (
     <Page
-      title={run ? nameOfRun(run) : t('runs.one')}
+      title={run ? visible(nameOfRun(run)) : t('runs.one')}
       known={known}
       actions={
         !isPrint && (

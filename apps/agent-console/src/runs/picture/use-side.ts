@@ -3,6 +3,7 @@ import { type Picture, RunOnPicture } from '@nexgile/agent-picture'
 import { useEffect, useMemo, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { type Shown, useAnswer, useNow } from '../../state/console.tsx'
+import { visible } from '../../ui/outside.ts'
 import { type Followed, OVER } from '../follow.ts'
 import { nameOfRun } from '../name.ts'
 import { useRunEvents } from '../pages/useRunEvents.ts'
@@ -58,5 +59,5 @@ export function useComparedSide(run: Run, followed: Followed, { workflow }: Answ
   const picture = useMemo(() => pictureOfRun(workflow, run.workflow, soFar.index, words), [run.workflow, ...(workflow === null ? [soFar, words] : [JSON.stringify(workflow)])])
   const until = soFar.overAt === null ? now : null
   const on = useMemo(() => new RunOnPicture(picture, soFar.times, until), [picture, soFar, until])
-  return { run, name: nameOfRun(run), release: `${run.package} ${run.release.version}`, words, soFar, picture, on }
+  return { run, name: visible(nameOfRun(run)), release: `${run.package} ${run.release.version}`, words, soFar, picture, on }
 }

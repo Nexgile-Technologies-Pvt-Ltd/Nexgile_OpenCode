@@ -101,7 +101,7 @@ export function RunList({ area }: Pick<ConsolePageProps, 'area'>) {
               <li key={run.id} className="grid gap-x-4 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_9rem_12rem]">
                 <div className="min-w-0">
                   <Link to={areaPath(area.id, 'runs', run.id)} className="font-medium break-words underline-offset-2 hover:underline">
-                    {nameOfRun(run)}
+                    {visible(nameOfRun(run))}
                   </Link>
                   <p className="text-label break-words text-secondary">
                     {visible(run.workflowTitle ?? run.workflow)} · {run.package}

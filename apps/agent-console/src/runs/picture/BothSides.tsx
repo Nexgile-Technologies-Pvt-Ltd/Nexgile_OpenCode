@@ -15,7 +15,7 @@ import { type BothProps, roundsOn } from './BothPictures.tsx'
 import type { ComparedStep } from './compare.ts'
 import { differencesInWords, fieldsOf } from './compare-words.ts'
 import { type RunTime, triesOf } from './run-times.ts'
-import { RoundChooser } from './StepSide.tsx'
+import { ComesLater, RoundChooser } from './StepSide.tsx'
 import { firstOfBoth } from './use-side.ts'
 import { kindWord, stateWord, whyWords } from './words.ts'
 
@@ -138,11 +138,13 @@ function WentIn({ area, sides, times, words }: { area: string; sides: BothProps[
   const ask = (side: 0 | 1) => ({ params: { area, run: sides[side].run.id }, query: { step: times[side]?.key ?? times[side === 0 ? 1 : 0]!.key } })
   const [one, other] = [useAnswer('runs.step_input', ask(0), { every: 60_000 }), useAnswer('runs.step_input', ask(1), { every: 60_000 })]
   if (one.data && other.data) return <Fields title={t('picture.in')} words={words} values={[one.data.input as Json, other.data.input as Json]} states={[one.data.values, other.data.values]} />
+  const known = firstOfBoth(one, other)
   return (
     <tbody>
       <tr>
         <td colSpan={3} className="pt-3">
-          <KnownPart known={firstOfBoth(one, other)} isSecond />
+          <KnownPart known={known} isSecond />
+          <ComesLater known={known} />
         </td>
       </tr>
     </tbody>

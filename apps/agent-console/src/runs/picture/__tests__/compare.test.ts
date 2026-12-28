@@ -91,6 +91,17 @@ describe('the first difference of two runs', () => {
 })
 
 describe('what else differs', () => {
+  test('of a run that waits for a yes, only that a person was asked: the waiting is not a second difference', () => {
+    const waits: ToldRun = { steps: [read(), invoice(), rule(), choice([book({ asks: 'finance', isOpen: true })], { isOpen: true })], end: null }
+    expect(compareRuns(toCompare(REFUND, waits), toCompare(REFUND, USUAL)).first!.differences).toEqual(['asked'])
+  })
+
+  test('the first round counts, also when a later one came first because they ran side by side', () => {
+    const other = check(1, { output: { ok: 'one' } })
+    const [one, crossed] = [[check(1), check(2)], [check(2, { output: { ok: 'two' } }), other]].map((inside) => toCompare(REFUND, withSteps(lines([inside]))))
+    for (const found of [compareRuns(one!, crossed!), compareRuns(crossed!, one!)]) expect([found.first!.id, found.first!.rounds]).toEqual(['check', [1]])
+  })
+
   test('the step whose time at work differs the most, and how many more calls of models there were', () => {
     const slow = withSteps(read({ ms: 4000, calls: ['model-a', 'model-a'] }), invoice({ ms: 11_200 }), rule(), choice([book({ asks: 'finance' }), booked]), two)
     const found = compareRuns(toCompare(REFUND, slow), toCompare(REFUND, USUAL))

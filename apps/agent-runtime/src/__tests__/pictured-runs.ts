@@ -145,9 +145,9 @@ export async function refundsToCompare(program: Program, owner: SQL, area: strin
 
 /**
  * A run of "Go through a list", whose loop has so many rounds with two steps each, and which has so many steps after it. In the round `fails` its
- * second step failed at the first try, and in `isOpen` it is still at work in the last round.
+ * second step failed at the first try, and in `isOpen` it is still at work in the last round. `title`: of the loop and of what comes after it.
  */
-export async function runWithRounds(program: Program, owner: SQL, { area, rounds, steps = 1, fails = 2, isOpen = false, caseKey = 'list-1' }: { area: string; rounds: number; steps?: number; fails?: number; isOpen?: boolean; caseKey?: string }): Promise<string> {
+export async function runWithRounds(program: Program, owner: SQL, { area, rounds, steps = 1, fails = 2, isOpen = false, caseKey = 'list-1', title }: { area: string; rounds: number; steps?: number; fails?: number; isOpen?: boolean; caseKey?: string; title?: string }): Promise<string> {
   const after = Array.from({ length: steps }, (_, index) => `count-${index + 1}`)
   const workflow = `id: go-through
 title: Go through a list
@@ -157,7 +157,7 @@ triggers: [{ id: by-hand, kind: manual }]
 input: { type: object, properties: { list: { type: string }, lines: { type: array, items: { type: object, properties: { invoiceId: { type: string } } } } } }
 steps:
   - id: each-line
-    title: For each line
+    title: ${JSON.stringify(title ?? 'For each line')}
     kind: each
     items: \${input.lines}
     at_once: 1
@@ -166,11 +166,11 @@ steps:
       - { id: look, title: Look at the invoice, kind: read, read: get-invoice, with: { invoiceId: "\${item.invoiceId}" } }
       - { id: keep, title: Keep its state, kind: data, results: { status: "\${steps.look.output.status}" } }
     output: { status: "\${steps.keep.output.status}" }
-${after.map((id, index) => `  - { id: ${id}, title: Count ${index + 1}, kind: data, results: { list: "\${input.list}" } }`).join('\n')}
+${after.map((id, index) => `  - { id: ${id}, title: ${JSON.stringify(title ?? `Count ${index + 1}`)}, kind: data, results: { list: "\${input.list}" } }`).join('\n')}
 output: {}
 deadline: 10d
 `
-  const release = { id: await installedRelease(program, { version: `2.0.${rounds}${steps}`, add: { 'workflows/go-through.yaml': workflow, 'policies/go-through.cedar': 'permit (principal == Workflow::"go-through", action == Action::"get-invoice", resource);\n' } }, area), package: 'refund' }
+  const release = { id: await installedRelease(program, { version: `2.${title ? 1 : 0}.${rounds}${steps}`, add: { 'workflows/go-through.yaml': workflow, 'policies/go-through.cedar': 'permit (principal == Workflow::"go-through", action == Action::"get-invoice", resource);\n' } }, area), package: 'refund' }
   const round = (number: number): ToldStep[] => [
     { key: `look/${number}`, kind: 'read', asks: 'get-invoice', ms: 20 + number, output: { status: number % 2 ? 'paid' : 'open' }, ...(number <= 3 && { input: { invoiceId: `inv-${number}` } }), ...(number === fails && { failed: [{ code: 'server_error', message: 'ledgerly answered with a failure of its own (HTTP 502).', ms: 10 }] }) },
     { key: `keep/${number}`, kind: 'data', ms: 1, output: { status: number % 2 ? 'paid' : 'open' }, isOpen: isOpen && number === rounds },
