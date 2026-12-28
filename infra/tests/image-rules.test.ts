@@ -79,6 +79,10 @@ describe('the Dockerfile of each image', () => {
     // DSK-14: packages/curry replaces the npm curry through the root overrides, and bash-parser loads it at run time.
     expect(workspaceFoldersLoadedBy('apps/platform-api')).toContain('packages/curry')
     expect(sourceCopyProblems(api.replace('COPY packages/curry/src packages/curry/src\n', ''), 'apps/platform-api')).toEqual(['apps/platform-api loads packages/curry, but the final stage does not copy packages/curry/src'])
+    // BTN-3: of the released buttons the service reads the list alone, so the file is enough, and it has to be there.
+    const LIST = 'packages/feedback-button/released/versions.json'
+    expect(api).not.toContain('COPY packages/feedback-button/released packages/')
+    expect(sourceCopyProblems(api.replace(`COPY ${LIST} ${LIST}\n`, ''), 'apps/platform-api')).toEqual(['apps/platform-api loads packages/feedback-button, but the final stage does not copy packages/feedback-button/released'])
     // A COPY in an earlier stage does not reach the final image.
     expect(sourceCopyProblems(`FROM x AS a\nCOPY packages/db/src packages/db/src\nFROM y\n`, 'packages/db')).toContain('packages/db loads packages/db, but the final stage does not copy packages/db/src')
   })

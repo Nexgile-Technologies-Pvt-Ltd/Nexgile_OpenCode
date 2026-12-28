@@ -135,8 +135,8 @@ export function workspaceFoldersLoadedBy(folder: string, root = ROOT): string[] 
   return [...seen].sort()
 }
 
-/** The top-level folders of a package that its `main` and `exports` point into (`src`, `resources`, ...). */
-export function entryFolders(folder: string, root = ROOT): string[] {
+/** The files of a package that its `main` and `exports` name, by the top-level folder they are in (`src`, `resources`, ...). */
+function entriesByFolder(folder: string, root: string): Map<string, string[]> {
   const pkg = JSON.parse(readFileSync(join(root, folder, 'package.json'), 'utf8')) as { main?: string; exports?: unknown }
   const targets: string[] = []
   const collect = (value: unknown) => {
@@ -145,12 +145,18 @@ export function entryFolders(folder: string, root = ROOT): string[] {
   }
   collect(pkg.main)
   collect(pkg.exports)
-  const out = new Set<string>()
+  const out = new Map<string, string[]>()
   for (const target of targets) {
-    const first = target.replace(/^\.\//, '').split('/')[0]
-    if (first && !first.includes('*') && !first.includes('.')) out.add(first)
+    const path = target.replace(/^\.\//, '')
+    const first = path.split('/')[0]
+    if (first && !first.includes('*') && !first.includes('.')) out.set(first, [...(out.get(first) ?? []), path])
   }
-  return [...out].sort()
+  return out
+}
+
+/** The top-level folders of a package that its `main` and `exports` point into (`src`, `resources`, ...). */
+export function entryFolders(folder: string, root = ROOT): string[] {
+  return [...entriesByFolder(folder, root).keys()].sort()
 }
 
 /** What a `.dockerignore` leaves out of the build: the last pattern that names the file, or a folder it is in, decides, as BuildKit reads it. */
@@ -190,7 +196,9 @@ export function importsLeftOut(folders: readonly string[], ignore: string, root 
 
 /**
  * For an image that copies sources one package at a time (the API image): every folder an entry point of a package
- * it loads lives in must be copied into the final stage, or the service fails at its first import of that package.
+ * it loads lives in must be copied into the final stage, or the service fails at its first import of that package. Where
+ * the package names a few files of a folder, it is enough to copy each of them (`released/versions.json` without the
+ * released versions themselves).
  */
 export function sourceCopyProblems(text: string, app: string, root = ROOT): string[] {
   const instructions = parseDockerfile(text)
@@ -202,8 +210,9 @@ export function sourceCopyProblems(text: string, app: string, root = ROOT): stri
   }
   const problems: string[] = []
   for (const folder of workspaceFoldersLoadedBy(app, root)) {
-    for (const entry of entryFolders(folder, root)) {
-      if (!copied.has(`${folder}/${entry}`)) problems.push(`${app} loads ${folder}, but the final stage does not copy ${folder}/${entry}`)
+    for (const [entry, files] of [...entriesByFolder(folder, root)].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      const isCopied = copied.has(`${folder}/${entry}`) || files.every((file) => copied.has(`${folder}/${file}`))
+      if (!isCopied) problems.push(`${app} loads ${folder}, but the final stage does not copy ${folder}/${entry}`)
     }
   }
   return problems
