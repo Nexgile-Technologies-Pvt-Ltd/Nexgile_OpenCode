@@ -486,6 +486,16 @@ Every start has `kind` and these fields:
 | --- | --- | --- | --- |
 | `proof` | yes | `signature`, `access_key` | How the sender shows who it is: a signature over time and body, or an access key. |
 
+**`kind: app`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `connection` | yes | text | A ready connection of connections.yaml, of the kind "app". |
+| `start` | yes | text | What has to happen over there, by its id in the catalogue: "task-finished". |
+| `version` | yes | text | The version of it with which the package was tested, in quotes. |
+| `with` |  | by name: any value | What is chosen there, as fixed values: only this project. The catalogue says what can be chosen. |
+| `input` |  | by name: any value | The input of the run, made of what has happened: "${output.title}". A field of the input that has the same name there goes in by itself. |
+
 **`kind: schedule`**
 
 | Field | Needed | What stands there | Meaning |

@@ -15,7 +15,7 @@ import { type ActionDescription, type AppAnswer, type AppDescription, type AppRe
 import { APPS } from '@nexgile/agent-connectors/all'
 import { AppActionCallSchema, AppReadCallSchema, type DataSchema, IdSchema, KeySentAsSchema, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { Turns } from '../../clock/index.ts'
-import type { FoundWrite, Json, JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
+import type { AppEntry, AskedForStart, AskForStart, FoundWrite, Json, JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
 import { valueIn } from '../http/answer.ts'
 import { checked, type HttpRequest } from '../http/request.ts'
@@ -23,12 +23,21 @@ import { HttpWay, type HttpWayOptions, type OpenSystem } from '../http/way.ts'
 import { outputSchemaOf } from '../output.ts'
 import { entriesIn, entryIn, outputFrom, refusedBehind, type Run, versionIn } from './answer.ts'
 import { boundProblem } from './bounds.ts'
+import { choiceProblem, entryFor, isWanted, startOf } from './happened.ts'
 import { actionIn, type Apps, type OpenApp, openAppSchema } from './settings.ts'
 import { uuidOf, valuesOf } from './values.ts'
 
 /** A list that never ends would keep a run for nothing. */
 const MOST_PAGES = 1_000
 const ACCOUNT_MS = 30_000
+/** For all pages of what has happened since the last time, and the most of it that is read at once. */
+const HAPPENED_MS = 120_000
+const MOST_HAPPENED = 1_000
+/** Where nobody can ask for a shorter time, all of it is read. */
+const MOST_WITHOUT_UNTIL = 10_000
+
+/** What a list needs of a description: an action has it, and so has a start. */
+type Listing = Pick<ActionDescription, 'request' | 'answer' | 'output' | 'codes'>
 
 /** `app`: the system that the package means. The gateway puts it in, from the connection of the package. */
 const ReadOperationSchema = z.strictObject({ ...AppReadCallSchema.shape, app: IdSchema })
@@ -47,6 +56,8 @@ export type AppAccount =
   | { ok: false; code: string; message: string }
 
 export interface AppConnector extends ToolConnector {
+  /** What has happened since a time, for a start of the kind `app`. It changes nothing. */
+  happened(ask: AskForStart, signal?: AbortSignal): Promise<AskedForStart>
   /** The test of a connection: it asks the system whose account this is, and changes nothing. */
   account(areaId: string, connection: string, forPerson: string | null, signal?: AbortSignal): Promise<AppAccount>
 }
@@ -81,7 +92,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, ...opti
   }
 
   /** The entries of a list, page by page, until there are enough of them. */
-  async function listed(system: System, action: ActionDescription, input: JsonObject, run: Run, most: number): Promise<{ entries: Json[]; at: Date; notes: string[]; more: boolean }> {
+  async function listed(system: System, action: Listing, input: JsonObject, run: Run, most: number): Promise<{ entries: Json[]; at: Date; notes: string[]; more: boolean }> {
     const { answer = {} } = action
     const { next, size } = answer
     // one more than is wanted says whether there are more
@@ -164,6 +175,14 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, ...opti
     }, signal)
   }
 
+  /** What the account may not do, before the system says no. */
+  async function lookAtRights({ settings, scope }: System, rights: readonly string[], connection: string): Promise<void> {
+    const { app } = settings
+    const granted = tellsRights(settings) ? await scope() : null
+    const missing = granted === null ? [] : missingRights(app, rights, rightsIn(granted))
+    if (missing.length > 0) throw new CallFailure('not_sent', 'right_missing', `The account of the connection "${connection}" may not do this in ${app.name}.${rightWords(app, missing)}`)
+  }
+
   /** The action, what goes into it, and every reason not to send it. */
   async function prepared(kind: 'read' | 'write', operation: Operation, call: ToolCall, system: System): Promise<{ app: AppDescription; action: ActionDescription; input: JsonObject }> {
     const { app, allowed, only } = system.settings
@@ -176,9 +195,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, ...opti
     const input = valuesOf(operation, action, call.input, badOf(kind))
     const problem = boundProblem(action, (Object.hasOwn(only, operation.action) && only[operation.action]) || {}, input, call.connection)
     if (problem !== null) throw not('value_not_allowed', problem)
-    const granted = tellsRights(system.settings) ? await system.scope() : null
-    const missing = granted === null ? [] : missingRights(app, rightsOf(action), rightsIn(granted))
-    if (missing.length > 0) throw not('right_missing', `The account of the connection "${call.connection}" may not do this in ${app.name}.${rightWords(app, missing)}`)
+    await lookAtRights(system, rightsOf(action), call.connection)
     return { app, action, input: withCodes(action.codes, input) }
   }
 
@@ -229,6 +246,31 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, ...opti
       const { times } = (found ?? {}) as { times?: number }
       if (times === undefined) return null
       return times === 0 ? { kind: 'not_found' } : { kind: 'found', times, output: outcome.output, notes: outcome.notes }
+    },
+
+    async happened({ areaId, connection, since, until, chosen, ...named }, signal): Promise<AskedForStart> {
+      let found: Extract<AskedForStart, { ok: true }> | null = null
+      const outcome = await way.run('read', { areaId, connection, forPerson: null, timeoutMs: HAPPENED_MS }, async (system) => {
+        const { app } = system.settings
+        const start = startOf(system.settings, { connection, ...named })
+        const problem = choiceProblem(system.settings, { connection, start: named.start, chosen })
+        if (problem !== null) throw new CallFailure('not_sent', 'value_not_allowed', problem)
+        await lookAtRights(system, rightsOf(start), connection)
+        return telling(app, start, async () => {
+          const { request, answer } = start.ask
+          const run: Run = { since: atSecond(since), until: atSecond(until, 1) }
+          const listing: Listing = { request, answer: { ...answer, fields: answer.fields ?? start.fields }, output: { type: 'array', items: start.output }, codes: start.codes }
+          const hasUntil = referencesIn(request).some(([root, name]) => root === 'run' && name === 'until')
+          const { entries, at, more } = await listed(system, listing, withCodes(start.codes, chosen), run, hasUntil ? MOST_HAPPENED : MOST_WITHOUT_UNTIL)
+          const read = entries.map((entry) => entryFor(start, entry, system.name))
+          const whole = read.filter((one) => one !== null)
+          const wanted = whole.filter(({ output }) => isWanted(system.settings, { start, name: named.start, chosen }, output))
+          found = { ok: true, system: app.name, entries: wanted.sort(inOrder), more, hasUntil, unread: read.length - whole.length }
+          return { kind: 'done', output: null, at: at.toISOString(), version: null, more, notes: [] }
+        })
+      }, signal)
+      if (outcome.kind !== 'done') return { ok: false, code: outcome.code, message: outcome.message }
+      return found!
     },
 
     async account(areaId, connection, forPerson, signal): Promise<AppAccount> {
@@ -293,7 +335,7 @@ function rightWords(app: AppDescription, rights: readonly string[]): string {
 }
 
 /** When the system says that the account may not do this, the person who reads it has to know which right to ask for. */
-async function telling<T>(app: AppDescription, action: ActionDescription, work: () => Promise<T>): Promise<T> {
+async function telling<T>(app: AppDescription, action: { right: string | string[] }, work: () => Promise<T>): Promise<T> {
   try {
     return await work()
   } catch (error) {
@@ -301,6 +343,12 @@ async function telling<T>(app: AppDescription, action: ActionDescription, work: 
     throw new CallFailure(error.kind, error.code, `${error.message}${rightWords(app, rightsOf(action))}`, error.mayPass, error.waitMs)
   }
 }
+
+/** As it happened. */
+const inOrder = (a: AppEntry, b: AppEntry): number => a.at.getTime() - b.at.getTime() || (a.name < b.name ? -1 : 1)
+
+/** Systems take a time without parts of a second. `more`: to the end of this second. */
+const atSecond = (time: Date, more = 0): string => new Date((Math.floor(time.getTime() / 1000) + more) * 1000).toISOString().replace('.000Z', 'Z')
 
 const both = (a: PageAsk, b: PageAsk): PageAsk => ({ ...((a.query ?? b.query) && { query: { ...a.query, ...b.query } }), ...((a.body ?? b.body) && { body: { ...a.body, ...b.body } }) })
 

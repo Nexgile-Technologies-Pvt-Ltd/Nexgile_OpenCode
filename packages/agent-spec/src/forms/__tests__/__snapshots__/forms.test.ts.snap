@@ -390,6 +390,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "manual",
     "api",
     "event",
+    "app",
     "schedule",
   ],
 }

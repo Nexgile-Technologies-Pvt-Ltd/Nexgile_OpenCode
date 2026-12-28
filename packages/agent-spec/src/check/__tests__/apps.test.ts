@@ -1,6 +1,6 @@
 /** What a package says about ready connections, held against a catalogue: `EXAMPLE_APPS`, with a few actions of Todoist. */
 import { describe, expect, test } from 'bun:test'
-import { appOf, valuesFor } from '../../apps/index.ts'
+import { appOf, inputFrom, startOf, valuesFor } from '../../apps/index.ts'
 import { EXAMPLE_APPS, filesWith, swap, write, type Change } from '../examples/index.ts'
 import { checkPackage } from '../index.ts'
 import { changed, codes, found, good, short } from './helpers.ts'
@@ -40,7 +40,7 @@ describe('the connection', () => {
     const change: Change = swap(CONNECTIONS, 'access: itself', 'access: person')
     const only = { todoist: { ...EXAMPLE_APPS.todoist!, access: ['itself' as const] } }
     const { findings } = checkPackage(filesWith(good('tasks'), { code: 'a', name: 'test' }, [change]), { apps: only })
-    expect(findings.filter(({ code }) => code === 'wrong_value').map(short)).toEqual([`wrong_value ${CONNECTIONS} connections.to-do.access`])
+    expect(findings.filter(({ code, file }) => code === 'wrong_value' && file === CONNECTIONS).map(short)).toEqual([`wrong_value ${CONNECTIONS} connections.to-do.access`])
     expect(codes('tasks', change)).not.toContain(`wrong_value ${CONNECTIONS} connections.to-do.access`)
   })
 })
@@ -138,4 +138,52 @@ describe('an action', () => {
 test('one mistake in the connection is not said again at each call', () => {
   const files = changed('tasks', swap(CONNECTIONS, 'app: todoist', 'app: other'))
   expect(checkPackage(files, { apps: EXAMPLE_APPS }).findings).toHaveLength(1)
+})
+
+describe('a start', () => {
+  const AFTER = 'workflows/after-a-task.yaml'
+  const input = 'input: { name: "${output.title}" }'
+
+  test('names a ready connection of the package', () => {
+    expect(codes('tasks', swap(AFTER, 'connection: to-do', 'connection: todo'))).toEqual([`UNKNOWN_NAME ${AFTER} triggers[0].connection`])
+    const other: Change = write(CONNECTIONS, 'connections:\n  to-do: { kind: app, app: todoist, title: Tasks, access: itself }\n  shop: { kind: http, access: itself }\n')
+    expect(said(other, swap(AFTER, 'connection: to-do', 'connection: shop')).filter((line) => line.includes(AFTER))).toEqual([
+      `error WRONG_CONNECTION ${AFTER} triggers[0].connection: A start of the kind "app" needs a ready connection, and "shop" is of the kind "http". Name a connection of the kind "app" in line 9 of ${AFTER}, or let the other system start the workflow with "kind: event".`,
+    ])
+  })
+  test('is one that the system has, in a version that is known', () => {
+    expect(said(swap(AFTER, 'start: task-finished', 'start: task-finishd'))).toEqual([`error UNKNOWN_NAME ${AFTER} triggers[0].start: Todoist has no start "task-finishd" in the catalogue here. Did you mean "task-finished"? Write "task-finished" in line 10 of ${AFTER}.`])
+    expect(said(swap(AFTER, 'start: task-finished', 'start: mail'))[0]).toContain('Todoist has no start "mail" in the catalogue here. There is "task-finished".')
+    expect(codes('tasks', swap(AFTER, 'start: task-finished', 'start: constructor'))).toEqual([`wrong_value ${AFTER} triggers[0].start`])
+    expect(said(swap(AFTER, 'version: "1"', 'version: "2"'))[0]).toContain('The catalogue here has no version "2" of the start "task-finished" in Todoist. There is "1".')
+  })
+  test('chooses only what can be chosen there', () => {
+    expect(said(swap(AFTER, 'with: { project: 6X', 'with: { projekt: 6X'))).toMatchObject([expect.stringContaining(`${AFTER} triggers[0].with.projekt`)])
+    expect(codes('tasks', swap(AFTER, 'with: { project: 6X2AZS7YUDKENV63 }', 'with: { project: 7 }'))).toEqual([`wrong_type ${AFTER} triggers[0].with.project`])
+    expect(codes('tasks', swap(AFTER, 'with: { project: 6X2AZS7YUDKENV63 }', 'with: { project: "${output.project}" }'))).toEqual([`unknown_reference ${AFTER} triggers[0].with.project`])
+  })
+  test('gives the workflow what it needs, by its name or by "input"', () => {
+    // "task" and "finishedAt" go in by their names, and "name" has none there
+    expect(said(swap(AFTER, `    ${input}\n`, ''))).toMatchObject([expect.stringContaining('The workflow needs "name", and "task-finished" of Todoist has nothing of this name. Write into "input" of the start what it gets, such as name: "${output.task}".')])
+    expect(codes('tasks', swap(AFTER, input, 'input: { name: "${output.titel}" }'))).toEqual([`unknown_field ${AFTER} triggers[0].input.name`])
+    expect(codes('tasks', swap(AFTER, input, 'input: { name: "${output.title}", what: "${output.title}" }'))).toEqual([`unknown_field ${AFTER} triggers[0].input.what`])
+    expect(codes('tasks', swap(AFTER, input, 'input: { name: "${output.labels}" }'))).toEqual([`may_be_missing ${AFTER} triggers[0].input.name`, `wrong_type ${AFTER} triggers[0].input.name`])
+    // there is nobody and no earlier step whose words could go in
+    expect(codes('tasks', swap(AFTER, input, 'input: { name: "${input.name}" }'))).toEqual([`unknown_reference ${AFTER} triggers[0].input.name`])
+  })
+  test('that may give nothing for a field that is needed says so', () => {
+    expect(found('tasks', swap(AFTER, input, 'input: { name: "${output.project}" }')).map(({ severity }) => severity)).toEqual(['warning'])
+  })
+  test('needs an account of the area: nobody has started it', () => {
+    expect(said(swap(CONNECTIONS, 'access: itself', 'access: person')).filter((line) => line.includes(AFTER))).toMatchObject([
+      expect.stringContaining(`${AFTER} triggers[0].connection: The connection "to-do" works with the account of the person who starts a run, and here nobody does. Name one with "access: itself".`),
+    ])
+  })
+})
+
+test('what a start gives by its name', () => {
+  expect(inputFrom({}, ['task', 'name'], ['task', 'title'])).toEqual({ task: '${output.task}' })
+  expect(inputFrom({ input: { task: 'x', name: '${output.title}' } }, ['task', 'name'], ['task', 'title'])).toEqual({ task: 'x', name: '${output.title}' })
+  expect(startOf(EXAMPLE_APPS.todoist, { start: 'constructor', version: '1' })).toBeUndefined()
+  expect(startOf(undefined, { start: 'task-finished', version: '1' })).toBeUndefined()
 })

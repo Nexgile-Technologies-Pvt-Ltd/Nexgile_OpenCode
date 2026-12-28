@@ -16,14 +16,14 @@ import { spelled } from '../ledger/key.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
 import {
-  addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, type FileGiver, type FileRow, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, giveFilesToRun, keepTriggerEvent, type Kept, letGoOfCase, listNamedStarts, madeFor, type NewTrouble, type ReadyTrigger, releaseForNewRun, sha256, type StarterKind, takeCase,
-  type TriggerEventRow,
+  addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, type FileGiver, type FileRow, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, giveFilesToRun, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
+  type TriggerEventRow, type TriggerKind,
 } from '../store/index.ts'
 import { checkedStart, type CheckedStart, type CheckedTrigger } from './checked-start.ts'
 import { fieldCode, type FieldCode } from './field-code.ts'
 import { headersOfStart, hiddenHeader, isEmpty, type PassedOn, type WrongHeader } from './passed-on.ts'
 import { hasLimit, isOpenToOne, nameInFile } from './rows.ts'
-import type { EventStart, ScheduleStart, StartForm, StartRefusal, StartRefused, StartRequest, StartResult, StartsOptions } from './types.ts'
+import type { AppStart, EventStart, ScheduleStart, StartForm, StartRefusal, StartRefused, StartRequest, StartResult, StartsOptions } from './types.ts'
 
 /** A release may become active in the middle of a start. Then it begins anew, with that one. */
 const MOST_TRIES = 5
@@ -39,13 +39,15 @@ interface Asked {
   areaId: string
   /** The workflow and, when it has several, its start; or the id of the start. */
   find: { workflow: string; package?: string; trigger?: string } | { id: string }
-  kind: 'manual' | 'api' | 'event' | 'schedule'
+  kind: TriggerKind
   by: { kind: StarterKind; id: string }
   forPerson: string | null
   accessKey: string | null
   input: unknown
   /** The package has the input of a schedule. It and the key of the case are made for the time `plannedAt`. */
   schedule?: Pick<ScheduleStart, 'due' | 'plannedAt'>
+  /** What has happened in a ready connection. The package has the input that is made of it. */
+  entry?: JsonObject
   /** Gets what the operators have to read. Without it, that is written down at once. */
   tells?: (trouble: NewTrouble) => void
   /** Another system sends what it has: a field that the workflow does not know is left out, and never kept. */
@@ -150,6 +152,36 @@ export class Starts {
     return { result, trouble: troubles.at(-1) ?? null }
   }
 
+  /** Which of these entries of a ready connection have not come to this start before. Most of what a system answers is known. */
+  async newOf<T extends { name: string }>(areaId: string, trigger: string, entries: readonly T[]): Promise<T[]> {
+    if (entries.length === 0) return []
+    const names = new Map(entries.map((one) => [one, this.nameOf(one.name).kept]))
+    const known = await this.options.store.inArea(areaId, (tx) => knownTriggerEvents(tx, trigger, [...names.values()].flat()), 'starts.known')
+    return entries.filter((one) => !names.get(one)!.some((name) => known.has(name)))
+  }
+
+  /**
+   * For something that has happened in a ready connection, whether the system told it by itself or was asked. The same entry gives the same run.
+   * `trouble`: what stands in the way of it for now, so whoever calls comes again. An entry that can never start a run is refused once, and the
+   * operators have read about it then.
+   */
+  async startByApp({ areaId, trigger, entry }: AppStart): Promise<{ result: StartResult; trouble: NewTrouble | null }> {
+    const troubles: NewTrouble[] = []
+    const result = await this.untilDone({
+      areaId, find: { id: trigger }, kind: 'app', by: { kind: 'event', id: trigger }, ...NOBODY, input: null, entry: entry.output, leavesOut: true, name: this.nameOf(entry.name, entry.name), tells: (one) => void troubles.push(one),
+    })
+    const trouble = troubles.at(-1) ?? null
+    if (result.kind !== 'refused' || !isRefusedForGood(result.reason)) return { result, trouble }
+    const { kept, text } = this.nameOf(entry.name, entry.name)
+    const hides = text !== null && (await this.options.hidesInName(areaId, text))
+    const at = this.options.clock.now()
+    await this.options.store.inArea(areaId, async (tx) => {
+      const isNew = await refuseTriggerEvent(tx, { id: Bun.randomUUIDv7(), triggerId: trigger, key: kept[hides ? 1 : 0], at })
+      if (isNew && trouble) await addTrouble(tx, trouble)
+    }, 'starts.refused')
+    return { result, trouble: null }
+  }
+
   /** For the form of a page: what the workflow of this start wants to know, as its active release says. `openTo`: as in `start`. */
   async form(areaId: string, trigger: string, openTo?: readonly string[]): Promise<StartForm | StartRefused> {
     const [row] = await this.options.store.inArea(areaId, (tx) => findTriggers(tx, { id: trigger }), 'starts.form')
@@ -226,8 +258,8 @@ export class Starts {
     const run: ExprValues['run'] = { id: Bun.randomUUIDv7(), caseId: null, startedAt: (asked.schedule?.plannedAt ?? at).toISOString(), timeZone: start.workflow.time_zone }
     let { input } = asked
     if (trigger.input && !asked.isTrial) {
-      const made = evaluateValue(trigger.input, { run })
-      if (!made.ok) return this.refuse(asked, row.id, 'input_wrong', `The input of this schedule cannot be made: ${made.problem.message}`)
+      const made = evaluateValue(trigger.input, asked.entry ? { output: asked.entry } : { run })
+      if (!made.ok) return this.refuse(asked, row.id, 'input_wrong', `The input of this ${asked.entry ? 'start' : 'schedule'} cannot be made: ${made.problem.message}`)
       input = made.value
     }
     if (asked.filesBeside) {
@@ -449,9 +481,12 @@ function forTrial(all: readonly ReadyTrigger[]): ReadyTrigger[] {
   const best = (one: ReadyTrigger): number => KINDS.indexOf(one.kind)
   return [...Map.groupBy(all, (one) => one.package).values()].map((ones) => ones.toSorted((a, b) => best(a) - best(b))[0]!)
 }
-const KINDS: ReadonlyArray<ReadyTrigger['kind']> = ['manual', 'api', 'event', 'schedule']
+const KINDS: ReadonlyArray<ReadyTrigger['kind']> = ['manual', 'api', 'event', 'app', 'schedule']
 
-const WAYS = { manual: 'by hand', api: 'by a program', event: 'by an event', schedule: 'by the clock' } as const
+const WAYS: Record<TriggerKind, string> = { manual: 'by hand', api: 'by a program', event: 'by an event', app: 'by a ready connection', schedule: 'by the clock' }
+const NEVER: ReadonlySet<StartRefusal> = new Set<StartRefusal>(['input_wrong', 'no_case_key', 'case_key_hidden', 'content_refused'])
+/** Of something that has happened: it can start no run, also not later. Every other reason passes. */
+export const isRefusedForGood = (reason: StartRefusal): boolean => NEVER.has(reason)
 const refused = (reason: StartRefusal, message: string): StartRefused => ({ kind: 'refused', reason, message })
 const FILES_WAIT = refused('files_wait', 'Nobody has looked into these files yet, and no run begins before that. Try again in a moment.')
 const GONE = 'No active release has this start any more.'

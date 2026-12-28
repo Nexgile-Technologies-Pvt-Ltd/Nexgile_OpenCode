@@ -52,6 +52,11 @@ export const EXAMPLE_APPS: AppCatalogue = {
         input: { type: 'object', properties: { task: number, text: { type: 'string', title: 'Text', maxLength: 15_000 } }, required: ['task', 'text'] },
       }],
     },
-    starts: {},
+    starts: {
+      'task-finished': [{
+        version: '1', title: 'A task was finished', input: { type: 'object', properties: { project: { type: 'string', title: 'Only this project' } } }, rights: READ.rights,
+        output: { type: 'object', properties: { ...TASK.properties, finishedAt: { type: 'string', format: 'date-time' } }, required: ['task', 'title', 'finishedAt'] },
+      }],
+    },
   },
 }

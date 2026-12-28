@@ -17,6 +17,14 @@ export const eventsSchema = z
   .nullish()
   .transform((all) => Object.entries(all ?? {}).map(([trigger, { secret, oldSecret }]): EventSecrets => ({ trigger, places: [secret, ...(oldSecret ? [oldSecret] : [])] })))
 
+/** Of a ready connection whose system signs its events with a secret of their own (CNX-3). */
+export const connectionEventsSchema = z.strictObject({
+  secret: outerPlace,
+  /** While the system changes to a new secret, the one before holds too. */
+  oldSecret: outerPlace.optional(),
+}, { error: `needs "secret": ${OUTER_PLACES}` }).transform(({ secret, oldSecret }) => ({ places: [secret, ...(oldSecret ? [oldSecret] : [])] }))
+export type ConnectionEvents = z.output<typeof connectionEventsSchema>
+
 export interface EventSecrets {
   trigger: string
   /** The one that holds, and the one before while it is changed. */
@@ -38,6 +46,21 @@ export function eventSecrets({ areas, folder }: Pick<Settings, 'areas' | 'folder
     ])))
   }
   return (areaId, trigger) => all.get(areaId)?.get(trigger) ?? []
+}
+
+/** The same for the ready connections of an area: the secrets that are only for their events. Most have none, because the system signs with the one of the program. */
+export function connectionEventSecrets({ areas, folder }: Pick<Settings, 'areas' | 'folder'>, secrets: Pick<AreaSecrets, 'readPlace'>): (areaId: string, connection: string) => ReadonlyArray<() => Promise<string>> {
+  const all = new Map<string, Readers>()
+  for (const { id, connections } of areas) {
+    all.set(id, new Map(connections.flatMap(({ name, events }) => (events ? [[
+      name,
+      events.places.map((one, at) => {
+        const where = referenceOf(one, folder)
+        return () => secrets.readPlace(id, `connections.${name}.events.${at === 0 ? 'secret' : 'oldSecret'}`, where, 'its events are refused')
+      }),
+    ] as const] : []))))
+  }
+  return (areaId, connection) => all.get(areaId)?.get(connection) ?? []
 }
 
 /** Says at the start which secrets are not there. A key service is not asked: it may be slow, and one secret stops no other event. */

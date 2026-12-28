@@ -49,6 +49,8 @@ export interface Connectors {
   testDatabase: SqlConnector['test']
   /** For the page of a ready connection: whose account it has, and which rights are missing. It changes nothing. */
   accountOf: AppConnector['account']
+  /** What has happened since a time, for a start of the kind `app`. It changes nothing. */
+  happened: AppConnector['happened']
   /** For the watch: all tools that a server offers now. */
   lookAtTools: McpConnector['look']
   /** For the page that adds an MCP server: what it offers, and one of its prompts. Nothing of it is saved. */
@@ -130,6 +132,7 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, h
     inspectDatabase: sql.inspect,
     testDatabase: sql.test,
     accountOf: app.account,
+    happened: app.happened,
     lookAtTools: mcp.look,
     surveyMcp: mcp.survey,
     mcpPrompt: mcp.prompt,

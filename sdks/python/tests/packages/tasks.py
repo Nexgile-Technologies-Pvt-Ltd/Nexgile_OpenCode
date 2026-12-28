@@ -1,4 +1,4 @@
-"""packages/agent-spec/fixtures/v1/tasks in Python: a system of the catalogue of ready connections, with reads and actions."""
+"""packages/agent-spec/fixtures/v1/tasks in Python: a system of the catalogue of ready connections, with reads, actions and a start."""
 
 from __future__ import annotations
 
@@ -163,6 +163,39 @@ def follow_up(w: Steps) -> None:
         w.end("nothing", title="Nothing to do", message="The list is right as it is.")
 
 
+@workflow(
+    "after-a-task",
+    title="After a task is finished",
+    time_zone="Europe/Berlin",
+    case_key=lambda c: c.input.task,
+    case_keep="30d",
+    triggers=[
+        start.app(
+            "task-done",
+            to_do,
+            "task-finished",
+            "1",
+            title="Somebody has finished a task",
+            with_={"project": "6X2AZS7YUDKENV63"},
+            input=lambda c: {"name": c.output.title},
+            # a task that is opened again and finished again is a case of its own
+            case_key=lambda c: c.run.id,
+            at_once=5,
+            per_hour=200,
+        ),
+        start.manual("by-hand"),
+    ],
+    input={
+        "task": data.text(title="Number of the task", min=1, max=100),
+        "name": data.text(title="What it was about", max=500),
+        "finishedAt": data.moment(optional=True),
+    },
+    deadline="1d",
+)
+def after_a_task(w: Steps) -> None:
+    w.end("noted", title="Somebody has done it", message=f'"{w.input.name}" is done.')
+
+
 package = agent_package(
     "tasks",
     version="1.0.0",
@@ -171,6 +204,7 @@ package = agent_package(
     owner=LEAD,
     parts=[
         follow_up,
+        after_a_task,
         one_task,
         remove_task,
         open_again,

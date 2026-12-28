@@ -2,7 +2,7 @@
  * What the check has to know about the systems of the catalogue of ready connections (`kind: app` in `connections.yaml`). This package knows
  * no system by itself: whoever checks a package hands in the facts of the systems that it names. `@nexgile/agent-connectors` has them.
  */
-import type { AgentPackage, AppCall, DataSchema, Json, ObjectData } from '../schema/index.ts'
+import type { AgentPackage, AppCall, AppTrigger, DataSchema, Json, ObjectData } from '../schema/index.ts'
 
 export interface AppActionFacts {
   /** What `version` of a call names. */
@@ -24,8 +24,11 @@ export interface AppActionFacts {
 export interface AppStartFacts {
   version: string
   title: string
+  /** What a package can choose, such as only one project. */
   input: ObjectData
+  /** What is known of each thing that has happened. */
   output: ObjectData
+  rights: Array<{ name: string; title: string }>
 }
 
 export interface AppFacts {
@@ -53,6 +56,18 @@ export const appOf = (apps: AppCatalogue, id: string | undefined): AppFacts | un
 
 /** The action that a call names, in its version. */
 export const actionOf = (app: AppFacts | undefined, { action, version }: Pick<AppCall, 'action' | 'version'>): AppActionFacts | undefined => own(app?.actions, action)?.find((one) => one.version === version)
+
+/** What has to happen for a start of the kind `app`, in its version. */
+export const startOf = (app: AppFacts | undefined, { start, version }: Pick<AppTrigger, 'start' | 'version'>): AppStartFacts | undefined => own(app?.starts, start)?.find((one) => one.version === version)
+
+/**
+ * The input of a run that such a start begins: what `input` of the start says, and each field of the workflow that has the same name as one of
+ * what has happened. The check of a package and the Runtime both ask here.
+ */
+export function inputFrom({ input = {} }: Pick<AppTrigger, 'input'>, fields: readonly string[], given: readonly string[]): Record<string, Json> {
+  const byName = fields.filter((name) => given.includes(name) && !Object.hasOwn(input, name))
+  return { ...Object.fromEntries(byName.map((name) => [name, `\${output.${name}}`])), ...input }
+}
 
 /**
  * What goes into the action: what `values` of the call says, and each field of the input that has the same name as one of the action.

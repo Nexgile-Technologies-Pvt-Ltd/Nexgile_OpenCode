@@ -99,7 +99,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
     unsent.see(place, check)
     unfilled.see(place)
     checkGivenFiles(known, place, check, add)
-  })
+  }, apps)
   for (const problem of [...documentProblems(pkg), ...fileProblems(pkg)]) addUnplaced({ severity: 'error', ...problem, fix: repairOf(problem) }, problem.code)
   checkNames(known, add)
   const brokenOrders = checkOrder(known, conditions, add)

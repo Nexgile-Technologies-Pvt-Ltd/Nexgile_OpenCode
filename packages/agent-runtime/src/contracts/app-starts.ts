@@ -1,0 +1,57 @@
+/** What a ready connection tells about things that have happened there and begin work here (CNX-3): when it is asked, and by itself. */
+import type { JsonObject } from './json.ts'
+
+/** Which start of which system a package waits for, and what of it. */
+export interface AppStartWanted {
+  /** The connection of the area. */
+  connection: string
+  /** The system, the start and its version, by their ids in the catalogue. */
+  app: string
+  start: string
+  version: string
+  /** What the package has chosen, such as one project. */
+  chosen: JsonObject
+}
+
+/** Something that has happened there. */
+export interface AppEntry {
+  /** The same each time that somebody hears of it. */
+  name: string
+  at: Date
+  /** In the words of the catalogue: what the input of the workflow is made of. */
+  output: JsonObject
+}
+
+export interface AskForStart extends AppStartWanted {
+  areaId: string
+  since: Date
+  until: Date
+}
+
+export type AskedForStart =
+  /** The oldest first. `more`: there are more in this time than anybody reads at once. `hasUntil`: the system can be asked for a shorter time. `unread`: how many nobody can read. */
+  | { ok: true; system: string; entries: AppEntry[]; more: boolean; hasUntil: boolean; unread: number }
+  | { ok: false; code: string; message: string }
+
+/** An event as it came. */
+export interface SentEvent {
+  headerOf(name: string): string | null
+  body: Uint8Array
+}
+
+/** A start of an active release that waits for events of a connection. */
+export interface WaitingStart extends AppStartWanted {
+  trigger: string
+}
+
+/** Why nobody knows who sent an event. The operators hear it, and the sender does not. */
+export type NotProvenEvent = 'no_events' | 'no_secret' | 'short_secret' | 'wrong_signature' | 'old_time'
+
+export type EventFound =
+  /** `reason: null`: there is no such connection, and nobody has to hear about it. */
+  | { kind: 'not_proven'; reason: NotProvenEvent | null }
+  | { kind: 'not_json' }
+  /** What it means for each start that it is about. `entry: null`: it says only that something is new, so the system has to be asked now. */
+  | { kind: 'proven'; found: Array<{ trigger: string; entry: AppEntry | null }> }
+  /** Whose account a connection has cannot be said now, so nobody knows whether the event is its own. */
+  | { kind: 'wait' }
