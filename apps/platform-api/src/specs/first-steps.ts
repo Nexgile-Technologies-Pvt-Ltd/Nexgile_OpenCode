@@ -5,6 +5,8 @@
  *
  * - They stand beside every page of a project, so this is one query, which answers with no text: whether a document is written is a
  *   fact of it (document-facts.ts). When the facts of a spec are behind its text they are caught up, and the query runs once more.
+ * - The last step leads to an item that Cowork can build: not to one that is blocked, that is divided into others or that says nothing
+ *   yet, unless the project has no other.
  * - Nothing is kept: a step is done because the project says so now, whoever did it and however.
  * - Somebody who may not write in the whole project gets no steps, and no names of its specs and people from here.
  */
@@ -58,6 +60,8 @@ export async function readFirstSteps(tx: OrgTx, projectId: string): Promise<Step
       group by s.id
     ), items as materialized (
       select w.id, w.spec_id, w.number, w.status,
+        w.purpose !~ '[^[:space:]]' and jsonb_array_length(w.acceptance) = 0 and cardinality(w.requirement_ids) = 0 as empty,
+        exists (select 1 from work_items c where c.org_id = w.org_id and c.parent_id = w.id and c.status <> 'canceled') as divided,
         exists (select 1 from work_item_runs r where r.org_id = w.org_id and r.work_item_id = w.id and (r.status = 'finished' or r.pr_url is not null))
           or exists (select 1 from work_item_links l where l.org_id = w.org_id and l.item_id = w.id and l.kind = 'pull_request' and l.unlinked_at is null) as built,
         exists (select 1 from work_item_runs r where r.org_id = w.org_id and r.work_item_id = w.id and r.status in ('queued', 'starting', 'running', 'needs_you')) as running
@@ -81,7 +85,7 @@ export async function readFirstSteps(tx: OrgTx, projectId: string): Promise<Step
         from written s where requirement and not exists (select 1 from items i where i.spec_id = s.id)
         order by design desc, updated_at desc, id limit 1) as "toSplit",
       (select p.key || '-' || i.number from items i join spec_projects p on p.id = ${projectId}
-        where not i.built and not i.running and i.status not in ('done', 'in_review') order by i.spec_id is null, i.number limit 1) as "toBuild",
+        where not i.built and not i.running and i.status not in ('done', 'in_review') order by i.status = 'blocked', i.divided or i.empty, i.empty, i.divided, i.spec_id is null, i.number limit 1) as "toBuild",
       (select coalesce(sum(behind), 0)::int from written) as behind`
   return row!
 }

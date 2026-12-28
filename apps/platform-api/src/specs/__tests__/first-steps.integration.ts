@@ -274,6 +274,36 @@ describe('where the next step leads', () => {
     expect((await stepsFor(editor, p)).next.build).toBe(byHand.key)
   })
 
+  test('the item to build is one that Cowork can build: not a blocked one, one that is divided into others or one that says nothing, unless there is no other', async () => {
+    const p = await newProject()
+    const spec = await newSpec(p, 'Visit reminders', { requirements: REQUIREMENTS, design: DESIGN, tasks: TASKS })
+    const next = async () => (await stepsFor(editor, p)).next.build
+    const whole = await newItem(p, 'Send the reminder the day before', spec.id)
+    const silent = await newItem(p, 'Make the table', spec.id)
+    // nothing says more than its title: the first one of the spec
+    expect(await next()).toBe(whole.key)
+    const part = await newItem(p, 'Read the visits', spec.id)
+    await w.t.admin`update work_items set parent_id = ${whole.id} where id = ${part.id}`
+    expect(await next()).toBe(silent.key)
+    await w.t.admin`update work_items set requirement_ids = '{1.1}' where id = ${part.id}`
+    expect(await next()).toBe(part.key)
+    // what the whole says does not make it one to build, while it has a part that is not canceled
+    await w.t.admin`update work_items set purpose = 'Nobody forgets a visit.' where id = ${whole.id}`
+    expect(await next()).toBe(part.key)
+    // a purpose of white space says nothing; a line of its own does, and an item of the project then waits behind those of a spec
+    await w.t.admin`update work_items set purpose = ${' \n\t'} where id = ${silent.id}`
+    expect(await next()).toBe(part.key)
+    const own = await newItem(p, 'Order the paper')
+    await w.t.admin`update work_items set acceptance = ${JSON.stringify(['There is paper.'])}::text::jsonb where id = ${own.id}`
+    expect(await next()).toBe(part.key)
+    await w.t.admin`update work_items set status = 'blocked', blocked_reason = 'No text message service yet' where id = ${part.id}`
+    expect(await next()).toBe(own.key)
+    await w.t.admin`update work_items set status = 'canceled' where id in (${own.id}, ${part.id})`
+    expect(await next()).toBe(whole.key)
+    await w.t.admin`update work_items set status = 'canceled' where id in (${whole.id}, ${silent.id})`
+    expect(await next()).toBeNull()
+  })
+
   test('an editor who may not connect code reads who can, an owner reads nobody, and once there is code nobody is named', async () => {
     const p = await newProject()
     const [mine] = (await w.t.admin`select display_name as name from users where id = ${owner.userId}`) as Array<{ name: string }>
