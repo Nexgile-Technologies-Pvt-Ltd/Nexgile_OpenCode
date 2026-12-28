@@ -333,7 +333,7 @@ const holdable = Bun.serve({
   hostname: '127.0.0.1',
   async fetch(request) {
     if (meaning.isHeld) return Response.json({ error: { code: 'busy' } }, { status: 503 })
-    if (request.url.endsWith('/chat/completions')) return writtenBy(await request.json())
+    if (request.url.endsWith('/chat/completions')) return writtenBy((await request.json()) as Parameters<typeof writtenBy>[0])
     const answer = await fetch(`${embeddings.address}${new URL(request.url).pathname}`, { method: request.method, headers: request.headers, body: await request.arrayBuffer() })
     return new Response(await answer.arrayBuffer(), { status: answer.status, headers: { 'content-type': 'application/json' } })
   },
