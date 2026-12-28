@@ -568,9 +568,10 @@
     border-radius: .375rem;
     color: var(--text-secondary);
     font-size: var(--fs-caption);
-    text-overflow: ellipsis;
     white-space: nowrap;
 
+    /* The name is cut with three dots: a text beside a mark, without a box of its own, would only lose its end */
+    & > span:not(.sr-only) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     &:hover { color: var(--foreground); }
     &:is(a, button):hover { background: var(--fill-hover); }
     &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }

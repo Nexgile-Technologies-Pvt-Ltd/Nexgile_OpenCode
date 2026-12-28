@@ -53,13 +53,11 @@ import type { PlaceId } from './project-places'
 import { SPECS_PAGE } from './SpecsScreen'
 import { SwitchedOffNote } from './SwitchedOff'
 import { tabsInLine } from './tabs-in-line'
+import { textScale } from './text-scale'
 import { useProjectPlaces } from './use-project-places'
 import './project-frame.css'
 
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
-
-/** How much larger than usual the browser shows text: the tabs that fit are counted in letters. */
-const textScale = () => (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16
 
 interface FrameProps {
   orgSlug: string

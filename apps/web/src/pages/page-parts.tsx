@@ -93,7 +93,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
     />
   )
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5">
       <label htmlFor={id} className="text-label-sm font-medium text-foreground">{label}</label>
       {inputPrefix ? (
         <div className="flex">

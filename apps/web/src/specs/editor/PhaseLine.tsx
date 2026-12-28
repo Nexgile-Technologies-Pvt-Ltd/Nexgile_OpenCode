@@ -49,7 +49,7 @@ export function PhaseLine({ phases, isLoading }: { phases: readonly Phase[]; isL
           const words = (
             <>
               {isDone && <Check aria-hidden="true" />}
-              {name}
+              <span>{name}</span>
               {isDone && <span className="sr-only"> {t('specs.approvals.state.approved')}</span>}
             </>
           )
@@ -70,8 +70,8 @@ export function PlaceLine({ list, kind }: { list: { name: string; href: string }
   return (
     <nav aria-label={t('specs.frame.place')} data-place-line="">
       <ol>
-        <li><ShellLink href={list.href}>{list.name}</ShellLink></li>
-        {kind && <li data-part=""><span title={kind}>{kind}</span></li>}
+        <li><ShellLink href={list.href}><span>{list.name}</span></ShellLink></li>
+        {kind && <li data-part=""><span title={kind}><span>{kind}</span></span></li>}
       </ol>
     </nav>
   )

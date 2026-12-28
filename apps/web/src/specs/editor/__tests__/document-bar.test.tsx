@@ -245,7 +245,7 @@ describe('the line of the phases', () => {
   test('says which one is open and which are approved, and each other one is a link', () => {
     const html = render(<PhaseLine phases={[phase('requirements', { isDone: true }), phase('design', { isCurrent: true }), phase('tasks')]} />)
     expect([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((match) => match[1])).toEqual(['/s/requirements', '/s/tasks'])
-    expect(html).toMatch(/aria-current="page"[^>]*>design/)
+    expect(html).toMatch(/aria-current="page"[^>]*><span>design<\/span>/)
     expect(textOf(html)).toContain(`requirements ${en('specs.approvals.state.approved')}`)
   })
 
@@ -253,7 +253,7 @@ describe('the line of the phases', () => {
     expect(render(<PhaseLine phases={[]} />)).toBe('')
     const html = render(<PhaseLine phases={[phase('design'), phase('orders.yaml', { isCurrent: true, isPart: true })]} />)
     expect(html).toMatch(/<li data-phase="orders\.yaml" data-part="">/)
-    expect(html).toMatch(/aria-current="page"[^>]*>orders\.yaml/)
+    expect(html).toMatch(/aria-current="page"[^>]*><span>orders\.yaml<\/span>/)
   })
 })
 

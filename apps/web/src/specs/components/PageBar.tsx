@@ -26,6 +26,7 @@ import { navigateShell } from '../../shell/router'
 import { PlaceWordContext } from '../help/place-word'
 import { fitBar, wholeBar, type BarFit } from './page-bar-fit'
 import { RingAround } from './RingAround'
+import { textScale } from './text-scale'
 import { WordTipButton } from './WordTip'
 import './page-bar.css'
 
@@ -380,6 +381,7 @@ function searchKeys(event: ReactKeyboardEvent<HTMLElement>): void {
 function widthsOf(bar: HTMLElement) {
   const part = (name: string) => bar.querySelector<HTMLElement>(`[data-bar-part="${name}"]`)?.getBoundingClientRect().width ?? 0
   const style = getComputedStyle(bar)
+  const letters = textScale()
   const room = bar.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd)
   bar.dataset.measuring = ''
   try {
@@ -393,7 +395,8 @@ function widthsOf(bar: HTMLElement) {
       people: Math.ceil(part('people')),
       actions: [...bar.querySelectorAll<HTMLElement>('[data-bar-action]')].map(button => Math.ceil(button.getBoundingClientRect().width)),
       // also while it is not there; wider for a finger (page-bar.css)
-      menu: Math.ceil(part('menu')) || parseFloat(getComputedStyle(document.documentElement).fontSize) * (window.matchMedia('(pointer: coarse)').matches ? 2.25 : 1.75),
+      menu: Math.ceil(part('menu')) || 16 * letters * (window.matchMedia('(pointer: coarse)').matches ? 2.25 : 1.75),
+      letters,
     }
   } finally {
     delete bar.dataset.measuring

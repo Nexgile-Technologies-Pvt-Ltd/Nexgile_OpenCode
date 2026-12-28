@@ -406,7 +406,7 @@ function NoteForm({ id, draft, busy, full, onDraft, onSave, now }: { id: string;
       data-automation-note-form={draft.no ?? 'new'}
     >
       {draft.no === null && (
-        <div className="flex flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-part`} className="text-label-sm font-medium">{t('specs.automations.notes.part')}</label>
           <select id={`${id}-part`} value={draft.part} disabled={busy} onChange={(e) => onDraft({ ...draft, part: e.target.value as AutomationNotePart })} className={`${SPECS_SELECT} max-w-full self-start`} data-automation-note-part="">
             {AUTOMATION_NOTE_PARTS.map((part) => (
@@ -415,7 +415,7 @@ function NoteForm({ id, draft, busy, full, onDraft, onSave, now }: { id: string;
           </select>
         </div>
       )}
-      <div className="flex flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5">
         <label htmlFor={`${id}-text`} className="text-label-sm font-medium">{t('specs.automations.notes.text')}</label>
         <textarea
           ref={text}

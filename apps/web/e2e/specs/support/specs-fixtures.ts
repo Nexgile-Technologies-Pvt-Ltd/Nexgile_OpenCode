@@ -239,8 +239,11 @@ export const documentCalled = (kind: 'requirements' | 'bugfix' | 'design' | 'tas
 
 /** Switches the new screens on or off for the team's organisation, and waits until its people are told so. An open page follows within a minute, a loaded one at once. */
 export async function setNewScreens(team: SpecsTeam, isOn: boolean): Promise<void> {
+  const areOn = async () => (await clientOf(team).call('me.get', {})).productFlags?.[team.orgId]?.['specs.new_screens'] === true
+  // A flag names at most 1,000 organisations, so one that has what the test wants already is not added
+  if ((await areOn()) === isOn) return
   await setFlag('specs.new_screens', ...(isOn ? ['--enabled', 'true', '--allow-org', team.orgSlug] : ['--deny-org', team.orgSlug]))
-  await expect.poll(async () => (await clientOf(team).call('me.get', {})).productFlags?.[team.orgId]?.['specs.new_screens'] === true, { timeout: 60_000 }).toBe(isOn)
+  await expect.poll(areOn, { timeout: 60_000 }).toBe(isOn)
 }
 
 /** The people of a team whose pages have a console guard: the owner and the members. */

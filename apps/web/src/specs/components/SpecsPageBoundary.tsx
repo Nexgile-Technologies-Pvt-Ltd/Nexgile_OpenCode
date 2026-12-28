@@ -10,6 +10,7 @@ import { menuPlaceOf, type PlaceId } from './project-places'
 import { ProjectPlaceholder, PublishFrame, type LoadingFrame } from './project-frame-context'
 import { SkeletonRows } from './parts'
 import { SPECS_PAGE } from './specs-styles'
+import './made-larger.css'
 import './thumb.css'
 
 // Highlight the destination while its module and project access check are pending.
