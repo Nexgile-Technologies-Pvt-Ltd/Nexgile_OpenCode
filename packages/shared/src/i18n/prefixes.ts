@@ -448,6 +448,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   tests: 'specs',
   // Specs product: HND epic.
   cloudRun: 'specs',
+  // CWK-8 (#1922): which work item is next, in the list and at the end of a run.
+  next: 'specs',
   connectAgent: 'specs',
   mcp: 'specs',
   // Specs product: DOC epic (the plan against 8090).

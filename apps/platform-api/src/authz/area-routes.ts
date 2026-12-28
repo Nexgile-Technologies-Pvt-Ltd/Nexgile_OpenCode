@@ -119,6 +119,8 @@ const ROUTES = [
   // work items
   'specs.workItems.list',
   'specs.workItems.groups',
+  // CWK-8: out of the items of their parts
+  'specs.workItems.next',
   'specs.workItems.plan',
   'specs.workItems.epics',
   'specs.workItems.export',

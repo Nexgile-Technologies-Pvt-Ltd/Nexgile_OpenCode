@@ -1597,6 +1597,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.workItems.makeTicket` (POST /api/v1/orgs/:orgId/work-items/:key/ticket) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-2 |
 | `specs.workItems.move` (POST /api/v1/orgs/:orgId/work-items/:key/move) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.workItems.myWork` (GET /api/v1/orgs/:orgId/work-items) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
+| `specs.workItems.next` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/work-items/next) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.plan` (GET /api/v1/orgs/:orgId/specs/:specId/plan) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.planTicketFields` (GET /api/v1/orgs/:orgId/specs/:specId/plan/tickets/fields) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.planTickets` (GET /api/v1/orgs/:orgId/specs/:specId/plan/tickets) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-2 |

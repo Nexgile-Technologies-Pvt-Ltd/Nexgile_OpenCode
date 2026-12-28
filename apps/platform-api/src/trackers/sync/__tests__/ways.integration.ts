@@ -75,6 +75,14 @@ test('an MCP client: the same sentence for a field and for the status, nothing c
     expect([name, refused.isError, refused.structuredContent]).toEqual([name, true, expect.objectContaining({ code: 'set_in_tracker', message: sentence(ticket) })])
   }
   expect(await read(key)).toEqual(before)
+  // CWK-8: it is the next one all the same. Jira says who has it and how far it is, so nobody takes it here, and no other one is given instead
+  await tool('update_work_item', { item: key, acceptance: ['The other person sees the basket.'] })
+  const ready = await read(key)
+  const project = key.split('-')[0]!
+  expect((await tool('get_next_work_item', { project })).structuredContent).toMatchObject({ item: { key } })
+  const taken = await tool('start_next_work_item', { project })
+  expect([taken.isError, taken.structuredContent]).toEqual([true, expect.objectContaining({ code: 'set_in_tracker', message: `${key} is the next one, and nothing was changed. ${sentence(ticket)}` })])
+  expect(await read(key)).toEqual(ready)
   expect((await tool('update_work_item', { item: key, labels: ['mine'], purpose: 'Ours' })).isError).toBeUndefined()
   expect(await read(key)).toMatchObject({ title: 'Share a basket', labels: [{ name: 'mine' }], description: { purpose: 'Ours' } })
 })

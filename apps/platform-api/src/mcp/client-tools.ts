@@ -55,6 +55,8 @@
  * workspace, ADR 0017). They change nothing of the project, so they are reads.
  * KB-2 adds `list_knowledge_folders` (the knowledge folders and which files are in each), so the chat can propose a
  * reorganisation with `propose_move`.
+ * CWK-8 adds `get_next_work_item` (which item to build next, and why): the person starts it on the item's page. Its other half,
+ * `start_next_work_item`, takes the item for an agent that builds it itself, so it is never the chat's.
  * KB-4 adds `list_done_work_items` (the items done in a range of dates, with their pull requests), which the built-in
  * skill Release notes reads.
  * DFT-2 adds the write tool `report_difference` (code and documents that say different things, for a person to decide), the
@@ -133,12 +135,13 @@ import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client
 /** SAG-09's first-party client for the Ask the agent chat (seeded by migration 0073). */
 export const SPECS_AGENT_CLIENT_ID = INTERNAL_AGENT_CLIENT_ID
 
-/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1, AGT-3.1, AGT-6, AGT-8, KB-4, SYNC-3, UX-3, DSI-4, SCP-5, SCP-9, RPL-1, JSY-1, JSY-3, RPO-5.1, DSI-5, DBR-2), GRN-2's Questions card and GRN-1.1's workflow progress. */
+/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1, AGT-3.1, AGT-6, AGT-8, KB-4, SYNC-3, UX-3, DSI-4, SCP-5, SCP-9, RPL-1, JSY-1, JSY-3, RPO-5.1, DSI-5, DBR-2, CWK-8), GRN-2's Questions card and GRN-1.1's workflow progress. */
 export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
   'whoami',
   'list_projects',
   'list_work_items',
   'list_done_work_items',
+  'get_next_work_item',
   'get_work_item',
   'list_spec_documents',
   'read_spec_index',

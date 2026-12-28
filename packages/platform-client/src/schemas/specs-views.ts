@@ -22,6 +22,8 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { WORK_ITEM_GROUP_FIELDS, WorkItemDate, WorkItemViewQuery } from './specs-work-items.ts'
+import { WorkItemNextAnswer } from './work-item-next.ts'
+import { TimeZone } from './workspaces.ts'
 
 export const SAVED_VIEW_KINDS = ['table', 'board', 'roadmap'] as const
 export type SavedViewKind = (typeof SAVED_VIEW_KINDS)[number]
@@ -264,6 +266,17 @@ export const SPECS_VIEW_ROUTES = {
     params: ViewParams,
     response: z.undefined(),
     status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.next': defineRoute({
+    id: 'specs.workItems.next',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/work-items/next',
+    params: ProjectParams,
+    // whose day it is, for the phase that work goes on in
+    query: z.strictObject({ tz: TimeZone.optional() }),
+    response: WorkItemNextAnswer,
     auth: 'session',
     scope: 'org',
   }),

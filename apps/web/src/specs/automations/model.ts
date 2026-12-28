@@ -208,6 +208,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   list_projects: 'specs.automations.tool.listProjects',
   list_work_items: 'specs.automations.tool.listWorkItems',
   list_done_work_items: 'specs.automations.tool.listDoneWorkItems',
+  get_next_work_item: 'specs.automations.tool.getNextWorkItem',
   get_work_item: 'specs.automations.tool.getWorkItem',
   list_spec_documents: 'specs.automations.tool.listSpecDocuments',
   read_spec_document: 'specs.automations.tool.readSpecDocument',
@@ -265,6 +266,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   update_feedback_theme: 'specs.automations.tool.updateFeedbackTheme',
   merge_feedback_themes: 'specs.automations.tool.mergeFeedbackThemes',
   // no automation may use these; an answer of the project agent, or a connected program, may wait with them (TRC-9)
+  start_next_work_item: 'specs.automations.tool.startNextWorkItem',
   update_work_item_status: 'specs.automations.tool.updateWorkItemStatus',
   create_work_item: 'specs.automations.tool.createWorkItem',
   update_work_item: 'specs.automations.tool.updateWorkItem',

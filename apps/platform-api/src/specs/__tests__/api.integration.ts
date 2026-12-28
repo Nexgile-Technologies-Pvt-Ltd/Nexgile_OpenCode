@@ -1200,6 +1200,7 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.workItems.pullRequests': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/pull-requests`) },
   // SPC-11: the views (a shared view is changed by its owner and the project's admins: `project.manage` here)
   'specs.workItems.groups': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/work-items/groups?groupBy=status`) },
+  'specs.workItems.next': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/work-items/next`) },
   'specs.workItems.export': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/work-items/export.csv?columns=key,title`) },
   'specs.workItems.bulk': {
     action: 'workItem.write',
@@ -1695,6 +1696,8 @@ describe('the permission matrix over HTTP', () => {
             // DRD-14: a recording and who speaks in it, with their own (src/knowledge/__tests__/knowledge-recordings.integration.ts)
             !id.startsWith('specs.knowledge.speakers.') &&
             !id.startsWith('specs.knowledge.recording.') &&
+            // BTN-3: the address that messages are forwarded to, with its own (src/feedback/mail/__tests__/feedback-mail.integration.ts)
+            !id.startsWith('specs.feedbackMail.') &&
             // KNW-3: a person's private area, with their own (src/specs/private-areas/__tests__/publish.integration.ts)
             !id.startsWith('specs.knowledge.private.') &&
             // KNW-2: pages inside pages, with their own (src/knowledge/tree/__tests__/tree.integration.ts)
