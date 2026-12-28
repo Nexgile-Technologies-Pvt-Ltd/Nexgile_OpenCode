@@ -132,6 +132,15 @@ async function storedSecret({ runtime: { store, clock, keptSecrets } }: Program)
   return name
 }
 
+const LEDGER = { kind: 'http', settings: { url: 'https://ledger.example.com', sign_in: 'none' }, secret: null, test: false, replaces: null, reason: 'A new system' } as const
+/** A connection that somebody has saved on a page. */
+async function savedConnection({ runtime }: Program): Promise<string> {
+  const name = `made-${crypto.randomUUID().slice(0, 8)}`
+  const answer = await runtime.savedConnections.save('finance', { ...LEDGER, name, by: 'mia' })
+  if (answer.kind !== 'saved') throw new Error(JSON.stringify(answer))
+  return name
+}
+
 /** A filter of runs that somebody else keeps and shares with the area. */
 async function sharedView(program: Program): Promise<string> {
   const { id: personId } = await addPerson(program, 'owner of a view')
@@ -319,6 +328,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // this Runtime is not connected, so Studio has none for it
   'studio.install': { who: ['operator'], status: 404, request: at(`/api/v1/areas/finance/studio/releases/${'a'.repeat(64)}/install`) },
   'connections.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/connections') },
+  'connections.forms': { who: ['administrator'], status: 200, request: at('/api/v1/areas/finance/connection-forms') },
+  'connections.get': { who: ['operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await savedConnection(program)}` }) },
+  'connections.save': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: `/api/v1/areas/finance/connections/made-${crypto.randomUUID().slice(0, 8)}`, body: LEDGER }) },
   // none of the connections there is a database
   'connections.test': { who: ['operator', 'administrator'], status: 409, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/test` }) },
   'connections.uses': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/uses` }) },

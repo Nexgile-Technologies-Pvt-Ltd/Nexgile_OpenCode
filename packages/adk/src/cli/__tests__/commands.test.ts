@@ -78,7 +78,8 @@ describe('the help', () => {
       expect({ args, exit, says: text.includes(says) }).toEqual({ args, exit: 2, says: true })
       expect(text).not.toContain('hidden-word')
     }
-  })
+    // a program for each call, one after the other
+  }, 30_000)
 })
 
 describe('init', () => {
@@ -424,8 +425,8 @@ test('the built file needs nothing beside it', () => {
   const alone = join(cwd, 'alone.mjs')
   cpSync(cli.program, alone)
   expect(spawnSync('node', [alone, 'version'], { cwd: '/', encoding: 'utf8' }).stdout).toContain('nexgile-agents')
-  // 1.5 MB of it are the engine of Cedar, which reads the policies, 3.9 MB the packages from outside, and 1.7 MB are ours
-  expect(statSync(alone).size).toBeLessThan(7_400_000)
+  // 1.5 MB of it are the engine of Cedar, which reads the policies, 4.1 MB the packages from outside, and 2.1 MB are ours
+  expect(statSync(alone).size).toBeLessThan(7_900_000)
 })
 
 test('no new package from outside is in the built file without a word', async () => {
@@ -436,8 +437,9 @@ test('no new package from outside is in the built file without a word', async ()
     if (name) outside.set(name, (outside.get(name) ?? 0) + bytesInOutput)
   }
   // 1.6 MB of them come with the driver for SQL Server: the ways to sign in at Azure, and every character set. 1.4 MB are the drivers for
-  // Oracle, MySQL and MariaDB, with which `map` reads what is in such a database (DAT-1). The limit is a little above
+  // Oracle, MySQL and MariaDB, with which `map` reads what is in such a database (DAT-1), and 0.1 MB reads the Python of a step with
+  // code of its own (SBX-2). The limit is a little above
   // what there is, so whoever brings something larger decides here that it is worth it
   expect([...outside.keys()]).toContain('tedious')
-  expect([...outside.values()].reduce((sum, size) => sum + size, 0)).toBeLessThan(4_100_000)
+  expect([...outside.values()].reduce((sum, size) => sum + size, 0)).toBeLessThan(4_200_000)
 })
