@@ -39,8 +39,9 @@ export const RULES: Record<string, FolderRule> = {
   'packages/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors', '@nexgile/db', '@nexgile/redaction', '@nexgile/text-recognition', '@nexgile/text-vectors'] },
   'packages/adk': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors'], without: ['bun'] },
   'apps/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors', '@nexgile/agent-runtime', '@nexgile/adk', '@nexgile/db', '@nexgile/redaction', '@nexgile/text-recognition', '@nexgile/text-vectors'] },
-  // Only files of @nexgile/ui that reach neither @nexgile/shared nor @nexgile/core, such as its tokens.css
-  'apps/agent-console': { may: ['@nexgile/agent-spec', '@nexgile/ui'], typesOnly: ['@nexgile/agent-runtime'], onlyBuiltIn: ['@nexgile/ui'] },
+  // Only files of @nexgile/ui that reach neither @nexgile/shared nor @nexgile/core, such as its tokens.css. The catalogue of ready connections is
+  // the same in the page and in the program that serves it (#2011)
+  'apps/agent-console': { may: ['@nexgile/agent-spec', '@nexgile/agent-connectors', '@nexgile/ui'], typesOnly: ['@nexgile/agent-runtime'], onlyBuiltIn: ['@nexgile/ui'] },
 }
 
 /** Something that only some files may import. The tests of the new folders always may, and so may a folder its own files. */

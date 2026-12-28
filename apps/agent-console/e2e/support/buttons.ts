@@ -110,6 +110,15 @@ async function at(bench: Bench, context: BrowserContext, area: string, path: str
   return { page, id, name, get }
 }
 
+/** An area with the made-up Todoist. */
+const APP_AREA = 'grindery'
+/** Somebody has agreed on the page of the made-up Todoist, for the area or for themselves. */
+async function agreed(bench: Bench, context: BrowserContext, connection: string): Promise<void> {
+  const begun = await context.request.post(`${bench.address}/api/v1/areas/${APP_AREA}/${connection}/connect`, { headers: { origin: new URL(bench.address).origin }, maxRedirects: 0 })
+  const done = await context.request.get(`${begun.headers().location}&as=eddie`)
+  if (!done.ok()) throw new Error(`${connection}: ${done.status()} ${await done.text()}`)
+}
+
 /** An approval that waits for a role of its own, open on the page. */
 async function approval(bench: Bench, context: BrowserContext, more: object = {}) {
   const role = unique('lead')
@@ -599,6 +608,42 @@ export const BUTTONS: Record<string, PressedButton> = {
       await page.goto(`${bench.address}/areas/${AREA}/channels`)
       await page.getByRole('button', { name: 'Undo your link in Made-up chat' }).click()
       return { page, button: () => page.getByRole('button', { name: 'Undo the link', exact: true }), shows: says(page, 'Your link in Made-up chat is undone.'), count: async () => 1 - (await get('my-channel-links')).links.length }
+    },
+  },
+  'a test of a ready connection': {
+    route: 'connections.test',
+    hears: /^Todoist answers, and the account works\./,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, get } = await at(bench, context, APP_AREA, 'connections/ready/todoist/test', ['operator'])
+      const last = async (): Promise<string | null> => ((await get('connections')).connections as Array<{ name: string; ready?: { look: { at: string } | null } }>).find(({ name }) => name === 'with-key')!.ready!.look?.at ?? null
+      const before = await last()
+      // two of them do no harm: it counts whether there is one
+      return { page, button: () => page.getByRole('button', { name: 'Test “with-key”' }), shows: says(page, 'Todoist answers, and the account works.'), count: async () => Number((await last()) !== before) }
+    },
+  },
+  'the account of the area': {
+    route: 'connections.take_back_account',
+    hears: /^The account of “to-dos” is taken back\./,
+    async open(bench, context) {
+      const { page, get } = await at(bench, context, APP_AREA, 'overview', ['administrator'])
+      await agreed(bench, context, 'connections/to-dos')
+      await page.goto(`${bench.address}/areas/${APP_AREA}/connections/ready/todoist/accounts`)
+      await page.getByRole('button', { name: 'Take back the account of “to-dos”' }).click()
+      const isThere = async (): Promise<boolean> => ((await get('connections')).connections as Array<{ name: string; ready?: { account: { state: string } | null } }>).find(({ name }) => name === 'to-dos')!.ready!.account!.state === 'ready'
+      return { page, button: () => page.getByRole('button', { name: 'Yes, take it back' }), shows: says(page, 'The account of “to-dos” is taken back.'), count: async () => Number(!(await isThere())) }
+    },
+  },
+  'an own account': {
+    route: 'my_connections.take_back',
+    hears: /^The account of “of-each” is taken back\./,
+    async open(bench, context) {
+      const { page, get } = await at(bench, context, APP_AREA, 'overview', ['builder'])
+      await agreed(bench, context, 'my-connections/of-each')
+      await page.goto(`${bench.address}/areas/${APP_AREA}/connections/ready/todoist/accounts`)
+      await page.getByRole('button', { name: 'Take back your own account of “of-each”' }).click()
+      const isThere = async (): Promise<boolean> => ((await get('my-connections')).connections as Array<{ connection: string; state: string }>).find(({ connection }) => connection === 'of-each')!.state === 'ready'
+      return { page, button: () => page.getByRole('button', { name: 'Yes, take it back' }), shows: says(page, 'The account of “of-each” is taken back.'), count: async () => Number(!(await isThere())) }
     },
   },
   'values in the traces': {

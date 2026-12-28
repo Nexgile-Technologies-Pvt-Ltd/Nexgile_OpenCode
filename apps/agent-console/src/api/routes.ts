@@ -271,6 +271,15 @@ export interface ApiRoutes {
             }>
             page: string
           } | null
+          allows: {
+            actions: Array<string> | null
+            starts: Array<string> | null
+            only: Record<string, Record<string, Array<string>>>
+          }
+          people: number | null
+          usedAt: string | null
+          fields: Record<string, string>
+          isMadeUp: boolean
         }
       }>
       unused: Array<{
@@ -337,7 +346,80 @@ export interface ApiRoutes {
           }>
           page: string
         } | null
+        allows: {
+          actions: Array<string> | null
+          starts: Array<string> | null
+          only: Record<string, Record<string, Array<string>>>
+        }
+        people: number | null
+        usedAt: string | null
+        fields: Record<string, string>
+        isMadeUp: boolean
       }
+    }
+  }
+  /** What works with a connection: the agents and workflows of every package in use, the reads and actions with which they do it, whether a person is asked before, and what begins when something happens there. */
+  'connections.uses': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      packages: Array<{
+        title: string
+        package: string
+        version: string
+        isActive: boolean
+        who: Array<{
+          id: string
+          title: string
+          kind: "agent" | "workflow"
+          hasAccess: boolean
+        }>
+        calls: Array<{
+          id: string
+          title: string
+          part: "reads" | "actions"
+          calls: {
+            action: string
+            version: string
+          } | null
+          asks: "never" | "sometimes" | "always"
+          undoes: string | null
+        }>
+        starts: Array<{
+          id: string
+          title: string
+          workflow: string
+          start: string
+          version: string
+        }>
+      }>
+    }
+  }
+  /** Who connected or took back the account of a connection, and who gave it another secret or took it away, the newest first. It is what the record of the area says. */
+  'connections.changes': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: {
+      before?: number
+    }
+    body: undefined
+    answer: {
+      changes: Array<{
+        number: number
+        what: "account_connected" | "account_taken_back" | "secret_stored" | "secret_removed"
+        by: {
+          id: string
+          name: string | null
+        } | null
+        at: string
+      }>
+      more: boolean
     }
   }
   /** Gives the Runtime the secret of a connection with `secret: stored`, or another one in its place. The next call signs in with it. Nobody can read it back. */
@@ -6838,6 +6920,8 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'area.get': { method: 'GET', path: '/api/v1/areas/{area}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'connections.list': { method: 'GET', path: '/api/v1/areas/{area}/connections', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'connections.test': { method: 'POST', path: '/api/v1/areas/{area}/connections/{connection}/test', roles: ['operator', 'administrator'] },
+  'connections.uses': { method: 'GET', path: '/api/v1/areas/{area}/connections/{connection}/uses', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'connections.changes': { method: 'GET', path: '/api/v1/areas/{area}/connections/{connection}/changes', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'connections.put_secret': { method: 'PUT', path: '/api/v1/areas/{area}/connections/{connection}/secret', roles: ['administrator'] },
   'connections.remove_secret': { method: 'DELETE', path: '/api/v1/areas/{area}/connections/{connection}/secret', roles: ['administrator'] },
   'mcp_servers.list': { method: 'GET', path: '/api/v1/areas/{area}/mcp-servers', roles: ['builder', 'operator', 'auditor', 'administrator'] },

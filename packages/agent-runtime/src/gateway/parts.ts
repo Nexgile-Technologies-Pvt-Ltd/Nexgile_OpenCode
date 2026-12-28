@@ -149,6 +149,11 @@ export interface RefusedSignIns {
   tell(areaId: string, connection: string, refused: 'key' | 'client'): Promise<void>
 }
 
+/** Whoever keeps when a connection was used the last time: `StoredUses` of `./uses.ts`. Nobody waits for it, and it never fails. */
+export interface ConnectionUses {
+  note(areaId: string, connection: string): void
+}
+
 /** For what the answer to the agent does not say. Never holds an input, an answer of a system or a secret. */
 export interface GatewayLog {
   warn(event: string, details: Record<string, string | number | null>): void
@@ -181,6 +186,7 @@ export interface GatewayParts {
   aroundCalls?: AroundCalls
   /** Without it, only the step that made the call says it. */
   signIns?: RefusedSignIns
+  uses?: ConnectionUses
   /** Without it, no system is used with the account of a person. */
   personAccess?: PeopleAccess
   /** Without it, nobody answers what a system asks back, and the call has failed. */

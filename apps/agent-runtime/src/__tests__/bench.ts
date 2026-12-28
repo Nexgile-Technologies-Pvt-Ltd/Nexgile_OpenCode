@@ -113,15 +113,22 @@ const SETTING_AREAS: Record<string, string> = {
   salon: '',
 }
 BOOKING_AREAS.push(...Object.keys(SETTING_AREAS))
-// and those of the ready connections (#2011), with the made-up Todoist
-const APP_AREAS = ['bakery', 'brewery', 'cannery', 'dyery', 'foundry', 'glassworks', 'hatchery']
+// and those of the ready connections (#2011), with the made-up Todoist. The last one has none yet
+const APP_AREAS = ['bakery', 'brewery', 'cannery', 'dyery', 'foundry', 'glassworks', 'grindery', 'hatchery']
 BOOKING_AREAS.push(...APP_AREAS)
 const apps = await startFakeApps({ port: 0 })
 const APPS_ENV = { TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie') }
 const appsIn = (area: string): string => {
-  if (!APP_AREAS.includes(area)) return ''
-  const todoist = (name: string, signIn: string, secret: string) => `      ${name}: { kind: app, settings: { app: todoist, sign_in: ${signIn}, made_up: '${apps.url}' }, secret: { env: ${secret} }, test: true }\n`
-  return todoist('to-dos', `{ area: { client_id: ${DEV_TODOIST.clientId} } }`, 'TODOIST_CLIENT') + todoist('with-key', 'key', 'TODOIST_KEY')
+  if (!APP_AREAS.slice(0, -1).includes(area)) return ''
+  const todoist = (name: string, signIn: string, secret: string, more = '') => `      ${name}: { kind: app, settings: { app: todoist, sign_in: ${signIn}, made_up: '${apps.url}'${more} }, secret: { env: ${secret} }, test: true }\n`
+  const client = `client_id: ${DEV_TODOIST.clientId}`
+  return [
+    todoist('to-dos', `{ area: { ${client} } }`, 'TODOIST_CLIENT'),
+    todoist('with-key', 'key', 'TODOIST_KEY'),
+    // each person with an account of their own, and one that may do little
+    todoist('of-each', `{ person: { ${client} } }`, 'TODOIST_CLIENT'),
+    todoist('few', 'key', 'TODOIST_KEY', `, actions: [find-tasks, make-task], only: { make-task: { project: [6XGgm6PHrGgMpCFX] } }`),
+  ].join('')
 }
 /** The new parts that are switched on in an area. */
 const partsIn = (area: string): string[] => [...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) ? ['settings'] : []), ...(APP_AREAS.includes(area) ? ['connections'] : [])]
@@ -478,6 +485,17 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const triggers = connections.map((name) => `- { id: ${name}-done, kind: app, connection: ${name}, start: task-finished, version: "1", input: { order: "\${output.title}" } }`).join('\n  ')
     const files = { ...workflow({ triggers, key: '${input.order}' }), 'connections.yaml': `connections:\n${connections.map((name) => `  ${name}: { kind: app, app: todoist, title: Tasks of the team, access: itself }\n`).join('')}` }
     await activate(program!, files, area)
+  },
+  /** The package `tasks` of the format, with its reads and actions over this connection. A person agrees before a task is ticked off. */
+  async tasksRelease({ area, connection = 'with-key' }: { area: string; connection?: string }) {
+    const folder = join(import.meta.dir, '../../../../packages/agent-spec/fixtures/v1/tasks')
+    const files = Object.fromEntries([...new Bun.Glob('**/*').scanSync(folder)].map((path): [string, string] => [path, readFileSync(join(folder, path), 'utf8').replaceAll('connection: to-do\n', `connection: ${connection}\n`)]))
+    files['connections.yaml'] = files['connections.yaml']!.replace('to-do:', `${connection}:`)
+    files['ontology/actions/tick-off.yaml'] = files['ontology/actions/tick-off.yaml']!.replace(/approval: .*/, 'approval: { when: always, by: role:approver, deadline: 24h, stand_in: role:operator }')
+    const { releases } = program!.runtime
+    const releaseId = await installedRelease(program!, { files: new Map(Object.entries(files).map(([path, text]) => [path, new TextEncoder().encode(text)])) }, area)
+    const result = await releases.activate({ areaId: area, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
+    if (result.kind === 'refused') throw new Error(result.message)
   },
   /** A command of the made-up Todoist, such as `finish_task`. */
   async todoist({ command, ...input }: { command: string }) {

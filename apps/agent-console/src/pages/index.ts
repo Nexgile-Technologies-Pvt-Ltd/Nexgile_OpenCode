@@ -51,6 +51,7 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'starts', title: 'starts.title', needs: 'starts.list', sees: 'starts', load: async () => (await import('./Starts.tsx')).Starts },
   { path: 'tools', title: 'tools.title', needs: 'tools.list_changes', load: async () => (await import('./Tools.tsx')).Tools },
   { path: 'sources', title: 'sources.title', needs: 'sources.list_changes', load: async () => (await import('./Sources.tsx')).Sources },
+  { path: 'connections', title: 'connections.title', needs: 'connections.list', feature: 'connections', load: async () => (await import('./Connections.tsx')).Connections },
   { path: 'pages', title: 'documents.title', needs: 'pages.list', load: async () => (await import('./Documents.tsx')).Documents },
   { path: 'memory', title: 'memory.title', needs: 'memory.list', load: async () => (await import('./Memory.tsx')).Memory },
   { path: 'channels', title: 'channels.title', needs: 'my_channel_links.list', feature: 'channels', load: async () => (await import('./Channels.tsx')).Channels },

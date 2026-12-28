@@ -498,10 +498,15 @@ export class StoredReleases implements Releases {
   }
 
   /** The packages that runs use now: the active ones first, then those of runs that are still open. One that cannot be read is left out. */
-  async inUse(areaId: string, { active = false }: { /** Only the active ones. */ active?: boolean } = {}): Promise<AgentPackage[]> {
+  async inUse(areaId: string, which: { /** Only the active ones. */ active?: boolean } = {}): Promise<AgentPackage[]> {
+    return (await this.inUseWithState(areaId, which)).map(({ pkg }) => pkg)
+  }
+
+  /** The same, each with whether new runs take it. */
+  async inUseWithState(areaId: string, { active = false }: { active?: boolean } = {}): Promise<Array<{ pkg: AgentPackage; isActive: boolean }>> {
     const releases = await this.options.store.inArea(areaId, (tx) => listReleasesInUse(tx), 'releases.in_use')
-    const all = await Promise.all(releases.filter(({ isActive }) => isActive || !active).map(({ digest }) => this.load(areaId, digest)))
-    return all.filter((pkg) => pkg !== null)
+    const all = await Promise.all(releases.filter(({ isActive }) => isActive || !active).map(async ({ digest, isActive }) => ({ isActive, pkg: await this.load(areaId, digest) })))
+    return all.flatMap(({ pkg, isActive }) => (pkg ? [{ pkg, isActive }] : []))
   }
 
   /** What new runs take now, with the digest of each release. One that cannot be read is left out. */

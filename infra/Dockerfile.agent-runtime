@@ -102,6 +102,8 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     bun install --frozen-lockfile --ignore-scripts --filter 'nexgile-code' --filter '@nexgile/agent-console'
 COPY apps/agent-console/ apps/agent-console/
 COPY packages/agent-spec/src packages/agent-spec/src
+# The catalogue of ready connections is in the pages
+COPY packages/agent-connectors/src packages/agent-connectors/src
 # Its colours and sizes are those of the other products
 COPY packages/ui/src/styles packages/ui/src/styles
 RUN cd apps/agent-console && bun run build

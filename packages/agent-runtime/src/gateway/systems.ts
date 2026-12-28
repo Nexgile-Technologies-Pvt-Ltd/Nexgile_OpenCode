@@ -59,7 +59,7 @@ export interface Back {
 /** What the call of an action needs beside what the package says. */
 type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion'>
 type NotSent = Extract<ToolOutcome, { kind: 'not_sent' }>
-type Parts = Pick<GatewayParts, 'aroundCalls' | 'clock' | 'connectors' | 'content' | 'log' | 'signIns' | 'trySystems'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
+type Parts = Pick<GatewayParts, 'aroundCalls' | 'clock' | 'connectors' | 'content' | 'log' | 'signIns' | 'trySystems' | 'uses'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
 
 export class Systems {
   constructor(private readonly parts: Parts) {}
@@ -113,6 +113,7 @@ export class Systems {
     }
     const { aroundCalls } = this.parts
     const outcome = asNotSent(await this.inTime(asking, tool, call, () => (aroundCalls ? aroundCalls('read', call, send) : send())))
+    this.noteUse(asking, call, outcome)
     await this.tellIfRefused(asking, call, outcome)
     return outcome.kind === 'done' ? { kind: 'done', document: outcome.documents?.[0] ?? null } : { ...outcome, message: await this.words(asking, outcome.message) }
   }
@@ -252,8 +253,14 @@ export class Systems {
     const { aroundCalls } = this.parts
     const send = (): Promise<ToolOutcome> => to.connector[way](to.call, asking.signal)
     const outcome = asNotSent(await this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls(way, to.call, send) : send()), way === 'write'))
+    this.noteUse(asking, to.call, outcome)
     await this.tellIfRefused(asking, to.call, outcome)
     return outcome
+  }
+
+  /** A try is no work of the area, and what never left has used nothing. */
+  private noteUse({ onlyForTests }: Asking, { areaId, connection }: ToolCall, { kind }: ToolOutcome): void {
+    if (!onlyForTests && kind !== 'not_sent') this.parts.uses?.note(areaId, connection)
   }
 
   /**

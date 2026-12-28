@@ -9,10 +9,8 @@
 import { z } from 'zod'
 import { DataSchemaSchema, DateSchema, DurationSchema, FieldNameSchema, HeaderNameSchema, IdSchema, ObjectDataSchema, text, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
 import { FieldsSchema, PlaceSchema, type Place } from './places.ts'
+import { entryOf, GROUPS, LANGUAGES, rightsOf } from './parts.ts'
 import { type AppRequest, referencesIn, RequestSchema, RUN_NAMES } from './request.ts'
-
-export const LANGUAGES = ['en', 'de'] as const
-export type Language = (typeof LANGUAGES)[number]
 
 const inBoth = <T extends z.ZodType>(one: T) => z.strictObject({ en: one, de: one })
 const line = (max: number) => text({ max, lines: 'one' })
@@ -22,10 +20,6 @@ const SearchWordsSchema = inBoth(z.array(line(60)).max(40)).describe('Words that
 
 const address = line(2_000).refine((value) => /^https:\/\/[^\s/?#]+/.test(value.replace(/\$\{settings\.\w+\}/g, 'x')), { error: 'Write a full address that begins with "https:".' })
 const link = address.describe('An address for a person.')
-
-/** The groups of the catalogue, in the order of the page. */
-export const GROUPS = ['office', 'tickets', 'customers', 'finance', 'files', 'messages'] as const
-export type Group = (typeof GROUPS)[number]
 
 const SettingSchema = z.strictObject({
   title: WordsSchema,
@@ -227,10 +221,6 @@ export type AppDescription = z.infer<typeof AppDescriptionSchema>
 
 type Report = { addIssue(issue: { code: 'custom'; message: string; path: Array<string | number> }): void }
 
-/** Whether an action gives a list, page by page. */
-export const isList = ({ output }: Pick<ActionDescription, 'output'>): boolean => output.type === 'array'
-export const rightsOf = ({ right }: { right: string | string[] }): string[] => (typeof right === 'string' ? [right] : right)
-
 function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Report): void {
   const say = (path: Array<string | number>, message: string) => ctx.addIssue({ code: 'custom', path, message })
   const { changes, undo, repeat, input, output, request, code, answer, look, codes, bounds, record } = action
@@ -260,11 +250,6 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
   for (const [, name] of (record ?? '').matchAll(/\{([^{}]*)\}/g)) if (!Object.hasOwn((input).properties, name!)) say(['record'], `The input has no field "${name}".`)
 }
 
-/** The fields of one entry of an output. */
-export function entryOf(output: DataSchema): ObjectData['properties'] {
-  const one = output.type === 'array' ? output.items : output
-  return one.type === 'object' ? one.properties : {}
-}
 
 function fieldsAreThere(output: DataSchema, fields: Record<string, unknown> | undefined, path: string[], ctx: Report): void {
   for (const name of Object.keys(fields ?? {})) if (!Object.hasOwn(entryOf(output), name)) ctx.addIssue({ code: 'custom', path: [...path, name], message: `The output has no field "${name}".` })

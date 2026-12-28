@@ -47,6 +47,12 @@ export async function listPersonAccess(tx: AreaTx, personId: string): Promise<Ar
     select connection, person_id as "personId", state, connected_at as "connectedAt", changed_at as "changedAt" from person_access where area_id = ${tx.area} and person_id = ${personId} order by connection`)
 }
 
+/** How many people have an account connected now, for each connection that anybody has. */
+export async function countPersonAccess(tx: AreaTx): Promise<Map<string, number>> {
+  const rows = await sqlOf(tx)<{ connection: string; people: number }>`select connection, count(*)::int as people from person_access where area_id = ${tx.area} and state = 'ready' group by connection`
+  return new Map(rows.map(({ connection, people }) => [connection, people]))
+}
+
 /** Deletes the access of everybody who was turned off or has no role in the area any more. */
 export async function deleteAccessOfGone(tx: AreaTx): Promise<Array<{ connection: string; personId: string }>> {
   return all(await sqlOf(tx)<{ connection: string; personId: string }>`
