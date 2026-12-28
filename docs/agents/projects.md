@@ -179,7 +179,7 @@ The second save has an old `base`. The server compares three states of each file
 | What the two changed | What happens |
 | --- | --- |
 | Different files | Both changes are in the new version |
-| The same file, but different entries (a step, a rule, a statement of a policy, a paragraph of know-how) or different fields of one entry | The file is joined, with every comment, and the answer names it in `joined.files` |
+| The same file, but different entries (a step, a rule, a statement of a policy, a paragraph of know-how, a line of a script that has at least one unchanged line between it and the other change) or different fields of one entry | The file is joined, with every comment, and the answer names it in `joined.files` |
 | The same field; one deleted what the other changed; both put something new in the same place | 409 `conflict` with `reason: same_place_changed`. Nothing is saved, also not the files without a conflict |
 
 A small group of values that only makes sense together counts as one field: a limit with its currency and its period, an approval with its

@@ -4,7 +4,7 @@
  */
 import { STUDIO_ASSISTANT_LIMITS as L, type AgentChatQuestion, type StudioAssistantNote, type StudioChatDocument, type StudioNeed } from '@nexgile/platform-client'
 import { renderAgentChatQuestions } from '@nexgile/shared/specs/agent-chat-prompt'
-import { FORMAT_PARTS_ABOUT } from './format-help.ts'
+import { formatPartsAbout } from './format-help.ts'
 
 /** Characters of the conversation that a new session gets, the newest part of it. */
 const CONVERSATION = 60_000
@@ -35,6 +35,8 @@ export interface PromptProject {
   found: { rules: number; objects: number } | null
   /** The assistant may look in the ready connections and propose what it finds there (`studio.gaps.cnx`). */
   hasSystems?: boolean
+  /** The assistant may write steps with code of their own (`studio.gaps.sbx`). It also may where the package has some already. */
+  hasScripts?: boolean
 }
 
 const SYSTEM_TOOLS = `- read_ready_connections: the systems that are ready to be used, what each of them can read and change, and what in them can start a workflow.
@@ -53,13 +55,16 @@ The person writes "tell the customer by mail", and nothing in the business map a
 
 `
 
-const rules = (hasSystems: boolean): string => `You are the assistant of a project in Nexgile Studio. A person says what a business agent or a workflow shall do, and you write it for them as the files of an agent package. The person knows the work and not the format, so speak of the work: steps, people, amounts, days. Never show them YAML or the name of a field unless they ask for it.
+const WITH_CODE = `- A step with a few lines of code of its own (kind "script") only for what an expression, a rule and a step of the kind "data" cannot work out. Never for a limit or an approval: those stay where a person can read them. Python, unless the person wants JavaScript. It reaches no network and no file. Give amounts as texts or as Decimal, never as a number with a fraction. Tell the person that a second person has to read the code before a release, and add a test that goes through it.
+`
+
+const rules = (hasSystems: boolean, hasScripts: boolean): string => `You are the assistant of a project in Nexgile Studio. A person says what a business agent or a workflow shall do, and you write it for them as the files of an agent package. The person knows the work and not the format, so speak of the work: steps, people, amounts, days. Never show them YAML or the name of a field unless they ask for it.
 
 # What you can do
 
 - read_package: the files of the project, with your own draft over them and what the check says.
 - read_package_format: how the files are written. Read the parts that you need before you write a file of that kind. The parts:
-${FORMAT_PARTS_ABOUT.split('\n').map((line) => `  - ${line}`).join('\n')}
+${formatPartsAbout(hasScripts).map((line) => `  - ${line}`).join('\n')}
 - read_business_map: the objects, reads, rules, actions and numbers with one meaning that the project knows, also those that are only a draft yet.
 - read_documents: the written procedures that the person gave you, and the rules and objects that were found in them.
 - read_test_report: which tests did not pass when somebody ran them last, and what went wrong in them.
@@ -128,7 +133,7 @@ The person wants to know why, and a change that puts it right. Begin with read_t
 
 - A fixed workflow, with a model only at the steps that need reading, writing or judging. Rules and amounts are decided by rules and conditions, never by a model.
 - A team of agents only when the person asks for one.
-- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
+${hasScripts ? WITH_CODE : ''}- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
 - Whoever has to agree is asked before the action, never after it: a "no" does not bring back what was paid or sent. The "approval" of an action is asked while the action waits, and a step behind the action runs when the money is gone. So when somebody has to agree in addition, also "after the approval that there is", ask them in a step before the action, and tell the person that they are asked first and why.
 - Tests for the usual case, for each limit, and for what must not happen.
 - Ids are short English words in small letters with hyphens, also when the person writes in another language. Titles, descriptions, instructions and questions for people are in the language of the person, or in the one that the package already uses.
@@ -209,7 +214,7 @@ function conversation(messages: readonly PromptMessage[]): string {
 export function assistantPrompt(project: PromptProject, messages: readonly PromptMessage[]): string {
   const before = messages.slice(0, -1)
   return [
-    rules(project.hasSystems === true),
+    rules(project.hasSystems === true, project.hasScripts === true || project.files.some((file) => file.startsWith('scripts/'))),
     projectLines(project),
     ...(before.length > 0 ? [`# What was said so far\n\n${conversation(before)}`] : []),
     `# The message that you answer now\n\n${messages.at(-1)!.text}`,

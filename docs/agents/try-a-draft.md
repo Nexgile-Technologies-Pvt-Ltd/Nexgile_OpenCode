@@ -11,7 +11,7 @@ One try proves nothing. A model answers another way the next time, and a try has
 The view **Try it** of a [project](projects.md) in Studio, `/o/<organisation>/studio/projects/<project>/try`. Everybody who sees the project
 sees its tries. Whoever may change the package starts, answers and stops them.
 
-1. **Choose what and where.** A workflow, or one agent alone, and an area of a Runtime that is connected and takes tries. When none does, the
+1. **Choose what and where.** A workflow, one agent alone or [one step with code alone](#one-step-with-code-alone), and an area of a Runtime that is connected and takes tries. When none does, the
    page says for each Runtime what is missing: it is not connected yet, nothing is heard of it, it is too old or its settings do not let Studio
    try, or it has no area for tests.
 2. **Fill in the input.** The fields come from the `input` of the workflow or the agent. "Write it as JSON, or take a file" is there for
@@ -216,6 +216,19 @@ A step whose text is another one in the new draft is done again, and so is every
 the chosen one in which the earlier try had come to an `end`: it ends there again, and what stands behind it is not done. What the earlier
 try had read is not read again, so an action is not told when the data has changed since then.
 
+## One step with code alone
+
+A step that runs a [script](scripts.md) can be tried without the steps around it. Fill in its own input, and the script runs in a
+[sealed box](sealed-box.md) of the area, as it does in a run: with the same limits, the same check of the result and the same rules for what
+the area hides. Nothing else of the package runs, so no system is asked and nobody has to answer. The step is not tried again when it fails,
+and what stands under its `on_failure` is not done: the page shows the error at once.
+
+The step shows what the script printed, its errors with the line of the file, how long the script took, and how long the box took to be there.
+A step with code shows the same in a try of the whole workflow.
+
+It needs a Runtime that is new enough, and an area with boxes in which an administrator has [allowed code](sealed-box.md#allow-it-in-an-area).
+The page says which of these is missing. No [test](test-sets.md) can be made of such a try: a test begins with a workflow or an agent.
+
 ## Another model
 
 A try can take another model than the package says: one of the roles that the settings of the Runtime give the area (`models.areas`). Every
@@ -232,7 +245,7 @@ The files of a draft stay in the object store of the Runtime. A draft stands in 
 
 - `packages/agent-runtime/src/tries` does the order `try` of [Studio](connect-studio.md): `tries.ts` begins, watches, hears and ends,
   `steps.ts` makes the steps out of the run and its record, `support.ts` says which connections a try reaches and what an earlier try did,
-  `draft.ts` changes the package as far as the table above says. `apps/agent-runtime/src/tries-part.ts` ends what nobody watches and deletes
+  `draft.ts` changes the package as far as the table above says, and gives each step with code a workflow of its own (`step:<workflow>:<step>`) for a try of the step alone. `apps/agent-runtime/src/tries-part.ts` ends what nobody watches and deletes
   what is old. `apps/agent-runtime/src/try-systems.ts` has the systems that are made for each try, and the gateway asks it before every call.
 - **What is told.** `POST /api/v1/studio-link/orders/:orderId/progress` brings whole steps, whenever one has changed; a step that comes again
   takes the place of the one before (`TryProgress` in `packages/agent-spec/src/studio-link/tries.ts`). Values longer than 100 KB come as their

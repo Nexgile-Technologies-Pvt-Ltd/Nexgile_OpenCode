@@ -1885,6 +1885,8 @@ The base tables:
   with `area_limit` and `private_area`: one row for each answer, agent job and test run that had a skill of the project. The uses stay when
   the chat, the job or the skill is deleted; the person is set to null, and the daily job `specs.purge` deletes a row after 400 days. The
   answers that recorded their skills are counted once by the migration. Expand only.
+- `0481_studio_tries_step.sql` (SBX-2, [try a draft](../agents/try-a-draft.md#one-step-with-code-alone)) lets a try be one of a single step:
+  `studio_tries.start_kind` takes the word `step`, and the new column `start_step` names the step in the workflow of `start_id`. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

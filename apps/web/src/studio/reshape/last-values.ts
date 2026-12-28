@@ -24,6 +24,8 @@ export interface LastValues {
 const MOST_PAGES = 5
 /** `look`, and `look/1/1` in the first round of two loops. `pay>look` belongs to another workflow. */
 const FIRST_ROUND = /^([^/>]+)(?:\/1)*$/
+/** The id of the step of this workflow whose first round a key names, or undefined. */
+export const firstRoundOf = (key: string): string | undefined => FIRST_ROUND.exec(key)?.[1]
 
 async function newestOf(client: StudioClient, params: { orgId: string; projectId: string }, workflow: string, signal: AbortSignal): Promise<StudioTry | null> {
   for (let page = 0, before: string | undefined; page < MOST_PAGES; page++) {
@@ -40,7 +42,7 @@ async function newestOf(client: StudioClient, params: { orgId: string; projectId
 export function stepValues(steps: readonly Pick<TryStep, 'key' | 'output'>[]): Pick<LastValues, 'steps' | 'cut'> {
   const [found, cut] = [new Map<string, { output: unknown }>(), new Set<string>()]
   for (const { key, output } of steps) {
-    const id = FIRST_ROUND.exec(key)?.[1]
+    const id = firstRoundOf(key)
     if (id === undefined || output === null) continue
     if ('cut' in output) cut.add(id)
     else found.set(id, { output: output.value })

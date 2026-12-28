@@ -13,7 +13,7 @@ import { canBeTest } from './as-test'
 import { Refused, Shown } from './parts'
 import type { TryPlace } from './place'
 import { inPlace, standingsIn } from './standing'
-import { stepToBeginAt } from './start'
+import { keyOfStart, stepToBeginAt } from './start'
 import { StepCard } from './StepCard'
 import { endedWith, needsSomebody, tookMs, type StepName } from './steps'
 import { isForGood, type SaidToTry, type SeenTry, type TryStore } from './try-store'
@@ -42,6 +42,8 @@ function modelOf(seen: SeenTry): { role: string | null; name: string | null } {
   return { role: seen.try.model, name: names.size === 0 ? null : [...names].join(', ') }
 }
 
+const NOTHING_YET = { kind: 'workflow', id: '' } as const
+
 export function TryColumn({ client, params, store, model, nameOf, mayEdit, isOneOfSeveral, hrefOf, onMove, onMakeTest }: TryColumnProps) {
   const { t } = useTranslation()
   const headingId = useId()
@@ -49,8 +51,10 @@ export function TryColumn({ client, params, store, model, nameOf, mayEdit, isOne
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<unknown>(null)
   const tryId = store.tryId
-  const [kind, id] = [seen?.try.start.kind ?? 'workflow', seen?.try.start.id ?? '']
-  const standingOf = useMemo(() => standingsIn(model, { kind, id }), [model, kind, id])
+  const start = seen?.try.start ?? NOTHING_YET
+  const started = keyOfStart(start)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- each look has a new one that says the same
+  const standingOf = useMemo(() => standingsIn(model, start), [model, started])
   const isOver = seen !== null && seen.isWhole && seen.try.state !== 'waiting' && seen.try.state !== 'running'
   const endedAt = seen?.try.endedAt ?? null
   const steps = useMemo(() => {

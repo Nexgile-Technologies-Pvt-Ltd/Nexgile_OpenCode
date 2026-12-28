@@ -15,6 +15,7 @@ import { Overview } from '../Overview'
 import { placeOf, queryOf, type ReleasesPlace } from '../place'
 import { releaseProblem } from '../problems'
 import { Gaps, OneRelease } from '../ReleasePage'
+import { Scripts } from '../Scripts'
 import { isOver, nameOf, stateWords } from '../words'
 import { AT, BROKEN, details, EDDIE, KEY, needs, OLIVIA, page, place, PUBLISHED, release, report, said, signing, testRun } from './made-up'
 
@@ -451,5 +452,23 @@ describe('words, addresses and problems', () => {
   test('each state in words, also without the person', () => {
     expect(nameOf(release())).toBe('refund 1.4.0')
     expect(stateWords(i18n.t, release({ state: 'approved', forTests: true, asked: said(null) }))).toMatch(/^Somebody who is not here any more asked for it on /)
+  })
+})
+
+describe('the scripts of a release', () => {
+  const change = (more: object) => ({ key: JSON.stringify(more), kind: 'changed', risk: 'unclear', file: 'scripts/days-late.py', part: 'python', id: 'days-late', inside: [], line: {}, by: [2], sure: true, touches: 0, ...more }) as never
+  const nobody = { total: 0, first: [] }
+  const touched = [{ agents: nobody, workflows: { total: 1, first: [{ id: 'late', title: 'Look at a late delivery' }] }, tests: nobody }]
+  const show = (...changes: never[]) => html(<Scripts comparison={{ changes, touched }} hrefOf={(file) => `/lines?file=${file}`} />)
+
+  test('stand apart, with who uses them and the way to their lines', () => {
+    const shown = whole(show(change({}), change({ kind: 'added', file: 'scripts/record.js', part: 'javascript', id: 'record' }), change({ part: 'workflows', file: 'workflows/late.yaml' })))
+    expect(shown).toContain('data-scripts-to-read="2"')
+    contains(shown, ['2 scripts to read', 'scripts/days-late.py', 'Changed', 'scripts/record.js', 'New', 'Look at a late delivery'])
+    expect(shown).toContain('href="/lines?file=scripts/record.js"')
+    contains(show(change({})), ['One script to read'])
+  })
+  test('are none when no line of one is new', () => {
+    expect(show(change({ kind: 'removed' }), change({ kind: 'renamed' }), change({ part: 'policies', file: 'policies/a.cedar' }))).toBe('')
   })
 })

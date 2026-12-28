@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'yaml'
 import { STUDIO_FORMAT_PARTS as FORMAT_PARTS } from '@nexgile/platform-client'
-import { FORMAT_PARTS_ABOUT, formatHelp } from '../format-help.ts'
+import { formatHelp, formatPartsAbout } from '../format-help.ts'
 
 const root = join(import.meta.dir, '../../../../../..')
 
@@ -11,7 +11,7 @@ test('every part of the guide is there, short enough to be read, without links a
   for (const part of FORMAT_PARTS) {
     const text = formatHelp(part)
     expect([part, text.length > 1_000 && text.length < 15_000, /\]\([^)]*\.md|\]\(#|<!--/.test(text)]).toEqual([part, true, false])
-    expect(FORMAT_PARTS_ABOUT).toContain(`${part}: `)
+    expect(formatPartsAbout(true).filter((about) => about.startsWith(`${part}: `))).toHaveLength(1)
   }
 })
 
@@ -20,6 +20,17 @@ test('the examples in it are whole, with their references', () => {
   expect(parse(example)).toMatchObject({ id: 'refund', case: { key: '${input.invoiceId}' } })
   expect(formatHelp('calls')).toContain('principal == Workflow::"refund"')
   expect(formatHelp('steps')).toContain('| Field | Needed |')
+})
+
+test('a step with code stands apart: its fields, its file and what it can use, and none of it with the other kinds', () => {
+  const [steps, scripts] = [formatHelp('steps'), formatHelp('scripts')]
+  expect(scripts).toStartWith('**`kind: script`**\n')
+  for (const words of ['| `limits.memory_mb` |', 'def run(input):', 'script: days-late', '| `Decimal("1200.50")` |', '`code_memory`', 'pandas']) expect([words, scripts.includes(words), steps.includes(words)]).toEqual([words, true, false])
+  expect(scripts).not.toContain('kind: code')
+  const kinds = (text: string) => [...text.matchAll(/^\*\*`kind: (\w+)`\*\*$/gm)].map(([, kind]) => kind)
+  expect(kinds(steps).slice(kinds(steps).indexOf('wait'), kinds(steps).indexOf('wait') + 3)).toEqual(['wait', 'code', 'workflow'])
+  expect(kinds(formatHelp('data'))).toEqual(['data', 'remember'])
+  expect(formatPartsAbout(false)).toEqual(formatPartsAbout(true).filter((about) => !about.startsWith('scripts: ')))
 })
 
 // a model writes no notes
@@ -34,6 +45,6 @@ test('the image of the service has the pages', () => {
   const dockerfile = readFileSync(join(root, 'infra/Dockerfile.api'), 'utf8')
   const ignored = readFileSync(join(root, '.dockerignore'), 'utf8').split('\n')
   const copied = /^COPY ((?:docs\/agents\/\S+\.md )+)docs\/agents\/$/m.exec(dockerfile)![1]!.trim().split(' ')
-  expect(copied).toEqual(['docs/agents/package-format.md', 'docs/agents/expressions.md', 'docs/agents/questions.md'])
+  expect(copied).toEqual(['docs/agents/package-format.md', 'docs/agents/expressions.md', 'docs/agents/questions.md', 'docs/agents/scripts.md'])
   for (const page of copied) expect(ignored.indexOf(`!/${page}`)).toBeGreaterThan(ignored.indexOf('/docs/'))
 })

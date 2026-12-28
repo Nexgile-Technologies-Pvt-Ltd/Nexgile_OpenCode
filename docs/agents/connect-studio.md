@@ -258,7 +258,8 @@ run `studio leave` in the copy.
   newest first. A release that has no room is still in Studio, and its file can be installed by hand.
 - **Old Runtimes.** A field that one side does not know is left out and is no error. What changes the meaning of an order gets a new
   `STUDIO_LINK_VERSION`, and Studio gives no order to a Runtime that is too old for it. `messages-1.json` beside the tests holds the messages
-  of the first programs, `messages-2.json` the order for a judge, and `messages-3.json` those about the tables of a database. The schemas have to read them for ever.
+  of the first programs, `messages-2.json` the order for a judge, `messages-3.json` those about the tables of a database, and
+  `messages-4.json` a try of one step alone, with whether each area runs code (`areas[].code`) and what the programs of a step printed. The schemas have to read them for ever.
 
 - **Tests.** `runtimes.integration.ts` has a made-up Runtime and every refusal. `real-runtime.integration.ts` starts real programs behind the
   proxy of a made-up company, lets them work a day with Studio and a day without it, and searches every byte that arrived for the words of

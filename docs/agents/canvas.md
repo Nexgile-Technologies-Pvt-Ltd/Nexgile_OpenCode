@@ -46,6 +46,8 @@ changes the lines that it is about, and comments, the order and fields that this
 - **A value of the run**, such as the amount that an earlier step gives, is chosen from the list below a field. Each value stands there with its
   type and the step that gives it, those that fit first. In a sentence and in a condition it is put behind the words that are there. The text
   `${steps.invoice.output.amount}` can be written by hand too.
+- **A step with code** has its [script](scripts.md#in-studio) in the form, with hints for its input, what the check finds in each line, and **Try it**
+  below it. What was typed is one change when the person leaves the text.
 - **Allow it** stands at a step, or at an agent, when no policy allows what it uses. It writes a policy without a condition behind the others.
   A policy that forbids it always is not changed: a person has to do that.
 - **A new step** comes with the "+" at its place, or with **Add a step**. In a picture below 60% there is no room for the "+".
@@ -109,6 +111,7 @@ order of the file, and each one says the condition under which it is done.
 | `../edit/EditWorkflows.tsx` | The page for who may change the workflow. The changes are commands of `@nexgile/agent-spec/edit` |
 | `../edit/edit-store.ts` | Undo, redo, and a save after each change, on top of the store of the [code editor](code-editor.md) |
 | `../edit/FourQuestions.tsx`, `../edit/AllowIt.tsx` | What a step of the kind action is asked, and the policy that a step or an agent needs |
+| `../script/ScriptForm.tsx` | The code of a step. `ScriptEditor.tsx` is the editor of the view **Code** beside the picture, and `TryScript.tsx` tries the one step |
 | `../form/FieldForm.tsx` | The form of any place of a file, from `@nexgile/agent-spec/forms`. `labels.ts` has the words for its fields, `ValueChoice.tsx` the list of values |
 | `../project/check.ts` | What is wrong with the files, for every view of a project |
 

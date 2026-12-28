@@ -52,7 +52,8 @@ const Name = z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9-]*$/)
 /** Read with the schemas of `@nexgile/agent-spec/studio-link`. */
 const Told = z.record(z.string(), z.unknown())
 
-export const StudioTryStart = z.strictObject({ kind: z.enum(['workflow', 'agent']), id: Name })
+/** What is tried: a workflow, one agent alone, or one step with code alone. Then `id` is the workflow that it stands in. */
+export const StudioTryStart = z.union([z.strictObject({ kind: z.enum(['workflow', 'agent']), id: Name }), z.strictObject({ kind: z.literal('step'), id: Name, step: Name })])
 export type StudioTryStart = z.infer<typeof StudioTryStart>
 
 /**

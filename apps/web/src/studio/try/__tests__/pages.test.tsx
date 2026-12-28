@@ -110,7 +110,7 @@ describe('the start', () => {
   test('a step, a workflow or everything that is gone from the package', () => {
     expect(show({ before: before({ isStepGone: true }) })).toContain('data-step-gone')
     const gone = show({ before: before({ one: tried({ ...DONE, start: { kind: 'workflow', id: 'refund-2' } }) }) })
-    expect(words(gone)).toContain('The package has no workflow or agent “refund-2” any more.')
+    expect(words(gone)).toContain('The package has no workflow, agent or step “refund-2” any more.')
     expect(gone).not.toContain('data-start-try')
     expect(show({ model: { ...MODEL, workflows: {}, agents: {} } })).toContain('data-nothing-to-try')
   })

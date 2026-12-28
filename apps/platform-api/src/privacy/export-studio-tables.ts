@@ -159,9 +159,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // STU-10: the same. The steps of a try and what was said to it are encrypted, and are in no export
   studio_tries: {
-    columns: ['id', 'org_id', 'project_id', 'group_id', 'start_kind', 'start_id', 'model', 'from_try', 'from_step', 'ended', 'cost_usd'],
+    columns: ['id', 'org_id', 'project_id', 'group_id', 'start_kind', 'start_id', 'start_step', 'model', 'from_try', 'from_step', 'ended', 'cost_usd'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_tries')<Row>`
-      select id, org_id, project_id, group_id, start_kind, start_id, model, from_try, from_step, ended, trim_scale(cost_usd)::text as cost_usd
+      select id, org_id, project_id, group_id, start_kind, start_id, start_step, model, from_try, from_step, ended, trim_scale(cost_usd)::text as cost_usd
       from studio_tries where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },

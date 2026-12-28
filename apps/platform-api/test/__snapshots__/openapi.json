@@ -82369,27 +82369,58 @@
                             "maximum": 1000000
                           },
                           "start": {
-                            "type": "object",
-                            "properties": {
-                              "kind": {
-                                "type": "string",
-                                "enum": [
-                                  "workflow",
-                                  "agent"
-                                ]
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "workflow",
+                                      "agent"
+                                    ]
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100,
+                                    "pattern": "^[a-z0-9][a-z0-9-]*$"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "id"
+                                ],
+                                "additionalProperties": false
                               },
-                              "id": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 100,
-                                "pattern": "^[a-z0-9][a-z0-9-]*$"
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "step"
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100,
+                                    "pattern": "^[a-z0-9][a-z0-9-]*$"
+                                  },
+                                  "step": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100,
+                                    "pattern": "^[a-z0-9][a-z0-9-]*$"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "id",
+                                  "step"
+                                ],
+                                "additionalProperties": false
                               }
-                            },
-                            "required": [
-                              "kind",
-                              "id"
-                            ],
-                            "additionalProperties": false
+                            ]
                           },
                           "model": {
                             "type": [
@@ -82691,27 +82722,58 @@
                             "maximum": 1000000
                           },
                           "start": {
-                            "type": "object",
-                            "properties": {
-                              "kind": {
-                                "type": "string",
-                                "enum": [
-                                  "workflow",
-                                  "agent"
-                                ]
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "workflow",
+                                      "agent"
+                                    ]
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100,
+                                    "pattern": "^[a-z0-9][a-z0-9-]*$"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "id"
+                                ],
+                                "additionalProperties": false
                               },
-                              "id": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 100,
-                                "pattern": "^[a-z0-9][a-z0-9-]*$"
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "step"
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100,
+                                    "pattern": "^[a-z0-9][a-z0-9-]*$"
+                                  },
+                                  "step": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100,
+                                    "pattern": "^[a-z0-9][a-z0-9-]*$"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "id",
+                                  "step"
+                                ],
+                                "additionalProperties": false
                               }
-                            },
-                            "required": [
-                              "kind",
-                              "id"
-                            ],
-                            "additionalProperties": false
+                            ]
                           },
                           "model": {
                             "type": [
@@ -82963,27 +83025,58 @@
                     "maximum": 1000000
                   },
                   "start": {
-                    "type": "object",
-                    "properties": {
-                      "kind": {
-                        "type": "string",
-                        "enum": [
-                          "workflow",
-                          "agent"
-                        ]
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "workflow",
+                              "agent"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100,
+                            "pattern": "^[a-z0-9][a-z0-9-]*$"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "id"
+                        ],
+                        "additionalProperties": false
                       },
-                      "id": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 100,
-                        "pattern": "^[a-z0-9][a-z0-9-]*$"
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "step"
+                          },
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100,
+                            "pattern": "^[a-z0-9][a-z0-9-]*$"
+                          },
+                          "step": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100,
+                            "pattern": "^[a-z0-9][a-z0-9-]*$"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "id",
+                          "step"
+                        ],
+                        "additionalProperties": false
                       }
-                    },
-                    "required": [
-                      "kind",
-                      "id"
-                    ],
-                    "additionalProperties": false
+                    ]
                   },
                   "models": {
                     "minItems": 1,
@@ -83239,27 +83332,58 @@
                           "maximum": 1000000
                         },
                         "start": {
-                          "type": "object",
-                          "properties": {
-                            "kind": {
-                              "type": "string",
-                              "enum": [
-                                "workflow",
-                                "agent"
-                              ]
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "workflow",
+                                    "agent"
+                                  ]
+                                },
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100,
+                                  "pattern": "^[a-z0-9][a-z0-9-]*$"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "id"
+                              ],
+                              "additionalProperties": false
                             },
-                            "id": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 100,
-                              "pattern": "^[a-z0-9][a-z0-9-]*$"
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "step"
+                                },
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100,
+                                  "pattern": "^[a-z0-9][a-z0-9-]*$"
+                                },
+                                "step": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100,
+                                  "pattern": "^[a-z0-9][a-z0-9-]*$"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "id",
+                                "step"
+                              ],
+                              "additionalProperties": false
                             }
-                          },
-                          "required": [
-                            "kind",
-                            "id"
-                          ],
-                          "additionalProperties": false
+                          ]
                         },
                         "model": {
                           "type": [
@@ -84059,27 +84183,58 @@
                       "maximum": 1000000
                     },
                     "start": {
-                      "type": "object",
-                      "properties": {
-                        "kind": {
-                          "type": "string",
-                          "enum": [
-                            "workflow",
-                            "agent"
-                          ]
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "workflow",
+                                "agent"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100,
+                              "pattern": "^[a-z0-9][a-z0-9-]*$"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "id"
+                          ],
+                          "additionalProperties": false
                         },
-                        "id": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 100,
-                          "pattern": "^[a-z0-9][a-z0-9-]*$"
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "step"
+                            },
+                            "id": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100,
+                              "pattern": "^[a-z0-9][a-z0-9-]*$"
+                            },
+                            "step": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100,
+                              "pattern": "^[a-z0-9][a-z0-9-]*$"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "id",
+                            "step"
+                          ],
+                          "additionalProperties": false
                         }
-                      },
-                      "required": [
-                        "kind",
-                        "id"
-                      ],
-                      "additionalProperties": false
+                      ]
                     },
                     "model": {
                       "type": [
@@ -93168,6 +93323,14 @@
                                 },
                                 "files": {
                                   "type": "boolean"
+                                },
+                                "code": {
+                                  "type": "string",
+                                  "enum": [
+                                    "on",
+                                    "off",
+                                    "not_here"
+                                  ]
                                 }
                               },
                               "required": [
@@ -93176,7 +93339,8 @@
                                 "open",
                                 "active",
                                 "models",
-                                "files"
+                                "files",
+                                "code"
                               ],
                               "additionalProperties": false
                             }
@@ -93306,13 +93470,22 @@
                                   },
                                   "files": {
                                     "type": "boolean"
+                                  },
+                                  "code": {
+                                    "type": "string",
+                                    "enum": [
+                                      "on",
+                                      "off",
+                                      "not_here"
+                                    ]
                                   }
                                 },
                                 "required": [
                                   "id",
                                   "isTest",
                                   "models",
-                                  "files"
+                                  "files",
+                                  "code"
                                 ],
                                 "additionalProperties": false
                               }
@@ -93390,7 +93563,8 @@
                               "model": "careful-1"
                             }
                           ],
-                          "files": false
+                          "files": false,
+                          "code": "on"
                         }
                       ]
                     }
@@ -93413,7 +93587,8 @@
                             "model": "careful-1"
                           }
                         ],
-                        "files": false
+                        "files": false,
+                        "code": "on"
                       }
                     ]
                   }
@@ -93754,6 +93929,14 @@
                           },
                           "files": {
                             "type": "boolean"
+                          },
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "on",
+                              "off",
+                              "not_here"
+                            ]
                           }
                         },
                         "required": [
@@ -93762,7 +93945,8 @@
                           "open",
                           "active",
                           "models",
-                          "files"
+                          "files",
+                          "code"
                         ],
                         "additionalProperties": false
                       }
@@ -93862,7 +94046,8 @@
                           "model": "careful-1"
                         }
                       ],
-                      "files": false
+                      "files": false,
+                      "code": "on"
                     }
                   ]
                 }

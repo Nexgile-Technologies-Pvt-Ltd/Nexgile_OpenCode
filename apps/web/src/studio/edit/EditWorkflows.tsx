@@ -83,7 +83,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const choice = useId()
   const [offersData, offersRemember] = [useGap('flw', org.orgId), useGap('mem', org.orgId)]
   const editing = useEditing({ client, project, version, files: saved, findings: first, onReload, history, keeper })
-  const { files, model, findings, isLocked, now, store, run, attempt, undo, redo } = editing
+  const { files, model, findings, isLocked, now, store, run, attempt, undo, redo, hasScripts: offersScripts } = editing
   // a test holds only made-up files
   const hasFiles = useGap('fil', org.orgId)
   const desk = useMemo(() => (hasFiles ? deskOf(null, model) : null), [hasFiles, model])
@@ -105,7 +105,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const go = useCallback((place: { workflow?: string; step?: string | null; thing?: Thing | null; note?: string | null }) => {
     navigateShell(studioProjectPath(org.slug, project.id, 'picture', { workflow: place.workflow, step: place.step, thing: place.thing && nameOfThing(place.thing), note: place.note }), { replace: true })
   }, [org.slug, project.id])
-  const tries = useMemo<TriesOf | null>(() => (offersData ? { client, orgId: org.orgId, projectId: project.id, hrefOf: (tryId) => studioProjectPath(org.slug, project.id, 'try', queryOf({ open: tryId })) } : null), [offersData, client, org.orgId, org.slug, project.id])
+  const tries = useMemo<TriesOf | null>(() => (offersData || offersScripts ? { client, orgId: org.orgId, projectId: project.id, hrefOf: (tryId) => studioProjectPath(org.slug, project.id, 'try', queryOf({ open: tryId })) } : null), [offersData, offersScripts, client, org.orgId, org.slug, project.id])
   const hrefOfLine = useCallback((file: string, line?: number) => studioProjectPath(org.slug, project.id, 'code', { file, line: line === undefined ? null : String(line) }), [org.slug, project.id])
 
   const picture = useMemo(() => pictureOf(path, lookAt(files, path)?.value, findings), [files, path, findings])
@@ -436,7 +436,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
           else if (ref) (ref as { current: HTMLHeadingElement | null }).current = node
         }}
         editing={editing} context={context} picture={picture} step={one} path={path} onClose={onClose} onMove={(by) => move(one, by, false)} onMoveTo={() => setMoving({ step: nameOfStep(picture, one), problem: null })}
-        onCopy={() => copy(one)} onRemove={() => removeStep(one)} onOpenThing={(part, id) => openThing({ part, id })} onNewThing={onNew} onRenamed={openStep} tries={tries}
+        onCopy={() => copy(one)} onRemove={() => removeStep(one)} onOpenThing={(part, id) => openThing({ part, id })} onNewThing={onNew} onRenamed={openStep} tries={(one.known === 'data' && offersData) || (one.known === 'script' && offersScripts) ? tries : null}
       />
     ),
   }

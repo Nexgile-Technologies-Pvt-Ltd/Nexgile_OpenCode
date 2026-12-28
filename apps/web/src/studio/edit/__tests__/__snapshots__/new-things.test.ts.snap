@@ -468,3 +468,11 @@ exports[`a new thing in "notes" is there under its name, and asks for what is a 
   },
 }
 `;
+
+exports[`a new step of the kind "remember" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "name",
+  ],
+}
+`;

@@ -59,8 +59,9 @@ export interface OrderEnv {
 type Work = StudioLinkOrder extends infer O ? (O extends unknown ? Omit<O, 'id' | 'link'> : never) : never
 export type NewOrder = Work & { runtimeId: string; projectId: string; version: number }
 
-/** The first number of the messages that has what an order of this kind needs. One that needs more says so here. */
+/** The first number of the messages that has what an order of this kind needs. One that needs more says so in `linkOf`. */
 export const LINK_OF: Record<StudioLinkOrderKind, number> = { try: 1, tests: 1, judge: 2, tables: 3 }
+const linkOf = (work: Work): number => (work.do === 'try' && 'step' in work.start ? 4 : LINK_OF[work.do])
 
 const TOO_LARGE: Record<StudioLinkOrderKind, string> = {
   try: 'The input is too large: a try',
@@ -95,7 +96,8 @@ export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, or
   if (state === 'waiting' || state === 'taken_back') refuse('runtime_not_connected', 'This Runtime is not connected. Pair it first.')
   if (state === 'silent' || !('areas' in runtime.said)) refuse('runtime_silent', 'Nothing is heard of this Runtime now. Look whether its program runs and reaches Studio.')
   const said = runtime.said as Exclude<typeof runtime.said, Record<string, never>>
-  if (runtime.link! < LINK_OF[work.do]) refuse('runtime_too_old', 'This Runtime is too old for it. Install a newer version of it.')
+  const link = linkOf(work)
+  if (runtime.link! < link) refuse('runtime_too_old', 'This Runtime is too old for it. Install a newer version of it.')
   if (!takesOrder(said.takes, work.do)) refuse('order_not_taken', `The settings of this Runtime do not take this. Its administrator can add "${STUDIO_LINK_TAKEN_AS[work.do][0]}" to "studio.orders".`)
   const area = said.areas.find(({ id }) => id === work.area)
   if (!area) refuse('area_unknown', 'This Runtime has no such area.')
@@ -110,14 +112,14 @@ export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, or
   else if (count!.open >= OPEN_ORDERS) refuse('too_many_orders', `This Runtime has ${OPEN_ORDERS} orders that did not end. Wait for one of them, or stop one.`)
 
   const orderId = Bun.randomUUIDv7()
-  const text = JSON.stringify(StudioLinkOrder.parse({ ...work, id: orderId, link: LINK_OF[work.do] }))
+  const text = JSON.stringify(StudioLinkOrder.parse({ ...work, id: orderId, link }))
   if (Buffer.byteLength(text) > STUDIO_LINK_LIMITS.orderBytes) {
     throw new ApiError('limit_reached', `${TOO_LARGE[work.do]} can have at most ${STUDIO_LINK_LIMITS.orderBytes / 1024 / 1024} MB.`, { details: { limit: 'studio_order_bytes', max: STUDIO_LINK_LIMITS.orderBytes } })
   }
   const encrypted = packEncrypted(await env.encryptForOrg(tx, { label: ORDER_LABEL, id: orderId }, text))
   await tx.named('studio.orders.insert')`
     insert into studio_runtime_orders (id, org_id, runtime_id, kind, link, area, project_id, project_version, order_encrypted, created_by, token_id, created_at, expires_at)
-    values (${orderId}, ${tx.orgId}, ${rowId}, ${work.do}, ${LINK_OF[work.do]}, ${work.area}, ${projectId}, ${version}, ${encrypted}, ${actor.userId}, ${tokenIdOf(actor)}, ${at}, ${new Date(at.getTime() + WAITS_MS)})`
+    values (${orderId}, ${tx.orgId}, ${rowId}, ${work.do}, ${link}, ${work.area}, ${projectId}, ${version}, ${encrypted}, ${actor.userId}, ${tokenIdOf(actor)}, ${at}, ${new Date(at.getTime() + WAITS_MS)})`
   await env.audit.record({ orgId: tx.orgId, actor: actor.audit, action: 'studio.runtime.ordered', target: { type: 'studio_runtime', id: runtimeId }, outcome: 'success', ...actor.meta, details: { kind: work.do, orderId, projectId, version } }, tx)
   await tellRuntime(tx, runtimeId)
   return { orderId }

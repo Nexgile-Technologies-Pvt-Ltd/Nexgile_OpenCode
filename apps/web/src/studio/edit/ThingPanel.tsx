@@ -2,13 +2,14 @@
 import { forwardRef, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, Info, Trash2 } from 'lucide-react'
-import type { PartName, StepPath } from '@nexgile/agent-spec/schema'
+import { isScriptLanguage, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
 import { isError } from '@nexgile/agent-picture'
 import { ShellLink } from '../../shell/ShellLink'
 import { ShowInCode } from '../canvas/in-code'
 import { FindingLine } from '../canvas/Findings'
 import { Repairs } from '../canvas/StepDetails'
 import { TextInput } from '../form/inputs'
+import { ScriptOfFile } from '../script/ScriptForm'
 import { AllowIt, toolsOfAgent } from './AllowIt'
 import { Panel, PANEL_BUTTON, PANEL_LABEL } from './panel'
 import { PART_ICON } from './part-icons'
@@ -30,7 +31,7 @@ export interface ThingPanelProps {
   onRenamed(id: string): void
 }
 
-/** An entry of `connections.yaml` or `models.yaml` has its name outside of its fields. */
+/** An entry of `connections.yaml` or `models.yaml` has its name outside of its fields, and so has a script. */
 function EntryName({ editing: { run, isLocked }, thing: { part, id }, title, onRenamed }: Pick<ThingPanelProps, 'editing' | 'thing' | 'onRenamed'> & { title: string }) {
   const { t } = useTranslation()
   const field = useId()
@@ -59,6 +60,7 @@ export const ThingPanel = forwardRef<HTMLHeadingElement, ThingPanelProps>(functi
   const kind = <><Icon aria-hidden="true" className="size-4 shrink-0" />{partWord(t, thing.part)}</>
   if (!isThere) return <Panel ref={heading} stickyHeader kind={kind} title={title} back={back} onClose={onClose} data-thing-missing={file}><p>{t('studio.edit.thing.gone', { title })}</p></Panel>
   const isEntry = path.length > 0
+  const isScript = isScriptLanguage(thing.part)
   const own = findings.filter((finding) => finding.file === file && isError(finding) && path.every((name, index) => finding.path[index] === name) && !(thing.part === 'workflows' && /^(steps|on_failure\.steps)\.\d/.test(finding.path.join('.'))))
   return (
     <Panel ref={heading} stickyHeader kind={kind} title={title} back={back} onClose={onClose} data-thing={`${thing.part}/${thing.id}`}>
@@ -81,8 +83,8 @@ export const ThingPanel = forwardRef<HTMLHeadingElement, ThingPanelProps>(functi
           </div>
         </div>
       )}
-      <ThingForm key={`${thing.part}/${file}`} editing={editing} file={file} path={path} title={title} isHidden={mapHref ? isDecidedInMap : undefined} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} />
-      {isEntry && <EntryName editing={editing} thing={thing} title={title} onRenamed={onRenamed} />}
+      {isScript ? <ScriptOfFile key={file} editing={editing} file={file} title={title} /> : <ThingForm key={`${thing.part}/${file}`} editing={editing} file={file} path={path} title={title} isHidden={mapHref ? isDecidedInMap : undefined} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} />}
+      {(isEntry || isScript) && <EntryName editing={editing} thing={thing} title={title} onRenamed={onRenamed} />}
     </Panel>
   )
 })

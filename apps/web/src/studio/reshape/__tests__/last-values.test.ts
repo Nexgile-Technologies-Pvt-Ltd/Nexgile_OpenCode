@@ -1,33 +1,14 @@
 /** Which try a step that reshapes data is shown with (FLW-3), and which of its values. */
 import { describe, expect, test } from 'bun:test'
-import { createPlatformClient, type StudioTry } from '@nexgile/platform-client'
-import type { TryStep } from '@nexgile/agent-spec/studio-link'
-import { errorAnswer, fakeFetch, IDS, type Answer } from '../../../shell/__tests__/fake-fetch'
-import { AT, DONE, INPUT, LATER, look, MODEL, result, step, tried } from '../../try/__tests__/made-up'
+import { errorAnswer } from '../../../shell/__tests__/fake-fetch'
+import { AT, INPUT, LATER, MODEL, step } from '../../try/__tests__/made-up'
 import { lastValues, stepValues, valuesOf } from '../last-values'
+import { id, one, PARAMS, triesService } from './made-up-tries'
 
-const id = (number: number) => `00000000-0000-4000-8000-0000000b${String(number).padStart(4, '0')}`
-interface Kept { try: StudioTry; steps: TryStep[] }
-/** A service with these tries, the newest first, and `each` of them on one page of the list. */
-function service(tries: Kept[], { each = 50, instead }: { each?: number; instead?: (path: string) => Answer | null } = {}) {
-  const { fetch, requests } = fakeFetch(({ path }) => {
-    const other = instead?.(path)
-    if (other) return other
-    const url = new URL(path, 'http://localhost')
-    const [, named, isInput] = /\/tries\/([^/]+)(\/input)?$/.exec(url.pathname) ?? []
-    if (named === undefined) {
-      const from = url.searchParams.has('before') ? tries.findIndex((one) => one.try.id === url.searchParams.get('before')) + 1 : 0
-      return { status: 200, body: { tries: tries.slice(from, from + each).map((one) => one.try), more: tries.length > from + each } }
-    }
-    const kept = tries.find((one) => one.try.id === named)
-    if (!kept) return errorAnswer(404, 'not_found')
-    if (isInput) return { status: 200, body: { input: { ...INPUT, of: named }, files: [] } }
-    return { status: 200, body: look({ try: kept.try, together: [named], steps: kept.steps.map((one, place) => ({ place, step: one })), at: 1, result: result() }) }
-  })
-  const client = createPlatformClient({ baseUrl: '', auth: { type: 'cookie' }, clientName: 'web', retryDelaysMs: [], fetch: fetch as unknown as typeof globalThis.fetch })
-  return { requests, read: (workflow = 'refund') => lastValues(client, { orgId: IDS.acme, projectId: IDS.created }, workflow, MODEL, new AbortController().signal) }
+const service = (...given: Parameters<typeof triesService>) => {
+  const { client, requests } = triesService(...given)
+  return { requests, read: (workflow = 'refund') => lastValues(client, PARAMS, workflow, MODEL, new AbortController().signal) }
 }
-const one = (number: number, more: object = {}, steps: TryStep[] = [step({ key: 'invoice', output: { value: { number } } })]): Kept => ({ try: tried({ ...DONE, id: id(number), ...more }), steps })
 
 describe('the values of the last try', () => {
   test('are those of the newest one of this workflow that is over', async () => {

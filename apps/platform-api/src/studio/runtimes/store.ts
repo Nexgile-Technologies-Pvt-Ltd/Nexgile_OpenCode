@@ -63,7 +63,7 @@ export function runtimeJson(r: RuntimeRow, now: number, hidden: Hidden = NOTHING
     takes: said?.takes ?? [],
     health: said?.health ?? null,
     // not its databases: they are for those who may see a project (tables/places.ts)
-    areas: said?.areas.map(({ databases: _, ...area }) => ({ ...area, active: area.active.filter(({ digest }) => !hidden.digests.has(digest)), models: area.models ?? [], files: area.files ?? false })) ?? [],
+    areas: said?.areas.map(({ databases: _, ...area }) => ({ ...area, active: area.active.filter(({ digest }) => !hidden.digests.has(digest)), models: area.models ?? [], files: area.files ?? false, code: area.code ?? 'not_here' })) ?? [],
     ...unitOfThing(r),
   }
 }
@@ -71,7 +71,7 @@ export function runtimeJson(r: RuntimeRow, now: number, hidden: Hidden = NOTHING
 /** Ours, as other organisations see it. */
 export function testRuntimeJson(r: RuntimeRow, now: number): StudioTestRuntime {
   const { id, name, state, takes, areas } = runtimeJson(r, now)
-  return { id, name, state, takes, areas: areas.map(({ id: area, isTest, models, files }) => ({ id: area, isTest, models, files })) }
+  return { id, name, state, takes, areas: areas.map(({ id: area, isTest, models, files, code }) => ({ id: area, isTest, models, files, code })) }
 }
 
 const runtimesWith = (tx: OrgTx) => tx.fragment`
