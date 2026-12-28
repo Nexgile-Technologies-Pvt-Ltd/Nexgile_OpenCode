@@ -19,8 +19,8 @@ test('a time in its two largest parts', () => {
   ])
   expect([lasting(de, 97_200), lasting(de, 172_800)]).toEqual(['1 Tag 3 Stunden', '2 Tage'])
   const from = (minutes: number, texts = en) => between(texts, '2026-12-28T08:00:00Z', new Date(Date.parse('2026-12-28T08:00:00Z') + minutes * 60_000).toISOString())
-  expect([0.03, 40.3, 90, 91, 778, 2160, 2161, 100_000].map((minutes) => from(minutes))).toEqual(['1 min', '40 min', '90 min', '2 hr', '13 hr', '36 hr', '2 days', '69 days'])
-  expect([40, 778, 4320].map((minutes) => from(minutes, de))).toEqual(['40 Min.', '13 Std.', '3 Tg.'])
+  expect([0.03, 40.3, 90, 91, 778, 2160, 2161, 100_000].map((minutes) => from(minutes))).toEqual(['1\u00a0min', '40\u00a0min', '90\u00a0min', '2\u00a0hr', '13\u00a0hr', '36\u00a0hr', '2\u00a0days', '69\u00a0days'])
+  expect([40, 778, 4320].map((minutes) => from(minutes, de))).toEqual(['40\u00a0Min.', '13\u00a0Std.', '3\u00a0Tg.'])
 })
 
 test('what each kind asks, in one sentence and what stands below it', () => {
@@ -116,7 +116,7 @@ test('how it stands, in words and a colour that says the same', () => {
   const since = '2026-12-28T07:31:00Z'
   expect(stateOfTold(en, { taken: null, overAt: null, overWhy: null, since })).toEqual({ text: 'Now', tone: 'bad' })
   expect(stateOfTold(en, { taken, overAt: null, overWhy: null, since })).toEqual({ text: 'Taken by Adam', tone: 'info' })
-  expect(stateOfTold(en, { taken, overAt: '2026-12-28T08:11:00Z', overWhy: 'fine', since })).toEqual({ text: 'Over after 40 min', tone: 'good' })
+  expect(stateOfTold(en, { taken, overAt: '2026-12-28T08:11:00Z', overWhy: 'fine', since })).toEqual({ text: 'Over after 40\u00a0min', tone: 'good' })
   expect(stateOfTold(en, { taken: null, overAt: '2026-12-28T08:11:00Z', overWhy: 'off', since })).toEqual({ text: 'Switched off', tone: 'none' })
   expect(stateOfTold(de, { taken: { ...taken, by: { id: 'p1', name: null } }, overAt: null, overWhy: null, since }).text).toBe('Übernommen von Jemand')
 })

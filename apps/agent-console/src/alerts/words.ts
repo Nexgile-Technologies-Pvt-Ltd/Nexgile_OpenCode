@@ -70,11 +70,11 @@ export function lasting({ language }: Pick<Texts, 'language'>, seconds: number):
   return isNear ? `${say(first)} ${say(second)}` : say(first)
 }
 export const minutesIn = (texts: Pick<Texts, 'language'>, minutes: number): string => lasting(texts, minutes * 60)
-/** Between two moments, short and as people say it: `40 min`, `13 hr`, `3 days`. The exact moments stand on the page of the alert. */
+/** Between two moments, short and as people say it: `40 min`, `13 hr`, `3 days`. The number and its unit stay in one line. The exact moments stand on the page of the alert. */
 export function between({ language }: Pick<Texts, 'language'>, from: string, to: string): string {
   const minutes = Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 60_000))
   const [unit, count] = minutes <= 90 ? (['minute', minutes] as const) : minutes <= 36 * 60 ? (['hour', minutes / 60] as const) : (['day', minutes / 1440] as const)
-  return new Intl.NumberFormat(language, { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: 0 }).format(count)
+  return new Intl.NumberFormat(language, { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: 0 }).format(count).replaceAll(' ', '\u00a0')
 }
 
 /** `28 Dec, 08:41`, by the clock of the area. Of another year with the year. */

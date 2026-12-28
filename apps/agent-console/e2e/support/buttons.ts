@@ -599,8 +599,9 @@ async function alertsOf(bench: Bench, context: BrowserContext, made?: 'made' | '
     await expect.poll(async () => (await one()).now.length, { timeout: 20_000 }).toBe(1)
     await opened.page.goto(`${bench.address}/areas/${area}/alerts/${(await one()).now[0].id}`)
   } else if (made) await opened.page.goto(`${bench.address}/areas/${area}/alerts?open=${alert}`)
-  await expect(opened.page.getByRole('heading', { level: 1 })).toBeVisible()
-  await settled(opened.page)
+  // with every proposal turned on there is no button on the page, only links and switches
+  await expect(main(opened.page).locator('[data-alert], button').first()).toBeVisible()
+  await opened.page.waitForTimeout(800)
   const { page } = opened
   const row = page.locator(`[data-alert="${alert}"]`)
   return { ...opened, alert, one, changes, row, box: main(page).getByRole('region', { name: made ? 'More than 5 % of runs fail' : 'New alert', exact: true }) }
@@ -1508,7 +1509,7 @@ export const BUTTONS: Record<string, PressedButton> = {
         await page.request.post(`${bench.address}/api/v1/areas/moidore/settings/alerts.score-falls/back`, { headers: { origin: new URL(bench.address).origin }, data: { to: 0, replaces: had.change, reason: 'For the handbook' } })
         await page.reload()
       }
-      const form = await inDialog(page, main(page).getByRole('button', { name: /^Turn on (all \d|it)/ }), 'Reason, for the record', 'Turn on now')
+      const form = await inDialog(page, main(page).getByRole('button', { name: /^Turn (on all \d|it on)$/ }), 'Reason, for the record', 'Turn on now')
       return { page, ...form, shows: () => expect(main(page).getByRole('link', { name: 'The score of an agent falls under 4.0' })).toBeVisible(), count }
     },
   },

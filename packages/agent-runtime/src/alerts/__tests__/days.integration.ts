@@ -139,6 +139,8 @@ const MONTH: Record<AlertKind, Month> = {
     does: [
       ['5 10:00', queue(12)], ['5 10:10', queue(-12)],
       ['11 10:00', queue(12)], ['11 11:00', queue(-3)], ['11 11:20', queue(3)], ['11 12:00', queue(-12)],
+      // near the limit, and never over it
+      ['18 10:00', queue(10)], ['18 12:00', queue(-10)],
       // the area is held: then they wait because of that
       ['24 10:00', () => void (w.isStopped = true)], ['24 10:01', queue(12)], ['24 11:00', queue(-12)], ['24 11:01', () => void (w.isStopped = false)],
     ],
@@ -166,7 +168,7 @@ test('each kind comes when it should, and not when it should not', async () => {
   const daily = Object.values(MONTH).flatMap(({ daily: each }) => (each ? Array.from({ length: 30 }, (_, day) => ({ at: timeOf(`${day + 1} ${each[0]}`), deed: (at: Date) => each[1](at, day + 1), isDaily: true })) : []))
   const deeds = [...daily, ...Object.values(MONTH).flatMap(({ does }) => does.map(([time, deed]) => ({ at: timeOf(time), deed, isDaily: false })))].toSorted((a, b) => a.at.getTime() - b.at.getTime())
   const told = Object.entries(MONTH).flatMap(([kind, month]) => month.told.map(([about, opened, over]) => ({ alert: kind.replaceAll('_', '-'), about, opened: timeOf(opened), over: over === null ? null : timeOf(over) })))
-  // every minute around whatever happens or should happen, and at most half an hour else
+  // every minute around whatever happens or should happen, long enough for the 15 minutes of a queue, and at most half an hour else
   const near = [...deeds.filter(({ isDaily }) => !isDaily).map(({ at }) => at), ...told.flatMap(({ opened, over }) => [opened, ...(over ? [over] : [])])].map((at) => at.getTime())
   const desk = w.desk()
   for (const end = timeOf('31').getTime(); w.clock.at.getTime() < end;) {
@@ -177,7 +179,7 @@ test('each kind comes when it should, and not when it should not', async () => {
     await w.step(desk)
     const now = w.clock.at.getTime()
     const next = Math.min(...near.map((at) => at - 6 * MINUTE).filter((from) => from > now))
-    w.later(near.some((at) => now >= at - 6 * MINUTE && now < at + 12 * MINUTE) ? MINUTE : Math.min(30 * MINUTE, next - now))
+    w.later(near.some((at) => now >= at - 6 * MINUTE && now < at + 20 * MINUTE) ? MINUTE : Math.min(30 * MINUTE, next - now))
   }
   const found = await w.told()
   const isNear = (is: Date | null, should: Date | null): boolean => (is === null || should === null ? is === should : is >= should && is <= plus(should, 2))

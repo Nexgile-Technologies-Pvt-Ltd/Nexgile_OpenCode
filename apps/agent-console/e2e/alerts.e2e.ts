@@ -333,6 +333,27 @@ test('what goes wrong is said, and what was written stays: a mistake of the serv
   await main(page).getByRole('link', { name: 'To the alerts' }).first().click()
   await expect(page.getByRole('heading', { level: 1, name: 'Alerts' })).toBeVisible()
 
+  // taken away, but the answer gets lost, and the list knows it before the dialog does
+  await row(page, 'runs-fail').getByRole('link', { name: 'More than 5 % of runs fail' }).click()
+  await box(page, 'More than 5 % of runs fail').getByRole('button', { name: 'Take the alert away' }).click()
+  await dialog(page).getByLabel(REASON).fill('Nobody reads it')
+  await page.route(/\/alerts\.runs-fail\/back$/, async (route) => {
+    await route.fetch()
+    await page.route(/\/settings$/, async (slow) => {
+      await new Promise((then) => setTimeout(then, 1_500))
+      await slow.fallback()
+    })
+    await route.abort()
+  })
+  await settled(page)
+  await dialog(page).getByRole('button', { name: 'Take it away now' }).click()
+  await hears(page, 'The alert is taken away.')
+  await expect(page).toHaveURL(/\/alerts$/)
+  await expect(main(page).getByRole('alert')).toHaveCount(0)
+  await expect(page.locator('body')).not.toBeFocused()
+  await page.unroute(/\/settings$/)
+  await page.unroute(/\/alerts\.runs-fail\/back$/)
+
   // the sign-in ends while the form is open
   await main(page).getByRole('link', { name: 'New alert' }).click()
   await form.getByLabel('And these people').fill('mia@acme.test')

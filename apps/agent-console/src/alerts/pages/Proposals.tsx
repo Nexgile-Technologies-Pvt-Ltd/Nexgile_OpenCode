@@ -13,12 +13,14 @@ interface ProposalsProps {
   area: string
   all: AlertsOfArea
   changing: Changing
+  /** Before the answer: it can get lost, and this box is gone when they are on. */
+  onSending(alerts: string[]): void
   onDone(answer: Answer<'alerts.turn_on'>): void
 }
 
 const NONE: Wrong = new Map()
 
-export function Proposals({ area, all: { proposals, alerts, sendsMail, twoPeople }, changing, onDone }: ProposalsProps) {
+export function Proposals({ area, all: { proposals, alerts, sendsMail, twoPeople }, changing, onSending, onDone }: ProposalsProps) {
   const texts = useTexts()
   const { t } = texts
   const { client } = useConsole()
@@ -67,6 +69,7 @@ export function Proposals({ area, all: { proposals, alerts, sendsMail, twoPeople
           isReady={isReady}
           send={async (reason) => {
             sent.current = proposals.map(({ alert }) => alert)
+            onSending(sent.current)
             const { way: value, secret } = wayValue(way)
             try {
               done.current = await client('alerts.turn_on', { params: { area }, body: { ...(!sendsMail && { instead: { way: value, secret: secret ?? '' } }), reason } })

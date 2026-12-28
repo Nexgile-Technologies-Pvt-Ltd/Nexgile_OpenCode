@@ -252,6 +252,9 @@ describe('whoever was told', () => {
     const other = (await told()).find(({ alert }: { alert: string }) => alert === 'other').id
     for (const [method, path] of [['GET', ''], ['PUT', '/taker'], ['DELETE', '/taker']] as const) expect((await ask(method, `/told-alerts/${other}${path}`, undefined, mia)).status).toBe(404)
     expect([await mayTake(hers.id, mia), await mayTake(hers.id, otto), await mayTake(other, otto)]).toEqual([true, true, true])
+    // somebody who only looks at everything takes nothing
+    const una = await addPerson(program, 'Una', { finance: ['auditor'] })
+    expect([await mayTake(other, una), (await ask('PUT', `/told-alerts/${other}/taker`, undefined, una)).status, (await ask('DELETE', `/told-alerts/${other}/taker`, undefined, una)).status]).toEqual([false, 403, 403])
     // two at the same moment: one of them has it, and both hear who
     const both = await Promise.all([mia, otto].map((who) => ask('PUT', `/told-alerts/${hers.id}/taker`, undefined, who)))
     expect(both.map(({ status }) => status)).toEqual([200, 200])

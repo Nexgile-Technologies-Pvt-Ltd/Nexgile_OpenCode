@@ -14,5 +14,7 @@ test('what somebody looks for comes back from its address, and nothing else is a
   expect(toldAsked(read(pathToTold('finance', asked).split('?')[1]!))).toEqual(asked)
   expect(toldQuery(asked)).toEqual({ search: 'orders & more', alert: 'runs-fail', state: 'now', after: 'x_1', limit: 50 })
   expect(toldQuery(toldAsked(read('state=soon&alert=A%20B')))).toEqual({ limit: 50 })
+  // the fields of the page show it, and the route takes no longer word
+  expect(toldAsked(read(`state=soon&search=${'x'.repeat(300)}`))).toEqual({ search: 'x'.repeat(200), alert: '', state: '', after: '' })
   expect(pathToTold('finance')).toBe('areas/finance/alerts/told')
 })
