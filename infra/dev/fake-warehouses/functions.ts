@@ -1,13 +1,14 @@
 /** The functions of the warehouses that PostgreSQL has not, or has in another way. Each vendor has a schema of its own for them. */
 import type { Vendor } from './tokens.ts'
 
-/** What PostgreSQL has with the same name and the same meaning, for all three. */
+/** What PostgreSQL has with the same name and the same meaning, for all of them. */
 const EVERYWHERE = 'count sum min max avg coalesce nullif upper lower trim ltrim rtrim abs round floor ceil sign mod power sqrt concat replace left right greatest least row_number rank dense_rank lag lead first_value last_value ntile extract substring reverse lpad rpad exists stddev variance'
 
 export const NATIVE: Readonly<Record<Vendor, ReadonlySet<string>>> = {
   snowflake: new Set(`${EVERYWHERE} length to_char split_part regexp_instr regexp_replace substr`.split(' ')),
   databricks: new Set(`${EVERYWHERE} length char_length split_part regexp_replace substr`.split(' ')),
   bigquery: new Set(`${EVERYWHERE} length char_length strpos substr`.split(' ')),
+  redshift: new Set(`${EVERYWHERE} length char_length strpos split_part to_char to_date to_timestamp regexp_replace substr btrim md5 repeat initcap chr ascii trunc random date_trunc date_part quote_ident quote_literal pg_backend_pid pg_get_constraintdef pg_get_userbyid obj_description array_to_string current_schema`.split(' ')),
 }
 
 const PARTS = `case lower(part) when 'second' then '1 second'::interval when 'minute' then '1 minute' when 'hour' then '1 hour' when 'day' then '1 day' when 'week' then '7 days' when 'month' then '1 month' when 'year' then '1 year' end`
@@ -79,6 +80,29 @@ export const FUNCTIONS: Readonly<Record<Vendor, string>> = {
     create function $s.date_diff(b date, a date, part text) returns bigint immutable language sql as $$ select case part when 'day' then b - a end $$;
     create function $s.ifnull(a anyelement, b anyelement) returns anyelement immutable language sql as $$ select coalesce(a, b) $$;
     create function $s.session_user() returns text stable language sql as $$ select current_setting('wh.user') $$;`,
+  redshift: `
+    ${(['=', '<>', '<', '<=', '>', '>='] as const).map((sign, at) => `
+    -- blanks at the end of a text say nothing when it is compared
+    create function wh.text_${at}(a text, b text) returns boolean immutable language sql as $$ select rtrim(a, ' ') operator(pg_catalog.${sign}) rtrim(b, ' ') $$;
+    create operator $s.${sign} (leftarg = text, rightarg = text, function = wh.text_${at});`).join('')}
+    create function $s.len(a text) returns integer immutable language sql as $$ select length(a) $$;
+    create function $s.concat(a text, b text) returns text immutable language sql as $$ select a || b $$;
+    create function $s.collate(a text, spec text) returns text immutable language sql as $$ select a $$;
+    create function $s.json_parse(a text) returns jsonb immutable language sql as $$ select a::jsonb $$;
+    -- nothing becomes the text "null"
+    create function $s.json_serialize(a jsonb) returns text immutable language sql as $$ select coalesce(replace(replace(a::text, '": ', '":'), ', "', ',"'), 'null') $$;
+    create function $s.from_hex(a text) returns bytea immutable language sql as $$ select decode(a, 'hex') $$;
+    create function $s.to_hex(a bytea) returns text immutable language sql as $$ select encode(a, 'hex') $$;
+    create function $s.getdate() returns timestamp stable language sql as $$ select now() at time zone 'UTC' $$;
+    create function $s.dateadd(part text, n numeric, at timestamptz) returns timestamptz stable language sql as $$ select at + n * ${PARTS} $$;
+    create function $s.dateadd(part text, n numeric, at timestamp) returns timestamp immutable language sql as $$ select at + n * ${PARTS} $$;
+    create function $s.dateadd(part text, n numeric, at date) returns timestamp immutable language sql as $$ select at + n * ${PARTS} $$;
+    create function $s.datediff(part text, a timestamp, b timestamp) returns bigint immutable language sql as $$ select case lower(part) when 'day' then b::date - a::date when 'hour' then (extract(epoch from date_trunc('hour', b) - date_trunc('hour', a)) / 3600)::bigint when 'minute' then (extract(epoch from date_trunc('minute', b) - date_trunc('minute', a)) / 60)::bigint end $$;
+    create function $s.convert_timezone(target text, at timestamp) returns timestamp stable language sql as $$ select at at time zone 'UTC' at time zone target $$;
+    create function $s.convert_timezone(source text, target text, at timestamp) returns timestamp stable language sql as $$ select at at time zone source at time zone target $$;
+    create function $s.version() returns text immutable language sql as $$ select 'PostgreSQL 8.0.2 on i686-pc-linux-gnu, compiled by GCC gcc (GCC) 3.4.2 20041017 (Red Hat 3.4.2-6.fc3), Redshift 1.0.127393'::text $$;
+    create function $s.current_user() returns text stable language sql as $$ select current_setting('wh.user') $$;
+    create function $s.current_database() returns text stable language sql as $$ select current_setting('wh.database') $$;`,
 }
 
 /** The names of the functions that a text makes. */

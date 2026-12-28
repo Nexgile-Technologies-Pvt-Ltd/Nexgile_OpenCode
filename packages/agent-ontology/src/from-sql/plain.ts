@@ -4,7 +4,7 @@
  * the same with the means of their own.
  */
 import { asNumber, orNull, SqlFailed, withoutBroken, type SqlConnection, type WhyOf } from './connection.ts'
-import { columnOf, tableKey, type AccountReport, type ColumnDescription, type DatabaseEngine, type DatabaseReader, type Found, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
+import { columnOf, tableKey, type AccountReport, type ColumnDescription, type DatabaseEngine, type DatabaseReader, type Found, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
 
 /** What a query has to know about a column. */
@@ -29,7 +29,8 @@ export interface PlainSql {
   limited(text: string, rows: number): string
   /** A column in a form that can be compared and put into groups. A long text is its beginning. */
   value(name: string, sort: ColumnSort): string
-  asText(value: string): string
+  /** `sort`: of a column that did not go through `value()`. */
+  asText(value: string, sort?: ColumnSort): string
   /** A text whose capitals count, whatever order of letters it has. */
   exact(value: string): string
   /** Whether something stands there: a text without a letter is nothing. */
@@ -83,6 +84,21 @@ export async function inAnyOrder<T>(sql: PlainSql, work: (plain: boolean) => Pro
   }
 }
 
+/** How many rows some tables have, for a system that counts them without reading them, or cheaply. */
+export async function countsOf(connection: SqlConnection, sql: PlainSql, chosen: readonly TableName[]): Promise<Map<string, RowCount>> {
+  if (chosen.length === 0) return new Map()
+  try {
+    const rows = await connection.query(chosen.map((one, at) => `select ${at} as ${sql.quoted('at')}, count(*) as ${sql.quoted('n')} from ${tableIn(sql, one)}`).join(' union all '), [])
+    return new Map(rows.map((row) => [tableKey(chosen[asNumber(row.at)]!), { count: asNumber(row.n), how: 'counted' }]))
+  } catch (error) {
+    // one that may not be read stops all of them
+    if (chosen.length === 1 || !(error instanceof SqlFailed) || sql.whyOf(error) === null) return new Map()
+    const each: Map<string, RowCount>[] = []
+    for (const one of chosen) each.push(await countsOf(connection, sql, [one]))
+    return new Map(each.flatMap((one) => [...one]))
+  }
+}
+
 export function plainReader(connection: SqlConnection, name: string, engine: DatabaseEngine, sql: PlainSql, catalogue: Catalogue): DatabaseReader {
   const known = new Map<string, TableDescription>()
   const about = async (one: TableName): Promise<TableDescription | undefined> => {
@@ -118,7 +134,7 @@ export function plainReader(connection: SqlConnection, name: string, engine: Dat
       return await orNull(async () => {
         const [left, right] = [await about(from), await about(to)]
         const columns = from.columns.map((column, index) => ({ name: `f.${sql.quoted(column)}`, sort: sortIn(left, column), to: { name: `t.${sql.quoted(to.columns[index]!)}`, sort: sortIn(right, to.columns[index]!) }, as: `v${index}` }))
-        const where = [...columns.map((column) => sql.hasValue(sql.value(column.name, column.sort), column.sort)), ...(when ? [`${sql.asText(`f.${sql.quoted(when.column)}`)} = ${sql.place(1)}`] : [])].join(' and ')
+        const where = [...columns.map((column) => sql.hasValue(sql.value(column.name, column.sort), column.sort)), ...(when ? [`${sql.asText(`f.${sql.quoted(when.column)}`, sortIn(left, when.column))} = ${sql.place(1)}`] : [])].join(' and ')
         const own = columns.map((column) => column.as).join(', ')
         const telling = sum(columns.map((column) => sql.telling(sql.asText(`s.${column.as}`))).join(' or '))
         const run = (large: PartOfTable['large']): Promise<Matches> =>

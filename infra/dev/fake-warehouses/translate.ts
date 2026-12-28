@@ -27,7 +27,7 @@ export interface VendorSql {
   typeOf(name: string, args: readonly string[], inside: string): { pg: string; said: string } | null
   /** How a name of a column or an alias is kept: with the capitals that the warehouse gives it. */
   nameOf(name: string, isQuoted: boolean): string
-  /** Where a table is kept, or null when it is nowhere. */
+  /** Where a table is kept, or null when it is nowhere. Without a schema the session looks for it. */
   placeOf(parts: ReadonlyArray<{ name: string; isQuoted: boolean }>): { schema: string; name: string } | null
 }
 
@@ -76,6 +76,7 @@ interface Frame {
 }
 
 export const quotedName = (name: string): string => `"${name.replaceAll('"', '""')}"`
+const placed = ({ schema, name }: { schema: string; name: string }): string => (schema === '' ? quotedName(name) : `${quotedName(schema)}.${quotedName(name)}`)
 export const textLiteral = (text: string): string => {
   if (text.includes('\0')) throw new CannotRead('Invalid character in a text', '\\0', 0)
   return `'${text.replaceAll("'", "''")}'`
@@ -163,7 +164,8 @@ class Translation {
       case 'text': return void this.out.push(this.sql.vendor === 'bigquery' ? `${textLiteral(token.text)}::text` : textLiteral(token.text))
       case 'bytes': return void this.out.push(`cast('\\x${token.text}' as bytea)`)
       case 'number': return void this.out.push(token.text)
-      case 'place': return void this.out.push(this.valueAt(token))
+      // the database behind it gets the values itself
+      case 'place': return void this.out.push(this.sql.vendor === 'redshift' ? `$${token.text}` : this.valueAt(token))
       case 'name':
         if (frame.isTableNext) return this.fromItem(token)
         return this.column(token)
@@ -193,8 +195,9 @@ class Translation {
         if (this.sql.vendor === 'bigquery') throw this.wrong(token)
         return void this.out.push(`::${this.type().pg}`)
       }
-      case '=>': return void this.out.push('=>')
-      case '<=>': return void this.out.push('is not distinct from')
+      case '=>': case '<=>':
+        if (this.sql.vendor === 'redshift') throw this.wrong(token)
+        return void this.out.push(token.text === '=>' ? '=>' : 'is not distinct from')
       case '[':
         // a list: `[1, 2]`. After a name it would be one item of it.
         if (this.sql.vendor !== 'bigquery' || /[\w")]$/.test(this.lastOut())) throw this.wrong(token)
@@ -266,19 +269,20 @@ class Translation {
         return this.struct()
       case 'x':
         // bytes: `X'00ff'`
-        if (this.peek()?.kind !== 'text' || this.sql.vendor === 'bigquery') break
+        if (this.peek()?.kind !== 'text' || this.sql.vendor === 'bigquery' || this.sql.vendor === 'redshift') break
         return void this.out.push(`cast('\\x${this.take().text}' as bytea)`)
       case 'date': case 'time': case 'timestamp': case 'datetime': case 'timestamp_ntz': case 'timestamp_ltz': case 'numeric': case 'bignumeric':
         if (this.peek()?.kind !== 'text') break
         return void this.out.push(`${this.typeNamed(token, [], '').pg} ${textLiteral(this.take().text)}`)
       case 'unnest':
         // as a table alone: `from unnest(@list) as item`
+        if (this.sql.vendor === 'redshift') break
         if (!frame.isInFrom || !isCall) throw this.wrong(token)
         frame.isTableNext = false
         return void this.out.push(`unnest(${this.inBrackets()})`)
       case 'in':
         // `x in unnest(@list)`
-        if (this.word() === 'unnest' && this.isSign('(', 1)) {
+        if (this.word() === 'unnest' && this.isSign('(', 1) && this.sql.vendor !== 'redshift') {
           this.take()
           return void this.out.push(`in (select unnest(${this.inBrackets()}))`)
         }
@@ -286,6 +290,16 @@ class Translation {
       case 'ilike':
         if (this.sql.vendor === 'bigquery') break
         return void this.out.push('ilike')
+      case 'at':
+        if (this.sql.vendor !== 'redshift' || this.word() !== 'time' || this.word(1) !== 'zone') break
+        this.at += 2
+        return void this.out.push('at time zone')
+      case 'current_user': case 'session_user': case 'user':
+        if (this.sql.vendor !== 'redshift' || isCall) break
+        return void this.out.push(`${this.sql.schema}."current_user"()`)
+      case 'sysdate':
+        if (this.sql.vendor !== 'redshift') break
+        return void this.out.push(`${this.sql.schema}."getdate"()`)
     }
     if (isCall && !NO_FUNCTION.has(word)) return this.call(token, word)
     if (WORDS.has(word)) return void this.out.push(word)
@@ -326,6 +340,7 @@ class Translation {
 
   /** `interval 2 day`, `interval '1' minute`. */
   private interval(): void {
+    if (this.sql.vendor === 'redshift' && this.peek()?.kind !== 'text') throw this.wrong(this.peek())
     const parts = /^(second|minute|hour|day|week|month|quarter|year)s?$/i
     if (this.peek()?.kind === 'text') {
       const text = this.take().text
@@ -406,13 +421,14 @@ class Translation {
     const path = this.path()
     const place = this.sql.placeOf(path)
     if (place === null) throw new UnknownTable(path.map(({ name }) => name).join('.'))
-    this.out.push(`${quotedName(place.schema)}.${quotedName(place.name)}`)
+    this.out.push(placed(place))
     return place
   }
 
   /** A table of "from", with its alias. Without one it gets its own name as an alias, because it is kept under another one. */
   private fromItem(first: Token): void {
     this.frame.isTableNext = false
+    if (this.sql.vendor === 'redshift' && first.text.toLowerCase() === LATE_COLUMNS) return this.lateColumns()
     const path = this.path(first)
     const last = path.at(-1)!
     const own = this.sql.nameOf(last.name, last.isQuoted)
@@ -422,7 +438,7 @@ class Translation {
       const place = this.sql.placeOf(path)
       if (place === null) throw new UnknownTable(path.map(({ name }) => name).join('.'))
       this.result.tables.push(place)
-      text = `${quotedName(place.schema)}.${quotedName(place.name)}`
+      text = placed(place)
     }
     let sample = this.sample('databricks')
     let alias = own
@@ -432,7 +448,27 @@ class Translation {
     this.out.push(`${text} as ${quotedName(alias)}${sample}`)
   }
 
-  /** The three say it in three ways, and only one of them in front of the alias. */
+  /** `pg_get_late_binding_view_cols() cols(view_schema name, …)`: Redshift gives rows without names, and whoever asks has to name them. */
+  private lateColumns(): void {
+    this.takeSign('(')
+    this.takeSign(')')
+    if (this.word() === 'as') this.take()
+    const alias = this.take()
+    this.takeSign('(')
+    const names: string[] = []
+    for (let isMore = true; isMore; ) {
+      names.push(quotedName(this.nameOf(this.take())))
+      this.take()
+      isMore = this.isSign(',')
+      if (isMore) this.take()
+    }
+    this.takeSign(')')
+    if (names.length !== 5) throw this.wrong(alias, 'a column definition list is required for functions returning "record"')
+    this.result.tables.push({ schema: this.sql.schema, name: LATE_COLUMNS })
+    this.out.push(`${this.sql.schema}.${LATE_COLUMNS} as ${quotedName(this.nameOf(alias))} (${names.join(', ')})`)
+  }
+
+  /** They say it in several ways, and only one of them in front of the alias. */
   private sample(...vendors: Vendor[]): string {
     const word = this.word()
     if (!vendors.includes(this.sql.vendor) || (word !== 'tablesample' && !(word === 'sample' && this.sql.vendor === 'snowflake'))) return ''
@@ -474,6 +510,7 @@ class Translation {
     if (token.kind !== 'word') throw this.wrong(token)
     let named = token
     if (/^double$/i.test(token.text) && this.word() === 'precision') (this.take(), (named = { ...token, text: 'DOUBLE PRECISION' }))
+    if (/^(?:character|binary)$/i.test(token.text) && this.word() === 'varying') (this.take(), (named = { ...token, text: `${token.text} VARYING` }))
     const args: string[] = []
     if (this.isSign('(')) {
       this.take()
@@ -494,6 +531,11 @@ class Translation {
         // the space is a part of how it is said
         inside += one.kind === 'word' && /[\w:]$/.test(inside) && !inside.endsWith(':') ? ` ${one.text}` : one.kind === 'place' ? `:${one.text}` : one.text === ',' ? ', ' : one.text
       } while (depth > 0)
+    }
+    // `timestamp with time zone`
+    if (/^time(?:stamp)?$/i.test(named.text) && ['with', 'without'].includes(this.word()) && this.word(1) === 'time' && this.word(2) === 'zone') {
+      if (this.word() === 'with') named = { ...named, text: `${named.text}TZ` }
+      this.at += 3
     }
     const found = this.typeNamed(named, args, inside)
     if (this.word() !== 'collate') return found
@@ -617,4 +659,6 @@ class Translation {
   }
 }
 
+/** What Redshift knows about the columns of a view that is bound late. */
+const LATE_COLUMNS = 'pg_get_late_binding_view_cols'
 export class MissingValue extends Error {}

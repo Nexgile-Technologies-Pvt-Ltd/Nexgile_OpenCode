@@ -37,6 +37,8 @@ export interface RunAs {
   rows?: number
   /** How the zone of the session is called. */
   zone?: string
+  /** Where a name without a schema is looked for. */
+  path?: string
 }
 
 /** One statement that the database works on. */
@@ -53,6 +55,8 @@ const MOST_ROWS = 200_000
 
 export interface Store {
   readonly vendor: Vendor
+  /** For connections of one's own to it. */
+  readonly address: string
   /** For what no warehouse has: to look at the truth behind it. */
   query(text: string, values?: unknown[]): Promise<Array<Record<string, unknown>>>
   /** How many questions the database behind it still works on. */
@@ -93,14 +97,14 @@ export async function openStore({ url, vendor, more = '' }: { url: string; vendo
     ${FUNCTIONS[vendor].replaceAll('$s.', `wh_${vendor}.`)}
     ${more}`)
 
-  async function work(statement: Parameters<Store['begin']>[0], { role, context = {}, rows = MOST_ROWS, zone = 'UTC' }: RunAs, state: State): Promise<Answer> {
+  async function work(statement: Parameters<Store['begin']>[0], { role, context = {}, rows = MOST_ROWS, zone = 'UTC', path }: RunAs, state: State): Promise<Answer> {
     const client = await pool.connect()
     let failure: Error | undefined
     try {
       await client.query('begin')
       const { rows: [[pid]] } = await client.query({ text: 'select pg_backend_pid()', rowMode: 'array' }) as unknown as { rows: [[string]] }
       state.pid = Number(pid)
-      const settings = { TimeZone: zone, DateStyle: 'ISO, YMD', extra_float_digits: '1', bytea_output: 'hex', ...Object.fromEntries(Object.entries(context).map(([key, value]) => [`wh.${key}`, value])) }
+      const settings = { TimeZone: zone, DateStyle: 'ISO, YMD', extra_float_digits: '1', bytea_output: 'hex', ...(path !== undefined && { search_path: path }), ...Object.fromEntries(Object.entries(context).map(([key, value]) => [`wh.${key}`, value])) }
       await client.query(`select ${Object.entries(settings).map(([key, value]) => `set_config(${textLiteral(key)}, ${textLiteral(value)}, true)`).join(', ')}`)
       if (role !== null) await client.query(`set local role ${quotedName(roleOf(role))}`)
       const isRead = statement.verb === 'select' || statement.verb === 'with' || statement.verb === '('
@@ -144,6 +148,7 @@ export async function openStore({ url, vendor, more = '' }: { url: string; vendo
 
   return {
     vendor,
+    address: address.href,
     async query(text, values = []) {
       const result = await pool.query({ text, values, types: pg.types })
       // several statements in one text have several answers, and the last one counts

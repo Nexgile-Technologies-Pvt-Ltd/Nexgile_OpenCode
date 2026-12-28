@@ -68,6 +68,8 @@ export interface Warehouse {
   service?: Service
   /** How a value of the answer is read back, where `Dialect.given` has written it in another form. */
   back?(column: TableColumn): ((text: string) => string) | null
+  /** Ends the line to it, for a warehouse that is not asked over HTTP. */
+  close?(): void
 }
 
 type TableQuestion = Extract<Question, { kind: 'table' }>
@@ -87,6 +89,7 @@ export class WarehouseSession implements Session {
 
   destroy(): void {
     this.usable = false
+    this.warehouse.close?.()
   }
 
   /** No run asks. */

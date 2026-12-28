@@ -8,7 +8,7 @@ import { mysqlDialect, mysqlWords } from '../mysql.ts'
 import { oracleDialect, oracleWords } from '../oracle.ts'
 import { checkNames, queryText, tableText, type Dialect, type TableColumn } from '../plain.ts'
 import { secretOf, secretsIn } from '../secret.ts'
-import { settingsProblem, SqlSettingsSchema, type SqlSettings } from '../settings.ts'
+import { placeInAws, settingsProblem, SqlSettingsSchema, type SqlSettings } from '../settings.ts'
 import { howToRead, refusalOf, SYSTEMS, systemOf } from '../systems.ts'
 import { AROUND } from './world.ts'
 import { testConnection } from '../test.ts'
@@ -117,7 +117,7 @@ describe('settings', () => {
   test('each new system has its own ones, and a person reads what to repair', () => {
     for (const system of ['oracle', 'mysql', 'mariadb']) expect(settingsProblem({ system, ...base, tls: 'verify', at_once: 3, time_zone: 'Europe/Berlin' })).toBeNull()
     for (const [settings, says] of [
-      [{ system: 'db2' }, 'There are the systems "postgresql", "sqlserver", "oracle", "mysql", "mariadb", "snowflake", "databricks" and "bigquery".'],
+      [{ system: 'db2' }, 'There are the systems "postgresql", "sqlserver", "oracle", "mysql", "mariadb", "snowflake", "databricks", "bigquery" and "redshift".'],
       [{ system: 'oracle', person_setting: 'app.person' }, 'person_setting'],
       [{ system: 'mysql', sign_in: 'wallet' }, 'sign_in'],
       [{ system: 'oracle', sign_in: 'certificate' }, 'sign_in'],
@@ -133,8 +133,31 @@ describe('settings', () => {
     }
   })
 
+  test('Redshift hears for whom AWS has to give a password from its address, or from the settings where the address says nothing', () => {
+    const [cluster, workgroup] = ['asks.abc123.eu-central-1.redshift.amazonaws.com', 'asks.123456789012.eu-central-1.redshift-serverless.amazonaws.com']
+    const redshift = { system: 'redshift', host: cluster, database: 'world', sign_in: 'machine' }
+    expect(placeInAws({ host: cluster })).toEqual({ region: 'eu-central-1', cluster: 'asks' })
+    expect(placeInAws({ host: workgroup })).toEqual({ region: 'eu-central-1', workgroup: 'asks' })
+    expect(placeInAws({ host: 'Asks.ABC123.cn-north-1.redshift.amazonaws.com.cn' })).toEqual({ region: 'cn-north-1', cluster: 'asks' })
+    expect(placeInAws({ host: workgroup, cluster: 'other', region: 'eu-west-1' })).toEqual({ region: 'eu-west-1', cluster: 'other', workgroup: undefined })
+    for (const host of ['db.acme.test', '10.0.0.5', 'asks-endpoint-xyz.abc123.eu-central-1.redshift.amazonaws.com']) expect(placeInAws({ host }).cluster).toBeUndefined()
+    expect(settingsProblem(redshift)).toBeNull()
+    for (const [settings, says] of [
+      [{ host: 'db.acme.test' }, 'Write either "cluster" or, for Redshift Serverless, "workgroup"'],
+      [{ cluster: 'a', workgroup: 'abc' }, 'Write either "cluster" or, for Redshift Serverless, "workgroup"'],
+      [{ host: 'db.acme.test', cluster: 'asks' }, 'Write "region", such as eu-central-1'],
+      [{ external_id: 'x-1' }, 'This is only for a role.'],
+      [{ role: 'reads' }, 'role'],
+      [{ user: 'reads' }, 'user'],
+      [{ sign_in: 'password' }, 'user'],
+      [{ sign_in: 'password', user: 'reads', cluster: 'asks' }, 'cluster'],
+      [{ most_megabytes: 5 }, 'most_megabytes'],
+      [{ most_seconds: 61 }, 'most_seconds'],
+    ] as const) expect({ settings, problem: settingsProblem({ ...redshift, ...settings }) }).toEqual({ settings, problem: expect.stringContaining(says) as unknown as string })
+  })
+
   test('each system has its port, its words and a way to make an account that can only read', () => {
-    expect(Object.keys(SYSTEMS).sort()).toEqual(['bigquery', 'databricks', 'mariadb', 'mysql', 'oracle', 'postgresql', 'snowflake', 'sqlserver'])
+    expect(Object.keys(SYSTEMS).sort()).toEqual(['bigquery', 'databricks', 'mariadb', 'mysql', 'oracle', 'postgresql', 'redshift', 'snowflake', 'sqlserver'])
     const settings = (more: object) => SqlSettingsSchema.parse({ ...base, ...more })
     const port = (one: SqlSettings) => systemOf(one).portOf(one)
     expect([port(settings({ system: 'oracle' })), port(settings({ system: 'oracle', tls: 'off' })), port(settings({ system: 'mysql' })), port(settings({ system: 'mariadb', port: 3310 }))]).toEqual([2484, 1521, 3306, 3310])
@@ -172,6 +195,19 @@ describe('the secret of a connection', () => {
     }
   })
 
+  test('an access key of AWS has its parts, and each of them may stand in no message', () => {
+    const redshift = settings({ system: 'redshift', host: 'asks.abc123.eu-central-1.redshift.amazonaws.com', user: undefined, sign_in: 'access_key' })
+    const [access_key_id, secret_access_key] = ['AKIAMADEUPFORATEST01', 'a-secret-that-is-made-up']
+    const given = JSON.stringify({ access_key_id, secret_access_key })
+    expect(secretOf(redshift, given)).toEqual({ password: '', access: { access_key_id, secret_access_key } })
+    expect(secretsIn(given, secretOf(redshift, given))).toEqual([given, access_key_id, secret_access_key])
+    for (const wrong of ['hidden-word', '{"access_key_id":"hidden-word"}', '{}']) {
+      const said = refusedWith(() => secretOf(redshift, wrong))
+      expect(said).toStartWith('bad_connection: ')
+      expect(said).not.toContain('hidden-word')
+    }
+  })
+
   test('each of its parts may stand in no message', () => {
     expect(secretsIn('all', { password: '', certificate: { pem: 'pem', password: 'key' } })).toEqual(['all', 'pem', 'key'])
   })
@@ -182,6 +218,16 @@ test('what is wrong with the own certificate of a connection is said as such, an
   for (const said of ['error:1e000065:Cipher functions:OPENSSL_internal:BAD_DECRYPT', 'bad decrypt', 'x509 certificate routines::key values mismatch', 'interrupted or cancelled']) expect(code(said)).toBe('not_sent bad_connection')
   for (const said of ['SSL routines:OPENSSL_internal:TLSV1_ALERT_UNKNOWN_CA', 'tlsv1 alert unknown ca', 'ssl/tls alert bad certificate', 'TLSV1_ALERT_CERTIFICATE_REQUIRED', 'SSL routines:OPENSSL_internal:TLSV1_ALERT_DECRYPT_ERROR', 'sslv3 alert certificate expired']) expect(code(said)).toBe('refused no_login')
   for (const said of ['self signed certificate in certificate chain', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'CERT_HAS_EXPIRED', 'ECONNREFUSED', '', "Hostname/IP does not match certificate's altnames"]) expect(code(said)).toBeNull()
+})
+
+test('a server that says something that no PostgreSQL says is told, and does not end the program', async () => {
+  // a way to sign in that nobody knows, and bytes without a meaning
+  for (const [said, code] of [[[82, 0, 0, 0, 8, 0, 0, 0, 13], 'refused no_login'], [[82, 0, 0, 0, 8, 0, 0, 0, 99], 'refused no_login'], [[1, 0, 0, 0, 0, 2, 3, 4, 5, 6], 'not_sent not_reachable']] as const) {
+    using server = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data: (socket) => void socket.end(Uint8Array.from(said)) } })
+    const settings = SqlSettingsSchema.parse({ system: 'postgresql', host: '127.0.0.1', port: server.port, database: 'sales', user: 'reads', tls: 'off' })
+    const outcome = await systemOf(settings).open(settings, { password: 'made-up' }, AbortSignal.timeout(5_000), { ...AROUND, kept: new Map() }).then(() => 'opened', (error: SqlFailure) => `${error.kind} ${error.code}`)
+    expect({ said, outcome }).toEqual({ said, outcome: code })
+  }
 })
 
 test('a value fits its column or is refused, and none becomes another one', () => {

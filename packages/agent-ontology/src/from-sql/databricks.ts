@@ -1,7 +1,7 @@
 /** Reads what a Databricks says about itself. Only the tables of the catalogue that the connection names. The same answers as `postgres.ts`. */
 import { asNumber, asText, type SqlConnection, type SqlFailed, type WhyOf } from './connection.ts'
 import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type ForeignKey, type Found, type RowCount, type TableDescription, type TableListing, type TableName } from './describe.ts'
-import { plainReader, tableIn, type Catalogue, type PlainSql } from './plain.ts'
+import { countsOf, plainReader, tableIn, type Catalogue, type PlainSql } from './plain.ts'
 
 const KINDS: Record<string, ColumnKind> = {
   string: 'text', varchar: 'text', char: 'text', tinyint: 'integer', smallint: 'integer', int: 'integer', bigint: 'integer', decimal: 'decimal', float: 'decimal', double: 'decimal', boolean: 'boolean',
@@ -124,7 +124,8 @@ export function databricksReader(connection: SqlConnection, name: string): Datab
         left join information_schema.key_column_usage o on o.constraint_catalog = r.unique_constraint_catalog and o.constraint_schema = r.unique_constraint_schema and o.constraint_name = r.unique_constraint_name and o.ordinal_position = u.position_in_unique_constraint
         where ${only('k.table_schema', 'k.table_name')} order by k.table_schema, k.table_name, k.constraint_name, u.ordinal_position`,
       )
-      const counted = await countOf(there.filter((one) => heads.get(tableKey(one))!.kind !== 'FOREIGN' && !isView(heads.get(tableKey(one))!)))
+      // the catalogue knows no number of rows. It answers "how many" out of what it keeps about the files of a table, without reading them
+      const counted = await countsOf(connection, databricksSql, there.filter((one) => heads.get(tableKey(one))!.kind !== 'FOREIGN' && !isView(heads.get(tableKey(one))!)))
       const described = there.map((one): TableDescription => {
         const head = heads.get(tableKey(one))!
         const comment = asText(head.comment)
@@ -148,21 +149,6 @@ export function databricksReader(connection: SqlConnection, name: string): Datab
       })
       return { tables: described, notRead: wanted.filter((one) => !heads.has(tableKey(one))).map((one) => ({ table: { schema: one.schema, name: one.name }, why: 'gone', message: `There is no table "${placeOf(one)}" any more, or the account may not see it.` })) }
     },
-  }
-
-  /** The catalogue knows no number of rows. Databricks answers "how many" out of what it keeps about the files of a table, without reading them. */
-  async function countOf(chosen: readonly TableName[]): Promise<Map<string, RowCount>> {
-    if (chosen.length === 0) return new Map()
-    try {
-      const rows = await connection.query(chosen.map((one, at) => `select ${at} as at, count(*) as n from ${tableIn({ quoted }, one)}`).join(' union all '), [])
-      return new Map(rows.map((row) => [tableKey(chosen[asNumber(row.at)]!), { count: asNumber(row.n), how: 'counted' }]))
-    } catch (error) {
-      // one that may not be read stops all of them
-      if (chosen.length === 1 || whyOf(error as SqlFailed) === null) return new Map()
-      const each: Map<string, RowCount>[] = []
-      for (const one of chosen) each.push(await countOf([one]))
-      return new Map(each.flatMap((one) => [...one]))
-    }
   }
 
   return plainReader(connection, name, 'databricks', databricksSql, catalogue)
