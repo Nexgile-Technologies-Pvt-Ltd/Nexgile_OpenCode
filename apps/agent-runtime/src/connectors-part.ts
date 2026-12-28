@@ -359,10 +359,10 @@ export function createPersonAccess({ questions, ...base }: Parameters<typeof con
   return new PersonAccess({ ...consentIn(base), questions, linkTo: (area, connection) => `${origin}${path}${CONNECT_PATH}?${new URLSearchParams({ area, connection })}` })
 }
 
-type ConnectorsBase = { now: ConnectionsNow } & Pick<Base, 'settings' | 'store' | 'network' | 'log'> & { secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'accounts' | 'toolChanged' | 'documentsFetch'> & { clock: Pick<Clock, 'now'> }
+type ConnectorsBase = { now: ConnectionsNow } & Pick<Base, 'settings' | 'store' | 'network' | 'log'> & { secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'accounts' | 'basesOf' | 'toolChanged' | 'documentsFetch'> & { clock: Pick<Clock, 'now'> }
 
 /** One for the whole program: the limits of a system and its access tokens hold for all runs together. */
-export async function createConnectors({ now, settings, store, network, secrets, worker, people, accounts, log, toolChanged, documentsFetch, clock }: ConnectorsBase): Promise<Connectors> {
+export async function createConnectors({ now, settings, store, network, secrets, worker, people, accounts, basesOf, log, toolChanged, documentsFetch, clock }: ConnectorsBase): Promise<Connectors> {
   // like the key of a model, a secret that is not there stops one connection and not the program. A key service is not asked: it may be slow
   for (const { id } of settings.areas) {
     const all = now.of(id).all.flatMap(({ name, secret: place, functionSecrets = [] }) => [{ row: name, place, field: `${name}.secret` }, ...functionSecrets.map((one) => ({ row: one.name, place: one.place, field: `${name}.secrets.${one.field}` }))])
@@ -376,7 +376,7 @@ export async function createConnectors({ now, settings, store, network, secrets,
       }
     }
   }
-  return connectorsOf({ store, people, accounts, toolChanged, ...ofMcp({ settings, clock }), fetch: network.fetch, documentsFetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.read(areaId, name), others: { worker } })
+  return connectorsOf({ store, people, accounts, toolChanged, basesOf, ...ofMcp({ settings, clock }), fetch: network.fetch, documentsFetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.read(areaId, name), others: { worker } })
 }
 
 /** What the new parts of MCP need in every place that calls a server (CNX-11, #2019). */

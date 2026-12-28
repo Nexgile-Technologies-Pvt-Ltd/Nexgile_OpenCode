@@ -658,7 +658,7 @@ const WORKFLOW: Shape = {
 // --- The files that a package has once, skills, documents with their facts, and tests --------------------------------------------------------------------------------
 
 const MANIFEST: Shape = { name: 'manifest', fields: { format: id, name: value(), version: value(), title: value(), description: text, owner: value() } }
-const CONNECTION: Shape = { name: 'connection', what: 'connection', fields: { kind: value(unclear), app: value(unclear, optional), title: value(neutral, optional), description: optionalText, access: value(more(rank('person', 'itself'))) } }
+const CONNECTION: Shape = { name: 'connection', what: 'connection', fields: { kind: value(unclear), app: value(unclear, optional), base: value(unclear, optional), test_documents: { as: 'set', one: neutral, whole: neutral, optional: true }, title: value(neutral, optional), description: optionalText, access: value(more(rank('person', 'itself'))) } }
 const MODEL: Shape = { name: 'model', what: 'model', fields: { description: optionalText, tested_with: value(neutral, optional), reserve: value(neutral, optional) } }
 const SKILL: Shape = { name: 'skill', fields: { name: id, description: text, body: text } }
 const THING: Shape = { name: 'thing', what: 'thing', fields: { kind: value(), name: value(), also: { as: 'set', one: neutral, optional: true }, about: value(neutral, optional) } }

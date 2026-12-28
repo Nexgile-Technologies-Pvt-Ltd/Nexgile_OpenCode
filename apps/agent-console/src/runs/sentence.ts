@@ -284,6 +284,14 @@ const bound = (words: Words) => ({ fact: words.fact.bind(words), facts: words.fa
 /** Titles with what belongs to each: facts whose values have names. */
 const named = (words: Words, label: TextKey, values: Array<{ name: string; value: string }>): Fact | null => (values.length === 0 ? null : { label: words.t(label), values })
 
+/** The page of a document of a knowledge base, out of its address in the record. An address of any other place stays a text. */
+export const pageOfDocument = (address: string | null): string | null => /\/(areas\/[^/?#]+\/knowledge-bases\/[^/?#]+\/document\?[^#]+)$/.exec(address ?? '')?.[1] ?? null
+/** With links to the documents of knowledge bases as they were then. */
+const withPages = (fact: Fact | null, documents: ReadonlyArray<{ title: string; address: string | null }>): Fact | null => {
+  const pages = documents.flatMap(({ title, address }) => (pageOfDocument(address) === null ? [] : [{ name: title, to: pageOfDocument(address)! }]))
+  return fact && pages.length > 0 ? { ...fact, pages } : fact
+}
+
 /** Whose a source is, which version was read, and how old it is: "Owner: Legal · version 3.0 · changed on 2 January 2027 · approved until 31 December 2027". */
 function sourceLine({ owner, version, changedAt, until }: { owner: string | null; version: string; changedAt: string | null; until: string | null }, words: Words): string {
   const day = (at: string) => words.times.day(`${at.slice(0, 10)}T12:00:00Z`)
@@ -299,7 +307,7 @@ const notUsedFact = (notUsed: ReadonlyArray<{ title: string; why: LeftOut }>, wo
 /** The documents behind the answer to a read, with owner and date, and those of which nothing is in it. */
 function documentFacts(documents: Extract<EventOf<'action.done'>, { v: 3 }>['documents'], words: Words): Array<Fact | null> {
   return [
-    named(words, 'runs.fact.documents', documents.filter(({ why }) => why === null).map(({ title, version, changedAt, approval }) => ({ name: title, value: sourceLine({ owner: approval?.owner ?? null, version, changedAt, until: approval?.until ?? null }, words) }))),
+    withPages(named(words, 'runs.fact.documents', documents.filter(({ why }) => why === null).map(({ title, version, changedAt, approval }) => ({ name: title, value: sourceLine({ owner: approval?.owner ?? null, version, changedAt, until: approval?.until ?? null }, words) }))), documents.filter(({ why }) => why === null)),
     notUsedFact(documents.flatMap(({ title, why }) => (why === null ? [] : [{ title, why }])), words),
   ]
 }
@@ -311,7 +319,7 @@ function sourceFacts({ fields, sources, notUsed }: EventOf<'sources.compared'>, 
   return [
     named(words, 'runs.fact.decided', fields.filter(({ said }) => said.some(({ stands }) => stands === 'holds')).map(({ field, value }) => ({ name: field, value: valueOf(value) }))),
     named(words, 'runs.fact.otherSources', fields.flatMap(({ field, said }) => said.filter(({ stands }) => stands !== 'holds').map(({ source, value, stands }) => ({ name: field, value: words.t(`runs.source.${stands as 'wider' | 'other_is_right' | 'open'}`, { source: titleOf(source), value: valueOf(value) }) })))),
-    named(words, 'runs.fact.sources', sources.map((source) => ({ name: source.title, value: sourceLine(source, words) }))),
+    withPages(named(words, 'runs.fact.sources', sources.map((source) => ({ name: source.title, value: sourceLine(source, words) }))), sources),
     notUsedFact(notUsed, words),
   ]
 }

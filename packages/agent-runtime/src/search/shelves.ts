@@ -19,7 +19,7 @@ export interface ShelvedDocument {
 /** Two documents with the same one have the same parts: they are one source under two names. */
 export const digestOf = ({ parts }: Pick<ShelvedDocument, 'parts'>): string => createHash('sha256').update(JSON.stringify(parts.map(({ place, text }) => [place, text]))).digest('hex')
 
-export async function putDocument(tx: AreaTx, shelf: string, document: ShelvedDocument, at: Date, { fromEdition, turns = new Turns() }: { fromEdition?: number; turns?: Turns } = {}): Promise<string> {
+export async function putDocument(tx: AreaTx, shelf: string, document: ShelvedDocument, at: Date, { fromEdition, turns = new Turns() }: { fromEdition?: number | null; turns?: Turns } = {}): Promise<string> {
   const id = Bun.randomUUIDv7()
   const parts: NewSearchPart[] = []
   for (const part of document.parts) {

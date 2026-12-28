@@ -2,6 +2,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { Answer } from './api/client.ts'
 import { isHere, maySee, PAGES, type AreaOfMe } from './pages/index.ts'
+import { NoSuchPage } from './shell/NoSuchPage.tsx'
 import { Frame, LanguageChoice } from './shell/Frame.tsx'
 import { Notices, SignedOutDialog } from './shell/Notices.tsx'
 import { OpenPage, PageGuard } from './shell/OpenPage.tsx'
@@ -170,15 +171,6 @@ function Areas({ title, areas }: { title: string; areas: readonly AreaOfMe[] }) 
           </li>
         ))}
       </ul>
-    </Page>
-  )
-}
-
-function NoSuchPage() {
-  const { t } = useTexts()
-  return (
-    <Page title={t('shell.noSuchPage')}>
-      <p>{t('shell.noSuchPage.more')}</p>
     </Page>
   )
 }

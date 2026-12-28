@@ -17,7 +17,7 @@ export const versionOf = (model: Partial<AgentPackage>): Version => ({
   broken: new Set(),
 })
 /** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, people outside who answer, a step that reshapes data, tables that agents may ask, one whose models have to be in a region, and a system of the catalogue. */
-export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/helpdesk', 'v1/judges', 'v1/offer', 'v1/orders', 'v1/region', 'v1/sales', 'v1/servers', 'v1/tasks'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
+export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/helpdesk', 'v1/judges', 'v1/offer', 'v1/orders', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
 
 /** Other values that fit where the first one stands. */
 const LIKE: [RegExp, string[]][] = [
@@ -154,6 +154,7 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('a ready connection does it', action({ method: 'POST', path: '/a' }), action({ action: 'make-task', version: '1' }))
   const connection = (one: object) => versionOf({ connections: { connections: { shop: { access: 'itself', ...one } } } as unknown as AgentPackage['connections'] })
   yield pair('a ready connection leads there', connection({ kind: 'http' }), connection({ kind: 'app', app: 'todoist' }))
+  yield pair('a knowledge base of the area is there', connection({ kind: 'documents' }), connection({ kind: 'knowledge', base: 'refund-rules', test_documents: ['refund-rules'] }))
   const rule = (way: Partial<Rule>) => versionOf({ rules: { r: { ...whole.rules['may-close'], table: undefined, ...way } as Rule } })
   yield pair('a rule for one more field', rule({ expressions: { a: 'true' } }), rule({ expressions: { a: 'true', b: 'true' } }))
   yield pair('a person decides no more', rule({ decided_by: 'role:a' }), rule({ expressions: { a: 'true' } }))

@@ -28,6 +28,7 @@ export interface ExitCase {
 
 export const FIXTURES = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1')
 export const refund = (folder: string): void => cpSync(join(FIXTURES, 'refund'), folder, { recursive: true })
+const helpdesk = (folder: string): void => cpSync(join(FIXTURES, 'helpdesk'), folder, { recursive: true })
 export const broken = (folder: string): void => {
   refund(folder)
   writeFileSync(join(folder, 'models.yaml'), 'models:\n  main: { size: 3 }\n')
@@ -145,6 +146,11 @@ export const EXIT_CASES: ExitCase[] = [
   { command: 'tests make', exit: 0, says: 'the example package', args: ['tests', 'make'], make: refund, reads: /^tests\/refund-allowed-[0-9a-f]{10}\.yaml new refund-allowed: amount 5000\.01, status paid$/m },
   { command: 'tests make', exit: 1, says: 'a build server, and nobody has made the tests', args: ['tests', 'make', '--check'], make: refund, reads: 'Nothing was written, because --check is there.' },
   { command: 'tests make', exit: 2, says: 'a rule that is not there', args: ['tests', 'make', '--only', 'rule:gone'], make: refund, reads: 'There is no rule:gone in this package. There are: rule:refund-allowed, action:book-refund.' },
+  { command: 'documents move', exit: 0, says: 'the example package with a handbook', args: ['documents', 'move', '--base', 'shop-rules'], make: helpdesk, runtime: 'good', reads: /^connections\.yaml changed: the connection "handbook" leads to the knowledge base "shop-rules"\.$/m },
+  { command: 'documents move', exit: 1, says: 'a package without documents', args: ['documents', 'move', '--base', 'shop-rules'], make: refund, reads: 'No connection of this package leads to its own documents ("kind: documents" in connections.yaml), so there is nothing to move.' },
+  { command: 'documents move', exit: 2, says: 'no base', args: ['documents', 'move'], make: helpdesk, reads: 'Say which knowledge base: --base refund-rules.' },
+  { command: 'documents move', exit: 3, says: 'a role that may not', args: ['documents', 'move', '--base', 'shop-rules'], make: helpdesk, runtime: 'forbids', reads: 'This needs the role operator in this area.' },
+  { command: 'documents move', exit: 4, says: 'its database is away', args: ['documents', 'move', '--base', 'shop-rules'], make: helpdesk, runtime: 'busy', reads: 'The Runtime cannot reach its database now.' },
   { command: 'keygen', exit: 0, says: 'a new pair', args: ['keygen', 'keys/mine.pem'], reads: /^keys\/mine\.pem\nkeys\/mine\.pem\.pub\n/ },
   { command: 'keygen', exit: 1, says: 'a key that is there', args: ['keygen', 'signing.pem'], make: keys, reads: 'signing.pem is there already. A key is never replaced' },
   { command: 'keygen', exit: 2, says: 'no place', args: ['keygen'], reads: 'Say where the private key goes' },

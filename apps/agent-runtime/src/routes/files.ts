@@ -30,6 +30,13 @@ const CODES: Record<FileProblem, HttpErrorCode> = {
 }
 export const refusedFile = ({ reason, message }: FileRefused): HttpError => new HttpError(CODES[reason], message, { reason })
 
+/** How long the body is that comes with this request, for whoever has not said it. */
+export function lengthOf(request: Request): number {
+  const length = request.headers.get('content-length')
+  if (length === null) throw new HttpError('bad_request', 'The query of the request is wrong: size: is missing, and the request does not say how long it is.', { fields: [{ field: 'size', message: 'is missing, and the request does not say how long it is' }] })
+  return Number(length)
+}
+
 /** Whether a start is open to somebody with these roles, or an agent talks with them. */
 const opensToThem = ({ settings, store }: Runtime, area: string, roles: ReadonlySet<string>): Promise<boolean> =>
   store.inArea(area, async (tx) => (await hasOpenStart(tx, roles)) || (hasFeature(settings, area, 'chat') && (await listChatAgents(tx)).some(({ openTo }) => openTo.some((role) => roles.has(role)))), 'files.giver')
@@ -84,10 +91,7 @@ export const fileRoutes = [
     async handle(ctx) {
       const { runtime, area, caller, request, query } = ctx
       const by = await giverOf(runtime, caller, area)
-      const length = request.headers.get('content-length')
-      const size = query.size ?? (length === null ? null : Number(length))
-      if (size === null) throw new HttpError('bad_request', 'The query of the request is wrong: size: is missing, and the request does not say how long it is.', { fields: [{ field: 'size', message: 'is missing, and the request does not say how long it is' }] })
-      const begun = await runtime.files.begin({ areaId: area, by, ...query, size })
+      const begun = await runtime.files.begin({ areaId: area, by, ...query, size: query.size ?? lengthOf(request) })
       if (begun.kind === 'refused') throw refusedFile(begun)
       return afterBytes(ctx, by, begun.file.id, 0)
     },
@@ -161,7 +165,7 @@ export async function fileAnswer(runtime: Runtime, area: string, { kind, file }:
 }
 
 /** The bytes as they are read. Null: they are lost. When a later part is lost, the connection breaks, so that nobody takes the beginning for the whole. */
-async function contentOf(runtime: Runtime, area: string, file: FileRow): Promise<ReadableStream<Uint8Array> | null> {
+export async function contentOf(runtime: Runtime, area: string, file: FileRow): Promise<ReadableStream<Uint8Array> | null> {
   // before somebody has looked into it, it goes to nobody, also not back
   if (file.state !== 'ready') throw new HttpError('conflict', 'Nobody has looked into this file yet, or it was refused. Nobody gets it.', { reason: 'file_not_ready' })
   const parts = runtime.files.read(area, file)

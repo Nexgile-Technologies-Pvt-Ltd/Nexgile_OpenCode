@@ -5,7 +5,7 @@
  *
  * Only an email about the business map names what has changed: an entry, a column, a workflow. They are of the company's systems and of no case.
  */
-import type { FindingRow, NoticeAbout, NoticeKind, PageNeed, SourceLookRow } from '../../store/index.ts'
+import type { BaseNeed, FindingRow, NoticeAbout, NoticeKind, PageNeed, SourceLookRow } from '../../store/index.ts'
 import { reasonOfFinding, usersOf } from '../../watch/words.ts'
 
 export interface Line {
@@ -20,6 +20,8 @@ export interface Line {
   entries?: ReadonlyArray<Pick<FindingRow, 'title' | 'entry' | 'state' | 'changes' | 'kind' | 'until' | 'usedBy'>>
   /** What each of the approved documents needs its owner for. */
   pages?: readonly PageNeed[]
+  /** What a knowledge base needs its owner for. */
+  base?: BaseNeed
   /** The source at which nobody can look. */
   look?: Pick<SourceLookRow, 'kind' | 'source' | 'unseenSince'>
 }
@@ -27,7 +29,7 @@ export interface Line {
 /** An email with hundreds of links is read by nobody. */
 export const MOST_LINES = 20
 
-const THING: Record<NoticeAbout, string> = { approval: 'an approval', question: 'a question', stop: 'a stop', map: 'the business map', page: 'approved documents', harm: 'a text' }
+const THING: Record<NoticeAbout, string> = { approval: 'an approval', question: 'a question', stop: 'a stop', map: 'the business map', page: 'approved documents', harm: 'a text', base: 'a knowledge base' }
 const upper = (text: string): string => text[0]!.toUpperCase() + text.slice(1)
 
 const CHANGED = 'The sources of these entries of the business map are not as they were when the entries were approved. Say whether each one is still right, or have it changed.'
@@ -38,6 +40,11 @@ const PAGES: ReadonlyArray<readonly [PageNeed, string]> = [
   ['ends', 'The last day of approved documents is near. After it no agent decides with them. Approve them for longer if they still hold.'],
 ]
 const HARM = 'A text came in that can hurt somebody, or that says that somebody may hurt themselves. Look at it now, and help if somebody needs it.'
+const BASES: Record<BaseNeed, string> = {
+  waits: 'A knowledge base has a new version. Until you approve it, agents go on with the one before.',
+  over: 'The last day of the approval of a knowledge base is over, so no agent decides by it any more. Approve its version again if it still holds.',
+  ends: 'The last day of the approval of a knowledge base is near. After it no agent decides by it. Approve its version for longer if it still holds.',
+}
 const WORDS: Record<NoticeKind, (thing: string) => string> = {
   asked: thing => (thing === THING.harm ? HARM : thing === THING.stop ? 'Runs are stopped until you decide. Let them go on, or end them.' : `${upper(thing)} waits for you.`),
   remind: thing => `${upper(thing)} still waits for you. Half of the time is over.`,
@@ -55,7 +62,7 @@ const WORDS: Record<NoticeKind, (thing: string) => string> = {
 const SUBJECTS: Partial<Record<NoticeKind, (thing: string) => string>> = {
   still_stopped: thing => `${thing} still holds`,
   not_done: thing => `${thing} led to nothing`,
-  changed: thing => (thing === THING.page ? 'approved documents need you' : 'entries of the business map need you'),
+  changed: thing => (thing === THING.page ? 'approved documents need you' : thing === THING.base ? 'a knowledge base needs you' : 'entries of the business map need you'),
   no_look: () => 'nobody can look at a source of the business map',
 }
 const SOURCES: Record<SourceLookRow['kind'], string> = { database: 'the database', service: 'the service', document: 'the document' }
@@ -91,7 +98,7 @@ export function mailText(input: { area: { name: string; timeZone: string }; line
   }
   const inFull = (line: Line) => [
     ...(line.own ? [...(lines.length > 1 || hasMore ? [line.own.subject] : []), line.own.text, ''] : []),
-    ...(line.pages ? pagesOf(line.pages) : [sentence(line)]),
+    ...(line.pages ? pagesOf(line.pages) : line.base ? [BASES[line.base]] : [sentence(line)]),
     ...(line.look ? [`${upper(SOURCES[line.look.kind])} "${line.look.source}", not seen since ${when.format(line.look.unseenSince)}`] : []),
     ...entriesOf(line.entries ?? [], when),
   ]

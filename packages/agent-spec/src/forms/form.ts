@@ -146,6 +146,7 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
     const ways = ['for', 'until', 'event']
     return [...(ways.some((name) => has(value, name)) ? ways : []), ...(has(value, 'event') ? [] : ['key', 'deadline', 'output'])]
   }
+  if (part === 'connections' && path.length === 2) return [...(value.kind === 'app' ? [] : ['app']), ...(value.kind === 'knowledge' ? [] : ['base', 'test_documents'])]
   if (part === 'tests' && path.length === 0) {
     const tested = ['workflow', 'agent', 'rule', 'action']
     return tested.some((name) => has(value, name)) ? tested : []

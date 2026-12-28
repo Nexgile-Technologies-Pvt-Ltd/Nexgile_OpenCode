@@ -4,7 +4,7 @@
  * same parts in the same order.
  */
 import { chooseParts, Finder, searchWords, startOf, tellingWords, wordsOf } from '@nexgile/agent-spec/documents'
-import type { AreaTx, FoundDocumentRow, NewSearchPart, PartKey, WordHit } from '../store/index.ts'
+import type { AreaTx, FoundDocumentRow, NewSearchPart, PartKey, Reader, WordHit } from '../store/index.ts'
 import { partsWithWords, readParts, readSearchDocuments } from '../store/index.ts'
 import { codesOf } from './codes.ts'
 
@@ -42,13 +42,13 @@ export interface ByWords {
 }
 
 /** `size`: all that stands in this edition. */
-export async function findByWords(tx: AreaTx, { shelf, edition, question, most, size, signal }: { shelf: string; edition: number; question: string; most: number; size: { parts: number; words: number }; signal?: AbortSignal }): Promise<ByWords> {
+export async function findByWords(tx: AreaTx, { shelf, edition, question, most, size, reader = null, signal }: { shelf: string; edition: number; question: string; most: number; size: { parts: number; words: number }; reader?: Reader; signal?: AbortSignal }): Promise<ByWords> {
   const words = tellingWords(searchWords(question))
   if (words.length === 0) return { parts: [], more: false }
   const codes = codesOf(question).map((code) => [...new Set(wordsOf(code).map(short))])
   // a part with all words together, or with a code, must not be missed because each of its words alone is in very many parts
   const together = [...(words.length > 1 ? [words.map(anyForm)] : []), ...codes.filter((code) => code.length > 1).map((code) => code.map(exactly))].map((all) => all.join(' & '))
-  const hits = await partsWithWords(tx, shelf, edition, [...words.map(anyForm), ...together], MOST_HITS + 1)
+  const hits = await partsWithWords(tx, { shelf, edition, reader, asked: [...words.map(anyForm), ...together], most: MOST_HITS + 1 })
 
   const counts = words.map(() => 0)
   for (const { asked } of hits) if (asked <= words.length) counts[asked - 1]!++
@@ -57,7 +57,7 @@ export async function findByWords(tx: AreaTx, { shelf, edition, question, most, 
   if (often.length > 1) {
     const some = often.slice(0, 4)
     const pairs = some.flatMap((a, i) => some.slice(i + 1).map((b) => `${anyForm(words[a]!)} & ${anyForm(words[b]!)}`))
-    hits.push(...(await partsWithWords(tx, shelf, edition, pairs, MOST_READ)).map((hit) => ({ ...hit, asked: words.length + 1 })))
+    hits.push(...(await partsWithWords(tx, { shelf, edition, reader, asked: pairs, most: MOST_READ })).map((hit) => ({ ...hit, asked: words.length + 1 })))
   }
   const candidates = candidatesOf(hits, counts, size.parts)
   if (candidates.length === 0) return { parts: [], more: false }

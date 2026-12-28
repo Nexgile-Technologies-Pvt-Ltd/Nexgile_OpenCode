@@ -77,6 +77,9 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
   numbers(number: Model['numbers'][string], add) {
     add('objects', number.object, ['object'])
   },
+  connections({ connections }: NonNullable<Model['connections']>, add) {
+    for (const [name, { test_documents }] of Object.entries(connections)) test_documents?.forEach((id, index) => add('documents', id, ['connections', name, 'test_documents', index]))
+  },
   models({ models }: NonNullable<Model['models']>, add) {
     for (const [role, model] of Object.entries(models)) add('models', model.reserve, ['models', role, 'reserve'])
   },

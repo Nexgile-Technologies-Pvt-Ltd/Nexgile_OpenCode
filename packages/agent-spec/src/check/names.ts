@@ -12,7 +12,7 @@ const OF_TOOL = { read: 'reads', action: 'actions', rule: 'rules', object: 'obje
 const a = (word: string) => `${/^[aeio]/.test(word) ? 'an' : 'a'} ${word}`
 
 /** `Did you mean "x"?`, or the names that there are. */
-function hint(name: string, names: readonly string[]): string {
+export function hint(name: string, names: readonly string[]): string {
   const near = closest(name, names)
   if (near !== null) return ` Did you mean "${near}"?`
   return names.length === 0 ? '' : ` There ${names.length === 1 ? 'is' : 'are'} ${listed(names)}.`
@@ -263,7 +263,7 @@ function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
   if ('method' in call) return ['http']
   if ('tool' in call || 'resource' in call || 'prompt' in call) return ['mcp']
   if ('function' in call) return ['worker']
-  if ('search' in call) return ['documents', 'sharepoint']
+  if ('search' in call) return ['documents', 'knowledge', 'sharepoint']
   if ('facts' in call) return ['documents']
   if ('action' in call) return ['app']
   if ('change' in call) return ['servicenow']
@@ -280,4 +280,5 @@ const CALL_OF: Record<ConnectionKind, string> = {
   worker: '"function" and "version"',
   documents: '"search" or "facts"',
   app: '"action" and "version"',
+  knowledge: '"search"',
 }

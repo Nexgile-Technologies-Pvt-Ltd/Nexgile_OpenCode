@@ -37,7 +37,7 @@ beforeAll(async () => {
       union all select ${COUNT + 1}, 3, 'rule.decided', '{"step":"none"}'
       union all select ${COUNT + 1}, 4, 'step.finished', '{"step":"none","result":"done","observationIds":[]}'
     ) one`
-})
+}, 60_000)
 afterAll(async () => {
   await owner?.close()
   await t?.drop()

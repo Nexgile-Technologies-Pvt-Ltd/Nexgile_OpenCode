@@ -17,6 +17,7 @@ import { changedSource, CONFIRMED } from './changed-source.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
 import { fileOfRun, handedIn, photoOfRun } from './handed-in.ts'
 import { askApproval, askQuestion, letterGiven, unknownResult } from './inbox-things.ts'
+import { newBase, OWNER, PATH as BASES, sameBase } from './knowledge-base.ts'
 import { helpdeskWithoutSystems, quietConversation } from './helpdesk.ts'
 import { recordedRun } from './recorded-run.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
@@ -70,6 +71,19 @@ const lastDay = ({ runtime }: Program) => new Date(runtime.clock.now().getTime()
 const EVERY_ROLE: readonly Role[] = ['builder', 'approver', 'operator', 'auditor', 'administrator']
 /** An approval that waits for `approver`: these can do so, and those two read everything. */
 const ASKED: readonly Role[] = ['approver', 'operator', 'auditor']
+
+/** Who reads in the base of these tests. */
+const BASE_READERS: readonly Role[] = ['administrator', 'approver']
+async function approvedBase(program: Program): Promise<string> {
+  const { id, path } = await newBase(program, { needsApproval: true })
+  await program.runtime.bases.approve('finance', OWNER, id, 1, { until: '2099-12-31', note: null })
+  return path
+}
+async function changedBase(program: Program): Promise<string> {
+  const { path, put } = await newBase(program)
+  await put({ key: 'limits', text: 'We refund 95 euros for a night.' })
+  return path
+}
 
 /** A connection in the area on which each person uses an account of their own. */
 async function ownAccounts({ runtime: { store, clock } }: Program, more: { connectedBy?: readonly string[] } = {}): Promise<string> {
@@ -459,6 +473,29 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'memory.correct': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/entries/1`, body: { version: 1, text: 'By mail.', reason: 'She called.' } }) },
   'memory.delete_entry': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/entries/1/delete`, body: { version: 1, reason: 'It is wrong.' } }) },
   'memory.delete': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/delete`, body: { reason: 'She asked for it.' } }) },
+  'knowledge_bases.list': { who: 'any_role', status: 200, request: async (program) => (await sameBase(program), { path: BASES }) },
+  'knowledge_bases.make': { who: ['administrator', 'builder'], status: 201, request: async () => ({ path: BASES, body: { id: `made-n${crypto.randomUUID().slice(0, 8)}`, title: 'Travel rules', owner: 'administrator' } }) },
+  'knowledge_bases.get': { who: 'any_role', status: 200, onlyFor: EVERY_ROLE, request: async (program) => ({ path: (await sameBase(program)).path }) },
+  'knowledge_bases.set': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: (await sameBase(program)).path, body: { title: 'Rules for refunds', searchers: ['approver'] } }) },
+  'knowledge_bases.delete': { who: 'any_role', status: 204, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: (await newBase(program, { isEmpty: true })).path }) },
+  'knowledge_bases.documents': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/documents?search=limits&version=1` }) },
+  'knowledge_bases.put_document': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/documents?name=letter&file=letter.txt&wait=0`, body: BYTES }) },
+  'knowledge_bases.document': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/document?name=limits&version=1` }) },
+  'knowledge_bases.document_file': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/document/file?name=limits&version=1` }) },
+  'knowledge_bases.set_readers': { who: 'any_role', status: 204, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/document/readers?name=limits`, body: { readers: ['role:administrator', 'role:approver'] } }) },
+  'knowledge_bases.erase': { who: 'any_role', status: 204, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program)).path}/document?name=limits` }) },
+  'knowledge_bases.begin_file': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/files?name=letter.txt`, body: BYTES }) },
+  'knowledge_bases.go_on_with_file': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program, _, caller) => ({ path: `${(await sameBase(program)).path}/files/${(await handedIn(program, caller, null)).id}?from=0`, body: BYTES }) },
+  'knowledge_bases.change': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/changes?wait=0`, body: { put: [{ name: 'time', title: 'Time', text: 'After 14 days.', address: 'https://intranet.example.com/time', changedOn: '2027-01-01T08:00:00Z', readers: 'all' }], remove: ['old'] } }) },
+  'knowledge_bases.changes': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/changes` }) },
+  'knowledge_bases.get_change': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/changes/1` }) },
+  'knowledge_bases.unreadable': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/unreadable` }) },
+  'knowledge_bases.versions': { who: 'any_role', status: 200, onlyFor: EVERY_ROLE, request: async (program) => ({ path: `${(await sameBase(program)).path}/versions` }) },
+  'knowledge_bases.approve': { who: 'any_role', keys: false, status: 204, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program, { needsApproval: true })).path}/approve`, body: { version: 1, until: '2099-12-31', note: 'Read.' } }) },
+  'knowledge_bases.refuse': { who: 'any_role', keys: false, status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program, { needsApproval: true })).path}/refuse`, body: { note: 'The amount is wrong.' } }) },
+  'knowledge_bases.withdraw': { who: 'any_role', status: 204, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${await approvedBase(program)}/withdraw`, body: { note: 'It is old.' } }) },
+  'knowledge_bases.back': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${await changedBase(program)}/back`, body: { version: 1 } }) },
+  'knowledge_bases.search': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/search`, body: { question: 'refund for a night', by: 'both', limit: 3, version: 1 } }) },
   'pages.list': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/pages') },
   // looking and approving is for the roles that the settings name: here for each of them
   'pages.find': { who: 'any_role', keys: false, status: 200, request: async (program, owners) => ({ path: '/api/v1/areas/finance/pages/find', body: { connection: (await document(program, { owners })).connection, question: 'returns' } }) },

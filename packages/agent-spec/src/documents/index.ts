@@ -7,4 +7,5 @@ export { fitting, partsOfDocument, searchDocuments, searchWords, type Found, typ
 export { divide } from './divide.ts'
 export { eachStruck, plainWords, struck, withoutStruck } from './struck.ts'
 export { tellingWords } from './telling-words.ts'
+export { ownConnections, toBase, type ToBase } from './to-base.ts'
 export { Finder, likeness, startOf, wordsOf } from './words.ts'

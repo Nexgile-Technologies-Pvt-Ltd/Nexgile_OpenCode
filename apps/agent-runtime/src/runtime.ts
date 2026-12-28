@@ -18,6 +18,7 @@ import type { PageDesk } from '@nexgile/agent-runtime/knowledge'
 import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { ModelTests } from '@nexgile/agent-runtime/models'
+import type { KnowledgeBases } from '@nexgile/agent-runtime/knowledge-bases'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
@@ -132,6 +133,8 @@ export interface Runtime {
   readonly channels: ChannelDesk
   /** The search by meaning in the documents that agents read. */
   readonly search: SearchInProgram
+  /** The knowledge bases of the areas, for people and for programs with a key. Agents search in them through the gateway. */
+  readonly bases: KnowledgeBases
   /** The connection with Nexgile Studio. Null: the settings name none. */
   readonly studio: StudioLink | null
   /** The company's sign-in service, and the part that asks it again about people who are signed in. Null in development, which has none. */

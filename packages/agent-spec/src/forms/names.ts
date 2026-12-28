@@ -30,6 +30,7 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['actions', /^connection$/, ['connections']],
   ['actions', /^undo$/, ['actions']],
   ['actions', /^check\.read$/, ['reads']],
+  ['connections', /^connections\.[^.]+\.test_documents\.\*$/, ['documents']],
   ['models', /^models\.\*\.reserve$/, ['models']],
   ['tests', /^workflow$/, ['workflows']],
   ['tests', /^(?:memory\.\*\.)?agent$/, ['agents']],

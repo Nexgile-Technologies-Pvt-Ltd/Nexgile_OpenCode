@@ -1411,7 +1411,7 @@ the system shows now, and compares.
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `search` | yes | text | What is searched: "${input.question}". |
-| `by` |  | `words`, `meaning`, `both` | What of the question is compared with the documents of the package. "words", when nothing is written: the words. "meaning": what it says, also in other words and in another language. "both": what stands high in one of the two comes first. |
+| `by` |  | `words`, `meaning`, `both` | What of the question is compared with the documents of the package or of the knowledge base. "words", when nothing is written: the words. "meaning": what it says, also in other words and in another language. "both": what stands high in one of the two comes first. |
 | `limit` | yes | whole number | The most parts of documents. |
 
 <!-- end -->
@@ -1429,6 +1429,8 @@ the system shows now, and compares.
 | `limit` | yes | whole number | The most facts. |
 
 <!-- end -->
+
+**`knowledge`**, for reads: a search as above, in a knowledge base of the area ([knowledge-bases.md](knowledge-bases.md)).
 
 **`servicenow`**, for actions:
 
@@ -1525,8 +1527,10 @@ connections:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `connections` | yes | by name: fields | The business systems by name. The settings of the area say where each one is and with which account. |
-| `connections.<name>.kind` | yes | `http`, `mcp`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app` | How the system is reached. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. |
+| `connections.<name>.kind` | yes | `http`, `mcp`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app`, `knowledge` | How the system is reached. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. |
 | `connections.<name>.app` |  | text | For the kind "app": which system of the catalogue it is, such as "todoist". |
+| `connections.<name>.base` |  | text | For the kind "knowledge": the name of the knowledge base in the area, such as "refund-rules". |
+| `connections.<name>.test_documents` |  | list: text | For the kind "knowledge": the documents of this package, by their names in the folder documents/, that stand in for the knowledge base when somebody tries a draft and in tests. Nothing else of the package reads them. |
 | `connections.<name>.title` |  | text | A short name for people, in any language. |
 | `connections.<name>.description` |  | text | What it is for, in a few sentences. |
 | `connections.<name>.access` | yes | `person`, `itself` | "person": with the rights of the person for whom the agent works. "itself": with an account of the agent. The two never mix. |
@@ -1842,6 +1846,19 @@ start:
 | `changes[].text` |  | text | Its text. A line with "#" is a heading, and lines with "> " are quoted from elsewhere. |
 | `changes[].version` |  | text | The new version. A new text or title needs one. |
 | `changes[].seen_by` |  | list: text | Who may read it, by the name in "person.account" of a test. Everybody when nothing is written, and nobody for an empty list. |
+
+<!-- end -->
+
+For a connection of the kind `knowledge`, a document says less. A base is approved as a whole, and [in a test](tests.md#documents-of-a-knowledge-base) it is.
+
+<!-- fields: test-base-documents -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `title` | yes | text | A short name for people, in any language. |
+| `text` | yes | text | Its text. A line with "#" is a heading, and lines with "> " are quoted from elsewhere. |
+| `changed_at` |  | moment | When this version was made. When the test begins, if nothing is written. |
+| `seen_by` |  | list: text | Who may read it, by the name in "person.account" of a test. Everybody when nothing is written, and nobody for an empty list. |
 
 <!-- end -->
 

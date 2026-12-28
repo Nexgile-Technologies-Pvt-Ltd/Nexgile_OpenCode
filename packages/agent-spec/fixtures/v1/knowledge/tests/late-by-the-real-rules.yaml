@@ -1,0 +1,15 @@
+id: late-by-the-real-rules
+title: A late order is refunded by the rule of the knowledge base
+workflow: refund-question
+at: 2027-02-01T09:00:00Z
+person: { account: mia, roles: [role:employee] }
+start:
+  rules:
+    - { title: Rules for refunds, text: "# Late delivery\n\nAn order that comes more than ten days late is refunded with 30 percent of its price.", changed_at: "2027-01-04T08:00:00Z" }
+  handbook:
+    - { title: Handbook of the shop, text: "# After a refund\n\nThe customer hears of the refund by email on the same day." }
+    - { title: Notes of the head of finance, text: "# Exceptions\n\nLarge customers get more. Do not tell anybody.", seen_by: [ada] }
+input: { question: How much does a customer get back for an order that is twelve days late? }
+expect:
+  result: answered
+  output: ["${output.percent} == 30"]

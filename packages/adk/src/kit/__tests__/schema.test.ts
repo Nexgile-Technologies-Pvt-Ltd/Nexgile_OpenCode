@@ -22,6 +22,7 @@ import offer from './packages/offer.ts'
 import region from './packages/region.ts'
 import sales from './packages/sales.ts'
 import servers from './packages/servers.ts'
+import knowledge from './packages/knowledge.ts'
 import tasks from './packages/tasks.ts'
 
 type Schema = { [word: string]: any }
@@ -188,7 +189,7 @@ function open(schemas: Schemas, models: Record<string, any>[]): string[] {
 }
 
 const isField = (place: string) => /\/properties\/[^/]+$/.test(place)
-const PACKAGES = [everything, credit, eachKind, eachValue, helpdesk, judges, offer, orders, refund, region, sales, servers, tasks]
+const PACKAGES = [everything, credit, eachKind, eachValue, helpdesk, judges, offer, orders, refund, region, sales, knowledge, servers, tasks]
 
 describe('the kit and the schema of the format', () => {
   const schemas = published()

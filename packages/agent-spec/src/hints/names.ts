@@ -115,6 +115,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'facts.*.link') return things(here, 'links')
       return where === 'facts.*.from' || where === 'facts.*.to' ? Object.entries(fieldsAt(file, ['things'])).map(([name, value]) => ({ name, ...(isFields(value) && textAt(value, ['name']) !== '' && { title: textAt(value, ['name']) }) })) : null
     }
+    case 'connections': return path.length === 4 && path[2] === 'test_documents' ? things(here, 'documents') : null
     case 'models': return path.length === 3 && last === 'reserve' ? models(here).filter(({ name }) => name !== path[1]) : null
     case 'reads':
       return where === 'object' ? things(here, 'objects') : where === 'connection' ? connections(here) : null

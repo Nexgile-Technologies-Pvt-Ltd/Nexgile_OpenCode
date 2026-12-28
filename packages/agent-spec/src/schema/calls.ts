@@ -10,6 +10,7 @@
  * | `sharepoint` | search | not possible |
  * | `worker` | function | function |
  * | `documents` | search, or the facts about a thing | not possible |
+ * | `knowledge` | search | not possible |
  * | `app` | an action of the ready connection that changes nothing | one that changes something |
  *
  * No address and no secret stands here: they are in the settings of the area.
@@ -174,7 +175,7 @@ export const SearchReadCallSchema = z.strictObject({
   search: TemplateSchema.describe('What is searched: "${input.question}".'),
   by: z
     .enum(SEARCH_WAYS)
-    .describe('What of the question is compared with the documents of the package. "words", when nothing is written: the words. "meaning": what it says, also in other words and in another language. "both": what stands high in one of the two comes first.')
+    .describe('What of the question is compared with the documents of the package or of the knowledge base. "words", when nothing is written: the words. "meaning": what it says, also in other words and in another language. "both": what stands high in one of the two comes first.')
     .optional(),
   limit: z.int().min(1).max(100).describe('The most parts of documents.'),
 })

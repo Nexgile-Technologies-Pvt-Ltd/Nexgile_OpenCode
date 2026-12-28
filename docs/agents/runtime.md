@@ -216,7 +216,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `files` | [Runs that begin with a file](files.md), and files that agents write |
 | `flows` | Emails in the words of the package, and [people outside the company who answer](outside-answers.md). Schedules and addresses for events on a page |
 | `hosted` | A Runtime of ours for trials |
-| `knowledge` | [Search by meaning](search.md) in the documents of a package. Knowledge bases that many agents share are being built |
+| `knowledge` | [Search by meaning](search.md) in the documents of a package. [Knowledge bases](knowledge-bases.md) of the area that many agents share, which departments change without a release |
 | `mcp` | More of [MCP servers](mcp.md): the program signs in by itself, by its own document, and a server can ask a person back. With `settings`, administrators add one without the file |
 | `models` | [An ordered list of models](models.md#models-in-their-order) for each role, a test of each before it may step in, and temperature and top-p for a role and for an agent |
 | `outside_index` | An index for the search outside of this Runtime |

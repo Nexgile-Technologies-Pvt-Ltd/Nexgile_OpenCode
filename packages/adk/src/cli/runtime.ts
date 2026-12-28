@@ -31,7 +31,7 @@ const EXAMPLE = { address: 'https://tools.example.com/agents', key: 'the access 
 const MOST_BYTES = 64 * 1024 * 1024
 
 export interface Send {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   /** What stands for `:run` and its like in the route. */
   params?: Record<string, string>
   query?: Record<string, string | undefined>

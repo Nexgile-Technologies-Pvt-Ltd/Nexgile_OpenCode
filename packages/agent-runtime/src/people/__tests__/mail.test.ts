@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileMailer, inboxLink, MailDelayed, MailRefused, smtpMailer } from '../index.ts'
-import { harmLink, pagesLink, sourcesLink, stopsLink } from '../mail/outbox.ts'
+import { baseLink, harmLink, pagesLink, sourcesLink, stopsLink } from '../mail/outbox.ts'
 import { mailText, type Line } from '../mail/texts.ts'
 import { startMailServer, type TestMailServer } from '../testing/index.ts'
 
@@ -70,6 +70,15 @@ describe('the words', () => {
     const { subject, text } = mailText({ area, lines: [line({ about: 'page', kind: 'changed', until: null, pages: ['newer', 'newer'], link: pagesLink('https://agents.example.com/', 'finance') })], hasMore: false, inbox })
     expect(subject).toBe('Finance: approved documents need you')
     expect(text.split('\n').slice(0, 4)).toEqual(['Approved documents have a new version. No agent decides with them until you have looked at it and approved it.', '2 documents', 'https://agents.example.com/areas/finance/pages', ''])
+  })
+
+  test('a knowledge base with a new version, or with an approval that ends: what is asked, and no name', () => {
+    const mail = (base: NonNullable<Line['base']>) => mailText({ area, lines: [line({ about: 'base', kind: 'changed', until: null, base, link: baseLink('https://agents.example.com/', 'finance', 'refund-rules') })], hasMore: false, inbox })
+    const { subject, text } = mail('waits')
+    expect(subject).toBe('Finance: a knowledge base needs you')
+    expect(text.split('\n').slice(0, 3)).toEqual(['A knowledge base has a new version. Until you approve it, agents go on with the one before.', 'https://agents.example.com/areas/finance/knowledge-bases/refund-rules', ''])
+    expect(mail('ends').text).toStartWith('The last day of the approval of a knowledge base is near.')
+    expect(mail('over').text).toStartWith('The last day of the approval of a knowledge base is over, so no agent decides by it any more.')
   })
 
   test('approved documents whose last day is near or over: how many of each, and no name', () => {

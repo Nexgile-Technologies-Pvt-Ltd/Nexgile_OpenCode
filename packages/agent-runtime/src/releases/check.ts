@@ -2,6 +2,7 @@
  * What the Runtime asks a package again, although somebody checked and signed it: whether it runs here. The machine of the builder may have
  * had an older check, or none.
  */
+import { basesIn } from '../knowledge-bases/users.ts'
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { checkPackage } from '@nexgile/agent-spec/check'
@@ -40,8 +41,14 @@ export function problemsOf(opened: OpenPackage<AgentPackage>): ReleaseProblem[] 
   return problems.slice(0, MOST_PROBLEMS)
 }
 
-/** The names in `connections.yaml`: each has to be set up in an area before the release is active there. The documents of the package came with it. */
-export const connectionsOf = (pkg: AgentPackage): string[] => Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (kind === 'documents' ? [] : [name])).sort()
+/** The names in `connections.yaml`: each has to be set up in an area before the release is active there. The documents of the package came with it, and a knowledge base is no matter of the settings (`basesOf`). */
+export const connectionsOf = (pkg: AgentPackage): string[] => Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (kind === 'documents' || kind === 'knowledge' ? [] : [name])).sort()
+
+/** The knowledge bases of the area that it names, with the connections that lead there. `decides`: a read with one of them is for a decision. */
+export function basesOf(pkg: AgentPackage): Array<{ base: string; connections: string[]; decides: boolean }> {
+  const deciding = new Set(Object.values(pkg.reads).flatMap(({ connection, use }) => (use === 'decide' ? [connection] : [])))
+  return [...Map.groupBy(basesIn(pkg), ([, base]) => base)].map(([base, named]) => ({ base, connections: named.map(([name]) => name).sort(), decides: named.some(([name]) => deciding.has(name)) })).sort((a, b) => (a.base < b.base ? -1 : 1))
+}
 
 /** The models that the agents ask for, by their role, and those that only stand in for one. */
 export function modelsOf(pkg: AgentPackage): { needed: string[]; reserves: string[] } {
@@ -66,8 +73,8 @@ export function labelsMissing(pkg: AgentPackage, lacks: (role: string, asked: re
  * Such a release can be installed, and is not activated before they are on. A new part adds its line here.
  */
 const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = {
-  // its reads compare what the question means, and not only its words
-  knowledge: ({ reads }) => Object.values(reads).some(isByMeaning),
+  // its reads compare what the question means, and not only its words, or search in a knowledge base of the area
+  knowledge: ({ reads, connections }) => Object.values(reads).some(isByMeaning) || Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'knowledge'),
   connections: ({ connections }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app'),
   // without it nobody has said which connection has a label, or how far an agent may go
   models: ({ agents }) => Object.values(agents).some((agent) => agent.model_labels !== undefined || agent.temperature !== undefined || agent.top_p !== undefined),

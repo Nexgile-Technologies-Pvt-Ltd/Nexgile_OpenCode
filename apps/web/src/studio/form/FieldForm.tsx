@@ -17,7 +17,7 @@ import { isGiven, isMadeUp } from '../given/given'
 import { useFileDesk } from '../given/kept-files'
 import { AnyInput, ChoiceInput, CONTROL, NumberInput, TextInput, type ControlProps } from './inputs'
 import { partWord } from '../edit/things'
-import { choiceWord, fieldWord, isKindOfConnections, isOfConnections, wayWord } from './labels'
+import { choiceWord, fieldWord, isOfConnections, kindNeeds, wayWord } from './labels'
 import { ValueChoice } from './ValueChoice'
 
 export interface FormContext {
@@ -37,6 +37,8 @@ export interface FormContext {
   titles?: ReadonlyMap<string, string>
   /** The ready connections are switched on for this organisation. Without them, what has them already keeps them, and nobody is offered more. */
   hasConnections?: boolean
+  /** The same for knowledge bases. */
+  hasBases?: boolean
   /** Fields that the page shows in its own way, or not at all. */
   isHidden?(path: StepPath, field: FormField): boolean
   /** What the page shows below a field, such as how somebody will read it. */
@@ -217,7 +219,7 @@ function Input({ field, label, id = '', first, last, opened, isRoot, asksWay, de
 
 function Value({ field, label, id, first, last, opened, describedBy, isWrong, isInWay }: Omit<InputProps, 'id' | 'isRoot'> & { id: string; isInWay?: boolean }) {
   const { t } = useTranslation()
-  const { part, files, file, disabled, onSet, titles = NO_TITLES, asTyped, hasConnections } = useForm()
+  const { part, files, file, disabled, onSet, titles = NO_TITLES, asTyped, hasConnections, hasBases } = useForm()
   const { input, value, path, takes } = field
   // Below the choice of a form, and in a file that is one text, no label stands beside the control
   const control = { id, label: isInWay || path.length === 0 ? label : undefined, describedBy, isWrong, disabled, asTyped }
@@ -227,6 +229,10 @@ function Value({ field, label, id, first, last, opened, describedBy, isWrong, is
   const isReference = takes !== undefined && typeof value === 'string' && value.includes('${')
   const choose = takes && !disabled && <ValueChoice files={files} file={file} field={field} label={label} titles={titles} onChoose={(text) => onSet(path, text, label)} />
   const asText = (form: Parameters<typeof TextInput>[0]['form'], most?: number) => <TextInput {...control} form={form} example={form === 'expression' && !DECIDES.has(String(path.at(-1))) ? '${input.amount}' : undefined} most={most} isLong={path.length === 0} value={typeof value === 'string' ? value : isEmpty(value) ? '' : textOfValue(value)} onCommit={set} />
+  const isOffered = (kind: unknown): boolean => {
+    const needs = kindNeeds(part, path, kind)
+    return needs === undefined || { hasConnections, hasBases }[needs] === true
+  }
   switch (input.kind) {
     case 'group': return <Fields field={field} fields={input.fields} first={first} last={last} opened={opened} />
     case 'named': return <Named field={field} input={input} label={label} />
@@ -237,7 +243,7 @@ function Value({ field, label, id, first, last, opened, describedBy, isWrong, is
       const words = (
         <ChoiceInput
           {...control} isRequired={field.isRequired} value={isEmpty(value) ? null : String(value)} onCommit={(next) => set(next === null ? undefined : input.options.find((one) => String(one) === next) ?? next)}
-          options={[...input.options.filter((one) => hasConnections || one === value || !isKindOfConnections(part, path, one)), ...(isEmpty(value) || input.options.some((one) => one === value) ? [] : [value as Json])].map((one) => ({ value: String(one), label: choiceWord(t, part, path, one) }))}
+          options={[...input.options.filter((one) => one === value || isOffered(one)), ...(isEmpty(value) || input.options.some((one) => one === value) ? [] : [value as Json])].map((one) => ({ value: String(one), label: choiceWord(t, part, path, one) }))}
         />
       )
       // One of the words, or one that an earlier step found out

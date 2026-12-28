@@ -23,7 +23,7 @@ export const PLAYED = 'recording.json'
 /** Three, because who starts a run may not approve what it does, and an action can need the yes of two. They are those of the Runtime. */
 export const PEOPLE = ['developer@localhost', 'colleague@localhost', 'second-colleague@localhost'] as const
 /** Everybody may do everything here. The rules that hold for one person in one run hold all the same. */
-const ROLES = ['administrator', 'operator', 'builder', 'approver', 'auditor']
+export const ROLES = ['administrator', 'operator', 'builder', 'approver', 'auditor']
 
 export const MODEL_OPTIONS: Record<string, Option> = {
   model: { value: '<name>', says: 'The model that answers, as its service calls it. Without it: a small one of the vendor whose key is there.' },

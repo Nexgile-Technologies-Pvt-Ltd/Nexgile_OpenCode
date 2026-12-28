@@ -145,6 +145,8 @@ testWorkers:
 
 `connections`, `content`, `events`, `features`, `hashKeys`, `timeZone` and `models.roles` mean what they mean for an area in the [settings of a Runtime](runtime.md), and `network`, `secrets`, `models.connections` and `models.exchangeRates` what they mean at its top. `testWorkers` is for [`nexgile-agents test`](tests.md#your-own-functions), which starts your worker with this command. `dev` does not look at it. A path begins at this file. **Write no key into it:** `{ env: NAME }` names a variable, `{ file: ./key.txt }` a file.
 
+A package that searches in [knowledge bases](knowledge-bases.md#on-your-machine) of an area needs `features: [knowledge]`. `dev` makes the bases itself, from the documents that the package names for its tests.
+
 The area is called `development`. So the start `order-returned` in the example takes its [signed events](starts.md#with-a-signature) at `http://127.0.0.1:4170/api/v1/events/development.refunds.refund.order-returned`.
 
 When you save this file, the Runtime starts again, which takes about two seconds. With a mistake in it, the Runtime goes on with the settings of before.

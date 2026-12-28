@@ -112,6 +112,7 @@ interface Ids {
   caseId: string
   attemptId: string
   troubleId: string
+  itemId: string
 }
 
 /** The other rows of `sales` have these ids. */
@@ -156,7 +157,14 @@ const HANDBOOK = '01950000-0000-7000-8000-000000000002'
 /** Its vectors are still to be made. */
 const NEWS = '01950000-0000-7000-8000-000000000003'
 const VECTOR = Array.from({ length: 384 }, () => 1 / Math.sqrt(384))
-const WORK = { document: NEWS, model: 'm', shelf: SHELF, title: 'Handbook', digest: 'same parts' }
+const WORK = { document: NEWS, model: 'm', startsAfter: 0, shelf: SHELF, title: 'Handbook', digest: 'same parts' }
+/** A knowledge base: version 1 is there, one document is being read, one could not be read, and one change can end. */
+const BASE_SHELF = '01950000-0000-7000-8000-000000000004'
+const RULE = '01950000-0000-7000-8000-000000000005'
+const BASE_MESSAGE = '01950000-0000-7000-8000-000000000006'
+const BY_PERSON: store.MadeBy = { kind: 'person', id: PERSON }
+const BASE: store.BaseRow = { id: 'rules', title: 'Rules', about: '', owner: 'builder', editors: [], searchers: [], agents: ['*'], needsApproval: false, forTests: false, keepDays: 365, told: null, startsAfter: 0, shelf: BASE_SHELF, latest: 1, inUse: 1, madeBy: BY_PERSON, madeAt: at, changedAt: at }
+const comes = (name: 'rule' | 'next' | 'scan'): store.NewItem => ({ what: 'put', name, title: null, address: null, changedOn: null, source: null, readers: null, file: FILE[name] })
 const callOf = (runId: string, id: string): store.NewCall => ({ ...TAX, id, runId, question: id, step: id, connection: 'prices', input: SEALED, outputSchema: null, endsWithRun: true, at })
 const NOBODY: store.CallError = { code: 'no_worker', message: 'x', again: true, nothingHappened: true }
 const TIMES = { repeatKey: 'k', timeoutMs: 60_000, beginBy: null }
@@ -597,15 +605,50 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listShelfStates: { call: (tx) => store.listShelfStates(tx), answer: [] },
   sizeOfEdition: { call: (tx) => store.sizeOfEdition(tx, SHELF, 1), answer: { documents: 0, parts: 0, words: 0 } },
   // the function of PostgreSQL behind it works with the rights of the owner of the tables, and holds itself to the area
-  partsWithWords: { call: (tx) => store.partsWithWords(tx, SHELF, 1, ["'refund'"], 10), answer: [] },
+  partsWithWords: { call: (tx) => Promise.all([null, ['role:builder']].map((reader) => store.partsWithWords(tx, { shelf: SHELF, edition: 1, asked: ["'refund'"], most: 10, reader }))), answer: [[], []] },
   readParts: { call: (tx) => store.readParts(tx, [{ document: HANDBOOK, number: 1 }]), answer: [] },
   readDocumentParts: { call: (tx) => store.readDocumentParts(tx, HANDBOOK), answer: [] },
   readSearchDocuments: { call: (tx) => store.readSearchDocuments(tx, [HANDBOOK]), answer: [] },
   // both ways: comparing all of them, and by the index
-  nearestParts: { call: (tx) => (HAS_VECTOR ? Promise.all([10, 100_000].map((parts) => store.nearestParts(tx, { shelf: SHELF, edition: 1, model: 'm', vector: VECTOR, most: 10, parts }))) : Promise.resolve([[], []])), answer: [[], []] },
+  nearestParts: { call: (tx) => (HAS_VECTOR ? Promise.all([10, 100_000].map((parts) => store.nearestParts(tx, { shelf: SHELF, edition: 1, model: 'm', vector: VECTOR, most: 10, parts, reader: null }))) : Promise.resolve([[], []])), answer: [[], []] },
   readVectors: { call: (tx) => store.readVectors(tx, [HANDBOOK], 'm', null, 10), answer: [] },
-  documentsWithVectors: { call: (tx) => store.documentsWithVectors(tx, SHELF, 1, 'm'), answer: [] },
-  documentsWithDigest: { call: (tx) => store.documentsWithDigest(tx, SHELF, 1, ['same parts']), answer: [] },
+  documentsWithVectors: { call: (tx) => store.documentsWithVectors(tx, { shelf: SHELF, edition: 1, model: 'm', reader: null }), answer: [] },
+  documentsWithDigest: { call: (tx) => store.documentsWithDigest(tx, { shelf: SHELF, edition: 1, digests: ['same parts'], reader: null }), answer: [] },
+  // knowledge-bases.ts
+  addBase: { call: (tx) => store.addBase(tx, BASE, at), answer: true },
+  getBase: { call: (tx) => store.getBase(tx, 'rules', { holds: true }), answer: null },
+  listBases: { call: async (tx) => [await store.listBases(tx), await store.listBases(tx, ['rules'])], answer: [[], []] },
+  setBase: { call: (tx) => store.setBase(tx, 'rules', { ...BASE, title: 'Mine' }, at), answer: undefined },
+  deleteBase: { call: (tx) => store.deleteBase(tx, BASE), answer: undefined },
+  getVersion: { call: (tx) => store.getVersion(tx, 'rules', 1), answer: null },
+  listVersions: { call: (tx) => store.listVersions(tx, 'rules'), answer: [] },
+  noteBaseTold: { call: (tx) => store.noteBaseTold(tx, 'rules', 'waits', BASE_MESSAGE), answer: undefined },
+  getBaseOfMessage: { call: (tx) => store.getBaseOfMessage(tx, BASE_MESSAGE), answer: null },
+  withdrawApproval: { call: (tx) => store.withdrawApproval(tx, 'rules', 1, { by: 'p', at, note: 'No.' }), answer: undefined },
+  startOfWork: { call: (tx, ids) => store.startOfWork(tx, ids.runId), answer: null },
+  versionAt: { call: (tx) => store.versionAt(tx, 'rules', at), answer: null },
+  letAnswer: { call: (tx) => store.letAnswer(tx, 'rules', 1, at, { by: 'p', at, note: null, until: '2030-01-01' }), answer: undefined },
+  refuseWaiting: { call: (tx) => store.refuseWaiting(tx, { id: 'rules', inUse: 0 }, { by: 'p', at, note: 'n' }), answer: 0 },
+  openFirstVersion: { call: (tx) => store.openFirstVersion(tx, { ...BASE, latest: 0 }, { madeBy: BY_PERSON, at }), answer: 'refused' },
+  makeVersionLike: { call: (tx) => store.makeVersionLike(tx, BASE, 0, { what: 'back', madeBy: BY_PERSON, at }), answer: null },
+  // the file is theirs
+  addChange: { call: async (tx) => [await store.addChange(tx, 'rules', BY_PERSON, [comes('next')], at), await store.addChange(tx, 'rules', BY_PERSON, [{ what: 'remove', name: 'rule' }], at)], answer: [null, null] },
+  getChange: { call: (tx) => store.getChange(tx, 'rules', 1), answer: null },
+  listChanges: { call: (tx) => store.listChanges(tx, 'rules'), answer: [] },
+  takeItem: { call: (tx) => store.takeItem(tx, 'mine', new Date('2030-01-01'), new Date('2030-01-02')), answer: null },
+  holdItem: { call: (tx, ids) => store.holdItem(tx, ids.itemId, 'their program', new Date('2030-01-01')), answer: false },
+  letGoItems: { call: (tx) => store.letGoItems(tx, 'their program'), answer: undefined },
+  itemRead: { call: (tx, ids) => store.itemRead(tx, ids.itemId, RULE), answer: undefined },
+  itemUnreadable: { call: (tx, ids) => store.itemUnreadable(tx, { id: ids.itemId, file: FILE.next }, 'scan'), answer: undefined },
+  listBasesToFinish: { call: (tx) => store.listBasesToFinish(tx), answer: [] },
+  finishChange: { call: (tx) => store.finishChange(tx, BASE, at), answer: null },
+  listUnreadable: { call: (tx) => store.listUnreadable(tx, 'rules'), answer: [] },
+  listBaseDocuments: { call: (tx) => store.listBaseDocuments(tx, BASE_SHELF, { edition: 1 }), answer: [] },
+  getBaseDocument: { call: (tx) => store.getBaseDocument(tx, BASE_SHELF, { name: 'rule', edition: 1 }), answer: null },
+  setReaders: { call: (tx) => store.setReaders(tx, BASE_SHELF, 'rule', ['role:builder']), answer: false },
+  eraseDocument: { call: (tx) => store.eraseDocument(tx, BASE, 'rule'), answer: 0 },
+  forgetOldVersions: { call: (tx) => store.forgetOldVersions(tx, { ...BASE, inUse: 9 }, at, null), answer: 0 },
+  startOfOldestRun: { call: (tx) => store.startOfOldestRun(tx), answer: null },
   vectorSupport: { call: (tx) => store.vectorSupport(tx).then(({ state }) => (state === 'ready') === HAS_VECTOR), answer: true },
   // troubles.ts: the same trouble is another one in another area
   addTrouble: { call: (tx) => store.addTrouble(tx, TROUBLE).then((x) => x.times), answer: 1 },
@@ -967,13 +1010,37 @@ const approvalIn = (runId: string, id: string): store.NewApproval => ({ ...WAITS
 const questionIn = (runId: string, id: string): store.NewQuestion => ({ ...WAITS, id, runId, requestKey: 'ask', title: 't', request: { inline: {} }, role: 'operator', toPeople: null, standIn: null, about: null })
 const fileOf = (id: string): store.QuestionFile => ({ id, questionId: 'question', personId: PERSON, field: 'photo', name: 'a.jpg', type: 'image/jpeg', digest: 'a'.repeat(64), size: 1, told: null, addedAt: at })
 const fileNumber = (n: number) => `file-0190a1b2-0000-7000-8000-00000000000${n}`
-const FILE = { coming: fileNumber(1), waiting: fileNumber(2), ready: fileNumber(3), given: fileNumber(4), gone: fileNumber(5), new: fileNumber(6) }
+const FILE = { coming: fileNumber(1), waiting: fileNumber(2), ready: fileNumber(3), given: fileNumber(4), gone: fileNumber(5), new: fileNumber(6), rule: fileNumber(7), next: fileNumber(8), scan: fileNumber(9) }
 const givenFile = (id: string): store.NewFile => ({ id, name: 'a.jpg', type: 'image/jpeg', size: 1, digest: null, givenBy: { kind: 'person', id: PERSON }, addedAt: at, until: new Date('2030-01-01'), dataKey: SEALED })
 const PARTNER = { domain: 'partner.test', reason: 'r', by: PERSON, at }
 const OUTSIDE_MAIL = 'mail of jonas'
 const outsideOn = (questionId: string, id: string): store.NewOutside => ({ id, about: 'question', aboutId: questionId, place: 0, at, endsAt: at, is: { link: SEALED, remindAt: at } })
 const LOOKED = { digest: 'a'.repeat(64), type: 'image/jpeg', hasPassword: false, lookedBy: null, at }
 const decisionOn = (approvalId: string, id: string, answer: 'yes' | 'no'): store.NewDecision => ({ id, approvalId, person: PERSON, answer, reason: 'r', wanted: null, role: 'operator', ownReason: null, saw: 's', seenDigest: 'x', asStandIn: false, at })
+
+/** `BASE`, as it says of itself. */
+async function addBaseOfSales(tx: AreaTx): Promise<string> {
+  await store.takeShelf(tx, 'base', BASE.id, { id: BASE_SHELF, at })
+  await store.addBase(tx, BASE, at)
+  for (const id of [FILE.rule, FILE.next, FILE.scan]) {
+    await store.addFile(tx, givenFile(id), { files: 9, bytes: 100 })
+    await store.addFilePart(tx, { id, from: 0, part: { name: 'c'.repeat(64), size: 1 }, until: new Date('2030-01-01') })
+  }
+  const until = new Date('2030-01-01')
+  await store.addChange(tx, BASE.id, BY_PERSON, [comes('rule'), comes('scan')], at)
+  for (let item; (item = await store.takeItem(tx, 'their program', at, until)); ) {
+    if (item.name === 'scan') await store.itemUnreadable(tx, item, 'scan')
+    else {
+      await store.addSearchDocument(tx, BASE_SHELF, { id: RULE, name: item.name, title: 'Rule', digest: 'd', about: { address: null, file: item.file }, parts: [], fromEdition: null }, at)
+      await store.itemRead(tx, item.id, RULE)
+    }
+  }
+  await store.finishChange(tx, (await store.getBase(tx, BASE.id, { holds: true }))!, at)
+  await store.letAnswer(tx, BASE.id, 1, at)
+  await store.addChange(tx, BASE.id, BY_PERSON, [comes('next')], at)
+  await store.addChange(tx, BASE.id, BY_PERSON, [{ what: 'remove', name: 'rule' }], at)
+  return (await store.takeItem(tx, 'their program', at, until))!.id
+}
 
 let t: TestStore
 let ids: Ids
@@ -996,6 +1063,7 @@ beforeAll(async () => {
   })
   await owner`insert into recoveries (area_id, id, why, began_at) values ('sales', 'recovery', 'older', ${at})`
   const waits = await addTestRun(t.store, 'sales', { releaseId, at })
+  let itemId = ''
   const caseId = await t.store.inArea('sales', async (tx) => {
     await store.startStep(tx, { runId, key: 'read', step: 'read', kind: 'agent', at })
     await store.activateRelease(tx, { releaseId, instead: null, by: 'p', reason: 'the first one', at })
@@ -1030,6 +1098,7 @@ beforeAll(async () => {
     await store.addSearchDocument(tx, SHELF, { ...document, id: NEWS, name: 'news' }, at)
     await store.takeSearchWork(tx, 'm', 'their program', at, at)
     await store.addShelfModel(tx, SHELF, { model: 'old', uses: {} }, at)
+    itemId = await addBaseOfSales(tx)
     await store.addTryWorld(tx, { caseId: theirCase, place: 'shop', id: 'world-of-sales', url: null, urls: {}, at })
     await store.addTryCase(tx, { package: 'refunds', workflow: 'refund', key: 'try', caseId: 'try-of-sales', runId, until: new Date(0), at, fromTry: 'try-before-of-sales' })
     await store.putRight(tx, theirCase, 'invoice', { runId, step: 'read', agentId: 'reader', givenTo: 'clerk', givenStep: 'read/clerk/1' }, at)
@@ -1150,7 +1219,7 @@ beforeAll(async () => {
   await owner`insert into run_facts_left (area_id, before_at, before_id) values ('sales', 'infinity', '')`
   await owner`update action_attempts set receipt = 'receipt-of-sales' where id = 'attempt'`
   await owner`update outside_mails set id = ${OUTSIDE_MAIL}`
-  ids = { releaseId, otherReleaseId, runId, goneId, caseId, attemptId: 'attempt', troubleId }
+  ids = { releaseId, otherReleaseId, runId, goneId, caseId, attemptId: 'attempt', troubleId, itemId }
 })
 afterAll(async () => {
   await owner?.close()
@@ -1189,7 +1258,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null, settings_number = 0 where id = 'finance'`
-      for (const table of ['model_states', 'model_tests', 'outside_domains', 'outside_rules', 'area_setting_proposals', 'area_settings', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'budget_areas', 'budget_days', 'budget_runs', 'budget_extras', 'budget_marks', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['model_states', 'model_tests', 'outside_domains', 'outside_rules', 'area_setting_proposals', 'area_settings', 'knowledge_bases', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'budget_areas', 'budget_days', 'budget_runs', 'budget_extras', 'budget_marks', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -1306,8 +1375,8 @@ describe('no function reaches a row of another area', () => {
       expect([(await store.getOutsideDomain(tx, 'partner.test'))?.packages, (await store.getOutsideRules(tx))?.kinds]).toEqual([['refunds'], ['amount']])
       expect(await store.takeOutsideMail(tx, at, new Date('2030-01-02'))).toMatchObject({ id: OUTSIDE_MAIL, tries: 1 })
       expect(await store.hurryOutsideMails(tx, at, at)).toBe(1)
-      expect(await store.listNamedObjects(tx, { after: '', limit: 10 })).toHaveLength(4 + 3)
-      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 3 }, { keyId: 'k1', use: 'file', count: 4 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'secret', count: 1 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
+      expect(await store.listNamedObjects(tx, { after: '', limit: 10 })).toHaveLength(4 + 3 + 2)
+      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 3 }, { keyId: 'k1', use: 'file', count: 6 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'secret', count: 1 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
       expect(await store.readStudioArea(tx)).toEqual({ open: 2, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       // nobody but a person can look at this server, so its age says nothing
       await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { sign_in: { person: { client_id: 'x' } } }, secret: 'desk-key', by: 'p', at })
@@ -1325,7 +1394,7 @@ describe('no function reaches a row of another area', () => {
       expect((await store.getApproval(tx, 'used'))?.state).toBe('used')
       const [file] = await store.listQuestionFiles(tx, 'question')
       expect(await store.getQuestionFile(tx, file!.id)).toMatchObject({ ...file, runId: ids.runId, caseId: ids.caseId })
-      expect([(await store.getFile(tx, FILE.coming))?.state, (await store.getFiles(tx, [FILE.waiting, FILE.ready, FILE.gone])).size, await store.listGoneFiles(tx), (await store.takeFileKeys(tx, { ...OLD_KEY, after: '' })).length]).toEqual(['coming', 2, [FILE.gone], 4])
+      expect([(await store.getFile(tx, FILE.coming))?.state, (await store.getFiles(tx, [FILE.waiting, FILE.ready, FILE.gone])).size, await store.listGoneFiles(tx), (await store.takeFileKeys(tx, { ...OLD_KEY, after: '' })).length]).toEqual(['coming', 2, [FILE.gone, FILE.scan], 6])
       expect([await store.listFilesOfRuns(tx, [ids.runId]), await store.listFilesBehind(tx, ids.runId), await store.listGivenFilesOfCase(tx, ids.caseId)].map((list) => list.map(({ id }) => id))).toEqual([[FILE.given], [FILE.given], [FILE.given]])
       expect((await store.listReadPages(tx, FILE.given)).map(({ page, state, content, version }) => [page, state, content, version])).toEqual([[1, 'reading', null, 1], [2, 'read', new Uint8Array([3]), 1]])
       expect(await store.listAskedWithFile(tx, { id: FILE.given, runId: ids.runId }, at)).toContainEqual({ role: 'operator', standIn: null, isStandInAsked: false })
@@ -1466,6 +1535,7 @@ const READS_MANY: Record<string, string> = {
   countOpenWork: 'an operator checks what came back from a backup',
   listRunsOfEngine: 'as countOpenWork, page by page',
   listNamedObjects: 'as countOpenWork',
+  startOfOldestRun: 'asks the open runs for the oldest one, once an hour',
   countRuns: 'an administrator looks for the cases of a person, and hears how far it is',
   countKeyUses: 'an administrator asks whether an old key is still needed',
   findCaseWithKey: 'a program meets a key for the first time, once',

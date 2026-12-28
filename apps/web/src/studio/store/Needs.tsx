@@ -6,7 +6,7 @@ import type { StudioStoreSummary } from '@nexgile/platform-client'
 
 const KINDS: Readonly<Record<string, string>> = {
   http: 'studio.store.connection.http', mcp: 'studio.store.connection.mcp', sql: 'studio.store.connection.sql', sharepoint: 'studio.store.connection.sharepoint',
-  servicenow: 'studio.store.connection.servicenow', worker: 'studio.store.connection.worker', app: 'studio.store.connection.app',
+  servicenow: 'studio.store.connection.servicenow', worker: 'studio.store.connection.worker', app: 'studio.store.connection.app', knowledge: 'studio.store.connection.knowledge',
 }
 
 export function NeedsList({ needs: { connections, models, roles } }: { needs: StudioStoreSummary['needs'] }) {

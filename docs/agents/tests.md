@@ -236,6 +236,28 @@ expect:
 
 All fields are in [the format](package-format.md#the-documents-of-a-test).
 
+### Documents of a knowledge base
+
+A test never reads the [knowledge bases](knowledge-bases.md) of the area, and needs none: it has a base of its own, which is gone after it. What stands in it is said below `start`, with the name of the connection:
+
+```yaml
+person: { account: mia, roles: [role:employee] }
+start:
+  rules:                                    # the connection of the kind "knowledge"
+    - title: Rules for refunds
+      text: |
+        # Late delivery
+        An order that comes more than ten days late is refunded with 30 percent of its price.
+    - title: Notes of the head of finance
+      text: Large customers get more.
+      seen_by: [ada]                        # Mia does not find it, and nothing says that it is there
+```
+
+- **A connection that the test does not name has the documents of the package that it lists under `test_documents`**, or none.
+- Its owner has approved all of it, so agents may decide by it.
+- Two connections to the same base find the same documents. So only one of them stands below `start`.
+- **There are no faults.** The base stands in the Runtime itself.
+
 ## Files
 
 A person can give a file with an answer ([files that people give](checks.md#files-that-people-give)), and an agent reads its text. A package holds only texts, so **the test says the name of the file and its text**, and nobody makes a PDF for it:

@@ -2,7 +2,7 @@
 import { z } from 'zod'
 import { ObjectDataSchema } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
-import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, TitleSchema, reference, text } from './text.ts'
+import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, TitleSchema, noneTwice, reference, text } from './text.ts'
 import { DurationSchema, MoneySchema, TemplateSchema, TimeZoneSchema } from './values.ts'
 
 /** The kinds of tools an agent can be given: a read, an action or a rule of the business map. */
@@ -17,14 +17,6 @@ export const KnowledgeRefSchema = reference(['object', 'rule'], 'object:invoice'
 export function toolOf(ref: string): { kind: ToolKind; id: string } {
   const colon = ref.indexOf(':')
   return { kind: ref.slice(0, colon) as ToolKind, id: ref.slice(colon + 1) }
-}
-
-const noneTwice = (values: readonly string[], ctx: z.core.$RefinementCtx<string[]>) => {
-  const seen = new Set<string>()
-  values.forEach((value, index) => {
-    if (seen.has(value)) ctx.addIssue({ code: 'custom', message: `"${value}" stands here twice.`, path: [index] })
-    seen.add(value)
-  })
 }
 
 const BudgetSchema = z.strictObject({

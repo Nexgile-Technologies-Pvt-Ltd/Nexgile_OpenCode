@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import type { BoxLimit, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { testClamd } from '@nexgile/agent-runtime/files/testing'
+import type { GivenDocument } from '@nexgile/agent-runtime/knowledge-bases'
 import { sealSetting } from '@nexgile/agent-runtime/area-settings'
 import { madeUpPart } from '@nexgile/agent-runtime/releases/testing'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
@@ -32,6 +33,7 @@ import { readStopsCommand, stopsCommand } from '../stops-command.ts'
 import { addKey, addPerson } from './callers.ts'
 import { changedSource } from './changed-source.ts'
 import { changedTool } from './changed-tool.ts'
+import { OWNER as BASE_OWNER } from './knowledge-base.ts'
 import { askApproval, askQuestion, openRun, readBefore, unknownResult } from './inbox-things.ts'
 import { freePort } from './free-port.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
@@ -170,8 +172,11 @@ const appsIn = (area: string): string => {
     todoist('few', 'key', 'TODOIST_KEY', `, actions: [find-tasks, make-task], only: { make-task: { project: [6XGgm6PHrGgMpCFX] } }`),
   ].join('')
 }
+// and those of the knowledge bases (#1995)
+const BASE_AREAS = ['scriptorium']
+BOOKING_AREAS.push(...BASE_AREAS)
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && area !== WITHOUT_SETTINGS) ? ['settings'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(APP_AREAS.includes(area) ? ['connections'] : [])]
+const partsIn = (area: string): string[] => [...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && area !== WITHOUT_SETTINGS) ? ['settings'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(APP_AREAS.includes(area) ? ['connections'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
@@ -336,6 +341,16 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async run({ at, isOfRefund, ...options }) {
     const release = isOfRefund ? { release: { id: await installedRelease(program!), package: 'refund' } } : {}
     return { id: await recordedRun(program!, { ...options, ...release, ...(at ? { at: new Date(at) } : {}) }) }
+  },
+  /** A knowledge base with a version for each of `changes`. The people of `searchers` may read in it. */
+  async base({ area, id, changes, needsApproval = false, searchers = [] }: { area: string; id: string; changes: Array<Array<Omit<GivenDocument, 'changedOn'> & { changedOn?: string }>>; needsApproval?: boolean; searchers?: string[] }) {
+    const { bases } = program!.runtime
+    await bases.make(area, BASE_OWNER, { id, title: 'Refund rules', about: '', owner: 'administrator', editors: [], searchers, agents: ['*'], needsApproval, forTests: false, keepDays: 365 })
+    for (const put of changes) {
+      const { endedAt } = await bases.whenRead(area, BASE_OWNER, id, await bases.change(area, BASE_OWNER, id, { put: put.map(({ changedOn, ...one }) => ({ ...one, ...(changedOn !== undefined && { changedOn: new Date(changedOn) }) })) }), 20_000)
+      if (!endedAt) throw new Error('Nobody has read the documents.')
+    }
+    return {}
   },
   /** More events of a run, and its end when `to` names one. */
   async events({ run, events = [], to }) {

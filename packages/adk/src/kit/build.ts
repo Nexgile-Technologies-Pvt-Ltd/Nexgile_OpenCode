@@ -136,7 +136,15 @@ function write(description: PackageDescription): { result: BuildResult; places: 
     if (!isGroup(spec.connections)) throw new DescriptionError(`"connections" holds the business systems by name: { ledgerly: { kind: 'http', access: 'itself' } }. This is ${inWords(spec.connections)}.`)
     model.connections = { connections: Object.fromEntries(byName(spec.connections).map(([name, connection]) => {
       only(connection, `The connection "${name}"`, CONNECTION_FIELDS)
-      return [name, said({ kind: connection.kind, app: connection.app, title: connection.title, description: connection.description, access: connection.access })]
+      const { testDocuments } = connection
+      if (testDocuments !== undefined && !Array.isArray(testDocuments)) throw new DescriptionError(`"testDocuments" of the connection "${name}" is a list of documents: [refundRules]. This is ${inWords(testDocuments)}.`)
+      const documents = testDocuments?.map((ref, index) => {
+        const where = `connections.${name}.testDocuments[${index}]`
+        const document = resolve(ref, where, ['documents'])
+        add(document, where, null)
+        return document.id
+      })
+      return [name, said({ kind: connection.kind, app: connection.app, base: connection.base, test_documents: documents, title: connection.title, description: connection.description, access: connection.access })]
     })) }
   }, filePath('connections'))
   head(() => {

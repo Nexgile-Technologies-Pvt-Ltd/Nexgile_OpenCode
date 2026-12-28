@@ -9,6 +9,7 @@ import { type AppConnector, createAppConnector } from './app/index.ts'
 import type { AreaAccess } from './area/index.ts'
 import type { PersonAccess } from './person/index.ts'
 import { createMcpConnector, type McpConnector, type McpConnectorOptions, notAllowed } from './mcp/index.ts'
+import { baseOfAccount } from './knowledge/account.ts'
 import { createServiceNowConnector } from './servicenow/index.ts'
 import { createSharePointConnector } from './sharepoint/index.ts'
 import { areaSignInOf, personSignInOf, settingsAt } from './sign-in.ts'
@@ -34,6 +35,8 @@ export interface ConnectorsParts {
   fetch?: McpConnectorOptions['fetch']
   /** In the tests of a package, what answers in place of Microsoft: the documents stand in the test. */
   documentsFetch?: McpConnectorOptions['fetch']
+  /** The knowledge bases of the area (`KNOWLEDGE`). They stand in no settings, so their names are those of `baseAccount`. Null: they are switched off there. */
+  basesOf?(areaId: string): ToolConnector | null
   /** The connectors of the other kinds of connections, such as `worker`. */
   others?: Partial<Record<string, ToolConnector>>
   /** For systems that are made for one try: where each connection leads there. One without an address there does not exist: it may lead to a real system. */
@@ -78,7 +81,7 @@ export { databaseForms, type DatabaseForm, type FormField } from './sql/index.ts
 export { shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, people, accounts, toolChanged, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, urlOf, now }: ConnectorsParts): Connectors {
+export function connectorsOf({ store, secretOf, people, accounts, toolChanged, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, basesOf, urlOf, now }: ConnectorsParts): Connectors {
   const rowOf = async (areaId: string, name: string): Promise<ConnectionRow | null> => {
     const url = urlOf?.(name)
     if (url === null) return null
@@ -128,6 +131,7 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, h
   const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['http', http], ['sql', sql], ['mcp', mcp], ['servicenow', servicenow], ['sharepoint', sharepoint], ['app', app]])
   return {
     async of(areaId, connection) {
+      if (baseOfAccount(connection) !== null) return basesOf?.(areaId) ?? null
       const row = await rowOf(areaId, connection)
       if (row?.kind === 'mcp') return { ...mcp, notAllowed: (operation) => notAllowed(row.settings, operation) }
       return (row && byKind.get(row.kind)) ?? null

@@ -225,7 +225,7 @@ class Development {
 
     const [developer, ...others] = await Promise.all(PEOPLE.map((email) => signIn(this.address, place.keys.development, email, around.env)))
     const people = [developer!, ...others] as const
-    const deployer = new Deployer(place, people, file.name)
+    const deployer = new Deployer(place, people, file.name, recorded?.kind === 'replay')
     const waiting = new Map<string, Waiting>()
     if (recorded?.kind === 'replay') this.replay = new Replay({ recording: recorded.recording, place, people, waiting, tell: this.tell, onLeft: () => desk.look() })
     const traces = recorded?.kind === 'record' ? this.record(recorded, people, () => file) : null
@@ -359,10 +359,12 @@ class Development {
         this.tell(`${this.active} is active, as before.`)
         return
       }
-      this.active = `${name} ${(await deployer.deploy(source, since === null ? 'nexgile-agents dev was started' : 'A file was saved')).version}`
+      const { version, notes } = await deployer.deploy(source, since === null ? 'nexgile-agents dev was started' : 'A file was saved')
+      this.active = `${name} ${version}`
       this.inUse = source
       this.changes++
       for (const finding of source.findings) for (const line of sayFinding(finding)) this.tell(line)
+      for (const note of notes) this.tell(note)
       this.tell(`${this.active} is active${since === null ? '' : `, after ${seconds(since)}`}: ${count(source.files.size, 'file')}, ${countFindings(source.findings, source.hidden)}.`)
     } catch (err) {
       if (!(err instanceof NotDeployed) && !(err instanceof CommandError)) throw err

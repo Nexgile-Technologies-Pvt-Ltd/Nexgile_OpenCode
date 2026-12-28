@@ -73,5 +73,12 @@ const groupOf = (ids: readonly string[], path: StepPath): string => (path.at(-1)
 /** What comes with the ready connections (CNX-3): a form offers it only where they are switched on. */
 const OF_CONNECTIONS: ReadonlySet<string> = new Set(['call.action', 'key.connection', 'start.app'])
 export const isOfConnections = (ids: readonly string[], id: string, path: StepPath): boolean => OF_CONNECTIONS.has(`${groupOf(ids, path)}.${id}`)
-/** The same for the kind of a connection, which is one word. */
-export const isKindOfConnections = (part: PartName, path: StepPath, kind: unknown): boolean => part === 'connections' && path.at(-1) === 'kind' && kind === 'app'
+/** The kinds of a connection that came with a new part, by the switch that a form asks for them, and their own fields. */
+const NEW_KINDS: Readonly<Record<string, { needs: 'hasConnections' | 'hasBases'; fields: readonly string[] }>> = {
+  app: { needs: 'hasConnections', fields: ['app'] },
+  knowledge: { needs: 'hasBases', fields: ['base', 'test_documents'] },
+}
+/** What has to be switched on before a form offers this kind of a connection. */
+export const kindNeeds = (part: PartName, path: StepPath, kind: unknown): 'hasConnections' | 'hasBases' | undefined => (part === 'connections' && path.at(-1) === 'kind' ? NEW_KINDS[String(kind)]?.needs : undefined)
+/** Whether a field of a connection belongs only to another kind than its own. */
+export const isOfOtherKind = (field: unknown, kind: unknown): boolean => Object.entries(NEW_KINDS).some(([one, { fields }]) => one !== kind && fields.includes(String(field)))

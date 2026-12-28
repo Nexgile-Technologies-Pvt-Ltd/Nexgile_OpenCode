@@ -117,7 +117,7 @@ export interface AboutAttempt {
 }
 
 /** One document, for whoever reads it as a whole or wants to know whether it is still the same. */
-export interface DocumentCall extends Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs'> {
+export interface DocumentCall extends Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs' | 'from'> {
   /** `FoundDocument.page`. */
   page: string
   /** False: only its name and its version. */

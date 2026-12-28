@@ -164,6 +164,7 @@ function fields(name: string): string {
     'app-call': format.AppReadCallSchema,
     table: format.TableSchema,
     'test-documents': format.TestDocumentSchema,
+    'test-base-documents': format.TestBaseDocumentSchema,
     file: format.TestFileSchema,
   }
   if (single[name]) return table(rows(shapeOf(single[name])))

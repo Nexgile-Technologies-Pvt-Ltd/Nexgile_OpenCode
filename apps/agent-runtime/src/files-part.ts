@@ -52,7 +52,7 @@ export function createFiles({ settings, store, record, clock, log, fetchFile }: 
   const lookAtScanners = async (): Promise<void> => {
     for (const { id } of settings.areas) {
       const { scanner } = rulesIn(id)
-      if (!scanner || !files.isOn(id)) continue
+      if (!scanner || !(files.isOn(id) || hasFeature(settings, id, 'knowledge'))) continue
       await scanner.check(stopped.signal).catch((err: unknown) => {
         if (stopped.signal.aborted) return
         log.warn('virus_scanner_away', { area: id, scanner: scanner.name, why: err instanceof ScannerAway ? err.message : String(err) })

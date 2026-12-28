@@ -1803,6 +1803,11 @@ export interface ApiRoutes {
         domains: Array<string>
         hasNoDomain: boolean
       } | null
+      missingBases?: Array<{
+        base: string
+        connections: Array<string>
+        why: "not_there" | "not_open" | "not_approved"
+      }>
     }
   }
   /** One release, with what the area does not have for it now, and what its tests say here. */
@@ -1879,6 +1884,11 @@ export interface ApiRoutes {
         domains: Array<string>
         hasNoDomain: boolean
       } | null
+      missingBases?: Array<{
+        base: string
+        connections: Array<string>
+        why: "not_there" | "not_open" | "not_approved"
+      }>
       canBeOpened: boolean
       tests: {
         result: "passed" | "failed" | "passed_with_exception" | null
@@ -2044,6 +2054,11 @@ export interface ApiRoutes {
           }
         }>
         page: string
+      }>
+      missingBases?: Array<{
+        base: string
+        connections: Array<string>
+        why: "not_there" | "not_open" | "not_approved"
       }>
       warnings: Array<{
         code: string
@@ -2465,6 +2480,11 @@ export interface ApiRoutes {
         domains: Array<string>
         hasNoDomain: boolean
       } | null
+      missingBases?: Array<{
+        base: string
+        connections: Array<string>
+        why: "not_there" | "not_open" | "not_approved"
+      }>
     }
   }
   /** The entries of the business map whose source is not as it was: those of the caller first, then the newest, 500 at most. And the sources that could not be read at the last look. */
@@ -2722,6 +2742,760 @@ export interface ApiRoutes {
           text: string
         } | null
       }>
+    }
+  }
+  /** The knowledge bases that the caller may see: all of them for a builder, an operator, an auditor and an administrator, and for others those in which a role of theirs is named. */
+  'knowledge_bases.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      bases: Array<{
+        id: string
+        title: string
+        about: string
+        owner: string
+        editors: Array<string>
+        searchers: Array<string>
+        agents: Array<string>
+        needsApproval: boolean
+        forTests: boolean
+        keepDays: number
+        state: "empty" | "reads" | "waits" | "unreadable" | "ready"
+        inUse: number
+        latest: number
+        documents: number
+        parts: number
+        waiting: number
+        unreadable: number
+        may: {
+          search: boolean
+          change: boolean
+          set: boolean
+          give: boolean
+          approve: boolean
+        }
+        users: Array<{
+          package: string
+          kind: "agent" | "workflow" | "package"
+          id: string
+          title: string
+        }>
+        madeBy: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        madeAt: string
+        changedAt: string
+      }>
+      mayMake: boolean
+    }
+  }
+  /** Makes a knowledge base, which is empty then. A package searches in it by its `id`. The record of the area names who made it. */
+  'knowledge_bases.make': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      id: string
+      title: string
+      about?: string
+      owner: string
+      editors?: Array<string>
+      searchers?: Array<string>
+      agents?: Array<string>
+      needsApproval?: boolean
+      forTests?: boolean
+      keepDays?: number
+    }
+    answer: {
+      id: string
+      title: string
+      about: string
+      owner: string
+      editors: Array<string>
+      searchers: Array<string>
+      agents: Array<string>
+      needsApproval: boolean
+      forTests: boolean
+      keepDays: number
+      state: "empty" | "reads" | "waits" | "unreadable" | "ready"
+      inUse: number
+      latest: number
+      documents: number
+      parts: number
+      waiting: number
+      unreadable: number
+      may: {
+        search: boolean
+        change: boolean
+        set: boolean
+        give: boolean
+        approve: boolean
+      }
+      users: Array<{
+        package: string
+        kind: "agent" | "workflow" | "package"
+        id: string
+        title: string
+      }>
+      madeBy: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      madeAt: string
+      changedAt: string
+    }
+  }
+  /** One knowledge base: who may do what with it, how much is in it, and which agents and workflows search in it. */
+  'knowledge_bases.get': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      title: string
+      about: string
+      owner: string
+      editors: Array<string>
+      searchers: Array<string>
+      agents: Array<string>
+      needsApproval: boolean
+      forTests: boolean
+      keepDays: number
+      state: "empty" | "reads" | "waits" | "unreadable" | "ready"
+      inUse: number
+      latest: number
+      documents: number
+      parts: number
+      waiting: number
+      unreadable: number
+      may: {
+        search: boolean
+        change: boolean
+        set: boolean
+        give: boolean
+        approve: boolean
+      }
+      users: Array<{
+        package: string
+        kind: "agent" | "workflow" | "package"
+        id: string
+        title: string
+      }>
+      madeBy: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      madeAt: string
+      changedAt: string
+    }
+  }
+  /** Changes the name, the roles, the packages or the rules of a knowledge base. For its owner and an administrator; only an administrator gives it another owner. The record of the area has what was before and after. */
+  'knowledge_bases.set': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      title?: string
+      about?: string
+      owner?: string
+      editors?: Array<string>
+      searchers?: Array<string>
+      agents?: Array<string>
+      needsApproval?: boolean
+      forTests?: boolean
+      keepDays?: number
+    }
+    answer: {
+      id: string
+      title: string
+      about: string
+      owner: string
+      editors: Array<string>
+      searchers: Array<string>
+      agents: Array<string>
+      needsApproval: boolean
+      forTests: boolean
+      keepDays: number
+      state: "empty" | "reads" | "waits" | "unreadable" | "ready"
+      inUse: number
+      latest: number
+      documents: number
+      parts: number
+      waiting: number
+      unreadable: number
+      may: {
+        search: boolean
+        change: boolean
+        set: boolean
+        give: boolean
+        approve: boolean
+      }
+      users: Array<{
+        package: string
+        kind: "agent" | "workflow" | "package"
+        id: string
+        title: string
+      }>
+      madeBy: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      madeAt: string
+      changedAt: string
+    }
+  }
+  /** Deletes a knowledge base with all of its documents, files and versions. For its owner and an administrator. While an agent or a workflow searches in it, it is refused, and the answer names them. */
+  'knowledge_bases.delete': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** The documents of a version by their names: all of them for whoever changes documents, and for others those that they may read. */
+  'knowledge_bases.documents': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      version?: number
+      search?: string
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      version: number
+      documents: Array<{
+        name: string
+        title: string
+        address: string | null
+        changedOn: string | null
+        version: number
+        type: string
+        bytes: number
+        parts: number
+        words: number
+        notes: Array<string>
+        readers?: Array<string> | null
+      }>
+      next: string | null
+    }
+  }
+  /** Brings one document: the body is its file, as PDF, Word, web page, Markdown, table or text. A document with this name gets a new version. It is read in the background, and answers when `version` of the change is there. For the owner, the editors and an administrator. */
+  'knowledge_bases.put_document': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      name: string
+      file?: string
+      title?: string
+      address?: string
+      changed_on?: string
+      readers?: string
+      type?: string
+      digest?: string
+      size?: number
+      wait?: number
+    }
+    body: Blob
+    answer: {
+      number: number
+      by: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      at: string
+      endedAt: string | null
+      version: number | null
+      put: number
+      same: number
+      unreadable: number
+      removed: number
+      waiting: number
+    }
+  }
+  /** One document with its text, as agents get it, in the version that answers or in an older one. For whoever searches in the base and may read this document. */
+  'knowledge_bases.document': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      name: string
+      version?: number
+    }
+    body: undefined
+    answer: {
+      name: string
+      title: string
+      address: string | null
+      changedOn: string | null
+      version: number
+      type: string
+      bytes: number
+      parts: number
+      words: number
+      notes: Array<string>
+      readers?: Array<string> | null
+      inVersion: number
+      texts: Array<{
+        place: string
+        text: string
+      }>
+      hasFile: boolean
+    }
+  }
+  /** Takes a document out of every version for ever, with its files: what must not be kept, such as the data of a person. To take it out of the next version only, send a change with `remove`. For the owner and an administrator. */
+  'knowledge_bases.erase': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      name: string
+    }
+    body: undefined
+    answer: null
+  }
+  /** The file of a document as somebody gave it, to be saved. For whoever searches in the base and may read this document. */
+  'knowledge_bases.document_file': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      name: string
+      version?: number
+    }
+    body: undefined
+    answer: unknown
+  }
+  /** Says who may read a document from now on, in every version: a search of others does not find it, and says nothing about it. For the owner, the editors and an administrator. */
+  'knowledge_bases.set_readers': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      name: string
+    }
+    body: {
+      readers: Array<string> | null
+    }
+    answer: null
+  }
+  /** Takes in a file for a change, or its first bytes. The answer has its number, which the change names, and says how much is here. For whoever changes documents. */
+  'knowledge_bases.begin_file': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      name: string
+      size?: number
+      digest?: string
+      type?: string
+    }
+    body: Blob
+    answer: {
+      id: string
+      name: string
+      type: string
+      size: number
+      givenBy: string | null
+      addedAt: string
+      question: string | null
+      state: "coming" | "waiting" | "ready" | "refused"
+      received: number
+      digest: string | null
+      problem: {
+        code: string
+        message: string
+      } | null
+      hasPassword: boolean
+      lookedBy: string | null
+      until: string | null
+      run: string | null
+      recognised: {
+        pages: number
+        words: number
+        unsure: number
+        unread: number
+      } | null
+      hasPictures: boolean
+    }
+  }
+  /** Takes the next bytes of a file, which begin where the last ones ended (`received`), such as after a line that broke. */
+  'knowledge_bases.go_on_with_file': {
+    params: {
+      area: string
+      base: string
+      file: string
+    }
+    query: {
+      from: number
+    }
+    body: Blob
+    answer: {
+      id: string
+      name: string
+      type: string
+      size: number
+      givenBy: string | null
+      addedAt: string
+      question: string | null
+      state: "coming" | "waiting" | "ready" | "refused"
+      received: number
+      digest: string | null
+      problem: {
+        code: string
+        message: string
+      } | null
+      hasPassword: boolean
+      lookedBy: string | null
+      until: string | null
+      run: string | null
+      recognised: {
+        pages: number
+        words: number
+        unsure: number
+        unread: number
+      } | null
+      hasPictures: boolean
+    }
+  }
+  /** Brings documents and takes others out, up to 200 of them. All of it answers in one step, as the next version, when everything is read. What nobody can read is named under `knowledge_bases.unreadable`, and all the others come. For the owner, the editors and an administrator. */
+  'knowledge_bases.change': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      wait?: number
+    }
+    body: {
+      put?: Array<{
+        name: string
+        title?: string
+        address?: string
+        changedOn?: string
+        readers?: "all" | Array<string>
+        text?: string
+        file?: string
+      }>
+      remove?: Array<string>
+    }
+    answer: {
+      number: number
+      by: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      at: string
+      endedAt: string | null
+      version: number | null
+      put: number
+      same: number
+      unreadable: number
+      removed: number
+      waiting: number
+    }
+  }
+  /** What was brought and taken out, the newest first, with how far the reading is. For whoever changes documents. */
+  'knowledge_bases.changes': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      after?: number
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      changes: Array<{
+        number: number
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        endedAt: string | null
+        version: number | null
+        put: number
+        same: number
+        unreadable: number
+        removed: number
+        waiting: number
+      }>
+    }
+  }
+  /** One change: how many of its documents are still being read, and which version it has made. */
+  'knowledge_bases.get_change': {
+    params: {
+      area: string
+      base: string
+      change: number
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      number: number
+      by: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      at: string
+      endedAt: string | null
+      version: number | null
+      put: number
+      same: number
+      unreadable: number
+      removed: number
+      waiting: number
+    }
+  }
+  /** The documents that nobody could read, and why. One is taken off the list when it comes again, or when a change takes it out. */
+  'knowledge_bases.unreadable': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      documents: Array<{
+        name: string
+        title: string | null
+        why: string
+        message: string
+        change: number
+        at: string
+      }>
+    }
+  }
+  /** The versions of a knowledge base, the newest first: what each changed, who made it, since when it answered, and what its owner said. */
+  'knowledge_bases.versions': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      after?: number
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      inUse: number
+      versions: Array<{
+        number: number
+        what: "change" | "back" | "refused"
+        backTo: number | null
+        added: number
+        changed: number
+        removed: number
+        documents: number
+        parts: number
+        named: Array<{
+          name: string
+          title: string
+          what: "added" | "changed" | "removed"
+        }>
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        state: "answers" | "waits" | "refused" | "before"
+        answersFrom: string | null
+        decision: {
+          by: {
+            kind: "person" | "access_key" | "system"
+            id: string
+            name: string | null
+          }
+          at: string
+          note: string | null
+          until: string | null
+        } | null
+        isGone: boolean
+      }>
+    }
+  }
+  /** From now on this version answers, and agents may decide by it until the last day. For the owner of the base, who has read what is new in it. */
+  'knowledge_bases.approve': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      version: number
+      until?: string
+      note?: string | null
+    }
+    answer: null
+  }
+  /** Nothing of what waits ever answers. The next change builds on what answers now. For the owner of the base. */
+  'knowledge_bases.refuse': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      note: string
+    }
+    answer: {
+      number: number
+      what: "change" | "back" | "refused"
+      backTo: number | null
+      added: number
+      changed: number
+      removed: number
+      documents: number
+      parts: number
+      named: Array<{
+        name: string
+        title: string
+        what: "added" | "changed" | "removed"
+      }>
+      by: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      at: string
+      state: "answers" | "waits" | "refused" | "before"
+      answersFrom: string | null
+      decision: {
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        note: string | null
+        until: string | null
+      } | null
+      isGone: boolean
+    }
+  }
+  /** Agents do not decide any more by the version that answers. They still explain with it. For the owner of the base and an administrator. */
+  'knowledge_bases.withdraw': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      note?: string | null
+    }
+    answer: null
+  }
+  /** Makes the documents of an older version the next version. For the owner, the editors and an administrator. Where new versions have to be approved, it answers at once only when its owner goes back. */
+  'knowledge_bases.back': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      version: number
+    }
+    answer: {
+      number: number
+      what: "change" | "back" | "refused"
+      backTo: number | null
+      added: number
+      changed: number
+      removed: number
+      documents: number
+      parts: number
+      named: Array<{
+        name: string
+        title: string
+        what: "added" | "changed" | "removed"
+      }>
+      by: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      at: string
+      state: "answers" | "waits" | "refused" | "before"
+      answersFrom: string | null
+      decision: {
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        note: string | null
+        until: string | null
+      } | null
+      isGone: boolean
+    }
+  }
+  /** What an agent would find in the knowledge base with these words, and only what the caller may read. For the owner, the editors and those who search in it. */
+  'knowledge_bases.search': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      question: string
+      by?: "words" | "meaning" | "both"
+      limit?: number
+      version?: number
+    }
+    answer: {
+      version: number
+      parts: Array<{
+        document: {
+          name: string
+          title: string
+          address: string | null
+          version: number
+        }
+        place: string
+        text: string
+        by: "words" | "meaning" | "both"
+        alsoIn: Array<string>
+      }>
+      more: boolean
+      withoutMeaning: string | null
+      ms: number
     }
   }
   /** What agents remember, the memory that changed last first, 50 at a time. Without those of tries. */
@@ -7615,6 +8389,29 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'pages.find': { method: 'POST', path: '/api/v1/areas/{area}/pages/find', roles: ['*'] },
   'pages.read': { method: 'GET', path: '/api/v1/areas/{area}/pages/text', roles: ['*'] },
   'pages.answers': { method: 'GET', path: '/api/v1/areas/{area}/pages/answers', roles: ['*'] },
+  'knowledge_bases.list': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases', roles: ['*'] },
+  'knowledge_bases.make': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases', roles: ['administrator', 'builder'] },
+  'knowledge_bases.get': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}', roles: ['*'] },
+  'knowledge_bases.set': { method: 'PATCH', path: '/api/v1/areas/{area}/knowledge-bases/{base}', roles: ['*'] },
+  'knowledge_bases.delete': { method: 'DELETE', path: '/api/v1/areas/{area}/knowledge-bases/{base}', roles: ['*'] },
+  'knowledge_bases.documents': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/documents', roles: ['*'] },
+  'knowledge_bases.put_document': { method: 'PUT', path: '/api/v1/areas/{area}/knowledge-bases/{base}/documents', roles: ['*'], file: 'application/octet-stream' },
+  'knowledge_bases.document': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/document', roles: ['*'] },
+  'knowledge_bases.erase': { method: 'DELETE', path: '/api/v1/areas/{area}/knowledge-bases/{base}/document', roles: ['*'] },
+  'knowledge_bases.document_file': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/document/file', roles: ['*'] },
+  'knowledge_bases.set_readers': { method: 'PUT', path: '/api/v1/areas/{area}/knowledge-bases/{base}/document/readers', roles: ['*'] },
+  'knowledge_bases.begin_file': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/files', roles: ['*'], file: 'application/octet-stream' },
+  'knowledge_bases.go_on_with_file': { method: 'PATCH', path: '/api/v1/areas/{area}/knowledge-bases/{base}/files/{file}', roles: ['*'], file: 'application/octet-stream' },
+  'knowledge_bases.change': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/changes', roles: ['*'] },
+  'knowledge_bases.changes': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/changes', roles: ['*'] },
+  'knowledge_bases.get_change': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/changes/{change}', roles: ['*'] },
+  'knowledge_bases.unreadable': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/unreadable', roles: ['*'] },
+  'knowledge_bases.versions': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/versions', roles: ['*'] },
+  'knowledge_bases.approve': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/approve', roles: ['*'] },
+  'knowledge_bases.refuse': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/refuse', roles: ['*'] },
+  'knowledge_bases.withdraw': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/withdraw', roles: ['*'] },
+  'knowledge_bases.back': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/back', roles: ['*'] },
+  'knowledge_bases.search': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/search', roles: ['*'] },
   'memory.list': { method: 'GET', path: '/api/v1/areas/{area}/memory', roles: ['operator', 'auditor'] },
   'memory.get': { method: 'GET', path: '/api/v1/areas/{area}/memory/{memory}', roles: ['operator', 'auditor'] },
   'memory.correct': { method: 'PUT', path: '/api/v1/areas/{area}/memory/{memory}/entries/{number}', roles: ['operator'] },
