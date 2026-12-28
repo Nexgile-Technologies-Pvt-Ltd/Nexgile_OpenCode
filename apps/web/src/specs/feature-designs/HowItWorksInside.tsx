@@ -6,7 +6,7 @@
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { LoaderCircle } from 'lucide-react'
+import { LoaderCircle, Workflow } from 'lucide-react'
 import type { FeatureDesign, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
