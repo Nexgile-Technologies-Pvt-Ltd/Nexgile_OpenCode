@@ -99,6 +99,18 @@ export async function seedDocument(team: SpecsTeam, documentId: string, markdown
   }
 }
 
+/** `seedDocument` for many documents at once: a project's worth of texts in the time of one. */
+export async function seedDocuments(team: Pick<SpecsTeam, 'orgId'>, texts: ReadonlyArray<{ document: string; markdown: string }>): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), 'spec-seed-'))
+  try {
+    const file = join(dir, 'documents.json')
+    writeFileSync(file, JSON.stringify(texts))
+    await platformScript(['scripts/spec-document.ts', 'seed-all', '--org', team.orgId, '--file', file])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
 /** The document's stored lock (SPC-07 approves; until then the script sets it). Tickets asked for later carry it. */
 export async function lockDocument(team: SpecsTeam, documentId: string, lock: 'approved' | 'none'): Promise<void> {
   await platformScript(['scripts/spec-document.ts', 'lock', '--org', team.orgId, '--document', documentId, '--lock', lock])

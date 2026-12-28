@@ -4,12 +4,14 @@
  * local stack. The suite runs it through `platformScript` (`apps/web/e2e/support/admin.ts`), with the stack's env:
  *
  *   bun --env-file=../../infra/.env.local scripts/spec-document.ts seed --org <org id> --document <id> --file <path.md>
+ *   … seed-all --org <org id> --file <path.json>
  *   … lock --org <org id> --document <id> --lock approved|none
  *   … carets --as <email,email,…> --org <slug> --project <key> --spec <slug> --doc <kind> [--count 20] [--seconds 60] [--base http://localhost:5180]
  *   … write --as <email> --org <slug> --project <key> --spec <slug> --doc <kind> --text <line> [--base …]
  *
  * - `seed`: the document's text before anyone opened it (no API writes a document's text; SPC-02 builds its first
  *   state from the stored Markdown). It refuses a document that was opened already, whose text is its CRDT state.
+ * - `seed-all`: the same for many documents in one go (a whole project's), the file being `[{ "document": <id>, "markdown": … }]`.
  * - `lock`: SPC-07 approves documents; until then this sets the stored lock, which tickets asked for afterwards carry.
  * - `carets`: `--count` connections (split over the people of `--as`: SPC-02 allows 20 per person) whose carets move
  *   to another place every 100 ms; it prints `ready <n>` once all are in the document and stops after `--seconds` or
@@ -29,6 +31,7 @@ import { connectDatabase } from '../src/database.ts'
 import { connectClient, parseArgs, remoteStack, until, type Client } from './collab-harness.ts'
 
 const USAGE = `Usage: bun scripts/spec-document.ts seed --org <org id> --document <id> --file <path.md>
+       bun scripts/spec-document.ts seed-all --org <org id> --file <path.json>
        bun scripts/spec-document.ts lock --org <org id> --document <id> --lock approved|none
        bun scripts/spec-document.ts carets --as <email,…> --org <slug> --project <key> --spec <slug> --doc <kind> [--count 20] [--seconds 60] [--base <url>]
        bun scripts/spec-document.ts write --as <email> --org <slug> --project <key> --spec <slug> --doc <kind> --text <line> [--base <url>]`
@@ -59,22 +62,35 @@ async function withDatabase<T>(fn: (db: Awaited<ReturnType<typeof connectDatabas
   }
 }
 
-async function seed(orgId: string, documentId: string, file: string): Promise<void> {
-  const markdown = readFileSync(file, 'utf8')
-  const sha = createHash('sha256').update(markdown).digest('hex')
+interface SeedText {
+  document: string
+  markdown: string
+}
+
+async function seed(orgId: string, texts: readonly SeedText[]): Promise<void> {
   await withDatabase((db) =>
     db.withOrg(orgId, async (tx) => {
-      const [opened] = await tx.named('e2e.spec_document.opened')<{ one: number }>`
-        select 1 as one from spec_document_snapshots where document_id = ${documentId} and org_id = ${orgId} limit 1`
-      if (opened) throw new Error('the document was opened already: its text is its collaboration state now')
-      // a new revision, as any change of the stored text is: SPC-08 keeps a document's checks per revision
-      const rows = await tx.named('e2e.spec_document.seed')`
-        update spec_documents set markdown = ${markdown}, markdown_sha256 = ${sha}, size_bytes = ${Buffer.byteLength(markdown)}, revision = revision + 1
-        where id = ${documentId} and org_id = ${orgId} returning id`
-      if (rows.length !== 1) throw new Error('no such document in that organisation')
+      for (const { document, markdown } of texts) {
+        const sha = createHash('sha256').update(markdown).digest('hex')
+        const [opened] = await tx.named('e2e.spec_document.opened')<{ one: number }>`
+          select 1 as one from spec_document_snapshots where document_id = ${document} and org_id = ${orgId} limit 1`
+        if (opened) throw new Error('the document was opened already: its text is its collaboration state now')
+        // a new revision, as any change of the stored text is: SPC-08 keeps a document's checks per revision
+        const rows = await tx.named('e2e.spec_document.seed')`
+          update spec_documents set markdown = ${markdown}, markdown_sha256 = ${sha}, size_bytes = ${Buffer.byteLength(markdown)}, revision = revision + 1
+          where id = ${document} and org_id = ${orgId} returning id`
+        if (rows.length !== 1) throw new Error('no such document in that organisation')
+      }
     }),
   )
-  console.log(`seeded ${Buffer.byteLength(markdown)} bytes`)
+  console.log(`seeded ${texts.reduce((sum, { markdown }) => sum + Buffer.byteLength(markdown), 0)} bytes`)
+}
+
+/** `seed-all`'s file. */
+function manyTexts(file: string): SeedText[] {
+  const texts = JSON.parse(readFileSync(file, 'utf8')) as SeedText[]
+  if (!Array.isArray(texts) || texts.some(text => !UUID.test(text?.document) || typeof text.markdown !== 'string')) fail('--file holds [{ "document": <id>, "markdown": <text> }]')
+  return texts
 }
 
 async function lock(orgId: string, documentId: string, value: 'approved' | 'none'): Promise<void> {
@@ -179,11 +195,16 @@ async function main(): Promise<void> {
   } catch (e) {
     return fail(e instanceof Error ? e.message.split('\n')[0]! : 'bad arguments')
   }
+  if (command === 'seed-all') {
+    const org = args.str('org') ?? ''
+    if (!UUID.test(org)) fail('--org is an id')
+    return seed(org, manyTexts(args.str('file') ?? fail('--file <path.json>')))
+  }
   if (command === 'seed' || command === 'lock') {
     const org = args.str('org') ?? ''
     const document = args.str('document') ?? ''
     if (!UUID.test(org) || !UUID.test(document)) fail('--org and --document are ids')
-    if (command === 'seed') return seed(org, document, args.str('file') ?? fail('--file <path.md>'))
+    if (command === 'seed') return seed(org, [{ document, markdown: readFileSync(args.str('file') ?? fail('--file <path.md>'), 'utf8') }])
     const value = args.str('lock')
     if (value !== 'approved' && value !== 'none') fail('--lock is approved or none')
     return lock(org, document, value as 'approved' | 'none')

@@ -89,6 +89,11 @@ than at the end of the check's timeout, at most four times, and lets the console
 `specs/support/specs-fixtures.ts`'s `openShown(page, team, url, ready)`, `reloadShown(page, team, ready)` and `openSpec`
 load through it with the page's own console guard (the owner's or a member's), and `signInAs` loads the page it lands
 on through `gotoReady`.
+The Specs fixture `bigProject()` (`specs/support/big-project.ts`) builds a whole project as a team has it after some weeks (9 specs,
+20 features in a tree, 22 work items in 3 phases, 40 knowledge files, 5 feedback themes, two people present) in some 13 s, so
+that a new screen is tested full, not empty: `const shop = await bigProject()`. `specs/support/measure.ts` measures how crowded
+a screen is, and `specs/specs-screen-measures.e2e.ts` holds every page of a project to its numbers
+([docs/quality.md](../../../docs/quality.md)).
 `support/runners.ts`'s `runnerContainers()` says whether the stack runs cloud workspaces in runner containers
 (`NEXGILE_DEV_RUNNERS=provider`, the test process's value, else `infra/.env.local`'s): only then does a workspace made
 through platform-api reach Running, so a test that needs one skips otherwise with `NEEDS_RUNNER_CONTAINERS`.

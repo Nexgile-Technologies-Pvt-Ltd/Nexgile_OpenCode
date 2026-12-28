@@ -422,6 +422,82 @@ Each page time is the median of three loads after one warm-up load (CI runs
 the stack's development server, whose first load compiles modules). The test
 attaches `performance.json` and logs each number.
 
+### How crowded a screen is (`apps/web/e2e/specs/specs-screen-measures.e2e.ts`, Chromium)
+
+Screens fill up one small button at a time, and nobody notices. So one test opens every page of a full project of Specs at
+1440×900, 1280×800 and 390×844 and measures it (UIK-5, #1870):
+
+| What | Target of a rebuilt page |
+|---|---|
+| Where the content starts, from the top of the window: the first line of a document, of a list, of a form | 160 px |
+| Buttons, links and fields above that line, the app's header included, the project's side menu not | 15 (20 with the agent's panel open, which has five of its own) |
+| Parts wider than the window | none |
+| Presses from the project's home to one of its 22 places, at 1440×900 | 1 to the daily ones and Settings, 2 to every other |
+| In a list, at 1440×900: rows that stand whole in the window, and controls in it | knowledge 20 rows and 34 controls, skills 18 rows, work items 29 controls |
+
+A page is held to its target once it is rebuilt with the new screens (plan #1848). Until then the test holds it to the numbers
+it had on 28 December 2026: it may become better, not worse. A failure names every control it counted.
+
+**The numbers stand in the table `PAGES` of the test, a row for each page, and only the task that rebuilds a page changes its
+row.** That task adds `reached` to the row, with what the new page keeps, and from then on the page is opened with the new
+screens on and held to the target. Nobody raises a number to make the test green: what is too much goes into the page's menu,
+or away.
+
+The functions are in `apps/web/e2e/specs/support/measure.ts`, for the test of a single screen too: `firstTextLine`,
+`controlsAbove`, `overflow`, `pressesTo`, `rowsShown`, and `openStill`, which opens a page and waits until every answer is
+there. A message in the corner is closed before a page is measured; a notice that is part of the page is counted. The run
+prints a line for each page and size, and writes them with the names of the controls to
+`apps/web/e2e/test-results/screen-measures.json`. The project is `bigProject()` (`specs/support/big-project.ts`), which every
+browser test can use.
+
+The numbers of 28 December 2026, as "start of the content, controls above it":
+
+| Page | 1440×900 | 1280×800 | 390×844 |
+|---|---|---|---|
+| Specs | 546 px, 24 | 546 px, 24 | 940 px, 17 |
+| Work items | 409 px, 36 | 449 px, 36 | 847 px, 29 |
+| Knowledge | 737 px, 26 | 737 px, 26 | 1099 px, 19 |
+| Tests | 478 px, 34 | 478 px, 34 | 995 px, 27 |
+| Feedback | 444 px, 28 | 444 px, 28 | 731 px, 18 |
+| Product | 347 px, 24 | 347 px, 23 | 594 px, 14 |
+| Features | 472 px, 32 | 472 px, 31 | 759 px, 22 |
+| Design | 364 px, 24 | 416 px, 23 | 709 px, 14 |
+| Skills | 423 px, 25 | 423 px, 24 | 662 px, 15 |
+| Ask the agent | 368 px, 20 | 368 px, 20 | 690 px, 11 |
+| Automations | 326 px, 21 | 378 px, 21 | 517 px, 11 |
+| Security | 451 px, 22 | 451 px, 22 | 621 px, 12 |
+| Open points | 543 px, 35 | 561 px, 35 | 994 px, 28 |
+| Question sets | 359 px, 23 | 359 px, 23 | 613 px, 12 |
+| Topics | 515 px, 23 | 515 px, 23 | 729 px, 13 |
+| Sources to check | 489 px, 21 | 489 px, 21 | 625 px, 11 |
+| Demands | 439 px, 24 | 439 px, 24 | 632 px, 14 |
+| Scope | 664 px, 25 | 664 px, 25 | 870 px, 18 |
+| Releases | 355 px, 22 | 355 px, 22 | 548 px, 12 |
+| Changes | 439 px, 28 | 439 px, 28 | 690 px, 18 |
+| History | 441 px, 27 | 441 px, 27 | 711 px, 17 |
+| Settings | 342 px, 21 | 342 px, 21 | 528 px, 11 |
+| Spec | 728 px, 75 | 743 px, 74 | 1135 px, 45 |
+| Spec, agent open | 825 px, 69 | 880 px, 57 | not measured |
+| Design of a spec | 615 px, 63 | 630 px, 62 | 956 px, 38 |
+| Tasks of a spec | 615 px, 65 | 630 px, 64 | 956 px, 37 |
+| Feature | 538 px, 67 | 570 px, 67 | 818 px, 36 |
+| Design document | 397 px, 37 | 444 px, 37 | 668 px, 23 |
+| Product document | 514 px, 48 | 512 px, 47 | 800 px, 28 |
+| Knowledge file | 251 px, 9 | 251 px, 9 | 233 px, 6 |
+| Board | 398 px, 35 | 398 px, 35 | 836 px, 28 |
+| Work item | 788 px, 41 | 788 px, 40 | 1610 px, 34 |
+| Criteria of a work item | 858 px, 44 | 858 px, 43 | 1698 px, 35 |
+| Test case | 692 px, 30 | 692 px, 29 | 1001 px, 23 |
+| Test run | 652 px, 41 | 652 px, 40 | 1112 px, 31 |
+| Themes | 443 px, 26 | 443 px, 26 | 588 px, 16 |
+| Theme | 991 px, 38 | 1009 px, 37 | 1409 px, 25 |
+| Feedback item | 353 px, 24 | 353 px, 23 | 514 px, 14 |
+| Automation | 593 px, 26 | 611 px, 25 | 788 px, 16 |
+| Run of an automation | 287 px, 22 | 317 px, 21 | 502 px, 12 |
+
+At 1440×900 one press led from the project's home to work items, knowledge, tests, feedback, product and features, and two to the other 15 places. In the
+window stood 11 work items with 140 controls, no knowledge file with 31 controls, and 4 skills with 42 controls.
+
 ## Changing a budget
 
 1. Find out why the number moved. Run `bun run perf:bundle` or

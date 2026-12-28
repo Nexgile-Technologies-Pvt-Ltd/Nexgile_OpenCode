@@ -17,6 +17,9 @@
  *   `consoleGuard` is for `page`); `allow` on it lets an expected browser message through. The contexts close after
  *   the test. The members are seeded people (`infra/dev/seed/users.json`): `editor@acme.test`, `member@acme.test` and
  *   `viewer@acme.test` play the Editor, Commenter and Viewer parts, `admin@acme.test` an organisation admin.
+ * - `bigProject()`: a whole project as a team has it after some weeks (`big-project.ts`): 9 specs, 20 features in a tree,
+ *   22 work items in 3 phases, 40 knowledge files, 5 feedback themes, and Eddie Editor present on the main spec. For every
+ *   screen that has to be looked at full, not empty. It brings its own `specsTeam`, so a test uses one of the two.
  * - `createProject`, `addProjectMember`, `createSpec`: SPC-01's routes through `@nexgile/platform-client`'s `client.call`
  *   as the organisation's owner (the owner's `page.request`), or as `as` (a member's page) when given.
  * - `openSpec(page, team, projectKey, specSlug, doc?)`: the spec's page, once it shows the spec.
@@ -41,6 +44,7 @@ import { ConsoleGuard } from '../../support/guards.ts'
 import { CUT_IMPORT, loadUntilShown, NETWORK_CHANGED, rescueCutLoads } from '../../support/load.ts'
 import { signedInRequestContext, signInAs } from '../../support/people.ts'
 import { platformClient } from '../../support/platform.ts'
+import { buildBigProject, type BigProject, type BigProjectOptions } from './big-project.ts'
 
 export { expect }
 
@@ -106,7 +110,12 @@ export function specsPrHelpers(fake: Pick<FakeGithubHelpers, 'openPullRequest' |
   }
 }
 
-export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPrHelpers }>({
+export type BigProjectBuilder = (options?: BigProjectOptions) => Promise<BigProject>
+
+export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPrHelpers; bigProject: BigProjectBuilder }>({
+  bigProject: async ({ browser, specsTeam }, use) => {
+    await use((options) => buildBigProject(browser, specsTeam, options))
+  },
   specsPrs: async ({ fakeGithub }, use) => {
     await use(specsPrHelpers(fakeGithub))
   },

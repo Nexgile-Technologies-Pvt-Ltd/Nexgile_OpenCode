@@ -1,0 +1,171 @@
+/**
+ * How crowded every page of a project is (UIK-5, plan #1848; docs/quality.md, "How crowded a screen is").
+ *
+ * Screens fill up one small button at a time, and nobody notices. So this test opens every page of a full project
+ * (`bigProject()`) at three sizes and measures (`support/measure.ts`):
+ *
+ * - **first**: how many pixels from the top of the window the content starts. What the content of a page is, says its row: the
+ *   text of a document, the table of a list with its headings, the purpose of a work item.
+ * - **controls**: how many buttons, links and fields stand above that line, the header of the app included. The project's side
+ *   menu is not counted: it is the same on every page.
+ * - nothing is wider than the window; and for the 22 places, how many presses lead there from the project's home.
+ *
+ * **The numbers of a row belong to the task that rebuilds the page, and to nobody else.** Until then a page is held to `today`,
+ * what was measured on 28 December 2026: it may become better, not worse. A row is never changed to make this test green: a
+ * control that is too many goes into the page's menu, or away.
+ *
+ * To rebuild a page: give its row `reached`, with what the new page keeps (`'first'`, `'controls'` or both), and the `content`
+ * of the new page when it is another. The page is then opened with the new screens on (`specs.new_screens`) and held to `TARGET`
+ * (or the row's own `target`) in what it has reached, and to `today` in the rest.
+ *
+ * A message in the corner is closed first; a notice that is part of a page is counted, as a person sees it. The agent's panel is
+ * closed, but for the rows that say otherwise. The browser is a new one for every page: it remembers no choice of the page
+ * before. The numbers are Chromium's: other browsers draw the same letters a pixel higher or lower, and add nothing here.
+ *
+ * At the end the run prints a line for each page and size, and writes them to `test-results/screen-measures.json`. To read the
+ * numbers of a page you work on: `bun run test:e2e:web -- specs-screen-measures.e2e.ts --project=chromium`.
+ */
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Browser } from '@playwright/test'
+import { setFlag } from '../support/admin.ts'
+import { loadUntilShown } from '../support/load.ts'
+import { controlsAbove, firstTextLine, openStill, overflow, pressesTo, rowsShown } from './support/measure.ts'
+import { expect, specsPaths, test } from './support/specs-fixtures.ts'
+import type { BigProject } from './support/big-project.ts'
+import { isNew, problemsOf, SIZES, TARGET, type Measured, type Row, type Size } from './support/screen-rows.ts'
+
+const DOCUMENT = '[data-spec-editor-content]'
+const spec = (tab: string) => (shop: BigProject) => `/s/${shop.specs[0]!.slug}/${tab}`
+
+const PAGES: Record<string, Row> = {
+  // The 22 places of a project
+  'specs': { path: '', content: '[data-spec-list-section]', today: { wide: [546, 24], laptop: [546, 24], phone: [940, 17] }, presses: { today: 0, target: 1 } },
+  'work items': { path: '/items', content: '[data-table-region]', today: { wide: [409, 36], laptop: [449, 36], phone: [847, 29] }, presses: { today: 1, target: 1 }, list: { row: '[data-work-item-row]', today: { rows: 11, shown: 140 }, target: { shown: 29 } } },
+  'knowledge': { path: '/knowledge', content: '[data-knowledge-browser]', today: { wide: [737, 26], laptop: [737, 26], phone: [1099, 19] }, presses: { today: 1, target: 1 }, list: { row: '[data-knowledge-file]', today: { rows: 0, shown: 31 }, target: { rows: 20, shown: 34 } } },
+  'tests': { path: '/tests', content: '[data-tests-table]', today: { wide: [478, 34], laptop: [478, 34], phone: [995, 27] }, presses: { today: 1, target: 1 } },
+  'feedback': { path: '/feedback', content: '[data-feedback-table]', today: { wide: [444, 28], laptop: [444, 28], phone: [731, 18] }, presses: { today: 1, target: 1 } },
+  'product': { path: '/product', content: '[data-product-list]', today: { wide: [347, 24], laptop: [347, 23], phone: [594, 14] }, presses: { today: 1, target: 2 } },
+  'features': { path: '/features', content: '[data-feature-tree]', today: { wide: [472, 32], laptop: [472, 31], phone: [759, 22] }, presses: { today: 1, target: 2 } },
+  'design': { path: '/design', content: '[data-design-doc]', today: { wide: [364, 24], laptop: [416, 23], phone: [709, 14] }, presses: { today: 2, target: 1 } },
+  'skills': { path: '/skills', content: '[data-skill]', today: { wide: [423, 25], laptop: [423, 24], phone: [662, 15] }, presses: { today: 2, target: 1 }, list: { row: '[data-skill]', today: { rows: 4, shown: 42 }, target: { rows: 18 } } },
+  'ask the agent': { path: '/ask', content: '[data-chat-column]', today: { wide: [368, 20], laptop: [368, 20], phone: [690, 11] }, presses: { today: 2, target: 2 } },
+  'automations': { path: '/automations', content: '[data-automations-list]', today: { wide: [326, 21], laptop: [378, 21], phone: [517, 11] }, presses: { today: 2, target: 1 } },
+  'security': { path: '/security', content: '[data-findings-empty]', today: { wide: [451, 22], laptop: [451, 22], phone: [621, 12] }, presses: { today: 2, target: 2 } },
+  'open points': { path: '/open-points', content: '[data-points-list]', today: { wide: [543, 35], laptop: [561, 35], phone: [994, 28] }, presses: { today: 2, target: 2 } },
+  'question sets': { path: '/question-sets', content: '[data-set-part]', today: { wide: [359, 23], laptop: [359, 23], phone: [613, 12] }, presses: { today: 2, target: 2 } },
+  'topics': { path: '/topics', content: '[data-topic-group]', today: { wide: [515, 23], laptop: [515, 23], phone: [729, 13] }, presses: { today: 2, target: 2 } },
+  'sources to check': { path: '/sources-to-check', content: '[data-check-empty]', today: { wide: [489, 21], laptop: [489, 21], phone: [625, 11] }, presses: { today: 2, target: 2 } },
+  'demands': { path: '/demands', content: '[data-demand-lists]', today: { wide: [439, 24], laptop: [439, 24], phone: [632, 14] }, presses: { today: 2, target: 2 } },
+  'scope': { path: '/scope', content: '[data-scope-columns]', today: { wide: [664, 25], laptop: [664, 25], phone: [870, 18] }, presses: { today: 2, target: 2 } },
+  'releases': { path: '/releases', content: '[data-releases-list]', today: { wide: [355, 22], laptop: [355, 22], phone: [548, 12] }, presses: { today: 2, target: 2 } },
+  'changes': { path: '/changes', content: '[data-changes-list]', today: { wide: [439, 28], laptop: [439, 28], phone: [690, 18] }, presses: { today: 2, target: 2 } },
+  'history': { path: '/history', content: '[data-history-day]', today: { wide: [441, 27], laptop: [441, 27], phone: [711, 17] }, presses: { today: 2, target: 2 } },
+  'settings': { path: '/settings/general', content: '[data-project-settings] form', today: { wide: [342, 21], laptop: [342, 21], phone: [528, 11] }, presses: { today: 2, target: 1 } },
+  // The kinds of documents
+  'spec': { path: spec('requirements'), content: DOCUMENT, today: { wide: [728, 75], laptop: [743, 74], phone: [1135, 45] }, live: '[data-presence="2"]' },
+  // The panel brings its own controls: its tabs, a new chat, the older ones, close. On a phone it covers the page
+  'spec, agent open': { path: spec('requirements'), content: DOCUMENT, today: { wide: [825, 69], laptop: [880, 57] }, target: [160, 20], agent: true, live: '[data-presence="2"]' },
+  'design of a spec': { path: spec('design'), content: DOCUMENT, today: { wide: [615, 63], laptop: [630, 62], phone: [956, 38] } },
+  'tasks of a spec': { path: spec('tasks'), content: DOCUMENT, today: { wide: [615, 65], laptop: [630, 64], phone: [956, 37] } },
+  'feature': { path: '/features/saved-basket', content: DOCUMENT, today: { wide: [538, 67], laptop: [570, 67], phone: [818, 36] } },
+  'design document': { path: '/design/checkout-service', content: DOCUMENT, today: { wide: [397, 37], laptop: [444, 37], phone: [668, 23] } },
+  'product document': { path: '/product/who-buys-here', content: DOCUMENT, today: { wide: [514, 48], laptop: [512, 47], phone: [800, 28] } },
+  'knowledge file': { path: shop => `/knowledge/${shop.files[0]}`, content: '[data-knowledge-text]', today: { wide: [251, 9], laptop: [251, 9], phone: [233, 6] } },
+  // The pages of one thing
+  'board': { path: '/items/board', content: '[data-board-region]', today: { wide: [398, 35], laptop: [398, 35], phone: [836, 28] } },
+  'work item': { path: shop => `/items/${shop.items[9]}`, content: '[data-item-section="purpose"] [data-comment-body]', today: { wide: [788, 41], laptop: [788, 40], phone: [1610, 34] } },
+  'criteria of a work item': { path: shop => `/items/${shop.items[9]}`, content: '[data-item-section="acceptance"] [data-comment-body]', today: { wide: [858, 44], laptop: [858, 43], phone: [1698, 35] } },
+  'test case': { path: '/tests/cases/1', content: '[data-case-step-list]', today: { wide: [692, 30], laptop: [692, 29], phone: [1001, 23] } },
+  'test run': { path: shop => `/tests/runs/${shop.testRunId}`, content: '[data-run-table]', today: { wide: [652, 41], laptop: [652, 40], phone: [1112, 31] } },
+  'themes': { path: '/feedback/themes', content: '[data-themes-list]', today: { wide: [443, 26], laptop: [443, 26], phone: [588, 16] } },
+  'theme': { path: shop => `/feedback/themes/${shop.themes[0]}`, content: '[data-theme-item]', today: { wide: [991, 38], laptop: [1009, 37], phone: [1409, 25] } },
+  'feedback item': { path: shop => `/feedback/${shop.feedback[0]}`, content: '[data-feedback-body]', today: { wide: [353, 24], laptop: [353, 23], phone: [514, 14] } },
+  'automation': { path: shop => `/automations/${shop.automationId}`, content: '[data-automation-form]', today: { wide: [593, 26], laptop: [611, 25], phone: [788, 16] } },
+  'run of an automation': { path: shop => `/automations/runs/${shop.automationRunId}`, content: '[data-automation-run-page] dl', today: { wide: [287, 22], laptop: [317, 21], phone: [502, 12] } },
+}
+
+/** The new menu is there (SHL-1): the presses are held to their target, with the new screens on. */
+const MENU_REACHED = false
+
+/** So many pages at a time, and one that counts presses: a person may have five live connections to a project. */
+const LANES = 4
+
+const pathOf = (row: Row, shop: BigProject) => specsPaths.project(shop.team.orgSlug, shop.project.key) + (typeof row.path === 'string' ? row.path : row.path(shop))
+
+/** Opens the pages of `names` at every size and measures them. */
+async function measureAll(browser: Browser, shop: BigProject, names: readonly string[]): Promise<Measured[]> {
+  const storageState = { cookies: (await shop.team.owner.page.context().storageState()).cookies, origins: [] }
+  const measured: Measured[] = []
+  // Those with the agent's panel last: the app reads the choice of the panel when it starts, so it starts again for them
+  const left = [false, true].flatMap(agent => (Object.keys(SIZES) as Size[]).flatMap(size => names.filter(name => PAGES[name]!.today[size] && (PAGES[name]!.agent === true) === agent).map(name => ({ name, size }))))
+  await Promise.all(Array.from({ length: LANES }, async () => {
+    const context = await browser.newContext({ storageState })
+    try {
+      const page = await context.newPage()
+      let agent: boolean | null = null
+      for (let next = left.shift(); next !== undefined; next = left.shift()) {
+        const { name, size } = next
+        const row = PAGES[name]!
+        await page.setViewportSize(SIZES[size])
+        // The browser forgets the page before
+        const forget = (open: boolean) => {
+          for (const key of Object.keys(localStorage)) if (key.startsWith('nexgile.specs.')) localStorage.removeItem(key)
+          localStorage.setItem('nexgile.specs.agentDrawer', JSON.stringify({ open }))
+        }
+        const inApp = agent === (row.agent === true)
+        agent = row.agent === true
+        if (inApp) await page.evaluate(forget, agent)
+        else await page.addInitScript(forget, agent)
+        await loadUntilShown(page, () => openStill(page, pathOf(row, shop), { inApp }), page.locator(row.content).first())
+        if (row.live) await page.locator(row.live).first().waitFor()
+        const { top: first, text: line } = await firstTextLine(page, row.content)
+        const isList = row.list && size === 'wide'
+        measured.push({
+          page: name, size, isNew: isNew(row), first, line,
+          controls: await controlsAbove(page, first),
+          wide: await overflow(page),
+          ...(isList ? { rows: await rowsShown(page, row.list!.row), shown: (await controlsAbove(page, SIZES[size].height)).length } : {}),
+        })
+      }
+    } finally {
+      await context.close()
+    }
+  }))
+  return measured
+}
+
+test('every page of a project keeps to its numbers', async ({ browser, page, browserName, bigProject }, testInfo) => {
+  test.skip(browserName !== 'chromium', 'The numbers are those of Chromium: a letter stands a pixel higher or lower in another browser')
+  const shop = await bigProject()
+  const names = Object.keys(PAGES)
+  await page.setViewportSize(SIZES.wide)
+  const presses: Record<string, number | null> = {}
+  const readPresses = async () => {
+    for (const name of names) if (PAGES[name]!.presses) presses[name] = await pressesTo(page, pathOf(PAGES.specs!, shop), pathOf(PAGES[name]!, shop))
+  }
+  const [measured] = await Promise.all([measureAll(browser, shop, names.filter(name => !isNew(PAGES[name]!))), MENU_REACHED ? undefined : readPresses()])
+  const rebuilt = names.filter(name => isNew(PAGES[name]!))
+  if (MENU_REACHED || rebuilt.length > 0) {
+    await setFlag('specs.new_screens', '--enabled', 'true', '--allow-org', shop.team.orgSlug)
+    const [more] = await Promise.all([measureAll(browser, shop, rebuilt), MENU_REACHED ? readPresses() : undefined])
+    measured.push(...more)
+  }
+
+  const sizes = Object.keys(SIZES) as Size[]
+  measured.sort((a, b) => names.indexOf(a.page) - names.indexOf(b.page) || sizes.indexOf(a.size) - sizes.indexOf(b.size))
+  mkdirSync(testInfo.project.outputDir, { recursive: true })
+  writeFileSync(join(testInfo.project.outputDir, 'screen-measures.json'), `${JSON.stringify({ target: TARGET, presses, pages: measured }, null, 2)}\n`)
+  const line = (cells: ReadonlyArray<string | number | undefined>) => cells.map((cell, at) => (at === 0 ? String(cell).padEnd(26) : String(cell ?? '').padStart(at === 1 ? 9 : 10))).join('')
+  console.log([
+    line(['page', 'size', 'first px', 'controls', 'rows', 'in window', 'presses']),
+    ...measured.map(each => line([each.page + (each.isNew ? ' (new)' : ''), `${SIZES[each.size].width}×${SIZES[each.size].height}`, each.first, each.controls.length, each.rows, each.shown, each.size === 'wide' && each.page in presses ? presses[each.page] ?? 'over 2' : undefined])),
+  ].join('\n'))
+
+  const problems = measured.flatMap(each => problemsOf(PAGES[each.page]!, each))
+  for (const [name, count] of Object.entries(presses)) {
+    const most = MENU_REACHED ? PAGES[name]!.presses!.target : PAGES[name]!.presses!.today
+    if (count === null || count > most) problems.push(`${name}: ${count ?? 'more than 2'} presses from the project's home, at most ${most}`)
+  }
+  expect(problems, `${problems.length} number(s) are worse than allowed. Take something off the page; the numbers belong to the task that rebuilds it`).toEqual([])
+})
