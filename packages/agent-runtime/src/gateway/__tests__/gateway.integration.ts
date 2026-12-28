@@ -193,7 +193,7 @@ describe('who asks', () => {
 
   test('a system with the access of a person gets that person, and is not used without one', async () => {
     const own = book(scope, { tool: { kind: 'action', id: 'personal-refund' }, amount: '10.00', forPerson: null })
-    expect(codeOf(await act(own))).toBe('refused not_valid')
+    expect(codeOf(await act(own))).toBe('refused no_person')
     expect((await act({ ...own, forPerson: 'ada' })).kind).toBe('done')
     expect(w.finance.writes[0]).toMatchObject({ forPerson: 'ada', connection: 'own-access' })
     // the account of a connection never gets the name of a person, or the other way round
