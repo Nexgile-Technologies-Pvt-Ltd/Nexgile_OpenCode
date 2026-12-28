@@ -102,8 +102,8 @@ type CardEditor = Pick<Editor, 'view' | 'registerPlugin' | 'unregisterPlugin' | 
 /** So long after its change went from the text the card may come back with the focus: it stands at the next change by then. */
 const AWAY_MS = 1000
 
-/** Gives a button of the card the focus back when the editor drew the text again and moved the card. */
-function keepFocus(host: HTMLElement): { put(): void } {
+/** Gives a button of the card (or of the line under the name, `editor/under-title.ts`) the focus back when the editor drew the text again and moved it. */
+export function keepFocus(host: HTMLElement): { put(): void } {
   let held: HTMLElement | null = null
   let awaySince: number | null = null
   host.addEventListener('focusin', (event) => {

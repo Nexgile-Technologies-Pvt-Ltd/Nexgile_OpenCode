@@ -7,9 +7,10 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { Schema } from '@tiptap/pm/model'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { openAgentDrawer, resetAgentDrawer, setAgentProject, setAgentSeat, toggleAgentDrawer, agentDrawerSnapshot } from '../../agent/chat/drawer-state'
-import { chooseFrame, chooseInFrame, FIRST_CHOICE, fitFrame, MARGIN_FROM_REM, PANEL_FOLDS_UNDER_PX, PANEL_WIDTH, PHONE_UNDER_PX, readChoice, resetFrameChoice, roomOfText, stopAfter, TEXT_MIN_PX, TREE_FOLDS_UNDER_PX, TREE_WIDTH, type FrameChoice, type FrameFit } from '../document-frame'
+import { chooseFrame, chooseInFrame, FIRST_CHOICE, fitFrame, keepFirstChoice, MARGIN_FROM_REM, PANEL_FOLDS_UNDER_PX, PANEL_WIDTH, PHONE_UNDER_PX, readChoice, resetFrameChoice, roomOfText, stopAfter, TEXT_MIN_PX, TREE_FOLDS_UNDER_PX, TREE_WIDTH, type FrameChoice, type FrameFit } from '../document-frame'
 import { DocumentFrame, InFrame } from '../DocumentFrame'
 import { firstHeadingOf } from '../presence'
+import { placeUnderTitle } from '../under-title'
 import { nameWithMark, TabMark, type SideTabMark } from '../SideTabMarks'
 
 const choice = (tree: Partial<FrameChoice['tree']> = {}, panel: Partial<FrameChoice['panel']> = {}): FrameChoice => ({ ...FIRST_CHOICE, tree: { ...FIRST_CHOICE.tree, ...tree }, panel: { ...FIRST_CHOICE.panel, ...panel } })
@@ -132,6 +133,22 @@ describe('what is kept of a choice', () => {
     for (const tab of ['page', 'agent', 7, null]) expect(readChoice('olivia', { getItem: () => JSON.stringify({ tab, hasOutline: 'yes' }) })).toEqual(FIRST_CHOICE)
     // what the first version of the frame kept has no tab
     expect(readChoice('olivia', { getItem: () => '{"tree":{"isOpen":false,"width":206},"panel":{"isOpen":true,"width":296}}' })).toEqual({ ...FIRST_CHOICE, tree: { isOpen: false, width: 206 }, panel: { isOpen: true, width: 296 } })
+  })
+
+  test('who had closed the agent on the pages before finds the panel folded, and what happens to the agent later changes nothing', () => {
+    const DRAWER = 'nexgile.specs.agentDrawer'
+    const isOpenAt = (drawer: string) => readChoice('olivia', { getItem: (key) => (key === DRAWER ? drawer : null) }).panel.isOpen
+    expect(['{"open":false,"width":400}', '{"open":true,"width":400}', '{"width":400}', 'no JSON', 'null', '7'].map(isOpenAt)).toEqual([false, true, true, true, true, true])
+
+    const browser = storage()
+    keepFirstChoice('olivia', browser)
+    browser.setItem(DRAWER, '{"open":false}')
+    expect([readChoice('olivia', browser).panel.isOpen, readChoice('eddie', browser).panel.isOpen]).toEqual([true, false])
+    // a choice that is there stays
+    chooseFrame('olivia', 'tree', { isOpen: false }, browser)
+    keepFirstChoice('olivia', browser)
+    expect(readChoice('olivia', browser).tree.isOpen).toBe(false)
+    expect(() => keepFirstChoice('olivia', { getItem: () => null, setItem: () => { throw new Error('full') } })).not.toThrow()
   })
 
   test('a browser that keeps nothing still does what was asked', () => {
@@ -260,6 +277,14 @@ describe('the heading a text begins with', () => {
     expect(first(heading(' Saved basket '), paragraph('Text'))).toBe('Saved basket')
     expect(first(heading('Introduction', 2))).toBeNull()
     expect(first(paragraph('Text'), heading('Later'))).toBeNull()
+  })
+
+  test('what belongs to the name stands after it, and before the text where the page writes the name', () => {
+    const place = (isInText: boolean, ...blocks: ReturnType<typeof heading>[]) => placeUnderTitle(schema.node('doc', null, blocks), isInText)
+    expect(place(true, heading('Saved basket'), paragraph('Text'))).toBe('Saved basket'.length + 2)
+    expect(place(false, heading('Requirements Document'), paragraph('Text'))).toBe(0)
+    // somebody took the heading away, or made another one of it, while they wrote
+    expect([place(true, paragraph('Text')), place(true, heading('Saved basket', 2)), place(true, paragraph())]).toEqual([0, 0, 0])
   })
 
   test('is not known while there is no text', () => {

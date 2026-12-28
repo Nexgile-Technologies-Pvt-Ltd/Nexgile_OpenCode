@@ -9,7 +9,7 @@
  * - What a person chose (open or folded, how wide, and which tab was open last) is kept in this browser, for each person who signs in here.
  */
 import { useSyncExternalStore } from 'react'
-import { safeStorage } from '../agent/chat/drawer-state'
+import { isKeptClosed, safeStorage } from '../agent/chat/drawer-state'
 import { SIDE_TABS, type SideTab } from './side-panel-places'
 
 export const TREE_WIDTH = { min: 180, max: 400, initial: 206 } as const
@@ -129,6 +129,10 @@ const overMax = (page: number, max: number): number => Math.min(max, Math.max(PA
 
 const KEY = 'nexgile.specs.documentFrame:'
 
+/** Nothing is kept yet: who had closed the agent on the pages before finds the panel folded, and the text has the room. */
+const firstChoice = (storage: Pick<Storage, 'getItem'> | null): FrameChoice =>
+  isKeptClosed(storage) ? { ...FIRST_CHOICE, panel: { ...FIRST_CHOICE.panel, isOpen: false } } : FIRST_CHOICE
+
 export function readChoice(userId: string | null, storage: Pick<Storage, 'getItem'> | null = safeStorage()): FrameChoice {
   const part = (kept: unknown, which: FramePart): PartChoice => {
     const { isOpen, width } = (typeof kept === 'object' && kept !== null ? kept : {}) as { isOpen?: unknown; width?: unknown }
@@ -139,11 +143,12 @@ export function readChoice(userId: string | null, storage: Pick<Storage, 'getIte
   }
   try {
     const kept = JSON.parse(storage?.getItem(KEY + (userId ?? '')) ?? 'null') as { tree?: unknown; panel?: unknown; tab?: unknown; hasOutline?: unknown } | null
+    if (kept === null) return firstChoice(storage)
     return {
-      tree: part(kept?.tree, 'tree'),
-      panel: part(kept?.panel, 'panel'),
-      tab: SIDE_TABS.find((one): one is QuietTab => one !== 'agent' && one === kept?.tab) ?? FIRST_CHOICE.tab,
-      hasOutline: kept?.hasOutline === true,
+      tree: part(kept.tree, 'tree'),
+      panel: part(kept.panel, 'panel'),
+      tab: SIDE_TABS.find((one): one is QuietTab => one !== 'agent' && one === kept.tab) ?? FIRST_CHOICE.tab,
+      hasOutline: kept.hasOutline === true,
     }
   } catch {
     return FIRST_CHOICE
@@ -173,6 +178,15 @@ export function chooseFrame(userId: string | null, part: FramePart, change: Part
   next.width = clamp(next.width, LIMITS[part].min, LIMITS[part].max)
   if (next.isOpen === before[part].isOpen && next.width === before[part].width) return
   keep(userId, { ...before, [part]: next }, storage)
+}
+
+/** A document is open: what holds now is this person's choice, whatever happens to the agent on other pages from now on. */
+export function keepFirstChoice(userId: string | null, storage: Pick<Storage, 'getItem' | 'setItem'> | null = safeStorage()): void {
+  try {
+    if (storage?.getItem(KEY + (userId ?? '')) === null) storage.setItem(KEY + (userId ?? ''), JSON.stringify(choiceOf(userId)))
+  } catch {
+    // A full or blocked storage only loses the convenience
+  }
 }
 
 /** The tab that is open beside every document from now on, or whether the outline is unfolded under the tree. */

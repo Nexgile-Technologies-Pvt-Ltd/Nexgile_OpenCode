@@ -60,7 +60,8 @@
   flex-direction: column;
   align-items: center;
   gap: .25rem;
-  padding-block: .1875rem;
+  /* The middle of the first button is the middle of the title: 1.25rem to the text, and half of its line */
+  padding-block: calc(2.4375rem - var(--press) / 2) .1875rem;
   border-inline-start: 1px solid var(--border);
   background: var(--surface-raised);
 
@@ -469,6 +470,13 @@
   flex-direction: column;
 }
 
+/* The text, and what is left of a folded panel */
+.frame-beside {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+
 .frame-bar {
   padding-inline: .1875rem;
 
@@ -568,6 +576,7 @@
 
 .frame-scroll {
   position: relative;
+  min-width: 0;
   min-height: 0;
   flex: 1;
   overflow: auto;
@@ -822,7 +831,7 @@
 }
 
 /* The same words are the first line of the text: that one is the name */
-.document-name.sr-only ~ * .spec-editor .spec-editor-content > h1:first-child {
+.document-name.sr-only ~ * .spec-editor .spec-editor-content > :is(h1:first-child, .spec-under-title:first-child + h1) {
   margin-block-end: 1rem;
   font-size: 1.75rem;
   font-weight: 650;
@@ -830,11 +839,30 @@
 }
 
 /* Under the name of the document, `# Requirements Document` only says which one of its texts this is */
-.document-name:not(.sr-only) ~ * .spec-editor .spec-editor-content > h1:first-child {
+.document-name:not(.sr-only) ~ * .spec-editor .spec-editor-content > :is(h1:first-child, .spec-under-title:first-child + h1) {
   color: var(--text-secondary);
   font-size: var(--fs-label);
   font-weight: 500;
   letter-spacing: 0;
+}
+
+/* What stands under the name (under-title.ts): no part of the text, though it stands in it */
+.spec-editor .spec-editor-content > .spec-under-title {
+  margin-block: -.375rem 1.25rem;
+  cursor: default;
+  font-family: var(--font-sans);
+  font-size: var(--fs-label-sm);
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: start;
+  user-select: none;
+
+  &:empty { display: none; }
+  /* The name is the page's, above the text */
+  &:first-child { margin-block-start: -.625rem; }
+  /* What the text of a document has for its lists and paragraphs is not meant for a form */
+  & :is(ul, ol, li, p) { margin: revert-layer; padding: revert-layer; list-style: revert-layer; }
+  @media print { display: none; }
 }
 
 /* ── the tree ─────────────────────────────────────────────────────────────── */
@@ -1090,6 +1118,7 @@
   .project-page-whole,
   .document-frame,
   .frame-text,
+  .frame-beside,
   .frame-scroll,
   .frame-column {
     position: static !important;
@@ -1101,6 +1130,7 @@
   }
 
   .document-frame > :not(.frame-text),
+  .frame-edge,
   .frame-bar,
   .frame-phases,
   .frame-foot,

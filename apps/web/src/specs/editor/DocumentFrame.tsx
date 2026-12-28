@@ -37,7 +37,7 @@ import { SpecsSearchBar } from '../search/SearchBox'
 import { DocumentAlerts, DocumentAlertsContext, type DocumentAlert } from './DocumentAlerts'
 import { DocumentMenu, DocumentMenuContext } from './document-menu'
 import { PageList } from './page-list'
-import { chooseFrame, chooseInFrame, fitFrame, MARGIN_FROM_REM, onShowTab, onUncoverText, PANEL_WIDTH, roomOfText, stopAfter, TREE_WIDTH, useFrameChoice, WIDTH_STEP, type FramePart, type FrameStop, type PartPlace, type QuietTab, type RevealedBy } from './document-frame'
+import { chooseFrame, chooseInFrame, fitFrame, keepFirstChoice, MARGIN_FROM_REM, onShowTab, onUncoverText, PANEL_WIDTH, roomOfText, stopAfter, TREE_WIDTH, useFrameChoice, WIDTH_STEP, type FramePart, type FrameStop, type PartPlace, type QuietTab, type RevealedBy } from './document-frame'
 import { SIDE_TABS, type SideTab } from './side-panel-places'
 import { nameWithMark, SideTabMarksContext, TabMark, useSideTabMarks, type SideTabMark, type SideTabMarkList } from './SideTabMarks'
 import './document-frame.css'
@@ -156,6 +156,8 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
+
+  useEffect(() => keepFirstChoice(userId), [userId])
 
   const hasAgent = drawer.project !== null
   const isAgentOpen = hasAgent && drawer.open && !drawer.folded
@@ -464,9 +466,19 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
             {isPhone && <FrameButton icon={works ? WorkingPanelIcon : PanelRightOpen} words={phoneWords} mark={phoneMark} onClick={(from) => openPanel(tab, from)} data={{ 'data-frame-open': tab, 'data-agent-drawer-toggle': '' }} />}
           </div>
           {!isPhone && <div ref={slotRefs.phases} className="frame-phases" />}
-          <div className="frame-scroll" role="region" aria-label={label} tabIndex={0} data-frame-scroll="">
-            <div className="frame-column" data-wide={isWide ? '' : undefined}>{children}</div>
-            <div ref={slotRefs.margin} className="frame-margin" />
+          <div className="frame-beside">
+            <div className="frame-scroll" role="region" aria-label={label} tabIndex={0} data-frame-scroll="">
+              <div className="frame-column" data-wide={isWide ? '' : undefined}>{children}</div>
+              <div ref={slotRefs.margin} className="frame-margin" />
+            </div>
+            {/* Beside the text, not above it: the first button stands on the line of the title */}
+            {!isPhone && fit.panel.place !== 'beside' && (
+              <aside aria-label={t('specs.frame.panel')} className="frame-edge" {...inertIf(fit.panel.place === 'over')} data-frame-part="panel" data-frame-edge="">
+                {tabs.map(({ id: which, hint, Icon, mark }) => (
+                  <FrameButton key={which} icon={Icon} words={hint} mark={mark} onClick={(from) => openPanel(which, from)} data={{ 'data-frame-open': which, ...(which === 'agent' ? { 'data-agent-drawer-toggle': '' } : {}) }} />
+                ))}
+              </aside>
+            )}
           </div>
           <div ref={slotRefs.foot} className="frame-foot" />
           {/* A phone has three lines over the text already, and a thumb is below */}
@@ -524,13 +536,6 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
             </div>
           ))}
         </aside>
-        {!isPhone && fit.panel.place !== 'beside' && (
-          <aside aria-label={t('specs.frame.panel')} className="frame-edge" {...inertIf(fit.panel.place === 'over')} data-frame-part="panel" data-frame-edge="">
-            {tabs.map(({ id: which, hint, Icon, mark }) => (
-              <FrameButton key={which} icon={Icon} words={hint} mark={mark} onClick={(from) => openPanel(which, from)} data={{ 'data-frame-open': which, ...(which === 'agent' ? { 'data-agent-drawer-toggle': '' } : {}) }} />
-            ))}
-          </aside>
-        )}
         <p role="status" className="sr-only" data-frame-said="">{said}</p>
       </div>
     </DocumentAlertsContext.Provider>

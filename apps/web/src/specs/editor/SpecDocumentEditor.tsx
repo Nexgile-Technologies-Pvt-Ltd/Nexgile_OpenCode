@@ -33,6 +33,7 @@ import { formatDate } from '../../format'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { isMac } from '@/lib/platform'
@@ -63,6 +64,7 @@ import { availableModes, defaultMode, editingWithheldBecause, modeOfShortcut, ne
 import { Outline } from './Outline'
 import { PresenceBar } from './PresenceBar'
 import { createAnnouncer, firstHeadingOf, nextAnnouncement, outlineOf, presentPeople, sectionAt, ANNOUNCE_EVERY_MS, type OutlineEntry, type PresentPerson } from './presence'
+import { useUnderTitle } from './under-title'
 import { eventsProjectOf, useSuggestModeController, type MentionPeopleFrom, type SpecDocumentContext, type SpecEditorMode } from './registries'
 import { revealRange } from './reveal'
 import { useSuggestionOfAddress } from '../suggestions/in-view'
@@ -166,6 +168,8 @@ export interface SpecDocumentEditorProps {
   bar?: DocumentBar
   /** PGE-1: the level 1 heading that the text begins with, or null; a page that writes the document's name above the text leaves it out then. */
   onFirstHeading?: (words: string | null) => void
+  /** What stands under the document's name. `isInText`: the text begins with that name (`onFirstHeading`), so it stands after its first line. */
+  underTitle?: { isInText: boolean; children: ReactNode } | undefined
   /** Shown above the document, in every view of it but an old version. */
   above?: (parts: EditorParts) => ReactNode
   /** Shown in place of the editor, which stays connected underneath; null for the editor itself. */
@@ -179,7 +183,7 @@ const SELECTION_TEXT_MAX = 20_000
 const NO_RIGHTS: readonly string[] = []
 
 export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
-  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, onUnsent, shared = false, guest = false, part = false, specTitle, agentLabel, mentionPeople, projectEvents = false, bar, onFirstHeading, above, instead } = props
+  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, onUnsent, shared = false, guest = false, part = false, specTitle, agentLabel, mentionPeople, projectEvents = false, bar, onFirstHeading, underTitle, above, instead } = props
   const { t, i18n } = useTranslation()
   const frame = useDocumentFrame()
   const { hasOutline } = useFrameTabs()
@@ -345,6 +349,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     ...(projectEvents ? { projectEvents: true } : {}),
   }
   useFirstHeading(editor, onFirstHeading)
+  const underName = useUnderTitle(editor, underTitle ? underTitle.isInText : null)
   // AGT-1: the agent drawer reads this document first, with the passage selected and the heading at the caret
   useEditorAgentContext({ documentId: documentInfo.id, title: agentLabel ?? documentInfo.title, kind: documentInfo.kind, editor, selection })
   // ACC-3: the project home's Continue where you left off (this browser's list); not a document shared from outside
@@ -491,6 +496,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   )
   const hosts = (
     <>
+      {underTitle && underName && createPortal(underTitle.children, underName)}
       <CheckAtCaret editor={editor} />
       {!outside && !source && <PlaceFollower editor={editor} ctx={ctx} />}
       {!source && <InsertEarsHost documentId={documentInfo.id} editor={editor} />}
@@ -932,7 +938,8 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
       const box = area.current?.getBoundingClientRect()
       try {
         const end = editor.view.coordsAtPos(to)
-        if (box) setPlace({ top: end.bottom - box.top + 6, left: Math.max(0, Math.min(end.left - box.left, box.width - 200)) })
+        const firstLine = editor.view.coordsAtPos(editor.state.selection.from)
+        if (box) setPlace({ top: end.bottom - box.top + 6, left: Math.max(0, Math.min(end.left - box.left, box.width - 200)), firstLine: firstLine.top - box.top })
       } catch {
         setPlace({ top: 0, left: 0 })
       }

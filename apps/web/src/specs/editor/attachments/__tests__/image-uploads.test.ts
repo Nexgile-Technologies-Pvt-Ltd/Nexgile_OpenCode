@@ -470,6 +470,23 @@ describe('the upload placeholders', () => {
     expect(serializeSpecDoc(view.state.doc)).not.toContain('/attachments/')
   })
 
+  test('another plugin comes while a picture is on its way: the editor makes the plugins anew, and the picture arrives', async () => {
+    const w = world()
+    const { view, uploads } = editor(w)
+    uploads.start([png()], endOf(view.state, 'login'))
+    uploads.leave()
+    uploads.attach(view as unknown as EditorView)
+    await flush()
+    await flush()
+    expect(serializeSpecDoc(view.state.doc)).toContain('/attachments/')
+
+    // nobody takes it up again: the editor has ended
+    uploads.start([png()], endOf(view.state, 'login'))
+    uploads.leave()
+    await flush()
+    expect(uploads.states().size).toBe(0)
+  })
+
   test('the uploads of another editor are its own', () => {
     const a = new ImageUploads(setupWith(world()))
     expect(a.states().size).toBe(0)

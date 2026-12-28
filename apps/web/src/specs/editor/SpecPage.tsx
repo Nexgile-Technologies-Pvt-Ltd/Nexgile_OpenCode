@@ -169,6 +169,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   }, [loadSpec])
 
   const ready = spec.status === 'ready' ? spec.value : null
+  const isNameInText = ready !== null && firstHeading !== null && isSameName(firstHeading, ready.title)
   /** Another tab than a document's is open. */
   const aside = contractId !== null || impact || plan
   // an API contract is approved and locked with the Design phase
@@ -579,6 +580,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
                   onUnsent={hold.onUnsent}
                   bar={bar}
                   onFirstHeading={setFirstHeading}
+                  // DFT-5: at the name, whether the page writes that or the text has it as its first line
+                  underTitle={isNew ? { isInText: isNameInText, children: <LooksAfterThis client={client} orgId={org.orgId} project={project} documentId={doc.value.id} /> } : undefined}
                 />
                 {!isNew && signatures}
               </div>
@@ -616,9 +619,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
             <InFrame part="steps">{band}</InFrame>
             <InFrame part="published">{repository}{signatures}</InFrame>
             <div ref={page} data-spec-page={ready.slug}>
-              {/* DFT-5: above the name, which the text itself often has as its first line */}
-              {!aside && doc.status === 'ready' && <LooksAfterThis client={client} orgId={org.orgId} project={project} documentId={doc.value.id} className="mb-4" />}
-              <DocumentName title={ready.title} isInText={!aside && doc.status === 'ready' && firstHeading !== null && isSameName(firstHeading, ready.title)} />
+              <DocumentName title={ready.title} isInText={!aside && doc.status === 'ready' && isNameInText} />
               <div className="flex min-w-0 flex-col gap-4">{body}</div>
             </div>
           </>

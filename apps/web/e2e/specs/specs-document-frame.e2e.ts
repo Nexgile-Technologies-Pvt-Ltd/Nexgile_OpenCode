@@ -26,7 +26,7 @@ import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { signInNew } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { approvedNotice, chooseMode, inDocumentMenu, isInDocumentMenu, modesOffered } from './support/document-actions.ts'
-import { firstTextLine } from './support/measure.ts'
+import { controlsAbove, firstTextLine } from './support/measure.ts'
 import type { SideTab } from '../../src/specs/editor/side-panel-places.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -242,6 +242,89 @@ test.describe('the page of a document', () => {
     await second.locator('[data-frame-open-tree]').click()
     expect(await width(second, 'tree')).toBe(280)
     await second.close()
+  })
+
+  test('who had closed the agent before finds the panel folded: its buttons stand beside the text, not above it, and one press opens it for good', async ({ page, browser, specsTeam }) => {
+    test.setTimeout(120_000)
+    const { team, url } = await shop(await specsTeam(browser, TEAM))
+    await page.addInitScript(() => {
+      // a page that is not the app's has no storage
+      if (location.protocol.startsWith('http') && window.top === window && localStorage.getItem('nexgile.specs.agentDrawer') === null) localStorage.setItem('nexgile.specs.agentDrawer', JSON.stringify({ open: false }))
+    })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openShown(page, team, url(), ready(page))
+    for (const width of [1440, 1280, 1024]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect(page.locator('[data-frame-edge]')).toBeVisible()
+      await expect(panel(page)).toBeHidden()
+      const first = await firstTextLine(page, '[data-spec-page]')
+      expect(first.top).toBeLessThan(160)
+      const above = await controlsAbove(page, first.top)
+      expect(above.length, `${width} pixels: ${above.join(', ')}`).toBeLessThanOrEqual(15)
+      const [title, button] = [(await name(page).boundingBox())!, (await page.locator('[data-frame-edge] button').first().boundingBox())!]
+      expect(Math.abs(title.y + title.height / 2 - (button.y + button.height / 2)), 'the first button stands on the line of the title').toBeLessThan(3)
+      expect(button.x + button.width).toBeLessThanOrEqual(width)
+    }
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.locator('[data-frame-open="comments"]').click()
+    await expect(tab(page, 'comments')).toHaveAttribute('aria-selected', 'true')
+    await reloadShown(page, team, ready(page))
+    await expect(tab(page, 'comments')).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('[data-frame-edge]')).toHaveCount(0)
+  })
+
+  test('what belongs to the name stands under it and is no part of the text, whether the page writes the name or the text begins with it', async ({ page, browser, specsTeam }) => {
+    test.setTimeout(180_000)
+    const { team, spec, url } = await shop(await specsTeam(browser, TEAM), requirements(2))
+    await seedDocument(team, spec.documents.design!, '# Saved basket\n\nEvery basket has one owner.')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const line = page.locator('[data-under-title]')
+    const order = () => page.evaluate(() => {
+      const tops = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+      const name = document.querySelector('[data-document-name]:not(.sr-only)') ?? document.querySelector('[data-spec-editor-content] > h1')!
+      const next = document.querySelector('[data-under-title] ~ :is(h1, p)')!
+      return { gap: tops('[data-under-title]').top - name.getBoundingClientRect().bottom, isBeforeText: next.getBoundingClientRect().top >= tops('[data-under-title]').bottom }
+    })
+    for (const document of ['requirements', 'design']) {
+      await openShown(page, team, url(document), ready(page))
+      await expect(line).toContainText('Looks after this: you')
+      expect((await firstTextLine(page, '[data-spec-page]')).text).toBe('Saved basket')
+      const { gap, isBeforeText } = await order()
+      expect(gap, document).toBeGreaterThanOrEqual(0)
+      expect(gap, document).toBeLessThan(16)
+      expect(isBeforeText).toBe(true)
+      await expectNoSeriousViolations(page)
+    }
+
+    // The design begins with the name. Writing in it, with the words of the form beside it, changes only what was meant
+    await caretAtEndOf(page, 'Saved basket')
+    await page.keyboard.type(' of a customer')
+    await expect(editorContent(page).locator('h1')).toHaveText('Saved basket of a customer')
+    await expect(line).toContainText('Looks after this: you')
+    await page.locator('[data-looks-after-change]').press('Enter')
+    await page.keyboard.type('Edd')
+    await expect(page.locator('[data-person-option]')).toHaveCount(1)
+    await page.keyboard.press('Enter')
+    await expect(page.locator('[data-person-option]')).toBeHidden()
+    expect(await documentText(page)).toBe('Saved basket of a customerEvery basket has one owner.')
+    await page.getByRole('button', { name: en('common.cancel'), exact: true }).click()
+    await expect(page.locator('[data-looks-after-change]')).toBeFocused()
+    // all of the text is the text alone
+    await editorContent(page).focus()
+    await page.keyboard.press('ControlOrMeta+a')
+    const copied = await editorContent(page).evaluate((element) => {
+      const data = new DataTransfer()
+      const event = new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true })
+      if (event.clipboardData !== data) Object.defineProperty(event, 'clipboardData', { value: data })
+      element.dispatchEvent(event)
+      return data.getData('text/plain')
+    })
+    expect(copied).toContain('Every basket has one owner.')
+    expect(copied).not.toContain('Looks after')
+    expect(await untilStored(team, spec.documents.design!, (markdown) => markdown.includes('of a customer'), 'the longer name')).not.toContain('Looks after')
+    await page.emulateMedia({ media: 'print' })
+    await expect(line).toBeHidden()
   })
 
   test('the keyboard: F6 from part to part, the tabs, Alt+J and Escape, and the focus is never lost', async ({ page, browser, specsTeam }) => {

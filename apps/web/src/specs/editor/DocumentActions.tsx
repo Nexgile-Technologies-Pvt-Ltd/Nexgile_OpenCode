@@ -98,8 +98,11 @@ export function DocumentToolbar({ ctx, grouped = false }: { ctx: SpecDocumentCon
 
 /** Where the selection menu sits, in the editor area's coordinates (null: no menu). */
 export interface MenuPlace {
+  /** Below the last line of the selection. */
   top: number
   left: number
+  /** The top of its first line, for a menu that has to stand above it. */
+  firstLine?: number
 }
 
 /** How long a double click can still become a triple one. */

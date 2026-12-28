@@ -55,7 +55,7 @@ export const editorContent = (page: Page) => page.locator('[data-spec-editor-con
  */
 export const documentText = (page: Page) => editorContent(page).evaluate((element) => {
   const copy = element.cloneNode(true) as HTMLElement
-  for (const drawn of copy.querySelectorAll('[data-criterion-tests], [data-source-mark]')) drawn.remove()
+  for (const drawn of copy.querySelectorAll('[data-criterion-tests], [data-source-mark], [data-under-title]')) drawn.remove()
   return copy.textContent
 })
 export const collabStatus = (page: Page) => page.locator('[data-collab-status]')
