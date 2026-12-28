@@ -8,7 +8,7 @@ import { PlatformApiError, type AgentJob, type KnowledgeFile, type KnowledgePict
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { OrgSwitchView } from '../../../settings/OrgSwitchPanel'
 import { DescribeDrawings, lastJobWords, openPictures, PictureItem, pictureSrc, stillChanging, type PictureItemProps } from '../FilePictures'
-import { FileRow } from '../KnowledgePanel'
+import { FileRow } from '../FileRow'
 import { knowledgeProblem } from '../model'
 
 const none = () => undefined

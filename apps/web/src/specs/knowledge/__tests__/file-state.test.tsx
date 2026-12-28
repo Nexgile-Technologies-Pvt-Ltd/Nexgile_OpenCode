@@ -9,7 +9,7 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { restsOnLines } from '../../approvals/model'
 import { doubtOf } from '../../sources/model'
 import { FileState, StateBadge, StateForm, type FileStateProps } from '../FileState'
-import { SearchHits } from '../KnowledgePanel'
+import { SearchHits } from '../SearchHits'
 import { badgeOf, DONE_KEYS, markOf, namedFile, PLACE_KEYS, reasonOf, STATE_CHOICES } from '../state-model'
 
 type File = Pick<KnowledgeFile, 'id' | 'name' | 'documentState' | 'replacedBy'>
