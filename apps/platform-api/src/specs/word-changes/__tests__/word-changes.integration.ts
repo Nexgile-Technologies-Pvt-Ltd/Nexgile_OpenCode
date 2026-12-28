@@ -596,6 +596,20 @@ describe('words', () => {
     expect(failed).toEqual([])
   })
 
+  test('two words of which one is bold become one, and are as before after going back', async () => {
+    const s = await scene()
+    const f = await feature(s, ['The **insurance** policy ends.', 'The insurance *policy* of [a customer](https://example.test/x) `ends`.'], { more: '\n### The **insurance** policy\n\n- A letter is sent.\n' })
+    expect(f.markdown).toContain('**insurance** policy')
+    const id = await madeAll(s, exchange([{ from: 'insurance policy', to: 'contract' }]))
+    expect((await put(s, id)).rules).toEqual(count({ all: 2, changed: 2 }))
+    ok(await act(s, id, 'follow', { kind: 'name' }), WordChange)
+    await settle()
+    expect((await rulesOf(s, f.id)).map((r) => r.text)).toEqual(['The contract ends.', 'The contract of a customer ends.', 'A letter is sent.'])
+    expect(await markdownOf(f.id)).not.toContain('insurance')
+    await back(s, id)
+    expect(await markdownOf(f.id)).toBe(f.markdown)
+  })
+
   test('wrong input is told at its field, and nothing is made', async () => {
     const s = await scene()
     await feature(s, ['The policy ends.'])
@@ -1003,6 +1017,23 @@ describe('what people and agents said of a rule', () => {
     for (const t of [one!, two!]) expect((await app.call(P.second, 'POST', `${org()}/suggestions/${t.id}/accept`, {})).status).toBe(200)
     await until(async () => (await markdownOf(f.id)).includes('contract two'))
     expect((await rulesOf(s, f.id)).map((r) => [r.text, r.confirmed])).toEqual([['The contract one ends after a year.', false], ['The contract two ends.', true]])
+  })
+
+  test('the job is cut off after it wrote a suggestion: the same one waits, and there is no second', async () => {
+    const s = await scene()
+    const f = await feature(s, ['The policy ends.'])
+    await confirm(f)
+    const id = await madeAll(s, exchange())
+    await put(s, id)
+    const suggestions = async () => ((await w.t.admin`select id, status from spec_suggestions where document_id = ${f.id}`) as Array<{ id: string; status: string }>).map((r) => [r.id, r.status])
+    const [waiting] = await suggestions()
+    await w.t.admin`update word_change_texts set state = 'made', suggestion_id = null where change_id = ${id}`
+    await w.t.admin`update word_changes set state = 'putting', putting = 'rule' where id = ${id}`
+    await inOrg((tx) => queuePut(tx, id))
+    await settle()
+    expect((await get(s, id)).rules).toEqual(count({ all: 1, proposed: 1 }))
+    expect((await texts(s, id)).map((t) => t.suggestionId)).toEqual([waiting![0]])
+    expect(await suggestions()).toEqual([waiting])
   })
 
   test('back, and a suggestion is taken before the job comes to it: its rule goes back too', async () => {

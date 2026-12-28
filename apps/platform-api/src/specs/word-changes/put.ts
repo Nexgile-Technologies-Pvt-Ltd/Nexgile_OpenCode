@@ -318,8 +318,6 @@ async function propose(env: WordChangesEnv, w: Writing, documentId: string, way:
     const made = await createWrittenSuggestion(env.suggestions, { userId: w.userId, source: 'person' }, w.orgId, documentId, {
       id: text.id,
       write: correctRule({ ref: rule.ref, key: rule.textKey, nth: rule.nth }, way.to.words),
-      // the person who pressed the button is the only one who has to know, and the page tells them
-      quiet: true,
     })
     return 'skipped' in made ? { ...stays(text, false, 'in_the_way'), isConfirmed: true } : proposed
   } catch (err) {
