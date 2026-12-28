@@ -82,7 +82,7 @@ const fresh = async () => {
 }
 
 /** What a monitoring tool does: a JSON post from a server, without a cookie or an origin. */
-async function post(secret: string, body: unknown, how: { raw?: BodyInit; type?: string | null; ip?: string; headers?: Record<string, string> } = {}): Promise<Answer> {
+async function post(secret: string, body: unknown, how: { raw?: string | Uint8Array<ArrayBuffer>; type?: string | null; ip?: string; headers?: Record<string, string> } = {}): Promise<Answer> {
   const res = await w.fetch(`${BASE}/api/v1/feedback/alarms/${secret}`, {
     method: 'POST',
     headers: { ...(how.type === null ? {} : { 'content-type': how.type ?? 'application/json' }), ...(how.ip ? { 'x-test-ip': how.ip } : {}), ...how.headers },

@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { batches, type Call } from '../receive.ts'
 
-const call = (title: string): Call => ({ tool: 'own', alarms: [{ title } as Call['alarms'][number]] })
-const titleOf = (c: Call) => c.alarms[0]!.title
+const call = (name: string): Call => ({ tool: 'own', alarms: [{ name } as Call['alarms'][number]] })
+const titleOf = (c: Call) => c.alarms[0]!.name!
 
 /** Notes each batch; `refuse` makes one fail. */
 function taker(refuse: (titles: string[]) => boolean = () => false) {

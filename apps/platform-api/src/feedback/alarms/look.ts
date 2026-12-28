@@ -6,7 +6,7 @@
  * the alarms go on with what is known.
  */
 import type { Db } from '@nexgile/db'
-import { FEEDBACK_ALARM_LIMITS } from '@nexgile/platform-client'
+import { FEEDBACK_ALARM_LIMITS, type AlarmMerge } from '@nexgile/platform-client'
 import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -69,7 +69,7 @@ export async function lookAtAlarms(env: AlarmLookEnv, orgId: string, projectId: 
         env.logger.warn('What was merged before an alarm could not be read', { event: 'feedback.alarm_look_failed', org_id: orgId, project_id: projectId, error: err instanceof Error ? err.name : 'unknown' }),
       )
     : null
-  const found = []
+  const found: Array<{ id: string; began: string; merges: AlarmMerge[] | null }> = []
   for (const a of alarms) found.push({ id: a.itemId, began: a.beganAt.toISOString(), merges: (await merges?.before(a.service, a.beganAt, (a.service && code.get(serviceKey(a.service))) || [])) ?? null })
   await env.db.withOrg(
     orgId,

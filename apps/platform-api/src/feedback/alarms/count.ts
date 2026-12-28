@@ -65,7 +65,7 @@ export async function countAlarms(tx: OrgTx, env: FeedbackEnv, projectId: string
   const known = new Map<string, Working>()
   for (const [mark, row] of await alarmsOfMarks(tx, projectId, marked.map((m) => m.mark))) known.set(mark, { row, changed: false, isBack: false })
   const quietSince = now.getTime() - L.sameWithinDays * DAY_MS
-  const isFresh = (w: Working | undefined): w is Working => w !== undefined && w.row.lastAt.getTime() > quietSince
+  const isFresh = (w: Working): boolean => w.row.lastAt.getTime() > quietSince
   let isNew = 0
   // both are read when the first alarm needs them
   let different: number | null = null
@@ -130,7 +130,7 @@ export async function countAlarms(tx: OrgTx, env: FeedbackEnv, projectId: string
     const own = known.get(mark)
     const messageId = alarm.messageId && digest(alarm.messageId)
     if (alarm.state === 'resolved') {
-      if (isFresh(own)) {
+      if (own && isFresh(own)) {
         if (own.row.state === 'firing') await over(own, ending(alarm, own.row, now))
         return 'resolved'
       }
@@ -147,7 +147,7 @@ export async function countAlarms(tx: OrgTx, env: FeedbackEnv, projectId: string
     const remember = (row: AlarmRow) => {
       if (messageId) row.messageIds = [...row.messageIds, messageId].slice(-REMEMBERED)
     }
-    if (isFresh(own)) {
+    if (own && isFresh(own)) {
       const { row } = own
       remember(row)
       Object.assign(row, { title: words.title, severity: words.severity ?? row.severity, latestText: words.text ?? row.latestText, link: words.link ?? row.link })

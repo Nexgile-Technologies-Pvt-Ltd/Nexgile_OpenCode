@@ -2246,7 +2246,7 @@ stands in a page and can only send, a list of addresses (origins) and an optiona
   `feedback.application_file_no_room`. Audit: `feedback.sender_*`, and `feedback.item_created` with the actor `anonymous`. Kill switch
   `specs.feedback_button`.
 
-**Alarms from production (BTN-4, #1929; migration `0464_feedback_alarms.sql`, `src/feedback/alarms/`; guide
+**Alarms from production (BTN-4, #1929; migration `0466_feedback_alarms.sql`, `src/feedback/alarms/`; guide
 [docs/specs/feedback.md](../../docs/specs/feedback.md#alarms-from-production))**: a monitoring tool posts to a project's address, and the same alarm
 stays one item of source `alarm`.
 
