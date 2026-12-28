@@ -62,6 +62,21 @@ export function ConnectionsMap({ shown, width, words, focus, onOpen, onUnfold, g
     onShown?.()
   })
 
+  const standing = useRef(current)
+  standing.current = current
+  // the name of the sheet has the focus when it opens: an arrow key leads from there into the map, past the buttons between them
+  useEffect(() => {
+    const sheet = canvas.current?.closest('[data-side-sheet]')
+    const intoMap = (event: Event) => {
+      const { key, target, altKey, ctrlKey, metaKey, shiftKey } = event as globalThis.KeyboardEvent
+      if (!isMapKey(key) || altKey || ctrlKey || metaKey || shiftKey || !(target as Element).matches('[data-sheet-title]')) return
+      event.preventDefault()
+      boxOf(standing.current)?.focus()
+    }
+    sheet?.addEventListener('keydown', intoMap)
+    return () => sheet?.removeEventListener('keydown', intoMap)
+  }, [])
+
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (!isMapKey(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     event.preventDefault()
