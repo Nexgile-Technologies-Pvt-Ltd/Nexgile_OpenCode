@@ -383,7 +383,7 @@ describe('the run panel', () => {
     expect(text).toContain('nex-3-create-the-user-model')
     expect(text).toContain(en('specs.cloudRun.panel.costValue', { spent: '0.42', budget: '5.00' }))
     expect(text).toContain('Dana Owner')
-    expect(html).toContain(`href="/o/acme-dev/agents/w/${WS_A}?route=projects%2Fproject%2Fproj-1"`)
+    expect(html).toContain(`href="/o/acme-dev/agents/w/${WS_A}?route=projects%2Fproject%2Fproj-1&amp;thread=thread-1"`)
     expect(html).toContain('data-run-open-thread=""')
     // the heading takes the focus for View run
     expect(html).toMatch(/<h2[^>]*tabindex="-1"/)
@@ -614,8 +614,8 @@ describe('the run panel', () => {
     expect(activeRunOf([run({ status: 'finished' }), run({ id: 'b', status: 'needs_you' })])?.id).toBe('b')
     expect(activeRunOf([run({ status: 'refused' })])).toBeNull()
     expect(openThreadHref('acme-dev', run({ threadId: null }))).toBeNull()
-    // a workspace of several repositories: the link names the run's project, not only the workspace
-    expect(openThreadHref('acme-dev', run({ threadId: 'thr_1', workspaceId: 'ws1', runnerProjectId: 'proj_7a7a8da6' }))).toBe('/o/acme-dev/agents/w/ws1?route=projects%2Fproject%2Fproj_7a7a8da6')
+    // a workspace of several repositories: the link names the run's project, not only the workspace; and the thread, which opens beside its chat
+    expect(openThreadHref('acme-dev', run({ threadId: 'thr_1', workspaceId: 'ws1', runnerProjectId: 'proj_7a7a8da6' }))).toBe('/o/acme-dev/agents/w/ws1?route=projects%2Fproject%2Fproj_7a7a8da6&thread=thr_1')
     expect(openThreadHref('acme-dev', run({ threadId: 'thr_1', workspaceId: 'ws1', runnerProjectId: null }))).toBe('/o/acme-dev/agents/w/ws1')
     expect(usd(0)).toBe('0.00')
     expect(usd(0.004)).toBe('0.0040')

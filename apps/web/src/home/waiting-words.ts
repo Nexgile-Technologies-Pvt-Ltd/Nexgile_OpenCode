@@ -44,11 +44,12 @@ const REVIEWS = {
   none: null,
 } as const
 
-/** The chat in the workspace it belongs to. */
-export function chatPath(orgSlug: string, chat: { workspaceId: string; runnerProjectId: string | null; sessionId?: string | null }): string {
+/** The chat in the workspace it belongs to; with a thread, that thread is open beside its project's chat. */
+export function chatPath(orgSlug: string, chat: { workspaceId: string; runnerProjectId: string | null; threadId?: string | null; sessionId?: string | null }): string {
   const path = workspacePath(orgSlug, chat.workspaceId)
   if (chat.sessionId) return `${path}?route=${encodeURIComponent(routes.view.allSessions(chat.sessionId))}`
-  return chat.runnerProjectId ? `${path}?route=${encodeURIComponent(`projects/project/${chat.runnerProjectId}`)}` : path
+  if (!chat.runnerProjectId) return path
+  return `${path}?route=${encodeURIComponent(`projects/project/${chat.runnerProjectId}`)}${chat.threadId ? `&thread=${encodeURIComponent(chat.threadId)}` : ''}`
 }
 
 export function waitingWords(entry: OrgHomeWaitingEntry, orgSlug: string, now: number): WaitingWords {
