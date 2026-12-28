@@ -3,25 +3,31 @@
  *
  * - Somebody makes a token there and gives it to a build: the request that the page shows, and the script that it offers, are run as they are,
  *   by a real shell with a real curl, and send a package to a project.
+ * - The whole way: an expert makes a project in Studio, and from then on a build sends it. A mistake is named with its file and line, the tests run in
+ *   a real Runtime, people approve the map and the release, and the Runtime works with what the build has sent. The model behind it follows a script.
  * - The rights that are ticked: what the role does not allow, what the dialog offers, and that they outlive a sign-in again, a reload and a
  *   second tab. The way with the keyboard alone, with axe in both themes, at every width.
  * - A copy that the browser refuses, an answer that is lost, and the page with the switch off.
  *
  * What a token may do is tested in apps/platform-api/src/studio/programs/__tests__.
  */
-import { spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { expect, test } from '../support/fixtures.ts'
+import { expect, signInAs, test } from '../support/fixtures.ts'
 import { freshOwner } from '../support/notifications.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { platformClient } from '../support/platform.ts'
 import { browserStorageText, en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { filesOf } from './support/code.ts'
 import { Hands } from './support/hands.ts'
 import { example, makeProject } from './support/projects.ts'
+import { approveAll, releasesPath } from './support/releases.ts'
+import { startProgram, type RuntimeProgram } from './support/runtime-program.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, studioPaths, type StudioOrg } from './support/studio.ts'
 
 // A person makes at most ten tokens in an hour, so each test has one of its own
@@ -78,10 +84,14 @@ function repository(files: { path: string; content: string }[]): string {
   return folder
 }
 /** Runs it as a build server does. The local stack is not reached through a proxy. */
-function shell(folder: string, command: string, env: Record<string, string>): { code: number | null; out: string; err: string } {
+async function shell(folder: string, command: string, env: Record<string, string>): Promise<{ code: number | null; out: string; err: string }> {
   const local = 'localhost,127.0.0.1,::1'
-  const { status, stdout, stderr } = spawnSync('sh', ['-c', command], { cwd: folder, encoding: 'utf8', timeout: 60_000, env: { PATH: process.env.PATH!, HOME: folder, no_proxy: local, NO_PROXY: local, ...env } })
-  return { code: status, out: stdout, err: stderr }
+  const program = spawn('sh', ['-c', command], { cwd: folder, stdio: ['ignore', 'pipe', 'pipe'], timeout: 150_000, env: { PATH: process.env.PATH!, HOME: folder, no_proxy: local, NO_PROXY: local, ...env } })
+  let [out, err] = ['', '']
+  program.stdout.on('data', (text: Buffer) => { out += text.toString() })
+  program.stderr.on('data', (text: Buffer) => { err += text.toString() })
+  const code = await new Promise<number | null>((done, fail) => program.on('close', done).on('error', fail))
+  return { code, out, err }
 }
 
 test('a person makes a token, and a build sends a package with what the page gives them', async ({ page, org, browserName, context }) => {
@@ -121,9 +131,9 @@ test('a person makes a token, and a build sends a package with what the page giv
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(request)
     }
     // a person made the project, so the first build says that it takes the place of what is there
-    const refused = shell(folder, request, { ID: project.id, TOKEN: token })
+    const refused = await shell(folder, request, { ID: project.id, TOKEN: token })
     expect(JSON.parse(refused.out)).toMatchObject({ error: { code: 'conflict', message: expect.stringContaining('"newest"') } })
-    const sent = shell(folder, `${request.trimEnd()} -F base=newest`.replace('build-4711', 'build-4712'), { ID: project.id, TOKEN: token })
+    const sent = await shell(folder, `${request.trimEnd()} -F base=newest`.replace('build-4711', 'build-4712'), { ID: project.id, TOKEN: token })
     expect(sent.code, sent.err).toBe(0)
     const answer = JSON.parse(sent.out) as Record<string, unknown>
     // what the page says about the answer is what comes
@@ -144,7 +154,7 @@ test('a person makes a token, and a build sends a package with what the page giv
     const url = (await page.locator('[data-programs-address]').textContent())!
     const broken = join(folder, 'agents/refunds/workflows/refund.yaml')
     writeFileSync(broken, `${readFileSync(broken, 'utf8')}\nnobody_knows: 1\n`)
-    const checked = shell(folder, 'sh ci/send-to-studio.sh agents/refunds 4712', { STUDIO_URL: url, STUDIO_PROJECT: project.id, STUDIO_TOKEN: token, STUDIO_UNTIL: 'check' })
+    const checked = await shell(folder, 'sh ci/send-to-studio.sh agents/refunds 4712', { STUDIO_URL: url, STUDIO_PROJECT: project.id, STUDIO_TOKEN: token, STUDIO_UNTIL: 'check' })
     expect([checked.code, `${checked.out}${checked.err}`]).toEqual([1, expect.stringMatching(/agents\/refunds\/workflows\/refund\.yaml:\d+: /)])
 
     // each version says with which token it came
@@ -152,6 +162,114 @@ test('a person makes a token, and a build sends a package with what the page giv
     await expect(page.getByText('Build server').first()).toBeVisible()
   } finally {
     rmSync(folder, { recursive: true, force: true })
+  }
+})
+
+test('an expert begins a project in Studio, a build takes it on, people approve it, and a Runtime works with what the build has sent', async ({ page, org, addMember, browser }) => {
+  test.setTimeout(300_000)
+  await addMember(org, 'editor@acme.test', 'editor')
+  await addMember(org, 'admin@acme.test', 'admin')
+  const windowOf = async (email: string, path: string) => {
+    const one = await (await browser.newContext()).newPage()
+    await signInAs(one, email, path, { fresh: true })
+    return one
+  }
+  const expert = await windowOf('editor@acme.test', studioPaths.home(org.slug))
+  let [runtime, folder]: [RuntimeProgram | null, string | null] = [null, null]
+  try {
+    // ── the expert takes the template for a refund, and makes a token with all three rights
+    await expert.locator('[data-studio-new]').click()
+    const template = expert.getByRole('dialog', { name: en('studio.projects.new') })
+    await template.getByLabel(en('studio.projects.title')).fill('Refund a customer')
+    await template.getByRole('radio', { name: 'Fixed flow', exact: true }).click()
+    await expert.keyboard.press('Enter')
+    await expect(expert.locator('[data-step="book"]')).toBeVisible()
+    const project = { id: /projects\/([0-9a-f-]{36})/.exec(expert.url())![1]! }
+    folder = repository([...(await filesOf(expert, org, project)).files].map(([path, content]) => ({ path, content })))
+    const at = (path: string) => join(folder!, 'agents/refunds', path)
+    const change = (path: string, from: string, to: string) => {
+      const before = readFileSync(at(path), 'utf8')
+      expect(before.split(from)).toHaveLength(2)
+      writeFileSync(at(path), before.replace(from, to))
+    }
+    await openPrograms(expert, org, '?rights=read,write,release&example=script')
+    mkdirSync(join(folder, 'ci'))
+    writeFileSync(join(folder, 'ci/send-to-studio.sh'), await textOf(expert))
+    const settings = { STUDIO_URL: (await expert.locator('[data-programs-address]').textContent())!, STUDIO_PROJECT: project.id, STUDIO_TOKEN: await makeToken(expert, 'Pipeline of refunds') }
+    const build = (number: number, more: Record<string, string> = {}) => shell(folder!, `sh ci/send-to-studio.sh agents/refunds ${number} "$MESSAGE"`, { ...settings, MESSAGE: `Build ${number}`, ...more })
+
+    // ── the owner makes the key, and connects the Runtime of the company
+    await signInAs(page, org.owner.email, releasesPath(org, project, { page: 'key' }), { fresh: true })
+    await page.getByLabel('Name of the key').fill('Key of 2027')
+    await page.getByRole('button', { name: 'Make the key' }).click()
+    const publicKey = test.info().outputPath('public-key.pem')
+    writeFileSync(publicKey, await page.locator('[data-signing-key]').first().getByText('-----BEGIN PUBLIC KEY-----').innerText())
+    await page.goto(`${studioPaths.home(org.slug)}/runtimes`)
+    await page.locator('[data-connect-runtime]').click()
+    const connect = page.locator('[data-settings-dialog="studio-connect-runtime"]')
+    await connect.getByLabel(en('studio.runtimes.name')).fill('Head office')
+    await page.keyboard.press('Enter')
+    const [, code] = /^studio pair --code (\S+)$/.exec(await page.locator('[data-told="command"] dd').first().innerText())!
+    runtime = startProgram('customer-runtime-program.ts', [stack.api, code!, publicKey])
+    await runtime.says('ready')
+    await expect(connect.locator('[data-pairing="connected"]')).toBeVisible({ timeout: 10_000 })
+    // it says a moment later that it takes tests
+    await expect.poll(async () => (await platformClient(page.request).call('studio.releases.page', { params: { orgId: org.id, projectId: project.id } })).tests.places.length, { timeout: 60_000 }).toBeGreaterThan(0)
+
+    const newest = async () => (await platformClient(page.request).call('studio.versions.list', { params: { orgId: org.id, projectId: project.id } })).versions[0]!.version
+
+    // ── the first build has a mistake: the file, the line, and nothing is kept
+    change('agent-package.yaml', 'version: "0.1.0"', 'version: "1.0.0"')
+    const line = readFileSync(at('ontology/actions/book-refund.yaml'), 'utf8').split('\n').findIndex((one) => one.includes('${input.amount} > 500')) + 1
+    change('ontology/actions/book-refund.yaml', '${input.amount} > 500', '${input.amount} >')
+    const mistake = await build(1, { STUDIO_BASE: 'newest' })
+    expect([mistake.code, mistake.err]).toEqual([1, expect.stringContaining(`agents/refunds/ontology/actions/book-refund.yaml:${line}: `)])
+
+    // ── with another limit the tests fail: it says which
+    change('ontology/actions/book-refund.yaml', '${input.amount} >', '${input.amount} > 300')
+    const failed = await build(2, { STUDIO_BASE: 'newest' })
+    expect([failed.code, failed.err, failed.out]).toEqual([1, expect.stringContaining('The tests do not allow a release.'), expect.stringContaining('Exactly 500 euros needs no second person')])
+
+    // ── repaired they pass, and people still have to say yes to the map
+    change('ontology/actions/book-refund.yaml', '${input.amount} > 300', '${input.amount} > 500')
+    const passed = await build(3)
+    expect([passed.code, passed.out, passed.err]).toEqual([1, expect.stringContaining('report: passed'), expect.stringContaining('missing: ')])
+    const second = await windowOf('admin@acme.test', releasesPath(org, project))
+    await approveAll(org, project, [second.request, page.request])
+
+    // ── the same files once more: the approvals stay, there is no other version, and now the release is asked for
+    const approved = await newest()
+    const asked = await build(4)
+    expect([asked.code, asked.err]).toEqual([0, ''])
+    const said = (word: string, { out }: { out: string }) => new RegExp(`^${word}: (\\S+)$`, 'm').exec(out)![1]!
+    expect([said('version', asked), await newest()]).toEqual([String(approved), approved])
+    expect(approved).toBeGreaterThan(Number(said('version', passed)))
+    const release = said('release', asked)
+    const follow = async (until: string, wait = 0) => JSON.parse((await shell(folder!, `curl -s "$STUDIO_URL/projects/$STUDIO_PROJECT/releases/${release}/progress?until=${until}&wait=${wait}" -H "Authorization: Bearer $STUDIO_TOKEN"`, settings)).out) as { step: string; isReached: boolean }
+    expect(await follow('published')).toMatchObject({ step: 'asked', isReached: false })
+    // the token can do nothing about that, also not with all its rights
+    for (const what of ['approve', 'sign']) {
+      const { out } = await shell(folder, `curl -s -o /dev/null -w '%{http_code}' -X POST "$STUDIO_URL/projects/$STUDIO_PROJECT/releases/${release}/${what}" -H "Authorization: Bearer $STUDIO_TOKEN" -H 'Content-Type: application/json' -d '{}'`, settings)
+      expect([what, out]).toEqual([what, '401'])
+    }
+
+    // ── a second person approves, an owner signs, and the build that waits hears of it
+    await second.goto(releasesPath(org, project, { release }))
+    await second.locator('[data-release-words="review"]').fill('I read the change and the tests.')
+    await second.locator('[data-approve]').click()
+    await expect(second.locator('article[data-release]')).toHaveAttribute('data-state', 'approved')
+    const waiting = follow('published', 45)
+    await page.goto(releasesPath(org, project, { release }))
+    await page.locator('[data-sign-release]').click()
+    expect(await waiting).toMatchObject({ step: 'published', isReached: true })
+    expect(JSON.parse(await runtime.says('worked', 60_000))).toMatchObject({ version: '1.0.0' })
+    expect(await follow('working', 45)).toMatchObject({ step: 'working', isReached: true })
+    await page.screenshot({ path: test.info().outputPath('published.png'), fullPage: true })
+    // who asked for it: the person, with the name of the token
+    await expect(page.getByText('Pipeline of refunds').first()).toBeVisible()
+  } finally {
+    if (folder) rmSync(folder, { recursive: true, force: true })
+    await runtime?.close()
   }
 })
 

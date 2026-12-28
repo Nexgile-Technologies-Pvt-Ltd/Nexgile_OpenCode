@@ -12,6 +12,7 @@ import type { AgentSays } from '../agents/says.ts'
 import type { Proposed, ProposeTask } from '../assistant/propose.ts'
 import type { Compared, ComparisonTask } from '../comparison/compare.ts'
 import type { SavedAsFile, SaveAsFileTask } from '../projects/as-file.ts'
+import type { KeepApprovalsTask } from '../programs/keep-approvals.ts'
 import type { Received, ReceiveTask } from '../programs/receive.ts'
 import type { Shelved, ShelveTask } from '../store/shelve.ts'
 import type { LetRead, LetReadTask } from '../texts/let-read.ts'
@@ -59,6 +60,8 @@ export interface PackageReading {
   receive(task: ReceiveTask): Promise<Received>
   /** The people whom these notes name now and did not name before. Nobody when that takes too long. */
   named(task: { before: Texts; after: Texts }): Promise<NewlyNamed[]>
+  /** The files that have the words which somebody approved, each with its approval (OPN-1). One that takes too long is not among them. */
+  keepApprovals(task: KeepApprovalsTask): Promise<Texts>
   /** The files of agents in which each of them reads a skill from now on. */
   letRead(task: LetReadTask): Promise<LetRead>
   close(): void
@@ -139,6 +142,15 @@ export function createPackageReading({ timeoutMs = TIMEOUT_MS, createWorker = ()
     },
     shelve: (task) => run({ task: 'shelve', ...task }, size(task.files), 'process'),
     named: async (task) => (await run({ task: 'named', ...task }, size(task.before) + size(task.after))) ?? [],
+    async keepApprovals({ files, approved }) {
+      const known = new Set(approved.map(({ path }) => path))
+      const kept: Texts = []
+      for (const part of partsOf(files.flatMap(([path, content]) => (known.has(path) ? [{ path, content }] : [])))) {
+        const inPart = new Set(part.map(([path]) => path))
+        kept.push(...((await run({ task: 'keepApprovals', files: part, approved: approved.filter(({ path }) => inPart.has(path)) }, size(part))) ?? []))
+      }
+      return kept
+    },
     async letRead({ files, skill }) {
       const answer: LetRead = { files: [], broken: [] }
       for (const part of partsOf(files.map(([path, content]) => ({ path, content })))) {

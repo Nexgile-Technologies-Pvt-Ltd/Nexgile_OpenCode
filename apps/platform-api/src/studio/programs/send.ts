@@ -16,6 +16,7 @@ import type { ReleaseEnv } from '../releases/env.ts'
 import { runTests } from '../releases/test-runs.ts'
 import { lastRun, placesOf } from '../releases/test-runs-view.ts'
 import { casesAsTests } from '../tests/service.ts'
+import { isOnlyDecided, withApprovals } from './approvals.ts'
 import type { Received } from './receive.ts'
 
 type Package = Extract<Received, { ok: true }>
@@ -69,7 +70,7 @@ async function begin(env: ReleaseEnv, tx: OrgTx, actor: StudioActor, projectId: 
 }
 
 /** The version that the package was made from. 409 when somebody changed something since the last package, and the request does not know of it. */
-async function baseOf(tx: OrgTx, project: ProjectRow, said: string | undefined): Promise<number> {
+async function baseOf(tx: OrgTx, project: ProjectRow, said: string | undefined, hasNotes: boolean): Promise<number> {
   if (said === 'newest') return project.version
   if (said !== undefined) {
     const base = Number(said)
@@ -79,6 +80,8 @@ async function baseOf(tx: OrgTx, project: ProjectRow, said: string | undefined):
   const sent = await sentVersionOf(tx, project.id)
   // nothing is there that anybody could lose
   if (sent === project.version || project.fileCount === 0) return project.version
+  // nor when people only approved something, or wrote on the pictures: both stay (`withApprovals`)
+  if (sent !== null && (await isOnlyDecided(tx, project, sent, { hasNotes }))) return project.version
   const details: StudioChangedSince = { reason: 'changed_since', currentVersion: project.version, sentVersion: sent }
   const what = sent === null ? `Version ${project.version} did not come from a program` : `Somebody changed the project after version ${sent}, which a program sent last. The newest one is version ${project.version}`
   throw new ApiError('conflict', `${what}. Take what is in it into your package, and say so with the field "base": the number of the version from which the package was made, or "newest" to put it in the place of whatever is there.`, { details })
@@ -87,15 +90,16 @@ async function baseOf(tx: OrgTx, project: ProjectRow, said: string | undefined):
 export async function sendPackage(env: ReleaseEnv, tx: OrgTx, actor: StudioActor, projectId: string, { base: said, message, tests, runtime, area }: z.output<typeof StudioSend>, archive: Uint8Array): Promise<StudioSent> {
   // the check comes before the lock: a large package takes seconds, and somebody else may want to save meanwhile
   await openProject(tx, projectId)
-  const { files, tests: cases, check, left } = await packageIn(archive)
+  const { files: sent, tests: cases, check, left } = await packageIn(archive)
   // a wrong name is told before anything is kept
   const where = tests === 'no' ? null : placeFor((await placesOf(env, tx)).filter(({ isThere }) => isThere), { runtime, area })
 
   const project = await holdProject(tx, projectId)
-  const base = await baseOf(tx, project, said)
-  const paths = new Set(files.map(([path]) => path))
   // notes on the pictures are for people: a package without any does not take them away
-  const hasNotes = files.some(([path]) => isNotePath(path))
+  const hasNotes = sent.some(([path]) => isNotePath(path))
+  const base = await baseOf(tx, project, said, hasNotes)
+  const files = await withApprovals(tx, project, sent)
+  const paths = new Set(files.map(([path]) => path))
   const deleted = (await filesOf(tx, projectId, base, { notes: hasNotes })).map(({ path }) => path).filter((path) => !paths.has(path))
   const { saved, version: { version }, joined } = await saveVersion(env, tx, actor, projectId, {
     base, message, named: message !== '', files: files.map(([path, content]) => ({ path, content })), deleted, areRead: true,

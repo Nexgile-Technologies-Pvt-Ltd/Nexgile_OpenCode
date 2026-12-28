@@ -268,6 +268,18 @@ export function readFiles(tx: OrgTx, projectId: string, version: number, paths: 
     order by f.path`
 }
 
+/**
+ * Each file that is different in two versions, or is only in one of them. `before` and `after` are the texts of files of the map, where a decision of
+ * a person is no change of what an entry says; of the others, and where the file is not there, they are null.
+ */
+export function differentFiles(tx: OrgTx, projectId: string, from: number, to: number): Promise<Array<{ path: string; before: string | null; after: string | null }>> {
+  return tx.named('studio.files.different')<{ path: string; before: string | null; after: string | null }>`
+    select path, case when path like 'ontology/%' then b.content end as before, case when path like 'ontology/%' then a.content end as after
+    from (select f.path, f.sha256, f.content from studio_files f where ${standsIn(tx, projectId, from)}) b
+    full join (select f.path, f.sha256, f.content from studio_files f where ${standsIn(tx, projectId, to)}) a using (path)
+    where a.sha256 is distinct from b.sha256 order by path`
+}
+
 /** What a version added, changed and deleted. A content that still stands has no `to_version`: `bool_and` would leave its null out. */
 export function changesOf(tx: OrgTx, projectId: string, version: number): Promise<StudioFileChange[]> {
   return tx.named('studio.files.changes')<StudioFileChange>`

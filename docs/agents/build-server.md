@@ -182,7 +182,7 @@ it is not in the new version either. Only the [notes](notes.md) that people left
 
 `POST …/package/check` with the same file says the same and keeps nothing: for a pull request.
 
-**`map`** counts the entries of the business map. A person approves each of them in Studio, whatever the file says about it, and a release needs them all.
+**`map`** counts the entries of the business map. A person approves each of them in Studio once, whatever the file says about it, and a release needs them all.
 
 **`tests`** says whether they began. If not, `why` is `not_asked`, `no_tests`, `no_place` (no connected Runtime takes tests), `several_places` (name one) or
 `others_run` (a project has one run at a time), and `message` says it in words. The version is kept in each of these cases.
@@ -195,8 +195,13 @@ another package is 409 `idempotency_key_reused`. Without a key nothing bad happe
 
 #### When somebody changed the project in Studio
 
-Nobody's work is lost without a word. When the newest version is not the one that a program sent last, the answer is 409 `conflict` with
-`details.reason: changed_since` and the two numbers. An approval of an entry in the map is such a change too, because it is written into its file. Then:
+**Approving an entry of the map does not stop a build.** Your repository holds the words of an entry, and Studio holds who approved them. As long as the
+words stay the same, the approval stays with them in each next version, also when the file in your repository says `state: draft`. Other words need a person
+again, and so does an entry that somebody took out of the map. The same goes for a [note](notes.md) on a picture: it stays, unless the package brings notes
+of its own.
+
+Nobody's work is lost without a word. When somebody changed anything else since the last package of a program, the answer is 409 `conflict` with
+`details.reason: changed_since` and the two numbers. Then:
 
 - Take the version of Studio into the repository: `GET …/projects/$PROJECT/versions/{version}/download?as=zip` gives it as a file. Send the package that you
   made from it with `base` and the number of that version.
