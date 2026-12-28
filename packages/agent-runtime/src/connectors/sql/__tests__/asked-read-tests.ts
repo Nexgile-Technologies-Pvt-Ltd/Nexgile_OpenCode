@@ -64,14 +64,15 @@ export function askedReadTests(system: SystemName, openShop: () => Promise<Asked
     answerOf(question, (id): AnswerTable => ({ fields: objects[id]!.fields, rows: rows[id as FigureTable], zone: objects[id]!.questions!.time_zone ?? 'UTC', seen: rowsFor(objects[id]!, roles)!.where }), { today: FIGURES_TODAY, person: MIA })
   const sorted = (lines: unknown[]) => lines.map((line) => JSON.stringify(line)).sort()
 
-  beforeAll(async () => {
-    shop = await openShop()
-    for (const statement of figureStatements(system, rows, (table) => shop.t(`shop.${nameOf(table)}`), (name) => shop.q(name))) await shop.run(statement)
-    for (const table of FIGURE_TABLES) await shop.grant(`shop.${nameOf(table)}`)
-  }, 240_000)
-  afterAll(() => shop?.close(), 60_000)
-
   describe(`a question that a model asks ${system}`, () => {
+    // around these tests alone: on one server, the shop of the other tests of the file has the same name
+    beforeAll(async () => {
+      shop = await openShop()
+      for (const statement of figureStatements(system, rows, (table) => shop.t(`shop.${nameOf(table)}`), (name) => shop.q(name))) await shop.run(statement)
+      for (const table of FIGURE_TABLES) await shop.grant(`shop.${nameOf(table)}`)
+    }, 240_000)
+    afterAll(() => shop?.close(), 60_000)
+
     test('has the lines that somebody counts by hand, and says what was asked and how long it took', async () => {
       for (const query of QUERIES) {
         const operation = operationOf(query)
