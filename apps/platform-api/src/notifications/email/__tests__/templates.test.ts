@@ -119,6 +119,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   // RUL-3: one rule to check, from somebody whose account is gone
   one('specs.controls.went_back', { ...SAMPLE_PAYLOADS['specs.controls.went_back'], count: 1 }, ctx)
   one('specs.rule_checks.sent', { ...SAMPLE_PAYLOADS['specs.rule_checks.sent'], count: 1, actorName: null }, ctx)
+  // LRN-5: whoever sent the proposal has no name any more
+  one('specs.skill_proposal.for_you', { ...SAMPLE_PAYLOADS['specs.skill_proposal.for_you'], actorName: null }, ctx)
   one('specs.rule_checks.reminder', { ...SAMPLE_PAYLOADS['specs.rule_checks.reminder'], count: 1 }, ctx)
   // RUL-5: one question, from somebody whose account is gone; answers that came to nothing
   one('specs.expert_interview.sent', { ...SAMPLE_PAYLOADS['specs.expert_interview.sent'], count: 1, actorName: null }, ctx)
