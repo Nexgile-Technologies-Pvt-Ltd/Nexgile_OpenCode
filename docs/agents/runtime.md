@@ -213,7 +213,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `mcp` | More parts of the protocol for tools |
 | `outside_index` | An index for the search outside of this Runtime |
 | `quality` | Judging the answers of agents |
-| `runs` | Finding and comparing runs by everything in them |
+| `runs` | Finding and comparing runs by everything in them. Runs from before the update are counted beside the other work, the newest first; the log says `old_runs_counted` when it is done |
 | `sealed_box` | [Code in a sealed box](sealed-box.md) |
 
 A name turns a part on when it is there. The names of parts that are still being built change nothing. The page **Overview** of the area shows in the Console what is on. How a new part is built behind its switch: [new parts](new-parts.md#the-switches-of-an-area).

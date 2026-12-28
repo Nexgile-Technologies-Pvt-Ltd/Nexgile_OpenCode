@@ -27,6 +27,7 @@ import { closeArea, isDown, listAreas, migrateStore, openingError, openRunsByAre
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
 import { type ChannelsOf, createChannels } from './channels-part.ts'
 import { connectorsInWorld, createConnectors, createPersonAccess, createSecrets, putConnections, setConnections } from './connectors-part.ts'
+import { countingPart } from './counting.ts'
 import { createEngine, enginePart } from './engine-part.ts'
 import { createDoor } from './door-part.ts'
 import { createGateway } from './gateway-part.ts'
@@ -139,7 +140,7 @@ export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine'
  */
 export function partsOf(base: PartsBase): Part[] {
   const telemetry = telemetryPart(base)
-  return [telemetry, base.recovery, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), keysPart(base), base.inbox, base.stopKeeper, base.startKeeper, base.channels, base.recordKeeper, base.tries, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch]), cleaning(base), ...(base.settings.file === null ? [] : [settingsFilePart({ settings: base.settings, log: base.log })])]
+  return [telemetry, base.recovery, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), keysPart(base), base.inbox, base.stopKeeper, base.startKeeper, base.channels, base.recordKeeper, base.tries, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch]), countingPart(base), cleaning(base), ...(base.settings.file === null ? [] : [settingsFilePart({ settings: base.settings, log: base.log })])]
 }
 
 export interface Program {

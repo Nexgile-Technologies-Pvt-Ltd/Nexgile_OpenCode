@@ -1,12 +1,13 @@
 /** Every route, called as everybody: each role, a role that only packages know, another area, keys that hold and keys that do not. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { ROLES, type Role } from '@nexgile/agent-runtime/store'
+import { AREA_FEATURES } from '../features.ts'
 import type { Program } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
-import { madeUpChannels, withChannels } from './made-up-channels.ts'
+import { madeUpChannels } from './made-up-channels.ts'
 import { ROUTE_FIXTURES, type RouteFixture } from './route-fixtures.ts'
-import { createInstallation, type TestInstallation } from './test-program.ts'
+import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 import { GRANT, workerConnection } from './worker-calls.ts'
 
 /** An agent of a package that the area does not have: its key holds, and it has nothing. */
@@ -29,7 +30,7 @@ let program: Program
 let kinds: Map<string, Kind>
 
 beforeAll(async () => {
-  t = await createInstallation(withChannels)
+  t = await createInstallation(withFeatures(...AREA_FEATURES))
   program = await t.start({ connectionsIn: 'database', channels: madeUpChannels() })
   kinds = await everybody()
 })
@@ -77,7 +78,7 @@ function wanted({ who, keys, status, onlyFor, saysNo }: RouteFixture, { signedIn
   if (isKey && keys === false) return 403
   if (who !== 'any_role' && !who.some((role) => roles.includes(role))) return 403
   if (!onlyFor || onlyFor.some((role) => roles.includes(role))) return status
-  return saysNo && ROLES.some((role) => roles.includes(role)) ? 403 : 404
+  return saysNo === 'to_all' || (saysNo && ROLES.some((role) => roles.includes(role))) ? 403 : 404
 }
 
 describe('every route', () => {

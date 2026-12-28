@@ -2205,12 +2205,26 @@ export interface ApiRoutes {
     }
     query: {
       search?: string
-      state?: string
+      endedWithinHours?: number
+      last?: "24h" | "7d" | "30d" | "90d"
+      from?: string
+      to?: string
       package?: string
       workflow?: string
-      endedWithinHours?: number
+      agent?: string
+      release?: string
+      state?: string
+      who?: string
+      startedBy?: "person" | "api" | "schedule" | "event" | "workflow"
+      model?: string
+      tool?: string
+      longerThanMs?: number
+      dearerThanUsd?: string
+      error?: string
+      tag?: string
       before?: string
       limit?: number
+      with?: "facts"
     }
     body: undefined
     answer: {
@@ -2246,6 +2260,19 @@ export interface ApiRoutes {
           namedCase: boolean
         } | null
         workflowTitle: string | null
+        facts?: {
+          version: string
+          tookMs: number | null
+          isWorking: boolean
+          tools: Array<{
+            id: string
+            title: string | null
+            times: number
+            errors: number
+            tookMs: number
+          }>
+          tags: Array<string>
+        } | null
       }>
       next: string | null
     }
@@ -2430,6 +2457,251 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: unknown
+  }
+  /** The numbers of the runs that a filter finds: how many, how long they worked, how many had an error and what they cost, of all together and of each hour, day, week or month. The filter is that of `runs.list`, and only runs that the caller may see count. */
+  'runs.numbers': {
+    params: {
+      area: string
+    }
+    query: {
+      search?: string
+      endedWithinHours?: number
+      last?: "24h" | "7d" | "30d" | "90d"
+      from?: string
+      to?: string
+      package?: string
+      workflow?: string
+      agent?: string
+      release?: string
+      state?: string
+      who?: string
+      startedBy?: "person" | "api" | "schedule" | "event" | "workflow"
+      model?: string
+      tool?: string
+      longerThanMs?: number
+      dearerThanUsd?: string
+      error?: string
+      tag?: string
+      per?: "hour" | "day" | "week" | "month"
+    }
+    body: undefined
+    answer: {
+      runs: number
+      errors: number
+      costUsd: string
+      half: number | null
+      p95: number | null
+      p99: number | null
+      timeZone: string
+      from: string
+      to: string
+      per: "hour" | "day" | "week" | "month"
+      of: number
+      bars: Array<{
+        runs: number
+        errors: number
+        costUsd: string
+        half: number | null
+        p95: number | null
+        p99: number | null
+        from: string
+        to: string
+      }>
+      isComplete: boolean
+      completeFrom: string | null
+      at: string
+    }
+  }
+  /** What the runs that a filter finds have used: each tool and each model, how often, how long, with how many errors and at what cost. The one that took the longest comes first. */
+  'runs.uses': {
+    params: {
+      area: string
+    }
+    query: {
+      search?: string
+      endedWithinHours?: number
+      last?: "24h" | "7d" | "30d" | "90d"
+      from?: string
+      to?: string
+      package?: string
+      workflow?: string
+      agent?: string
+      release?: string
+      state?: string
+      who?: string
+      startedBy?: "person" | "api" | "schedule" | "event" | "workflow"
+      model?: string
+      tool?: string
+      longerThanMs?: number
+      dearerThanUsd?: string
+      error?: string
+      tag?: string
+    }
+    body: undefined
+    answer: {
+      uses: Array<{
+        kind: "read" | "action" | "model"
+        package: string
+        name: string
+        title: string | null
+        runs: number
+        times: number
+        errors: number
+        refused: number
+        tookMs: number
+        costUsd: string
+      }>
+      isComplete: boolean
+      completeFrom: string | null
+    }
+  }
+  /** What there is to choose from in the filter of the runs: the workflows, agents, releases, people, access keys, tools, models, errors and tags of the runs of a time that the caller may see. */
+  'runs.choices': {
+    params: {
+      area: string
+    }
+    query: {
+      last?: "24h" | "7d" | "30d" | "90d"
+      from?: string
+      to?: string
+    }
+    body: undefined
+    answer: {
+      packages: Array<{
+        id: string
+        title: string | null
+        workflows: Array<{
+          id: string
+          title: string | null
+        }>
+        agents: Array<{
+          id: string
+          title: string | null
+        }>
+        tools: Array<{
+          id: string
+          title: string | null
+        }>
+        releases: Array<{
+          id: string
+          version: string
+        }>
+      }>
+      who: Array<{
+        id: string
+        kind: "person" | "api"
+        name: string | null
+      }>
+      startedBy: Array<"person" | "api" | "schedule" | "event" | "workflow">
+      models: Array<string>
+      errors: Array<string>
+      tags: Array<string>
+    }
+  }
+  /** Puts words on a run by which people find it again, or takes them off, 20 at most. Everybody with a role of the Runtime in the area sees them. They are deleted with the personal data of the case. */
+  'runs.tag': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: {
+      add?: Array<string>
+      remove?: Array<string>
+    }
+    answer: {
+      tags: Array<string>
+    }
+  }
+  /** The filters of runs that the caller keeps, and those that others share with the area, by name. */
+  'run_views.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      views: Array<{
+        id: string
+        name: string
+        isShared: boolean
+        owner: {
+          id: string
+          name: string
+          isMe: boolean
+        }
+        filter: Record<string, string>
+        version: number
+        changedAt: string
+        mayChange: boolean
+      }>
+    }
+  }
+  /** Keeps a filter of runs under a name, for the caller or for everybody of the area. 100 for each person at most. */
+  'run_views.add': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      name: string
+      isShared?: boolean
+      filter: Record<string, string>
+    }
+    answer: {
+      id: string
+      name: string
+      isShared: boolean
+      owner: {
+        id: string
+        name: string
+        isMe: boolean
+      }
+      filter: Record<string, string>
+      version: number
+      changedAt: string
+      mayChange: boolean
+    }
+  }
+  /** Gives a view another name or another filter, shares it, or shares it no longer. Only its owner and an administrator may. */
+  'run_views.change': {
+    params: {
+      area: string
+      view: string
+    }
+    query: undefined
+    body: {
+      version: number
+      name: string
+      isShared: boolean
+      filter: Record<string, string>
+    }
+    answer: {
+      id: string
+      name: string
+      isShared: boolean
+      owner: {
+        id: string
+        name: string
+        isMe: boolean
+      }
+      filter: Record<string, string>
+      version: number
+      changedAt: string
+      mayChange: boolean
+    }
+  }
+  /** Deletes a view. Its runs stay as they are. Only its owner and an administrator may. */
+  'run_views.delete': {
+    params: {
+      area: string
+      view: string
+    }
+    query: {
+      version: number
+    }
+    body: undefined
+    answer: null
   }
   /** One action by its receipt: what was sent and answered, whether it can be taken back and with which values, and who has done so already. */
   'actions.get': {
@@ -4320,6 +4592,14 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'runs.agents': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/agents', roles: ['*'] },
   'runs.check': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/check', roles: ['*'] },
   'runs.export': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/export', roles: ['*'] },
+  'runs.numbers': { method: 'GET', path: '/api/v1/areas/{area}/runs/numbers', roles: ['*'] },
+  'runs.uses': { method: 'GET', path: '/api/v1/areas/{area}/runs/uses', roles: ['*'] },
+  'runs.choices': { method: 'GET', path: '/api/v1/areas/{area}/runs/choices', roles: ['*'] },
+  'runs.tag': { method: 'POST', path: '/api/v1/areas/{area}/runs/{run}/tags', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+  'run_views.list': { method: 'GET', path: '/api/v1/areas/{area}/run-views', roles: ['*'] },
+  'run_views.add': { method: 'POST', path: '/api/v1/areas/{area}/run-views', roles: ['*'] },
+  'run_views.change': { method: 'PUT', path: '/api/v1/areas/{area}/run-views/{view}', roles: ['*'] },
+  'run_views.delete': { method: 'DELETE', path: '/api/v1/areas/{area}/run-views/{view}', roles: ['*'] },
   'actions.get': { method: 'GET', path: '/api/v1/areas/{area}/actions/{action}', roles: ['operator', 'auditor'] },
   'actions.undo': { method: 'POST', path: '/api/v1/areas/{area}/actions/{action}/undo', roles: ['operator'] },
   'runs.decision': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/decision', roles: ['*'] },

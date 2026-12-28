@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { testKey } from '@nexgile/agent-runtime/releases/testing'
 import { deadlockProblem } from '@nexgile/agent-runtime/store/testing'
 import { createTestDatabase } from '@nexgile/db/src/testing.ts'
+import type { AreaFeature } from '../features.ts'
 import { jsonLog, type Log } from '../log.ts'
 import { CALL_INSIDE, startProgram, type Program, type ProgramOptions } from '../program.ts'
 import { parseSettings, type Settings } from '../settings.ts'
@@ -51,6 +52,9 @@ export const quietSignInService: Fetch = (address) => {
 }
 
 /** An empty database with a login of its own for the program, which has no right yet: the program's first start gives it. `sound`: the settings that `change` begins with. */
+/** The settings with these new parts on in every area. */
+export const withFeatures = (...names: AreaFeature[]) => (text: string): string => text.replace(/^( {4})timeZone: /gm, `$1features: [${names.join(', ')}]\n$1timeZone: `)
+
 export async function createInstallation(change: (text: string) => string = (text) => text, sound = SOUND): Promise<TestInstallation> {
   const database = await createTestDatabase({ migrate: false, report: false })
   const folder = await mkdtemp(join(tmpdir(), 'agent-runtime-'))

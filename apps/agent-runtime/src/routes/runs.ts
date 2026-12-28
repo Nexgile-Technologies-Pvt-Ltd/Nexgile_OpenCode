@@ -7,25 +7,25 @@
  */
 import { personIn } from '@nexgile/agent-runtime/people'
 import { exportRecords, type IsLeftOut, verifyRecord } from '@nexgile/agent-runtime/record'
-import { getRunFacts, listDoorOfRuns, listRuns, listWaitsFor, namesOfIds, searchRuns, type AreaTx, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
+import { factsOfRuns, findRuns, getArea, getRunFacts, listDoorOfRuns, listRuns, listWaitsFor, namesOfIds, searchRuns, type AreaTx, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
 import { whoAskedWhom } from '@nexgile/agent-runtime/teams'
 import { z } from 'zod'
+import { hasFeature } from '../features.ts'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
-import { Cursor, cursorOf, Id, RunNames, runNames, Search, Time } from '../http/fields.ts'
+import { Cursor, cursorOf, Id, RunNames, runNames, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
+import { asksMore, FINDER, finderOf, STARTS, STATES } from '../runs/finder.ts'
 import { goingOn } from '../runs/go-on.ts'
 import { maySeeValues, readerOf, runsOf, seesAllRuns } from '../runs/may-see.ts'
 import { othersDataOf, ownDataOf } from '../runs/others-data.ts'
 import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
 import { packageOf } from '../runs/packages.ts'
 import { EVENTS_PAGE, Told, toldOf, WHOLE_EVENT } from '../runs/told.ts'
-import { workflowTitles } from '../runs/workflow-titles.ts'
+import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
 import { hasDecisionRecord } from './decision.ts'
 
-const STATES = ['queued', 'running', 'waiting', 'paused', 'done', 'failed', 'canceled', 'overdue'] as const
-const HOUR_MS = 3_600_000
 const State = z.enum(STATES)
 
 const Run = z.object({
@@ -34,7 +34,7 @@ const Run = z.object({
   package: z.string(),
   workflow: z.string(),
   state: State,
-  startedBy: z.object({ kind: z.enum(['person', 'api', 'schedule', 'event', 'workflow']), id: z.string(), name: z.string().nullable() }),
+  startedBy: z.object({ kind: z.enum(STARTS), id: z.string(), name: z.string().nullable() }),
   isTest: z.boolean(),
   createdAt: Time,
   endedAt: Time.nullable(),
@@ -62,7 +62,25 @@ const Run = z.object({
 })
 
 /** `workflowTitle`: as a release that is in use has it. Null: none of them has this workflow any more, or they cannot be read now. */
-const ListedRun = Run.extend({ workflowTitle: z.string().nullable() })
+const ListedRun = Run.extend({
+  workflowTitle: z.string().nullable(),
+  /** What the run did, when `with` asks for it. Null for one from before an update that is not counted yet. */
+  facts: z
+    .object({
+      /** The version of its release. */
+      version: z.string(),
+      /** How long it has worked until now, in milliseconds, without the times at which it waited. Null: its record was deleted before it was counted. */
+      tookMs: z.int().nullable(),
+      /** It works now, so the time goes on. */
+      isWorking: z.boolean(),
+      /** Its reads and actions, the one that took the longest first. `title` as a release in use has it. */
+      tools: z.array(z.object({ id: z.string(), title: z.string().nullable(), times: z.int(), errors: z.int(), tookMs: z.int() })),
+      /** Empty for whoever has only a role that a package names. */
+      tags: z.array(z.string()),
+    })
+    .nullable()
+    .optional(),
+})
 
 /** Runs with the names of those who started them and of those they wait for. */
 async function described(tx: AreaTx, runs: readonly RunSummary[], seesValues: boolean): Promise<Array<z.input<typeof Run>>> {
@@ -88,9 +106,9 @@ const whom = ({ about, id, role, standIn, people, name, key, since, until }: Run
   })
 }
 
-const RunPath = z.object({ area: z.string(), run: Id })
-const noSuchRun = () => new HttpError('not_found', 'There is no such run in this area.')
-const isThere = async (tx: AreaTx, runId: string, caller: Caller, area: string): Promise<boolean> => (await listRuns(tx, { ids: [runId], limit: 1, ...runsOf(caller, area) })).length > 0
+export const RunPath = z.object({ area: z.string(), run: Id })
+export const noSuchRun = () => new HttpError('not_found', 'There is no such run in this area.')
+export const isThere = async (tx: AreaTx, runId: string, caller: Caller, area: string): Promise<boolean> => (await listRuns(tx, { ids: [runId], limit: 1, ...runsOf(caller, area) })).length > 0
 
 const Check = z.object({
   events: z.int(),
@@ -145,26 +163,33 @@ export const runRoutes = [
     who: { kind: 'any_role' },
     summary: 'The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run.',
     query: z.object({
-      search: Search.optional(),
-      state: z.string().transform((text) => text.split(',')).pipe(z.array(State)).optional(),
-      package: Id.optional(),
-      workflow: Id.optional(),
-      /** Only those that ended within so many hours, a week at most, and whose record is still there. */
-      endedWithinHours: z.coerce.number().int().min(1).max(168).optional(),
+      ...FINDER,
       /** `next` of the page before. */
       before: Cursor.transform(({ at, id }) => ({ createdAt: at, id })).optional(),
       limit: z.coerce.number().int().min(1).max(200).default(50),
+      /** `facts`: also what each run did. */
+      with: z.literal('facts').optional(),
     }),
     answer: z.object({ runs: z.array(ListedRun), next: z.string().nullable() }),
-    async handle({ runtime, area, caller, query }) {
-      const titleOf = await workflowTitles(runtime, area)
+    async handle({ runtime, area, caller, query: { before, limit, with: more, ...query } }) {
+      if ((asksMore(query) || more) && !hasFeature(runtime.settings, area, 'runs')) throw new HttpError('bad_request', 'In this area runs are found by "search", "state", "package", "workflow" and "endedWithinHours" alone. The part "runs" in its settings finds them by everything.', { reason: 'feature_off' })
+      const packages = await packagesForTitles(runtime, area)
+      const titleOf = titlesIn(packages)
       return runtime.store.inArea(area, async (tx) => {
-        const { search, state: states, package: pack, workflow, endedWithinHours: hours, before, limit } = query
-        const filter = { package: pack, workflow, states, endedAfter: hours === undefined ? undefined : new Date(runtime.clock.now().getTime() - hours * HOUR_MS), before, limit, ...runsOf(caller, area) }
-        const runs = search === undefined ? await listRuns(tx, filter) : await listRuns(tx, { ids: await searchRuns(tx, { ...filter, text: search }), limit })
+        const { text, ...filter } = { ...finderOf(query, { caller, area, timeZone: (await getArea(tx))!.timeZone, now: runtime.clock.now() }), before, limit }
+        // what could always be asked is found in the runs themselves, also when some of them are not counted yet
+        const ids = asksMore(query) ? await findRuns(tx, { ...filter, text }) : text === undefined ? null : await searchRuns(tx, { ...filter, text })
+        const runs = await listRuns(tx, ids === null ? filter : { ids, limit })
         const last = runs.length === limit ? runs.at(-1) : undefined
         const shown = await described(tx, runs, maySeeValues(caller, area))
-        return { runs: shown.map((run) => ({ ...run, workflowTitle: titleOf(run.package, run.workflow) })), next: last ? cursorOf(last.createdAt, last.id) : null }
+        const facts = more === undefined ? null : await factsOfRuns(tx, runs.map(({ id }) => id))
+        const factsOf = (run: RunSummary) => {
+          const known = facts?.get(run.id)
+          if (!known) return null
+          const tools = known.uses.flatMap(({ kind, name, times, errors, tookMs }) => (kind === 'model' ? [] : [{ id: name, title: titleOf.tool(run.package, name), times, errors, tookMs }]))
+          return { version: known.version, tookMs: known.workedMs, isWorking: known.isWorking, tools, tags: seesAllRuns(caller, area) ? known.tags : [] }
+        }
+        return { runs: shown.map((run, index) => ({ ...run, workflowTitle: titleOf.workflow(run.package, run.workflow), ...(facts && { facts: factsOf(runs[index]!) }) })), next: last ? cursorOf(last.createdAt, last.id) : null }
       }, 'runs.list')
     },
   }),

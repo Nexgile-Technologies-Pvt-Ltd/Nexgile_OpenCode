@@ -6,7 +6,7 @@
  * fresh things, or things that the call before has not changed. `status` is what somebody gets who may.
  */
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
-import { activateRelease, addTrouble, beginRecoveries, getActiveRelease, getRelease, listPeopleFor, markRecoveryTold, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
+import { activateRelease, addRunView, addTrouble, beginRecoveries, getActiveRelease, getRelease, listPeopleFor, markRecoveryTold, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addKey, addPerson } from './callers.ts'
 import { approvalOf, approvedPage, document, nameIn, sourceAnswer } from './approved-page.ts'
@@ -28,8 +28,8 @@ export interface RouteFixture {
   status: number
   /** What the route acts on is the matter of these roles alone. Others who may call the route are told that it does not exist. */
   onlyFor?: readonly Role[]
-  /** Whoever sees the whole area hears in place of that that they may not. */
-  saysNo?: true
+  /** Whoever sees the whole area hears in place of that that they may not. `to_all`: everybody with a role does, because they see what it is about. */
+  saysNo?: true | 'to_all'
   /** The call ends the session that it comes with. */
   endsSession?: true
   /** `roles`: those of the caller in the area `finance`. */
@@ -68,6 +68,14 @@ async function storedSecret({ runtime: { store, clock, keptSecrets } }: Program)
   await store.inArea('finance', (tx) => putConnection(tx, { name, kind: 'http', settings: { url: 'https://ledger.example.com', sign_in: 'bearer' }, secret: name, by: 'test', at: clock.now() }))
   await keptSecrets.put('finance', name, 'made-up', { kind: 'person', id: 'mia' })
   return name
+}
+
+/** A filter of runs that somebody else keeps and shares with the area. */
+async function sharedView(program: Program): Promise<string> {
+  const { id: personId } = await addPerson(program, 'owner of a view')
+  const id = crypto.randomUUID()
+  await program.runtime.store.inArea('finance', (tx) => addRunView(tx, { id, personId, name: 'Slow refunds', isShared: true, query: { last: '7d' }, at: program.runtime.clock.now() }))
+  return id
 }
 
 /** The example "refund" is the active one, although the area has nothing that it needs. */
@@ -287,6 +295,15 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   },
   // a role that only a package names shows the runs in the name of its person: open-starts.integration.ts
   'runs.list': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs?search=INV&state=running,done') },
+  'runs.numbers': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/numbers?last=7d&tool=book-refund') },
+  'runs.uses': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/uses?last=30d') },
+  'runs.choices': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/choices?last=90d') },
+  'runs.tag': { who: EVERY_ROLE, keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/tags`, body: { add: ['look again'] } }) },
+  'run_views.list': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/run-views') },
+  'run_views.add': { who: 'any_role', keys: false, status: 201, request: async () => ({ path: '/api/v1/areas/finance/run-views', body: { name: crypto.randomUUID(), filter: { last: '7d' } } }) },
+  // somebody else shares it: only an administrator may change it then
+  'run_views.change': { who: 'any_role', keys: false, onlyFor: ['administrator'], saysNo: 'to_all', status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/run-views/${await sharedView(program)}`, body: { version: 1, name: crypto.randomUUID(), isShared: true, filter: {} } }) },
+  'run_views.delete': { who: 'any_role', keys: false, onlyFor: ['administrator'], saysNo: 'to_all', status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/run-views/${await sharedView(program)}?version=1` }) },
   'runs.get': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}` }) },
   'runs.agents': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/agents` }) },
   'runs.events': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/events?after=1` }) },
