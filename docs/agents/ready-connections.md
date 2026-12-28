@@ -2,9 +2,81 @@
 
 A ready connection is a system that many companies have, such as Todoist, with everything that an agent needs to work in it: how one signs in, what can be read and changed, which right each action needs, and what a call looks like. Nobody writes an adapter for it. It is **one description** in the repository, `packages/agent-connectors/apps/<system>/app.yaml`, and what the pages, the checks and the Runtime do with it comes from there.
 
-This page is for developers who add a system or change one.
+The first part of this page is for whoever connects a system. The second one, from [What lies where](#what-lies-where), is for developers who add a system or change one.
 
-> **Being built** (issue #2011). The descriptions, their checks and the search are there. Packages, the Runtime and the pages cannot use them yet.
+> **Being built** (issue #2011). A package can use a ready connection, and a Runtime works with it, in an area that has the [switch](new-parts.md) `connections`. The pages that connect a system and choose its actions are not there yet.
+
+## Set one up
+
+A package names the system, and which actions of it it uses, in their version ([the format](package-format.md)):
+
+```yaml
+# connections.yaml
+connections:
+  to-do: { kind: app, app: todoist, access: itself }
+```
+
+```yaml
+# ontology/actions/add-task.yaml, only the lines about the connection
+connection: to-do
+call: { action: make-task, version: "1", values: { priority: high } }     # what is not in "values" comes from the input
+key_sent_as: connection                                                  # the description says how our key is sent
+```
+
+The [settings of the Runtime](runtime.md) say with which account an area works in it:
+
+```yaml
+areas:
+  purchasing:
+    features: [connections]
+    connections:
+      to-do:
+        kind: app
+        settings:
+          app: todoist
+          sign_in: key
+          actions: [find-tasks, read-task, make-task]
+          only: { make-task: { project: [6XGgm6PHrGgMpCFX] } }
+        secret: { env: TODOIST_KEY }
+```
+
+| Setting | What it says |
+| --- | --- |
+| `app` | The system, by its id in the catalogue. The package names the same one. Otherwise nothing is called |
+| `sign_in` | `key`: with a key or a token, which is the `secret`. `{ program: { client_id } }`: the area signs in as a program, and the `secret` is the one of the program. `{ person: { client_id } }`: [each person uses their own account](person-access.md) and agrees once on a page of the system. The `secret` is again the one of the program |
+| `actions` | The only actions that this area allows, whatever a package wants. Persons are asked for the rights of these actions and no others. Without it, all are allowed |
+| `only` | Which values a field may have, for the fields that the description names under `bounds` |
+| `fields` | What the system needs to know beside that, such as the name of the site |
+| `at_once`, `per_second` | How many calls it gets at the same time, and in a second. The description has a number that suits the system |
+| `made_up` | Only for tests: the address of a [made-up copy](made-up-apps.md). It needs `test: true` |
+
+The addresses, the way to sign in and the requests stand in the description. The settings refuse an address of your own, so a key can go nowhere else.
+
+**Two accounts of one system** are two connections with two names, each with its own secret: `support-desk` and `sales-desk`. A package says which of them an action uses. They share no token and no line.
+
+**The rights.** When the system says no because a right is missing, the answer names the right and the page where an administrator gives it. When the system tells which rights a person has given, that is looked at before a call leaves.
+
+An older Runtime, without this kind, refuses a package that uses it when somebody installs the package. It never runs half of it.
+
+## Try it
+
+[`try-read`](runtime.md) needs a file with the same words, no running Runtime, and changes nothing:
+
+```yaml
+# to-do.yaml
+kind: app
+settings: { app: todoist, sign_in: key }
+secret: { env: TODOIST_KEY }
+```
+
+```sh
+try-read --connection to-do.yaml                    # Connected. The account is "Mia Member" (2671355).
+try-read --connection to-do.yaml --read ontology/reads/open-tasks.yaml --input '{"order":"LO-4711"}'
+```
+
+When each person uses their own account, the secret in this file is an access token of one person.
+
+[`nexgile-agents dev`](dev.md) takes the same lines in `.nexgile-dev.yaml`, and prints them when they are missing. In [tests of a package](tests.md), `test: { worlds: "http://127.0.0.1:4154/_dev/worlds", system: todoist }` gives each test a Todoist of its own. A test can let one call go wrong by the action that makes it. Where a system has one address for all changes, as Todoist has, the fault meets the next change of any kind.
 
 ## What lies where
 
@@ -17,19 +89,26 @@ This page is for developers who add a system or change one.
 | `packages/agent-connectors/src/catalogue/files/` | The descriptions as modules, one for each system, so a page loads only what it shows. `bun run catalogue` writes them |
 | `packages/agent-connectors/src/schema/` | The form, with the words for each mistake |
 | `packages/agent-connectors/src/calls/` | How a request is made from a description, and an answer is read. Pure functions: nothing here calls anybody |
+| `packages/agent-connectors/src/run/` | Functions for the few actions that HTTP alone cannot say |
+| `packages/agent-runtime/src/connectors/app/` | The way to the system: it sends what the description says, with the sign-in of the area or of the person |
+| `packages/agent-runtime/src/testing/app-tests.ts` | The list of tests that every system passes, from its description and its examples |
 
 ## Add a system
 
 1. **Read the documents of the vendor today**, not a page from memory. Write the day into `docs.read`. For each call that changes something, find out what the vendor does when the same call comes twice, because an answer can get lost.
 2. **Write `apps/<system>/app.yaml`.** Take [Todoist](../../packages/agent-connectors/apps/todoist/app.yaml) as the example. An editor that knows YAML shows the form.
-3. **Write `examples.yaml`**: at least one example for each action, with the request and the answer from the vendor's documents and made-up people (addresses that end in `.test`). An example is the test of its action.
+3. **Write `examples.yaml`**: at least one example for each action, with the request and the answer from the vendor's documents and made-up people (addresses that end in `.test`). When a function makes several requests, the others stand in `then`. An example is the test of its action.
 4. **Run it:**
 
    ```sh
    cd packages/agent-connectors
    bun run catalogue     # reads every description, says what is wrong, writes the modules
    bun test ./src        # every example against its description, the search with your sentences
+   cd ../agent-runtime
+   bun test src/connectors/app/__tests__/every-app.test.ts     # the common list, against a made-up copy that is made from your examples
    ```
+
+   The common list needs no line for your system. It sends every example, and looks at what the Runtime makes of a missing right, an ended token, too many calls, a lost answer, pages, and a key that must not show up anywhere.
 
 5. Write `tried_with: made_up_service`. Only somebody who has seen it work with a real account writes `real_account`. The pages say which of the two it is.
 
@@ -91,6 +170,8 @@ finish-task:
 **The body** goes as JSON. `as: form` writes a form with `name[inner]=…`, `as: form_with_json` a form with JSON in its fields, `as: text` a text.
 
 **The answer.** A field of the output that has another name over there stands in `answer.fields`: `due: due.date`. A name with a dot in it needs a list: `["@odata.etag"]`. `{ text: "https://app.example.com/{id}" }` makes a text, and `{ each: attendees, fields: { mail: email } }` a list of objects. `codes` puts our words in place of signs: `{ priority: { urgent: 4 } }`.
+
+**The version of a record.** When the system says which version a record has, a change can carry it, so nobody overwrites what somebody else wrote in between. The read says where it stands, `answer: { version: ["@odata.etag"] }`, or nothing when it is in the header `ETag`. The change sends it: `If-Match: "${run.version}"`. Both need the same `record`.
 
 **Pages.** An action whose output is a list says where the list stands (`list`), how the next page is asked for (`next`: a cursor, a link, the header `Link`, the number of the page, or the number of entries before), and how many entries a page can have (`size`).
 

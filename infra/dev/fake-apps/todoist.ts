@@ -525,6 +525,7 @@ export function createTodoist(around: Around): AppService {
     name: 'todoist',
     label: 'Todoist: tasks, projects and comments',
     hosts: [HOSTS.api, HOSTS.page],
+    fixed: [`${HOSTS.api}/api/v1/tasks/filter`],
     async handle(call) {
       try {
         if (call.host === HOSTS.page) return call.path === '/oauth/authorize' && call.method === 'GET' ? authorize(call, call) : html(404, 'Not here', '<h1>Not here</h1>')

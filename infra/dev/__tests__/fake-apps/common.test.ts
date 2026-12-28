@@ -213,6 +213,59 @@ describe('worlds', () => {
   })
 })
 
+describe('what the tests of a package ask a world for (docs/agents/tests.md)', () => {
+  it('a start that nobody can hold makes no world', async () => {
+    const wrong = [{ start: { slack: {} } }, { start: { nothing: {} } }, { start: { toString: {} } }, { start: [] }, { start: { todoist: { tasks: 'x' } } }, { other: 1 }, []]
+    for (const body of wrong) expect((await ask(`${apps.url}/_dev/worlds`, 'POST', body)).status, JSON.stringify(body)).toBe(400)
+    expect((await ask(`${apps.url}/_dev/worlds`)).body.worlds).toEqual([])
+    expect(() => apps.openWorld({ slack: {} })).toThrow('nobody can say with what "slack" begins: that is possible for todoist')
+  })
+
+  it('the address of each service, and the access of a person where a service can give one', async () => {
+    const { url, urls, id } = (await ask(`${apps.url}/_dev/worlds`, 'POST', {})).body
+    expect(new Set(Object.values(urls))).toEqual(new Set([url]))
+    expect(Object.keys(urls)).toContain('todoist')
+    const accounts = (body: unknown) => ask(`${url}/_dev/accounts`, 'POST', body)
+    expect((await accounts({ system: 'todoist', account: 'mia' })).body).toMatchObject({ access_token: expect.any(String), refresh_token: expect.any(String), expires_in: 3600 })
+    for (const [body, says] of [[{ system: 'slack', account: 'mia' }, 'gives no account here: todoist does'], [{ system: 'todoist', account: 'nobody' }, 'nobody'], [{ system: 'todoist' }, 'the body is'], [{ system: 'todoist', account: 'mia', more: 1 }, 'the body is']] as const) {
+      const { status, body: { error } } = await accounts(body)
+      expect([status, error]).toEqual([400, expect.stringContaining(says)])
+    }
+    expect((await ask(`${url}/_dev/accounts`)).status).toBe(405)
+    await ask(`${apps.url}/_dev/worlds/${id}`, 'DELETE')
+  })
+
+  it('a fault for one address with a part that can be anything, and only for that one', async () => {
+    const order = (body: unknown) => ask(`${apps.url}/_dev/faults`, 'POST', body)
+    expect((await order({ fault: 'error_500', system: 'slack', method: 'POST', pattern: '/slack.com/api/{call}' })).status).toBe(201)
+    const got = []
+    for (const path of ['/slack.com/api', '/slack.com/api/a/b', '/slack.com/api/api.test', '/slack.com/api/api.test']) got.push((await ask(`${apps.url}${path}`, 'POST')).status)
+    expect([got[0] === 500, got[1] === 500, got[2] === 500, got[3] === 500]).toEqual([false, false, true, false])
+    for (const [body, says] of [[{ fault: 'error_500', pattern: 'slack.com' }, 'whole path'], [{ fault: 'error_500', pattern: '/a?b' }, 'whole path'], [{ fault: 'sent_twice', pattern: '/a' }, 'a call of the app only'], [{ fault: 'error_500', system: 'nothing' }, 'service is one of']] as const) {
+      const { status, body: { error } } = await order(body)
+      expect([status, error]).toEqual([400, expect.stringContaining(says)])
+    }
+  })
+
+  it('does what waits, or only what falls into a time', async () => {
+    const still = await startFakeApps({ port: 0, now: () => new Date('2026-12-28T10:00:00Z') })
+    try {
+      await ask(`${still.at('api.telegram.org')}/bot${DEV_TELEGRAM_BOT.token}/setWebhook`, 'POST', { url: `${app.url}/telegram` })
+      let failures = 1
+      app.answers = () => new Response(null, { status: failures-- > 0 ? 503 : 200 })
+      await still.do('telegram', 'say', { person: 'mia', text: 'hi' })
+      const settle = (body?: unknown) => ask(`${still.url}/_dev/settle`, 'POST', body)
+      for (const wrong of [{ within_ms: -1 }, { within_ms: 1.5 }, { within_ms: '5' }, { ms: 5 }]) expect((await settle(wrong)).status).toBe(400)
+      await settle({ within_ms: 999 })
+      expect(app.seen).toHaveLength(1)
+      await settle()
+      expect(app.seen).toHaveLength(2)
+    } finally {
+      await still.stop()
+    }
+  })
+})
+
 describe('messages to an app', () => {
   const listen = () => apps.do('telegram', 'say', { person: 'mia', text: 'hi' })
   beforeEach(async () => {

@@ -121,6 +121,10 @@ connections:
   ledger: { kind: http, settings: { url: "http://127.0.0.1:8080", sign_in: bearer }, secret: { env: LEDGER_KEY } }
   # your own functions come by themselves, with a key: workers.md
   prices: { kind: worker }
+  # a system of the catalogue: ready-connections.md
+  to-do: { kind: app, settings: { app: todoist, sign_in: key }, secret: { env: TODOIST_KEY } }
+# parts that are new and off by themselves: new-parts.md
+features: [connections]
 models:
   connections:
     mine: { kind: anthropic, key: { env: ANTHROPIC_API_KEY } }

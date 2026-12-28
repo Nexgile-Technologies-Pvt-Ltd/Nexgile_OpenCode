@@ -473,7 +473,7 @@ ${sections.join('\n')}
       entry.status = result.status
       await send(response, result, method === 'HEAD')
     }
-    const fault = faults.take('call', { service: service.name, method, path: `${call.host}${call.path}` })
+    const fault = faults.take('call', { service: service.name, method, path: `${call.host}${call.path}`, fixed: service.fixed })
     entry.fault = fault?.fault ?? null
     if (fault) options.log?.(`[fake-apps] ${fault.fault} on ${entry.what}`)
     switch (fault?.fault) {
