@@ -8,7 +8,8 @@ import type { AppService, Around, Refusal } from './core.ts'
 import { createEntra, ENTRA_FOLLOWS, ENTRA_REFUSALS, FILE_HOSTS, LOGIN_HOST, MAIL_HOST, SignInError, tokenOf, type Entra } from './microsoft/entra.ts'
 import { FileHost } from './microsoft/file-host.ts'
 import { createGraph, createPeople, DOCS, GRAPH_HOST, GraphError, tooMany } from './microsoft/graph.ts'
-import { createMail, MAIL_FOLLOWS, MAIL_REFUSALS } from './microsoft/mail.ts'
+import { CALENDAR_FOLLOWS, CALENDAR_REFUSALS, createCalendar } from './microsoft/calendar.ts'
+import { createMail, MAIL_FOLLOWS, MAIL_REFUSALS, type MailArea } from './microsoft/mail.ts'
 import { createSubscriptions, type Subscriptions } from './microsoft/subscriptions.ts'
 
 export { DEV_ENTRA, entraId } from './microsoft/entra.ts'
@@ -25,16 +26,19 @@ const REFUSALS: readonly Refusal[] = [
   { what: '/me with a token of the app in its own name', answer: '400 BadRequest', document: `${DOCS}/auth/auth-concepts` },
   { what: 'More than 20 calls in one', answer: '400 BadRequest', document: `${DOCS}/json-batching` },
   ...MAIL_REFUSALS,
+  ...CALENDAR_REFUSALS,
 ]
 
 export function createMicrosoft(around: Around): MicrosoftService {
   const entra = createEntra(around)
   const files = new FileHost(around, token => entra.grants.look(token))
   let subscriptions: Subscriptions
+  let mail: MailArea
   const graph = createGraph(around, entra, files, [
     createPeople,
     base => (subscriptions = createSubscriptions(base)),
-    base => createMail(base, subscriptions),
+    base => (mail = createMail(base, subscriptions)),
+    base => createCalendar(base, mail, subscriptions),
   ])
 
   return {
@@ -59,9 +63,9 @@ export function createMicrosoft(around: Around): MicrosoftService {
     state: () => ({ entra: entra.state(), ...Object.assign({}, ...graph.areas.map(area => area.state())) }),
     signIns: () => entra.signIns(),
     guide: {
-      follows: [...ENTRA_FOLLOWS, `${DOCS}/errors`, `${DOCS}/permissions-reference`, `${DOCS}/query-parameters`, `${DOCS}/json-batching`, ...MAIL_FOLLOWS],
+      follows: [...ENTRA_FOLLOWS, `${DOCS}/errors`, `${DOCS}/permissions-reference`, `${DOCS}/query-parameters`, `${DOCS}/json-batching`, ...MAIL_FOLLOWS, ...CALENDAR_FOLLOWS],
       read: '2026-12-28',
-      notPlayed: ['a password, a second factor or a rule of conditional access', 'an app of several tenants, an app without a secret, a credential of another sign-in service (federated)', 'code_challenge_method plain, response_mode form_post', 'the addresses below /beta', 'an error for a name in $select that Graph does not know', 'a mail in MIME format from the app, an item or a link as an attachment, delta queries, rules, focused inbox', 'resource data in a notification, and the slow and drop states of an endpoint'],
+      notPlayed: ['a password, a second factor or a rule of conditional access', 'an app of several tenants, an app without a secret, a credential of another sign-in service (federated)', 'code_challenge_method plain, response_mode form_post', 'the addresses below /beta', 'an error for a name in $select that Graph does not know', 'a mail in MIME format from the app, an item or a link as an attachment, delta queries, rules, focused inbox', 'findMeetingTimes, a series of months or years, files at an event, more than one calendar of a person', 'resource data in a notification, and the slow and drop states of an endpoint'],
       refusals: REFUSALS,
     },
     commands: Object.assign({}, entra.commands, ...graph.areas.map(area => area.commands)),
