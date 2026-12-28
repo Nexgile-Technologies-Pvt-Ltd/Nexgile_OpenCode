@@ -36,7 +36,7 @@ role on the project sees nothing of its feedback; its addresses are not found.
 The project's **Feedback** tab (`/o/<organisation>/specs/<KEY>/feedback`) lists every item, newest first, with its key
 (`FB-12`), title, source (**Web form**, **API**, **MCP** or **Member**), status, theme and age, 50 at a time.
 
-- **Filters**: status, theme (or **No theme**), source, when it was **Received** (the last 7, 30 or 90 days), and a search
+- **Filters**: status, theme (or **No theme**), source, when it was **Received** (the last 7, 30 or 90 days; with the new screens, or when the address asks for it), and a search
   of the title and text. Typing a key such as `FB-12` finds that item. The filters are part of the address, so a copied link
   shows the same list. The number **Feedback** on the project's home opens the last 7 days
   ([the five numbers](getting-started.md#the-five-numbers)).

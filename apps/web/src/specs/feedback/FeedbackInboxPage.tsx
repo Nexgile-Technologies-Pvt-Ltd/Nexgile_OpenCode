@@ -29,6 +29,7 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { MessageSquareText } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, themePath } from '../paths'
@@ -74,6 +75,8 @@ export interface FeedbackInboxViewProps {
   canTriage: boolean
   selected: ReadonlySet<string>
   now: number
+  /** With the new screens the list can be filtered by when an item came in, as the number on the home does (SHL-2). */
+  offersDays?: boolean
   bulkBusy?: boolean
   bulkResult?: BulkResult | null
   /** The newest item sent from this page (its key and link). */
@@ -94,7 +97,7 @@ export interface FeedbackInboxViewProps {
   onAddToChat?(item: FeedbackSummary, from: Element): void
 }
 
-function Filters({ filters, themes, onFilters }: Pick<FeedbackInboxViewProps, 'filters' | 'themes' | 'onFilters'>) {
+function Filters({ filters, themes, offersDays, onFilters }: Pick<FeedbackInboxViewProps, 'filters' | 'themes' | 'offersDays' | 'onFilters'>) {
   const { t } = useTranslation()
   const id = useId()
   // an address may hold a number of days that is not offered: it stays the chosen one
@@ -125,10 +128,12 @@ function Filters({ filters, themes, onFilters }: Pick<FeedbackInboxViewProps, 'f
         <option value="">{t('specs.feedback.filters.any')}</option>
         {FEEDBACK_SOURCES.map((source) => <option key={source} value={source}>{t(SOURCE_KEYS[source])}</option>)}
       </LabelledSelect>
-      <LabelledSelect id={`${id}-days`} label={t('specs.feedback.filters.received')} value={filters.days ?? ''} onChange={(event) => onFilters({ ...filters, days: Number(event.target.value) || null })} data-filter="days">
-        <option value="">{t('specs.feedback.filters.anyTime')}</option>
-        {days.map((n) => <option key={n} value={n}>{t('specs.feedback.filters.lastDays', { count: n })}</option>)}
-      </LabelledSelect>
+      {(offersDays || filters.days !== null) && (
+        <LabelledSelect id={`${id}-days`} label={t('specs.feedback.filters.received')} value={filters.days ?? ''} onChange={(event) => onFilters({ ...filters, days: Number(event.target.value) || null })} data-filter="days">
+          <option value="">{t('specs.feedback.filters.anyTime')}</option>
+          {days.map((n) => <option key={n} value={n}>{t('specs.feedback.filters.lastDays', { count: n })}</option>)}
+        </LabelledSelect>
+      )}
       {hasFilters(filters) && <SecondaryButton onClick={() => onFilters(NO_FILTERS)} data-feedback-clear="">{t('specs.feedback.filters.clear')}</SecondaryButton>}
     </div>
   )
@@ -184,7 +189,7 @@ export function FeedbackInboxView(props: FeedbackInboxViewProps) {
       )}
       {props.newFeedback}
       {props.proposals}
-      <Filters filters={filters} themes={themes} onFilters={props.onFilters} />
+      <Filters filters={filters} themes={themes} offersDays={props.offersDays} onFilters={props.onFilters} />
       {canTriage && selected.size > 0 && <BulkBar count={selected.size} themes={themes} busy={Boolean(props.bulkBusy)} onBulk={props.onBulk} />}
       <div aria-live="polite" data-feedback-bulk-result="">
         {props.bulkResult && (
@@ -289,6 +294,7 @@ function readSearch(): string {
 
 function InboxController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const canTriage = mayTriage(project)
+  const offersDays = useNewScreens()
   const userId = useSession().session?.user.id ?? null
   const [filters, setFilters] = useState<InboxFilters>(() => filtersOfSearch(readSearch()))
   const [list, setList] = useState<InboxList>({ status: 'loading', items: [], next: null, problem: null, more: false })
@@ -394,6 +400,7 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
         canTriage={canTriage}
         selected={selected}
         now={now}
+        offersDays={offersDays}
         bulkBusy={bulkBusy}
         bulkResult={bulkResult}
         sent={sent}

@@ -55,6 +55,15 @@ function itemView(o: Partial<FeedbackItemViewProps> & { item?: FeedbackItem } = 
 
 const suggest = (o: Partial<SuggestState> = {}): SuggestState => ({ job: job(1, { status: 'succeeded' }), proposals: [], busy: false, deciding: new Set(), problem: null, ...o })
 
+test('SHL-2: Received is a filter of the new screens; before them it shows only when the address asks for it, to be taken away again', () => {
+  expect(inbox()).not.toContain('data-filter="days"')
+  expect(inbox({ offersDays: true })).toContain('data-filter="days"')
+  const asked = inbox({ filters: { ...NO_FILTERS, days: 14 } })
+  expect(asked).toContain('data-filter="days"')
+  expect(asked).toMatch(/<option value="14" selected=""/)
+  expect(asked).toContain('data-feedback-clear')
+})
+
 test('RPL-9: New feedback is there, unless the system of the project was switched off', () => {
   expect(inbox({ canTriage: false })).toContain('data-new-feedback-open')
   expect(inbox({ canTriage: false, canSend: false })).not.toContain('data-new-feedback-open')

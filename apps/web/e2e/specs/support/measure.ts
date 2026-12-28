@@ -195,6 +195,8 @@ export async function rowsShown(page: Page, rows: string): Promise<number> {
   }).length, rows), STILL_MS, { what: `the rows ${rows}` })
 }
 
+/** How long a menu may take to open. */
+const MENU_MS = 2_000
 /** The most presses `pressesTo` tries: one on the page itself, one in a menu that opens or on a page of the menu. */
 export const MOST_PRESSES = 2
 
@@ -216,12 +218,17 @@ export async function pressesTo(page: Page, from: string, to: string): Promise<n
   if (pathOf(from) === target) return 0
   await open(from)
   if ((await steady(links, STILL_MS, { what: 'the links of the page' })).has(target)) return 1
+  const opened = page.locator('[role="menu"]:visible, [role="dialog"]:visible, [role="listbox"]:visible')
   // The menus that are closed: each opened, read, and closed again
   const closed = page.locator('button[aria-haspopup="menu"]:visible, button[aria-haspopup="dialog"]:visible, button[aria-haspopup="true"]:visible')
   for (let at = 0; at < (await closed.count()); at++) {
     const button = closed.nth(at)
     if (!(await button.isEnabled())) continue
+    const before = await links()
     await button.click()
+    // On a busy machine a menu comes late. One that never comes leads nowhere, which is no error
+    const isOpen = async () => (await opened.count()) > 0 || [...(await links())].some(path => !before.has(path))
+    await expect.poll(isOpen, { timeout: MENU_MS, intervals: [50] }).toBe(true).catch(() => undefined)
     const found = (await steady(links, 150, { what: 'the links of the menu' })).has(target)
     await page.keyboard.press('Escape')
     if (found) return 2

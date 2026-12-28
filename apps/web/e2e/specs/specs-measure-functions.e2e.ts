@@ -182,7 +182,7 @@ test('pressesTo counts a link, a menu, a page of the side menu, and says when no
   const menu = `<nav ${SIDE_MENU.slice(1, -1)}><a href="/measured/home">Home</a><a href="/measured/tools">All tools</a></nav>`
   await serve(page, {
     '/measured/home': `${menu}<main><a href="/measured/work?view=board#top">Work</a>
-      <button aria-haspopup="menu" onclick="document.getElementById('more').hidden=false">More</button><div id="more" hidden><a href="/measured/history">History</a></div>
+      <button aria-haspopup="menu" onclick="setTimeout(() => { document.getElementById('more').hidden = false }, 700)">More</button><div id="more" hidden><a href="/measured/history">History</a></div>
       <button aria-haspopup="menu" disabled>Off</button></main>
       <script>addEventListener('keydown', event => { if (event.key === 'Escape') document.getElementById('more').hidden = true })</script>`,
     '/measured/tools': `${menu}<main><a href="/measured/drift">Drift</a></main>`,
