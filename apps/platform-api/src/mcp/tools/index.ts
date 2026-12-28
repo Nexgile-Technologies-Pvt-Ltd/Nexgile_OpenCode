@@ -171,6 +171,7 @@ import { FOLDERS_OFF, folderToolsOn, isFolderTool, readSpecIndexTool } from './r
 import { readSpecDocumentTool } from './read-spec-document.ts'
 import { readWireframeTool } from './read-wireframe.ts'
 import { recordTestResultTool } from './record-test-result.ts'
+import { readWhatWaitsTool, WHAT_WAITS_OFF, whatWaitsOn } from './read-what-waits.ts'
 import { DIFFERENCES_OFF, differencesToolOn, reportDifferenceTool } from './report-difference.ts'
 import { reportSecurityFindingTool, SECURITY_FINDINGS_OFF, securityFindingsOn } from './report-security-finding.ts'
 import { SEARCH_CODE_ALL_OFF, searchCodeAllTool } from './search-code-all.ts'
@@ -293,6 +294,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   proposeTestLinksTool,
   proposeTestCasesTool,
   askQuestionsTool,
+  readWhatWaitsTool,
   reportSecurityFindingTool,
   getWorkflowStateTool,
   setWorkflowStateTool,
@@ -374,6 +376,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const findingsOff = (name: string) => name === REPORT_SECURITY_FINDING && !securityFindingsOn(deps, ctx, ctx.agentTurn?.orgId)
   // DFT-2: differences between code and documents only while their kill switch is on
   const differencesOff = (name: string) => name === REPORT_DIFFERENCE && !differencesToolOn(deps, ctx, ctx.agentTurn?.orgId)
+  // SHL-3: the list "Waits for you" only for who has it on their home
+  const waitsOff = (name: string) => name === 'read_what_waits' && ctx.agentTurn != null && !whatWaitsOn(deps, ctx, ctx.agentTurn.orgId)
   // DSI-4: the project's list of terms only while its kill switch is on
   const termsOff = (name: string) => (name === 'list_terms' || name === 'propose_terms') && !termsOn(deps, ctx, ctx.agentTurn?.orgId)
   // DBR-7: links between test cases and rules only while their kill switch is on
@@ -432,7 +436,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const outsidePart = (name: string) => ctx.agentTurn?.areas === true && !AREA_TOOLS.has(name)
   // CIX-8: processes and decision tables in words only while their kill switch is on
   const ruleFilesOff = (name: string) => name === 'read_code_file_as_rules' && !ruleFilesOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !differencesOff(name) && !termsOff(name) && !testLinksOff(name) && !qualityOff(name) && !variantsOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !questionSetsOff(name) && !goalsOff(name) && !impactOff(name) && !foldersOff(name) && !pointsOff(name) && !changeRequestsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !systemsOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !platformUpgradesOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
+  const listed = (name: string) => listedWhenOn(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !differencesOff(name) && !waitsOff(name) && !termsOff(name) && !testLinksOff(name) && !qualityOff(name) && !variantsOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !questionSetsOff(name) && !goalsOff(name) && !impactOff(name) && !foldersOff(name) && !pointsOff(name) && !changeRequestsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !systemsOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !platformUpgradesOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -459,6 +463,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                         ? SECURITY_FINDINGS_OFF
                         : differencesOff(name)
                           ? DIFFERENCES_OFF
+                        : waitsOff(name)
+                          ? WHAT_WAITS_OFF
                         : termsOff(name)
                           ? TERMS_OFF
                           : testLinksOff(name)

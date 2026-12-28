@@ -402,6 +402,8 @@ const WaitFields = {
   dueOn: z.iso.date().nullable(),
 }
 const WaitDocument = z.strictObject(HomeDocumentFields)
+/** What every one of them has, whatever its kind. */
+export const ProjectWaitCommon = z.strictObject(WaitFields)
 
 /** One thing that waits for the person, with what its line says and where its button leads. */
 export const ProjectWait = z.discriminatedUnion('kind', [

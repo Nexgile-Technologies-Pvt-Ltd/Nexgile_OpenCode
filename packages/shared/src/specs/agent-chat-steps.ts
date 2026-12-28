@@ -194,6 +194,7 @@ export const SPEC_AGENT_STEP_TOOLS: Readonly<Record<string, StepTool>> = {
   set_workflow_state: tool('other', 'Saving', 'Saved', 'how far the work is'),
   // the person
   ask_questions: tool('ask', 'Asking', 'Asked', 'questions'),
+  read_what_waits: tool('read', 'Reading', 'Read', 'what waits for you'),
   // the rest
   look_into_part: tool('other', 'Looking into', 'Looked into', 'a part of the question'),
   ask_helpers: tool('other', 'Waiting for', 'Got the answers of', 'the helpers'),

@@ -21,8 +21,8 @@ const PROPOSE = ['propose_structure', 'propose_closing', 'check_platform_upgrade
 /** FB-3's feedback writes: a proposal in a chat, a change an automation's run makes once a person approved it. */
 const FEEDBACK_WRITES = ['triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const
 const CHAT_WRITES = ['add_comment', 'comment_on_document', 'report_difference', 'suggest_spec_change', ...PROPOSE, 'read_ticket_file', 'set_workflow_state', 'file_bug', 'write_programme_week', 'note_for_next_run', 'note_learning_patterns', 'propose_improvement', ...FEEDBACK_WRITES]
-/** The chat's own tools: the proposals, GRN-2's Questions card, AGT-8's web tools, and SCP-1's and RPL-1's reading. */
-const CHAT_ONLY: string[] = [...PROPOSE, 'ask_questions', 'search_web', 'read_web_page', 'read_demand_section', 'list_demands', 'list_topics', 'read_parity_folder'].sort()
+/** The chat's own tools: the proposals, GRN-2's Questions card, SHL-3's list of what waits, AGT-8's web tools, and SCP-1's and RPL-1's reading. */
+const CHAT_ONLY: string[] = [...PROPOSE, 'ask_questions', 'read_what_waits', 'search_web', 'read_web_page', 'read_demand_section', 'list_demands', 'list_topics', 'read_parity_folder'].sort()
 /**
  * AGT-4.2's file tool, AGT-3.1's skill tools, RPO-5's `open_repository` and `search_code_all`, RPO-10's two, GRN-1.1's workflow progress, TST-5's `file_bug`, TST-4's
  * `record_test_result`, DBR-10's four, SGN-4.2's two of a programme, LRN-3's notes of an automation, LRN-4's three of Improve our skills and FB-3's feedback writes: the chat's own client's alone (`record_test_result` for a

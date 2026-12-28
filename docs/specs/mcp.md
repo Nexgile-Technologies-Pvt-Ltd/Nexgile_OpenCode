@@ -71,6 +71,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. The one exception is
   `propose_document` (RPO-8), whose call waits for a person as any other Confirm tool's, never Allow. GRN-2's `ask_questions` (a
   Questions card under the answer that ends the turn) is the chat's alone in the same way, with a read-only token too.
+  So is SHL-3's `read_what_waits` (what waits for the person who reads the chat).
   GRN-1.1's `get_workflow_state` and `set_workflow_state` are never an automation's either: a guided workflow is
   followed with the person reading the chat. Nor is TST-5's `file_bug` (the test agent's, in a person's chat): an
   automation's tool settings cannot name it, so its turn does not list it and a call answers as Deny.
@@ -2286,6 +2287,20 @@ leaves its questions as comments) or while the kill switch `specs.agent_question
 person's turn, the answer ended, asked already), `invalid_input` (an empty question or option, a repeated option,
 `recommended`, `other` or `preselect` without options, `preselect` without `recommended`), `feature_disabled`.
 
+### `read_what_waits`
+
+Read, Ask the agent turns of a person only (SHL-3). The next thing that waits for the person who reads the chat in a `project`, from the
+list **Waits for you** on their [home](getting-started.md#waits-for-you), with their rights and in its order, so that the agent can go
+through the list with them. It gives one thing at a time: `next` with its `id`, `kind`, `title`, what is asked of the person (`action`), who
+asked (`person`, `byAgent`), `since`, `dueOn`, how pressing it is (`weight`) and the `url` of the place where the person does it, or null when
+nothing (else) waits. The text says why it waits as well. `skip` takes the ids of those the agent went through already (up to 100), because a
+thing goes on waiting until the person did it; `kind` keeps one kind. The answer also has `total`, the `counts` of each kind, how many are
+`left`, the kinds that could not be read (`missing`), and `keptByLabel`, how many more wait whose file a
+[label](confidentiality-labels.md#what-the-agent-gets) keeps from the model. What the person put off until tomorrow is not in it. The tool
+decides nothing and changes nothing, and the answer tells the agent so: it asks about this one thing with one `ask_questions` card, and the
+person does it at the link. Not listed for any other caller, for an automation's turn, or while the person does not have the list
+(`specs.new_screens`). Errors: `not_found`, `invalid_input`, `forbidden` (no person's turn), `feature_disabled`.
+
 ### `report_security_finding`
 
 Read, the Ask the agent chat's client only (IMP-10). Takes a security weakness the agent came across in the code of a
@@ -2792,6 +2807,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (SHL-3):** `read_what_waits` (new, read): the next thing that waits for the person of an Ask the agent chat, one at a time. The
+  list of such a chat's tools does not say any more in each tool that it takes no other argument; one that a tool does not have is
+  refused by its name, as before.
 - **2026-12 (DFT-2):** `report_difference`, a write tool of the project agent alone: what the code and the documents say differently, for a
   person to decide. In a turn of the agent the arguments that name something (`repository`, `path`, `place` and others) are listed without
   their largest length, and `repository`, `ticket`, `tracker`, `comment`, `rule` and `exact` are explained in the first tool that has them.
