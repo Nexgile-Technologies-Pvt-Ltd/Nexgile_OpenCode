@@ -388,7 +388,7 @@ export function createSheets(base: Base, drive: Drive): Api {
   function answered(draft: Draft, { area, ...said }: ReturnType<typeof write>, include: unknown, how: How) {
     return include === true && area ? { ...said, updatedData: valuesOf(draft.book, lookIn(draft.book), { ...area, grid: draft.book.grids.find(g => g.id === area.grid.id)! }, how) } : said
   }
-  /** The table around the last cell with something in it: https://developers.google.com/workspace/sheets/api/guides/values#append_values */
+  /** The table around the last cell with something in it: https://developers.google.com/workspace/sheets/api/guides/values#append-values */
   function tableIn(area: Area): Area | null {
     const { grid } = area
     const filled = (r: number, c: number) => {
@@ -982,7 +982,7 @@ export const SHEETS_REFUSALS: readonly Refusal[] = [
   { what: 'A sheet that is not there, a range that nobody can read, one that begins beyond the end', answer: '400 INVALID_ARGUMENT: Unable to parse range, exceeds grid limits', document: `${DOCS}/guides/concepts#cell` },
   { what: 'Writing without `valueInputOption`', answer: '400 INVALID_ARGUMENT', document: `${DOCS}/reference/rest/v4/ValueInputOption` },
   { what: 'More rows or columns than the range has, a list or a record as a value, more than 50,000 signs in a cell, more than 10 million cells', answer: '400 INVALID_ARGUMENT', document: `${DOCS}/guides/values` },
-  { what: '`append` without `insertDataOption=INSERT_ROWS`: what stands below the table is overwritten', answer: '200', document: `${DOCS}/guides/values#append_values` },
+  { what: '`append` without `insertDataOption=INSERT_ROWS`: what stands below the table is overwritten', answer: '200', document: `${DOCS}/guides/values#append-values` },
   { what: '`USER_ENTERED`: a text that begins with = becomes a formula, 1/2/2026 a date, in the language of the spreadsheet', answer: '200; formulas that fetch something stand in `state`', document: `${DOCS}/reference/rest/v4/ValueInputOption` },
   { what: 'A batch in which one request is wrong', answer: '400 INVALID_ARGUMENT, and nothing of it is done', document: `${DOCS}/guides/batchupdate` },
   { what: 'A mark (developer metadata) with a number that is there already', answer: '400 INVALID_ARGUMENT', document: `${DOCS}/guides/metadata` },

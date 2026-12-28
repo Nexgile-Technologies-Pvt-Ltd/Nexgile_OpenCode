@@ -114,6 +114,7 @@ It follows these documents, read on 2026-12-28: [datatracker.ietf.org/doc/html/d
 | --- | --- |
 | `POST /_dev/sign_in/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime (3600 at the start) |
 | `POST /_dev/sign_in/expire_tokens` | nothing: every access token ends now, refresh tokens stay |
+| `POST /_dev/sign_in/take_back` | { "person": "mia", "app"?: "<client_id>" }: the person takes the access of the apps away. Access tokens and refresh tokens end at once |
 
 ### Slack: an app with a bot in the workspace Fabrikam
 
@@ -123,6 +124,7 @@ It follows these documents, read on 2026-12-28: [datatracker.ietf.org/doc/html/d
 | --- | --- | --- |
 | A scope that the app does not have | missing_scope, with needed and provided | [docs.slack.dev](https://docs.slack.dev/reference/methods/chat.postMessage) |
 | A channel that the bot was not invited to, or that is archived | not_in_channel, is_archived | [docs.slack.dev](https://docs.slack.dev/reference/methods/chat.postMessage) |
+| A slash command of somebody from the company that shares a channel | not sent: only the workspace of the app has it | [docs.slack.dev](https://docs.slack.dev/apis/slack-connect) |
 | A private channel without the bot | channel_not_found, as if it did not exist | [docs.slack.dev](https://docs.slack.dev/reference/methods/conversations.info) |
 | An update with more than 4,000 characters, although a new message may have 40,000 | msg_too_long | [docs.slack.dev](https://docs.slack.dev/reference/methods/chat.update) |
 | A new message with more than 40,000 characters | taken and cut, with the warning message_truncated | [docs.slack.dev](https://docs.slack.dev/reference/methods/chat.postMessage) |
@@ -134,20 +136,21 @@ It follows these documents, read on 2026-12-28: [datatracker.ietf.org/doc/html/d
 | An address for events that does not give the challenge back | the address is not taken | [docs.slack.dev](https://docs.slack.dev/reference/events/url_verification) |
 | A trigger_id after 3 seconds or a second time; a response_url after 30 minutes or a sixth time | expired_trigger_id, exchanged_trigger_id; expired_url, used_url | [docs.slack.dev](https://docs.slack.dev/interactivity/handling-user-interaction) |
 
-It does not play: groups of several people (mpim), Slack Connect and Enterprise Grid; user tokens: only the bot acts; blocks of the types file, video, plan and task_card are taken as they are; the drawing of a message: what a person sees is not checked; more than one app; events that Slack holds back for an hour after three failed attempts (Delayed Events).
+It does not play: groups of several people (mpim) and Enterprise Grid; of Slack Connect, the invitations and the events when a channel is shared or no longer shared; user tokens: only the bot acts; blocks of the types file, video, plan and task_card are taken as they are; the drawing of a message: what a person sees is not checked; more than one app; events that Slack holds back for an hour after three failed attempts (Delayed Events).
 
-It follows these documents, read on 2026-12-28: [docs.slack.dev/apis/events-api](https://docs.slack.dev/apis/events-api/), [docs.slack.dev/authentication/verifying-requests-from-slack](https://docs.slack.dev/authentication/verifying-requests-from-slack), [docs.slack.dev/apis/web-api/rate-limits](https://docs.slack.dev/apis/web-api/rate-limits), [docs.slack.dev/reference/methods/chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage), [docs.slack.dev/reference/methods/chat.update](https://docs.slack.dev/reference/methods/chat.update), [docs.slack.dev/reference/methods/chat.startStream](https://docs.slack.dev/reference/methods/chat.startStream), [docs.slack.dev/reference/methods/conversations.replies](https://docs.slack.dev/reference/methods/conversations.replies), [docs.slack.dev/reference/methods/files.getUploadURLExternal](https://docs.slack.dev/reference/methods/files.getUploadURLExternal), [docs.slack.dev/reference/methods/files.completeUploadExternal](https://docs.slack.dev/reference/methods/files.completeUploadExternal), [docs.slack.dev/reference/methods/views.publish](https://docs.slack.dev/reference/methods/views.publish), [docs.slack.dev/reference/methods/oauth.v2.access](https://docs.slack.dev/reference/methods/oauth.v2.access), [docs.slack.dev/authentication/using-token-rotation](https://docs.slack.dev/authentication/using-token-rotation), [docs.slack.dev/interactivity/handling-user-interaction](https://docs.slack.dev/interactivity/handling-user-interaction), [docs.slack.dev/interactivity/implementing-slash-commands](https://docs.slack.dev/interactivity/implementing-slash-commands), [docs.slack.dev/apis/events-api/using-socket-mode](https://docs.slack.dev/apis/events-api/using-socket-mode), [docs.slack.dev/reference/block-kit/blocks](https://docs.slack.dev/reference/block-kit/blocks).
+It follows these documents, read on 2026-12-28: [docs.slack.dev/apis/events-api](https://docs.slack.dev/apis/events-api/), [docs.slack.dev/apis/slack-connect](https://docs.slack.dev/apis/slack-connect), [docs.slack.dev/authentication/verifying-requests-from-slack](https://docs.slack.dev/authentication/verifying-requests-from-slack), [docs.slack.dev/apis/web-api/rate-limits](https://docs.slack.dev/apis/web-api/rate-limits), [docs.slack.dev/reference/methods/chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage), [docs.slack.dev/reference/methods/chat.update](https://docs.slack.dev/reference/methods/chat.update), [docs.slack.dev/reference/methods/chat.startStream](https://docs.slack.dev/reference/methods/chat.startStream), [docs.slack.dev/reference/methods/conversations.replies](https://docs.slack.dev/reference/methods/conversations.replies), [docs.slack.dev/reference/methods/files.getUploadURLExternal](https://docs.slack.dev/reference/methods/files.getUploadURLExternal), [docs.slack.dev/reference/methods/files.completeUploadExternal](https://docs.slack.dev/reference/methods/files.completeUploadExternal), [docs.slack.dev/reference/methods/views.publish](https://docs.slack.dev/reference/methods/views.publish), [docs.slack.dev/reference/methods/oauth.v2.access](https://docs.slack.dev/reference/methods/oauth.v2.access), [docs.slack.dev/authentication/using-token-rotation](https://docs.slack.dev/authentication/using-token-rotation), [docs.slack.dev/interactivity/handling-user-interaction](https://docs.slack.dev/interactivity/handling-user-interaction), [docs.slack.dev/interactivity/implementing-slash-commands](https://docs.slack.dev/interactivity/implementing-slash-commands), [docs.slack.dev/apis/events-api/using-socket-mode](https://docs.slack.dev/apis/events-api/using-socket-mode), [docs.slack.dev/reference/block-kit/blocks](https://docs.slack.dev/reference/block-kit/blocks).
 
 | Command | What it takes and does |
 | --- | --- |
 | `POST /_dev/slack/app` | `{ request_url?, interactivity_url?, commands_url?, commands?, scopes?, events?, socket_mode? }` is the page of the app in Slack. request_url has to answer the challenge |
-| `POST /_dev/slack/say` | `{ person, text, channel?, thread_ts?, files?, mention? }` a person writes to the app: directly, or in a channel with a mention (mention: false leaves it out) |
+| `POST /_dev/slack/say` | `{ person, text, channel?, thread_ts?, files?, mention? }` a person writes to the app: directly, or in a channel with a mention (mention: false leaves it out). otto is from another company, which shares the channel with-northwind |
 | `POST /_dev/slack/press` | `{ person, action_id, channel?, ts?, value? }` a person presses a button of a message, or of the Home tab when ts is left out |
 | `POST /_dev/slack/command` | `{ person, command, text?, channel? }` a person writes a slash command |
 | `POST /_dev/slack/open_home` | `{ person }` a person opens the Home tab of the app |
 | `POST /_dev/slack/invite` | `{ person, channel }` a person invites the app into a channel; { remove: true } takes it out |
 | `POST /_dev/slack/expire_tokens` | nothing: every token that a sign-in with OAuth gave ends now |
-| `POST /_dev/slack/refresh_sockets` | nothing: Slack asks the app to open its sockets anew, as it does every few hours |
+| `POST /_dev/slack/outside_email` | `{ email }` the address that the other company enters for Otto Outside, also one of ours: nobody here checks it |
+| `POST /_dev/slack/refresh_sockets` | `{ cut? }` Slack asks the app to open its sockets anew, as it does every few hours; with cut: true the sockets break without a word |
 
 ### Telegram: one bot, private chats and a group
 
@@ -158,7 +161,7 @@ It follows these documents, read on 2026-12-28: [docs.slack.dev/apis/events-api]
 | A wrong token of the bot | 401 Unauthorized | [core.telegram.org](https://core.telegram.org/bots/api#authorizing-your-bot) |
 | A text with more than 4,096 characters, a caption with more than 1,024 | 400 | [core.telegram.org](https://core.telegram.org/bots/api#sendmessage) |
 | Markup with a character that is not escaped, or a tag without its end | 400 can't parse entities | [core.telegram.org](https://core.telegram.org/bots/api#formatting-options) |
-| A message to a person who never wrote to the bot, or who blocked it | 403 | [core.telegram.org](https://core.telegram.org/bots/faq#how-can-i-message-all-of-my-bot-39s-subscribers-at-once) |
+| A message to a person who never wrote to the bot, who blocked it, or whose account is gone | 403 | [core.telegram.org](https://core.telegram.org/bots/faq#how-can-i-message-all-of-my-bots-subscribers-at-once) |
 | A webhook over HTTP to another machine, or a secret with other signs than A-Z a-z 0-9 _ - | 400 | [core.telegram.org](https://core.telegram.org/bots/api#setwebhook) |
 | getUpdates while a webhook is set | 409 | [core.telegram.org](https://core.telegram.org/bots/api#getupdates) |
 | A file above 20 MB to load, above 50 MB to send, a photo above 10 MB | 400, 413 | [core.telegram.org](https://core.telegram.org/bots/api#getfile) |
@@ -171,11 +174,12 @@ It follows these documents, read on 2026-12-28: [core.telegram.org/bots/api](htt
 
 | Command | What it takes and does |
 | --- | --- |
-| `POST /_dev/telegram/say` | `{ person, text, files?, in_group?, reply_to? }` a person writes to the bot, or in the group |
+| `POST /_dev/telegram/say` | `{ person, text, files?, voice?, in_group?, reply_to? }` a person writes to the bot, or in the group. With voice: 4 the file is a voice message of 4 seconds |
 | `POST /_dev/telegram/start` | `{ person, payload? }` a person opens the bot by a link (https://t.me/<bot>?start=<payload>) and presses Start |
 | `POST /_dev/telegram/press` | `{ person, message_id, data }` a person presses a button of a message |
 | `POST /_dev/telegram/group` | `{ person, add }` a person adds the bot to the group, or takes it out with add: false |
 | `POST /_dev/telegram/block` | `{ person, blocked? }` a person blocks the bot, or takes that back with blocked: false |
+| `POST /_dev/telegram/delete_account` | `{ person }` a person deletes their account in Telegram. The bot is not told |
 | `POST /_dev/telegram/privacy` | `{ on }` the privacy mode of the bot, which its owner sets in Telegram |
 
 ### Microsoft Teams, for a bot
@@ -338,7 +342,7 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/entra
 | A statement of the service account with a wrong signature, more than an hour long, or for another address | 400 invalid_grant | [developers.google.com](https://developers.google.com/identity/protocols/oauth2/service-account#jwt-auth) |
 | The service account for somebody who is not in the company | 400 invalid_grant, "Invalid email or User ID" | [developers.google.com](https://developers.google.com/identity/protocols/oauth2/service-account#error-codes) |
 | The service account with a scope that the administrator did not enter | 401 unauthorized_client | [developers.google.com](https://developers.google.com/identity/protocols/oauth2/service-account#error-codes) |
-| A call without a token, or with one that ran out or was taken back | 401 with UNAUTHENTICATED or authError | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/handle-errors#resolve_a_401_error_invalid_credentials) |
+| A call without a token, or with one that ran out or was taken back | 401 with UNAUTHENTICATED or authError | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/handle-errors#401-errors) |
 | A call without a scope that its page names | 403 insufficientPermissions, ACCESS_TOKEN_SCOPE_INSUFFICIENT | [cloud.google.com](https://cloud.google.com/apis/design/errors) |
 | A name in the query or in the body that the method does not know | 400 invalidArgument | [cloud.google.com](https://cloud.google.com/apis/design/errors) |
 | More than 100 calls in one | 400 badRequest | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/batch) |
@@ -349,8 +353,8 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/entra
 | A label that is not there, that only Gmail sets (SENT, DRAFT), or a name twice | 400 invalidArgument, or 409 aborted | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/labels) |
 | An answer whose subject or whose In-Reply-To does not fit the conversation | it is sent, and begins a conversation of its own | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/threads) |
 | A `startHistoryId` that is too old | 404 notFound: read everything once | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/sync#limitations) |
-| A watch on a topic that is not there, or to which Gmail may not write | 404 notFound and 403 forbidden | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/push#grant_publish_rights_on_your_topic) |
-| More than one message about changes within a second | the others are dropped, and nobody is told | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/push#maximum_notification_rate) |
+| A watch on a topic that is not there, or to which Gmail may not write | 404 notFound and 403 forbidden | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/push#grant-publish) |
+| More than one message about changes within a second | the others are dropped, and nobody is told | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/push#max-rate) |
 | More than 6,000 units a minute for one person | 403 userRateLimitExceeded | [developers.google.com](https://developers.google.com/workspace/gmail/api/reference/quota) |
 | More mails than one may send in a day | 429 userRateLimitExceeded | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/handle-errors) |
 | A person, or the service account for somebody, at Pub/Sub | 403 PERMISSION_DENIED | [cloud.google.com](https://cloud.google.com/pubsub/docs/access-control) |
@@ -378,21 +382,21 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/entra
 | A syncToken older than 7 days | 400 FAILED_PRECONDITION with EXPIRED_SYNC_TOKEN | [developers.google.com](https://developers.google.com/people/api/rest/v1/people.connections/list) |
 | A file that is not there, that the person does not see, or that is in a shared drive while the call has no `supportsAllDrives=true` | 404 notFound | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/enable-shareddrives) |
 | A list without `includeItemsFromAllDrives=true`: nothing of the shared drives. With `corpora=user`: only what the person opened, changed or was given | 200, and the files are missing | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/enable-shareddrives) |
-| Changing, trashing, deleting or sharing with too small a role. Only the owner puts a file into the trash | 403 insufficientFilePermissions | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#insufficientFilePermissions) |
-| With `drive.file` a file that the app did not make and nobody opened with it | 404 notFound to read it, 403 appNotAuthorizedToFile to change it | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#appNotAuthorizedToFile) |
-| Downloading a document, a spreadsheet, slides, a folder or a shortcut | 403 fileNotDownloadable | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#fileNotDownloadable) |
+| Changing, trashing, deleting or sharing with too small a role. Only the owner puts a file into the trash | 403 insufficientFilePermissions | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#insufficient-file-permissions) |
+| With `drive.file` a file that the app did not make and nobody opened with it | 404 notFound to read it, 403 appNotAuthorizedToFile to change it | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#app-not-authorized) |
+| Downloading a document, a spreadsheet, slides, a folder or a shortcut | 403 fileNotDownloadable | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#file-not-downloadable) |
 | Exporting a file that has bytes, into a type that is not there, or more than 10 MB | 403 fileNotExportable, 400 badRequest, 403 exportSizeLimitExceeded | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/manage-downloads#export-content) |
 | Downloading a file that was found to be harmful, or one that readers may not copy | 403 cannotDownloadAbusiveFile and cannotDownloadFile | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/manage-downloads) |
 | A new file of the service account in its own name outside a shared drive | 403 storageQuotaExceeded | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/about-shareddrives) |
 | An id from `generateIds` a second time, and one for a document, a spreadsheet or slides | 409 fileIdInUse and 400 invalidArgument | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/create-file#generate-ids) |
 | More than 5 MB with a simple or multipart upload | 413 uploadTooLarge | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/manage-uploads) |
 | `parents` in a change, and fields that only Google writes | 403 fieldNotWritable | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/folder#move-files) |
-| A second folder for a file, or none | 403 cannotAddParent, in a shared drive teamDrivesParentLimit | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#teamDrivesParentLimit) |
-| A folder that is moved into a shared drive, a file of somebody who is no member, more than 100 folders in each other | 403 teamDrivesFolderMoveInNotSupported, fileOwnerNotMemberOfTeamDrive, myDriveHierarchyDepthLimitExceeded, teamDriveHierarchyTooDeep | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#teamDrivesFolderMoveInNotSupported) |
-| Sharing that the administrator forbids, a mail that could not be sent although the file is shared, an address without an account while `sendNotificationEmail=false` | 400 invalidSharingRequest | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#invalidSharingRequest) |
-| `emailMessage` without a mail, `sendNotificationEmail` for a domain or for everybody | 403 emailMessage and sendNotificationEmail | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#emailMessage) |
-| Changing a right that comes from the shared drive or from a folder | 403 cannotModifyInheritedTeamDrivePermission | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#cannotModifyInheritedTeamDrivePermission) |
-| A mistake in `q`; `orderBy` together with fullText | 400 invalid and 400 badRequest | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#badRequest) |
+| A second folder for a file, or none | 403 cannotAddParent, in a shared drive teamDrivesParentLimit | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#shared-drive-parent-limit) |
+| A folder that is moved into a shared drive, a file of somebody who is no member, more than 100 folders in each other | 403 teamDrivesFolderMoveInNotSupported, fileOwnerNotMemberOfTeamDrive, myDriveHierarchyDepthLimitExceeded, teamDriveHierarchyTooDeep | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#move-folders-into-shared-drive) |
+| Sharing that the administrator forbids, a mail that could not be sent although the file is shared, an address without an account while `sendNotificationEmail=false` | 400 invalidSharingRequest | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#invalid-request) |
+| `emailMessage` without a mail, `sendNotificationEmail` for a domain or for everybody | 403 emailMessage and sendNotificationEmail | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#email-message) |
+| Changing a right that comes from the shared drive or from a folder | 403 cannotModifyInheritedTeamDrivePermission | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#modify-permissions-shared-drive) |
+| A mistake in `q`; `orderBy` together with fullText | 400 invalid and 400 badRequest | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#bad-request) |
 | A name in `fields` that is not there, such as those of v2; `about.get` without `fields` | 400 invalidParameter and 400 required | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/fields-parameter) |
 | More than 325,000 units a minute for one person (5 to read, 100 for a list, 50 to change, 200 for a download) | 403 userRateLimitExceeded | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/limits) |
 | Limits that a test cannot reach: the command `drive_refuses` orders them | 403 domainPolicy, 403 dailyLimitExceeded, 429 rateLimitExceeded, 403 storageQuotaExceeded, 403 activeItemCreationLimitExceeded, 403 numChildrenInNonRootLimitExceeded, 403 teamDriveFileLimitExceeded, 403 sharingRateLimitExceeded, 403 fileWriterTeamDriveMoveInDisabled, 403 exportSizeLimitExceeded | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors) |
@@ -400,7 +404,7 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/entra
 | A sheet that is not there, a range that nobody can read, one that begins beyond the end | 400 INVALID_ARGUMENT: Unable to parse range, exceeds grid limits | [developers.google.com](https://developers.google.com/workspace/sheets/api/guides/concepts#cell) |
 | Writing without `valueInputOption` | 400 INVALID_ARGUMENT | [developers.google.com](https://developers.google.com/workspace/sheets/api/reference/rest/v4/ValueInputOption) |
 | More rows or columns than the range has, a list or a record as a value, more than 50,000 signs in a cell, more than 10 million cells | 400 INVALID_ARGUMENT | [developers.google.com](https://developers.google.com/workspace/sheets/api/guides/values) |
-| `append` without `insertDataOption=INSERT_ROWS`: what stands below the table is overwritten | 200 | [developers.google.com](https://developers.google.com/workspace/sheets/api/guides/values#append_values) |
+| `append` without `insertDataOption=INSERT_ROWS`: what stands below the table is overwritten | 200 | [developers.google.com](https://developers.google.com/workspace/sheets/api/guides/values#append-values) |
 | `USER_ENTERED`: a text that begins with = becomes a formula, 1/2/2026 a date, in the language of the spreadsheet | 200; formulas that fetch something stand in `state` | [developers.google.com](https://developers.google.com/workspace/sheets/api/reference/rest/v4/ValueInputOption) |
 | A batch in which one request is wrong | 400 INVALID_ARGUMENT, and nothing of it is done | [developers.google.com](https://developers.google.com/workspace/sheets/api/guides/batchupdate) |
 | A mark (developer metadata) with a number that is there already | 400 INVALID_ARGUMENT | [developers.google.com](https://developers.google.com/workspace/sheets/api/guides/metadata) |
@@ -412,7 +416,7 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/entra
 | A place that is not in a paragraph or beyond the end, an empty range, the last line end, half a table | 400 INVALID_ARGUMENT: Invalid requests[0].insertText | [developers.google.com](https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/request#DeleteContentRangeRequest) |
 | A batch in which one request is wrong | 400 INVALID_ARGUMENT, and nothing of it is done | [developers.google.com](https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/batchUpdate) |
 | A place of a template that is not in the document | 200, and the reply is without `occurrencesChanged` | [developers.google.com](https://developers.google.com/workspace/docs/api/how-tos/merge) |
-| `writeControl.requiredRevisionId` after somebody else changed the document | 400 FAILED_PRECONDITION | [developers.google.com](https://developers.google.com/workspace/docs/api/how-tos/best-practices#establish_state_consistency_with_writecontrol) |
+| `writeControl.requiredRevisionId` after somebody else changed the document | 400 FAILED_PRECONDITION | [developers.google.com](https://developers.google.com/workspace/docs/api/how-tos/best-practices#establish-state-consistency) |
 | A tab, a header or a named range that is not there; a second header | 400 INVALID_ARGUMENT | [developers.google.com](https://developers.google.com/workspace/docs/api/how-tos/tabs) |
 | More than 300 reads or 60 writes a minute for one person, 3,000 and 600 for the project | 429 RESOURCE_EXHAUSTED | [developers.google.com](https://developers.google.com/workspace/docs/api/limits) |
 | A presentation that is not there, one that the person does not see, and a file of PowerPoint that lies in Drive | 404 NOT_FOUND, 403 PERMISSION_DENIED, 400 FAILED_PRECONDITION | [developers.google.com](https://developers.google.com/workspace/slides/api/reference/rest/v1/presentations/get) |

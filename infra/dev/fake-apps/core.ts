@@ -385,6 +385,8 @@ export interface Send {
   timeoutMs: number
   /** How long the service waits before each further attempt, in milliseconds. None: it does not try again. */
   again?: readonly number[]
+  /** Which attempt this is, for a service that counts them itself. */
+  attempt?: number
   /** Whether an answer ends the attempts although it is no success. */
   stops?(answer: SentAnswer): boolean
 }

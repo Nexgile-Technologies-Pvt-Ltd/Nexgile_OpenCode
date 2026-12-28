@@ -20,7 +20,7 @@ export { DEV_GOOGLE } from './google/accounts.ts'
 const SIGN_IN = [ACCOUNTS_HOST, TOKEN_HOST, USER_HOST]
 const REFUSALS: readonly Refusal[] = [
   ...IDENTITY_REFUSALS,
-  { what: 'A call without a token, or with one that ran out or was taken back', answer: '401 with UNAUTHENTICATED or authError', document: `${GOOGLE_DOCS}/gmail/api/guides/handle-errors#resolve_a_401_error_invalid_credentials` },
+  { what: 'A call without a token, or with one that ran out or was taken back', answer: '401 with UNAUTHENTICATED or authError', document: `${GOOGLE_DOCS}/gmail/api/guides/handle-errors#401-errors` },
   { what: 'A call without a scope that its page names', answer: '403 insufficientPermissions, ACCESS_TOKEN_SCOPE_INSUFFICIENT', document: 'https://cloud.google.com/apis/design/errors' },
   { what: 'A name in the query or in the body that the method does not know', answer: '400 invalidArgument', document: 'https://cloud.google.com/apis/design/errors' },
   { what: 'More than 100 calls in one', answer: '400 badRequest', document: `${GOOGLE_DOCS}/gmail/api/guides/batch` },

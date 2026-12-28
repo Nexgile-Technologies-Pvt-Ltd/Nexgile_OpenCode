@@ -6,7 +6,7 @@
  * OAuth" and for the A2A agents.
  */
 import { createHash, createPublicKey, generateKeyPairSync, randomBytes, sign, verify, type KeyObject } from 'node:crypto'
-import { BadCommand, basicOf, bearerOf, formOf, isRecord, personOf, PEOPLE, uuidOf, type Answer, type AppCall, type AppService, type Around, type Person } from './core.ts'
+import { BadCommand, basicOf, bearerOf, formOf, isRecord, onlyFields, personOf, PEOPLE, uuidOf, type Answer, type AppCall, type AppService, type Around, type Person } from './core.ts'
 
 // ── Signed tokens ───────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -372,6 +372,16 @@ export function createSignIn(around: Around): SignInService {
         },
       },
       expire_tokens: { takes: 'nothing: every access token ends now, refresh tokens stay', run: () => ({ ended: grants.endAll() }) },
+      take_back: {
+        takes: '{ "person": "mia", "app"?: "<client_id>" }: the person takes the access of the apps away. Access tokens and refresh tokens end at once',
+        run(input) {
+          onlyFields(input, 'person', 'app')
+          const person = personOf(input.person)
+          const theirs = new Set([...grants.access.values(), ...grants.refresh.values()].map(t => t.grant).filter(g => !g.ended && g.person?.key === person.key && (input.app === undefined || g.clientId === input.app)))
+          for (const grant of theirs) grant.ended = true
+          return { ended: theirs.size }
+        },
+      },
     },
     reset() {
       grants = new Grants(around.now)

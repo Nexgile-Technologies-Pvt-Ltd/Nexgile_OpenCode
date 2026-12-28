@@ -784,8 +784,8 @@ export const GMAIL_REFUSALS: readonly Refusal[] = [
   { what: 'A label that is not there, that only Gmail sets (SENT, DRAFT), or a name twice', answer: '400 invalidArgument, or 409 aborted', document: `${DOCS}/guides/labels` },
   { what: 'An answer whose subject or whose In-Reply-To does not fit the conversation', answer: 'it is sent, and begins a conversation of its own', document: `${DOCS}/guides/threads` },
   { what: 'A `startHistoryId` that is too old', answer: '404 notFound: read everything once', document: `${DOCS}/guides/sync#limitations` },
-  { what: 'A watch on a topic that is not there, or to which Gmail may not write', answer: '404 notFound and 403 forbidden', document: `${DOCS}/guides/push#grant_publish_rights_on_your_topic` },
-  { what: 'More than one message about changes within a second', answer: 'the others are dropped, and nobody is told', document: `${DOCS}/guides/push#maximum_notification_rate` },
+  { what: 'A watch on a topic that is not there, or to which Gmail may not write', answer: '404 notFound and 403 forbidden', document: `${DOCS}/guides/push#grant-publish` },
+  { what: 'More than one message about changes within a second', answer: 'the others are dropped, and nobody is told', document: `${DOCS}/guides/push#max-rate` },
   { what: 'More than 6,000 units a minute for one person', answer: '403 userRateLimitExceeded', document: `${DOCS}/reference/quota` },
   { what: 'More mails than one may send in a day', answer: '429 userRateLimitExceeded', document: `${DOCS}/guides/handle-errors` },
 ]

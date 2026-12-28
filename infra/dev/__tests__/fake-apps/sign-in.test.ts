@@ -163,6 +163,17 @@ describe('commands and faults', () => {
     expect((await ask(at('/userinfo'), 'GET', undefined, bearer(access_token))).status).toBe(401)
     expect((await token({ grant_type: 'refresh_token', refresh_token })).status).toBe(200)
   })
+  it('a person takes the access away, and nobody else loses theirs', async () => {
+    const mine = (await signIn('openid offline_access')).body
+    const theirs = (await token({ grant_type: 'client_credentials', scope: 'records.read' })).body
+    expect(await apps.do('sign_in', 'take_back', { person: 'olivia' })).toEqual({ ended: 0 })
+    expect(await apps.do('sign_in', 'take_back', { person: 'mia', app: 'another' })).toEqual({ ended: 0 })
+    expect(await apps.do('sign_in', 'take_back', { person: 'mia' })).toEqual({ ended: 1 })
+    expect((await ask(at('/userinfo'), 'GET', undefined, bearer(mine.access_token))).status).toBe(401)
+    expect((await token({ grant_type: 'refresh_token', refresh_token: mine.refresh_token })).body.error).toBe('invalid_grant')
+    expect((await ask(at('/userinfo'), 'GET', undefined, bearer(theirs.access_token))).status).toBe(403)
+    expect((await signIn('openid')).status).toBe(200)
+  })
   it('a token is given back, and an unknown one is no error', async () => {
     const { access_token } = (await signIn('openid')).body
     expect((await ask(at('/revoke'), 'POST', form({ token: access_token }))).status).toBe(200)

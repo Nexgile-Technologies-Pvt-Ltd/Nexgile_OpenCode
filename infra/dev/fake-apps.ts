@@ -215,12 +215,13 @@ function createSet(options: FakeAppsOptions, base: () => string, more: Record<st
     if (log.length > LOG_KEPT) log.splice(0, log.length - LOG_KEPT)
     return full
   }
-  function later(run: () => unknown, ms: number): void {
-    const entry: Waiting = { run, at: now().getTime() + ms, timer: setTimeout(() => {
+  const later = (run: () => unknown, ms: number): void => wait(run, now().getTime() + ms)
+  function wait(run: () => unknown, at: number): void {
+    const entry: Waiting = { run, at, timer: setTimeout(() => {
       waiting.delete(entry)
       const work = Promise.resolve(run()).catch(failed).finally(() => running.delete(work))
       running.add(work)
-    }, ms) }
+    }, Math.max(0, at - now().getTime())) }
     waiting.add(entry)
   }
   const failed = (error: unknown) => options.log?.(`[fake-apps] failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`)
@@ -248,7 +249,7 @@ function createSet(options: FakeAppsOptions, base: () => string, more: Record<st
     base,
     at: host => `${base()}/${host}`,
     now,
-    send: message => attempt(message, 1, null),
+    send: message => attempt(message, message.attempt ?? 1, null),
     later,
     service: <T>(name: ServiceName) => services.get(name) as T,
     limits,
@@ -276,7 +277,7 @@ function createSet(options: FakeAppsOptions, base: () => string, more: Record<st
     for (const entry of [...waiting]) {
       clearTimeout(entry.timer)
       waiting.delete(entry)
-      later(entry.run, Math.max(0, entry.at - until))
+      wait(entry.run, entry.at)
     }
     return done
   }

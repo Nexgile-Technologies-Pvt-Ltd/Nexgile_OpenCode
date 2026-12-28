@@ -94,6 +94,56 @@ describe('what a person says', () => {
     expect((await bot('getWebhookInfo')).body.result).toMatchObject({ url: '', pending_update_count: 1 })
   })
 
+  it('waits while the bot does not take it, and comes to the webhook or by getUpdates', async () => {
+    const waits = async () => (await bot('getWebhookInfo')).body.result.pending_update_count
+    app.answers = () => new Response(null, { status: 503 })
+    await say({ text: 'one' })
+    await apps.forward(1000)
+    expect(app.seen).toHaveLength(2)
+    expect(apps.log.filter(e => e.way === 'send').map(e => e.attempt)).toEqual([1, 2])
+    expect(await waits()).toBe(1)
+    // Hours later
+    for (const ms of [5000, 30_000, 120_000, 600_000]) await apps.forward(ms)
+    expect(app.seen).toHaveLength(6)
+    app.answers = null
+    await apps.forward(3_600_000)
+    expect(await waits()).toBe(0)
+    expect(new Set(app.seen.map(s => s.body.update_id)).size).toBe(1)
+
+    // Without the webhook it waits for getUpdates, and a new webhook takes what still waits, once
+    app.answers = () => new Response(null, { status: 503 })
+    await say({ text: 'two' })
+    await say({ text: 'three' })
+    await bot('deleteWebhook')
+    await apps.forward(1000)
+    const updates = (await bot('getUpdates')).body.result
+    expect(updates.map((u: any) => u.message.text)).toEqual(['two', 'three'])
+    await bot('getUpdates', { offset: updates[1].update_id })
+    app.seen.length = 0
+    app.answers = null
+    await bot('setWebhook', { url: `${app.url}/hook`, secret_token: SECRET })
+    await apps.settle()
+    expect(app.seen.map(s => s.body.message.text)).toEqual(['three'])
+    expect(await waits()).toBe(0)
+  })
+
+  it('is thrown away after a day', async () => {
+    await bot('deleteWebhook')
+    await say({ text: 'nobody asks' })
+    await apps.forward(86_400_000)
+    expect((await bot('getUpdates')).body.result).toEqual([])
+  })
+
+  it('may be a voice message, whose sound the bot loads', async () => {
+    await say({ files: [{ name: 'voice.ogg', text: 'made-up sound' }], voice: 4 })
+    const { message } = app.seen[0]!.body
+    expect(message.voice).toMatchObject({ duration: 4, mime_type: 'audio/ogg', file_size: 13 })
+    expect(message).not.toHaveProperty('document')
+    const { file_path } = (await bot('getFile', { file_id: message.voice.file_id })).body.result
+    expect((await ask(`${apps.at('api.telegram.org')}/file/bot${DEV_TELEGRAM_BOT.token}/${file_path}`)).text).toBe('made-up sound')
+    await expect(say({ text: 'x', voice: 4 })).rejects.toThrow('voice')
+  })
+
   it('may be answered in the answer to the webhook itself', async () => {
     app.answers = () => Response.json({ method: 'sendMessage', chat_id: id('mia'), text: 'at once' })
     await say({ text: 'hi' })
@@ -177,6 +227,9 @@ describe('it refuses', () => {
     expect(await no(bot('sendMessage', { ...mia(), text: 'hi' }))).toEqual([403, 'Forbidden: bot was blocked by the user'])
     await apps.do('telegram', 'block', { person: 'mia', blocked: false })
     expect((await bot('sendMessage', { ...mia(), text: 'hi' })).body.ok).toBe(true)
+    await apps.do('telegram', 'delete_account', { person: 'mia' })
+    expect(await no(bot('sendMessage', { ...mia(), text: 'hi' }))).toEqual([403, 'Forbidden: user is deactivated'])
+    await expect(say({ text: 'x' })).rejects.toThrow('no account')
     expect(await no(bot('sendMessage', { chat_id: 1, text: 'hi' }))).toEqual([400, 'Bad Request: chat not found'])
     expect(await no(bot('sendMessage', { text: 'hi' }))).toEqual([400, 'Bad Request: chat_id is empty'])
   })

@@ -102,7 +102,6 @@ describe('what a person says', () => {
     await apps.do('slack', 'app', { events: ['message.im'], scopes: ['chat:write'] })
     expect(await say({ text: 'hello' })).toMatchObject({ sent: false })
     expect(events()).toEqual([])
-    await expect(apps.do('slack', 'say', { person: 'otto', text: 'hi' })).rejects.toThrow('not in the workspace')
     await expect(say({ channel: 'old-project', text: 'hi' })).rejects.toThrow('archived')
     await expect(apps.do('slack', 'say', { person: 'gina', channel: 'finance', text: 'hi' })).rejects.toThrow('is not in finance')
   })
@@ -450,5 +449,67 @@ describe('socket mode', () => {
     await closed
     expect(seen.at(-1)).toMatchObject({ type: 'disconnect', reason: 'refresh_requested' })
     expect(await say({ text: 'nobody listens' })).toMatchObject({ answer: { status: 0, problem: 'no_connection' } })
+  })
+
+  it('a socket that breaks without a word', async () => {
+    await apps.do('slack', 'app', { socket_mode: true })
+    const seen: any[] = []
+    const socket = new WebSocket((await post('apps.connections.open', {}, bearer(DEV_SLACK_APP.appToken))).body.url)
+    socket.onmessage = message => void seen.push(JSON.parse(String(message.data)))
+    await until(() => seen.length === 1, 'hello')
+    const closed = new Promise<number>(resolve => (socket.onclose = event => resolve(event.code)))
+    expect(await apps.do('slack', 'refresh_sockets', { cut: true })).toEqual({ asked: 1 })
+    // 1006: the connection was lost, nobody closed it
+    expect(await closed).toBe(1006)
+    expect(seen).toHaveLength(1)
+    expect(apps.state('slack').sockets).toBe(0)
+  })
+})
+
+describe('a channel that another company shares', () => {
+  it('says so in the event, in the message and in the channel', async () => {
+    const shared = channel('with-northwind')
+    await apps.do('slack', 'say', { person: 'otto', channel: 'with-northwind', text: 'What do we owe?' })
+    const [mention] = events()
+    expect(mention).toMatchObject({ is_ext_shared_channel: true, authorizations: [{ team_id: mention.team_id }], event: { type: 'app_mention', user: user('otto'), channel: shared.id } })
+    expect(mention.event.user_team).toBe(mention.event.team)
+    expect(mention.event.team).not.toBe(mention.team_id)
+    app.seen.length = 0
+    await say({ channel: 'with-northwind', text: 'one of us' })
+    expect(events()[0]).toMatchObject({ is_ext_shared_channel: true, event: { user_team: mention.team_id } })
+    app.seen.length = 0
+    await say({ channel: 'finance', text: 'among us' })
+    expect(events()[0].is_ext_shared_channel).toBe(false)
+    expect(events()[0].event).not.toHaveProperty('user_team')
+    expect((await get('conversations.info', { channel: shared.id })).body.channel).toMatchObject({ is_ext_shared: true, connected_team_ids: [mention.event.team] })
+    expect((await get('conversations.info', { channel: channel('finance').id })).body.channel.is_ext_shared).toBe(false)
+  })
+
+  it('has members whose address the other company enters, and who are in no list of ours', async () => {
+    const info = async () => (await get('users.info', { user: user('otto') })).body.user
+    const ours = (await get('users.info', { user: user('mia') })).body.user
+    expect((await info()).team_id).not.toBe(ours.team_id)
+    expect((await info()).profile.email).toBe('otto@northwind.test')
+    // An address proves something only together with the workspace
+    await apps.do('slack', 'outside_email', { email: 'admin@acme.test' })
+    expect(await info()).toMatchObject({ is_stranger: false, profile: { email: 'admin@acme.test' } })
+    expect((await get('users.lookupByEmail', { email: 'admin@acme.test' })).body.user.id).toBe(user('adam'))
+    expect((await get('users.lookupByEmail', { email: 'otto@northwind.test' })).body.error).toBe('users_not_found')
+    expect((await get('users.list')).body.members.map((m: any) => m.id)).not.toContain(user('otto'))
+    expect((await get('conversations.members', { channel: channel('with-northwind').id })).body.members).toContain(user('otto'))
+  })
+
+  it('its members may write to the bot and press a button, but have no slash command, no Home tab and no other channel', async () => {
+    await apps.do('slack', 'say', { person: 'otto', text: 'directly' })
+    expect(events()[0]).toMatchObject({ is_ext_shared_channel: true, event: { channel_type: 'im', user: user('otto') } })
+    const { ts } = (await post('chat.postMessage', { channel: channel('with-northwind').id, text: 'Approve?', blocks: [{ type: 'actions', elements: [{ type: 'button', action_id: 'yes', value: '1', text: { type: 'plain_text', text: 'Yes' } }] }] })).body
+    app.seen.length = 0
+    await apps.do('slack', 'press', { person: 'otto', channel: 'with-northwind', ts, action_id: 'yes' })
+    const pressed = JSON.parse(new URLSearchParams(app.seen.find(s => s.path === '/press')!.text).get('payload')!)
+    expect(pressed.user).toMatchObject({ id: user('otto') })
+    expect(pressed.user.team_id).not.toBe(pressed.team.id)
+    await expect(apps.do('slack', 'command', { person: 'otto', command: '/agents', channel: 'with-northwind' })).rejects.toThrow('not shared')
+    await expect(apps.do('slack', 'open_home', { person: 'otto' })).rejects.toThrow('not in the workspace')
+    await expect(apps.do('slack', 'say', { person: 'otto', text: 'x', channel: 'finance' })).rejects.toThrow('not in finance')
   })
 })

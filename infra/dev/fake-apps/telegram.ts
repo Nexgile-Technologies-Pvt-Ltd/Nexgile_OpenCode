@@ -16,7 +16,12 @@ const SECRET_HEADER = 'x-telegram-bot-api-secret-token'
 const MB = 1024 * 1024
 
 interface TgFile { id: string; unique: string; name: string; type: string; bytes: Uint8Array; path: string; until: number }
-interface TgMessage { id: number; chat: number; from: number; bot: boolean; date: number; text: string; entities: unknown[]; caption: boolean; file: string | null; photo: boolean; keyboard: Array<Array<Record<string, unknown>>> | null; edited: number | null; replyTo: number | null; deleted: boolean }
+interface TgMessage { id: number; chat: number; from: number; bot: boolean; date: number; text: string; entities: unknown[]; caption: boolean; file: string | null; photo: boolean; voice: number | null; keyboard: Array<Array<Record<string, unknown>>> | null; edited: number | null; replyTo: number | null; deleted: boolean }
+
+/** "Incoming updates are stored on the server until the bot receives them either way, but they will not be kept longer than 24 hours." */
+const KEPT_MS = 86_400_000
+/** "We will repeat the request and give up after a reasonable number of attempts." Not documented: after how long each time. */
+const AGAIN_MS = [1000, 5000, 30_000, 120_000, 600_000, 3_600_000, 14_400_000, 43_200_000]
 
 class No extends Error {
   constructor(readonly code: number, readonly description: string, readonly parameters?: Record<string, unknown>) {
@@ -122,12 +127,13 @@ export function parseMarkup(text: string, mode: unknown): { text: string; entiti
 export function createTelegram(around: Around): AppService {
   const { now, at, limits } = around
   let hook: { url: string; secret: string; allowed: string[] | null; lastError: { at: number; text: string } | null; ip: string }
-  let chats: Map<number, { started: boolean; blocked: boolean }>
+  let chats: Map<number, { started: boolean; blocked: boolean; deleted: boolean }>
   let group: { hasBot: boolean }
   let messages: TgMessage[]
   let files: Map<string, TgFile>
   let queries: Map<string, { from: number; until: number; answered: boolean }>
-  let pending: Array<{ update_id: number } & Record<string, unknown>>
+  /** "Incoming updates are stored on the server until the bot receives them either way": from here a webhook or `getUpdates` takes them. */
+  let pending: Array<{ body: { update_id: number } & Record<string, unknown>; at: number; trying: boolean }>
   let drafts: Map<string, string>
   let actions: string[]
   let commands: unknown[]
@@ -173,12 +179,12 @@ export function createTelegram(around: Around): AppService {
     const reply = m.replyTo === null ? undefined : messages.find(o => o.chat === m.chat && o.id === m.replyTo)
     return {
       message_id: m.id, from: userShown(m.from), chat: chatShown(m.chat), date: m.date, ...(m.edited === null ? {} : { edit_date: m.edited }), ...(reply ? { reply_to_message: { ...messageShown({ ...reply, replyTo: null }) } } : {}),
-      ...(file ? (m.photo ? { photo: [{ ...fileShown(file), width: 1280, height: 960 }] } : { document: { file_name: file.name, mime_type: file.type, ...fileShown(file) } }) : {}),
+      ...(file ? (m.voice !== null ? { voice: { duration: m.voice, mime_type: file.type, ...fileShown(file) } } : m.photo ? { photo: [{ ...fileShown(file), width: 1280, height: 960 }] } : { document: { file_name: file.name, mime_type: file.type, ...fileShown(file) } }) : {}),
       ...(m.text === '' ? {} : { [m.caption ? 'caption' : 'text']: m.text }), ...(m.entities.length > 0 ? { [m.caption ? 'caption_entities' : 'entities']: m.entities } : {}), ...(m.keyboard ? { reply_markup: { inline_keyboard: m.keyboard } } : {}),
     }
   }
   function add(of: Partial<TgMessage> & Pick<TgMessage, 'chat' | 'from' | 'text'>): TgMessage {
-    const message: TgMessage = { id: ++messageId, bot: of.from === DEV_TELEGRAM_BOT.id, date: seconds(), entities: [], caption: false, file: null, photo: false, keyboard: null, edited: null, replyTo: null, deleted: false, ...of }
+    const message: TgMessage = { id: ++messageId, bot: of.from === DEV_TELEGRAM_BOT.id, date: seconds(), entities: [], caption: false, file: null, photo: false, voice: null, keyboard: null, edited: null, replyTo: null, deleted: false, ...of }
     messages.push(message)
     return message
   }
@@ -192,31 +198,39 @@ export function createTelegram(around: Around): AppService {
   // ── Updates ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
   const USUAL = ['message', 'edited_message', 'callback_query', 'my_chat_member']
+  const waitingNow = () => (pending = pending.filter(u => now().getTime() - u.at < KEPT_MS))
   async function update(kind: string, value: Record<string, unknown>): Promise<SentAnswer | null> {
     if (!(hook.allowed ?? USUAL).includes(kind)) return null
-    const body = { update_id: 900_000_000 + ++updateId, [kind]: value }
-    if (hook.url === '') {
-      // Kept for `getUpdates`, "not kept longer than 24 hours"
-      pending.push(body)
-      return null
-    }
-    const secret = hook.secret
+    const entry = { body: { update_id: 900_000_000 + ++updateId, [kind]: value }, at: now().getTime(), trying: false }
+    pending.push(entry)
+    return deliver(entry, kind, 1)
+  }
+  /** One attempt at the webhook that is set now. An update that it does not take waits. */
+  async function deliver(entry: (typeof pending)[number], kind: string, attempt: number): Promise<SentAnswer | null> {
+    entry.trying = hook.url !== '' && waitingNow().includes(entry)
+    if (!entry.trying) return null
+    const { secret } = hook
     const answer = await around.send({
-      service: 'telegram', kind: `update/${kind}`, url: hook.url, body: JSON.stringify(body), timeoutMs: 60_000, again: [1000, 5000, 30_000, 120_000],
+      service: 'telegram', kind: `update/${kind}`, url: hook.url, body: JSON.stringify(entry.body), timeoutMs: 60_000, attempt,
       // Telegram signs nothing: whoever knows the secret is Telegram. So an old message carries the same one
       headers: signed => ({ 'content-type': 'application/json', 'accept-encoding': 'gzip, deflate', ...(secret === '' ? {} : { [SECRET_HEADER]: signed === 'wrong' ? 'another-secret' : secret }) }),
     })
-    if (answer.status < 200 || answer.status > 299) hook.lastError = { at: seconds(), text: answer.status === 0 ? (answer.problem === 'timeout' ? 'Read timeout expired' : 'Connection refused') : `Wrong response from the webhook: ${answer.status}` }
-    else {
-      // "You can perform a request to the Bot API while sending an answer to the webhook"
-      const asked = jsonOf(Buffer.from(answer.body))
-      if (isRecord(asked) && typeof asked.method === 'string') {
-        const { method, ...args } = asked
-        try {
-          run(method, args, { pageSize: null })
-        } catch (error) {
-          if (!(error instanceof No)) throw error
-        }
+    if (answer.status < 200 || answer.status > 299) {
+      hook.lastError = { at: seconds(), text: answer.status === 0 ? (answer.problem === 'timeout' ? 'Read timeout expired' : 'Connection refused') : `Wrong response from the webhook: ${answer.status}` }
+      const wait = AGAIN_MS[attempt - 1]
+      if (wait === undefined) pending = pending.filter(u => u !== entry)
+      else around.later(() => deliver(entry, kind, attempt + 1), wait)
+      return answer
+    }
+    pending = pending.filter(u => u !== entry)
+    // "You can perform a request to the Bot API while sending an answer to the webhook"
+    const asked = jsonOf(Buffer.from(answer.body))
+    if (isRecord(asked) && typeof asked.method === 'string') {
+      const { method, ...args } = asked
+      try {
+        run(method, args, { pageSize: null })
+      } catch (error) {
+        if (!(error instanceof No)) throw error
       }
     }
     return answer
@@ -234,6 +248,7 @@ export function createTelegram(around: Around): AppService {
     if (!personAt(id)) throw bad('chat not found')
     const chat = chats.get(id)
     if (!chat?.started) throw new No(403, "Forbidden: bot can't initiate conversation with a user")
+    if (chat.deleted) throw new No(403, 'Forbidden: user is deactivated')
     if (chat.blocked) throw new No(403, 'Forbidden: bot was blocked by the user')
     return id
   }
@@ -320,6 +335,8 @@ export function createTelegram(around: Around): AppService {
         hook = { ...hook, url, secret, allowed: Array.isArray(allowed) && allowed.length > 0 ? allowed.map(String) : null, lastError: null }
       } else hook = { ...hook, url: '', secret: '' }
       if (String(args.drop_pending_updates) === 'true') pending = []
+      // What waited goes to the new webhook
+      for (const entry of waitingNow().filter(u => !u.trying)) around.later(() => (entry.trying ? null : deliver(entry, Object.keys(entry.body)[1]!, 1)), 0)
       return true
     },
     deletewebhook(args) {
@@ -327,12 +344,12 @@ export function createTelegram(around: Around): AppService {
       if (String(args.drop_pending_updates) === 'true') pending = []
       return true
     },
-    getwebhookinfo: () => ({ url: hook.url, has_custom_certificate: false, pending_update_count: pending.length, max_connections: 40, ip_address: hook.ip, ...(hook.allowed ? { allowed_updates: hook.allowed } : {}), ...(hook.lastError ? { last_error_date: hook.lastError.at, last_error_message: hook.lastError.text } : {}) }),
+    getwebhookinfo: () => ({ url: hook.url, has_custom_certificate: false, pending_update_count: waitingNow().length, max_connections: 40, ip_address: hook.ip, ...(hook.allowed ? { allowed_updates: hook.allowed } : {}), ...(hook.lastError ? { last_error_date: hook.lastError.at, last_error_message: hook.lastError.text } : {}) }),
     getupdates(args, call) {
       if (hook.url !== '') throw new No(409, "Conflict: can't use getUpdates method while webhook is active; use deleteWebhook to delete the webhook first")
       const offset = Number(args.offset ?? 0)
-      pending = pending.filter(u => u.update_id >= offset)
-      return pending.slice(0, Math.min(Number(args.limit ?? 100), 100, call.pageSize ?? Infinity))
+      pending = pending.filter(u => u.body.update_id >= offset)
+      return waitingNow().slice(0, Math.min(Number(args.limit ?? 100), 100, call.pageSize ?? Infinity)).map(u => u.body)
     },
     sendmessage(args) {
       const chat = chatOf(args.chat_id)
@@ -424,7 +441,7 @@ export function createTelegram(around: Around): AppService {
 
   const outcome = (answer: SentAnswer | null) => (answer === null ? { sent: false, why: hook.url === '' ? 'no webhook is set: the update waits for getUpdates' : 'the bot did not ask for this kind of update' } : { sent: true, answer: { status: answer.status, problem: answer.problem, body: answer.body.slice(0, 2000) } })
   async function say(input: Input): Promise<unknown> {
-    onlyFields(input, 'person', 'text', 'files', 'in_group', 'reply_to')
+    onlyFields(input, 'person', 'text', 'files', 'voice', 'in_group', 'reply_to')
     const person = personOf(input.person)
     const from = telegramUser(person)
     const text = textIn(input, 'text', '')
@@ -432,13 +449,16 @@ export function createTelegram(around: Around): AppService {
     if (text === '' && given.length === 0) throw new BadCommand('say something: text or files')
     if (text.length > 4096) throw new BadCommand('a person cannot send more than 4,096 characters in a message: Telegram cuts it into several')
     if (given.length > 1) throw new BadCommand('one file in a message')
+    const { voice } = input
+    if (voice !== undefined && (typeof voice !== 'number' || !Number.isInteger(voice) || voice < 1 || given.length !== 1)) throw new BadCommand('voice is the length of a voice message in whole seconds, and files holds its sound')
+    if (chats.get(from)?.deleted) throw new BadCommand(`${person.name} has no account any more`)
     const chat = input.in_group === true ? GROUP.id : from
     if (chat === GROUP.id && !group.hasBot) throw new BadCommand(`the bot is not in the group: POST /_dev/telegram/group { "person": "${person.key}", "add": true }`)
-    if (chat !== GROUP.id) chats.set(from, { started: true, blocked: false })
+    if (chat !== GROUP.id) chats.set(from, { started: true, blocked: false, deleted: false })
     const replyTo = input.reply_to === undefined ? null : Number(input.reply_to)
-    const file = given[0] ? keep(given[0]) : null
+    const file = given[0] ? keep(voice === undefined ? given[0] : { ...given[0], type: 'audio/ogg' }) : null
     const command = /^\/[a-z0-9_]+(@[a-z0-9_]+)?/i.exec(text)?.[0]
-    const message = add({ chat, from, text, caption: file !== null, file: file?.id ?? null, photo: file?.type.startsWith('image/') === true, replyTo, entities: command ? [{ type: 'bot_command', offset: 0, length: command.length }] : [] })
+    const message = add({ chat, from, text, caption: file !== null, file: file?.id ?? null, photo: file?.type.startsWith('image/') === true, voice: voice ?? null, replyTo, entities: command ? [{ type: 'bot_command', offset: 0, length: command.length }] : [] })
     // Privacy mode, which every new bot has: in a group it gets commands, mentions and answers to its own messages only
     const answersBot = replyTo !== null && messages.some(m => m.chat === chat && m.id === replyTo && m.bot)
     if (chat === GROUP.id && privacy && !command && !answersBot && !text.includes(`@${DEV_TELEGRAM_BOT.username}`)) return { chat_id: chat, message_id: message.id, sent: false, why: 'the bot has privacy mode: it does not see this message of the group' }
@@ -485,7 +505,7 @@ export function createTelegram(around: Around): AppService {
       ended = true
       return refusal(new No(401, 'Unauthorized'))
     },
-    state: () => ({ webhook: { url: hook.url, has_secret: hook.secret !== '', allowed_updates: hook.allowed, last_error: hook.lastError }, waiting_updates: pending.length, chats: Object.fromEntries([...chats].map(([id, c]) => [`${id}`, { person: personAt(id)!.key, ...c }])), group: { ...GROUP, ...group }, messages: messages.map(m => ({ ...m, file: m.file === null ? null : files.get(m.file)!.name })), files: [...files.values()].map(f => ({ id: f.id, name: f.name, type: f.type, size: f.bytes.byteLength, ...(f.bytes.byteLength <= 4096 ? { text: Buffer.from(f.bytes).toString('utf8') } : {}) })), actions, drafts: Object.fromEntries(drafts), commands, answered: [...queries.values()].filter(q => q.answered).length }),
+    state: () => ({ webhook: { url: hook.url, has_secret: hook.secret !== '', allowed_updates: hook.allowed, last_error: hook.lastError }, waiting_updates: waitingNow().length, chats: Object.fromEntries([...chats].map(([id, c]) => [`${id}`, { person: personAt(id)!.key, ...c }])), group: { ...GROUP, ...group }, messages: messages.map(m => ({ ...m, file: m.file === null ? null : files.get(m.file)!.name })), files: [...files.values()].map(f => ({ id: f.id, name: f.name, type: f.type, size: f.bytes.byteLength, ...(f.bytes.byteLength <= 4096 ? { text: Buffer.from(f.bytes).toString('utf8') } : {}) })), actions, drafts: Object.fromEntries(drafts), commands, answered: [...queries.values()].filter(q => q.answered).length }),
     signIns: () => ({ bot: DEV_TELEGRAM_BOT, api: `${at('api.telegram.org')}/bot<token>/<method>`, files: `${at('api.telegram.org')}/file/bot<token>/<file_path>`, group: GROUP, people: Object.fromEntries(people().map(p => [p.key, telegramUser(p)])) }),
     guide: {
       follows: ['https://core.telegram.org/bots/api', 'https://core.telegram.org/bots/webhooks', 'https://core.telegram.org/bots/faq'],
@@ -495,7 +515,7 @@ export function createTelegram(around: Around): AppService {
         { what: 'A wrong token of the bot', answer: '401 Unauthorized', document: 'https://core.telegram.org/bots/api#authorizing-your-bot' },
         { what: 'A text with more than 4,096 characters, a caption with more than 1,024', answer: '400', document: 'https://core.telegram.org/bots/api#sendmessage' },
         { what: 'Markup with a character that is not escaped, or a tag without its end', answer: "400 can't parse entities", document: 'https://core.telegram.org/bots/api#formatting-options' },
-        { what: 'A message to a person who never wrote to the bot, or who blocked it', answer: '403', document: 'https://core.telegram.org/bots/faq#how-can-i-message-all-of-my-bot-39s-subscribers-at-once' },
+        { what: 'A message to a person who never wrote to the bot, who blocked it, or whose account is gone', answer: '403', document: 'https://core.telegram.org/bots/faq#how-can-i-message-all-of-my-bots-subscribers-at-once' },
         { what: 'A webhook over HTTP to another machine, or a secret with other signs than A-Z a-z 0-9 _ -', answer: '400', document: 'https://core.telegram.org/bots/api#setwebhook' },
         { what: 'getUpdates while a webhook is set', answer: '409', document: 'https://core.telegram.org/bots/api#getupdates' },
         { what: 'A file above 20 MB to load, above 50 MB to send, a photo above 10 MB', answer: '400, 413', document: 'https://core.telegram.org/bots/api#getfile' },
@@ -504,7 +524,7 @@ export function createTelegram(around: Around): AppService {
       ],
     },
     commands: {
-      say: { takes: '{ person, text, files?, in_group?, reply_to? } a person writes to the bot, or in the group', run: say },
+      say: { takes: '{ person, text, files?, voice?, in_group?, reply_to? } a person writes to the bot, or in the group. With voice: 4 the file is a voice message of 4 seconds', run: say },
       start: {
         takes: '{ person, payload? } a person opens the bot by a link (https://t.me/<bot>?start=<payload>) and presses Start',
         run(input) {
@@ -544,9 +564,16 @@ export function createTelegram(around: Around): AppService {
           onlyFields(input, 'person', 'blocked')
           const from = telegramUser(personOf(input.person))
           const blocked = input.blocked !== false
-          chats.set(from, { started: chats.get(from)?.started ?? false, blocked })
+          chats.set(from, { started: chats.get(from)?.started ?? false, blocked, deleted: false })
           const member = (is: boolean) => ({ user: userShown(DEV_TELEGRAM_BOT.id), status: is ? 'member' : 'kicked' })
           return outcome(await update('my_chat_member', { chat: chatShown(from), from: userShown(from), date: seconds(), old_chat_member: member(blocked), new_chat_member: member(!blocked) }))
+        },
+      },
+      delete_account: {
+        takes: '{ person } a person deletes their account in Telegram. The bot is not told',
+        run(input) {
+          onlyFields(input, 'person')
+          chats.set(telegramUser(personOf(input.person)), { started: true, blocked: false, deleted: true })
         },
       },
       privacy: {
