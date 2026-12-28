@@ -1,5 +1,8 @@
 /** Knowledge bases with their documents, versions, owners and readers, on a real PostgreSQL and a folder (KBS-2). */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { excelFile } from '@nexgile/file-readers/testing/excel-file'
+import { fixture } from '@nexgile/file-readers/testing/fixtures'
+import { emlFile } from '@nexgile/file-readers/testing/message-file'
 import { createDocumentReader } from '../../documents/reader.ts'
 import { MOST_FOR_BASES, MOST_OF_A_FILE, MOST_UNUSED, USUAL_FILE_RULES } from '../../files/index.ts'
 import { letGoItems, listGoneFiles, listTroubles, takeItem } from '../../store/index.ts'
@@ -190,6 +193,26 @@ describe('Documents', () => {
       expect(await w.files.whole(AREA, file!)).toEqual(bytes)
     }
     expect((await ask('What does a hotel cost?', SVEN))[0]).toContain('120 euros')
+  }, 30_000)
+
+  test('are read from Excel, PowerPoint and emails too, where the area reads every kind of file (FIL-3), and are named where it does not', async () => {
+    await make()
+    const files: Array<[key: string, name: string, bytes: Uint8Array, question: string, words: string]> = [
+      ['fees', 'Fees of 2026.xlsx', excelFile({ sheets: [{ name: 'Fees', rows: [['Country', 'Fee'], ['Latvia', 35]] }] }), 'What is the fee in Latvia?', '| Latvia | 35 |'],
+      ['mail', 'Reply.eml', emlFile({ subject: 'Zeppelins', from: ['Ada Example', 'ada@acme.test'], text: 'A zeppelin needs a hangar.' }), 'What does a zeppelin need?', 'A zeppelin needs a hangar.'],
+      ['slides', 'Terms.pptx', fixture('slides-notes.pptx'), 'What is the limit in France?', 'France'],
+    ]
+    for (const [key, name, bytes] of files) await send(key, name, bytes)
+    await w.read()
+    expect((await w.bases.unreadable(AREA, EDDIE, base)).map(({ name, why }) => [name, why])).toEqual([['fees', 'other_kind'], ['mail', 'other_kind'], ['slides', 'other_kind']])
+    // in the change after that, the area has it
+    for (const [key, name, bytes] of files) await send(key, name, bytes)
+    await send('film', 'film.mp4', new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 109, 112, 52, 50, 0, 0, 0, 0]))
+    await send('locked', 'Prices.xlsx', fixture('locked/pricing.xlsx'))
+    await w.program({ readsEveryKind: (area) => area === AREA }).round(AREA, new AbortController().signal)
+    expect((await w.bases.documents(AREA, SVEN, base)).documents.map(({ name, title }) => [name, title])).toEqual([['fees', 'Fees of 2026'], ['mail', 'Reply'], ['slides', 'Terms']])
+    for (const [key, , , question, words] of files) expect((await ask(question)).find((said) => said.startsWith(`${key}@`))).toContain(words)
+    expect((await w.bases.unreadable(AREA, EDDIE, base)).map(({ name, why }) => [name, why])).toEqual([['film', 'other_file'], ['locked', 'password']])
   }, 30_000)
 
   test('that came twice with the same bytes change nothing, and with others only themselves', async () => {

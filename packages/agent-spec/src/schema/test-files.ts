@@ -24,22 +24,26 @@ const READABLE: Readonly<Record<string, string>> = {
 const PICTURES: Readonly<Record<string, string>> = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', tif: 'image/tiff', tiff: 'image/tiff', bmp: 'image/bmp',
 }
-const OTHERS: Readonly<Record<string, string>> = {
-  svg: 'image/svg+xml',
-  doc: 'application/msword', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  zip: 'application/zip', eml: 'message/rfc822', msg: 'application/vnd.ms-outlook', mp3: 'audio/mpeg', mp4: 'video/mp4', mov: 'video/quicktime',
+/** Files of an office, emails and archives. An area that takes files (`features: [files]`) reads them as well. */
+const OFFICE: Readonly<Record<string, string>> = {
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  doc: 'application/msword', xls: 'application/vnd.ms-excel', ppt: 'application/vnd.ms-powerpoint', rtf: 'application/rtf', odt: 'application/vnd.oasis.opendocument.text', ods: 'application/vnd.oasis.opendocument.spreadsheet',
+  odp: 'application/vnd.oasis.opendocument.presentation', eml: 'message/rfc822', msg: 'application/vnd.ms-outlook', zip: 'application/zip',
 }
+const OTHERS: Readonly<Record<string, string>> = { svg: 'image/svg+xml', mp3: 'audio/mpeg', mp4: 'video/mp4', mov: 'video/quicktime' }
 /** The endings of the files whose text an agent can read. The Runtime has a reader for each. */
 export const READABLE_ENDINGS: readonly string[] = Object.keys(READABLE)
 /** And those of pictures, whose text it recognises. */
 export const PICTURE_ENDINGS: readonly string[] = Object.keys(PICTURES)
+/** And those of an office, of emails and of archives. */
+export const OFFICE_ENDINGS: readonly string[] = Object.keys(OFFICE)
 
 const endingOf = (name: string): string => /\.([a-z0-9]+)$/i.exec(name.trim())?.[1]?.toLowerCase() ?? ''
-const canBeRead = (name: string): boolean => [READABLE, PICTURES].some((group) => Object.hasOwn(group, endingOf(name)))
+const canBeRead = (name: string): boolean => [READABLE, PICTURES, OFFICE].some((group) => Object.hasOwn(group, endingOf(name)))
 /** What a browser says about a file with this name. */
 export function mediaTypeOf(name: string): string {
   const ending = endingOf(name)
-  return [READABLE, PICTURES, OTHERS].find((group) => Object.hasOwn(group, ending))?.[ending] ?? 'application/octet-stream'
+  return [READABLE, PICTURES, OFFICE, OTHERS].find((group) => Object.hasOwn(group, ending))?.[ending] ?? 'application/octet-stream'
 }
 
 const FORM = 'Write the file itself: { name: letter.pdf, text: "What stands in it." }, or without "text" for one that nobody can read.'
@@ -53,7 +57,7 @@ export const TestFileSchema = z
     { error: (issue) => (issue.code === 'invalid_type' && issue.input !== undefined ? `Here a person gives a file. ${FORM}` : undefined) },
   )
   .superRefine((file, ctx) => {
-    if (file.text !== undefined && !canBeRead(file.name)) ctx.addIssue({ code: 'custom', message: `Nobody can read the text of such a file, so take "text" out, or give the name of one that can be read: ${['pdf', 'docx', 'txt', 'jpg'].map((ending) => `"letter.${ending}"`).join(', ')}.`, path: ['text'] })
+    if (file.text !== undefined && !canBeRead(file.name)) ctx.addIssue({ code: 'custom', message: `Nobody can read the text of such a file, so take "text" out, or give the name of one that can be read: ${['pdf', 'docx', 'xlsx', 'txt', 'jpg'].map((ending) => `"letter.${ending}"`).join(', ')}.`, path: ['text'] })
   })
 export type TestFile = z.infer<typeof TestFileSchema>
 

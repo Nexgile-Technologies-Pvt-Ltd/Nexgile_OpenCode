@@ -1,6 +1,6 @@
 /** Processes that share the memory of one container. What else ends one is tested with the readers of documents and of packages. */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ownProcess } from '../index.ts'
@@ -124,5 +124,73 @@ describe('how much a container can still take', () => {
     ['nor when a part is missing', { 'memory.max': '1073741824\n' }, null],
   ])('%s', async (_, files, room) => {
     expect(await roomInContainer(container(files as Record<string, string>))).toBe(room)
+  })
+})
+
+describe.skipIf(process.platform !== 'linux')('one that starts programs of the system itself', () => {
+  /** Says what it hears, starts a program that would go on for minutes, writes a file, and answers or waits. */
+  const starter = (then: string): { child: string; begun: () => number[]; folder: () => string } => {
+    const [begun, where] = [join(folder, `begun-${++count}`), join(folder, `where-${count}`)]
+    writeFileSync(begun, '')
+    const child = join(folder, `child-${count}.ts`)
+    writeFileSync(child, `import { appendFileSync, writeFileSync } from 'node:fs'
+const other = Bun.spawn(['sh', '-c', 'sleep 300 & echo $! >> ${begun}; wait'], { env: { PATH: process.env.PATH ?? '' }, stdout: 'ignore', stderr: 'ignore' })
+appendFileSync(${JSON.stringify(begun)}, process.pid + '\\n' + other.pid + '\\n')
+writeFileSync(${JSON.stringify(where)}, process.env.TMPDIR ?? '')
+if (process.env.TMPDIR) writeFileSync(process.env.TMPDIR + '/left.txt', 'words of a file')
+await Bun.sleep(300)
+${then}
+export {}
+`)
+    return { child, begun: () => readFileSync(begun, 'utf8').split('\n').filter(Boolean).map(Number), folder: () => readFileSync(where, 'utf8') }
+  }
+
+  test('gets the way to them and an empty folder, and nothing is left of either when it has answered', async () => {
+    process.env.MADE_UP_SECRET = 'made-up-secret'
+    const one = starter(`console.log(JSON.stringify(Object.keys(process.env))); process.exit(0)`)
+    const { run } = ownProcess({ child: one.child, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB })
+    const answer = await run(work(0), { startsOthers: true })
+    delete process.env.MADE_UP_SECRET
+    expect(answer.ok && (JSON.parse(answer.said) as string[]).filter((name) => !/^(BUN_|SystemRoot)/.test(name)).sort()).toEqual(['PATH', 'TMPDIR'])
+    expect(one.begun()).toHaveLength(3)
+    await Bun.sleep(100)
+    expect(alive(one.begun())).toBe(0)
+    expect(one.folder()).toStartWith(tmpdir())
+    expect(existsSync(one.folder())).toBe(false)
+  }, 20_000)
+
+  test('all of them end with it when it takes too long, or when nobody waits any more', async () => {
+    const [slow, given] = [starter('await Bun.sleep(300_000)'), starter('await Bun.sleep(300_000)')]
+    const late = ownProcess({ child: slow.child, atOnce: 1, mostMs: 1_500, mostMemory: 1_000 * MB })
+    expect((await late.run(work(0), { startsOthers: true })).ok).toBe(false)
+    const stop = new AbortController()
+    const { run } = ownProcess({ child: given.child, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB })
+    setTimeout(() => stop.abort(new Error('The run was canceled')), 1_500)
+    await expect(run(work(0), { startsOthers: true, signal: stop.signal })).rejects.toThrow('The run was canceled')
+    await Bun.sleep(200)
+    for (const one of [slow, given]) {
+      expect(one.begun()).toHaveLength(3)
+      expect([alive(one.begun()), existsSync(one.folder())]).toEqual([0, false])
+    }
+  }, 20_000)
+
+  test('the memory of all of them counts together', async () => {
+    const [begun, child] = [join(folder, `begun-${++count}`), join(folder, `child-${count}.ts`)]
+    writeFileSync(begun, '')
+    const { child: large } = grows('large')
+    writeFileSync(child, `const other = Bun.spawn(['bun', ${JSON.stringify(large)}], { env: { PATH: process.env.PATH ?? '' }, stdin: new TextEncoder().encode('600 20000'), stdout: 'ignore' })
+await other.exited
+console.log('done')
+export {}
+`)
+    const { run } = ownProcess({ child, atOnce: 1, mostMs: 20_000, mostMemory: 400 * MB })
+    expect(await run(work(0), { startsOthers: true })).toMatchObject({ ok: false })
+  }, 25_000)
+
+  test('without the word for it, it hears nothing of the system', async () => {
+    const one = starter(`console.log(JSON.stringify([process.env.PATH, process.env.TMPDIR])); process.exit(0)`)
+    const { run } = ownProcess({ child: one.child, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB })
+    expect(await run(work(0))).toEqual({ ok: true, said: '[null,null]\n' })
+    for (const pid of one.begun()) try { process.kill(pid, 'SIGKILL') } catch { /* it is gone */ }
   })
 })

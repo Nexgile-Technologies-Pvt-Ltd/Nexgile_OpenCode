@@ -17,6 +17,7 @@ export type RunEvent =
   | RunStartedWithHeaders
   | FileGiven
   | FileRead
+  | FileReadWhole
   | FileCorrected
   | FileShown
   | StepStarted
@@ -117,6 +118,24 @@ interface FileRead {
   unsure: number
   /** Pages on which something stands that nobody could read. */
   unread: number
+}
+
+/**
+ * An agent has got a file, or heard why it cannot be read (FIL-3), once for each file: what is in it and what of it is not in the text, in numbers. What
+ * stands in the file is not here. Version 1 came for files with pictures alone.
+ */
+interface FileReadWhole {
+  type: 'file.read'
+  v: 2
+  file: string
+  /** Null: the agent has its text. Otherwise why there is none: `password`, `damaged`, `old_office`. */
+  why: string | null
+  /** `pages`, `sheets`, `rows`, `formulas`, `slides`, `notes` or `files`, and how many. */
+  holds: Array<{ what: string; count: number }>
+  /** What the reader has noticed, by its code: `hidden_sheets`, `pictures` that have no text, `cells_left_out`. */
+  noticed: Array<{ code: string; count: number }>
+  /** What a program has recognised in the pictures. Null: it has none. */
+  recognised: { pages: number; words: number; unsure: number; unread: number } | null
 }
 
 /** A person has looked at a word that was recognised in a picture (FIL-2). Agents read it as it is `now` from then on. `was` and `now` are the same when it was read rightly, and `now` is empty when no word stands there. */
@@ -709,7 +728,7 @@ type RunFinished = RunFinished1 | RunFinished2
 export const RUN_EVENTS = {
   'run.started': [1, 2],
   'file.given': [1],
-  'file.read': [1],
+  'file.read': [1, 2],
   'file.corrected': [1],
   'file.shown': [1],
   'step.started': [1],

@@ -123,7 +123,7 @@ const BOX_AREAS = ['canyon', 'grotto', 'cavern']
 BOOKING_AREAS.push(...BOX_AREAS)
 const boxes = await madeUpBoxes()
 // and those of the pages of scans and photos (#2023). Their buttons are pressed in `darkroom`
-const PHOTO_AREAS = ['darkroom', 'album', 'easel', 'frieze', 'mosaic', 'mural', 'fresco', 'gazette', 'almanac', 'folio']
+const PHOTO_AREAS = ['darkroom', 'album', 'easel', 'frieze', 'mosaic', 'mural', 'fresco', 'gazette', 'almanac', 'folio', 'ledger']
 // and those of the files with which runs begin (#2022): nobody looks for viruses in the last one
 const FILE_AREAS = ['silo', 'vault', 'cellarage', 'hangar', 'depot', 'arcade', 'annex', 'garage', 'granary', ...PHOTO_AREAS, 'loft']
 BOOKING_AREAS.push(...FILE_AREAS)

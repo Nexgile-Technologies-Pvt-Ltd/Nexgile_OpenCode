@@ -37,7 +37,7 @@ describe('the slides of a presentation', () => {
   })
 
   test('a deck without slides, or without words on them, has no text of its own', () => {
-    expect(read({ slides: [] })).toEqual({ markdown: '', notes: [], pictures: [] })
+    expect(read({ slides: [] })).toEqual({ markdown: '', notes: [], pictures: [], holds: { slides: 0, notes: 0 } })
     expect(slide(picture([1, 1, 4, 4], '')).markdown).toBe('## Slide 1')
   })
 

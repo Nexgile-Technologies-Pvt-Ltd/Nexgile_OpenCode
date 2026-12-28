@@ -391,16 +391,16 @@ export async function createConnectors({ now, settings, store, network, secrets,
       }
     }
   }
-  return connectorsOf({ store, people, accounts, toolChanged, basesOf, ...ofMcp({ settings, clock }), fetch: network.fetch, documentsFetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.read(areaId, name), others: { worker } })
+  return connectorsOf({ store, people, accounts, toolChanged, basesOf, ...byFeatures({ settings, clock }), fetch: network.fetch, documentsFetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.read(areaId, name), others: { worker } })
 }
 
-/** What the new parts of MCP need in every place that calls a server (CNX-11, #2019). */
-const ofMcp = ({ settings, clock }: Pick<ConnectorsBase, 'settings' | 'clock'>): Pick<ConnectorsParts, 'hasNewMcp' | 'sign'> => ({ hasNewMcp: (area) => hasFeature(settings, area, 'mcp'), sign: programSigner(settings.encryptionKeys, () => clock.now()) })
+/** What depends on the features of an area in every place that calls a system: the new parts of MCP (CNX-11, #2019), and which files are read (FIL-3, #2024). */
+const byFeatures = ({ settings, clock }: Pick<ConnectorsBase, 'settings' | 'clock'>): Pick<ConnectorsParts, 'hasNewMcp' | 'sign' | 'readsEveryKind'> => ({ readsEveryKind: (area) => hasFeature(settings, area, 'files'), hasNewMcp: (area) => hasFeature(settings, area, 'mcp'), sign: programSigner(settings.encryptionKeys, () => clock.now()) })
 
 /**
  * The ways to systems that were made for one try: they have their own limits and access tokens. A person's own account is not used there, the
  * account of the area is one that this place gives (`accounts`), and a worker is none that anybody could make once more.
  */
 export const connectorsInWorld = ({ settings, store, network, secrets, toolChanged, clock }: Pick<ConnectorsBase, 'settings' | 'store' | 'network' | 'secrets' | 'toolChanged' | 'clock'>, { urlOf, accounts }: WaysIntoWorld): Connectors =>
-  connectorsOf({ store, toolChanged, ...ofMcp({ settings, clock }), fetch: network.fetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.read(areaId, name), urlOf, accounts })
+  connectorsOf({ store, toolChanged, ...byFeatures({ settings, clock }), fetch: network.fetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.read(areaId, name), urlOf, accounts })
 export type WaysIntoWorld = { urlOf: NonNullable<ConnectorsParts['urlOf']>; accounts: NonNullable<ConnectorsParts['accounts']> }

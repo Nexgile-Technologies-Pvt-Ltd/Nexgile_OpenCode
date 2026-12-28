@@ -30,12 +30,14 @@ export interface Scans {
  * - `scan`: pictures of pages, without a text
  * - `empty`: there is no text in it at all
  * - `damaged`: it is not what its name says, or a part of it is missing
- * - `old_word`: a Word file of the time before 2007 (`.doc`)
+ * - `old_word`: a Word file of the time before 2007 (`.doc`), and nothing here opens it
+ * - `old_office`: the same for the other files of old offices
  * - `other_kind`: no text is read from this kind of file here
+ * - `other_file`: the same, where Excel, PowerPoint, emails and more are read (FIL-3)
  * - `too_much`: reading it took too long or too much memory
  * - `unclear`: a picture in which a program finds nothing that it can read for sure
  */
-export const UNREADABLE = ['password', 'scan', 'empty', 'damaged', 'old_word', 'other_kind', 'too_much', 'unclear'] as const
+export const UNREADABLE = ['password', 'scan', 'empty', 'damaged', 'old_word', 'old_office', 'other_kind', 'other_file', 'too_much', 'unclear'] as const
 export type Unreadable = (typeof UNREADABLE)[number]
 
 /** For an agent, and for whoever reads what it was told. */
@@ -45,7 +47,9 @@ export const WHY_UNREADABLE: Readonly<Record<Unreadable, string>> = {
   empty: 'There is no text in it.',
   damaged: 'The file is damaged, or it is not what its name says.',
   old_word: 'It is a Word file of the time before 2007 (".doc"). Somebody has to save it as ".docx" first.',
+  old_office: 'It is a file of an old office program, such as ".xls" or ".ppt", and nothing here opens it. Somebody has to save it as ".xlsx", ".pptx", ".docx" or PDF first.',
   other_kind: 'No text is read from this kind of file. PDF, Word, web pages and plain text are read.',
+  other_file: 'No text is read from this kind of file. PDF, Word, Excel, PowerPoint, emails, web pages, drawings of processes, plain text and pictures are read.',
   too_much: 'It is too large or too complicated to be read in time.',
   unclear: 'It is a picture in which a program finds no text that it can read for sure: a photo of something else, handwriting, or a dark or blurred picture. A person has to look.',
 }

@@ -204,6 +204,7 @@ export async function convertMessage(bytes: Uint8Array, contentType: MessageCont
   return {
     markdown: withoutAddresses(written(personOf)),
     notes,
+    holds: { files: names.length },
     whole: written(({ name, address }) => oneLine(`${name ?? ''} ${address ?? ''}`)),
   }
 }

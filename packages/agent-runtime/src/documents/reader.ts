@@ -5,7 +5,9 @@
 import { fileURLToPath } from 'node:url'
 import { ownProcess } from '../own-process/index.ts'
 import { noteOfScans, type ReadFile, unreadable } from '@nexgile/agent-spec/documents'
+import { isOldOfficeType, type ReadableContentType } from '@nexgile/file-readers/file-types'
 import type { Form } from './convert.ts'
+import type { WholeFile } from './whole/read-whole.ts'
 
 /** So many files are read at the same time by one program. The others wait. */
 const AT_ONCE = 3
@@ -13,6 +15,8 @@ const AT_ONCE = 3
 const MOST_MS = 15_000
 const MOST_MEMORY = 768 * 1024 * 1024
 const CHILD = fileURLToPath(new URL('./child.ts', import.meta.url))
+/** Of the readers for every kind (FIL-3): a workbook with a hundred thousand cells, or an old file for which another program is started. */
+const WHOLE = { mostMs: 60_000, mostMemory: 1024 * 1024 * 1024 }
 
 export interface DocumentReaderOptions {
   mostMs?: number
@@ -24,23 +28,25 @@ export interface DocumentReaderOptions {
 export interface DocumentReader {
   /** The text of a file, in parts. Pages that are pictures are named in its notes. Rejects only when the signal ends it. */
   read(form: Form, bytes: Uint8Array, signal?: AbortSignal): Promise<ReadFile>
-  /** The same for whoever has such pages read: `scans` names them, and the notes do not. */
-  readApart(form: Form, bytes: Uint8Array, signal?: AbortSignal): Promise<ReadFile>
+  /** The text of any kind of file (`readerTypeOf`), with what is in it and what was not read. Pages that are pictures are in `scans` only. */
+  readWhole(type: ReadableContentType, bytes: Uint8Array, signal?: AbortSignal): Promise<WholeFile>
 }
 
-export function createDocumentReader({ mostMs = MOST_MS, mostMemory = MOST_MEMORY, child = CHILD }: DocumentReaderOptions = {}): DocumentReader {
-  const readers = ownProcess({ child, atOnce: AT_ONCE, mostMs, mostMemory })
-  const reader: DocumentReader = {
+export function createDocumentReader({ mostMs, mostMemory, child = CHILD }: DocumentReaderOptions = {}): DocumentReader {
+  const readers = ownProcess({ child, atOnce: AT_ONCE, mostMs: mostMs ?? MOST_MS, mostMemory: mostMemory ?? MOST_MEMORY })
+  const ofAll = ownProcess({ child, atOnce: AT_ONCE, mostMs: mostMs ?? WHOLE.mostMs, mostMemory: mostMemory ?? WHOLE.mostMemory })
+  return {
     async read(form, bytes, signal) {
-      const { scans, ...read } = await reader.readApart(form, bytes, signal)
+      const answer = await readers.run(bytes, { args: [form], ...(signal && { signal }) })
+      // it says itself when a file is damaged; when it ends in another way, the file has brought it down
+      if (!answer.ok) return unreadable(answer.why === 'broken' ? 'damaged' : 'too_much')
+      const { scans, ...read } = JSON.parse(answer.said) as ReadFile
       return scans && read.kind === 'text' ? { ...read, notes: [noteOfScans(scans), ...read.notes] } : read
     },
-    async readApart(form, bytes, signal) {
-      const answer = await readers.run(bytes, { args: [form], ...(signal && { signal }) })
-      if (answer.ok) return JSON.parse(answer.said) as ReadFile
-      // it says itself when a file is damaged; when it ends in another way, the file has brought it down
-      return unreadable(answer.why === 'broken' ? 'damaged' : 'too_much')
+    async readWhole(type, bytes, signal) {
+      const answer = await ofAll.run(bytes, { args: ['whole', type], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
+      if (answer.ok) return JSON.parse(answer.said) as WholeFile
+      return { ...unreadable(answer.why === 'broken' ? 'damaged' : 'too_much'), about: { holds: {}, noticed: [] } }
     },
   }
-  return reader
 }

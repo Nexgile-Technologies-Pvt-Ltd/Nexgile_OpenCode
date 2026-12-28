@@ -46,7 +46,7 @@ import { type ContentNote, noteEvent, saysSomething } from '../content-checks/no
 import { askPerson, checkForModel, type CheckedRequest, kindsWith, whyAnswerHeld, whyFileHeld, whyHeld } from './content-step.ts'
 import { markAsData } from './data-text.ts'
 import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './helper-step.ts'
-import { MOST_FILES, MOST_OF_A_FILE, MOST_OF_ALL_FILES, textOfFile } from './input-files.ts'
+import { MOST_FILES, MOST_OF_A_FILE, MOST_OF_ALL_FILES, readEvent, textOfFile } from './input-files.ts'
 import { asMoney, emptyUse, moneyToBillionths, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
 import { type AnswerReader, betweenParts, LiveAnswer } from './live-answer.ts'
 import { callModel, type ModelStepInput, type ModelStepResult, type Watch } from './model-step.ts'
@@ -280,7 +280,7 @@ class AgentStep {
         `${key}/file-${index + 1}`,
         async (_attempt, signal): Promise<Json> => {
           const kept = await files.read(scope, file.id, signal)
-          if (kept?.recognised) await record.append({ scope, eventKey: `file.read:${file.id}`, actor: { kind: 'system' }, event: { type: 'file.read', v: 1, file: file.id, ...kept.recognised } })
+          if (kept?.about) await record.append({ scope, eventKey: `file.read:${file.id}`, actor: { kind: 'system' }, event: readEvent(file.id, kept) })
           const found = textOfFile(file, kept, most)
           const mayBeSeen = kept?.pictures !== undefined && pictures !== undefined && (await models.takesPictures?.(this.whoAsks)) != null
           const seen = mayBeSeen ? picturesOf(file, index + 1, kept.pictures!) : []

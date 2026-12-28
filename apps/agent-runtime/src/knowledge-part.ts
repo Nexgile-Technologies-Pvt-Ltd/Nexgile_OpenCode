@@ -43,7 +43,7 @@ export function createKnowledge({ settings, store, files, search, releases, stop
   const areas = settings.areas.map(({ id }) => id).filter(isOn)
   const { origin, path } = settings.address
   const connector = createKnowledgeConnector({ store, clock, search: search.search, addressOf: (place) => `${origin}${path}${documentPath(place)}` })
-  const keeper = new BaseKeeper({ store, clock, files, log, areas: () => areas, isStopped: async (areaId) => (await stops.covering({ areaId })) !== null, onRead: () => search.ring() })
+  const keeper = new BaseKeeper({ store, clock, files, log, areas: () => areas, isStopped: async (areaId) => (await stops.covering({ areaId })) !== null, onRead: () => search.ring(), readsEveryKind: (area) => hasFeature(settings, area, 'files') })
   const bases = new KnowledgeBases({ store, clock, files, search: search.search, usersOf: async (areaId) => usersIn(await releases.inUse(areaId)), ring: () => keeper.ring() })
   const over = new AbortController()
   let working: Promise<void> = Promise.resolve()

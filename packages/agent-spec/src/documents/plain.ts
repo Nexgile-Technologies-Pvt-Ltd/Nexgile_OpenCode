@@ -33,8 +33,12 @@ const withStruck = (text: string): string => text.replace(/`[^`\n]{0,500}`|~~(?=
 /** `markdown`: a line with `#` is a heading. `table`: the first line belongs to every other one. */
 export function convertPlain(bytes: Uint8Array, form: 'text' | 'markdown' | 'table'): Converted {
   const read = decoded(bytes)
-  if (!read) return unreadable('damaged')
-  const lines = plainWords(read.text).split(/\r\n|\r|\n/)
+  return read ? convertText(read.text, form, read.isGuessed ? [GUESSED] : []) : unreadable('damaged')
+}
+
+/** The same for a text whose signs are known. `notes`: what else is to be said about it. */
+export function convertText(text: string, form: 'text' | 'markdown' | 'table', notes: readonly string[] = []): Converted {
+  const lines = plainWords(text).split(/\r\n|\r|\n/)
   const blocks = new Blocks()
   if (form === 'table') {
     const [first = { text: '', line: 1 }, ...rows] = rowsOf(lines)
@@ -43,7 +47,7 @@ export function convertPlain(bytes: Uint8Array, form: 'text' | 'markdown' | 'tab
     // cut in front of the parts, it stands whole among them
     if (!hasRows || isLong) blocks.add(first)
     for (const row of rows) blocks.add(row)
-    const result = blocks.result([...(read.isGuessed ? [GUESSED] : []), ...(hasRows && isLong ? [CUT_HEAD] : [])])
+    const result = blocks.result([...notes, ...(hasRows && isLong ? [CUT_HEAD] : [])])
     return result.kind === 'text' && hasRows ? { ...result, head: isLong ? first.text.slice(0, MOST_HEAD).toWellFormed() : first.text } : result
   }
   let from = 0
@@ -83,7 +87,7 @@ export function convertPlain(bytes: Uint8Array, form: 'text' | 'markdown' | 'tab
     }
   }
   flush()
-  return blocks.result(read.isGuessed ? [GUESSED] : [])
+  return blocks.result([...notes])
 }
 
 /** A cell in quotation marks goes on in the next line. Without its end in so many lines or characters, its first mark was only a sign. */

@@ -14,6 +14,8 @@ export interface FileOfCase {
   base64?: string
   /** What was read on each page, as `pageWith` has it. `real`: the program of the Runtime reads them, which takes a few seconds. Without it, nobody has read it. */
   pages?: string[][] | { real: number[] }
+  /** What the record says that an agent got of it (FIL-3). Without it, no agent has got it yet. */
+  read?: Pick<Extract<RunEvent, { type: 'file.read'; v: 2 }>, 'why' | 'holds' | 'noticed'>
 }
 
 export interface FilesOfCaseOptions {
@@ -43,11 +45,12 @@ export async function filesOfCase(program: Program, { area, caseKey, files, give
   const run = await openRun(program, { area, startedBy, release, ...(caseKey !== undefined && { caseKey }) })
   const { caseId } = await scopeOf(program, run, area)
   const ids: string[] = []
-  for (const [index, { name, base64, pages }] of files.entries()) {
+  for (const [index, { name, base64, pages, read }] of files.entries()) {
     const bytes = base64 === undefined ? await photo() : Buffer.from(base64, 'base64')
     const file = await handIn(program, name, bytes, { id: startedBy.id, headers: {} }, true, area)
     await program.runtime.store.inArea(area, (tx) => giveFilesToRun(tx, [{ id: file.id, field: `papers.${index + 1}` }], { runId: run, caseId }), 'test')
     ids.push(file.id)
+    if (read) await program.runtime.record.append({ scope: await scopeOf(program, run, area), eventKey: `file.read:${file.id}`, actor: { kind: 'system' }, event: { type: 'file.read', v: 2, file: file.id, ...read, recognised: null } })
     if (pages === undefined) continue
     const form = formOfFile(file)
     if (form === null) throw new Error(`Nobody can read pages of ${name}.`)

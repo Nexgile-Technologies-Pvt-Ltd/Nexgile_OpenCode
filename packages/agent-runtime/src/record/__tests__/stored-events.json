@@ -1253,6 +1253,43 @@
       },
       "private": "AAEWESpi3O29YS7RlENB7wYKMvcAxTcHfLjVphr0OUsIz+yDCkcs2lFGPCkzs+4E/yyFDEOup7w4BjKrpu02pYxQpy8uGw==",
       "digest": "8bb1f7067f2f585aacd37d33a2ae77eb63997c0906c340e5ba4ae5c1a170e2d4"
+    },
+    {
+      "number": 50,
+      "key": "example-50",
+      "at": "2026-12-04T10:00:50.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "file.read",
+      "v": 2,
+      "previousDigest": "8bb1f7067f2f585aacd37d33a2ae77eb63997c0906c340e5ba4ae5c1a170e2d4",
+      "details": {
+        "type": "file.read",
+        "v": 2,
+        "file": "file-2",
+        "why": null,
+        "holds": [
+          {
+            "what": "sheets",
+            "count": 4
+          },
+          {
+            "what": "rows",
+            "count": 212
+          }
+        ],
+        "noticed": [
+          {
+            "code": "hidden_sheets",
+            "count": 1
+          }
+        ],
+        "recognised": null
+      },
+      "private": null,
+      "digest": "27ac019ba1c4db4498778e55b2bb7ad3ff4fefd864fb20b82448c0cac61b1e3f"
     }
   ]
 }

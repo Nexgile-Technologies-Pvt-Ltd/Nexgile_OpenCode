@@ -14,7 +14,7 @@
  */
 import { convertHtml } from '@nexgile/file-readers/html'
 import { childrenOf, element, elementsOf, parseHtml, remove, replace, textNode, type HtmlElement } from '@nexgile/file-readers/html-dom'
-import { withoutUnseenMarks } from '../../left-out/leave-out.ts'
+import { withoutUnseenMarks } from '@nexgile/file-readers/unseen-words'
 import { UNSEEN_END, UNSEEN_START } from '@nexgile/file-readers/marks'
 import { listOf, momentOf, recordOf, textOf, type Json } from '../../connectors/connection-reader.ts'
 import type { MessagePart, Thread, ThreadMessage, ThreadPerson } from '../render.ts'

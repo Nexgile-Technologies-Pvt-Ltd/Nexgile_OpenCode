@@ -1,4 +1,5 @@
 /** The pages of scans and photos over the API (FIL-2): who sees what was read there, the picture of a page, and a person who says what a word is. */
+import type { RunEvent } from '@nexgile/agent-runtime/contracts'
 import { deletePersonalData } from '@nexgile/agent-runtime/record'
 import { getFile, getRelease, getRun, moveRun } from '@nexgile/agent-runtime/store'
 import { pdfFile } from '@nexgile/agent-runtime/testing'
@@ -125,6 +126,26 @@ describe('who', () => {
   test('says how many pages it has, also those that nobody read as a picture, and says it once more without opening it', async () => {
     const { file } = await runWith(program, await handIn(program, 'three.pdf', pdfFile([{ lines: ['one'] }, { lines: ['two'] }, { lines: ['three'] }])))
     for (const _ of [1, 2]) expect((await get(olga, `/files/${file}/pages`)).body).toEqual({ pages: [], count: 3 })
+  })
+})
+
+describe('what an agent got of a file (FIL-3)', () => {
+  test('stands beside it in the list and at the file, and says nothing about a file of another case', async () => {
+    const order = await began(await runWith(program, await handIn(program, 'order.csv', new TextEncoder().encode('article,pieces\nlamp,3'))))
+    const other = await began(await runWith(program, await handedIn(program)))
+    const readOf = async (caller: TestCaller, { run }: { run: string }) => (await get(caller, `/runs/${run}/files`)).body.files.map(({ read }: any) => read)
+    expect([await readOf(olga, order), await readOf(olga, other)]).toEqual([[null], [null]])
+    const scope = await scopeOf(program, order.run)
+    const reading = { why: null, holds: [{ what: 'rows', count: 2 }], noticed: [{ code: 'encoding_guessed', count: 1 }] }
+    const say = (event: Partial<Extract<RunEvent, { type: 'file.read'; v: 2 }>>, eventKey = `file.read:${order.file}`) =>
+      program.runtime.record.append({ scope, eventKey, actor: { kind: 'system' }, event: { type: 'file.read', v: 2, file: order.file, ...reading, recognised: null, ...event } })
+    await say({})
+    // what is said about another file under a name of its own, or once more, changes nothing
+    await say({ file: other.file }, `file.read:${other.file}`)
+    await say({ why: 'damaged' })
+    expect([await readOf(olga, order), await readOf(anna, order), await readOf(olga, other)]).toEqual([[reading], [reading], [null]])
+    expect((await get(olga, `/files/${order.file}`)).body.read).toEqual(reading)
+    expect(JSON.stringify((await get(olga, `/runs/${order.run}/events`)).body)).not.toContain('lamp')
   })
 })
 

@@ -145,7 +145,7 @@ describe('pictures, where the area has them read (FIL-2)', () => {
   const failed = (number: number, why: 'too_much' | 'broken'): PageOfFile => ({ page: number, state: 'failed', why, words: 0, unsure: 0, certainty: 0, content: null })
 
   test('a photo that a person gave with an answer has a text without a page, and a fax has its pages', async () => {
-    expect(await readPicture('IMG 1.jpg', new Uint8Array([0xff, 0xd8, 0xff]), 'image/jpeg')).toEqual({ name: 'IMG 1.jpg', kind: 'text', parts: [{ place: '', text: 'Words of page 1' }], notes: ['This is a picture, and a program has read the text in it: 4 words, all of them sure.'], recognised: { pages: 1, words: 4, unsure: 0, unread: 0 } })
+    expect(await readPicture('IMG 1.jpg', new Uint8Array([0xff, 0xd8, 0xff]), 'image/jpeg')).toEqual({ name: 'IMG 1.jpg', kind: 'text', parts: [{ place: '', text: 'Words of page 1' }], notes: ['This is a picture, and a program has read the text in it: 4 words, all of them sure.'], about: { holds: {}, noticed: [] }, recognised: { pages: 1, words: 4, unsure: 0, unread: 0 } })
     expect(await readPicture('fax.tif', await madeUpPicture('two-pages.tif').bytes(), 'image/tiff')).toMatchObject({ parts: [{ place: 'Page 1' }, { place: 'Page 2', text: 'Words of page 2' }], recognised: { pages: 2, words: 8 } })
     expect(asked).toEqual([{ form: 'picture', pages: [1] }, { form: 'picture', pages: [1, 2] }])
   })
@@ -166,18 +166,19 @@ describe('pictures, where the area has them read (FIL-2)', () => {
   })
 
   test('a file in which nobody could read anything says why', async () => {
-    const why = async (one: (number: number) => PageOfFile, name = 'x.png', bytes: Uint8Array = new Uint8Array([1])) => {
+    const why = async (one: (number: number) => PageOfFile, name = 'x.jpg', bytes: Uint8Array = new Uint8Array([0xff, 0xd8, 0xff])) => {
       answer = one
-      return readPicture(name, bytes, 'image/png')
+      return readPicture(name, bytes, 'image/jpeg')
     }
-    expect(await why((number) => ({ ...failed(number, 'broken'), state: 'blank', why: null }))).toEqual({ name: 'x.png', kind: 'no_text', why: 'empty', recognised: { pages: 0, words: 0, unsure: 0, unread: 0 } })
+    expect(await why((number) => ({ ...failed(number, 'broken'), state: 'blank', why: null }))).toEqual({ name: 'x.jpg', kind: 'no_text', why: 'empty', about: { holds: {}, noticed: [] }, recognised: { pages: 0, words: 0, unsure: 0, unread: 0 } })
     expect(await why((number) => failed(number, 'broken'))).toMatchObject({ why: 'damaged', recognised: { unread: 1 } })
     expect(await why((number) => failed(number, 'too_much'))).toMatchObject({ why: 'too_much' })
     expect(await why((number) => ({ ...page(number, 'ab cd ef'), unsure: 3 }))).toMatchObject({ why: 'unclear', recognised: { pages: 0, words: 0, unread: 1 } })
     expect(await why((number) => failed(number, 'broken'), 'scan.pdf', pdfFile([{ isScan: true }, { isScan: true }]))).toMatchObject({ why: 'damaged' })
     // a list of pages that leads nowhere
-    expect(await readPicture('x.tif', new TextEncoder().encode('II*\0\0\0\0\0\0\0\0'), 'image/tiff')).toEqual({ name: 'x.tif', kind: 'no_text', why: 'damaged' })
-    expect(await readPicture('drawing.svg', '<svg/>', 'image/svg+xml')).toEqual({ name: 'drawing.svg', kind: 'no_text', why: 'other_kind' })
+    expect(await readPicture('x.tif', new TextEncoder().encode('II*\0\0\0\0\0\0\0\0'), 'image/tiff')).toMatchObject({ kind: 'no_text', why: 'damaged' })
+    expect(await readPicture('x.png', new Uint8Array([1]), 'image/png')).toMatchObject({ kind: 'no_text', why: 'damaged' })
+    expect(await readPicture('drawing.svg', '<svg/>', 'image/svg+xml')).toEqual({ name: 'drawing.svg', kind: 'no_text', why: 'other_file', about: { holds: {}, noticed: [] } })
   })
 
   test('where the area does not have it, everything is as before', async () => {

@@ -21,6 +21,8 @@ import { Sites } from './sites.ts'
 
 export interface SharePointConnectorOptions extends HttpWayOptions {
   reader?: DocumentReader
+  /** The area reads Excel, PowerPoint, emails and more too (FIL-3). */
+  readsEveryKind?(areaId: string): boolean
 }
 
 /** So many documents are read for one question. The search puts the best ones first. */
@@ -38,18 +40,18 @@ const READING_ENDS_AT = 0.8
 /** Those end the call. Others say something about one document only. */
 const ENDS_THE_CALL: readonly string[] = [NO_PERSON_ACCESS, 'sign_in_needed', 'too_many_calls', 'proxy_refused', 'no_settings', SETTINGS_AWAY, 'bad_connection']
 
-export function createSharePointConnector({ reader = createDocumentReader(), ...options }: SharePointConnectorOptions): ToolConnector {
+export function createSharePointConnector({ reader = createDocumentReader(), readsEveryKind = () => false, ...options }: SharePointConnectorOptions): ToolConnector {
   const way = new HttpWay(SharePointSettingsSchema, options)
   const { now = () => new Date() } = options
 
   /** `isNeeded`: when one of them cannot be read, there is no answer at all, because it may say something else than the others. */
-  async function readAll(hits: readonly Hit[], { graph, sites, signal, forMs, system, withText = true, isNeeded = false }: Pick<Reading, 'graph' | 'sites' | 'signal'> & { forMs: number; system: string; withText?: boolean; isNeeded?: boolean }): Promise<{ documents: Document[]; notes: string[] }> {
+  async function readAll(hits: readonly Hit[], { graph, sites, everyKind, signal, forMs, system, withText = true, isNeeded = false }: Pick<Reading, 'graph' | 'sites' | 'everyKind' | 'signal'> & { forMs: number; system: string; withText?: boolean; isNeeded?: boolean }): Promise<{ documents: Document[]; notes: string[] }> {
     const late = new AbortController()
     const timer = setTimeout(() => late.abort(new Error('The time for reading is over.')), forMs)
     // when one ends the call, the others stop
     const failed = new AbortController()
     const until = AbortSignal.any([signal, late.signal, failed.signal])
-    const reading = { graph: graph.until(until), sites, reader, signal: until }
+    const reading = { graph: graph.until(until), sites, reader, everyKind, signal: until }
     const results: Array<Document | null | CallFailure> = hits.map(() => null)
     let next = 0
     let lateOnes = 0
@@ -103,7 +105,7 @@ export function createSharePointConnector({ reader = createDocumentReader(), ...
         const graph = new Graph(system)
         const sites = new Sites(system.settings.sites)
         const { hits, more } = await searched(graph, words, sites, call.onlyPages === undefined ? { size: SEARCH_SIZE, enough: MOST_DOCUMENTS } : { size: SEARCH_SIZE_FOR_A_DECISION, enough: Infinity })
-        const reading = () => ({ graph, sites, signal: system.signal, forMs: call.timeoutMs * READING_ENDS_AT - (performance.now() - begun), system: system.name })
+        const reading = () => ({ graph, sites, everyKind: readsEveryKind(call.areaId), signal: system.signal, forMs: call.timeoutMs * READING_ENDS_AT - (performance.now() - begun), system: system.name })
         const result = { kind: 'done' as const, at: at.toISOString(), version: null }
         if (call.onlyPages === undefined) {
           const { documents, notes } = await readAll(hits.slice(0, MOST_DOCUMENTS), reading())
@@ -153,7 +155,7 @@ export function createSharePointConnector({ reader = createDocumentReader(), ...
     async document({ page, withText, ...call }, outer) {
       const outcome = await way.run('read', call, async (system) => {
         const at = now()
-        const document = await readNumbered(page, { graph: new Graph(system), sites: new Sites(system.settings.sites), reader, signal: system.signal }, { withText })
+        const document = await readNumbered(page, { graph: new Graph(system), sites: new Sites(system.settings.sites), reader, everyKind: readsEveryKind(call.areaId), signal: system.signal }, { withText })
         const [notes, parts] = document === null || 'unread' in document ? [[], []] : [document.notes, document.parts]
         return { kind: 'done', output: null, at: at.toISOString(), version: null, more: false, notes, documents: document === null ? [] : [foundOf(document, document.isDraft ? 'draft' : 'unread' in document ? 'not_read' : null, parts)] }
       }, outer)

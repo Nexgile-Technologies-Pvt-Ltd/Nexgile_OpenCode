@@ -6,6 +6,7 @@ import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { PageViewer } from '../../files/PageViewer.tsx'
+import { Reading } from '../../files/Reading.tsx'
 import type { FileOfCase, Value } from '../../files/recognised.ts'
 import { aboutFileOfCase, kindName, standingOf } from '../../files/words.ts'
 import { FileLink } from '../../inbox/pages/GivenFiles.tsx'
@@ -143,7 +144,12 @@ function Chosen({ area, run, file, page, values, times, onCorrected }: ChosenPro
       {file.state !== 'ready' ? null : file.hasPassword ? (
         <Notice>{t('files.password')}</Notice>
       ) : file.hasPictures ? (
-        <PageViewer area={area} file={file} values={values} title={t('paper.places.ofAgents')} page={page} goTo={(to) => address.go(areaPath(area, 'runs', run, 'files', file.id, String(to)))} onCorrected={onCorrected} />
+        <div className="space-y-4">
+          {file.read && (file.recognised === null || file.read.noticed.length > 0) && <Reading read={file.read} />}
+          <PageViewer area={area} file={file} values={values} title={t('paper.places.ofAgents')} page={page} goTo={(to) => address.go(areaPath(area, 'runs', run, 'files', file.id, String(to)))} onCorrected={onCorrected} />
+        </div>
+      ) : file.read ? (
+        <Reading read={file.read} />
       ) : (
         <p className="text-label">{t('paper.case.noPages')}</p>
       )}

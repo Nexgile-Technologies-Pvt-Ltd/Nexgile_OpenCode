@@ -6,20 +6,16 @@
  * the text is what the reader would have found in it. What the reader makes of a real PDF is no matter of a package.
  */
 import { type Part, type ReadFile, type Scans, pagesOf } from '@nexgile/agent-spec/documents'
-import { plainType, TYPES } from '@nexgile/agent-spec/file-kinds'
+import { kindOfBytes, plainType, TYPES } from '@nexgile/agent-spec/file-kinds'
+import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { pagesOfPicture, PICTURE_TYPES } from '@nexgile/text-recognition/picture'
 import type { CaseFiles, FileOfCase, PicturesOfFile } from '../agent-step/index.ts'
 import type { RunScope } from '../contracts/index.ts'
-import { createDocumentReader, type DocumentReader, type Form, formOf } from '../documents/index.ts'
+import { type AboutFile, createDocumentReader, type DocumentReader, type Form, FORM_BY_TYPE, formOf, readerTypeOf } from '../documents/index.ts'
 import { FileParts } from '../files/index.ts'
 import { type OwnerOfFile, type PageForm, type PageOfFile, type ReadPages, textOfPages } from '../recognition/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { type AreaTx, type FileRow, getFile, getQuestionFile, hasGoneOnFrom, loadFile, type Store } from '../store/index.ts'
-
-/** What a look into the file says, and what browsers say about one whose name has no ending, or an unknown one. Of all others, no text is read. */
-const BY_TYPE: Readonly<Record<string, Form>> = {
-  'application/pdf': 'pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx', 'text/html': 'html', 'text/markdown': 'markdown', 'text/csv': 'table', 'text/plain': 'text',
-}
 
 /** Those that are text already are read as such. For PDF and Word, the text is what the reader would have found: a PDF has no headings, only pages. */
 const AS_TOLD: Readonly<Record<Form, Form>> = { pdf: 'text', docx: 'markdown', html: 'html', markdown: 'markdown', table: 'table', text: 'text' }
@@ -59,27 +55,40 @@ export class StoredCaseFiles implements CaseFiles {
     if (found === null) return null
     const { ofRun, ofAnswer } = found
     const { name, type, told, runId, caseId: owner } = (ofRun ?? ofAnswer)!
-    if (/\.doc$/i.test(name) || type === TYPES.doc) return { name, kind: 'no_text', why: 'old_word' }
     const isRead = pictures?.isOn(areaId) === true
+    if (isRead && told === null) return { name, ...(await this.whole(found, { areaId, caseId: owner!, runId: runId! }, signal)) }
+    if (!isRead && (/\.doc$/i.test(name) || type === TYPES.doc)) return { name, kind: 'no_text', why: 'old_word' }
     // somebody has looked into the one, and the other is what its name says
-    const form = ofRun && told === null ? BY_TYPE[type] : (formOf(name) ?? BY_TYPE[type])
+    const known = ofRun && told === null ? FORM_BY_TYPE[type] : (formOf(name) ?? FORM_BY_TYPE[type])
+    // the text that somebody made up for a workbook or a slide deck is what a reader would have found there
+    const form = known ?? (isRead && readerTypeOf({ name, type: TYPES.unknown }) !== null ? 'docx' : undefined)
     const isPicture = isRead && form === undefined && PICTURE_TYPES.includes(plainType(type))
-    if (form === undefined && !isPicture) return { name, kind: 'no_text', why: 'other_kind' }
+    if (form === undefined && !isPicture) return { name, kind: 'no_text', why: isRead ? 'other_file' : 'other_kind' }
     if (told === 'nothing') return { name, kind: 'no_text', why: isPicture ? 'unclear' : form === 'pdf' ? 'scan' : 'empty' }
     const bytes = await bytesOf(this.parts, store, areaId, found)
     if (bytes === null) return { name, kind: 'no_text', why: 'lost' }
-    const file = { id, bytes, owner: { areaId, caseId: owner!, runId: runId! } }
-    if (isPicture && !told) {
-      const count = pagesOfPicture(bytes)
-      return { name, ...(count === 0 ? { kind: 'no_text', why: 'damaged' } : await this.recognised(file, 'picture', { pages: upTo(count), of: count }, null, signal)) }
-    }
-    if (isRead && !told) {
-      const { scans, ...read } = await this.reader.readApart(form!, bytes, signal)
-      return { name, ...(scans ? await this.recognised(file, 'pdf', scans, read, signal) : asOfCase(read)) }
-    }
     const read = await this.reader.read(told && form ? AS_TOLD[form] : (form ?? 'text'), bytes, signal)
     const parts = read.kind !== 'text' ? [] : told ? read.parts.map((part) => ({ ...part, place: form ? placeIn(form, part.place) : '' })) : read.parts
     return { name, ...asOfCase(read.kind === 'text' ? { ...read, parts } : read) }
+  }
+
+  /** A real file of any kind, where the area reads files (FIL-3): its text, and what of it is missing. */
+  private async whole(found: FileFound, owner: OwnerOfFile, signal?: AbortSignal): Promise<Told> {
+    const { id, name, type: said } = (found.ofRun ?? found.ofAnswer)!
+    const bytes = await bytesOf(this.parts, this.deps.store, owner.areaId, found)
+    if (bytes === null) return { kind: 'no_text', why: 'lost' }
+    // somebody has looked into a file with which a run began. Of one with an answer, only the browser of the person has said something
+    const type = found.ofRun ? said : (await kindOfBytes(bytes, name)).type
+    const file = { id, bytes, owner }
+    if (PICTURE_TYPES.includes(plainType(type))) {
+      const count = pagesOfPicture(bytes)
+      const about: AboutFile = { holds: count > 1 ? { pages: count } : {}, noticed: [] }
+      return { ...(count === 0 ? { kind: 'no_text', why: 'damaged' } : await this.recognised(file, 'picture', { pages: upTo(count), of: count }, null, signal)), about }
+    }
+    const reader = readerTypeOf({ type, name })
+    if (reader === null) return { kind: 'no_text', why: PICTURE_TYPES.includes(mediaTypeOf(name)) ? 'damaged' : 'other_file', about: { holds: {}, noticed: [] } }
+    const { scans, about, ...read } = await this.reader.readWhole(reader, bytes, signal)
+    return { ...(scans ? await this.recognised(file, 'pdf', scans, read, signal) : asOfCase(read)), about }
   }
 
   /** `written`: what stands in the same file as a text. */

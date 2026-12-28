@@ -3,8 +3,10 @@
  * to do harm. Such a process has no secret in its environment, and it is ended when it takes too much time or memory. The Runtime goes on
  * meanwhile, with every other run, the inbox and the health check.
  */
-import { dirname } from 'node:path'
-import { endFirst, roomInContainer, usedBy } from './memory.ts'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { endFirst, roomInContainer, usedByAll } from './memory.ts'
 
 export interface OwnProcessOptions {
   /** The program. It gets the bytes over its standard input, and answers over its standard output. */
@@ -28,9 +30,21 @@ export type OwnProcessAnswer =
 
 export interface OwnProcess {
   /** Rejects only when the signal ends it. */
-  run(bytes: Uint8Array, options?: { args?: readonly string[]; signal?: AbortSignal }): Promise<OwnProcessAnswer>
+  run(bytes: Uint8Array, options?: RunOptions): Promise<OwnProcessAnswer>
 }
 
+export interface RunOptions {
+  args?: readonly string[]
+  signal?: AbortSignal
+  /**
+   * It starts programs of the system itself (LibreOffice). It hears where they are (`PATH`), and gets an empty folder (`TMPDIR`) that is deleted
+   * afterwards. The limits count for all of them together, and all of them are ended.
+   */
+  startsOthers?: boolean
+}
+
+/** A group of processes is how all that one has started can be ended at once. Windows has none. */
+const HAS_GROUPS = process.platform !== 'win32'
 const LOOK_MS = 100
 /** So much of the container stays free for the Runtime. */
 const KEPT_FREE = 128 * 1024 * 1024
@@ -52,7 +66,7 @@ async function look(): Promise<void> {
   if (looking) return
   looking = true
   while (atWork.size > 0) {
-    const used = await Promise.all([...atWork].map(async (one) => ({ one, bytes: await usedBy(one.pid) })))
+    const used = await Promise.all([...atWork].map(async (one) => ({ one, bytes: await usedByAll(one.pid) })))
     for (const { one, bytes } of used) if (bytes > one.mostMemory) one.end('too_much')
     const largest = used.filter(({ one, bytes }) => atWork.has(one) && bytes > LITTLE).sort((a, b) => b.bytes - a.bytes)[0]
     const room = largest ? await largest.one.room() : null
@@ -103,19 +117,29 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
     else open--
   }
 
-  async function start(bytes: Uint8Array, args: readonly string[], signal: AbortSignal | undefined): Promise<OwnProcessAnswer> {
+  async function start(bytes: Uint8Array, { args = [], signal, startsOthers = false }: RunOptions): Promise<OwnProcessAnswer> {
     signal?.throwIfAborted()
+    // a machine on which nobody may write has none, and then it starts nothing
+    const folder = startsOthers ? await mkdtemp(join(tmpdir(), 'nexgile-own-')).catch(() => null) : null
     const process = Bun.spawn([globalThis.process.execPath, child, ...args], {
       // away from the settings of the program for Bun, and without anything that the program knows
       cwd: dirname(child),
-      env: { BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0', ...(globalThis.process.env.SystemRoot ? { SystemRoot: globalThis.process.env.SystemRoot } : {}) },
-      stdin: bytes, stdout: 'pipe', stderr: 'ignore',
+      env: { BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0', ...(globalThis.process.env.SystemRoot ? { SystemRoot: globalThis.process.env.SystemRoot } : {}), ...(folder && { PATH: globalThis.process.env.PATH ?? '/usr/bin:/bin', TMPDIR: folder }) },
+      stdin: bytes, stdout: 'pipe', stderr: 'ignore', detached: startsOthers && HAS_GROUPS,
     })
+    const kill = () => {
+      try {
+        if (startsOthers && HAS_GROUPS) globalThis.process.kill(-process.pid, 'SIGKILL')
+        else process.kill('SIGKILL')
+      } catch {
+        // all of them are gone
+      }
+    }
     let ended: 'too_much' | 'no_room' | 'canceled' | null = null
     const end = (why: NonNullable<typeof ended>) => {
       ended ??= why
       atWork.delete(one)
-      process.kill('SIGKILL')
+      kill()
     }
     const one: AtWork = { pid: process.pid, mostMemory, room, end, over: process.exited }
     atWork.add(one)
@@ -136,18 +160,21 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
       atWork.delete(one)
       clearTimeout(time)
       signal?.removeEventListener('abort', cancel)
+      // also what one that ended by itself has left behind
+      if (startsOthers) kill()
+      if (folder) await rm(folder, { recursive: true, force: true }).catch(() => {})
     }
   }
 
   return {
-    async run(bytes, { args = [], signal } = {}) {
-      signal?.throwIfAborted()
-      await enter(signal)
+    async run(bytes, options = {}) {
+      options.signal?.throwIfAborted()
+      await enter(options.signal)
       try {
-        const answer = await start(bytes, args, signal)
+        const answer = await start(bytes, options)
         if (answer.ok || answer.why !== 'no_room') return answer
         // others may have filled the container
-        return await alone(() => start(bytes, args, signal))
+        return await alone(() => start(bytes, options))
       } finally {
         leave()
       }

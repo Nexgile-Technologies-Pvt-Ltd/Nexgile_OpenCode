@@ -3,8 +3,8 @@
  * the input of an agent has such a field, the text of the file stands below the input in the first message, marked as data.
  */
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
-import type { Json, RunScope } from '../contracts/index.ts'
-import { type Part, type Unreadable, WHY_UNREADABLE } from '../documents/index.ts'
+import type { Json, RunEvent, RunScope } from '../contracts/index.ts'
+import { type AboutFile, type Part, type Unreadable, WHY_UNREADABLE } from '../documents/index.ts'
 import type { SourceText } from './prompt.ts'
 
 /** What a package can count on: a letter, a contract, a long email with all that was quoted in it. */
@@ -41,7 +41,8 @@ export interface PicturesOfFile {
   unread: readonly number[]
 }
 
-export type FileOfCase = { name: string; recognised?: Recognised; pictures?: PicturesOfFile } & ({ kind: 'text'; parts: readonly Part[]; notes: readonly string[] } | { kind: 'no_text'; why: Unreadable | 'lost' })
+/** `about`: what is in it and what is missing, where every kind of file is read (FIL-3). */
+export type FileOfCase = { name: string; about?: AboutFile; recognised?: Recognised; pictures?: PicturesOfFile } & ({ kind: 'text'; parts: readonly Part[]; notes: readonly string[] } | { kind: 'no_text'; why: Unreadable | 'lost' })
 
 export interface CaseFiles {
   /**
@@ -53,6 +54,17 @@ export interface CaseFiles {
    */
   read(scope: Pick<RunScope, 'areaId' | 'caseId'>, id: string, signal?: AbortSignal): Promise<FileOfCase | null>
 }
+
+/** What the record says when an agent has got a file: how much is in it and how much is missing, and no word of it. */
+export const readEvent = (file: string, { about, recognised, ...read }: FileOfCase): Extract<RunEvent, { type: 'file.read' }> => ({
+  type: 'file.read',
+  v: 2,
+  file,
+  why: read.kind === 'text' ? null : read.why,
+  holds: Object.entries(about?.holds ?? {}).map(([what, count]) => ({ what, count })),
+  noticed: about?.noticed ?? [],
+  recognised: recognised ?? null,
+})
 
 /** The files that this input names, each once. */
 export function filesOf(takes: ObjectData | undefined, input: Json): InputFile[] {

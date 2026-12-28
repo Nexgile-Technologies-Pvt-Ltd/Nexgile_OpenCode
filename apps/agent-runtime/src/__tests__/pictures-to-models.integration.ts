@@ -50,7 +50,7 @@ describe('only what was read, and nothing that the area hides', () => {
     expect(text).toContain('704,31')
     expect(text.replaceAll(' ', '')).not.toMatch(/8887|9256|0379|3946/)
     expect(await eventsOf(run, 'file.read', 'file.shown')).toEqual([
-      expect.objectContaining({ type: 'file.read', file, pages: 1 }),
+      expect.objectContaining({ type: 'file.read', v: 2, file, why: null, recognised: expect.objectContaining({ pages: 1 }) }),
       { type: 'file.shown', v: 1, step: 'read', file, pages: [1], unread: [], covered: expect.any(Number) },
     ])
   })

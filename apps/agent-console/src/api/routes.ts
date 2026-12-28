@@ -3541,6 +3541,17 @@ export interface ApiRoutes {
       lookedBy: string | null
       until: string | null
       run: string | null
+      read: {
+        why: string | null
+        holds: Array<{
+          what: string
+          count: number
+        }>
+        noticed: Array<{
+          code: string
+          count: number
+        }>
+      } | null
       recognised: {
         pages: number
         words: number
@@ -3580,6 +3591,17 @@ export interface ApiRoutes {
       lookedBy: string | null
       until: string | null
       run: string | null
+      read: {
+        why: string | null
+        holds: Array<{
+          what: string
+          count: number
+        }>
+        noticed: Array<{
+          code: string
+          count: number
+        }>
+      } | null
       recognised: {
         pages: number
         words: number
@@ -4984,6 +5006,17 @@ export interface ApiRoutes {
       lookedBy: string | null
       until: string | null
       run: string | null
+      read: {
+        why: string | null
+        holds: Array<{
+          what: string
+          count: number
+        }>
+        noticed: Array<{
+          code: string
+          count: number
+        }>
+      } | null
       recognised: {
         pages: number
         words: number
@@ -5022,6 +5055,17 @@ export interface ApiRoutes {
       lookedBy: string | null
       until: string | null
       run: string | null
+      read: {
+        why: string | null
+        holds: Array<{
+          what: string
+          count: number
+        }>
+        noticed: Array<{
+          code: string
+          count: number
+        }>
+      } | null
       recognised: {
         pages: number
         words: number
@@ -5068,6 +5112,17 @@ export interface ApiRoutes {
       lookedBy: string | null
       until: string | null
       run: string | null
+      read: {
+        why: string | null
+        holds: Array<{
+          what: string
+          count: number
+        }>
+        noticed: Array<{
+          code: string
+          count: number
+        }>
+      } | null
       recognised: {
         pages: number
         words: number
@@ -5115,6 +5170,17 @@ export interface ApiRoutes {
         lookedBy: string | null
         until: string | null
         run: string | null
+        read: {
+          why: string | null
+          holds: Array<{
+            what: string
+            count: number
+          }>
+          noticed: Array<{
+            code: string
+            count: number
+          }>
+        } | null
         recognised: {
           pages: number
           words: number
@@ -7376,6 +7442,17 @@ export interface ApiRoutes {
         size: number
         givenBy: string | null
         lookedBy: string | null
+        read: {
+          why: string | null
+          holds: Array<{
+            what: string
+            count: number
+          }>
+          noticed: Array<{
+            code: string
+            count: number
+          }>
+        } | null
         recognised: {
           pages: number
           words: number
@@ -7640,6 +7717,17 @@ export interface ApiRoutes {
           size: number
           givenBy: string | null
           lookedBy: string | null
+          read: {
+            why: string | null
+            holds: Array<{
+              what: string
+              count: number
+            }>
+            noticed: Array<{
+              code: string
+              count: number
+            }>
+          } | null
           recognised: {
             pages: number
             words: number
@@ -7879,6 +7967,17 @@ export interface ApiRoutes {
           size: number
           givenBy: string | null
           lookedBy: string | null
+          read: {
+            why: string | null
+            holds: Array<{
+              what: string
+              count: number
+            }>
+            noticed: Array<{
+              code: string
+              count: number
+            }>
+          } | null
           recognised: {
             pages: number
             words: number
@@ -8116,6 +8215,17 @@ export interface ApiRoutes {
           size: number
           givenBy: string | null
           lookedBy: string | null
+          read: {
+            why: string | null
+            holds: Array<{
+              what: string
+              count: number
+            }>
+            noticed: Array<{
+              code: string
+              count: number
+            }>
+          } | null
           recognised: {
             pages: number
             words: number
@@ -8331,6 +8441,17 @@ export interface ApiRoutes {
           size: number
           givenBy: string | null
           lookedBy: string | null
+          read: {
+            why: string | null
+            holds: Array<{
+              what: string
+              count: number
+            }>
+            noticed: Array<{
+              code: string
+              count: number
+            }>
+          } | null
           recognised: {
             pages: number
             words: number
