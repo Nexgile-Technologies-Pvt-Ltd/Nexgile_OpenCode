@@ -2749,7 +2749,7 @@ describe('TST-2.1: the agent drafts test cases', () => {
     const now = Date.now().toString(36)
     const card = (title: string) => ({ type: 'spec', title: `${title} ${now}`, summary: `A page for ${title}`, markdown: '', specType: 'feature', change: { why: 'No page is about it.' } })
     const tool = 'propose_document'
-    const kept = (turn: { done: { proposals: Array<{ id: string; title?: string }> } }) => turn.done.proposals.map((p) => [p.id, p.title])
+    const kept = (turn: { done: { proposals: readonly unknown[] } }) => (turn.done.proposals as Array<{ id: string; title?: string }>).map((p) => [p.id, p.title])
     const asked = await draftTurn(P.editor, [card('Paid visits'), card('Visit fees')], 'A visit that nobody cancelled costs 20 euros.', { tool, extra: { task: 'new_change' } })
     expect(kept(asked)).toEqual([['p2', `Visit fees ${now}`]])
     const files = await draftTurn(P.editor, [card('Visits of a day'), card('Desk fees'), card('visits of a day')], 'Read the files I added. Propose the pages.', { tool })
