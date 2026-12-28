@@ -1,7 +1,7 @@
 /** Which of our agents others may ask, as administrators say it and as others then find it (OPN-4). */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { listAreaEvents } from '@nexgile/agent-runtime/store'
-import { ASKED, type AskedWorld, askedWorld, callerKey } from './asked-world.ts'
+import { listAreaEvents, StoreError } from '@nexgile/agent-runtime/store'
+import { ASKED, type AskedWorld, askedWorld, asking, callerKey } from './asked-world.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { activate } from './orders.ts'
 import { until } from './test-runs.ts'
@@ -130,6 +130,10 @@ test('each change stands in the record of the area, with what was before, and on
   const { on, version } = await list()
   expect([on, (await switched(true)).body.version, (await list()).version]).toEqual([true, version, version])
   expect((await call(w.program, ada, 'POST', `${AREA}/switch`, { on: true, seen: version - 1, reason: WHY })).body.error).toMatchObject({ code: 'conflict', reason: 'changed_meanwhile' })
+  await switched(false)
+  await switched(true)
+  const both = await w.program.runtime.store.inArea('finance', (tx) => listAreaEvents(tx, { types: ['asked.switched_on', 'asked.switched_off'], limit: 2 }))
+  expect(both.map(({ type, details }) => [type, (details as any).reason])).toEqual([['asked.switched_on', WHY], ['asked.switched_off', WHY]])
   // what nobody has ever offered cannot be switched off either
   for (const on of [true, false]) expect([(await change('none', { on })).status, (await change('tells', { on, package: 'none' })).status]).toEqual([404, 404])
 })
@@ -163,16 +167,49 @@ test('the card is the one of the active release, before it is switched on too', 
 })
 
 test('what was asked and what was refused stands beside it, with no word of what came', async () => {
-  const send = (data: object) => call(w.program, partner, 'POST', '/a2a/finance/tells', { jsonrpc: '2.0', id: 1, method: 'SendMessage', params: { message: { messageId: crypto.randomUUID(), role: 'ROLE_USER', parts: [{ data }] } } }, { 'a2a-version': '1.0' })
+  const send = (...data: object[]) => call(w.program, partner, 'POST', '/a2a/finance/tells', { jsonrpc: '2.0', id: 1, method: 'SendMessage', params: { message: { messageId: crypto.randomUUID(), role: 'ROLE_USER', parts: data.map((one) => ({ data: one })) } } }, { 'a2a-version': '1.0' })
   const before = (await offer('tells')).asked.tasks
   expect((await send({ order: 'A-1', note: 'x' })).body.result.task.status.state).toBe('TASK_STATE_COMPLETED')
-  expect((await send({ order: 17, 'secret of Olivia': 1 })).body.error.code).toBe(-32602)
+  // the sentence for the caller says what was wrong with its own word, and the one that stays does not
+  expect((await send({ order: 'A-2', 'secret of Olivia': 1 }, { 'secret of Olivia': 2 })).body.error).toMatchObject({ code: -32602, message: expect.stringContaining('secret of Olivia') })
   await ask('tells', NOBODY)
   await until('it was counted', async () => (await offer('tells')).refused.some(({ code, key }: any) => code === 'INVALID_PARAMS' && key === partner.id))
   const { asked, refused } = await offer('tells')
   expect(asked).toMatchObject({ tasks: before + 1, failed: 0, lastAt: expect.any(String), by: [{ key: partner.id, tasks: before + 1 }] })
   expect(JSON.stringify(refused)).not.toContain('Olivia')
   expect(refused.find(({ code }: any) => code === 'NOT_SIGNED_IN')).toMatchObject({ key: null, name: null, count: expect.any(Number) })
+  // many in one moment are written down together, and each of them counts
+  const count = async () => (await offer('tells')).refused.find(({ code, key }: any) => code === 'METHOD_NOT_FOUND' && key === partner.id)?.count ?? 0
+  expect(await count()).toBe(0)
+  await Promise.all(Array.from({ length: 7 }, () => call(w.program, partner, 'POST', '/a2a/finance/tells', { jsonrpc: '2.0', id: 1, method: 'None', params: {} }, { 'a2a-version': '1.0' })))
+  await until('all of them were counted', async () => (await count()) === 7)
+})
+
+test('whoever comes while the database can take nothing hears when to come again', async () => {
+  const { store } = w.program.runtime
+  const inArea = store.inArea
+  store.inArea = async () => {
+    throw new StoreError('full', 'made up for a test')
+  }
+  try {
+    const { status, headers, body } = await ask('tells')
+    expect([status, headers.get('retry-after'), body.error.message]).toEqual([503, '5', 'The disk of the database or of the object store is full. Nothing was changed.'])
+  } finally {
+    store.inArea = inArea
+  }
+})
+
+test('a workflow with the name of the list of all cards gets another address', async () => {
+  await activate(w.program, { ...ASKED, ...asking('agents') })
+  try {
+    expect((await change('agents', {})).body.card).toBe(w.cardAt('orders-agents'))
+    expect((await card('orders-agents')).status).toBe(200)
+    expect(await nothingThere('agents')).toEqual(NOT_THERE)
+    expect(await listed()).toEqual([w.cardAt('orders-agents'), w.cardAt('tells')])
+    await change('agents', { on: false })
+  } finally {
+    await activate(w.program, ASKED)
+  }
 })
 
 test('an agent whose workflow goes with the next release is not there any more, and is again with the one after', async () => {

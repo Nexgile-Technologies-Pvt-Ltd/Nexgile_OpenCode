@@ -312,6 +312,15 @@ describe('a file', () => {
     await until('the second picture is gone', async () => (await files()) === before + 2)
   })
 
+  // there is room for a few large ones at a time, and each gives its place back
+  test('can come again and again with a large message, in both ways', async () => {
+    const large = () => ({ message: message([{ text: 'Large' }, photo({ raw: Buffer.alloc(1_500_000).toString('base64') })]) })
+    for (let i = 0; i < 8; i++) {
+      expect((await rpc(partner, 'claims', 'SendMessage', large())).error.code).toBe(-32602)
+      expect((await call(w.program, partner, 'POST', '/a2a/finance/claims/message:send', large(), { 'a2a-version': '1.0' })).status).toBe(400)
+    }
+  }, 20_000)
+
   test('answers a question of a run, also a large one, from the person who is asked', async () => {
     const hers = await w.inTheNameOf(lena)
     const { result: { task } } = await rpc(hers, 'proves', 'SendMessage', { message: message([{ data: { order: 'P-1' } }]) })

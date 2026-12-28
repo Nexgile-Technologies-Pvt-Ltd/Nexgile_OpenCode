@@ -239,6 +239,11 @@ describe('an address', () => {
     expect(await rest('GET', '/mine')).toEqual([200, mine])
     const [status, second] = await rest('POST', '', { url: at('two') })
     expect([status, second]).toEqual([200, { id: expect.any(String), taskId: task.id, url: at('two') }])
+    // the task that stands in the address counts, whatever the body says
+    const elsewhere = (await begin('waits', { url: at() })).result.task.id
+    const [, said] = await rest('POST', '', { id: 'said', taskId: elsewhere, url: at('two') })
+    expect(said).toEqual({ id: 'said', taskId: task.id, url: at('two') })
+    expect(await rest('DELETE', '/said')).toEqual([200, {}])
     expect((await rpc('asks', 'ListTaskPushNotificationConfigs', { taskId: task.id })).result).toEqual({ configs: [mine, second], nextPageToken: '' })
     // there is one page, and no other
     for (const [field, value] of [['pageSize', -1], ['pageToken', 'next']] as const) {
