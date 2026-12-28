@@ -4,9 +4,10 @@
  * right name on it. The post office is made up, and the model follows a script.
  */
 import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
-import { putConnection } from '@nexgile/agent-runtime/store'
+import { getPersonInArea, putConnection } from '@nexgile/agent-runtime/store'
 import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import { type Asked, type ScriptedModelServer, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
+import { caseForDecider } from '../inbox/true-values.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { LETTER_FILES, postOffice, writesBack } from './letter-out.ts'
@@ -169,6 +170,20 @@ test('a sign that a customer writes brings back nothing, also with the letters o
   await ask('POST', `/approvals/${id}/decide`, { answer: 'yes' }, lea)
   await until('the run is over', async () => (await look()).state === 'done')
   expect(JSON.stringify(post.sent.get('L-4'))).not.toContain('Hollerbach')
+})
+
+test('what has changed since then has true values for the role that decides, also afterwards, and signs for everybody else', async () => {
+  const { id } = await written('L-7', letterOf())
+  const { runtime } = program
+  const reads = async (who: TestCaller) => {
+    const person = await runtime.store.inArea('finance', (tx) => getPersonInArea(tx, who.id))
+    return (await caseForDecider(runtime, 'finance', id, person!)) !== null
+  }
+  const lars = await addPerson(program, 'Lars', { finance: ['finance-lead'] })
+  expect([await reads(lea), await reads(lars), await reads(otto), await reads(aida)]).toEqual([true, true, false, false])
+  await ask('POST', `/approvals/${id}/decide`, { answer: 'yes' }, lea)
+  // the same as on the page of the approval: Lars has the role, so he can look up what Lea has decided
+  expect([await reads(lea), await reads(lars), await reads(otto), await reads(aida)]).toEqual([true, true, false, false])
 })
 
 test('without its key the page works with the signs, and no letter goes out with a sign on it', async () => {
