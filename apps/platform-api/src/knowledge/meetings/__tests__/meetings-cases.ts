@@ -12,8 +12,9 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnection, type MeetingConnectionKind, MeetingsDisconnected } from '@nexgile/platform-client'
 import { A, P, w } from '../../__tests__/sync-world.ts'
+import { lookFor } from '../look.ts'
 import {
-  call, came, CARLA, choose, chooseSeries, closeMeetingsWorld, connect, DAY, expectNoWord, fakes, held, HOUR, inbox, later, mia, mine, MINUTE, namesCame, nothingThere, ok, openMeetingsWorld, pass, PLACES, readings, REDIRECT, SAID, server, signedIn, signInAt,
+  call, came, CARLA, choose, chooseSeries, closeMeetingsWorld, connect, DAY, expectNoWord, fakes, held, HOUR, inbox, later, look, mia, mine, MINUTE, namesCame, nothingThere, ok, openMeetingsWorld, pass, PLACES, readings, REDIRECT, SAID, server, signedIn, signInAt,
 } from './meetings-world.ts'
 
 const titled = (kind: MeetingConnectionKind) => ({ teams_meetings: 'Microsoft Teams', zoom_meetings: 'Zoom', google_meet: 'Google Meet' })[kind]
@@ -87,6 +88,10 @@ export function describeCases(kind: MeetingConnectionKind): void {
       // what was not chosen is written nowhere
       expect(await w.t.admin`select 1 from meeting_arrivals where name not in ('Weekly') and name !~* 'shop'`).toHaveLength(0)
       expect(await inbox(P.editor)).toEqual([])
+      // what is known is not asked about again: the next looks read the list of the meetings and nothing of each
+      server.forget()
+      expect((await pass(6, 'looks')).map((l) => [l.result, l.found, l.taken])).toContainEqual(['ok', 0, 0])
+      expect(server.seen.filter((r) => /participants|transcript|\/rec\//.test(r.path)).map((r) => r.path)).toEqual([])
     })
 
     test('asks for the rights that are listed and no other; whoever leaves one out is told so, and is not signed in', async () => {
@@ -175,11 +180,20 @@ export function describeCases(kind: MeetingConnectionKind): void {
       expect(files.map((f) => [f.id, f.name.split(',')[0]])).toEqual([[first!.id, 'Weekly']])
       expect(files[0]!.text).toBe(first!.text)
       expect(files[0]!.text).toContain('Up to 1,000 the team decides.')
+      expect(files[0]!.text).not.toMatch(/Carla|work with you/)
       expect(await recent()).toEqual([['Weekly', 'taken', null]])
       // one that began only after its time is the nearest there is
       place().write(held(place(), 'Weekly, too late', { minutes: 10, lines: null }), SAID, { from: 15 * 60 })
+      // what was said the day before stays there, although no other meeting is near
+      held(place(), 'Before the choice', { series: 'daily', endedMinutesAgo: 24 * 60, lines: [{ speaker: 'Carla Customer', at: 5, text: 'I heard that you look for somebody.' }], with: [CARLA] })
+      held(place(), 'Weekly of today', { series: 'daily' })
       await pass(12)
-      expect(await came()).toHaveLength(2)
+      const all = await came()
+      expect(all).toHaveLength(3)
+      for (const { text } of all) {
+        expect(text).toContain('Up to 1,000 the team decides.')
+        expect(text).not.toContain('Carla')
+      }
     })
 
     test('a meeting of four hours with 2,400 lines', async () => {
@@ -254,6 +268,8 @@ export function describeCases(kind: MeetingConnectionKind): void {
     })
 
     test('two people of the project were in the same meeting: one file, and both have it', async () => {
+      const arrivals = async () => (await w.t.admin`select 1 from audit_events where org_id = ${A} and action = 'specs.knowledge.meeting_arrived'`).length
+      const before = await arrivals()
       await ready()
       expect(await signedIn(mia, connection)).toBe('ok')
       ok(await choose(mia, { kind: 'words', connectionId: connection.id, words: 'weekly', isPrivate: false, everyoneKnows: true, outsideKnow: false }), 201)
@@ -269,6 +285,7 @@ export function describeCases(kind: MeetingConnectionKind): void {
       if (kind === 'zoom_meetings') return
       const file = (await mine(P.editor)).recent[0]!.fileId
       expect((await mine(mia)).recent[0]!.fileId).toBe(file)
+      expect(await arrivals()).toBe(before + 1)
       // the first person signs out and deletes theirs: the file is the other's too, and stays
       expect(MeetingsDisconnected.parse(ok(await call(P.editor, 'DELETE', `/meeting-accounts/${connection.id}?files=delete`)))).toEqual({ deleted: 0, kept: 1 })
       await later(2 * HOUR)
@@ -299,6 +316,12 @@ export function describeCases(kind: MeetingConnectionKind): void {
       await pass(20)
       expect(await inbox(P.editor)).toEqual([{ type: 'specs.meeting.sign_in', payload: expect.objectContaining({ system: kind }) }])
       expect((await mine(P.editor)).places).toMatchObject([{ signIn: 'ended', choices: 1 }])
+      // a look that was still in the queue says nothing more
+      for (let i = 0; i < 2; i++) {
+        w.clock.now += MINUTE
+        expect((await lookFor(look, { orgId: A, connectionId: connection.id, userId: P.editor.userId }, new AbortController().signal)).result).toBe('signed_out')
+      }
+      expect(await inbox(P.editor)).toHaveLength(1)
       await later(20 * DAY)
       held(place(), 'Weekly two', { endedMinutesAgo: 13 * 24 * 60 })
       held(place(), 'Weekly three', { endedMinutesAgo: 60 })

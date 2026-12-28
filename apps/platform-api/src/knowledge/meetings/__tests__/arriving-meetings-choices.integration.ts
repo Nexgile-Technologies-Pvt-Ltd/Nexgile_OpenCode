@@ -7,12 +7,14 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ARRIVING_MEETING_LIMITS, type ArrivingMeeting, type KnowledgeConnection, MeetingsDisconnected, type MeetingConnectionKind } from '@nexgile/platform-client'
+import { guestRows } from '../../../../test/helpers/guests.ts'
 import { DEFAULT_SPECS_LIMITS, putMember } from '../../../specs/store.ts'
 import { A, B, P, project, w } from '../../__tests__/sync-world.ts'
 import { choiceFor, lookFor } from '../look.ts'
+import { arrivingMeetings } from '../service.ts'
 import type { ChoiceRow } from '../store.ts'
 import {
-  answer, at, call, came, CARLA, choose, chooseSeries, closeMeetingsWorld, connect, elsewhere, expectNoWord, fakes, held, HOUR, inbox, later, look, mia, mine, MINUTE, namesCame, nothingThere, off, ok, openMeetingsWorld, pass, PLACES,
+  answer, at, call, came, CARLA, choose, chooseSeries, closeMeetingsWorld, connect, connections, elsewhere, expectNoWord, fakes, held, HOUR, inbox, later, look, mia, mine, MINUTE, namesCame, nothingThere, off, ok, openMeetingsWorld, pass, PLACES,
   readings, refusal, shop, signedIn, T,
 } from './meetings-world.ts'
 
@@ -186,6 +188,8 @@ describe('for oneself alone', () => {
     expect(ok(await call(P.editor, 'GET', `/knowledge/${fileId}`))).toMatchObject({ file: { status: 'ready', meeting: { kind: 'teams_meetings', agreedBy: P.editor.userId, outsideKnew: false } } })
     for (const other of [P.owner, P.admin, mia, P.viewer]) expect((await call(other, 'GET', `/knowledge/${fileId}`)).status).toBe(404)
     expect((await call(P.outsider, 'GET', `/knowledge/${fileId}`, undefined, { orgId: elsewhere })).status).toBe(404)
+    const [{ trust }] = (await w.t.admin`select trust_set as trust from knowledge_files where id = ${fileId}`) as [{ trust: string }]
+    expect(trust).toBe('conversation')
     // a private meeting is read by no agent of the project
     expect(readings.filter((r) => r.fileId !== fileId)).toEqual([])
     place.forget(meeting)
@@ -268,6 +272,19 @@ describe('who may', () => {
     }
   })
 
+  test('a guest who is an Editor of the whole project has no meetings there, by no address, and would have none if a route let them in', async () => {
+    const { choice } = await ready()
+    const gil = await w.signIn(`gil-${crypto.randomUUID().slice(0, 8)}@customer.test`)
+    await guestRows(w.t.admin, { orgId: A, projectId: project, by: P.owner.userId, userId: gil.userId, email: gil.email, role: 'editor', now: w.clock.now })
+    for (const [method, path, body] of [['GET', at()], ['GET', `${at()}/series/${connection.id}`], ['POST', `${at()}/choices`, words()], ['PATCH', `${at()}/choices/${choice.id}`, { outsideKnow: true }], ['DELETE', `${at()}/choices/${choice.id}`],
+      ['POST', `/meeting-accounts/${connection.id}/sign-in`], ['DELETE', `/meeting-accounts/${connection.id}?files=delete`]] as const) {
+      expect([method, path, (await call(gil, method, path, body)).status]).toEqual([method, path, 404])
+    }
+    const caller = { orgId: A, userId: gil.userId } as Parameters<typeof arrivingMeetings>[2]['caller']
+    const seen = await w.t.db.withOrg(A, (tx) => arrivingMeetings(tx, connections, { caller, projectId: project }, 'viewer'), { userId: gil.userId })
+    expect(seen).toMatchObject({ mayAdd: false, mayKeep: false, mayConnect: false, places: [], choices: [], waiting: [], recent: [] })
+  })
+
   test('an Admin sees how many people are signed in, and nothing of their meetings', async () => {
     const { place } = await ready()
     held(place, 'Weekly')
@@ -308,6 +325,60 @@ describe('the same twice, and what is wrong', () => {
     expect(await namesCame()).toEqual(['Meetings/Weekly'])
     expect(await inbox(P.editor)).toHaveLength(1)
     expect((await w.t.admin`select 1 from knowledge_sources where org_id = ${A} and connection_id = ${connection.id}`)).toHaveLength(1)
+  })
+
+  test(`${ARRIVING_MEETING_LIMITS.choices} choices in a project and not one more; one that is there already is no further one`, async () => {
+    const { choice } = await ready()
+    for (let i = 1; i < ARRIVING_MEETING_LIMITS.choices; i++) ok(await choose(P.editor, words({ words: `topic ${i}` })), 201)
+    // the limit of a minute is another one
+    w.clock.now += 2 * MINUTE
+    const [, code, limit] = refusal(await choose(P.editor, words({ words: 'one too many' })))
+    expect([code, limit]).toEqual(['limit_reached', null])
+    expect(ok(await choose(P.editor, words()), 201).id).toBe(choice.id)
+    expect((await mine(P.editor)).choices).toHaveLength(ARRIVING_MEETING_LIMITS.choices)
+    // each project has its own
+    ok(await choose(P.editor, words(), shop), 201)
+    expect((await call(P.editor, 'DELETE', `${at()}/choices/${choice.id}`)).status).toBe(204)
+    ok(await choose(P.editor, words({ words: 'one too many' })), 201)
+  })
+
+  test('what a person says while a look goes on counts: a choice that they stop, and a meeting that they leave out', async () => {
+    /** Does `then` once, when the place is asked for something with `part` in its address, before it answers. */
+    const whileAsked = (part: string, then: () => Promise<unknown>) => {
+      const answers = fakes.handle.bind(fakes)
+      let isDone = false
+      fakes.handle = async (request) => {
+        if (!isDone && request.url.href.includes(part)) {
+          isDone = true
+          await then()
+        }
+        return answers(request)
+      }
+      return () => isDone
+    }
+    const { place, choice } = await ready()
+    held(place, 'Weekly', { minutes: 5 })
+    const stopped = whileAsked('/calendarView', async () => expect((await call(P.editor, 'DELETE', `${at()}/choices/${choice.id}`)).status).toBe(204))
+    await pass(12)
+    expect(stopped()).toBe(true)
+    expect(await mine(P.editor)).toMatchObject({ choices: [], waiting: [], recent: [] })
+    expect(await came()).toEqual([])
+
+    for (const isPrivate of [false, true]) {
+      const words2 = isPrivate ? 'alone' : 'together'
+      ok(await choose(P.editor, words({ words: words2, isPrivate })), 201)
+      const meeting = held(place, `Weekly ${words2}`, { minutes: 5, lines: null })
+      await pass(6)
+      const { recent } = await mine(P.editor)
+      const waits = recent.find((m) => m.name === `Weekly ${words2}`)!
+      expect(waits.state).toBe('waiting')
+      place.write(meeting, [{ speaker: 'Eddie Editor', at: 1, text: 'We leave this one out.' }])
+      const left = whileAsked('/content', async () => ok(await answer(P.editor, waits, { answer: 'leave' })))
+      await pass(20)
+      expect(left()).toBe(true)
+      expect((await mine(P.editor)).recent.find((m) => m.id === waits.id)).toMatchObject({ state: 'left', fileId: null })
+      expect(await w.t.admin`select 1 from knowledge_files where org_id = ${A} and status <> 'deleted' and name like ${`Weekly ${words2}%`}`).toHaveLength(0)
+    }
   })
 
   test('refuses what is no choice: without the word that everybody knows, words that say nothing, a series that is not theirs', async () => {
