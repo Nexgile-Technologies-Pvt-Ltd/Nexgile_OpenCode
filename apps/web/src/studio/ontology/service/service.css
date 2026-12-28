@@ -1,0 +1,17 @@
+/* The table of the operations of a service (CNX-12). On a phone each operation is a card with its box in front. */
+.service-operations { width: 100%; border-collapse: collapse; font-size: var(--fs-label); }
+.service-operations th, .service-operations td { padding: .5rem .75rem .5rem 0; border-top: 1px solid var(--border); text-align: start; font-weight: 400; vertical-align: top; overflow-wrap: anywhere; }
+.service-operations thead th, .service-operations thead td { padding-block: .375rem; border-top: 0; color: var(--text-secondary); font-size: var(--fs-label-sm); }
+.service-operations tr > :first-child { width: 1.75rem; padding-inline-end: .5rem; }
+.service-operations tr > :first-child input { display: block; margin-top: .1875rem; }
+.service-operations tr > :nth-child(2) { width: 32%; }
+.service-operations tr > :nth-child(3) { width: 30%; }
+@media (max-width: 43rem) {
+  .service-operations, .service-operations tbody { display: block; }
+  .service-operations thead tr { display: block; }
+  .service-operations thead th { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .service-operations tbody tr { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: .25rem 0; padding-block: .75rem; border-top: 1px solid var(--border); }
+  .service-operations tbody tr > * { width: auto !important; padding: 0; border: 0; grid-column: 2; }
+  .service-operations tbody tr > :first-child { grid-column: 1; grid-row: 1 / span 3; }
+  .service-operations input[type='checkbox'] { width: 1.25rem; height: 1.25rem; }
+}

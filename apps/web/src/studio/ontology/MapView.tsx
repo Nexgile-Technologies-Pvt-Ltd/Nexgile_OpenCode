@@ -3,13 +3,14 @@
  * decision the next entry opens. On a phone the entry takes the place of the list. The address keeps the filters and the entry.
  */
 import { LoadingRows } from '../../shell/LoadingState'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { EmptyState } from '../EmptyState'
 import { Map as MapIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { memberAllows, type StudioMapDecide, type StudioMapEntry, type StudioMapItem, type StudioMapKey } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
+import { useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
@@ -30,13 +31,19 @@ import { mapProblem } from './map-words'
 import { MapStore } from './map-store'
 import { LINK, Problem } from './parts'
 import { PeoplePage } from './PeoplePage'
-import { keyText, placeOf, queryOf, sameKey, type MapFilters, type MapPlace } from './place'
+import { keyText, NO_FILTERS, placeOf, queryOf, sameKey, type MapFilters, type MapPlace } from './place'
 import { TogetherPage } from './TogetherPage'
+
+/** Read when somebody opens it: most people never take in a service. */
+const ServicePage = lazy(() => import('./service/ServicePage').then(({ ServicePage: page }) => ({ default: page })))
 
 /** After these the person is done with the entry. After the others they look at the same one again. */
 const GOES_ON: ReadonlySet<StudioMapDecide['decision']> = new Set(['approve', 'reject', 'change', 'give', 'stop'])
 
-export default function MapView({ project, version, read, mayEdit, onReload, client = platform }: ProjectViewProps & { client?: StudioClient }) {
+/** How the list names a source that is a service. */
+const SERVICE = 'service '
+
+export default function MapView({ project, version, files, read, mayEdit, onReload, client = platform }: ProjectViewProps & { client?: StudioClient }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const search = useShellSearch()
@@ -44,6 +51,7 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
   const { filters, entry: openKey, page } = place
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
   const mayDecide = memberAllows(org, 'studio.entry.approve')
+  const takesInServices = useSetFlag('studio.gaps.cnx', org.orgId)
 
   const list = useMemo(() => new MapStore(client, params.orgId, params.projectId, keptCount('map')), [client, params])
   const one = useMemo(() => new EntryStore(client, params.orgId, params.projectId), [client, params])
@@ -168,10 +176,21 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
   // --- The page ------------------------------------------------------------------------------------------------------------------------
 
   const roles = useMemo(() => (listed.about?.facets.owners ?? []).flatMap(({ value }) => (value?.startsWith('role:') ? [value] : [])), [listed.about])
+  const services = useMemo(() => (listed.about?.facets.sources ?? []).flatMap(({ value }) => (value.startsWith(SERVICE) ? [value.slice(SERVICE.length)] : [])), [listed.about])
   const waiting = listed.about ? listed.about.states.draft + listed.about.states.tested + listed.about.states.outdated : 0
   const first = listed.entries[0]
   const isBeside = openKey !== null || page !== null || isFinished
   const back = <ShellLink href={path({})} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-map-back="">{t('studio.map.back')}</ShellLink>
+  if (page === 'service') {
+    return (
+      <Suspense fallback={<LoadingRows label={t('studio.map.loading')} className="p-4" />}>
+        <ServicePage
+          client={client} params={params} mayEdit={mayEdit} files={files} read={read} version={version} roles={roles} services={services} backHref={path({})} hrefOf={hrefOf}
+          listHref={(ref) => path({ filters: { ...NO_FILTERS, source: `${SERVICE}${ref}` } })} onReload={onReload} onDone={() => void list.read(filters)}
+        />
+      </Suspense>
+    )
+  }
   return (
     <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row" data-studio-map={project.id} data-ready={listed.about ? '' : undefined}>
       <div className={`min-w-0 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:w-[24rem] min-[50rem]:flex-none min-[50rem]:border-e min-[50rem]:border-border ${isBeside ? 'hidden' : 'flex flex-1'}`} data-map-list="">
@@ -182,6 +201,7 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
         />
         <p className="flex flex-wrap gap-2 border-t border-border px-3 py-3 sm:px-4 [&>a]:rounded-lg [&>a]:border [&>a]:border-border [&>a]:px-3 [&>a]:py-1.5 [&>a:hover]:bg-accent-tint">
           {mayEdit && <ShellLink href={path({ page: 'drafts' })} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-open-page="drafts">{t('studio.map.file.title')}</ShellLink>}
+          {mayEdit && takesInServices && <ShellLink href={path({ page: 'service' })} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-open-page="service">{t('studio.map.service.title')}</ShellLink>}
           <ShellLink href={path({ page: 'people' })} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-open-page="people">{t('studio.map.people.title')}</ShellLink>
         </p>
       </div>
