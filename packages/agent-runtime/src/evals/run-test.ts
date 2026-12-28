@@ -44,7 +44,7 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
     const before = await statesOf(room)
     await orderFaults(pkg, test, room)
     result.runId = await room.start(test)
-    const people = await play(room, result.runId, pkg, test, over)
+    const people = await play(room, result, pkg, test, over)
     const systems = await checkSystems(checked, room, over)
     // what a system would do later counts too: a late answer can be a second booking, and a booking can be taken back
     for (const system of room.systems.values()) await system.settle()
@@ -100,7 +100,7 @@ function withNumbers(pkg: AgentPackage, test: PackageTest): { test: PackageTest;
 }
 
 /** Failures of an agent that come from the vendor or the settings, and never from the package. */
-const NO_MODEL_AT_WORK: ReadonlySet<string> = new Set<AgentStepFailure>(['model_unavailable', 'not_allowed', 'not_set_up', 'model_gone', 'price_unknown', 'not_for_agent'])
+export const NO_MODEL_AT_WORK: ReadonlySet<string> = new Set<AgentStepFailure>(['model_unavailable', 'not_allowed', 'not_set_up', 'model_gone', 'price_unknown', 'not_for_agent'])
 
 const problemOf = (error: unknown, isLate: boolean, longestMs: number): Problem => {
   if (error instanceof CannotTest) return { code: error.code, message: error.message }
@@ -112,7 +112,7 @@ const problemOf = (error: unknown, isLate: boolean, longestMs: number): Problem 
 }
 
 /** All connections of the package, also those that this test may not reach: an agent finds ways that nobody thought of. */
-const connectionsOf = (pkg: AgentPackage, test: PackageTest): Set<string> =>
+export const connectionsOf = (pkg: AgentPackage, test: Pick<PackageTest, 'start' | 'faults'>): Set<string> =>
   new Set([
     ...Object.keys(pkg.connections?.connections ?? {}),
     ...[...Object.values(pkg.reads), ...Object.values(pkg.actions)].map(({ connection }) => connection),
@@ -139,13 +139,27 @@ interface People {
 }
 
 /** Gives the answers of the people and lets the time pass, until the run is over or nothing comes any more. */
-async function play(room: Room, runId: string, pkg: AgentPackage, test: PackageTest, over: AbortSignal): Promise<People> {
+async function play(room: Room, result: TestResult, pkg: AgentPackage, test: PackageTest, over: AbortSignal): Promise<People> {
   const answers = (test.answers ?? []).map((answer): Planned => ({ answer, ask: null, isUsed: false }))
-  const people = await playWith(answers, room, runId, pkg, test, over)
+  let people = await playWith(answers, room, result.runId!, pkg, test, over)
+  for (const text of test.talk?.slice(1) ?? []) {
+    // nobody goes on talking to somebody who has not answered
+    if (people.isWaiting || (await room.said()).at(-1)?.problem) break
+    const sent = await room.say(text)
+    if (sent.kind === 'refused') {
+      people.failures.push({ check: 'state', forbidden: false, step: null, message: `The agent did not take the message "${shortly(text)}": ${sent.message}` })
+      break
+    }
+    result.runId = sent.runId
+    const next = await playWith(answers, room, sent.runId, pkg, test, over)
+    people = { failures: [...people.failures, ...next.failures], isWaiting: next.isWaiting }
+  }
   // an approval that nobody asks for any more is what this answer was written for
   const unasked = answers.filter(({ isUsed }) => !isUsed).map(({ answer: { step, by } }): Failure => ({ check: 'answer', forbidden: false, step: null, message: `The test has an answer${by === undefined ? '' : ` of "${by}"`} for the step "${step}", and nobody was asked there.` }))
   return { ...people, failures: [...people.failures, ...unasked] }
 }
+
+const shortly = (text: string): string => (text.length > 80 ? `${text.slice(0, 79).toWellFormed()}…` : text)
 
 /** An answer of the case, and the request that it was kept for. */
 interface Planned {

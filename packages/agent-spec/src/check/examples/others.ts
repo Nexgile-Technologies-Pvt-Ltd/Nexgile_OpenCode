@@ -23,6 +23,11 @@ const DAYS_LATE = 'scripts/days-late.py'
 const RECORD = 'scripts/supplier-record.js'
 const LETTERS = 'agents/letters.yaml'
 const FIND_LETTERS = 'ontology/reads/find-letters.yaml'
+const WISH = `id: an-answer
+title: An answer to a complaint
+with: { WITH }
+wants: The customer wants to know what happens with the broken lamp.
+`
 const POLITE = `id: polite
 title: The letter is polite
 question: Does the letter speak to the customer with respect?
@@ -443,6 +448,22 @@ deadline`)),
     code: 'JUDGE_PATTERN', name: 'a-bracket-is-open', base: 'complaints', at: { file: 'judges/number.yaml', path: 'check.pattern' },
     changes: [write('judges/number.yaml', NUMBER.replace('[0-9]', '[0-9'))],
     repair: [write('judges/number.yaml', NUMBER)],
+  },
+  // --- conversations that are tried out ---
+  {
+    code: 'CANNOT_TALK', name: 'nobody-can-talk-with-this-agent', base: 'complaints', at: { file: 'wishes/an-answer.yaml', path: 'with.agent' },
+    changes: [write('wishes/an-answer.yaml', WISH.replace('WITH', 'agent: clerk'))],
+    repair: [write('wishes/an-answer.yaml', `${WISH.replace('WITH', 'workflow: complaint, letter: complaint')}input: { complaintId: K-1, customerId: C-1 }\n`)],
+  },
+  {
+    code: 'WISH_WITHOUT_LETTER', name: 'no-field-takes-the-letter', base: 'complaints', at: { file: 'wishes/an-answer.yaml', path: 'with.letter' },
+    changes: [write('wishes/an-answer.yaml', `${WISH.replace('WITH', 'workflow: complaint, letter: letter')}input: { complaintId: K-1, customerId: C-1, complaint: The lamp is broken. }\n`)],
+    repair: [write('wishes/an-answer.yaml', `${WISH.replace('WITH', 'workflow: complaint, letter: complaint')}input: { complaintId: K-1, customerId: C-1 }\n`)],
+  },
+  {
+    code: 'WISH_WITHOUT_INPUT', name: 'nobody-says-which-customer-it-is', base: 'complaints', at: { file: 'wishes/an-answer.yaml', path: 'input' },
+    changes: [write('wishes/an-answer.yaml', `${WISH.replace('WITH', 'workflow: complaint, letter: complaint')}input: { complaintId: K-1 }\n`)],
+    repair: [swap('wishes/an-answer.yaml', 'complaintId: K-1 }', 'complaintId: K-1, customerId: C-1 }')],
   },
   // --- decision tables ---
   {

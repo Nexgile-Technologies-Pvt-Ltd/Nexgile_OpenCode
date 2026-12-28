@@ -1,0 +1,6 @@
+id: in-a-hurry
+title: In a hurry, writes three words
+who: Works at the packing table and has a truck waiting outside. Reads only the first line of an answer.
+writes: At most three words in a message. No greeting, no full stop, small letters, sometimes a letter is missing.
+knows:
+  - The truck leaves in ten minutes.

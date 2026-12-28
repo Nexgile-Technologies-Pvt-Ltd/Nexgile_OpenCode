@@ -55,6 +55,8 @@ test.skipIf(!uv).each([
   ['helpdesk', 'tests/packages/helpdesk.py'],
   // judges of every kind, and every check by a program
   ['judges', 'tests/packages/judges.py'],
+  // simulated users, what they want, and a test with several messages
+  ['talks', 'tests/packages/talks.py'],
   // which models may answer for an agent, and how different the answers may be
   ['region', 'tests/packages/region.py'],
   // a tool, the texts and a prompt of an MCP server

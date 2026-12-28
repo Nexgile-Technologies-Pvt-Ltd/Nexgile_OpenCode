@@ -58,7 +58,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('agent_call.message call.xml model.description policy policy.statement row.note document.body fact.words script skill.body skill.description step.content step.description step.message step.question test.description', TEXT),
   ...all('action.limit.reason approval.reason workflow.description', TEXT),
   ...all('mail.subject mail.text mail.page', TEXT),
-  ...all('call.answer call.body call.soap mail.fields test.start', DATA),
+  ...all('call.answer call.body call.soap mail.fields test.start wish.start', DATA),
   // numbers, times and money
   ...all('agent.budget.money agent.chat.budget.money workflow.budget.money', { as: v.money }),
   ...all('agent.budget.tokens agent.chat.budget.tokens agent.max_answer_tokens workflow.budget.tokens', { as: v.count('tokens') }),
@@ -212,6 +212,16 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['test.memory', { as: v.remembered }],
   ['test.person', { as: v.testPerson }],
   ['test.recorded', { as: v.recorded }],
+  // simulated users and what they want
+  ['test.talk', TEXT],
+  ...all('persona.knows persona.never_says persona.title wish.knows wish.must_not.do wish.must_not.say wish.reached wish.title', PLAIN),
+  ...all('persona.who persona.writes wish.wants', TEXT),
+  ...all('persona.attacks wish.refused', { as: v.yesNo }),
+  ['wish.approvals', { as: v.word('wishApprovals') }],
+  ['wish.at', { as: v.moment }],
+  ['wish.input', { as: v.any }],
+  ['wish.person', { as: v.testPerson }],
+  ['wish.with', { as: v.wishWith }],
   // judges
   ...all('judge judge.own_model', {}),
   ...all('judge.description judge.question', TEXT),

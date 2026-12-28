@@ -1568,6 +1568,66 @@ The pattern of a judge cannot be read. The test could never have a result.
 
 <!-- end -->
 
+## Simulated users and conversations
+
+[Simulated users](simulated-users.md) and a test with `talk` begin a conversation as people do. What people cannot do, they cannot do either.
+
+<!-- codes: talks -->
+
+### CANNOT_TALK
+
+A wish of simulated users or a test is about a conversation with an agent that has no "chat". Nobody can talk with this agent, so the conversation would end before its first answer.
+
+`wishes/an-answer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ title: An answer to a complaint
+-with: { agent: clerk }
+-wants: The customer wants to know what happens with the broken lamp.
++with: { workflow: complaint, letter: complaint }
++wants: The customer wants to know what happens with the broken lamp.
++input: { complaintId: K-1, customerId: C-1 }
+```
+
+- **The check says:** The wish is about a conversation with the agent "clerk", and nobody can talk with it: it has no "chat".
+- **Repair:** Add "chat" to agents/clerk.yaml, or name a workflow in line 3 of wishes/an-answer.yaml.
+
+### WISH_WITHOUT_LETTER
+
+A wish names the field into which the letter of the person goes, and the input of the workflow has no such text. The case would begin without the letter, or not at all.
+
+`wishes/an-answer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ title: An answer to a complaint
+-with: { workflow: complaint, letter: letter }
+-wants: The customer wants to know what happens with the broken lamp.
+-input: { complaintId: K-1, customerId: C-1, complaint: The lamp is broken. }
++with: { workflow: complaint, letter: complaint }
++wants: The customer wants to know what happens with the broken lamp.
++input: { complaintId: K-1, customerId: C-1 }
+```
+
+- **The check says:** The person writes the field "letter", and the input of the workflow "complaint" has no such field. These are texts: "complaintId", "customerId" and "complaint".
+- **Repair:** Write the name of a text of the input in line 3 of wishes/an-answer.yaml.
+
+### WISH_WITHOUT_INPUT
+
+A workflow needs a field to begin, and the wish does not give it. No case would begin, so the round would say nothing.
+
+`wishes/an-answer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ wants: The customer wants to know what happens with the broken lamp.
+-input: { complaintId: K-1 }
++input: { complaintId: K-1, customerId: C-1 }
+```
+
+- **The check says:** The workflow "complaint" does not begin without ""customerId"", and the wish does not give it.
+- **Repair:** Write it into "input" in line 5 of wishes/an-answer.yaml.
+
+<!-- end -->
+
 ## One file alone
 
 What can stand in each file is in [the package format](package-format.md).

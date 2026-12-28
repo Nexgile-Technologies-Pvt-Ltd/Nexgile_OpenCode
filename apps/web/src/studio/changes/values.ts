@@ -459,6 +459,11 @@ export const testPerson: Phrase = (value, say) => {
   const named = itemsOf(roles).map((role) => who(role, say))
   return named.length === 0 ? raw(account) : say.t('studio.changes.value.personWithRoles', { name: raw(account), roles: named.join(', ') })
 }
+/** With whom a simulated user talks. */
+export const wishWith: Phrase = (value, say) => {
+  const { agent, workflow, letter } = fieldsOf(value)
+  return has(agent) ? say.t('studio.changes.value.wishWith.agent', { agent: raw(agent) }) : say.t('studio.changes.value.wishWith.workflow', { workflow: raw(workflow), letter: raw(letter) })
+}
 export const fault: Phrase = (value, say) => {
   const { connection, fault, tool, times, delay } = fieldsOf(value)
   const more = [has(tool) ? say.t('studio.changes.value.faultOnly', { tool: raw(tool) }) : '', count('times')(times ?? 1, say), has(delay) ? duration(delay, say) : ''].filter((one) => one !== '')

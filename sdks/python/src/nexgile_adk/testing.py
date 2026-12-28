@@ -365,6 +365,7 @@ def package_test(
     memory: Sequence[Remembered] | None = None,
     kept: Sequence[KeptThen] | None = None,
     input: Values,
+    talk: Sequence[str] | None = None,
     answers: Sequence[Answer] | None = None,
     faults: Sequence[Fault] | None = None,
     recorded: Sequence[Recorded] | None = None,
@@ -377,6 +378,7 @@ def package_test(
     ``start`` says what each business system holds at the start, by the name of its connection, ``at`` what time it is, and ``person``
     for whom the run works. Without one, the agents work as themselves. ``memory`` is what agents remember at the start, and ``kept``
     what the workflow has kept from earlier runs. Without it, this is the first run.
+    ``talk`` is only for one agent alone with ``chat``, whose ``input`` is empty then: what the person writes, one message after the other.
     With ``recorded``, what the systems answered in a real case, the test reaches no system at all, and ``start`` holds documents alone.
     """
     value = written(
@@ -384,7 +386,7 @@ def package_test(
         made_from=None if made_from is None else {"entry": f"{of.kind}:{of.id}", "digest": made_from.digest, "test": made_from.test}, must=must,
         at=None if at is None else moment_text(at), person=None if person is None else person.value, start=start,
         memory=None if memory is None else [one.value for one in memory],
-        kept=None if kept is None else [one.value for one in kept], input=input,
+        kept=None if kept is None else [one.value for one in kept], input=input, talk=talk,
         answers=None if answers is None else [one.value for one in answers],
         faults=None if faults is None else [one.value for one in faults],
         recorded=None if recorded is None else [one.value for one in recorded], expect=expect.value,

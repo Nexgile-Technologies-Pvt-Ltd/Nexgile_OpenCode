@@ -215,6 +215,13 @@ export function checkNames(known: Known, add: Add): void {
       add({ code: 'TEST_ONLY_JUDGED', file: from, path: ['expect'], message: 'Only a model decides whether this test has passed.', fix: `Add to "expect" in ${from} what a business system shows at the end ("systems"), or which actions happened ("actions").` })
     }
   }
+  for (const [id, wish] of Object.entries(pkg.wishes)) {
+    const from = filePath('wishes', id)
+    if ('agent' in wish.with) file(from, ['with', 'agent'], 'agents', wish.with.agent)
+    else file(from, ['with', 'workflow'], 'workflows', wish.with.workflow)
+    wish.must_not?.do?.forEach((action, index) => file(from, ['must_not', 'do', index], 'actions', action))
+    for (const name of Object.keys(wish.start ?? {})) inside(from, ['start', name], 'connections', name)
+  }
 }
 
 /** Each answer names the step that asks. In a workflow that this one starts, a person is asked too. */

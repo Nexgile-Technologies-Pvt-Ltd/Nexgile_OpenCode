@@ -16,6 +16,7 @@ import { LinkSchema, type Link } from './links.ts'
 import { NoteSchema, type PackageNote } from './notes.ts'
 import { NumberSchema, type PackageNumber } from './numbers.ts'
 import { ObjectSchema, type BusinessObject } from './objects.ts'
+import { type Persona, PersonaSchema, type Wish, WishSchema } from './personas.ts'
 import { readPart, type PartResult, type Problem } from './problems.ts'
 import { ReadSchema, type Read } from './reads.ts'
 import { RuleSchema, type Rule } from './rules.ts'
@@ -51,6 +52,9 @@ export interface AgentPackage {
   facts: Record<string, DocumentFacts>
   tests: Record<string, PackageTest>
   judges: Record<string, PackageJudge>
+  /** Who talks with the agents in a round of simulated users, and what they want. */
+  personas: Record<string, Persona>
+  wishes: Record<string, Wish>
   /** What people write to each other on the pictures. No release has them (`withoutNotes` of ../release). */
   notes: Record<string, PackageNote>
 }
@@ -91,6 +95,8 @@ export const PACKAGE_PARTS: { readonly [Name in PartName]: PackagePart } = {
   facts: { title: 'Facts of a document', format: 'yaml', schema: FactsSchema, before: 'facts/', after: '.yaml', max: PACKAGE_LIMITS.documents },
   tests: { title: 'Test', format: 'yaml', schema: TestSchema, before: 'tests/', after: '.yaml', max: PACKAGE_LIMITS.tests },
   judges: { title: 'Judge', format: 'yaml', schema: JudgeSchema, before: 'judges/', after: '.yaml', max: PACKAGE_LIMITS.judges },
+  personas: { title: 'Simulated user', format: 'yaml', schema: PersonaSchema, before: 'personas/', after: '.yaml', max: PACKAGE_LIMITS.personas },
+  wishes: { title: 'Wish', format: 'yaml', schema: WishSchema, before: 'wishes/', after: '.yaml', max: PACKAGE_LIMITS.wishes },
   notes: { title: 'Note', format: 'yaml', schema: NoteSchema, before: 'notes/', after: '.yaml', max: PACKAGE_LIMITS.notes },
 }
 export const PART_NAMES = Object.keys(PACKAGE_PARTS) as PartName[]
@@ -174,13 +180,19 @@ export function readPackageParts(value: AgentPackage, known: ReadonlySet<unknown
   return problems.length > 0 ? { ok: false, problems } : { ok: true, value }
 }
 
+/** A file in the folder of a skill whose text is not there. */
+export function ofNoSkill(id: string): PackageProblem {
+  const text = filePath('skills', skillOfFile(id).skill)
+  return { file: filePath('skillFiles', id), path: [], code: 'missing', message: `This file belongs to no skill: there is no "${text}". Write it, or take the folder out.` }
+}
+
 /** Files of a skill that is not there, and more of them than one skill can have. Each of them alone is right. */
 function problemsOfSkillFiles({ skills, skillFiles }: AgentPackage): PackageProblem[] {
   const problems: PackageProblem[] = []
   for (const [skill, ids] of Map.groupBy(Object.keys(skillFiles), (id) => skillOfFile(id).skill)) {
     const text = filePath('skills', skill)
     if (idProblem(skill) !== null) continue
-    if (!Object.hasOwn(skills, skill)) problems.push({ file: filePath('skillFiles', ids[0]!), path: [], code: 'missing', message: `This file belongs to no skill: there is no "${text}". Write it, or take the folder out.` })
+    if (!Object.hasOwn(skills, skill)) problems.push(ofNoSkill(ids[0]!))
     if (ids.length > PACKAGE_LIMITS.filesOfSkill) problems.push({ file: text, path: [], code: 'too_large', message: `A skill has at most ${PACKAGE_LIMITS.filesOfSkill} files beside its text. This one has ${ids.length}.` })
     const bytes = ids.reduce((sum, id) => sum + (typeof skillFiles[id] === 'string' ? sizeOfWords(skillFiles[id]) : 0), 0)
     if (bytes > PACKAGE_LIMITS.bytesOfSkill) problems.push({ file: text, path: [], code: 'too_large', message: `The files of a skill have at most ${PACKAGE_LIMITS.bytesOfSkill} bytes together (10 MB). These have ${bytes}.` })
@@ -190,5 +202,5 @@ function problemsOfSkillFiles({ skills, skillFiles }: AgentPackage): PackageProb
 
 /** A package that holds nothing but its head, to be filled. */
 export function emptyPackage(manifest: Manifest): AgentPackage {
-  return { manifest, agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, policies: {}, python: {}, javascript: {}, skills: {}, skillFiles: {}, templates: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {} }
+  return { manifest, agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, policies: {}, python: {}, javascript: {}, skills: {}, skillFiles: {}, templates: {}, documents: {}, facts: {}, tests: {}, judges: {}, personas: {}, wishes: {}, notes: {} }
 }

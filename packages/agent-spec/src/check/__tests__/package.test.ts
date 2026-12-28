@@ -14,7 +14,7 @@ describe('good packages', () => {
   test('the example packages have no finding', () => {
     for (const name of ['smallest', 'refund', 'claims', 'complaints', 'credit', 'deliveries', 'helpdesk', 'letters', 'notes', 'offer', 'orders', 'bulk-order', 'region', 'sales', 'knowledge', 'servers', 'freight', 'parcels', 'supplier-claims'] as const) expect(checkPackage(good(name))).toEqual({ ok: true, findings: [], rest: 0, errors: 0, warnings: 0 })
     // the last one holds every field of the format, and makes no sense as a process
-    expect(fixtureNames.sort()).toEqual(['bulk-order', 'claims', 'complaints', 'credit', 'deliveries', 'everything', 'freight', 'helpdesk', 'judges', 'knowledge', 'letters', 'notes', 'offer', 'orders', 'parcels', 'refund', 'region', 'sales', 'servers', 'smallest', 'supplier-claims', 'tasks'])
+    expect(fixtureNames.sort()).toEqual(['bulk-order', 'claims', 'complaints', 'credit', 'deliveries', 'everything', 'freight', 'helpdesk', 'judges', 'knowledge', 'letters', 'notes', 'offer', 'orders', 'parcels', 'refund', 'region', 'sales', 'servers', 'smallest', 'supplier-claims', 'talks', 'tasks'])
   })
 
   test('it takes what was read already', () => {

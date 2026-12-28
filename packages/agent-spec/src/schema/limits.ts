@@ -164,6 +164,14 @@ export const PACKAGE_LIMITS = {
   contentRuleWords: 500,
   contentRuleWord: 200,
   contentRulePattern: 500,
+  /** Messages of a person in a test of a conversation. */
+  talk: 50,
+  /** Simulated users of one package, its wishes, and what one of them has: the characters of a text and of a line, and how many lines. */
+  personas: 100,
+  wishes: 200,
+  personaText: 2_000,
+  personaLine: 500,
+  personaLines: 20,
   /** Notes that people write to each other on the pictures of a package, the characters of one, its answers, and how far it can lie from the corner. */
   notes: 500,
   noteText: 4_000,

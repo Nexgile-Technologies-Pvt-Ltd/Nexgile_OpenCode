@@ -23,7 +23,7 @@ export async function throwawayKey(): Promise<TestKey> {
  */
 function withoutStarts(pkg: AgentPackage): AgentPackage {
   const workflows = Object.entries(pkg.workflows).map(([id, one]): [string, Workflow] => [id, { ...one, triggers: [] }])
-  return { ...pkg, workflows: Object.fromEntries(workflows), tests: {}, judges: {}, notes: {} }
+  return { ...pkg, workflows: Object.fromEntries(workflows), tests: {}, judges: {}, personas: {}, wishes: {}, notes: {} }
 }
 
 const BY_HAND = { id: 'test', kind: 'manual' as const }

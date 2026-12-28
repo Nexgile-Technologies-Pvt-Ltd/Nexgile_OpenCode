@@ -5,7 +5,7 @@
  * It is no sensible process: the format can read it, and its checks find a lot in it (an action on a draft, no policy).
  */
 import { CONTENT_HARMS, CONTENT_SHAPES } from '@nexgile/agent-spec/content-rules'
-import { action, agent, agentPackage, date, dateTime, document, email, fields, file, judge, kept, link, list, money, number, object, read, role, rule, sql, testCase, time, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, date, dateTime, document, email, fields, file, judge, kept, link, list, money, number, object, read, role, rule, sql, testCase, time, wish, workflow } from '@nexgile/adk'
 import type { ColumnSpec, Language } from '@nexgile/adk'
 import { LANGUAGE_NAMES } from '@nexgile/agent-spec/expr'
 import { COLUMN_TYPES, JUDGE_LANGUAGES, READY_JUDGES } from '@nexgile/agent-spec/schema'
@@ -216,6 +216,9 @@ export const judged = testCase('judged', {
   },
 })
 
+/** What people say who are asked for an approval. */
+const wishes = (['yes', 'no', 'none'] as const).map((approvals) => wish(`part-${approvals}`, { with: { workflow: store, letter: 'partId' }, wants: 'To know where the part is.', approvals }))
+
 export default agentPackage({
   name: 'each-value',
   version: '1.0.0',
@@ -233,5 +236,5 @@ export default agentPackage({
   },
   connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [store, boxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, tellCarrier, waits, judged],
+  contents: [store, boxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, tellCarrier, waits, judged, ...wishes],
 })

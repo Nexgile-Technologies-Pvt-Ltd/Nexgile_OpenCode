@@ -8,6 +8,7 @@ const TOOLS: PartName[] = ['reads', 'actions', 'rules']
 const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['agents', /^model$/, ['models']],
   ['agents', /^(?:team\.)?tools\.\*$/, TOOLS],
+  ['agents', /^chat\.history\.model$/, ['models']],
   ['agents', /^knows\.\*$/, ['objects', 'rules']],
   ['agents', /^skills\.\*$/, ['skills']],
   ['agents', /^prompts\.\*\.read$/, ['reads']],
@@ -52,6 +53,9 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['tests', /^expect\.judges\.\*\.check\.(?:tool|tools\.\*)$/, TOOLS],
   ['judges', /^model$/, ['models']],
   ['judges', /^check\.(?:tool|tools\.\*)$/, TOOLS],
+  ['wishes', /^with\.agent$/, ['agents']],
+  ['wishes', /^with\.workflow$/, ['workflows']],
+  ['wishes', /^must_not\.do\.\*$/, ['actions']],
   ['notes', /^at\.workflow$/, ['workflows']],
 ]
 /** These name it with its kind before it: `read:get-invoice`. */

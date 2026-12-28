@@ -7,7 +7,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fieldNames, fields, fieldValues, file, integer, isMissing, judge, kept, largest, link, list, money, not, number, object, oneOf, openapi, optional, person, policy, read, role, rule, script, skill, smallest, sql, template, testCase, text, time, today, uri, workflow, workingDaysBetween } from '@nexgile/adk'
+import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fieldNames, fields, fieldValues, file, integer, isMissing, judge, kept, largest, link, list, money, not, number, object, oneOf, openapi, optional, person, policy, read, role, rule, script, simulatedUser, skill, smallest, sql, template, testCase, text, time, today, uri, wish, workflow, workingDaysBetween } from '@nexgile/adk'
 import type { ActionEntry, Condition, DateExpr, DecimalExpr, ObjectExpr, Shape } from '@nexgile/adk'
 // the package of this file, for the example of build()
 import refundPackage from './doc-examples.ts'
@@ -489,6 +489,29 @@ export const saysWhy = judge('says-why', {
   question: 'Does the letter say why the money comes back, or why it does not?',
   scale: { points: ['It says what is decided.', 'It names the reason.'] },
   of: ({ output }) => output.letter,
+})
+// @end
+
+const helpdesk = agent('helpdesk', {
+  role: 'You answer questions of customers.', instructions: 'Look the invoice up, and say what stands there.', model: 'main', mode: 'read', tools: [getInvoice],
+  output: { answer: 'text' }, budget: { money: money('0.10', 'USD') }, maxModelCalls: 5,
+  chat: { openTo: [role('customer-service')], timeZone: 'Europe/Berlin', keep: '30d', maxTurns: 30, budget: { money: money('1.00', 'USD') } },
+})
+
+// @example simulated.ts simulatedUser
+export const cautious = simulatedUser('cautious', {
+  who: 'Keeps the books of a small shop and has been cheated once.',
+  writes: 'Short, polite sentences. Asks what happens before agreeing.',
+  neverSays: ['The number of their bank account.'],
+})
+// @end
+
+// @example simulated.ts wish
+export const isItPaid = wish('is-it-paid', {
+  with: { agent: helpdesk },
+  wants: 'To know whether the invoice is paid.',
+  knows: ['The invoice is INV-7.'],
+  start: { ledgerly: { invoices: [{ invoiceId: 'INV-7', status: 'paid' }] } },
 })
 // @end
 

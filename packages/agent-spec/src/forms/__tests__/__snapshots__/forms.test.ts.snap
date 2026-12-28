@@ -462,6 +462,10 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "array",
     "object",
   ],
+  "wishes with": [
+    "agent",
+    "workflow",
+  ],
   "workflows input.field": [
     "string",
     "integer",

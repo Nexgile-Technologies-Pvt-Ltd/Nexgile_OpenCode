@@ -15,6 +15,7 @@ import { HERE, type Finding, type Found } from './finding.ts'
 import { checkFacts } from './facts.ts'
 import { checkGivenFiles } from './given-files.ts'
 import { checkJudges } from './judges.ts'
+import { checkWishes } from './wishes.ts'
 import { Known } from './known.ts'
 import { checkNames } from './names.ts'
 import { checkOrder } from './order.ts'
@@ -136,6 +137,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkKept(known, add)
   checkPrompts(known, add)
   checkChats(known, add)
+  checkWishes(known, add)
   checkOutside(known, add)
   checkDocuments(known, add)
   checkRecorded(known, add)

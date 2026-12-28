@@ -221,6 +221,17 @@
           "additionalProperties": {},
           "description": "The input of what is tested. For a file that a person gave, its name and its text, as in an answer."
         },
+        "talk": {
+          "minItems": 1,
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000
+          },
+          "description": "What a person writes to the agent, one message after the other: each goes out when the answer to the one before is there. The agent has \"chat\", and \"input\" is empty."
+        },
         "answers": {
           "minItems": 1,
           "maxItems": 100,

@@ -20,6 +20,7 @@ import everything from './packages/everything.ts'
 import freight from './packages/freight.ts'
 import helpdesk from './packages/helpdesk.ts'
 import judges from './packages/judges.ts'
+import talks from './packages/talks.ts'
 import letters from './packages/letters.ts'
 import offer from './packages/offer.ts'
 import parcels from './packages/parcels.ts'
@@ -193,14 +194,14 @@ function open(schemas: Schemas, models: Record<string, any>[]): string[] {
 }
 
 const isField = (place: string) => /\/properties\/[^/]+$/.test(place)
-const PACKAGES = [everything, claims, credit, eachKind, eachValue, freight, helpdesk, judges, letters, offer, orders, refund, region, sales, knowledge, servers, tasks, parcels]
+const PACKAGES = [everything, claims, credit, eachKind, eachValue, freight, helpdesk, judges, talks, letters, offer, orders, refund, region, sales, knowledge, servers, tasks, parcels]
 
 describe('the kit and the schema of the format', () => {
   const schemas = published()
   const models = modelsOf(PACKAGES)
 
-  test('the schema is the one of the format: sixteen files, hundreds of fields', () => {
-    expect([...schemas.keys()]).toEqual(['actions', 'agents', 'connections', 'documents', 'facts', 'judges', 'links', 'manifest', 'models', 'numbers', 'objects', 'reads', 'rules', 'skills', 'tests', 'workflows'])
+  test('the schema is the one of the format: eighteen files, hundreds of fields', () => {
+    expect([...schemas.keys()]).toEqual(['actions', 'agents', 'connections', 'documents', 'facts', 'judges', 'links', 'manifest', 'models', 'numbers', 'objects', 'personas', 'reads', 'rules', 'skills', 'tests', 'wishes', 'workflows'])
     const shared = sharedBy(schemas)
     const fields = new Set([...schemas].flatMap(([part, root]) => [...placesOf(part, root)].map(shared)).filter(isField))
     expect(fields.size).toBeGreaterThan(600)

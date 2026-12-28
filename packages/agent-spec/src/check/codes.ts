@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'mails' | 'questions' | 'scripts' | 'calculations' | 'written'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'talks' | 'mails' | 'questions' | 'scripts' | 'calculations' | 'written'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -33,6 +33,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   questions: { title: 'Questions about tables', about: 'What the business map says about the tables that agents are asked about, and about the numbers with one meaning ([Questions about data](questions.md)).' },
   given: { title: 'Files that people give', about: 'What a step hands on is the number of the file. An agent reads the text behind it when [its field says that it holds a file](agent-step.md#a-file-in-the-input).' },
   judges: { title: 'Judges', about: 'A judge says whether an answer is good, where no business system shows it ([Judges](judges.md)). One that cannot judge leaves its test without a result.' },
+  talks: { title: 'Conversations that are tried out', about: 'Simulated users and tests of a conversation begin as people do ([Simulated users](simulated-users.md)). What people cannot do, they cannot do either.' },
   mails: { title: 'Emails, and answers from outside', about: 'An email that says something waits can be read by many people, and whoever answers from outside the company has no account here. [The guide of the answers from outside](outside-answers.md) says what they see.' },
   documents: { title: 'Documents', about: 'What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first.' },
   scripts: { title: 'Scripts', about: 'A script is read before the release, and never run by the check. It runs in a sealed box, and finds there only what [the guide of the box](sealed-box.md) lists.' },
@@ -220,6 +221,21 @@ export const CODES = codes({
     group: 'judges', severity: 'error',
     says: 'The pattern of a judge cannot be read.',
     why: 'The test could never have a result.',
+  },
+  CANNOT_TALK: {
+    group: 'talks', severity: 'error',
+    says: 'A wish of simulated users or a test is about a conversation with an agent that has no "chat".',
+    why: 'Nobody can talk with this agent, so the conversation would end before its first answer.',
+  },
+  WISH_WITHOUT_LETTER: {
+    group: 'talks', severity: 'error',
+    says: 'A wish names the field into which the letter of the person goes, and the input of the workflow has no such text.',
+    why: 'The case would begin without the letter, or not at all.',
+  },
+  WISH_WITHOUT_INPUT: {
+    group: 'talks', severity: 'error',
+    says: 'A workflow needs a field to begin, and the wish does not give it.',
+    why: 'No case would begin, so the round would say nothing.',
   },
   RECORDED_DOES_NOT_FIT: {
     group: 'names', severity: 'warning',

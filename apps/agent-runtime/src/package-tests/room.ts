@@ -1,6 +1,7 @@
 /** One area of a running program for one test: it starts what the test names, says when nothing is at work, and reads what happened. */
 import type { ActionResult, Json, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { type Evidence, evidenceOf, type GivenFiles, type Look, type OpenAsk, type RecordedSystems, type Room, type RunFacts, type SeenRun, type TestSystem } from '@nexgile/agent-runtime/evals'
+import { type AskedForm, type Evidence, evidenceOf, type GivenFiles, type Look, type OpenAsk, type RecordedSystems, type Room, type RunFacts, type SaidInTalk, type SeenRun, type SentInTalk, type TestSystem } from '@nexgile/agent-runtime/evals'
+import type { MessageView } from '@nexgile/agent-runtime/conversations'
 import { sum } from '@nexgile/agent-runtime/models'
 import { bytesTold } from '@nexgile/agent-runtime/files'
 import type { InboxClockwork } from '@nexgile/agent-runtime/people'
@@ -50,6 +51,8 @@ export interface RoomParts {
   files: GivenFiles
   /** Null: the package uses no functions of a worker. */
   workers: RoomWorkers | null
+  /** The agent with which the test talks, and the roles of the person who does. Null: nobody talks. */
+  talk: { agent: string; roles: readonly string[] } | null
   /** Who starts the run, and nobody else. */
   starter: string
   /** The run works for them, with their own accounts. */
@@ -71,6 +74,8 @@ export class ProgramRoom implements Room {
   /** What stands before the steps of a run that a step has started: `one-letter/3>`. */
   private readonly before = new Map<string, string>()
   private runId: string | null = null
+  /** The conversation, as soon as it has begun. */
+  private conversation: string | null = null
 
   constructor(private readonly parts: RoomParts) {
     this.areaId = parts.areaId
@@ -78,8 +83,13 @@ export class ProgramRoom implements Room {
     this.clock = parts.time.clock
   }
 
-  async start({ input }: Parameters<Room['start']>[0]): Promise<string> {
+  async start({ input, talk }: Parameters<Room['start']>[0]): Promise<string> {
     const { runtime, areaId, workflow, starter, isForStarter, files } = this.parts
+    if (talk) {
+      const sent = await this.say(talk[0]!)
+      if (sent.kind === 'refused') throw new Error(`The conversation did not begin: ${sent.message}`)
+      return sent.runId
+    }
     await this.parts.writes.begin()
     for (const [id, file] of files) {
       const told = await runtime.files.tell(areaId, { kind: 'person', id: starter }, file, id)
@@ -89,6 +99,46 @@ export class ProgramRoom implements Room {
     if (started.kind === 'refused') throw new Error(`The run did not start: ${started.message}${(started.fields ?? []).map(({ field, message }) => ` ${field}: ${message}`).join('')}`)
     this.parts.recorded?.begin()
     return (this.runId = started.runId)
+  }
+
+  async say(text: string): Promise<SentInTalk> {
+    const { runtime: { conversations }, areaId, pkg, talk, starter } = this.parts
+    if (!talk) throw new Error('Nobody talks in this room.')
+    const message = { areaId, person: { id: starter, roles: talk.roles }, text }
+    if (this.runId === null) await this.parts.writes.begin()
+    const sent = this.conversation === null ? await conversations.begin({ ...message, package: pkg.manifest.name, agent: talk.agent }) : await conversations.send({ ...message, conversation: this.conversation })
+    if (sent.kind === 'refused') return { kind: 'refused', code: sent.reason, ended: ENDED.has(sent.reason), message: sent.message }
+    if (this.runId === null) this.parts.recorded?.begin()
+    this.conversation = sent.conversation
+    return { kind: 'taken', runId: (this.runId = sent.runId) }
+  }
+
+  async said({ signs = false }: { signs?: boolean } = {}): Promise<SaidInTalk[]> {
+    const { runtime: { conversations }, areaId, starter } = this.parts
+    if (this.conversation === null) return []
+    const all: SaidInTalk[] = []
+    for (let after = 0; ; ) {
+      const page = { after, limit: 100 }
+      const read = await (signs ? conversations.messagesFor(areaId, { kind: 'person', id: starter }, this.conversation, page) : conversations.messages(areaId, starter, this.conversation, page))
+      if (!read) throw new Error('The conversation of this test is not there any more.')
+      all.push(...read.messages.map(saidIn))
+      if (!read.hasLater || read.messages.length === 0) return all
+      after = read.messages.at(-1)!.turn
+    }
+  }
+
+  async question({ id, role }: OpenAsk): Promise<AskedForm> {
+    const { runtime: { questions }, areaId, starter, talk, peopleOf } = this.parts
+    const { request } = (await questions.get(areaId, id))!
+    const asked = this.asked.get(id)!
+    const isNamed = asked.kind === 'question' && (asked.row.toPeople?.includes(starter) ?? false)
+    const isOutside = request.outside !== undefined
+    const name = role.replace(/^role:/, '')
+    return {
+      title: request.title, text: request.text, form: request.form, isOutside,
+      options: Object.fromEntries(Object.entries(request.details ?? {}).flatMap(([field, { options }]) => (options ? [[field, options]] : []))),
+      isForStarter: isOutside || isNamed || (talk?.roles.includes(name) ?? false) || peopleOf(name).includes(starter),
+    }
   }
 
   async look(runId: string): Promise<Look> {
@@ -159,7 +209,7 @@ export class ProgramRoom implements Room {
       this.asked.set(one.row.id, one)
     }
     return open.map(({ kind, row, isOfSystem }) => ({
-      id: row.id, kind, isOfSystem, step: row.requestKey, place: `${this.before.get(row.runId) ?? ''}${row.requestKey}`, askedAt: row.askedAt, standInAskedAt: row.standInAskedAt,
+      id: row.id, kind, isOfSystem, title: row.title, step: row.requestKey, place: `${this.before.get(row.runId) ?? ''}${row.requestKey}`, askedAt: row.askedAt, standInAskedAt: row.standInAskedAt,
       role: row.role === null ? 'the person who was asked' : `role:${row.role}`, standInRole: row.standIn && `role:${row.standIn}`,
       peopleNeeded: kind === 'approval' ? row.peopleNeeded : 1,
     }))
@@ -273,7 +323,8 @@ export class ProgramRoom implements Room {
     const failed = (some: typeof steps) => some.filter(({ state }) => state === 'failed').map(({ key, error }) => ({ step: key, problem: error && { code: error.code, message: error.message } }))
     // a test names the true value, and the area hides it from the ledger and from the steps
     const known = async (caseId: string, value: Json): Promise<Json> => (await content.reveal({ areaId, caseId, value })).value
-    const shown = { input: await load(run.input), output: outputOf(await load(run.output)) }
+    const talk = this.conversation === null ? null : await this.said({ signs: true })
+    const shown = talk ? talkIn(talk) : { input: await load(run.input), output: outputOf(await load(run.output)) }
     const end = steps.findLast(({ kind, state }) => kind === 'end' && state === 'done')
     return {
       state: FINAL.has(run.state) ? (run.state as RunFacts['state']) : 'waiting',
@@ -325,6 +376,13 @@ export class ProgramRoom implements Room {
     return (await content.reveal({ areaId, caseId, value })).value
   }
 
+  async signed(runId: string, value: Json): Promise<Json> {
+    const { runtime: { store, content }, areaId } = this.parts
+    const { caseId } = (await store.inArea(areaId, (tx) => getRun(tx, runId), 'tests.case'))!
+    // whatever the rules say, nothing that is hidden, asked about or refused stands in this value
+    return (await content.check({ areaId, caseId, place: 'to_model', value })).value
+  }
+
   notes(): readonly string[] {
     return this.parts.recorded?.notes ?? []
   }
@@ -335,3 +393,22 @@ export class ProgramRoom implements Room {
 }
 
 const BUSY: Look = { kind: 'busy' }
+/** Why a conversation takes no more messages, whatever is written. */
+const ENDED: ReadonlySet<string> = new Set(['ended', 'too_many_messages'])
+
+/** The last answer, and what was said before it. The run has neither: it names the message by its digest. */
+function talkIn(said: readonly SaidInTalk[]): RunFacts['shown'] {
+  const last = said.at(-1)
+  const hasAnswer = last?.by === 'agent' && last.problem === null
+  return { input: { talk: (hasAnswer ? said.slice(0, -1) : said).map(({ by, text }) => ({ by, text })) }, output: hasAnswer ? last.text : null }
+}
+
+function saidIn(message: MessageView): SaidInTalk {
+  const said: SaidInTalk = { by: message.role, text: message.parts.flatMap((part) => (part.kind === 'text' ? [part.text] : [])).join(''), tools: [], sources: [], problem: null }
+  if (message.role === 'person') return said
+  for (const part of message.parts) {
+    if (part.kind === 'tool') said.tools.push({ title: part.title, kind: part.tool.kind === 'read' || part.tool.kind === 'action' ? part.tool.kind : 'other', state: part.state })
+    if (part.kind === 'source') said.sources.push({ title: part.title, place: part.document?.places?.at(-1) ?? null })
+  }
+  return { ...said, problem: message.problem && { code: message.problem.code, message: message.problem.message } }
+}

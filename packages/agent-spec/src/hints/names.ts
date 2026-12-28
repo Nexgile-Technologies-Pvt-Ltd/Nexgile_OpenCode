@@ -116,7 +116,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
   if (last === 'currency_field') return fieldsOf({ properties: at(file, path.slice(0, -2)) }).filter(({ name, shape }) => name !== path.at(-2) && isFields(shape) && shape.type === 'string').map(({ isRequired: _, ...name }) => name)
   switch (here.part) {
     case 'agents':
-      if (where === 'model') return models(here)
+      if (where === 'model' || where === 'chat.history.model') return models(here)
       if (/^(?:tools|knows|team\.tools)\.\*$/.test(where)) return tools(here)
       if (where === 'skills.*') return things(here, 'skills')
       if (where === 'prompts.*.read') return things(here, 'reads').filter(({ name }) => textAt(here.value('reads', name), ['call', 'prompt']) !== '')
@@ -197,6 +197,11 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
     case 'judges':
       if (where === 'model') return models(here)
       return where === 'check.tool' || where === 'check.tools.*' ? usable(here) : null
+    case 'wishes':
+      if (where === 'with.agent') return things(here, 'agents').filter(({ name }) => isFields(at(here.value('agents', name), ['chat'])))
+      if (where === 'with.workflow') return things(here, 'workflows')
+      if (where === 'with.letter') return Object.entries(fieldsAt(here.value('workflows', textAt(file, ['with', 'workflow'])), ['input', 'properties'])).flatMap(([name, value]) => (isFields(value) && value.type === 'string' ? [{ name }] : []))
+      return where === 'must_not.do.*' ? things(here, 'actions') : null
     case 'notes':
       if (where === 'at.workflow') return things(here, 'workflows')
       return where === 'at.step' ? stepsOf(here.value('workflows', textAt(file, ['at', 'workflow']))).flatMap(named) : null

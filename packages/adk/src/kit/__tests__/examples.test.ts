@@ -64,7 +64,7 @@ function compiled(): Map<string, string[][]> {
   return byName
 }
 
-const FILES = ['agent.ts', 'build.ts', 'data.ts', 'entry.ts', 'expr.ts', 'judges.ts', 'kept.ts', 'map.ts', 'package.ts', 'scripts.ts', 'skill.ts', 'tests.ts', 'workflow.ts', 'written-files.ts']
+const FILES = ['agent.ts', 'build.ts', 'data.ts', 'entry.ts', 'expr.ts', 'judges.ts', 'kept.ts', 'map.ts', 'package.ts', 'scripts.ts', 'simulated.ts', 'skill.ts', 'tests.ts', 'workflow.ts', 'written-files.ts']
 
 describe('the examples of the functions', () => {
   const inCode = compiled()

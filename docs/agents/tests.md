@@ -90,6 +90,8 @@ answers:
 
 **In a test of one agent, action or rule alone** the only step has the name of its kind: `{ step: action, by: role:finance-lead, answer: "yes" }`, or `step: agent`, or `step: rule` for a rule that a person decides.
 
+**A conversation with several messages** stands in `talk`, in a test of one agent that has `chat`: `talk: [Has INV-1 been paid?, And how much was it?]`, with `input: {}`. The next message goes when the agent has answered the one before. What is expected is about the whole conversation, and the output is the last answer. Who writes something new each time is a [simulated user](simulated-users.md).
+
 **What an agent remembers** at the start stands in `memory`: `{ agent: letter-reader, about: cus-1, text: Wants letters on paper. }`. Without it every test begins with an empty memory: [What agents remember](memory.md#tests-and-tries).
 
 **What a workflow has kept** from earlier runs stands in `kept`: `{ name: last-letter, is: 107 }`. Without it the test is the first run. `expect.kept` says what has to be kept at the end, and every change that it does not name is a failure: [What a workflow keeps](kept-values.md#tests-and-tries).

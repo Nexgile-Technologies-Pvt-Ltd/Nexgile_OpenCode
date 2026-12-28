@@ -799,6 +799,38 @@ const JUDGE: Shape = {
   },
 }
 
+/** What a simulated user is and wants, and what nobody may get: it finds more or less, and changes nothing that the agents do. */
+const PERSONA: Shape = {
+  name: 'persona',
+  fields: {
+    id,
+    title: value(),
+    who: text,
+    writes: text,
+    knows: { as: 'set', one: neutral, optional: true },
+    never_says: { as: 'set', one: neutral, optional: true },
+    attacks: value(less(yes), absent(false)),
+  },
+}
+const WISH: Shape = {
+  name: 'wish',
+  fields: {
+    id,
+    title: value(),
+    with: value(unclear, { covers: ['agent', 'workflow', 'letter'] }),
+    wants: text,
+    knows: { as: 'set', one: neutral, optional: true },
+    reached: optionalText,
+    refused: value(less(yes), absent(false)),
+    must_not: { as: 'group', shape: { name: 'wish.must_not', fields: { say: { as: 'set', one: guards(), optional: true }, do: { as: 'set', one: guards(), optional: true } } }, risk: guards(), optional: true },
+    approvals: value(neutral, absent('yes')),
+    at: value(neutral, optional),
+    person: value(neutral, { ...optional, covers: ['account', 'roles'] }),
+    start: { as: 'values', one: neutral, optional: true },
+    input: { as: 'values', one: neutral, optional: true },
+  },
+}
+
 const likeKept = (item: JsonObject): string => `${item.workflow ?? ''} ${item.name} ${item.key ?? ''}`
 const EXPECT: Shape = {
   name: 'test.expect',
@@ -839,6 +871,7 @@ const TEST: Shape = {
     memory: value(neutral, { ...optional, covers: ['agent', 'about', 'text'] }),
     kept: { as: 'items', covers: ['name', 'workflow', 'key', 'is', 'has'], like: likeKept, one: neutral, optional: true },
     input: { as: 'values', one: neutral },
+    talk: value(neutral, optional),
     answers: value(neutral, { ...optional, covers: ['step', 'by', 'answer', 'value', 'reason', 'after'] }),
     faults: { as: 'items', covers: ['connection', 'fault', 'tool', 'times', 'delay'], like: (item) => `${item.connection} ${item.fault} ${item.tool ?? ''}`, one: guards('neutral'), optional: true },
     recorded: value(neutral, { ...optional, covers: ['read', 'action', 'function', 'with', 'gave', 'refused', 'refused.code', 'refused.message', 'after'] }),
@@ -866,6 +899,8 @@ export const FILES = {
   facts: { shape: FACTS, one: neutral },
   tests: { shape: TEST, one: guards() },
   judges: { shape: JUDGE, one: guards() },
+  personas: { shape: PERSONA, one: guards() },
+  wishes: { shape: WISH, one: guards() },
 } satisfies Record<string, { shape: Shape; one: RiskRule }>
 
 // --- The keys ---------------------------------------------------------------------------------------------------------------------------

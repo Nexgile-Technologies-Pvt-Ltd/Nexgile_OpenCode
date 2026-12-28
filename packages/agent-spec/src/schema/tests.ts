@@ -159,6 +159,12 @@ export const TestSchema = z
       .describe('What the workflow has kept from earlier runs when the test begins. Without it, this is the first run.')
       .optional(),
     input: z.record(FieldNameSchema, BroughtJsonSchema).describe('The input of what is tested. For a file that a person gave, its name and its text, as in an answer.'),
+    talk: z
+      .array(text({ max: PACKAGE_LIMITS.documentText }))
+      .min(1)
+      .max(PACKAGE_LIMITS.talk)
+      .describe('What a person writes to the agent, one message after the other: each goes out when the answer to the one before is there. The agent has "chat", and "input" is empty.')
+      .optional(),
     answers: list(AnswerSchema).describe('What people answer.').optional(),
     faults: list(
       z.strictObject({
@@ -183,6 +189,8 @@ export const TestSchema = z
     if (TESTED.filter((field) => value[field] !== undefined).length !== 1) ctx.addIssue({ code: 'custom', message: 'Say what is tested: exactly one of "workflow", "agent", "rule" and "action".' })
     const { made_from: madeFrom } = value
     if (madeFrom && /^(?:rule|action):/.test(madeFrom.entry) && madeFrom.entry !== `rule:${value.rule}` && madeFrom.entry !== `action:${value.action}`) ctx.addIssue({ code: 'custom', message: 'A test is made from the rule or the action that it tests.', path: ['made_from', 'entry'] })
+    if (value.talk && value.agent === undefined) ctx.addIssue({ code: 'custom', message: 'Only with an agent alone somebody talks: name it in "agent".', path: ['talk'] })
+    if (value.talk && Object.keys(value.input).length > 0) ctx.addIssue({ code: 'custom', message: 'A conversation has no other input than its messages. Write "input: {}".', path: ['input'] })
     if (value.recorded && value.faults) ctx.addIssue({ code: 'custom', message: 'A test with recorded answers reaches no system, so nothing can go wrong there on purpose. Take "faults" out, or write what went wrong into "recorded" with "refused".', path: ['faults'] })
   })
   .meta({ id: 'Test', title: 'Test' })

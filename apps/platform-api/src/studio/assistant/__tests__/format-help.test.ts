@@ -27,9 +27,10 @@ test('a step with code stands apart: its fields, its file and what it can use, a
   expect(scripts).toStartWith('**`kind: script`**\n')
   for (const words of ['| `limits.memory_mb` |', 'def run(input):', 'script: days-late', '| `Decimal("1200.50")` |', '`code_memory`', 'pandas']) expect([words, scripts.includes(words), steps.includes(words)]).toEqual([words, true, false])
   expect(scripts).not.toContain('kind: code')
-  const kinds = (text: string) => [...text.matchAll(/^\*\*`kind: (\w+)`\*\*$/gm)].map(([, kind]) => kind)
+  const kinds = (text: string) => [...text.matchAll(/^\*\*`kind: ([\w-]+)`\*\*$/gm)].map(([, kind]) => kind)
   expect(kinds(steps).slice(kinds(steps).indexOf('wait'), kinds(steps).indexOf('wait') + 3)).toEqual(['wait', 'code', 'workflow'])
   expect(kinds(formatHelp('data'))).toEqual(['data', 'remember'])
+  expect(kinds(formatHelp('templates'))).toEqual(['write-file'])
   expect(formatPartsAbout(false)).toEqual(formatPartsAbout(true).filter((about) => !about.startsWith('scripts: ')))
 })
 

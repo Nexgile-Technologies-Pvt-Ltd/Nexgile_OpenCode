@@ -471,6 +471,32 @@ exports[`a new thing in "judges" is there under its name, and asks for what is a
 }
 `;
 
+exports[`a new thing in "personas" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [
+    "who",
+    "writes",
+  ],
+  "value": {
+    "id": "something-new",
+    "title": "Something new",
+  },
+}
+`;
+
+exports[`a new thing in "wishes" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [
+    "with",
+    "wants",
+  ],
+  "value": {
+    "id": "something-new",
+    "title": "Something new",
+  },
+}
+`;
+
 exports[`a new thing in "notes" is there under its name, and asks for what is a decision 1`] = `
 {
   "missing": [

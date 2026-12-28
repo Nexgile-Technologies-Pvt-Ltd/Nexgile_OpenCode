@@ -16,7 +16,7 @@ const problemsOf = (value: AgentPackage) => {
 
 describe('the example packages', () => {
   test('each one is valid', () => {
-    expect(fixtureNames.sort()).toEqual(['bulk-order', 'claims', 'complaints', 'credit', 'deliveries', 'everything', 'freight', 'helpdesk', 'judges', 'knowledge', 'letters', 'notes', 'offer', 'orders', 'parcels', 'refund', 'region', 'sales', 'servers', 'smallest', 'supplier-claims', 'tasks'])
+    expect(fixtureNames.sort()).toEqual(['bulk-order', 'claims', 'complaints', 'credit', 'deliveries', 'everything', 'freight', 'helpdesk', 'judges', 'knowledge', 'letters', 'notes', 'offer', 'orders', 'parcels', 'refund', 'region', 'sales', 'servers', 'smallest', 'supplier-claims', 'talks', 'tasks'])
     for (const name of fixtureNames) expect([name, problemsOf(fixture(name))]).toEqual([name, []])
   })
 
@@ -92,7 +92,7 @@ test('every text and every list has a maximum', () => {
   }
   for (const part of PART_NAMES) {
     const { schema, after } = PACKAGE_PARTS[part]
-    for (const value of ['everything', 'credit', 'judges', 'letters', 'orders', 'region', 'sales', 'freight', 'deliveries', 'claims', 'supplier-claims'].flatMap((name) => { const content = fixture(name)[part]; return after === undefined ? [content] : Object.values(content!) })) {
+    for (const value of ['everything', 'credit', 'judges', 'talks', 'letters', 'orders', 'region', 'sales', 'freight', 'deliveries', 'claims', 'supplier-claims'].flatMap((name) => { const content = fixture(name)[part]; return after === undefined ? [content] : Object.values(content!) })) {
       walk(value, [], (path, other) => {
         if (path.length === 0) return !readPart(schema, other).ok
         const copy = structuredClone(value) as Record<string | number, unknown>
@@ -103,8 +103,9 @@ test('every text and every list has a maximum', () => {
     }
   }
   // What a business system holds at the start of a test, or gave in a real case, is free data: it is as large as the file may be, 200,000 values.
-  // The input of a test, and what a workflow has kept, are the same.
-  expect(open).toEqual(['start.finance.orders (list)', 'start.desk.incident (list)', 'recorded.0.gave.lines (list)', 'start.ledgerly.customers (list)', 'start.ledgerly.invoices (list)', 'start.ledgerly.invoices (list)', ...FREE_OF_LETTERS, 'start.shop.orders.0.lines (list)', 'start.price-book.prices (list)', 'start.shop.deliveries (list)', 'start.shop.deliveries (list)', 'input.lines (list)', 'input.lines (list)', 'input.claims (list)'])
+  // The input of a test, what a workflow has kept, and what a system holds when a simulated user begins, are the same.
+  const WISHES_OF_TALKS = ['start.ledgerly.invoices (list)', 'start.ledgerly.invoices (list)', 'start.ledgerly.invoices (list)']
+  expect(open).toEqual(['start.finance.orders (list)', 'start.desk.incident (list)', 'recorded.0.gave.lines (list)', 'start.ledgerly.customers (list)', 'start.ledgerly.invoices (list)', 'start.ledgerly.invoices (list)', 'start.ledgerly.invoices (list)', ...FREE_OF_LETTERS, 'start.shop.orders.0.lines (list)', 'start.price-book.prices (list)', 'start.shop.deliveries (list)', 'start.shop.deliveries (list)', 'input.lines (list)', 'input.lines (list)', 'input.claims (list)', ...WISHES_OF_TALKS])
 }, 30_000)
 
 describe('a package as a whole', () => {
@@ -155,6 +156,6 @@ describe('paths', () => {
 })
 
 test('the list of parts names the kinds of the type', () => {
-  const names: Record<PartName, true> = { manifest: true, agents: true, workflows: true, objects: true, links: true, reads: true, rules: true, actions: true, numbers: true, policies: true, python: true, javascript: true, connections: true, models: true, skills: true, skillFiles: true, templates: true, documents: true, facts: true, tests: true, judges: true, notes: true }
+  const names: Record<PartName, true> = { manifest: true, agents: true, workflows: true, objects: true, links: true, reads: true, rules: true, actions: true, numbers: true, policies: true, python: true, javascript: true, connections: true, models: true, skills: true, skillFiles: true, templates: true, documents: true, facts: true, tests: true, judges: true, personas: true, wishes: true, notes: true }
   expect(PART_NAMES).toEqual(Object.keys(names) as PartName[])
 })

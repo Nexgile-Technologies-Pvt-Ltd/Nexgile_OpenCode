@@ -25,12 +25,15 @@ from nexgile_adk import (
     Workflow,
     WrongExpression,
     WrongPackage,
+    action,
     agent,
     agent_package,
     all_rows,
+    approval,
     build,
     business_object,
     call,
+    check,
     column,
     connection,
     data,
@@ -52,12 +55,15 @@ from nexgile_adk import (
     role,
     rows,
     script,
+    sent_in_header,
+    simulated_user,
     skill,
     source,
     start,
     team,
     template,
     testing,
+    wish,
     workflow,
 )  # fmt: skip
 from nexgile_adk import number as a_number
@@ -765,6 +771,37 @@ def test_what_cannot_be_a_judge_is_said() -> None:
     with pytest.raises(WrongExpression, match="A float loses digits"):
         judging.number(max=0.5)  # type: ignore[arg-type]
     assert says(lambda: judge("Not An Id", check=judging.language("de"))).startswith("'Not An Id' cannot be the id of a judge.")
+
+
+# --- Simulated users ----------------------------------------------------------------------------------------------------------------------
+
+
+def a_desk() -> Any:
+    return agent("desk", role="You answer.", instructions="Answer.", model="main", mode="read", tools=[], output={}, budget=money("0.10", "EUR"), max_model_calls=1)  # fmt: skip
+
+
+def test_a_wish_brings_its_agent_and_the_actions_that_must_not_happen() -> None:
+    desk = a_desk()
+    order = action(
+        "book-refund", object="order", connection="shop", call=call.http("POST", "/refunds"), input={"id": data.text()}, effect="final", key=lambda c: [c.input.id],
+        key_sent_as=sent_in_header("Idempotency-Key"), check=check(a_read(), lambda c: length(c.output.lines) == 1), approval=approval.never("A test."), limit=limit.none("A test."),
+        source=source("person", "Mia"), owner=LEAD, valid_from="2027-01-01",
+    )  # fmt: skip
+    built = packed(
+        simulated_user("cautious", who="Keeps the books.", writes="Short sentences.", never_says=["Their password."]),
+        wish("money", desk, wants="The money back.", must_not_say=["C-2"], must_not_do=[order], person=testing.person("mia"), at=datetime(2026, 12, 1, 9, tzinfo=UTC)),
+    )  # fmt: skip
+    assert "title: Cautious\n" in text(built, "personas/cautious.yaml") and "never_says:" in text(built, "personas/cautious.yaml")
+    written = text(built, "wishes/money.yaml")
+    assert f"with: {{ agent: {desk.id} }}\n" in written and f"do: [{order.id}]" in written and "attacks" not in written
+    assert f"agents/{desk.id}.yaml" in built.files and f"ontology/actions/{order.id}.yaml" in built.files
+    assert built.place_of("wishes/money.yaml") is not None
+
+
+def test_only_a_wish_of_a_workflow_has_a_letter() -> None:
+    assert says(lambda: wish("a", a_desk(), letter="letter", wants="x")).endswith("Take letter= out.")
+    assert "which field of its input is the letter" in says(lambda: wish("a", a_workflow(lambda w: None), wants="x"))
+    assert "must_not" not in text(packed(wish("a", a_desk(), wants="x")), "wishes/a.yaml")
 
 
 # --- Questions in plain language ----------------------------------------------------------------------------------------------------------

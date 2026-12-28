@@ -345,6 +345,17 @@ describe('random changes with a fixed seed', () => {
     expect(changes).toBe(750)
   }, 60_000)
 
+  test('a skill that is taken out while its files stay is refused, because nobody could read the package again', () => {
+    const before = open(example('v1/claims'))
+    const [skill] = Object.keys(before.model.skills!)
+    const { [skill!]: _, ...skills } = before.model.skills!
+    expect(Object.keys(before.model.skillFiles!).some((id) => id.startsWith(`${skill}/`))).toBeTrue()
+    const refused = writePackage({ ...before.model, skills }, before)
+    expect(refused.ok ? [] : refused.problems.map(({ code, message }) => [code, message])).toEqual([['missing', `This file belongs to no skill: there is no "skills/${skill}/SKILL.md". Write it, or take the folder out.`]])
+    const skillFiles = Object.fromEntries(Object.entries(before.model.skillFiles!).filter(([id]) => !id.startsWith(`${skill}/`)))
+    expect(writePackage({ ...before.model, skills, skillFiles }, before)).toMatchObject({ ok: true, removed: expect.arrayContaining([`skills/${skill}/SKILL.md`]) })
+  })
+
   test('500 changes of whole packages that stay valid: write, read, compare, and count the files', () => {
     const packages = examples.map((name) => open(example(name)))
     let count = 0

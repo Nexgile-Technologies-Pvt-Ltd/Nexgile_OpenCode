@@ -137,20 +137,7 @@ def invoices(number: str, amount: str) -> dict[str, dict[str, list[dict[str, str
     return {"ledgerly": {"invoices": [{"invoiceId": number, "customerId": "C-1", "amount": amount, "status": "paid"}]}}
 
 
-package = agent_package(
-    "helpdesk",
-    version="1.0.0",
-    title="Help desk for refunds",
-    description=(
-        "Employees ask about invoices and about the rules for returns. The agent looks it up, says where it stands, and books a refund when"
-        " somebody says yes."
-    ),
-    owner=HEAD,
-    parts=[
-        refunds,
-        policy(
-            "helpdesk",
-            """\
+POLICY = """\
 // The help desk looks things up.
 permit (
   principal == Agent::"refunds",
@@ -171,12 +158,11 @@ permit (
   action in [Action::"get-invoice", Action::"find-rules", Action::"book-refund", Action::"book-large-refund"],
   resource
 );
-""",
-        ),
-        document(
-            "returns",
-            "Returns and refunds",
-            """\
+"""
+returns = document(
+    "returns",
+    "Returns and refunds",
+    """\
 # Returns and refunds
 
 ## How long
@@ -191,7 +177,21 @@ A refund of at most 500 euros is booked by whoever is asked for it. A larger ref
 
 Goods that arrive broken are refunded in full, also after 30 days. The customer sends a picture.
 """,
-        ),
+)
+
+package = agent_package(
+    "helpdesk",
+    version="1.0.0",
+    title="Help desk for refunds",
+    description=(
+        "Employees ask about invoices and about the rules for returns. The agent looks it up, says where it stands, and books a refund when"
+        " somebody says yes."
+    ),
+    owner=HEAD,
+    parts=[
+        refunds,
+        policy("helpdesk", POLICY),
+        returns,
         testing.package_test(
             "says-where-it-stands",
             refunds,

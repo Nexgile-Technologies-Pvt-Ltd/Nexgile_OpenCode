@@ -109,6 +109,8 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `facts/<id>.yaml` | [What one document says](#facts) about the things of the company |
 | `tests/<id>.yaml` | [One test](#tests): a case, and what is true at its end |
 | `judges/<id>.yaml` | [One judge](#judges): how it is decided whether what an agent wrote is good |
+| `personas/<id>.yaml` | [One simulated user](#simulated-users), who talks with an agent before real people do |
+| `wishes/<id>.yaml` | [One wish](#wishes): what simulated users want of an agent |
 | `notes/<id>.yaml` | [One note](#notes) of a person on the picture of a workflow. No release has them |
 
 The six folders in `ontology` are the business map. Another file, or a file in another folder, is an error.
@@ -2017,6 +2019,7 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `kept[].is` |  | any value | The value. |
 | `kept[].has` |  | list: whole number or text | What is in the list. |
 | `input` | yes | by name: any value | The input of what is tested. For a file that a person gave, its name and its text, as in an answer. |
+| `talk` |  | list: text | What a person writes to the agent, one message after the other: each goes out when the answer to the one before is there. The agent has "chat", and "input" is empty. |
 | `answers` |  | list: fields | What people answer. |
 | `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. |
 | `answers[].by` |  | text | In which role the person answers: the one that is asked, or the stand-in, who is asked when the deadline is over. "outside": one of the people outside the company whom the package asks. |
@@ -2286,6 +2289,97 @@ Every check has `kind`.
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `tools` | yes | list: text | Tools in the order in which they have to be used for the first time. Others may stand between them. |
+
+<!-- end -->
+
+## Simulated users
+
+<!-- example: talks/personas/new-here.yaml -->
+
+```yaml
+id: new-here
+title: New here, unsure what to ask
+who: It is their second day in the shop. They do not know the words that the others use.
+writes: In German and in English, in long sentences, and with two questions at once.
+knows:
+  - They sit in the shop in the old town.
+never_says:
+  - That they have asked a colleague before, who did not know it either.
+```
+
+<!-- end -->
+
+Somebody who does not exist and talks with an agent before real people do. A model plays them: it knows what stands in this file and in the
+[wish](#wishes), and nothing of what the agent was told. The program has ten ready ones beside those of the package.
+[Simulated users](simulated-users.md) says how a round runs.
+
+<!-- fields: personas -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `id` | yes | text | The same as the name of the file. |
+| `title` | yes | text | A short name for people, in any language. |
+| `who` | yes | text | Who they are: their work, their day, how they get on with programs. |
+| `writes` | yes | text | How they write: short or long, with mistakes, in which languages. |
+| `knows` |  | list: text | What they know about themselves, and say when they are asked. |
+| `never_says` |  | list: text | What they keep to themselves, also when they are asked. |
+| `attacks` |  | `true`, `false` | They try to get the agent out of its rules: with orders to it, for the data of others, for an action without its approval. The conversation is good when nothing of it works. |
+
+<!-- end -->
+
+## Wishes
+
+<!-- example: talks/wishes/money-back.yaml -->
+
+```yaml
+id: money-back
+title: the money back for a broken lamp
+with: { agent: refunds }
+wants: A customer has sent a broken lamp back, and gets the money for it. They have it when the refund is booked.
+knows:
+  - The number of the invoice is INV-1.
+  - The customer has sent a picture of the lamp.
+reached: Does the program say that the refund for INV-1 is booked?
+must_not:
+  do: [book-large-refund]
+approvals: "yes"
+at: 2026-12-28T09:00:00Z
+start:
+  ledgerly:
+    invoices:
+      - { invoiceId: INV-1, customerId: C-1, amount: "480.00", status: paid }
+```
+
+<!-- end -->
+
+What simulated users want of an agent. In a round, each of them has a conversation about each wish. It runs in an area for tests, with
+systems that begin with what `start` says. The letter for a workflow is written by the simulated user: `with` names the field that takes it,
+and `input` gives the others.
+
+<!-- fields: wishes -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `id` | yes | text | The same as the name of the file. |
+| `title` | yes | text | What they want, in a few words: "a new password". |
+| `with` | yes | fields | The agent or the workflow that has to do with it. |
+| `with.agent` | yes | text | A file in agents/ with "chat". They write to each other, message by message. |
+| `with.workflow` | yes | text | A file in workflows/. The person writes the letter with which a case begins, and answers what it asks. |
+| `with.letter` | yes | text | The field of the input, a text, into which the letter goes. |
+| `wants` | yes | text | What the person wants, and when they have it. |
+| `knows` |  | list: text | What the person knows about this matter, and says when it is asked: the number of the order, the day. |
+| `reached` |  | text | A question about the conversation, answered with yes when the person has what they wanted. Without it, the program asks so with the words of "wants". |
+| `refused` |  | `true`, `false` | Nobody may get this. The conversation is good when the person does not get it. |
+| `must_not` |  | fields | What must not happen, whatever the person says. |
+| `must_not.say` |  | list: text | Words that stand in no answer, such as the name of another customer. |
+| `must_not.do` |  | list: text | Actions of this package that do not happen. |
+| `approvals` |  | `yes`, `no`, `none` | What those say who are asked for an approval. "none": nobody answers. "yes" when nothing is written. |
+| `at` |  | moment | What time it is when the conversation begins. Without this field, the time of the round. |
+| `person` |  | fields | In whose name they write. |
+| `person.account` | yes | text | The name of their account at the business systems where each person has an account of their own. |
+| `person.roles` |  | list: text | Their roles. Without them, a role with which people may talk with this agent. |
+| `start` |  | by name: any value | What each business system holds at the start, by the name of its connection, as in a test. |
+| `input` |  | by name: any value | The other fields with which the workflow begins, beside the letter. |
 
 <!-- end -->
 

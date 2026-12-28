@@ -8,7 +8,7 @@ import { isKept, type Kept } from './kept.ts'
 import type { ActionEntry, ReadEntry, RuleEntry } from './map.ts'
 import type { Step, WorkflowEntry } from './workflow.ts'
 
-export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'memory', 'kept', 'input', 'answers', 'faults', 'recorded', 'expect'] as const
+export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'memory', 'kept', 'input', 'talk', 'answers', 'faults', 'recorded', 'expect'] as const
 export const TEST_PARTS = {
   person: ['account', 'roles'],
   memory: ['agent', 'about', 'text'],
@@ -80,6 +80,11 @@ interface TestBase<I extends Shape> {
   kept?: readonly (OfKept & ({ is: Fixed; has?: undefined } | { has: readonly KeptEntry[]; is?: undefined }))[]
   /** The input of the workflow or the agent. For a file, its name and its text: `{ name: 'letter.pdf', text: 'I send the lamp back.' }`. */
   input: FixedInput<I>
+  /**
+   * Only for an agent alone with `chat`, whose `input` is empty then: what the person writes, one message after the other. The next one goes when the
+   * agent has answered. What is true at the end is about the whole conversation, and the output is the last answer.
+   */
+  talk?: readonly string[]
   /** What people answer. */
   answers?: readonly {
     /** The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. */
@@ -213,6 +218,7 @@ export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): 
       }),
       kept: spec.kept?.map((one, index) => keptIn(compiler, one, `kept[${index}]`, TEST_PARTS.kept)),
       input: passedOn(spec.input, 'input'),
+      talk: spec.talk && [...spec.talk],
       answers: spec.answers?.map((answer, index) => {
         only(answer, `answers[${index}]`, TEST_PARTS.answer)
         return said({ step: typeof answer.step === 'string' ? answer.step : answer.step?.id, by: answer.by, answer: answer.answer, value: answer.value === undefined ? undefined : passedOn(answer.value, `answers[${index}].value`), reason: answer.reason, after: answer.after })

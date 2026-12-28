@@ -116,13 +116,13 @@ async function openCases(path: string): Promise<PackageTest[]> {
   return z.array(TestSchema).parse(JSON.parse(await readFile(path, 'utf8')))
 }
 
-interface Opened {
+export interface Opened {
   package: AgentPackage
   digest: string
 }
 
 /** Whoever packed it has checked it, and each test installs it, which checks it again. */
-async function openArchive(path: string): Promise<Opened | { problem: string }> {
+export async function openArchive(path: string): Promise<Opened | { problem: string }> {
   const bytes = await readFile(path).catch((err: NodeJS.ErrnoException) => err)
   if (bytes instanceof Error) return { problem: `cannot be read (${bytes.code})` }
   const unpacked = unpackPackage(bytes)
@@ -159,7 +159,18 @@ export function settingsForTests(settings: Settings, pkg: AgentPackage): { first
 /** The answer is the exit code: 0 when every test passed, or with `--release` when the report allows one. */
 /** `models`: the line of the standard input, with `--models-on-input`. */
 export async function testCommand(command: TestCommand, settings: Settings, output: Output, env: Environment, signal: AbortSignal, models: Promise<string> | null = null): Promise<number> {
-  if (command.area === undefined) return await runCommand(command, settings, output, env, signal)
+  return await inTestArea(command.area, settings, output, models, (own, beside) => runCommand(command, own, output, env, signal, beside))
+}
+
+/** Beside a Runtime with real work: who says why nothing ran, and the keys of its models. */
+export interface BesideRuntime {
+  refuse?(problem: string): number
+  modelKeys?: GivenModelKeys
+}
+
+/** `work` gets the settings of the file, or with an area those of tests in it, with a new database that goes with them. */
+export async function inTestArea(area: string | undefined, settings: Settings, output: Output, models: Promise<string> | null, work: (settings: Settings, beside: BesideRuntime) => Promise<number>): Promise<number> {
+  if (area === undefined) return await work(settings, {})
   const refuse = (problem: string): number => {
     output.err(problem)
     output.out(JSON.stringify({ problem } satisfies TestLine))
@@ -169,8 +180,8 @@ export async function testCommand(command: TestCommand, settings: Settings, outp
   let beside: BesideWork | null = null
   try {
     const sent = models && readModelsForTests(await models)
-    beside = await besideWork(sent ? withModels(settings, command.area, sent) : settings, command.area, folder)
-    return await runCommand(command, beside.settings, output, env, signal, { refuse, ...(sent && { modelKeys: sentModelKeys(sent.keys) }) })
+    beside = await besideWork(sent ? withModels(settings, area, sent) : settings, area, folder)
+    return await work(beside.settings, { refuse, ...(sent && { modelKeys: sentModelKeys(sent.keys) }) })
   } catch (error) {
     // what the area lacks for tests. The rest of the settings was read before
     if (error instanceof NoTestsHere || error instanceof SettingsError) return refuse(error.message)
@@ -181,7 +192,7 @@ export async function testCommand(command: TestCommand, settings: Settings, outp
   }
 }
 
-async function runCommand(command: TestCommand, settings: Settings, output: Output, env: Environment, signal: AbortSignal, { refuse = (problem) => (output.err(problem), 2), modelKeys }: { refuse?(problem: string): number; modelKeys?: GivenModelKeys } = {}): Promise<number> {
+async function runCommand(command: TestCommand, settings: Settings, output: Output, env: Environment, signal: AbortSignal, { refuse = (problem) => (output.err(problem), 2), modelKeys }: BesideRuntime = {}): Promise<number> {
   const { only, runs, atOnce, longestMs, againstOneAgent, release } = command
   const log = jsonLog((line) => output.err(line.trimEnd()))
   // first of all: settings that are not for this alone are refused

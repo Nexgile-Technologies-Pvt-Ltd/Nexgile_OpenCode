@@ -1,0 +1,7 @@
+# Simulated users talk with this agent before real people do, and write the letter with which its workflow begins.
+format: nexgile.agents/v1
+name: talks
+version: "1.0.0"
+title: Help desk that is tried out by simulated users
+description: The help desk for refunds, with people who do not exist and what they want of it. Each of them has a conversation about each wish, in an area for tests.
+owner: role:finance-head

@@ -67,10 +67,17 @@ const read = (path: string, content: string | null | undefined): Fields | null =
 
 const hasNoLimit = (action: Fields | null): boolean => [action?.limit].flat().some((limit) => fieldsOf(limit)?.max === 'none')
 export const isTest = (path: string): boolean => partOfPath(path)?.part === 'tests'
-/** A test, or a judge of the answers in tests: it says what the person wants. */
-export const saysWhatIsWanted = (path: string): boolean => isTest(path) || partOfPath(path)?.part === 'judges'
-const stays = (what: 'test' | 'judge') =>
-  `This is a ${what} of the project, and it says what the person wants. Leave it as it is, and put right what it ${what === 'test' ? 'tests' : 'judges'}. Only when the ${what} itself is wrong, propose it again and say in tests_because why: the person reads that beside the draft.`
+/** A test, a judge of the answers in tests, or who asks an agent for what: each says what the person wants, and what puts right a mistake leaves it alone. */
+const WANTED: Partial<Record<PartName, { what: string; repair: string }>> = {
+  tests: { what: 'test', repair: 'what it tests' },
+  judges: { what: 'judge', repair: 'what it judges' },
+  personas: { what: 'simulated user', repair: 'the agent that they talk with' },
+  wishes: { what: 'wish', repair: 'the agent that it is about' },
+}
+const wantedIn = (path: string) => WANTED[partOfPath(path)?.part ?? 'manifest']
+export const saysWhatIsWanted = (path: string): boolean => wantedIn(path) !== undefined
+const stays = ({ what, repair }: { what: string; repair: string }) =>
+  `This is a ${what} of the project, and it says what the person wants. Leave it as it is, and put right ${repair}. Only when the ${what} itself is wrong, propose it again and say in tests_because why: the person reads that beside the draft.`
 const NO_LIMIT = 'Only a person may set a limit to "none", by hand and with a reason. Write a limit. When you do not know which one, ask the person.'
 const NOTES_ARE_FOR_PEOPLE = 'Only people write notes on the picture (notes/). Say it in your answer.'
 
@@ -144,7 +151,7 @@ export function propose({ package: files, draft: before, changes, testsStay = fa
     }
     const isAsBefore = taken.content === project.get(path) || taken.content === draft.get(path) || isSame(path, taken.content)
     if (testsStay && saysWhatIsWanted(path) && project.has(path) && !isAsBefore) {
-      refused.push({ file: path, message: stays(isTest(path) ? 'test' : 'judge') })
+      refused.push({ file: path, message: stays(wantedIn(path)!) })
       continue
     }
     const had = draft.get(path)

@@ -118,6 +118,15 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
     add('models', judge.model, ['model'])
     if (judge.check) toolsOfCheck(judge.check, (id, path) => TOOL_PARTS.forEach((part) => add(part, id, ['check', ...path])))
   },
+  personas() {
+    // it names nothing
+  },
+  wishes(wish: Model['wishes'][string], add) {
+    if ('agent' in wish.with) add('agents', wish.with.agent, ['with', 'agent'])
+    else add('workflows', wish.with.workflow, ['with', 'workflow'])
+    wish.must_not?.do?.forEach((action, index) => add('actions', action, ['must_not', 'do', index]))
+    for (const name of Object.keys(wish.start ?? {})) add('connections', name, ['start', name])
+  },
   notes({ at }: Model['notes'][string], add) {
     add('workflows', at.workflow, ['at', 'workflow'])
   },
@@ -166,7 +175,7 @@ export function withNewNames(part: PartName, value: Json, newId: (part: PartName
     for (const key of path.slice(0, -1)) place = place[key] as Record<string | number, Json>
     const last = path.at(-1)!
     // "rule:limit" and "customer.country" hold more than the id
-    if (part !== 'tests' || path[0] !== 'start') place[last] = (place[last] as string).replace(new RegExp(`(^|:)${id}(?=$|\\.)`), `$1${next}`)
+    if ((part !== 'tests' && part !== 'wishes') || path[0] !== 'start') place[last] = (place[last] as string).replace(new RegExp(`(^|:)${id}(?=$|\\.)`), `$1${next}`)
     else {
       // What a system holds at the start of a test stands under the name of its connection. It keeps its place among the others
       const fields = Object.entries(place)
