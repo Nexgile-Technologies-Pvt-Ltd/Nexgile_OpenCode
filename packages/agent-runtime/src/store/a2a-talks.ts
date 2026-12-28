@@ -98,11 +98,14 @@ export async function answerTalk(tx: AreaTx, { id, turn }: Named, by: { runId: s
 /** What came of the last text. One that is over stays so. False: it has gone on meanwhile, and nothing was changed. */
 export async function talkBecame(tx: AreaTx, { id, turn }: Named, now: { state: Exclude<TalkState, 'sending'>; taskId: string | null; contextId: string | null; lookInMs?: number }, at: Date): Promise<boolean> {
   const { state, taskId, contextId, lookInMs = 0 } = now
-  // whoever waits is told by the next look, also when this program ends before it can do so
-  const [row] = await sqlOf(tx)<{ id: string }>`
+  const sql = sqlOf(tx)
+  // A statement sees only what was there when it began. So whoever begins to wait while this one waits for the row is seen by the next one
+  await sql`select id from a2a_talks where area_id = ${tx.area} and id = ${id} for update`
+  // whoever waits is told by the next look, also when this program ends before it can do so. An action in the ledger waits without a row here
+  const [row] = await sql<{ id: string }>`
     update a2a_talks t set state = ${state}, task_id = ${taskId}, context_id = ${contextId}, changed_at = ${at}, looks = 0, silences = 0,
       look_at = case when ${state} = 'at_work' then ${new Date(at.getTime() + lookInMs)}::timestamptz
-        when exists (select 1 from a2a_waits w where w.area_id = t.area_id and w.talk_id = t.id) then ${at}::timestamptz
+        when is_write or exists (select 1 from a2a_waits w where w.area_id = t.area_id and w.talk_id = t.id) then ${at}::timestamptz
         when ${state} = 'asks' then ${new Date(at.getTime() + LOOK_AT_OPEN_MS)}::timestamptz end
     where area_id = ${tx.area} and id = ${id} and turn = ${turn} and state <> 'over' returning id`
   return row !== undefined

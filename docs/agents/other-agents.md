@@ -134,7 +134,34 @@ bun run apps/agent-runtime/src/main.ts try-read --connection freight.yaml --read
 
 The first one names the skills of the card with their digests, what the settings say of each, and whether the signature is right. The second one shows everything about one skill. The third one asks: that begins a task over there. `try-read` keeps nothing, so a task that takes longer than `seconds` is given up.
 
-On your machine, `bun run agents:dev` starts a [made-up freight agent](made-up-apps.md#a2a-the-agent-of-another-company-and-an-assistant-that-asks-ours) that refuses what the protocol refuses, and can be told to ask back, to need days, to break off or to lie. For [tests of a package](tests.md), `test: { worlds: http://127.0.0.1:4154/_dev/worlds, system: a2a }` beside `settings:` gives each test an agent of its own.
+On your machine, `bun run agents:dev` starts a [made-up freight agent](made-up-apps.md#a2a-the-agent-of-another-company-and-an-assistant-that-asks-ours) that refuses what the protocol refuses, and can be told to ask back, to need days, to break off or to lie.
+
+For [tests of a package](tests.md), each test gets an agent of its own that begins with what the test says:
+
+```yaml
+connections:
+  freight:
+    kind: a2a
+    settings:
+      url: "http://127.0.0.1:4154/freight.partner.test/.well-known/agent-card.json"
+      sign_in: { header: X-Freight-Key }
+      skills: { find-shipment: reads, change-delivery-day: changes }
+    secret: { env: FREIGHT_KEY }
+    # each question makes a task there, so tasks and orders are no change that a test has to expect
+    test: { worlds: "http://127.0.0.1:4154/_dev/worlds", system: a2a, leaveOut: [agent.tasks, agent.orders] }
+```
+
+```yaml
+# tests/another-day.yaml
+start:
+  freight:
+    card: { sign_in: key }                                            # what the commands of the made-up agent take
+    shipments: [{ number: "88213", status: on the way }]
+    next: [{ way: asks, contains: shipment 88213 }]                   # it asks something back about this shipment
+answers: [{ step: order, value: { answer: Austria } }]             # what the operator says to it
+```
+
+What another agent asks back goes to the operators when a step of the workflow has asked it, and the test answers in their name.
 
 ## Which version of the protocol
 

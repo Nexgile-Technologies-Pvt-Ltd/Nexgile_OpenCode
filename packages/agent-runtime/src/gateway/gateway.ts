@@ -403,7 +403,10 @@ export class Gateway implements ActionGateway {
     const { request, release } = p
     // Whatever was decided since: what this request did already is told, and never as a refusal. Unless a person takes it back: then it is not done
     const before = await this.parts.ledger.findRequest(request.scope.areaId, { runId: request.scope.runId, requestKey: request.requestKey, actionId: request.tool.id })
-    if (before && before.state !== 'claimed' && this.parts.ledger.inputs.isSame(noteOf(before).asked, request.input) && !(await this.undoOfDone(p, before))) return this.answer(p, await this.outcome(p, before))
+    if (before && before.state !== 'claimed' && this.parts.ledger.inputs.isSame(noteOf(before).asked, request.input) && !(await this.undoOfDone(p, before))) {
+      const end = await this.outcome(p, before)
+      if (!(await this.stillAsks(p, end))) return this.answer(p, end)
+    }
 
     const known = release.tool(request.tool)
     await this.stop(p, known) // 1
@@ -632,8 +635,8 @@ export class Gateway implements ActionGateway {
   }
 
   /** An agent of another platform is at work, and the run waits until its task goes on. Comes back when it has gone on in this moment. */
-  private async otherAgent({ request: { scope, requestKey } }: Pick<Passage, 'request'>, waitsFor: string): Promise<void> {
-    const waitId = await this.parts.tasks?.wait(scope.areaId, waitsFor, { runId: scope.runId, requestKey })
+  private async otherAgent({ request: { scope, requestKey } }: Pick<Passage, 'request'>, waitsFor: string, attemptId?: string): Promise<void> {
+    const waitId = await this.parts.tasks?.wait(scope.areaId, waitsFor, { runId: scope.runId, requestKey, ...(attemptId && { attemptId }) })
     if (waitId === undefined) throw new Error('gateway: nobody can wait for an agent of another platform')
     if (waitId !== null) throw new WorkerMissing(waitId, true)
   }
@@ -680,6 +683,15 @@ export class Gateway implements ActionGateway {
   private async isAnswered(p: Passage, tool: PreparedTool, before: Back | undefined): Promise<boolean> {
     const now = await this.back(p, tool)
     return before !== undefined && now !== undefined && now.answers.length > before.answers.length
+  }
+
+  /**
+   * The system asked something back when nobody was there to hear it: an agent of another platform after hours, or a system whose question came
+   * when the program was gone. Nothing was done, and the rest of the way asks a person now.
+   */
+  private async stillAsks({ request }: Passage, { state, contradiction, problem }: LedgerAttempt): Promise<boolean> {
+    if (state !== 'failed' || contradiction || (problem?.code !== ASKS_BACK && problem?.code !== 'not_there')) return false
+    return (await this.parts.asksBack?.answers(askedAbout(request)))?.isOpen === true
   }
 
   private async state(p: Passage, { holder, caller }: Who, tool: PreparedTool): Promise<void> {
@@ -1260,7 +1272,7 @@ export class Gateway implements ActionGateway {
     const { requestKey, scope } = p.request
     const { attemptId, state } = attempt
     if (isWithOther(attempt, this.parts.clock.now())) {
-      await this.otherAgent(p, attempt.waitsFor!)
+      await this.otherAgent(p, attempt.waitsFor!, attemptId)
       return this.change(p)
     }
     if (state === 'claimed' || state === 'sent') {

@@ -9,7 +9,7 @@
 import { takesType } from '@nexgile/agent-spec/file-kinds'
 import { pause } from '../clock/index.ts'
 import type { CameAlong, Clock, RunEvent, RunScope } from '../contracts/index.ts'
-import { type FileGiver, type FileRow, getFile, giveFilesToRun, type AreaTx, type Store } from '../store/index.ts'
+import { type FileGiver, type FileRow, getFile, giveFilesToRun, type AreaTx, type Store, StoreError } from '../store/index.ts'
 import { sha256 } from '../store/objects.ts'
 import type { Files } from './files.ts'
 import { whyRefused } from './in-input.ts'
@@ -55,7 +55,9 @@ export class StoredCameAlong {
       signal.throwIfAborted()
       let file = await files.get(areaId, id, by)
       if (file === null) {
-        const begun = await files.begin({ areaId, by, name: name ?? 'file', type: mediaType ?? undefined, size: bytes.length }, id)
+        const begun = await files.begin({ areaId, by, name: name ?? 'file', type: mediaType ?? undefined, size: bytes.length }, id).catch(whenThere)
+        // another program has begun with the same file in this moment: this one goes on with what is there now
+        if (begun === null) continue
         if (begun.kind === 'refused') return { why: begun.reason === 'too_many_files' ? `Too many files of "${from.connection}" are on their way.` : begun.message }
         file = begun.file
       }
@@ -85,6 +87,11 @@ export class StoredCameAlong {
       return true
     }, 'files.came_along')
   }
+}
+
+function whenThere(error: unknown): null {
+  if (error instanceof StoreError && error.rule === 'files_pkey') return null
+  throw error
 }
 
 const eventOfCame = ({ id, field, name, type, size, digest, lookedBy }: FileRow, from: Pick<CameFrom, 'requestKey' | 'connection'>): RunEvent => ({ type: 'file.came', v: 1, ...from, file: id, field: field!, name, mediaType: type, size, digest: digest!, lookedBy })

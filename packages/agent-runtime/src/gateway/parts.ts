@@ -139,8 +139,11 @@ export interface AsksBack {
 
 /** The runs that wait for agents of other platforms: `StoredTalks` of `connectors/a2a`. */
 export interface TaskWaits {
-  /** The number whose `workerSignal` the run gets when the task goes on; the same for the same request until then. Null: it has gone on already. */
-  wait(areaId: string, waitsFor: string, by: { runId: string; requestKey: string }): Promise<string | null>
+  /**
+   * The number whose `workerSignal` the run gets when the task goes on; the same for the same request until then. Null: it has gone on already, and
+   * the attempt that waited for it can be looked at now.
+   */
+  wait(areaId: string, waitsFor: string, by: { runId: string; requestKey: string; attemptId?: string }): Promise<string | null>
 }
 
 /** Keeps the files that come with the answer of a system as files of the run: `StoredCameAlong` of `../files`. */

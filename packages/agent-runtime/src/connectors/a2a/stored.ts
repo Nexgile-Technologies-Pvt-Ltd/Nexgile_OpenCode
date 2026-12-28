@@ -1,7 +1,7 @@
 /** The tasks of other agents in the database of the Runtime, for all copies of the program together. */
 import { randomUUID } from 'node:crypto'
 import type { Clock } from '../../contracts/index.ts'
-import { answerTalk, beginTalk, countText, forgetTalk, getTalkOfWork, type NewTalk, type Store, type Talk, talkBecame, talkOf, waitForTalk } from '../../store/index.ts'
+import { answerTalk, attemptGoesOn, beginTalk, countText, forgetTalk, getTalkOfWork, type NewTalk, type Store, type Talk, talkBecame, talkOf, waitForTalk } from '../../store/index.ts'
 import type { TalkBook } from './book.ts'
 
 export interface StoredTalksDeps {
@@ -37,9 +37,18 @@ export class StoredTalks implements TalkBook {
     return this.deps.store.inArea(areaId, (tx) => countText(tx, connection, aMinute, this.deps.clock.now()), 'other_agents.may_tell')
   }
 
-  /** `waitsFor` of an outcome. From now on, the run gets `workerSignal(<what this gives>)` when the task goes on. Null: it has gone on already. */
-  async wait(areaId: string, waitsFor: string, by: { runId: string; requestKey: string }): Promise<string | null> {
+  /**
+   * `waitsFor` of an outcome. From now on, the run gets `workerSignal(<what this gives>)` when the task goes on. Null: it has gone on already. Then
+   * the attempt hears it here: the program that found it out can have ended before it said so.
+   */
+  async wait(areaId: string, waitsFor: string, { attemptId, ...by }: { runId: string; requestKey: string; attemptId?: string }): Promise<string | null> {
     const about = talkOf(waitsFor)
-    return about && this.deps.store.inArea(areaId, (tx) => waitForTalk(tx, about, by, randomUUID()), 'other_agents.wait')
+    if (about === null) return null
+    const { store, clock } = this.deps
+    return store.inArea(areaId, async (tx) => {
+      const wait = await waitForTalk(tx, about, by, randomUUID())
+      if (wait === null && attemptId !== undefined) await attemptGoesOn(tx, attemptId, waitsFor, clock.now())
+      return wait
+    }, 'other_agents.wait')
   }
 }

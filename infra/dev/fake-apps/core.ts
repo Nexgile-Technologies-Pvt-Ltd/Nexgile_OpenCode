@@ -64,6 +64,8 @@ export interface AppService {
   readonly label: string
   /** The vendor's hosts that it answers for. */
   readonly hosts: readonly string[]
+  /** The one of them to which a connection leads. Without it, a connection takes the address of the world and reaches every host below it. */
+  readonly leadsTo?: string
   /** Its paths, with the host, that a pattern such as `/tasks/{task}` would take too, although they are something else: `api.todoist.com/api/v1/tasks/filter`. */
   readonly fixed?: readonly string[]
   handle(call: AppCall): Answer | Promise<Answer>

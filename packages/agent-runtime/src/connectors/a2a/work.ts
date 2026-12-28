@@ -75,7 +75,7 @@ export class Work {
     const sent = this.sentWith()
     const seen = await this.parts.approved(kind === 'write')
     const address = addressOf(seen.card, this.parts.system.settings, this.parts.system.name)
-    if (answered) return this.answer(answered, seen, address)
+    if (answered) return this.answer(answered, seen)
     return this.begin(sent, seen, address)
   }
 
@@ -115,7 +115,7 @@ export class Work {
   }
 
   /** What a person or an agent of ours says to a question of the other one. */
-  private async answer({ state, responses }: AskedAnswer, { card }: SeenCard, address: TalkAddress): Promise<ToolOutcome> {
+  private async answer({ state, responses }: AskedAnswer, { card }: SeenCard): Promise<ToolOutcome> {
     const { call, talks } = this.parts
     const wait = state ?? ''
     const said = responses[ANSWER]
@@ -126,12 +126,11 @@ export class Work {
       await this.giveUp(talk)
       return this.with(talk, null, { kind: 'refused', code: ASKS_BACK, message: `${this.parts.system.name} asked something before it did this, and nobody wanted to answer. The task was given up.` })
     }
-    // it is the same task, so it stays at the address that has taken it
-    void address
     await this.mayTell().catch(async (error: unknown) => {
       await talks.became(call.areaId, talk, { state: 'asks', taskId: talk.taskId, contextId: talk.contextId })
       throw error
     })
+    // it is the same task, so it stays at the address that has taken it
     return this.tell(talk, { text, data: null }, card.canStream, null)
   }
 

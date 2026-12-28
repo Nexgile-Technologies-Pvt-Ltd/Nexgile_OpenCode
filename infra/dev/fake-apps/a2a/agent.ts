@@ -25,6 +25,8 @@ export interface Agent {
   signIns(): unknown
   messages(): ShownMessage[]
   readonly commands: Readonly<Record<string, Command>>
+  /** What a world begins with. Throws `BadCommand`. */
+  begin(start: unknown): void
   reset(): void
 }
 
@@ -563,6 +565,21 @@ export function createAgent(around: Around): Agent {
   return {
     refuse,
     commands,
+    begin(start: unknown) {
+      const says = 'the agent begins with { "card"?: { "sign_in": "key" }, "shipments"?: [{ "number": "88216" }], "next"?: [{ "way": "asks" }] }, each as its command takes it'
+      if (!isRecord(start)) throw new BadCommand(says)
+      onlyFields(start, 'card', 'shipments', 'next')
+      const listed = (value: unknown): Array<Record<string, unknown>> => {
+        if (!Array.isArray(value) || !value.every(isRecord)) throw new BadCommand(says)
+        return value
+      }
+      if (start.card !== undefined) {
+        if (!isRecord(start.card)) throw new BadCommand(says)
+        void commands.card!.run(start.card)
+      }
+      for (const one of listed(start.shipments ?? [])) void commands.shipment!.run(one)
+      for (const one of listed(start.next ?? [])) void commands.next!.run(one)
+    },
     async handle(call) {
       const { path } = call
       if (call.host === ELSEWHERE_HOST) {
