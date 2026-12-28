@@ -37,6 +37,8 @@ import {
   CODE,
   commit,
   decide,
+  DESIGN,
+  exported,
   follow,
   gh,
   git,
@@ -221,6 +223,15 @@ describe('what an agent found', () => {
     expect([after.state, after.decision?.by?.userId]).toEqual(['code_wrong', before.decision!.by!.userId])
   })
 
+  test('one that a person said is no difference: the agent reads why, as their words, and leaves it', async () => {
+    const s = await scene()
+    await (await turnOf(s)).call(reported(s))
+    expect((await decide(s, P.editor, { answer: 'not_a_difference', reason: 'The 60 days are for guests" only.' })).status).toBe(200)
+    const again = await (await turnOf(s)).call(reported(s))
+    expect(answered(again)).toMatchObject({ is: 'known', difference: { number: 1, state: 'not_a_difference' } })
+    expect(again.content[0]!.text).toContain('a person decided that it is no difference (their words: "The 60 days are for guests\\" only."). Nothing new was written down')
+  })
+
   test('after a push repaired the code, and another brought it back: open again', async () => {
     const s = await scene()
     await (await turnOf(s)).call(reported(s))
@@ -283,6 +294,23 @@ describe('a place that is not what the call says', () => {
       { at: 'code.0', code: 'source_refused' },
     ])
     await nothingWritten(s)
+  })
+
+  test('the document was changed in the repository to go with the code: nothing to decide, an import settles it', async () => {
+    const s = await scene()
+    const [requirements, design] = [`.nexgile/specs/report-${s.projectId}/requirements.md`, `.nexgile/specs/report-${s.projectId}/design.md`]
+    await push(s, { [requirements]: REQUIREMENTS(), [design]: DESIGN() })
+    await exported(s, s.requirements, requirements, REQUIREMENTS())
+    await exported(s, s.design, design, DESIGN())
+    const turn = await turnOf(s)
+    const at = (commit: string) => reported(s, { code: [{ ...reported(s).code[0]!, commit }] })
+    const both = await push(s, { [requirements]: REQUIREMENTS('60 days'), [design]: DESIGN('60 days') })
+    const [code, says] = refused(await turn.call(at(both)))
+    expect([code, says]).toEqual(['source_refused', expect.stringContaining('A person brings it into the document with an import')])
+    await nothingWritten(s)
+    // the design was forgotten: that is one
+    const one = await push(s, { [design]: DESIGN() })
+    expect(answered(await turn.call(at(one))).is).toBe('new')
   })
 
   test('a wrong line, a path as a workspace has it, copied line numbers and Markdown marks are put right', async () => {

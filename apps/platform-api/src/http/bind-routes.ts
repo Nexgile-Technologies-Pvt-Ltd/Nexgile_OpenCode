@@ -15,7 +15,8 @@
  *
  * Feature flags (OPS-16): a route that a flag of the registry gates (`gates.routes`, flags/registry.ts) answers 403
  * `feature_disabled` with `details.flag` while that flag is off for the caller: evaluated for the path's organisation
- * after authorization (so someone outside the organisation still gets 404) and for the signed-in person.
+ * after authorization (so someone outside the organisation still gets 404) and for the signed-in person. A flag can also gate a
+ * route for API tokens alone (`gates.tokenRoutes`, OPN-1).
  *
  * Organisation routes (`scope: 'org'`, not public) declare `authz: { action, orgFrom: 'params.orgId', resource? }`
  * (PLT-04); startup refuses a function rule there and an `OrgAuthz` anywhere else. The binder then runs
@@ -47,7 +48,7 @@ import { timeout } from 'hono/timeout'
 import { z } from 'zod'
 import { AUDIT_ACTION_PATTERN, type AuditAction, type AuditEvent } from '../audit.ts'
 import { isAuditAction } from '../audit/catalogue.ts'
-import { routeGates } from '../flags/registry.ts'
+import { routeGates, tokenRouteGates } from '../flags/registry.ts'
 import { isAction, type Action } from '../authz/actions.ts'
 import { AREA_ROUTES } from '../authz/area-routes.ts'
 import { GUEST_PROJECT_ROUTES } from '../authz/guest-project-routes.ts'
@@ -784,7 +785,7 @@ function checkFlags(keys: readonly FlagKey[], deps: AppDeps, ctx: RequestContext
   throw new ApiError('feature_disabled', undefined, { details: { flag: off } })
 }
 
-function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps, redirectOrigins: ReadonlySet<string>, gates: readonly FlagKey[] = []) {
+function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps, redirectOrigins: ReadonlySet<string>, routeFlags: readonly FlagKey[] = [], tokenFlags: readonly FlagKey[] = []) {
   const { config } = deps
   const limit = routeBodyLimit(route, config)
   const action = typeof handler.audit === 'string' ? handler.audit : null
@@ -808,6 +809,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
       spanAttributes: c.get('spanAttributes') ?? {},
       audit: {},
     }
+    const gates = ctx.principal.kind === 'api_token' ? [...routeFlags, ...tokenFlags] : routeFlags
     if (!principalSatisfies(route.auth, ctx.principal) && !(handler.signedOut && ctx.principal.kind === 'anonymous')) {
       throw new ApiError('unauthenticated', undefined, { headers: route.auth === 'public' ? {} : { 'WWW-Authenticate': 'Bearer' } })
     }
@@ -1112,6 +1114,7 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
 
   const plan: Array<{ id: string; route: AnyRouteDef; handler: AnyHandlerDef; rules: RateLimitRule[] }> = []
   const flagGates = routeGates()
+  const tokenGates = tokenRouteGates()
   for (const [id, route] of Object.entries(routes)) {
     const handler = handlers[id]
     const rules = validateRoute(id, route, handler, listener)
@@ -1130,6 +1133,7 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
     if (typeof handler.rateLimit === 'object' && 'exempt' in handler.rateLimit) reasons.rate_limit = `exempt: ${handler.rateLimit.exempt}`
     if (handler.audit && typeof handler.audit === 'object') reasons.audit = `none: ${handler.audit.none}`
     if (flagGates.has(id)) reasons.flags = flagGates.get(id)
+    if (tokenGates.has(id)) reasons.token_flags = tokenGates.get(id)
     if (handler.signedOut) reasons.signed_out = `handler: ${handler.signedOut.handler}`
     if (handler.dynamicRedirect) reasons.dynamic_redirect = handler.dynamicRedirect.reason
     if (handler.registeredRedirect) reasons.registered_redirect = handler.registeredRedirect.reason
@@ -1194,7 +1198,7 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
         c.get('log').warn('Request timed out', { event: 'request_timeout', route: id, timeout_ms: timeoutMs })
         return new ApiError('unavailable', 'The request took too long.')
       }),
-      handlerStage(route, handler, deps, redirectOrigins, flagGates.get(id) ?? []),
+      handlerStage(route, handler, deps, redirectOrigins, flagGates.get(id) ?? [], tokenGates.get(id) ?? []),
     )
     bound.push({ id, method: route.method, path: route.path, pattern: pathPattern(route.path), ...(route.cors === 'any' ? { corsAny: true } : {}) })
     logger.info(`Route ${id} bound`, { event: 'route_bound', route: id, method: route.method, path: route.path, listener, auth: route.auth, ...reasons })

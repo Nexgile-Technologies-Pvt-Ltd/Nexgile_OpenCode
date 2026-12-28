@@ -5,6 +5,7 @@ import { ApiError } from '../../http/errors.ts'
 import { GitHubAuthError, GitHubError } from '../../modules/git/github/client.ts'
 import { HostRequestError, HostScopeError } from '../../specs/repo-sync/host-error-types.ts'
 import { hostFailureOf } from '../../specs/repo-sync/host-errors.ts'
+import { lockedOf } from '../locks/check.ts'
 import type { Problem } from './links.ts'
 
 export type ProblemFacts = Pick<Problem, 'code'> & Partial<Omit<Problem, 'since' | 'code' | 'retryAt'>> & { retryAt?: Date }
@@ -57,6 +58,9 @@ export function problemOfSave(err: unknown): ProblemFacts | null {
     const { conflicts, total, currentVersion } = details as unknown as StudioSaveConflict
     return { code: 'both_changed', version: currentVersion, conflicts: conflicts.slice(0, L.names), total }
   }
+  const locked = lockedOf(err)
+  // the commit waits: whoever unlocks asks for another look, and a lock with an end has it looked at then
+  if (locked) return { code: 'locked', files: locked.files.map((path) => ({ path })), total: locked.total, ...(locked.lock.until !== null && { retryAt: new Date(locked.lock.until) }) }
   if (err.code === 'limit_reached') return { code: 'limit', said: said(err.message) }
   return null
 }

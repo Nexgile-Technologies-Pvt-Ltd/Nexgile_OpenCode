@@ -4,7 +4,7 @@
  * is gone with its last day although nothing runs then. One step only: the deputy of a deputy stands in for the deputy
  * and for nobody else. Rights are not decided here (approver-rules.ts: `deputyMayApprove`).
  */
-import type { OrgTx } from '@nexgile/db'
+import type { OrgTx, SqlFragment } from '@nexgile/db'
 import type { FlagKey } from '../../flags/registry.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { uuidArray } from '../work-items/rules.ts'
@@ -61,6 +61,10 @@ export async function standsInFor(tx: OrgTx, userId: string, projectId: string, 
     order by d.starts_at, d.id`
   return once(rows, (r) => r.userId)
 }
+
+/** For whom `userId` stands in now on a project, as an array of ids in a query. */
+export const stoodInFor = (tx: OrgTx, userId: string, projectId: string, at: DeputiesAt): SqlFragment =>
+  at ? tx.fragment`array(select d.user_id from ${holding(tx, at, projectId)} and d.deputy_user_id = ${userId}::uuid)` : tx.fragment`'{}'::uuid[]`
 
 /** Who stands in for each of `userIds` on a project at `at` (only those who have somebody). */
 export async function deputiesOf(tx: OrgTx, userIds: readonly string[], projectId: string, at: DeputiesAt): Promise<Map<string, StandIn[]>> {

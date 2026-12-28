@@ -3,6 +3,7 @@
  * per browser (`localStorage`, `nexgile.specs.agentChat.open`) for the answers touched last; a browser that refuses storage
  * keeps it until the page closes.
  */
+import { AGENT_CHAT_HELPER_LIMITS } from '@nexgile/platform-client'
 import { useCallback, useSyncExternalStore } from 'react'
 import { safeStorage } from './drawer-state'
 
@@ -10,9 +11,12 @@ const STORAGE_KEY = 'nexgile.specs.agentChat.open'
 /** Answers whose parts are remembered: the ones touched last. */
 export const ANSWERS_REMEMBERED = 100
 
-/** `answer`: what a finished answer did; `steps`: the list under the line that sums up; `done`: the finished lines of a long to-do list. */
-export type AnswerPart = 'answer' | 'steps' | 'done'
-const PARTS: readonly AnswerPart[] = ['answer', 'steps', 'done']
+/**
+ * `answer`: what a finished answer did; `steps`: the list under the line that sums up; `done`: the finished lines of a long to-do
+ * list; `helpers`: the cards of helpers that have all ended, and `h1` to `h8` the card of one.
+ */
+export type AnswerPart = 'answer' | 'steps' | 'done' | 'helpers' | `h${number}`
+const PARTS: readonly AnswerPart[] = ['answer', 'steps', 'done', 'helpers', ...Array.from({ length: AGENT_CHAT_HELPER_LIMITS.perAnswer }, (_, i) => `h${i + 1}` as const)]
 
 type OpenParts = Record<string, AnswerPart[]>
 

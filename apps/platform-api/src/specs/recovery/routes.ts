@@ -18,6 +18,8 @@ import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { codeOwnersOn } from '../code-owners/files.ts'
 import { coverageEnv } from '../design-docs/routes.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from '../http.ts'
+import { ruleVerdictsEnv } from '../rule-verdicts/env.ts'
+import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { UNUSED_CODE_FLAG } from '../unused-code/service.ts'
 import type { RecoveryPlanEnv } from './jobs.ts'
@@ -46,6 +48,7 @@ export const recoveryWorkEnv = (deps: AppDeps): RecoveryWorkEnv => ({
   flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),
   chat: configuredAgentChatEnv() ?? agentChatEnvOf(deps),
   notifier: createSpecsNotifier(deps.notifier),
+  verdicts: ruleVerdictsEnv(deps),
 })
 
 export function recoveryHandlers(deps: AppDeps): Handlers<R> {
@@ -60,7 +63,7 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
     if (!project) throw new ApiError('not_found')
     const enabled = deps.flags.isEnabled(RECOVERY_FLAG, { orgId: tx.orgId, userId })
     const { allowed } = await allowedSpecsActions(tx, { userId }, project)
-    return { enabled, mayPlan: enabled && allowed.includes('document.edit'), maySetBudget: enabled && allowed.includes('project.manage') }
+    return { enabled, mayCheck: deps.flags.isEnabled(RULE_VERDICTS_FLAG, { orgId: tx.orgId, userId }), mayPlan: enabled && allowed.includes('document.edit'), maySetBudget: enabled && allowed.includes('project.manage') }
   }
   const run = async (ctx: RequestContext, projectId: string, row: RunRow | null): Promise<RecoveryRun> => {
     if (!row) throw new ApiError('not_found')
@@ -79,7 +82,8 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
       ...read,
       handle: async (ctx, { params }) => {
         const { tx } = orgScope(ctx)
-        return { items: await runList(tx, await readRuns(tx, params.projectId, RECOVERY_LIMITS.runsListed)), ...(await viewer(ctx, params.projectId)) }
+        const { enabled, mayPlan, maySetBudget } = await viewer(ctx, params.projectId)
+        return { items: await runList(tx, await readRuns(tx, params.projectId, RECOVERY_LIMITS.runsListed)), enabled, mayPlan, maySetBudget }
       },
     },
     'specs.recovery.create': {

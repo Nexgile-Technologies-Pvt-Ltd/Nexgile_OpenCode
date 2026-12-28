@@ -117,6 +117,24 @@ test('each person sees in the system what their own account may see, and never w
   expect(await areaEvents()).toEqual([['access.connected', 'sam', { connection: 'desk' }], ['access.connected', 'ben', { connection: 'desk' }]])
 })
 
+test('what comes back from another service than the one that was asked is not used, and the code of the right one still counts', async () => {
+  const issuer = desk.urls.servicely
+  await putDesk({ issuer, tells_issuer: true })
+  const url = await access.begin('finance', 'desk', { state: 's-1', challenge: createHash('sha256').update(VERIFIER).digest('base64url') })
+  const back = await fetch(`${url}&user=rita.requester`, { redirect: 'manual' })
+  const came = { code: new URL(back.headers.get('location')!).searchParams.get('code')!, verifier: VERIFIER }
+  for (const said of [undefined, null, 'https://login.example.com', `${issuer}/`]) {
+    expect(await access.problemOfAnswer('finance', 'desk', said ?? null)).toMatch(/^The answer (?:comes from another service|does not say from which)/)
+    expect(await access.complete('finance', 'desk', 'sam', { ...came, issuer: said })).toMatchObject({ kind: 'wrong' })
+  }
+  expect([asked, await stateOf('sam')]).toEqual([[], 'none'])
+  expect(await access.problemOfAnswer('finance', 'desk', issuer)).toBeNull()
+  expect(await access.complete('finance', 'desk', 'sam', { ...came, issuer })).toEqual({ kind: 'connected' })
+  // another service by name is another one to agree to
+  await putDesk({ issuer: 'https://login.example.com', tells_issuer: true })
+  expect(await stateOf('sam')).toBe('over')
+})
+
 test('a connection that signs in as itself sees what its own account may see, whoever the work is for, and the two never mix', async () => {
   const { 'rita.requester': few, 'olivia.owner': all } = DEV_SERVICELY.users
   await put('agents', { url: desk.urls.servicely, sign_in: { basic: { user: 'rita.requester' } } })

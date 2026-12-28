@@ -8,11 +8,10 @@
  * - A deleted chat is gone for the person at once, and for good a day later: what its answers cost counts until then.
  * - Nothing here logs or audits a text: ids, counts, the status and the cost.
  */
-import { sqlState, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
+import { sqlState, type Db, type OrgTx } from '@nexgile/db'
 import { STUDIO_ASSISTANT_LIMITS as L, type AgentChatAnswers, type AgentReadiness, type StudioAnswerError, type StudioChatSend, type StudioChatSent } from '@nexgile/platform-client'
 import { renderAgentChatAnswers } from '@nexgile/shared/specs/agent-chat-prompt'
 import type { z } from 'zod'
-import type { AuditSink } from '../../audit/sink.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
@@ -24,7 +23,8 @@ import { checkedAnswers } from '../../specs/agent-chat/questions.ts'
 import { readOwnAgentLimits } from '../../agent-limits/limits.ts'
 import { agentSpendToday, dailyCostDecision, dayCostRefusal, lockOrgAgentJobs, utcDay } from '../../specs/agent-jobs/limits.ts'
 import { decideReadiness } from '../../specs/agent-jobs/readiness.ts'
-import { openProject, type StudioActor } from '../projects/service.ts'
+import { refuseLocked } from '../locks/check.ts'
+import { openProject, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { takeDocuments } from './documents.ts'
 import { bringUpToDate, noteOutdated } from './draft.ts'
 import {
@@ -49,11 +49,8 @@ export interface AssistantTurn {
 }
 export type AnswerRef = Pick<AssistantTurn, 'orgId' | 'chatId' | 'messageId' | 'userId'>
 
-export interface AssistantEnv {
+export interface AssistantEnv extends StudioEnv {
   db: Db
-  queue: JobQueue
-  audit: AuditSink
-  now: () => number
   logger: Logger
   config: Pick<SpecsAgentConfig, 'chatMaxCostUsd' | 'chatWorkflowMaxCostUsd' | 'chatWorkflowTimeoutMs' | 'chatTurnsPerPersonPerDay' | 'orgDailyCostUsd'>
   usage?: UsageRecorder
@@ -148,6 +145,8 @@ export async function send(env: AssistantEnv, orgId: string, actor: AssistantAct
         throw new ApiError('limit_reached', `You can have at most ${L.chats} chats about a project. Delete one that you do not need.`, { details: { limit: 'studio_chats', max: L.chats } })
       }
       const project = await openProject(tx, projectId)
+      // an answer costs money, and nothing of it could be taken
+      await refuseLocked(env, tx, projectId, 'project')
       const words = await wordsOf(tx, chat, body)
       // DSI-6: what the organisation's rules about personal data refuse is refused, and what they mask is hidden
       const text = await enforceText(tx, words.text, words.answers ? L.answerChars : L.messageChars)

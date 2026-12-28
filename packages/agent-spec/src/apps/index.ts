@@ -2,7 +2,7 @@
  * What the check has to know about the systems of the catalogue of ready connections (`kind: app` in `connections.yaml`). This package knows
  * no system by itself: whoever checks a package hands in the facts of the systems that it names. `@nexgile/agent-connectors` has them.
  */
-import type { DataSchema, ObjectData } from '../schema/index.ts'
+import type { AgentPackage, AppCall, AppTrigger, DataSchema, Json, ObjectData } from '../schema/index.ts'
 
 export interface AppActionFacts {
   /** What `version` of a call names. */
@@ -24,8 +24,11 @@ export interface AppActionFacts {
 export interface AppStartFacts {
   version: string
   title: string
+  /** What a package can choose, such as only one project. */
   input: ObjectData
+  /** What is known of each thing that has happened. */
   output: ObjectData
+  rights: Array<{ name: string; title: string }>
 }
 
 export interface AppFacts {
@@ -40,3 +43,45 @@ export interface AppFacts {
 
 /** The facts by the id of the system: what `app` in `connections.yaml` names. */
 export type AppCatalogue = Readonly<Record<string, AppFacts>>
+
+/** What a program that knows no system hands in. Every package with a ready connection is refused then. */
+export const NO_APPS: AppCatalogue = {}
+
+/** The systems of the catalogue that a package names, each once: whoever loads the catalogue system by system needs these. */
+export const appsNamed = ({ connections }: Pick<Partial<AgentPackage>, 'connections'>): string[] => [...new Set(Object.values(connections?.connections ?? {}).flatMap(({ kind, app }) => (kind === 'app' && app !== undefined ? [app] : [])))].sort()
+
+const own = <T>(all: Readonly<Record<string, T>> | undefined, id: string): T | undefined => (all && Object.hasOwn(all, id) ? all[id] : undefined)
+
+export const appOf = (apps: AppCatalogue, id: string | undefined): AppFacts | undefined => (id === undefined ? undefined : own(apps, id))
+
+/** The action that a call names, in its version. */
+export const actionOf = (app: AppFacts | undefined, { action, version }: Pick<AppCall, 'action' | 'version'>): AppActionFacts | undefined => own(app?.actions, action)?.find((one) => one.version === version)
+
+/** What has to happen for a start of the kind `app`, in its version. */
+export const startOf = (app: AppFacts | undefined, { start, version }: Pick<AppTrigger, 'start' | 'version'>): AppStartFacts | undefined => own(app?.starts, start)?.find((one) => one.version === version)
+
+/**
+ * The input of a run that such a start begins: what `input` of the start says, and each field of the workflow that has the same name as one of
+ * what has happened. The check of a package and the Runtime both ask here.
+ */
+export function inputFrom({ input = {} }: Pick<AppTrigger, 'input'>, fields: readonly string[], given: readonly string[]): Record<string, Json> {
+  const byName = fields.filter((name) => given.includes(name) && !Object.hasOwn(input, name))
+  return { ...Object.fromEntries(byName.map((name) => [name, `\${output.${name}}`])), ...input }
+}
+
+/**
+ * What goes into the action: what `values` of the call says, and each field of the input that has the same name as one of the action.
+ * The check of a package and the Runtime both ask here, so what was checked is what is sent.
+ */
+export function valuesFor({ values = {} }: Pick<AppCall, 'values'>, fields: readonly string[], { input }: Pick<AppActionFacts, 'input'>): Record<string, Json> {
+  const byName = fields.filter((name) => Object.hasOwn(input.properties, name) && !Object.hasOwn(values, name))
+  return { ...Object.fromEntries(byName.map((name) => [name, `\${input.${name}}`])), ...values }
+}
+
+/** The schema with only those fields that the other one has too, however deep. */
+export function sharedFields(schema: DataSchema, other: DataSchema): DataSchema {
+  if (schema.type === 'array' && other.type === 'array') return { ...schema, items: sharedFields(schema.items, other.items) }
+  if (schema.type !== 'object' || other.type !== 'object') return schema
+  const both = Object.entries(schema.properties).filter(([name]) => Object.hasOwn(other.properties, name))
+  return { ...schema, properties: Object.fromEntries(both.map(([name, one]) => [name, sharedFields(one, other.properties[name]!)])), ...(schema.required && { required: schema.required.filter((name) => Object.hasOwn(other.properties, name)) }) }
+}

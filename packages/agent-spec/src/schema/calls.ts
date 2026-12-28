@@ -4,19 +4,21 @@
  * | Connection | Read | Action |
  * | --- | --- | --- |
  * | `http` | method and path | method and path |
- * | `mcp` | tool and its digest | tool and its digest |
+ * | `mcp` | tool and its digest, the address of a text, or a prompt and its digest | tool and its digest |
  * | `sql` | table and columns, or a query that a person wrote | not possible |
  * | `servicenow` | table and columns | record to make or change |
  * | `sharepoint` | search | not possible |
  * | `worker` | function | function |
  * | `documents` | search, or the facts about a thing | not possible |
+ * | `app` | an action of the ready connection that changes nothing | one that changes something |
  *
  * No address and no secret stands here: they are in the settings of the area.
  */
 import { z } from 'zod'
+import { addressProblem, MAX_ADDRESS } from '../mcp/resource.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { PERSON_PARAMETER, readQuery } from './query.ts'
-import { FieldNameSchema, text } from './text.ts'
+import { FieldNameSchema, IdSchema, text } from './text.ts'
 import { DurationSchema, ExpressionSchema, JsonSchema, Sha256Schema, TemplateSchema } from './values.ts'
 
 const name = text({ max: PACKAGE_LIMITS.value, lines: 'one' })
@@ -80,6 +82,25 @@ export const HttpActionCallSchema = z.strictObject({ method: z.enum(['POST', 'PU
 export const ToolCallSchema = z.strictObject({
   tool: name.describe('The name of one tool of the MCP server.'),
   digest: Sha256Schema.describe('The digest of the name, the description and both schemas of the tool. When the server changes one of them, the tool is refused.'),
+})
+
+/** A text of an MCP server, by its address. What stands in it can change each day, as in every system that is read. */
+export const ResourceReadCallSchema = z.strictObject({
+  resource: z
+    .string()
+    .superRefine((value, ctx) => {
+      const problem = addressProblem(value)
+      if (problem !== null) ctx.addIssue({ code: 'custom', message: problem })
+    })
+    .meta({ pattern: '^[A-Za-z][A-Za-z0-9+.-]*:', maxLength: MAX_ADDRESS })
+    .describe('The address of one text of the MCP server. A field of the input stands in braces: "invoices://{invoiceId}".'),
+})
+
+/** A prompt of an MCP server. It can tell an agent what to do, so it is pinned as a tool is. */
+export const PromptReadCallSchema = z.strictObject({
+  prompt: name.describe('The name of one prompt of the MCP server.'),
+  digest: Sha256Schema.describe('The digest of the prompt: its description, its values and its text with a sign in place of each value that comes later. When the server changes one of them, the prompt is refused.'),
+  values: z.record(name, TemplateSchema).describe('For each value of the prompt a fixed text, which the server gets, or a field of the input: "${input.customer}". The server never sees a field of the input. Without "values", each field of the input is the value of the same name.').optional(),
 })
 
 export const FunctionCallSchema = z.strictObject({
@@ -178,16 +199,38 @@ export const RecordActionCallSchema = z
     if (value.change === 'create' && value.record !== undefined) ctx.addIssue({ code: 'custom', message: 'A new record has no id yet. Take "record" out.', path: ['record'] })
   })
 
+/** Which version of something in the catalogue of ready connections. A number would lose what "1" and "1.0" are. */
+export const AppVersionSchema = z.string({ error: 'Write the version in quotes: "1".' }).regex(/^[1-9][0-9]{0,3}$/, { error: 'A version is a whole number in quotes: "1".' })
+
+/** What a ready connection does (`kind: app`). Its catalogue knows the request, the right that it needs, and what comes back. */
+const appCall = {
+  action: IdSchema.describe('What the ready connection does, by its id in the catalogue: "find-tasks".'),
+  version: AppVersionSchema.describe('The version of it with which the package was tested, in quotes. A newer one can ask for something else.'),
+  values: z
+    .record(FieldNameSchema, JsonSchema)
+    .describe('What it gets, where the input has no field of the same name: a fixed value, or "${input.orderId}". A field of the input that has the same name goes in by itself.')
+    .optional(),
+}
+export const AppReadCallSchema = z.strictObject({
+  ...appCall,
+  limit: z.int().min(1).max(PACKAGE_LIMITS.readRows).describe('The most entries, for one that gives a list. Its pages are read until then.').optional(),
+})
+export const AppActionCallSchema = z.strictObject(appCall)
+
 export const ReadCallSchema = z
-  .union([HttpReadCallSchema, ToolCallSchema, TableReadCallSchema, QueryReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, FunctionCallSchema], {
-    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "table" with "columns", "query", "search", "facts", or "function" and "version".',
+  .union([HttpReadCallSchema, ToolCallSchema, ResourceReadCallSchema, PromptReadCallSchema, TableReadCallSchema, QueryReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, FunctionCallSchema, AppReadCallSchema], {
+    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "resource", "prompt" and "digest", "table" with "columns", "query", "search", "facts", "function" and "version", or "action" and "version" of a ready connection.',
   })
   .meta({ id: 'ReadCall' })
 export type ReadCall = z.infer<typeof ReadCallSchema>
 
 export const ActionCallSchema = z
-  .union([HttpActionCallSchema, ToolCallSchema, RecordActionCallSchema, FunctionCallSchema], {
-    error: 'Say how the system is called: "method" and "path", "tool" and "digest", "table" with "change" and "values", or "function" and "version".',
+  .union([HttpActionCallSchema, ToolCallSchema, RecordActionCallSchema, FunctionCallSchema, AppActionCallSchema], {
+    error: 'Say how the system is called: "method" and "path", "tool" and "digest", "table" with "change" and "values", "function" and "version", or "action" and "version" of a ready connection.',
   })
   .meta({ id: 'ActionCall' })
 export type ActionCall = z.infer<typeof ActionCallSchema>
+
+export type AppCall = z.infer<typeof AppReadCallSchema>
+/** Whether a call goes to a ready connection. No other form has a field "action". */
+export const isAppCall = <Call extends ReadCall | ActionCall>(call: Call): call is Extract<Call, { action: string }> => 'action' in call

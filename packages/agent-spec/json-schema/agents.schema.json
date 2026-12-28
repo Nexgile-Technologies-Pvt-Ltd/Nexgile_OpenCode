@@ -78,6 +78,41 @@
           },
           "description": "Names of folders in skills/."
         },
+        "prompts": {
+          "minItems": 1,
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "read": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64,
+                "description": "A read whose \"call\" names a \"prompt\"."
+              },
+              "with": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                  "maxLength": 64
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 10000
+                },
+                "description": "A text for each value of the prompt: \"${input.customer}\". The agent gets it as data beside its instructions, and the server never sees it."
+              }
+            },
+            "required": [
+              "read"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Prompts of MCP servers that belong to the instructions. Each is the one that its read pins, so a server cannot change what the agent has to do."
+        },
         "memory": {
           "type": "object",
           "properties": {
@@ -386,9 +421,22 @@
                 "time",
                 "email",
                 "uri",
-                "file"
+                "file",
+                "sql",
+                "openapi"
               ],
               "description": "What the text holds. \"decimal\" is an exact number, such as an amount."
+            },
+            "database": {
+              "type": "string",
+              "enum": [
+                "postgres",
+                "sqlserver",
+                "mysql",
+                "mariadb",
+                "oracle"
+              ],
+              "description": "The kind of database that has to read it, for the format \"sql\"."
             },
             "enum": {
               "minItems": 1,

@@ -93,6 +93,7 @@ import { linkCheckEnv, treeReadDeps } from './specs/design-docs/routes.ts'
 import { registerTreeReadJobs } from './specs/design-docs/tree-store.ts'
 import { registerFeatureRecheckJobs, startRechecks } from './specs/feature-rechecks/index.ts'
 import { registerCodeSortsJobs, startCodeSorts } from './specs/code-sorts/index.ts'
+import { startRuleVerdicts } from './specs/rule-verdicts/env.ts'
 import { registerOldSystemJobs, watchOldSystems } from './specs/old-system/index.ts'
 import { registerOldSpecsJobs, startOldSpecs } from './specs/old-specs/index.ts'
 import { registerProductForkJobs, startProductForks } from './specs/product-forks/index.ts'
@@ -108,6 +109,7 @@ import { testBugsEnvOf, testsJobEnv } from './testing/routes.ts'
 import { registerLostProgramJobs } from './specs/lost-programs/session.ts'
 import { configureTestAgent, registerTestAgentJobs, testAgentEnvOf } from './testing/agent-run.ts'
 import { registerRulePointsJob } from './testing/rule-sightings.ts'
+import { registerTestDataJobs } from './testing/test-data/routes.ts'
 import { documentFilesEnv, registerDocumentFileJobs } from './specs/doc-files/routes.ts'
 import { registerDifferences, registerDifferencesExportPart, startDifferencePushes } from './drift/differences/index.ts'
 import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from './drift/index.ts'
@@ -158,6 +160,7 @@ import { registerRuleChecksJob } from './specs/rule-checks/reminders.ts'
 import { questionRemindersEnv, registerSourceQuestionsJob } from './specs/source-questions/reminders.ts'
 import { ruleChecksEnv, startRuleChecks } from './specs/rule-checks/service.ts'
 import { registerExplainRuleKind } from './specs/rule-why/kind.ts'
+import { registerSkillTryKind } from './specs/skill-learning/tries.ts'
 import { codeOwnersOn } from './specs/code-owners/files.ts'
 import { readOwnersAfterPush } from './specs/code-owners/pushes.ts'
 import { startCodeOwners } from './specs/code-owners/service.ts'
@@ -186,6 +189,7 @@ import { registerFeedbackDeletionStep, registerFeedbackExportParts, registerFeed
 import { startAutomationAccessPauses } from './automations/access.ts'
 import { registerHandoverJobs, startHandover } from './handover/index.ts'
 import { registerAutomationDeletionStep, registerAutomationExportParts } from './automations/privacy.ts'
+import { registerRunChangesExportPart } from './handoff/privacy.ts'
 import { registerSkillProposalsExportPart } from './specs/skill-learning/privacy.ts'
 import { automationsEnvOf } from './automations/routes.ts'
 import { registerAutomationJobs, startAutomationTriggers } from './automations/triggers/index.ts'
@@ -724,6 +728,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // OLD-2: agents say which code is about the business
     const stopCodeSorts = startCodeSorts(deps)
     deps.lifecycle.onShutdown('specs.code_sorts', async () => stopCodeSorts())
+    const stopRuleVerdicts = startRuleVerdicts(deps)
+    deps.lifecycle.onShutdown('specs.rule_verdicts', async () => stopRuleVerdicts())
     // OLD-1: the steps of an old system that go on by themselves
     const stopOldSystems = watchOldSystems(deps)
     deps.lifecycle.onShutdown('specs.old_system', async () => stopOldSystems())
@@ -819,6 +825,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSourceQuestionsJob(registry, () => questionRemindersEnv(deps))
     // DBR-3.2: the agent job behind "Why?" beside a rule, also where this process answers no request
     registerExplainRuleKind()
+    // LRN-5: the agent job that tries a proposal for a skill on old questions, there too
+    registerSkillTryKind()
     // RPO-16: the agent job that compares the same capability of several systems, there too
     registerCompareFeaturesKind()
     // DSI-2: the company's standards every minute: files read again, exceptions that ended, designs that are due
@@ -827,6 +835,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCodeImportJobs(registry, () => codeImportsEnv(deps), () => comparisonEnv(deps))
     const removeComparisonPushes = registerComparisonPushes(deps.git.bus, comparisonEnv(deps))
     deps.lifecycle.onShutdown('specs.code_imports.pushes', async () => removeComparisonPushes())
+    // OLD-8: uploaded test data looked at and made harmless, and the sweep of what its time deletes
+    registerTestDataJobs(registry, () => deps)
     // IMP-9: what a project has on SAP or Salesforce, read from its repositories, and each upgrade held against the vendor's notes
     registerPlatformUpgradeJobs(registry, () => platformEnv(deps))
     // SGN-3: the files people ask for, each made by a process of its own, and the daily sweep of the old ones
@@ -1066,7 +1076,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerStudioRuntimeJobs(registry)
     // LIB-1: the agents of other platforms are asked for their cards
     registerStudioRegistryJobs(registry, studioRegistryOn)
-    registerStudioExportPart()
+    registerStudioExportPart((tx, c, value) => deps.keys.decryptForOrg(tx, c, value))
     registerStudioDeletionStep()
     // STU-11: each version of a connected project is a commit, and a push that changes its folder is a version
     registerStudioGitJobs(registry, () => studioGitEnv(deps))
@@ -1100,6 +1110,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerReadPastVersionsKind()
     registerAutomationExportParts()
     registerSkillProposalsExportPart()
+    registerRunChangesExportPart()
     registerAutomationDeletionStep()
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)

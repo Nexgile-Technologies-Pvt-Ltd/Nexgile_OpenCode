@@ -88,6 +88,7 @@ export function checkNames(known: Known, add: Add): void {
       })
     }
     agent.skills?.forEach((name, index) => file(from, ['skills', index], 'skills', name))
+    agent.prompts?.forEach(({ read }, index) => file(from, ['prompts', index, 'read'], 'reads', read))
     agent.team?.helpers.forEach(({ agent: helper, hands_over }, index) => {
       file(from, ['team', 'helpers', index, 'agent'], 'agents', helper)
       hands_over?.forEach((name, at) => file(from, ['team', 'helpers', index, 'hands_over', at], 'objects', name))
@@ -100,6 +101,12 @@ export function checkNames(known: Known, add: Add): void {
 
   for (const [id, workflow] of Object.entries(pkg.workflows)) {
     const from = filePath('workflows', id)
+    for (const [index, trigger] of workflow.triggers.entries()) {
+      if (trigger.kind !== 'app') continue
+      const kind = inside(from, ['triggers', index, 'connection'], 'connections', trigger.connection)
+      if (kind === null || kind === 'app') continue
+      add({ code: 'WRONG_CONNECTION', file: from, path: ['triggers', index, 'connection'], message: `A start of the kind "app" needs a ready connection, and "${trigger.connection}" is of the kind "${kind}".`, fix: `Name a connection of the kind "app" ${HERE}, or let the other system start the workflow with "kind: event".` })
+    }
     for (const { step, path } of known.stepsOf(workflow)) {
       const used = usedBy(step)
       if (used) file(from, [...path, step.kind], used.part, used.id)
@@ -224,8 +231,9 @@ const PARTS_ALONE = { workflow: 'workflows', agent: 'agents', rule: 'rules', act
 /** Whether a person decides this rule. One that cannot be read may be such a rule. */
 const canDecide = (known: Known, id: string): boolean => known.rule(id)?.decided_by !== undefined || known.is('rules', id) === 'broken'
 
-/** Whether a run can wait for a person at this step. An agent waits when one of its tools has to be approved, or for a rule that a person decides. */
+/** Whether a run can wait for a person at this step. An agent waits when one of its tools has to be approved, or for a rule that a person decides. An MCP server can ask something before it answers a read. */
 const canAsk = (known: Known, step: Step): boolean =>
+  (step.kind === 'read' && known.connection(known.pkg.reads[step.read]?.connection ?? '')?.kind === 'mcp') ||
   step.kind === 'ask' || step.kind === 'action' || step.kind === 'agent' || (step.kind === 'rule' && (canDecide(known, step.rule) || known.is('rules', step.rule) === 'absent'))
 
 /** What a step uses by its name. Its field is called like its kind. */
@@ -243,10 +251,11 @@ export function usedBy(step: Step): { part: 'agents' | 'reads' | 'rules' | 'acti
 /** The kinds of connections for which a call is written (the table in `../schema/calls.ts`). */
 function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
   if ('method' in call) return ['http']
-  if ('tool' in call) return ['mcp']
+  if ('tool' in call || 'resource' in call || 'prompt' in call) return ['mcp']
   if ('function' in call) return ['worker']
   if ('search' in call) return ['documents', 'sharepoint']
   if ('facts' in call) return ['documents']
+  if ('action' in call) return ['app']
   if ('change' in call) return ['servicenow']
   if ('query' in call) return ['sql']
   return ['sql', 'servicenow']
@@ -254,10 +263,11 @@ function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
 
 const CALL_OF: Record<ConnectionKind, string> = {
   http: '"method" and "path"',
-  mcp: '"tool" and "digest"',
+  mcp: '"tool" and "digest", or for a read also "resource", or "prompt" and "digest"',
   sql: '"table" with "columns", or "query"',
   sharepoint: '"search"',
   servicenow: '"table" with "columns" for a read, or with "change" and "values" for an action,',
   worker: '"function" and "version"',
   documents: '"search" or "facts"',
+  app: '"action" and "version"',
 }

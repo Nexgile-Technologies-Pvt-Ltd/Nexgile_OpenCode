@@ -7,11 +7,14 @@
  * `when`, when the run goes on after it failed, or when it stands in a branch that is not always taken. Who asks `is_missing` answers this for
  * the steps inside, and for the steps behind when the run ends where the value is missing.
  */
+import { appOf, startOf, type AppCatalogue } from '../apps/index.ts'
 import { checkExpression, checkTemplate, checkValue, fieldOfData, typeOfData } from '../expr/index.ts'
 import type { CheckedExpression, CheckedTemplate, CheckedValue, ExprField, ExprProblem, ExprReference, ExprType, ExprTypes, Json } from '../expr/index.ts'
 import type { Action } from '../schema/actions.ts'
 import { limitsOf, needsApproval } from '../schema/actions.ts'
+import type { Agent } from '../schema/agents.ts'
 import type { AskMail, Outside } from '../schema/asks.ts'
+import type { AppCall } from '../schema/calls.ts'
 import { withoutLimits } from '../schema/data.ts'
 import type { DataSchema, ObjectData } from '../schema/data.ts'
 import { formShape } from '../schema/forms.ts'
@@ -25,8 +28,9 @@ import { testedBy } from '../schema/tests.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { PackageJudge } from '../schema/judges.ts'
 import { finishedBefore, listsInside, stepsBefore, walkSteps, workflowsOf } from '../schema/workflows.ts'
-import type { Step, StepPath, Workflow } from '../schema/workflows.ts'
+import type { AppTrigger, Step, StepPath, Workflow } from '../schema/workflows.ts'
 import { checkRule } from '../tables/index.ts'
+import { checkAddress } from './address.ts'
 import { checkHttpCall } from './http.ts'
 import { checkDatabaseRead } from './reads.ts'
 
@@ -61,8 +65,8 @@ const IN_ADDRESS = [...ONE_VALUE, 'boolean', 'list'] as const
 const AMOUNT = ['decimal', 'money', 'whole', 'text'] as const
 const HOW_OFTEN = ['whole'] as const
 
-/** The parts of a package that a step can name. */
-export type Known = Partial<Pick<AgentPackage, 'agents' | 'workflows' | 'reads' | 'rules' | 'actions' | 'tests'>>
+/** The parts of a package that a step can name, and what the catalogue knows of the ready connections. */
+export type Known = Partial<Pick<AgentPackage, 'agents' | 'workflows' | 'reads' | 'rules' | 'actions' | 'tests' | 'connections'>> & { apps?: AppCatalogue }
 
 const own = <T>(all: Readonly<Record<string, T>> | undefined, id: string): T | undefined => (all && Object.hasOwn(all, id) ? all[id] : undefined)
 const UNKNOWN: ExprType = { kind: 'unknown' }
@@ -137,7 +141,15 @@ class WorkflowPlaces {
     triggers.forEach((trigger, index) => {
       if (trigger.case_key !== undefined) this.places.push({ form: 'expression', path: ['triggers', index, 'case_key'], text: trigger.case_key, types, result: ONE_VALUE })
       if (trigger.kind === 'schedule') this.places.push({ form: 'value', path: ['triggers', index, 'input'], value: trigger.input ?? {}, types: {}, into: this.workflow.input })
+      if (trigger.kind === 'app') this.appStart(trigger, index)
     })
+  }
+
+  /** What has happened there, only the catalogue knows. Without it, or when it has no such start, the check of the package says so (`../check/apps.ts`). */
+  private appStart(trigger: AppTrigger, index: number): void {
+    const { connections, apps = {} } = this.known
+    const facts = startOf(appOf(apps, own(connections?.connections, trigger.connection)?.app), trigger)
+    if (facts) this.places.push({ form: 'value', path: ['triggers', index, 'input'], value: trigger.input ?? {}, types: { output: typeOfData(facts.output), hasNoRun: true } })
   }
 
   end(): void {
@@ -399,6 +411,7 @@ export function placesOfAction(action: Action, known: Known): Place[] {
     if (call.record !== undefined) places.push({ form: 'template', path: ['call', 'record'], text: call.record, types: inCall, result: ONE_VALUE })
     places.push({ form: 'value', path: ['call', 'values'], value: call.values, types: inCall })
   }
+  if ('action' in call) places.push(...placesOfApp(call, inCall))
   return places
 }
 
@@ -412,15 +425,30 @@ function placesOfHttp(call: Extract<Action['call'] | Read['call'], { method: str
   ]
 }
 
+/** What each field takes, only the catalogue knows: the check of the package looks at it (`../check/apps.ts`). */
+const placesOfApp = ({ values }: AppCall, types: ExprTypes): Place[] => (values === undefined ? [] : [{ form: 'value', path: ['call', 'values'], value: values, types }])
+
+/** Each text of a list of values. One that may be empty leaves its place empty. */
+const textsIn = (values: Readonly<Record<string, string>>, path: PlacePath, types: ExprTypes): Place[] =>
+  Object.entries(values).map(([name, text]) => ({ form: 'template', path: [...path, name], text, types, result: ONE_VALUE, mayLack: true }))
+
+/** What an agent gives to the prompts in its instructions. */
+export function placesOfAgent({ prompts = [], input }: Pick<Agent, 'prompts' | 'input'>): Place[] {
+  const types: ExprTypes = { input: input ? typeOfData(input) : { kind: 'object', fields: {} }, hasNoRun: true }
+  return prompts.flatMap(({ with: given = {} }, index) => textsIn(given, ['prompts', index, 'with'], types))
+}
+
 export function placesOfRead(read: Read): Place[] {
   const { call } = read
   const types: ExprTypes = { input: typeOfData(read.input), hasNoRun: true }
+  if ('action' in call) return placesOfApp(call, types)
   if ('method' in call) return placesOfHttp(call, types, read.output)
   if ('search' in call) return [{ form: 'template', path: ['call', 'search'], text: call.search, types, result: ONE_VALUE }]
   if ('facts' in call) {
     const one = (name: 'facts' | 'to', text: string): Place => ({ form: 'template', path: ['call', name], text, types, result: ONE_VALUE, ...(name === 'to' && { mayLack: true }) })
     return [one('facts', call.facts), ...(call.to === undefined ? [] : [one('to', call.to)])]
   }
+  if ('prompt' in call) return textsIn(call.values ?? {}, ['call', 'values'], types)
   if (!('columns' in call)) return []
   return (call.where ?? []).flatMap((condition, index): Place[] => (condition.value === undefined ? [] : [{ form: 'value', path: ['call', 'where', index, 'value'], value: condition.value, types }]))
 }
@@ -538,12 +566,15 @@ export function placesOfJudge({ id, of }: PackageJudge, known: Known): Place[] {
 }
 
 /** Every place of the package outside its rules, with its file. A rule is checked as a whole: `checkRule` of `../tables`. */
-export function placesOf(pkg: AgentPackage): Array<Place & { file: string }> {
+export function placesOf(pkg: AgentPackage, apps?: AppCatalogue): Array<Place & { file: string }> {
   const all: Array<Place & { file: string }> = []
   const add = <T>(part: PartName, items: Readonly<Record<string, T>>, find: (item: T) => Place[]) => {
     for (const [id, item] of Object.entries(items)) all.push(...find(item).map((place) => ({ ...place, file: filePath(part, id) })))
   }
-  add('workflows', pkg.workflows, (workflow) => placesOfWorkflow(workflow, pkg))
+  // one for all: what the workflows give is worked out once for it
+  const known = apps ? { ...pkg, apps } : pkg
+  add('workflows', pkg.workflows, (workflow) => placesOfWorkflow(workflow, known))
+  add('agents', pkg.agents, placesOfAgent)
   add('reads', pkg.reads, placesOfRead)
   add('actions', pkg.actions, (action) => placesOfAction(action, pkg))
   add('tests', pkg.tests, (test) => placesOfTest(test, pkg))
@@ -607,7 +638,7 @@ export interface PackageExprProblem extends ExprProblem {
  * What is wrong with the expressions, the texts with references, the rules and the queries of a package. `seen` gets every place with what
  * its check found, for who wants to look at the expressions too (PKG-4).
  */
-export function checkExpressions(pkg: AgentPackage, seen?: (place: Place & { file: string }, check: PlaceCheck) => void): PackageExprProblem[] {
+export function checkExpressions(pkg: AgentPackage, seen?: (place: Place & { file: string }, check: PlaceCheck) => void, apps?: AppCatalogue): PackageExprProblem[] {
   const found: PackageExprProblem[] = []
   const add = (file: string, { errors, warnings }: Pick<PlaceCheck, 'errors' | 'warnings'>) => {
     found.push(...errors.map((problem) => ({ ...problem, severity: 'error' as const, file })), ...warnings.map((problem) => ({ ...problem, severity: 'warning' as const, file })))
@@ -616,9 +647,10 @@ export function checkExpressions(pkg: AgentPackage, seen?: (place: Place & { fil
   for (const [id, read] of Object.entries(pkg.reads)) {
     add(filePath('reads', id), checkDatabaseRead(read, pkg.connections))
     add(filePath('reads', id), checkHttpCall(read))
+    add(filePath('reads', id), checkAddress(read))
   }
   for (const [id, action] of Object.entries(pkg.actions)) add(filePath('actions', id), checkHttpCall(action))
-  for (const place of placesOf(pkg)) {
+  for (const place of placesOf(pkg, apps)) {
     const check = checkPlace(place)
     seen?.(place, check)
     add(place.file, check)

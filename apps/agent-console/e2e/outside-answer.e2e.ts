@@ -2,6 +2,7 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { heardOn, listen } from './support/heard.ts'
 import { saidIn } from './support/said.ts'
 
 interface Asked {
@@ -347,4 +348,114 @@ test('an operator sees the rules and changes nothing, an auditor of an area with
   await page.goto(`${bench.address}/areas/finance/overview`)
   await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Overview' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'People outside' })).toHaveCount(0)
+})
+
+test('a program that looks at emails opens the link, follows it and runs the page: nothing is answered, and nobody gets a code', async ({ browser, request, bench }) => {
+  const email = address()
+  const asked = await ask(bench, email)
+  for (const method of ['HEAD', 'GET', 'OPTIONS', 'POST']) await request.fetch(asked.page, { method })
+  const { context, page } = await phoneOf(browser)
+  for (let times = 0; times < 3; times++) {
+    await page.goto(asked.page, { waitUntil: 'networkidle' })
+    await expect(page.getByRole('button', { name: 'Send me the code' })).toBeVisible()
+  }
+  await page.close({ runBeforeUnload: true })
+  expect(await bench.tell('outsideIs', { area: 'envoy', invitation: asked.invitation })).toMatchObject({ state: 'asked', link: 1, openedAt: null })
+  expect((await bench.tell('mails', { to: email, words: 'Your code is' })).texts).toEqual([])
+  await context.close()
+})
+
+test('among a thousand people outside: the page of one of them, the inbox and the domains come in less than a second, and a domain is found', async ({ browser, page: inside, context, bench }) => {
+  const email = address()
+  const asked = await ask(bench, email, { area: 'legation' })
+  await bench.tell('outsideCrowd', { area: 'legation', id: asked.id, count: 1000 })
+  const { context: phone, page } = await phoneOf(browser)
+  await listen(context)
+  await openWithCode(page, bench, asked, email)
+  await expect(heading(page, /Jonas Weber/)).toBeVisible()
+  await bench.signInAs(context, 'Adam Admin', { legation: ['administrator', 'approver'] })
+  const timed = async (what: string, open: () => Promise<unknown>): Promise<void> => {
+    const took: number[] = []
+    for (let n = 0; n < 10; n++) {
+      const began = Date.now()
+      await open()
+      took.push(Date.now() - began)
+    }
+    took.sort((a, b) => a - b)
+    console.log(`[FLW-9] ${what}: ${took.join(', ')} ms`)
+    expect(took[8]).toBeLessThan(1000)
+  }
+  await timed('the page of somebody outside', async () => {
+    await page.goto('about:blank')
+    await page.goto(asked.page)
+    await expect(heading(page, /Jonas Weber/)).toBeVisible()
+  })
+  await timed('what is asked, in the inbox', async () => {
+    await inside.goto(`${bench.address}/areas/legation/inbox/${asked.id}`)
+    await expect(inside.getByRole('main')).toContainText(email)
+  })
+  await timed('1,001 domains', async () => {
+    await inside.goto(`${bench.address}/areas/legation/outside`)
+    await expect(rows(inside)).toHaveCount(1001)
+  })
+  const search = inside.getByRole('searchbox', { name: 'Domain, package or reason' })
+  await search.fill(' CUSTOMER-0007 ')
+  await inside.keyboard.press('Enter')
+  await expect(rows(inside)).toHaveCount(1)
+  await expect(inside).toHaveURL(/outside\?search=CUSTOMER-0007$/)
+  await expect(search).toBeFocused()
+  await expect.poll(async () => (await heardOn(inside)).filter(({ by }) => by === 'voice').map(({ text }) => text)).toEqual(['The list shows 1 entry.'])
+  await search.fill('nowhere')
+  await inside.keyboard.press('Enter')
+  await expect(inside.getByRole('main')).toContainText('No domain fits.')
+  await expectAccessible(inside)
+  await inside.goBack()
+  await expect(rows(inside)).toHaveCount(1)
+  await phone.close()
+})
+
+test('the whole way with the keyboard alone, on 320 pixels in the dark, for a name of 200 characters in three alphabets', async ({ browser, context, page: inside, bench }) => {
+  const email = address()
+  const name = `Jörg <b>שלום</b> 🙂 ${'Ångström-Weißenbacher '.repeat(9)}`.slice(0, 199) + 'Z'
+  const asked = await ask(bench, email, { about: 'approval', person: { name } })
+  const { context: phone, page } = await phoneOf(browser, { viewport: { width: 320, height: 640 }, colorScheme: 'dark', reducedMotion: 'reduce' })
+  const tabTo = async (role: 'button' | 'radio', words: string): Promise<void> => {
+    const wanted = page.getByRole(role, { name: words, exact: true })
+    await expect(wanted).toBeVisible()
+    for (let times = 0; times < 20 && !(await wanted.evaluate((one) => one === document.activeElement)); times++) {
+      await page.keyboard.press('Tab')
+      expect(await page.evaluate(() => document.activeElement?.matches(':focus-visible'))).toBe(true)
+    }
+    await expect(wanted).toBeFocused()
+    await page.waitForTimeout(750)
+  }
+  await page.goto(asked.page)
+  await tabTo('button', 'Send me the code')
+  await page.keyboard.press('Enter')
+  await expect(page.getByLabel('The code from the email')).toBeFocused()
+  await page.keyboard.type(await codeFor(bench, email))
+  await page.waitForTimeout(750)
+  await page.keyboard.press('Enter')
+  await expect(heading(page, /you are asked for an answer$/)).toContainText(name)
+  await expect(page.locator('h1 b')).toHaveCount(0)
+  await fits(page)
+  await expectAccessible(page)
+  await tabTo('radio', 'Yes')
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('radio', { name: 'No' })).toBeChecked()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('textbox')).toBeFocused()
+  await page.keyboard.type('Zu spät 🙂 שלום <b>')
+  await tabTo('button', 'Send the answer')
+  await page.keyboard.press('Enter')
+  await expect(heading(page, 'Thank you')).toBeFocused()
+  await fits(page)
+
+  await bench.signInAs(context, 'Adam Admin', { envoy: ['administrator', 'approver'] })
+  await inside.setViewportSize({ width: 320, height: 640 })
+  await inside.goto(`${bench.address}/areas/envoy/inbox/${asked.id}`)
+  await expect(inside.getByRole('main')).toContainText(name)
+  await expect(inside.getByRole('main')).toContainText('Zu spät 🙂 שלום <b>')
+  await fits(inside)
+  await phone.close()
 })

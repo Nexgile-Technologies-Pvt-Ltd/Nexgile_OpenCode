@@ -5,18 +5,19 @@
  * draft may run and what it reaches; the refusals here are so that nobody waits for an answer that is known. Studio runs nothing itself.
  *
  * What a person typed in, what the steps gave and what was said is encrypted with the organisation's key, and is deleted with the order after
- * 30 days.
+ * 30 days. The files that were handed in for a try are in files.ts.
  */
 import type { OrgTx } from '@nexgile/db'
-import { StudioLinkOrder, TRY_LIMITS, TrySaid } from '@nexgile/agent-spec/studio-link'
-import { STUDIO_TRY_LIMITS as L, type StudioNewTry, type StudioTry, type StudioTryList, type StudioTryLook } from '@nexgile/platform-client'
+import { type StudioLinkFile, StudioLinkOrder, TRY_LIMITS, TrySaid } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_TRY_LIMITS as L, type StudioNewTry, type StudioTry, type StudioTryFile, StudioTryFiles, type StudioTryList, type StudioTryLook } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg } from '../../notifications/email-data.ts'
 import { openProject, type StudioActor } from '../projects/service.ts'
 import { person } from '../projects/store.ts'
 import { makeOrder, ORDER_LABEL, readOrder, stopOrder, tellRuntime, type OrderEnv } from '../runtimes/orders.ts'
 import { usableRuntime } from '../runtimes/store.ts'
-import { findTry, insertTry, isOver, listSaid, listTogether, listTries, SAID_LABEL, SAID_PROBLEM_LABEL, stateOfTry, STEP_LABEL, stepsAfter, tryJson, type TryRow } from './store.ts'
+import { filesForOrder, filesForPage } from './files.ts'
+import { findTry, insertTry, isOver, listSaid, listTogether, listTries, SAID_LABEL, SAID_PROBLEM_LABEL, type SaidRow, stateOfTry, STEP_LABEL, stepsAfter, tryJson, type TryRow } from './store.ts'
 
 export interface TryEnv extends OrderEnv {
   decryptForOrg: DecryptForOrg
@@ -34,11 +35,16 @@ async function oneTry(tx: OrgTx, projectId: string, tryId: string): Promise<TryR
   return row
 }
 
-/** What the person typed in when the try was started. */
-async function typedIn(env: TryEnv, tx: OrgTx, tryId: string): Promise<unknown> {
+/** What the person typed in when the try was started, and the files beside it. */
+async function typedIn(env: TryEnv, tx: OrgTx, tryId: string): Promise<{ input: unknown; files: StudioLinkFile[] }> {
+  const order = await readTry(env, tx, tryId)
+  return { input: order?.input ?? null, files: order?.files ?? [] }
+}
+
+async function readTry(env: Pick<TryEnv, 'decryptForOrg'>, tx: OrgTx, tryId: string): Promise<Extract<StudioLinkOrder, { do: 'try' }> | null> {
   const [row] = await tx.named('studio.tries.order')<{ order: Uint8Array }>`select order_encrypted as "order" from studio_runtime_orders where org_id = ${tx.orgId} and id = ${tryId}`
   const order = StudioLinkOrder.parse(JSON.parse(textOf(await env.decryptForOrg(tx, { label: ORDER_LABEL, id: tryId }, unpackEncrypted(new Uint8Array(row!.order))))))
-  return order.do === 'try' ? order.input : null
+  return order.do === 'try' ? order : null
 }
 
 export async function tryList(tx: OrgTx, projectId: string, before: string | null): Promise<StudioTryList> {
@@ -52,10 +58,11 @@ export async function tryList(tx: OrgTx, projectId: string, before: string | nul
 /** One try for each model, all of them or none. */
 export async function startTries(env: TryEnv, tx: OrgTx, actor: StudioActor, projectId: string, body: StudioNewTry): Promise<StudioTry[]> {
   const { runtimeId, area, version, start, models, from } = body
-  let { input } = body
+  let { input, files } = body
   if ((input === undefined) === (from === undefined)) {
     throw new ApiError('validation_failed', undefined, { details: [{ path: 'input', message: from ? 'has to be left out: the try goes on with the input of the one before it' : 'is missing' }] })
   }
+  if (from && files) throw new ApiError('validation_failed', undefined, { details: [{ path: 'files', message: 'has to be left out: the try goes on with the input of the one before it' }] })
   const runtime = await usableRuntime(tx, runtimeId)
   const said = runtime && 'areas' in runtime.said ? runtime.said.areas.find(({ id }) => id === area) : undefined
   if (from) {
@@ -66,16 +73,20 @@ export async function startTries(env: TryEnv, tx: OrgTx, actor: StudioActor, pro
     if (state === 'not_run') refuse('nothing_to_go_on_from', 'No run came of the try before this one, so nothing of it can be taken over. Start from the beginning.')
     if (before.runtimeId !== runtimeId || before.area !== area) refuse('other_place', `Only the Runtime "${before.runtimeName}" knows what the steps of the try before this one gave, in its area "${before.area}". Start there, or from the beginning.`)
     if (before.startKind !== start.kind || before.startId !== start.id) refuse('other_start', 'The try before this one was one of another workflow or agent. Start from the beginning.')
-    input = await typedIn(env, tx, before.id)
+    const typed = await typedIn(env, tx, before.id)
+    input = typed.input
+    files = filesForPage(typed.files)
   }
   const missing = said?.isTest ? models.find((role) => role !== null && !said.models?.some((model) => model.role === role)) : undefined
   if (missing) refuse('model_unknown', `This area has no model "${missing}". Its administrator names the models in the settings of the Runtime.`)
 
+  const given = await filesForOrder(tx, projectId, files, { runtimeId, area })
+  const ofStep = await filesForOrder(tx, projectId, from?.files, { runtimeId, area })
   const ids: string[] = []
   for (const model of models) {
     const { orderId } = await makeOrder(env, tx, actor, {
-      do: 'try', runtimeId, area, projectId, version, start: start.kind === 'agent' ? { agent: start.id } : { workflow: start.id }, input,
-      ...(model !== null && { model }), ...(from && { from: { order: from.tryId, step: from.step, ...(from.input && { input: from.input }) } }),
+      do: 'try', runtimeId, area, projectId, version, start: start.kind === 'agent' ? { agent: start.id } : { workflow: start.id }, input, ...(given && { files: given }),
+      ...(model !== null && { model }), ...(from && { from: { order: from.tryId, step: from.step, ...(from.input && { input: from.input }), ...(ofStep && { files: ofStep }) } }),
     })
     ids.push(orderId)
     await insertTry(tx, { id: orderId, projectId, groupId: ids[0]!, start, model, from: from ?? null })
@@ -92,7 +103,7 @@ export async function lookAtTry(env: TryEnv, tx: OrgTx, projectId: string, tryId
   const at = Math.max(after, rows.at(-1)?.change ?? 0)
   const said = await Promise.all((await listSaid(tx, tryId)).map(async (one) => ({
     number: one.number,
-    what: JSON.parse(textOf(await env.decryptForOrg(tx, { label: SAID_LABEL, id: `${tryId}:${one.number}` }, unpackEncrypted(new Uint8Array(one.said))))) as Record<string, unknown>,
+    what: saidForPage(await readSaid(env, tx, tryId, one)),
     by: person(one.by, one.byName),
     at: one.at.toISOString(),
     heardAt: one.heardAt?.toISOString() ?? null,
@@ -114,16 +125,36 @@ export async function lookAtTry(env: TryEnv, tx: OrgTx, projectId: string, tryId
   }
 }
 
-export async function inputOfTry(env: TryEnv, tx: OrgTx, projectId: string, tryId: string): Promise<{ input: unknown }> {
+const readSaid = async (env: Pick<TryEnv, 'decryptForOrg'>, tx: OrgTx, tryId: string, { number, said }: Pick<SaidRow, 'number' | 'said'>): Promise<TrySaid> =>
+  JSON.parse(textOf(await env.decryptForOrg(tx, { label: SAID_LABEL, id: `${tryId}:${number}` }, unpackEncrypted(new Uint8Array(said))))) as TrySaid
+const saidForPage = (what: TrySaid): Record<string, unknown> => (what.do !== 'decide' && what.files ? { ...what, files: filesForPage(what.files) } : what)
+
+/** Whether a try that a Runtime works on has this file: in its input, in that of the step at which it began, in an answer to it, or in an event. */
+export async function isFileOfTry(env: Pick<TryEnv, 'decryptForOrg'>, tx: OrgTx, tryId: string, fileId: string): Promise<boolean> {
+  const has = (files: readonly StudioLinkFile[] | undefined) => files?.some(({ kept }) => kept?.id === fileId) ?? false
+  const order = await readTry(env, tx, tryId)
+  if (order && (has(order.files) || has(order.from?.files))) return true
+  for (const one of await listSaid(tx, tryId)) {
+    const what = await readSaid(env, tx, tryId, one)
+    if (what.do !== 'decide' && has(what.files)) return true
+  }
+  return false
+}
+
+export async function inputOfTry(env: TryEnv, tx: OrgTx, projectId: string, tryId: string): Promise<{ input: unknown; files: StudioTryFile[] }> {
   await openProject(tx, projectId)
   await oneTry(tx, projectId, tryId)
-  return { input: await typedIn(env, tx, tryId) }
+  const { input, files } = await typedIn(env, tx, tryId)
+  return { input, files: filesForPage(files) }
 }
 
 /** The Runtime hears it with the question that it has open, and says with its next steps whether it took it. */
-export async function sayToTry(env: TryEnv, tx: OrgTx, actor: StudioActor, projectId: string, tryId: string, body: unknown): Promise<{ number: number }> {
+export async function sayToTry(env: TryEnv, tx: OrgTx, actor: StudioActor, projectId: string, tryId: string, body: Record<string, unknown>): Promise<{ number: number }> {
   await openProject(tx, projectId)
-  const what = TrySaid.safeParse(body)
+  const { files, ...rest } = body as Record<string, unknown>
+  const chosen = StudioTryFiles.optional().safeParse(files)
+  const what = TrySaid.safeParse(rest)
+  if (!chosen.success) throw new ApiError('validation_failed', undefined, { details: chosen.error.issues.map(({ path, message }) => ({ path: ['what', 'files', ...path].join('.'), message })) })
   if (!what.success) throw new ApiError('validation_failed', undefined, { details: what.error.issues.map(({ path, message }) => ({ path: ['what', ...path].join('.'), message })) })
   await tx.named('studio.tries.lock')`select 1 from studio_tries where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${tryId} for update`
   const row = await oneTry(tx, projectId, tryId)
@@ -131,7 +162,8 @@ export async function sayToTry(env: TryEnv, tx: OrgTx, actor: StudioActor, proje
   if (state !== 'running') refuse(state === 'waiting' ? 'try_not_running' : 'try_over', state === 'waiting' ? 'The try has not begun yet.' : 'This try is over.')
   const [last] = await tx.named('studio.tries.last_said')<{ number: number }>`select coalesce(max(number), 0)::int as number from studio_try_said where org_id = ${tx.orgId} and try_id = ${tryId}`
   if (last!.number >= TRY_LIMITS.said) throw new ApiError('limit_reached', `A try takes at most ${TRY_LIMITS.said} answers.`, { details: { limit: 'studio_try_answers', max: TRY_LIMITS.said } })
-  const text = JSON.stringify(what.data)
+  const given = what.data.do === 'decide' ? undefined : await filesForOrder(tx, projectId, chosen.data, row)
+  const text = JSON.stringify({ ...what.data, ...(given && { files: given }) })
   if (Buffer.byteLength(text) > L.sayBytes) throw new ApiError('limit_reached', 'The answer is too large: it can have at most 1 MB.', { details: { limit: 'studio_try_answer_bytes', max: L.sayBytes } })
   const number = last!.number + 1
   const encrypted = packEncrypted(await env.encryptForOrg(tx, { label: SAID_LABEL, id: `${tryId}:${number}` }, text))

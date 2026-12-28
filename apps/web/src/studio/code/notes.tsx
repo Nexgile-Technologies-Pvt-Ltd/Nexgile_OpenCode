@@ -10,7 +10,9 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { reasonOf } from '../../shell/errors'
 import { ShellLink } from '../../shell/ShellLink'
 import { FOCUS, LINK } from '../changes/parts'
-import { studioProblem } from '../studio-errors'
+import { LINE } from '../layout'
+import { LockedSave, type CopyOf } from '../locks/SaveCopy'
+import { lockedOf, studioProblem } from '../studio-errors'
 import type { CodeSnapshot } from './code-store'
 import type { KeptDraft } from './kept-drafts'
 import type { SecretLine } from './secrets'
@@ -22,7 +24,7 @@ export const within = <T,>(promise: Promise<T>, ms: number): Promise<T | null> =
   void promise.then((value) => { clearTimeout(timer); resolve(value) })
 })
 
-export const LINE = 'flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-3 py-2 text-label-sm sm:px-4'
+export { LINE }
 
 /** What was not saved in an earlier visit. */
 export function KeptDrafts({ kept, onGoOn, onThrowAway }: { kept: readonly KeptDraft[]; onGoOn(draft: KeptDraft): void; onThrowAway(draft: KeptDraft): void }) {
@@ -38,8 +40,8 @@ export function KeptDrafts({ kept, onGoOn, onThrowAway }: { kept: readonly KeptD
   ))
 }
 
-/** Why the last save made no version. */
-export function Refused({ code, versionsPath, onOpen }: { code: CodeSnapshot; versionsPath: string; onOpen(path: string, line?: number): void }) {
+/** Why the last save made no version. `copy`: where a lock was the reason, the changes can become a project of their own. */
+export function Refused({ code, versionsPath, copy, onOpen }: { code: CodeSnapshot; versionsPath: string; copy: CopyOf; onOpen(path: string, line?: number): void }) {
   const { t } = useTranslation()
   if (code.unreadable.length > 0) {
     return (
@@ -65,6 +67,8 @@ export function Refused({ code, versionsPath, onOpen }: { code: CodeSnapshot; ve
       </div>
     )
   }
+  // Without a change there is nothing left that a lock could hold back
+  if (lockedOf(code.refused)) return code.changes.size > 0 ? <LockedSave refused={code.refused} copy={copy} /> : null
   const problem = studioProblem(code.refused)
   return problem.silent ? null : <div className={LINE} data-studio-problem={problem.key}><RequestError problem={problem} /></div>
 }

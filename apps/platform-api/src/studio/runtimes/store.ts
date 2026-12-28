@@ -61,14 +61,14 @@ export function runtimeJson(r: RuntimeRow, now: number, hidden: Hidden = NOTHING
     clockBehindMs: Math.abs(r.clockBehindMs) > CLOCK_SHOWN_MS ? r.clockBehindMs : null,
     takes: said?.takes ?? [],
     health: said?.health ?? null,
-    areas: said?.areas.map((area) => ({ ...area, active: area.active.filter(({ digest }) => !hidden.digests.has(digest)), models: area.models ?? [] })) ?? [],
+    areas: said?.areas.map((area) => ({ ...area, active: area.active.filter(({ digest }) => !hidden.digests.has(digest)), models: area.models ?? [], files: area.files ?? false })) ?? [],
   }
 }
 
 /** Ours, as other organisations see it. */
 export function testRuntimeJson(r: RuntimeRow, now: number): StudioTestRuntime {
   const { id, name, state, takes, areas } = runtimeJson(r, now)
-  return { id, name, state, takes, areas: areas.map(({ id: area, isTest, models }) => ({ id: area, isTest, models })) }
+  return { id, name, state, takes, areas: areas.map(({ id: area, isTest, models, files }) => ({ id: area, isTest, models, files })) }
 }
 
 const runtimesWith = (tx: OrgTx) => tx.fragment`

@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { DEV_TELEGRAM_BOT, PEOPLE, startFakeApps, telegramUser, type FakeApps } from '../../fake-apps.ts'
 import { parseMarkup } from '../../fake-apps/telegram.ts'
-import { ask, form, LONG_TEXT, startApp, type TestApp } from './help.ts'
+import { ask, form, LONG_TEXT, notRefused, startApp, type TestApp, type Wrong } from './help.ts'
 
 const SECRET = 'made-up_webhook-secret'
 const HEADER = 'x-telegram-bot-api-secret-token'
@@ -209,6 +209,7 @@ describe('it refuses', () => {
 
   it('markup that is not right', () => {
     for (const text of ['<b>open', '<b>x</i>', '</b>', '<script>x</script>', 'a < b', '<br>']) expect(() => parseMarkup(text, 'HTML'), text).toThrow("can't parse entities")
+    expect(() => parseMarkup('*a _b* c_', 'MarkdownV2')).toThrow("Can't find end of Italic entity at byte offset 3")
     for (const text of ['Done.', '1+1', 'a-b', '*open', '_x', '[a](b', '(x)', '#1', 'a!']) expect(() => parseMarkup(text, 'MarkdownV2'), text).toThrow("can't parse entities")
     expect(parseMarkup('*Paid* 120\\.50 \\(`a.b-c`\\) [here](https://x.test/a\\)b)', 'MarkdownV2')).toEqual({
       text: 'Paid 120.50 (a.b-c) here',
@@ -291,4 +292,43 @@ describe('it refuses', () => {
     expect(inGroup.length).toBe(1)
     expect(inGroup[0]!.body.parameters.retry_after).toBeGreaterThan(1)
   })
+})
+
+it('says what is wrong in a call', async () => {
+  apps.limits(false)
+  const row = (what: string, method: string, body: unknown, says: string, status = 400): Wrong => [what, () => bot(method, body), status, says]
+  await apps.do('telegram', 'start', { person: 'mia' })
+  await apps.do('telegram', 'group', { person: 'mia', add: true })
+  const keyboard = { inline_keyboard: [[{ text: 'Yes', callback_data: 'yes' }]] }
+  const text = (await bot('sendMessage', { ...mia(), text: 'x', reply_markup: keyboard })).body.result.message_id
+  const sent = new FormData()
+  sent.set('chat_id', String(id('mia')))
+  sent.set('document', new Blob(['a']), 'a.txt')
+  const file = (await bot('sendDocument', sent)).body.result.message_id
+  await apps.do('telegram', 'press', { person: 'mia', message_id: text, data: 'yes' })
+  const press = app.seen.at(-1)!.body.callback_query.id
+  const group = (apps.state('telegram').group as any).id
+  expect(await notRefused([
+    row('buttons that are a text', 'sendMessage', { ...mia(), text: 'x', reply_markup: 'yes or no' }, "can't parse reply keyboard markup JSON object"),
+    row('buttons that are no list', 'sendMessage', { ...mia(), text: 'x', reply_markup: { inline_keyboard: { text: 'x' } } }, "can't parse inline keyboard button"),
+    row('one row in place of rows', 'sendMessage', { ...mia(), text: 'x', reply_markup: { inline_keyboard: [{ text: 'x' }] } }, "can't parse inline keyboard button"),
+    row('a message to answer that is a text', 'sendMessage', { ...mia(), text: 'x', reply_parameters: 'the last one' }, "can't parse reply parameters JSON object"),
+    row('no file', 'sendDocument', mia(), 'there is no document in the request'),
+    row('kinds of news that are a text', 'setWebhook', { url: `${app.url}/telegram`, allowed_updates: 'message' }, "can't parse allowed_updates"),
+    row('a draft in a group', 'sendMessageDraft', { chat_id: group, draft_id: 1, text: 'x' }, 'private chats only'),
+    row('a change into nothing', 'editMessageText', { ...mia(), message_id: text, text: ' ' }, 'message text is empty'),
+    row('a new text for a file', 'editMessageText', { ...mia(), message_id: file, text: 'x' }, 'there is no text in the message to edit'),
+    row('the same buttons again', 'editMessageReplyMarkup', { ...mia(), message_id: text, reply_markup: keyboard }, 'message is not modified'),
+    row('an answer to a message that is not there', 'sendMessage', { ...mia(), text: 'x', reply_parameters: { message_id: 999_999 } }, 'message to be replied not found'),
+    row('a sign of dancing', 'sendChatAction', { ...mia(), action: 'dancing' }, 'wrong parameter action'),
+    row('a file that is not there', 'getFile', { file_id: 'none' }, 'invalid file_id'),
+    row('201 characters after a press', 'answerCallbackQuery', { callback_query_id: press, text: 'x'.repeat(201) }, 'MESSAGE_TOO_LONG'),
+    row('to leave a chat with one person', 'leaveChat', mia(), "can't be changed in private chats"),
+    row('a command with a space', 'setMyCommands', { commands: [{ command: 'open invoices', description: 'x' }] }, 'BOT_COMMAND_INVALID'),
+    ['a body that is no JSON', () => ask(`${apps.at('api.telegram.org')}/bot${DEV_TELEGRAM_BOT.token}/getMe`, 'POST', '[]', { 'content-type': 'application/json' }), 400, "can't parse JSON object"],
+    ['a call with DELETE', () => ask(`${apps.at('api.telegram.org')}/bot${DEV_TELEGRAM_BOT.token}/getMe`, 'DELETE'), 404, 'Not Found'],
+  ])).toEqual([])
+  expect(() => parseMarkup('*a _b* c_', 'MarkdownV2')).toThrow()
+  await apps.do('telegram', 'group', { person: 'mia', add: false })
+  expect(await no(bot('sendMessage', { chat_id: group, text: 'x' }))).toEqual([403, 'Forbidden: bot is not a member of the supergroup chat'])
 })

@@ -44,6 +44,7 @@ export const AREA_TOOLS: ReadonlySet<string> = new Set([
   'propose_work_items',
   'propose_work_item_changes',
   'ask_questions',
+  'read_what_waits',
   'create_work_item',
   'update_work_item',
 ])

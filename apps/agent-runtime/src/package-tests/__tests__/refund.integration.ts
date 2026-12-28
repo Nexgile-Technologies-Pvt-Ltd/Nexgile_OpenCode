@@ -1,8 +1,10 @@
 /** The tests of the package `refund` with the program itself: its engine, gateway, ledger and approvals, a model over HTTP, and Ledgerly. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { isGood, runTests, type TestResult } from '@nexgile/agent-runtime/evals'
+import { unpackPackage } from '@nexgile/agent-spec/release'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
 import type { ProgramBench } from '../bench.ts'
+import { TestReleases, throwawayKey } from '../release.ts'
 import { type BenchWorld, exampleWith, startBenchWorld } from './bench-world.ts'
 import { readsLetters, type Script } from './scripted-model.ts'
 
@@ -39,6 +41,36 @@ test('all cases of the example pass, side by side, each with the same numbers of
   // the systems that everybody uses were never called, and those of the tests are gone
   expect(world.systems.calls).toEqual([])
   expect(await world.worldsOpen()).toBe(0)
+}, 60_000)
+
+test('a note of a person on the picture is in no question to a model, in no call of a system and nowhere in the database', async () => {
+  const words = 'plum-7731'
+  const noted: AgentPackage = {
+    ...REFUND,
+    notes: { 'who-pays': { id: 'who-pays', text: `${words} asks who pays`, at: { workflow: 'refund', step: 'read-letter' }, by: `Olivia ${words}`, on: '2026-12-28', answers: [{ text: `We do, ${words}.`, by: 'Adam Admin', on: '2026-12-29' }] } },
+  }
+  const { calls } = world.model
+  const requests: string[] = (world.model.requests = [])
+  try {
+    const report = await runTests(bench, noted, { only: ['small-refund', 'part-of-the-money'] })
+    expect(report.results.map(({ result }) => result)).toEqual(['passed', 'passed'])
+  } finally {
+    world.model.requests = null
+  }
+  expect([requests.length, requests.some((text) => text.includes(words))]).toEqual([world.model.calls - calls, false])
+  expect(requests.length).toBeGreaterThan(1)
+  const { owner } = world.installation
+  const tables = (await owner`select table_schema as schema, table_name as name from information_schema.tables where table_type = 'BASE TABLE' and table_schema not in ('pg_catalog', 'information_schema')`) as Array<{ schema: string; name: string }>
+  const holding: string[] = []
+  for (const { schema, name } of tables) {
+    // the archive of a release is packed: its files are looked at below
+    const [{ found }] = await owner.unsafe(`select exists (select 1 from "${schema}"."${name}" t where t::text like '%${words}%') as found`)
+    if (found) holding.push(`${schema}.${name}`)
+  }
+  expect([tables.length > 50, holding]).toEqual([true, []])
+  const packed = await new TestReleases(await throwawayKey()).of(noted, noted.tests['small-refund']!)
+  const files = unpackPackage(packed.archive)
+  expect(files.ok && [...files.files.keys()].filter((path) => path.startsWith('notes/'))).toEqual([])
 }, 60_000)
 
 describe('what fails', () => {

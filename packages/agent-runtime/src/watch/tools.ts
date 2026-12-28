@@ -1,5 +1,6 @@
 /**
- * The watch over the tools of MCP servers (GTW-6).
+ * The watch over the tools and prompts of MCP servers (GTW-6). A prompt stands beside the tools under a name of its own (`promptKey`), and
+ * everything that is said here of a tool holds for it too. A text is no part of it: what stands in it may change each day.
  *
  * A package pins each tool by a digest. A server can change its tools tomorrow, so the watch looks at them when the program starts and once
  * an hour, and the connector tells it when a call meets another tool. An entry whose tool has changed is `outdated` at once: the gateway
@@ -7,6 +8,7 @@
  *
  * A server that cannot be asked is no change: the last state stays, and after three looks an operator is told.
  */
+import { type PromptAsk, promptAskOf, promptKey } from '@nexgile/agent-spec/mcp'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Clock, JsonObject } from '../contracts/index.ts'
 import { namesOf, whoOf } from '../people/index.ts'
@@ -32,12 +34,12 @@ export interface ToolWatchDeps {
   /** The packages that runs of an area use now: the active ones first, then those of runs that are still open. */
   packagesOf(areaId: string): Promise<AgentPackage[]>
   /** All tools of a server as they are now: `McpConnector.look`. */
-  look(areaId: string, connection: string, signal?: AbortSignal): Promise<ToolLook>
+  look(areaId: string, connection: string, signal?: AbortSignal, prompts?: readonly PromptAsk[]): Promise<ToolLook>
   /** Never gets a text of a server. */
   log: { warn(event: string, details: Record<string, string | number | null>): void }
 }
 
-/** An entry of a package that calls a tool. */
+/** An entry of a package that calls a tool or takes a prompt. */
 export interface ToolUse {
   package: string
   /** `read/<id>` or `action/<id>`. */
@@ -45,6 +47,8 @@ export interface ToolUse {
   owner: string
   connection: string
   tool: string
+  /** For a prompt: with what its server is asked. `tool` is its `promptKey`. */
+  prompt?: PromptAsk
   digest: string
   /** Of the content of the entry that was approved; empty for one that nobody has approved. */
   entryDigest: string
@@ -64,9 +68,14 @@ const TELL_AGAIN_AFTER = 24
 export function toolUsesOf(pkg: AgentPackage): ToolUse[] {
   const uses: ToolUse[] = []
   for (const [kind, entries] of [['read', pkg.reads], ['action', pkg.actions]] as const) {
-    for (const [id, { call, connection, owner, approved }] of Object.entries(entries)) {
+    for (const [id, { call, connection, owner, approved, input }] of Object.entries(entries)) {
       const server = pkg.connections?.connections[connection]
-      if ('tool' in call && server?.kind === 'mcp') uses.push({ package: pkg.manifest.name, entry: `${kind}/${id}`, owner: whoOf(owner), connection, tool: call.tool, digest: call.digest, entryDigest: approved?.digest ?? '', needsPerson: server.access === 'person' })
+      if (server?.kind !== 'mcp' || !('tool' in call || 'prompt' in call)) continue
+      const prompt = 'prompt' in call ? promptAskOf(call, Object.keys(input.properties)) : null
+      uses.push({
+        package: pkg.manifest.name, entry: `${kind}/${id}`, owner: whoOf(owner), connection, ...(prompt ? { tool: promptKey(prompt), prompt } : { tool: (call as { tool: string }).tool }),
+        digest: call.digest, entryDigest: approved?.digest ?? '', needsPerson: server.access === 'person',
+      })
     }
   }
   return uses
@@ -149,9 +158,10 @@ export class ToolWatch {
       const known = await Promise.all([...new Set(uses.map((use) => use.package))].map((name) => listAccounts(tx, name)))
       return new Set(known.flat().filter((one) => one.connection === connection).map(({ account }) => account))
     }, 'tools.accounts')
+    const prompts = [...new Map(uses.flatMap(({ tool, prompt }) => (prompt ? [[tool, prompt] as const] : []))).values()]
     const tools: SeenTool[] = []
     for (const account of accounts.size > 0 ? accounts : [connection]) {
-      const seen = await this.deps.look(areaId, account, signal).catch((error: unknown): ToolLook => ({ ok: false, code: 'failed', message: error instanceof Error ? error.name : 'unknown error' }))
+      const seen = await this.deps.look(areaId, account, signal, prompts).catch((error: unknown): ToolLook => ({ ok: false, code: 'failed', message: error instanceof Error ? error.name : 'unknown error' }))
       if (!seen.ok) return seen
       const isNew = (tool: SeenTool) => !tools.some((one) => one.definition.name === tool.definition.name && one.digest === tool.digest)
       // a server that shows one tool twice to the same account stays such a server

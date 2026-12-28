@@ -4,7 +4,7 @@
  * It says "record" and not "row", and names no key and no value. The word at the top is the worst one below it.
  */
 import type { Agent, Workflow } from '@nexgile/agent-spec/schema'
-import { toolOf, walkSteps } from '@nexgile/agent-spec/schema'
+import { promptReadsOf, toolOf, walkSteps } from '@nexgile/agent-spec/schema'
 import { keyOf, type BusinessMap, type MapEntry } from '../entry/entry.ts'
 import type { LinkNumbers } from './links.ts'
 import { objectOfSide, type Checked, type Finding } from './look.ts'
@@ -83,7 +83,7 @@ export function processOf(id: string, { workflows, agents }: { workflows: Readon
       if (step.kind === 'workflow') go(step.workflow)
       const agent = step.kind === 'agent' && Object.hasOwn(agents, step.agent) ? agents[step.agent] : undefined
       if (step.kind === 'agent' && !agent) unknown.add(`agent ${quote(step.agent)}`)
-      for (const ref of agent ? [...agent.tools, ...(agent.knows ?? [])] : []) { const { kind, id: tool } = toolOf(ref); add(kind, tool) }
+      for (const ref of agent ? [...agent.tools, ...promptReadsOf(agent), ...(agent.knows ?? [])] : []) { const { kind, id: tool } = toolOf(ref); add(kind, tool) }
     })
   }
   go(id)

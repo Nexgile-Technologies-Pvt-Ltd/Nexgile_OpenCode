@@ -16,13 +16,14 @@ import { spelled } from '../ledger/key.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
 import {
-  addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, type FileGiver, type FileRow, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, giveFilesToRun, keepTriggerEvent, type Kept, letGoOfCase, listNamedStarts, madeFor, type NewTrouble, type ReadyTrigger, releaseForNewRun, sha256, type StarterKind, takeCase,
-  type TriggerEventRow,
+  addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, type FileGiver, type FileRow, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, giveFilesToRun, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
+  type TriggerEventRow, type TriggerKind,
 } from '../store/index.ts'
 import { checkedStart, type CheckedStart, type CheckedTrigger } from './checked-start.ts'
 import { fieldCode, type FieldCode } from './field-code.ts'
+import { headersOfStart, hiddenHeader, isEmpty, type PassedOn, type WrongHeader } from './passed-on.ts'
 import { hasLimit, isOpenToOne, nameInFile } from './rows.ts'
-import type { EventStart, ScheduleStart, StartForm, StartRefusal, StartRefused, StartRequest, StartResult, StartsOptions } from './types.ts'
+import type { AppStart, EventStart, ScheduleStart, StartForm, StartRefusal, StartRefused, StartRequest, StartResult, StartsOptions } from './types.ts'
 
 /** A release may become active in the middle of a start. Then it begins anew, with that one. */
 const MOST_TRIES = 5
@@ -38,13 +39,15 @@ interface Asked {
   areaId: string
   /** The workflow and, when it has several, its start; or the id of the start. */
   find: { workflow: string; package?: string; trigger?: string } | { id: string }
-  kind: 'manual' | 'api' | 'event' | 'schedule'
+  kind: TriggerKind
   by: { kind: StarterKind; id: string }
   forPerson: string | null
   accessKey: string | null
   input: unknown
   /** The package has the input of a schedule. It and the key of the case are made for the time `plannedAt`. */
   schedule?: Pick<ScheduleStart, 'due' | 'plannedAt'>
+  /** What has happened in a ready connection. The package has the input that is made of it. */
+  entry?: JsonObject
   /** Gets what the operators have to read. Without it, that is written down at once. */
   tells?: (trouble: NewTrouble) => void
   /** Another system sends what it has: a field that the workflow does not know is left out, and never kept. */
@@ -55,8 +58,15 @@ interface Asked {
   brought?: BroughtFiles
   /** `StartRequest.isTrial` */
   isTrial?: true
+  /** `StartRequest.takesWordsForFiles` */
+  takesWordsForFiles?: true
   /** `StartRequest.openTo` */
   openTo?: readonly string[]
+  /** `StartRequest.alsoWrite` */
+  alsoWrite?: StartRequest['alsoWrite']
+  /** Of `StartRequest.headers`, those that a connection of the area passes on. */
+  passOn?: PassedOn
+  wrongHeader?: WrongHeader
   name: Name | null
 }
 
@@ -98,14 +108,15 @@ export class Starts {
 
   /** For a person who presses a button and for a program that calls the API. */
   async start(request: StartRequest): Promise<StartResult> {
-    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, isTrial = false, openTo, seesOnlyOwn = false, filesBeside } = request
+    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, isTrial = false, openTo, seesOnlyOwn = false, filesBeside, takesWordsForFiles = false, headers, alsoWrite } = request
     // It undoes what protects a company from doing the same thing twice
     if (isTrial && !this.options.isTest) return refused('not_started_this_way', 'A trial is only possible in development, where every run is a test.')
     const asked: Asked = {
       areaId, find: { workflow, ...(name !== undefined && { package: name }), ...(trigger !== undefined && { trigger }) }, by, input, ...NOBODY,
       ...(by.kind === 'person' ? { kind: 'manual', forPerson: inTheirName ? by.id : null } : { kind: 'api', accessKey: by.id }),
       // Two callers may use the same names, and do not mean the same
-      ...(isTrial && { isTrial }), ...(openTo && { openTo }), ...(filesBeside && { filesBeside }),
+      ...(isTrial && { isTrial }), ...(openTo && { openTo }), ...(filesBeside && { filesBeside }), ...(takesWordsForFiles && { takesWordsForFiles }), ...(alsoWrite && { alsoWrite }),
+      ...this.passedOn(areaId, headers),
       name: idempotencyKey === undefined ? null : this.nameOf(`${by.id} ${idempotencyKey}`, idempotencyKey, true),
     }
     const result = await this.untilDone(asked)
@@ -115,10 +126,10 @@ export class Starts {
   }
 
   /** For an event whose sender has shown who it is: `EventDoor` asks for that. */
-  async startByEvent({ areaId, trigger, id, accessKey, input }: EventStart): Promise<StartResult> {
+  async startByEvent({ areaId, trigger, id, accessKey, input, headers }: EventStart): Promise<StartResult> {
     const sender = accessKey === null ? '' : `${accessKey} `
     const name = id === null ? null : this.nameOf(`${sender}${id}`, id)
-    const asked: Asked = { areaId, find: { id: trigger }, kind: 'event', by: { kind: 'event', id: trigger }, forPerson: null, accessKey, input, leavesOut: true, name }
+    const asked: Asked = { areaId, find: { id: trigger }, kind: 'event', by: { kind: 'event', id: trigger }, forPerson: null, accessKey, input, leavesOut: true, ...this.passedOn(areaId, headers), name }
     const { files } = this.options
     const brought = files?.isOn(areaId) ? files.broughtBy(areaId, giverOf(asked)) : null
     let isUsed = false
@@ -143,6 +154,36 @@ export class Starts {
     return { result, trouble: troubles.at(-1) ?? null }
   }
 
+  /** Which of these entries of a ready connection have not come to this start before. Most of what a system answers is known. */
+  async newOf<T extends { name: string }>(areaId: string, trigger: string, entries: readonly T[]): Promise<T[]> {
+    if (entries.length === 0) return []
+    const names = new Map(entries.map((one) => [one, this.nameOf(one.name).kept]))
+    const known = await this.options.store.inArea(areaId, (tx) => knownTriggerEvents(tx, trigger, [...names.values()].flat()), 'starts.known')
+    return entries.filter((one) => !names.get(one)!.some((name) => known.has(name)))
+  }
+
+  /**
+   * For something that has happened in a ready connection, whether the system told it by itself or was asked. The same entry gives the same run.
+   * `trouble`: what stands in the way of it for now, so whoever calls comes again. An entry that can never start a run is refused once, and the
+   * operators have read about it then.
+   */
+  async startByApp({ areaId, trigger, entry }: AppStart): Promise<{ result: StartResult; trouble: NewTrouble | null }> {
+    const troubles: NewTrouble[] = []
+    const result = await this.untilDone({
+      areaId, find: { id: trigger }, kind: 'app', by: { kind: 'event', id: trigger }, ...NOBODY, input: null, entry: entry.output, leavesOut: true, name: this.nameOf(entry.name, entry.name), tells: (one) => void troubles.push(one),
+    })
+    const trouble = troubles.at(-1) ?? null
+    if (result.kind !== 'refused' || !isRefusedForGood(result.reason)) return { result, trouble }
+    const { kept, text } = this.nameOf(entry.name, entry.name)
+    const hides = text !== null && (await this.options.hidesInName(areaId, text))
+    const at = this.options.clock.now()
+    await this.options.store.inArea(areaId, async (tx) => {
+      const isNew = await refuseTriggerEvent(tx, { id: Bun.randomUUIDv7(), triggerId: trigger, key: kept[hides ? 1 : 0], at })
+      if (isNew && trouble) await addTrouble(tx, trouble)
+    }, 'starts.refused')
+    return { result, trouble: null }
+  }
+
   /** For the form of a page: what the workflow of this start wants to know, as its active release says. `openTo`: as in `start`. */
   async form(areaId: string, trigger: string, openTo?: readonly string[]): Promise<StartForm | StartRefused> {
     const [row] = await this.options.store.inArea(areaId, (tx) => findTriggers(tx, { id: trigger }), 'starts.form')
@@ -163,6 +204,12 @@ export class Starts {
     return this.refuse({ areaId, by: { kind: 'event', id: trigger } }, trigger, reason, message)
   }
 
+  private passedOn(areaId: string, headers: StartRequest['headers']): Pick<Asked, 'passOn' | 'wrongHeader'> {
+    if (!headers) return {}
+    const found = headersOfStart(this.options.passesOn?.(areaId) ?? [], headers)
+    return 'wrong' in found ? { wrongHeader: found.wrong } : isEmpty(found.passOn) ? {} : { passOn: found.passOn }
+  }
+
   private nameOf(name: string, text: string | null = null, holdsInput = false): Name {
     const [first, ...others] = this.nameDigests(sha256(name)).map((one) => `hidden:${one.digest}`)
     return { kept: [shortened(name), first!, ...others], text, holdsInput }
@@ -171,12 +218,13 @@ export class Starts {
   /**
    * The plain digest of the input, to see whether a name came with the same one before. The same file, sent a second time, has another number and is
    * the same input. Null: nobody can say it, because a file of it is not here any more, such as one that was sent a second time and that no run has
-   * begun with. Then the name counts alone. `wait`: nobody has looked into one of the files yet, so nobody knows which one it is.
+   * begun with. Then the name counts alone. A header that goes on to a system belongs to it. `wait`: nobody has looked into one of the files yet, so nobody knows which one it is.
    */
   private async digestOfInput(asked: Asked): Promise<string | null | 'wait'> {
     if (!asked.name?.holdsInput) return null
-    const { areaId, filesBeside } = asked
-    const input = filesBeside ? { input: asked.input, files: filesBeside } : asked.input
+    const { areaId, filesBeside, passOn } = asked
+    const given = filesBeside ? { input: asked.input, files: filesBeside } : asked.input
+    const input = passOn ? { given, headers: passOn } : given
     const { files } = this.options
     const ids = files?.isOn(areaId) ? fileIdsIn(input) : []
     if (ids.length === 0) return digestOf(input, new Map())
@@ -207,12 +255,13 @@ export class Starts {
     const opened = await this.open(asked)
     if ('kind' in opened) return opened
     const { row, start, trigger } = opened
+    if (asked.wrongHeader) return this.refuse(asked, row.id, 'header_wrong', asked.wrongHeader.message)
     const at = this.options.clock.now()
     const run: ExprValues['run'] = { id: Bun.randomUUIDv7(), caseId: null, startedAt: (asked.schedule?.plannedAt ?? at).toISOString(), timeZone: start.workflow.time_zone }
     let { input } = asked
     if (trigger.input && !asked.isTrial) {
-      const made = evaluateValue(trigger.input, { run })
-      if (!made.ok) return this.refuse(asked, row.id, 'input_wrong', `The input of this schedule cannot be made: ${made.problem.message}`)
+      const made = evaluateValue(trigger.input, asked.entry ? { output: asked.entry } : { run })
+      if (!made.ok) return this.refuse(asked, row.id, 'input_wrong', `The input of this ${asked.entry ? 'start' : 'schedule'} cannot be made: ${made.problem.message}`)
       input = made.value
     }
     if (asked.filesBeside) {
@@ -236,7 +285,7 @@ export class Starts {
     const { files } = this.options
     const places = files?.isOn(areaId) ? filePlaces(start.workflow.input, input as JsonObject) : []
     const found = places.length === 0 ? new Map<string, FileRow>() : await files!.whenAllLookedAt(areaId, places.map(({ id }) => String(id)), giverOf(asked), LOOK_MS)
-    return this.begin(asked, opened, { input: input as JsonObject, run, at, files: { places, found } })
+    return this.begin(asked, opened, { input: input as JsonObject, run, at, files: { places: asked.takesWordsForFiles ? places.filter(({ id }) => found.has(String(id))) : places, found } })
   }
 
   /** The case, its key, the checks, and the rows. */
@@ -295,6 +344,7 @@ export class Starts {
       if (taken.isTaken) {
         if (!checked || taken.caseId !== caseId) throw new Again()
         await this.write(tx, asked, { row, start, runId, caseId, at, input: kept!, content: checked.content, waits })
+        await asked.alsoWrite?.(tx, runId)
         // another start was faster with one of them, or its time was over just now
         if (!(await giveFilesToRun(tx, ofRun(files), { runId, caseId }))) throw new Again()
       }
@@ -311,17 +361,17 @@ export class Starts {
       if (kept && !('inline' in kept)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
       return result
     }
-    this.options.onNew?.({ areaId, runId, caseId, workflow: row.workflow, input, at })
+    await this.options.onNew?.({ areaId, runId, caseId, workflow: row.workflow, input, at })
     if (waits) this.options.onWaits()
-    else this.options.onReady(runStart({ areaId, runId, caseId, workflow: row.workflow, releaseDigest: row.releaseDigest, startedBy: asked.by, forPerson: asked.forPerson, input: checked!.input, content: checked!.content, createdAt: at }))
+    else this.options.onReady(runStart({ areaId, runId, caseId, workflow: row.workflow, releaseDigest: row.releaseDigest, startedBy: asked.by, forPerson: asked.forPerson, input: checked!.input, content: checked!.content, createdAt: at, passOn: asked.passOn }))
     return result
   }
 
   private async write(
-    tx: AreaTx, { by, forPerson, accessKey }: Asked,
+    tx: AreaTx, { by, forPerson, accessKey, passOn }: Asked,
     { row, start, runId, caseId, at, input, content, waits }: { row: ReadyTrigger; start: CheckedStart; runId: string; caseId: string; at: Date; input: Kept; content: ContentNote | null; waits: boolean },
   ): Promise<void> {
-    await addRun(tx, { id: runId, caseId, releaseId: row.releaseId, package: row.package, workflow: row.workflow, state: 'queued', startedBy: by, isTest: this.options.isTest ?? false, input, at, deadlineAt: new Date(at.getTime() + start.deadlineMs) })
+    await addRun(tx, { id: runId, caseId, releaseId: row.releaseId, package: row.package, workflow: row.workflow, state: 'queued', startedBy: by, isTest: this.options.isTest ?? false, input, passOn, at, deadlineAt: new Date(at.getTime() + start.deadlineMs) })
     await addStart(tx, { runId, triggerId: row.id, forPerson, accessKey, content: content as unknown as Json, at, waits })
   }
 
@@ -396,6 +446,8 @@ export class Starts {
     if ((await content.check({ areaId, caseId, place: 'input', value: key })).value !== key) {
       return { hides: true, refusal: await this.refuse(asked, row.id, 'case_key_hidden', 'The key of the case would show something that the rules of this area hide. Make it of another field, such as the number of an order.') }
     }
+    const hidden = asked.passOn ? await hiddenHeader(content, { areaId, caseId }, asked.passOn) : null
+    if (hidden) return { hides: true, refusal: await this.refuse(asked, row.id, 'header_wrong', hidden.message) }
     // Where a number was, there may be a sign now, and a sign is a text
     const problems = checkData(workflow.input, value)
     if (problems.length > 0) return { hides, refusal: await this.refuse(asked, row.id, 'input_wrong', 'The area hides values of this input, and what is left does not fit the workflow any more.', problems.map((one) => ({ ...one, word: 'hidden' }))) }
@@ -432,9 +484,12 @@ function forTrial(all: readonly ReadyTrigger[]): ReadyTrigger[] {
   const best = (one: ReadyTrigger): number => KINDS.indexOf(one.kind)
   return [...Map.groupBy(all, (one) => one.package).values()].map((ones) => ones.toSorted((a, b) => best(a) - best(b))[0]!)
 }
-const KINDS: ReadonlyArray<ReadyTrigger['kind']> = ['manual', 'api', 'event', 'schedule']
+const KINDS: ReadonlyArray<ReadyTrigger['kind']> = ['manual', 'api', 'event', 'app', 'schedule']
 
-const WAYS = { manual: 'by hand', api: 'by a program', event: 'by an event', schedule: 'by the clock' } as const
+const WAYS: Record<TriggerKind, string> = { manual: 'by hand', api: 'by a program', event: 'by an event', app: 'by a ready connection', schedule: 'by the clock' }
+const NEVER: ReadonlySet<StartRefusal> = new Set<StartRefusal>(['input_wrong', 'no_case_key', 'case_key_hidden', 'content_refused'])
+/** Of something that has happened: it can start no run, also not later. Every other reason passes. */
+export const isRefusedForGood = (reason: StartRefusal): boolean => NEVER.has(reason)
 const refused = (reason: StartRefusal, message: string): StartRefused => ({ kind: 'refused', reason, message })
 const FILES_WAIT = refused('files_wait', 'Nobody has looked into these files yet, and no run begins before that. Try again in a moment.')
 const GONE = 'No active release has this start any more.'
@@ -495,8 +550,8 @@ function withNumbers(shape: ObjectData, value: JsonObject, { places }: GivenFile
 
 /** What the program of a run begins with. */
 export function runStart(from: {
-  areaId: string; runId: string; caseId: string; workflow: string; releaseDigest: string; startedBy: RunStart['startedBy']; forPerson: string | null; input: JsonObject; content: ContentNote | null; createdAt: Date
+  areaId: string; runId: string; caseId: string; workflow: string; releaseDigest: string; startedBy: RunStart['startedBy']; forPerson: string | null; input: JsonObject; content: ContentNote | null; createdAt: Date; passOn?: PassedOn | null
 }): RunStart {
-  const { areaId, runId, caseId, releaseDigest, createdAt, ...rest } = from
-  return { ...rest, scope: { areaId, runId, caseId, releaseDigest }, startedAt: createdAt.toISOString(), level: 1, parentRunId: null }
+  const { areaId, runId, caseId, releaseDigest, createdAt, passOn, ...rest } = from
+  return { ...rest, ...(passOn && { passOn }), scope: { areaId, runId, caseId, releaseDigest }, startedAt: createdAt.toISOString(), level: 1, parentRunId: null }
 }

@@ -1,14 +1,18 @@
 /** The question for an access token (RFC 6749): to the service that signs in to a business system, for the account of a connection or for a person. */
+import { isHeaderValue } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
 import { retryAfterOf } from '../models/failures.ts'
-import { isHeaderValue } from './access.ts'
 import { CallFailure, networkFailure } from './failure.ts'
 import { readJson, textOf } from './json.ts'
 import type { TokenServiceSettings } from './settings.ts'
 
+/** What the program signs to prove that a client is its own: for this client, and for this service alone. */
+export type Signer = (client: { clientId: string; issuer: string }) => string
+
 export interface Client {
   settings: TokenServiceSettings
-  secret: string
+  /** Null for a client that needs none. */
+  secret: string | null
   /** How the business system is called in a message for a person. */
   system: string
 }
@@ -17,6 +21,8 @@ export interface GivenTokens {
   access: string
   /** With it, the next one is asked for. Null: the service gave none, or none that is new. */
   refresh: string | null
+  /** What the service says that the token may do. Null: it says nothing, and then it is what was asked for (RFC 6749, 5.1). */
+  scope?: string | null
   /** A token is renewed a while before its end. */
   renewAt: number
   endsAt: number
@@ -59,16 +65,23 @@ const saysNoToAnyone = (status: number, error: string | null): boolean => status
  */
 const wantsMore = (error: string | null): boolean => error === 'invalid_scope'
 
-export async function askForTokens({ settings, secret, system }: Client, grant: Record<string, string>, { fetch, now, withinMs = ASK_WITHIN_MS }: { fetch: Fetch; now: () => Date; withinMs?: number }): Promise<GivenTokens> {
+export async function askForTokens({ settings, secret, system }: Client, grant: Record<string, string>, { fetch, now, sign, withinMs = ASK_WITHIN_MS }: { fetch: Fetch; now: () => Date; sign?: Signer; withinMs?: number }): Promise<GivenTokens> {
   const service = `the service that signs in to ${system}`
   const failed = (message: string, mayPass = false, waitMs: number | null = null) => new CallFailure('not_sent', 'sign_in_not_possible', message, mayPass, waitMs)
-  const { token_url, client_id, client_in = 'header' } = settings
+  const { token_url, client_id, client_in = 'header', issuer, resource } = settings
   const form = new URLSearchParams(grant)
   const headers = new Headers({ accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' })
-  if (client_in === 'body') {
-    form.set('client_id', client_id)
-    form.set('client_secret', secret)
-  } else headers.set('authorization', `Basic ${Buffer.from(`${encodeURIComponent(client_id)}:${encodeURIComponent(secret)}`).toString('base64')}`)
+  if (resource !== undefined) form.set('resource', resource)
+  if (client_in !== 'header') form.set('client_id', client_id)
+  if (client_in === 'signed') {
+    if (!sign || issuer === undefined) throw failed(`The Runtime has no key to sign with at ${service}, or the connection does not name the service.`)
+    form.set('client_assertion_type', 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer')
+    form.set('client_assertion', sign({ clientId: client_id, issuer }))
+  } else if (client_in === 'none') {
+    // the answer comes back to an address that the service knows, and with a value that only this program has (PKCE)
+  } else if (secret === null) throw new CallFailure('not_sent', 'no_secret', `The connection to ${system} needs the secret of its client, and none is stored.`)
+  else if (client_in === 'body') form.set('client_secret', secret)
+  else headers.set('authorization', `Basic ${Buffer.from(`${encodeURIComponent(client_id)}:${encodeURIComponent(secret)}`).toString('base64')}`)
 
   const at = now()
   let status: number
@@ -88,7 +101,7 @@ export async function askForTokens({ settings, secret, system }: Client, grant: 
     // whatever became of this question, the call itself has not left
     throw failure.kind === 'not_sent' ? failure : failed(failure.message, failure.mayPass)
   }
-  const { access_token, refresh_token, token_type, expires_in, error } = (typeof answer === 'object' && answer !== null ? answer : {}) as Record<string, unknown>
+  const { access_token, refresh_token, token_type, expires_in, scope, error } = (typeof answer === 'object' && answer !== null ? answer : {}) as Record<string, unknown>
   if (status !== 200 || typeof error === 'string') {
     const code = typeof error === 'string' && /^[a-z_]{1,60}$/.test(error) ? error : null
     if (code === 'temporarily_unavailable') throw failed(`${service} says that it cannot answer now (HTTP ${status}, ${code}).`, true)
@@ -100,7 +113,7 @@ export async function askForTokens({ settings, secret, system }: Client, grant: 
   if (typeof access_token !== 'string' || !isHeaderValue(access_token) || (token_type !== undefined && String(token_type).toLowerCase() !== 'bearer')) throw failed(`${service} gave an answer without an access token that can be used.`)
   // some services write the number as a text
   const seconds = Number(expires_in ?? USUAL_LIFE_S)
-  return { access: access_token, refresh: typeof refresh_token === 'string' && refresh_token !== '' ? refresh_token : null, ...lifeOf(Number.isFinite(seconds) ? Math.max(0, seconds) : USUAL_LIFE_S, at) }
+  return { access: access_token, refresh: typeof refresh_token === 'string' && refresh_token !== '' ? refresh_token : null, scope: typeof scope === 'string' ? scope : null, ...lifeOf(Number.isFinite(seconds) ? Math.max(0, seconds) : USUAL_LIFE_S, at) }
 }
 
 /** When a token that holds for so many seconds is renewed, and when it ends. */

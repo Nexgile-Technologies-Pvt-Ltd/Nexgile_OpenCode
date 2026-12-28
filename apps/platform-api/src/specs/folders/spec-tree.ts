@@ -1,0 +1,154 @@
+/**
+ * PGE-4: the one tree beside a document (docs/specs/spec-folders.md#the-tree-beside-a-document): the folders, specs, documents and
+ * features of a project down to each single requirement, and what is open on each of them.
+ *
+ * - Two questions to the database, whatever the size of the project: what is there, and what is open. Texts are read and parsed
+ *   once (`outlines.ts`).
+ * - Both run as the reader, so the row-level security leaves out what they may not open, and what is open on it counts nowhere.
+ * - Counting has a transaction of its own: when it fails, the tree comes without numbers (`counted: false`).
+ * - A thing that is open is counted once in a document and once in a spec, however many places it has there. What is open only on the
+ *   design of a spec is counted on the design: the designs have a tree of their own.
+ */
+import type { Db } from '@nexgile/db'
+import type { OpenFlags, SpecTree, TreeSearch } from '@nexgile/platform-client'
+import { SPEC_TREE_LIMITS } from '@nexgile/platform-client'
+import type { DocumentParts } from '@nexgile/spec-model/document-parts'
+import { flowPhases, isGatedFlow, isPhaseApproved, parseWorkflowState } from '@nexgile/spec-model/flows'
+import type { SpecDocKind } from '@nexgile/spec-model/types'
+import type { Logger } from '../../observability/logger.ts'
+import { arrangeFeatures } from '../feature-tree.ts'
+import { outlines, partsOf } from './outlines.ts'
+import { readFlags, readTree, type FlagReader, type FlagRow, type TreeDocumentRow, type TreeRows, type TreeSpecRow } from './spec-tree-store.ts'
+
+export interface TreeEnv {
+  db: Pick<Db, 'withOrg'>
+  logger: Pick<Logger, 'warn'>
+}
+
+/** What is open somewhere, by its id: whether it waits for the reader. */
+class Open {
+  private readonly flags = new Map<string, boolean>()
+
+  add(flag: Pick<FlagRow, 'id' | 'mine'>): void {
+    this.flags.set(flag.id, flag.mine || this.flags.get(flag.id) === true)
+  }
+
+  json(): OpenFlags {
+    return { open: this.flags.size, mine: [...this.flags.values()].filter(Boolean).length }
+  }
+}
+
+/** What is open, by document, by part of a document and by spec. */
+class FlagsOf {
+  private readonly documents = new Map<string, Open>()
+  private readonly parts = new Map<string, Open>()
+  private readonly specs = new Map<string, Open>()
+
+  constructor(rows: readonly FlagRow[], documents: readonly TreeDocumentRow[], partsOfDocument: ReadonlyMap<string, DocumentParts>) {
+    const byId = new Map(documents.map((d) => [d.id, d]))
+    const at = (map: Map<string, Open>, key: string) => map.get(key) ?? map.set(key, new Open()).get(key)!
+    for (const row of rows) {
+      const document = row.documentId === null ? null : byId.get(row.documentId)
+      // on something that is gone, or that the reader does not see
+      if (document === undefined) continue
+      const specId = document ? document.specId : row.specId
+      // the designs have a tree of their own
+      if (specId && document?.kind !== 'design') at(this.specs, specId).add(row)
+      if (!document) continue
+      at(this.documents, document.id).add(row)
+      const parts = partsOfDocument.get(document.id)
+      const part = (row.anchor ? parts?.withAnchor(row.anchor) : null) ?? (row.quote ? parts?.withQuote(row.quote) : null)
+      if (part !== null && part !== undefined) at(this.parts, `${document.id}:${part}`).add(row)
+    }
+  }
+
+  ofSpec = (id: string): OpenFlags => this.specs.get(id)?.json() ?? { open: 0, mine: 0 }
+  ofDocument = (id: string): OpenFlags => this.documents.get(id)?.json() ?? { open: 0, mine: 0 }
+  ofPart = (id: string, part: number): OpenFlags | undefined => this.parts.get(`${id}:${part}`)?.json()
+}
+
+/** Whether the phase of a spec's document is approved; null where nobody has to approve it. */
+function agreedOn(spec: TreeSpecRow, kind: TreeDocumentRow['kind']): boolean | null {
+  const state = parseWorkflowState(spec.workflow)
+  const phase = kind as SpecDocKind
+  return state && isGatedFlow(state.flow) && flowPhases(state.flow).includes(phase) ? isPhaseApproved(state, phase) : null
+}
+
+const isoOf = (timestamp: string) => new Date(timestamp).toISOString()
+
+/** The folders with their places, without those of specs and documents that are in the bin. */
+function contentsOf({ folders, places, specs, documents }: TreeRows, partial: boolean): SpecTree['tree'] {
+  const live = new Set([...specs.map((s) => s.id), ...documents.map((d) => d.id)])
+  return {
+    folders: folders.map((f) => ({ ...f, description: partial ? null : f.description, updatedAt: isoOf(f.updatedAt) })),
+    places: places.filter((p) => live.has(p.id)),
+  }
+}
+
+/** What the reader may do in the tree. */
+export interface TreeReader {
+  orgId: string
+  userId: string
+  enabled: boolean
+  mayEdit: boolean
+  partial: boolean
+  /** Null: nothing is counted for them. */
+  flags: FlagReader
+}
+
+/** The tree of a project for somebody who reads its documents. */
+export async function specTree(env: TreeEnv, projectId: string, reader: TreeReader, rows: TreeRows): Promise<SpecTree> {
+  const parts = await partsOf(env.db, reader, projectId, rows.documents)
+  const counted = await env.db
+    .withOrg(reader.orgId, (tx) => readFlags(tx, projectId, reader.flags), { userId: reader.userId, name: 'specs.contents.tree.flags' })
+    .catch((err: unknown) => {
+      env.logger.warn('What is open in a specification could not be counted', { event: 'specs.contents.flags_failed', project_id: projectId, err })
+      return null
+    })
+  const flags = new FlagsOf(counted ?? [], rows.documents, parts)
+  const partsJson = (id: string) => {
+    const of = parts.get(id)
+    return {
+      openFlags: flags.ofDocument(id),
+      parts: (of?.parts ?? []).map((part, i) => {
+        const openFlags = flags.ofPart(id, i)
+        return { ...part, ...(openFlags ? { openFlags } : {}) }
+      }),
+      more: of?.more ?? 0,
+    }
+  }
+  const ofSpec = Map.groupBy(rows.documents, (d) => d.specId)
+  const features = arrangeFeatures(rows.documents.flatMap((d) => (d.kind === 'feature' ? [{ ...d, updatedAt: new Date(d.updatedAt) }] : [])))
+  return {
+    enabled: reader.enabled,
+    mayEdit: reader.mayEdit,
+    partial: reader.partial,
+    counted: counted !== null,
+    tree: contentsOf(rows, reader.partial),
+    specs: rows.specs.map((spec) => ({
+      id: spec.id,
+      slug: spec.slug,
+      title: spec.title,
+      type: spec.type,
+      openFlags: flags.ofSpec(spec.id),
+      documents: (ofSpec.get(spec.id) ?? []).map((d) => ({ id: d.id, kind: d.kind, agreed: agreedOn(spec, d.kind), ...partsJson(d.id) })),
+    })),
+    documents: (ofSpec.get(null) ?? []).flatMap((d) =>
+      d.kind === 'product' || d.kind === 'steering' || d.kind === 'system_design' ? [{ id: d.id, kind: d.kind, name: d.name, title: d.title, ...partsJson(d.id) }] : [],
+    ),
+    features: features.map((f) => ({ id: f.id, name: f.name, title: f.title, parentId: f.treeParentId, position: f.position ?? '', ...partsJson(f.id) })),
+  }
+}
+
+/** The documents that have parts with all of the words of `text`, in their name or in what they say, and those parts. */
+export async function searchTree(env: TreeEnv, projectId: string, reader: Pick<TreeReader, 'orgId' | 'userId'>, rows: TreeRows, text: string): Promise<TreeSearch> {
+  const parts = await partsOf(env.db, reader, projectId, rows.documents)
+  const found = [...parts].flatMap(([id, of]) => {
+    const hits = of.withWords(text)
+    return hits.length > 0 ? [{ id, parts: hits.map((i) => of.parts[i]!.id) }] : []
+  })
+  return { documents: found.slice(0, SPEC_TREE_LIMITS.found), more: Math.max(0, found.length - SPEC_TREE_LIMITS.found) }
+}
+
+/** What the reader sees of the project, in their transaction: the texts that are not kept come along. */
+export const treeRows = (tx: Parameters<typeof readTree>[0], projectId: string): Promise<TreeRows> => readTree(tx, projectId, outlines.known(projectId))

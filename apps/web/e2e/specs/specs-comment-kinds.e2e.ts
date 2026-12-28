@@ -37,6 +37,12 @@ async function openPage(page: Page, team: SpecsTeam, { target }: FindingsPage, q
   await expect(bar(page)).toBeVisible()
 }
 
+/** The buttons that are smaller than 24 pixels or outside of the window. */
+const tooSmall = (page: Page, buttons: string): Promise<string[]> =>
+  page.locator(buttons).evaluateAll((all) =>
+    all.map((button) => ({ words: button.textContent, box: button.getBoundingClientRect() })).filter(({ box }) => box.height < 24 || box.width < 24 || box.right > window.innerWidth || box.left < 0).map(({ words, box }) => `${words} ${Math.round(box.width)}x${Math.round(box.height)} at ${Math.round(box.left)}`),
+  )
+
 const stored = async (team: SpecsTeam, documentId: string) => (await clientOf(team).call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId }, query: { status: 'all' } })).items
 
 test('seven findings: text, bar and list agree; one kind alone, and Hide, for this person only; a reload and a second tab show the same', async ({ browser, specsTeam }) => {
@@ -365,21 +371,26 @@ test('phones, 200 % zoom, light and dark, a contrast theme', async ({ browser, s
   expect(edge).not.toMatch(/^rgba\(.*, 0\)$|transparent/)
   await page.emulateMedia({ forcedColors: 'none' })
 
-  // 1280 at 200 % is 640; then the phones
+  // 1280 at 200 % is 640; then the phones. The list lies folded there (PGE-1), and opens over the text
+  const openList = () => page.locator(page.viewportSize()!.width === 640 ? '[data-frame-open="page"]' : '.frame-bar [data-frame-open]').click()
   for (const width of [640, 390, 320]) {
     await page.setViewportSize({ width, height: 800 })
+    await expect(bar(page)).toBeInViewport()
+    await expect(cards(page).first()).toBeHidden()
+    const inText = await tooSmall(page, '[data-findings-bar] button, [data-finding-chip]')
+    await openList()
+    await expect(cards(page).first()).toBeVisible()
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `nothing moves sideways at ${width}`).toBeLessThanOrEqual(0)
-    const small = await page.locator('[data-findings-bar] button, [data-finding-card] [data-finding-actions] button, [data-finding-chip]').evaluateAll((buttons) =>
-      buttons.map((button) => ({ words: button.textContent, box: button.getBoundingClientRect() })).filter(({ box }) => box.height < 24 || box.width < 24 || box.right > window.innerWidth || box.left < 0).map(({ words, box }) => `${words} ${Math.round(box.width)}x${Math.round(box.height)} at ${Math.round(box.left)}`),
-    )
-    expect(small, `at ${width}`).toEqual([])
+    expect([...inText, ...(await tooSmall(page, '[data-finding-card] [data-finding-actions] button'))], `at ${width}`).toEqual([])
+    await page.locator('[data-frame-close-panel]').click()
   }
-  // a press on a number shows the text and not the list, which stands below it here
+  // a press on a number shows the text and not the list
   await kindButton(page, 'unclear').click()
   await expect(editorContent(page).locator('[data-finding-chip]').first()).toBeInViewport()
   await expect.poll(() => chipsInText(page)).toEqual(['Unclear, 1 of 2', 'Unclear, 2 of 2'])
   await kindButton(page, 'unclear').click()
 
+  await openList()
   // the other place covers the page there, and its arrow leads back
   await page.locator('[data-finding-other="document"] a').first().click()
   await expect(page.locator('[data-passage-there]')).toBeVisible()

@@ -5,12 +5,13 @@
 import type { AgentPackage, ObjectData, Step } from '@nexgile/agent-spec/schema'
 import { walkSteps } from '@nexgile/agent-spec/schema'
 import { TRY_LIMITS as L, type TryAsk, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
+import { fileIdsIn } from '../files/index.ts'
 import type { Approval, ApprovalState, Decimal, Json, KeptEvent, Question } from '../contracts/index.ts'
 import { whoOf } from '../people/index.ts'
 import { sum } from '../models/decimal.ts'
 import type { StoredRunRecord } from '../record/index.ts'
 import { innerRunId } from '../runs/index.ts'
-import { type AreaTx, getRun, type Kept, listSteps, type RunRow, type StepRow, type Store } from '../store/index.ts'
+import { type AreaTx, getFile, getQuestionFile, getRun, type Kept, listSteps, type RunRow, type StepRow, type Store } from '../store/index.ts'
 
 export interface StepsOptions {
   store: Store
@@ -61,6 +62,8 @@ export class TrySteps {
   /** What was given last, and the sign of the rows that it was made of. */
   private readonly given = new Map<string, string>()
   private readonly inner = new Map<string, TrySteps>()
+  /** The names of files, by their number. Null: it is none. */
+  private readonly files = new Map<string, string | null>()
   private readonly defined: ReadonlyMap<string, Step>
 
   constructor(
@@ -248,12 +251,28 @@ export class TrySteps {
     const step = this.defined.get(row.step)
     // what is done and has never begun was taken over: only a step that is skipped has no begin in a run of its own
     const state = row.state === 'done' && !told?.hasBegun ? 'taken_over' : row.state
+    const input = await this.value(row.input)
+    const output = row.state === 'done' || row.state === 'failed' ? await this.value(row.output) : null
+    const files = await this.namesIn([input, output, ...(told ? [...told.tools.values()].flatMap((tool) => [tool.input, tool.output]) : [])])
     return {
       key, id: row.step, kind: row.kind, state, startedAt: state === 'taken_over' || state === 'skipped' ? null : row.startedAt.toISOString(), endedAt: row.endedAt?.toISOString() ?? null,
-      input: await this.value(row.input), output: row.state === 'done' || row.state === 'failed' ? await this.value(row.output) : null,
+      input, output, ...(files && { files }),
       problem: row.error && said(row.error), costUsd: row.costUsd, ...toldOf(told),
       waits: row.state !== 'waiting' || step?.kind !== 'wait' ? null : step.event === undefined ? { for: 'time' } : { for: 'event', event: step.event, brings: (step.output ?? NOTHING) as unknown as Record<string, unknown> },
     }
+  }
+
+  /** The numbers of files say nothing to the person who tries the draft. Null: there are none. */
+  private async namesIn(values: ReadonlyArray<TryValue | null>): Promise<Record<string, string> | null> {
+    const ids = fileIdsIn(values)
+    const unknown = ids.filter((id) => !this.files.has(id))
+    if (unknown.length > 0) {
+      await this.options.store.inArea(this.of.areaId, async (tx) => {
+        for (const id of unknown) this.files.set(id, ((await getFile(tx, id)) ?? (await getQuestionFile(tx, id)))?.name ?? null)
+      }, 'tries.file_names')
+    }
+    const named = ids.flatMap((id): Array<[string, string]> => (this.files.get(id) ? [[id, this.files.get(id)!]] : []))
+    return named.length === 0 ? null : Object.fromEntries(named)
   }
 
   private async value(kept: Kept | undefined): Promise<TryValue | null> {

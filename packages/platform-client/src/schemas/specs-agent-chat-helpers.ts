@@ -57,10 +57,6 @@ export const AgentChatHelper = z.strictObject({
 })
 export type AgentChatHelper = z.infer<typeof AgentChatHelper>
 
-/** A helper with what it told the agent, in its words (null while it works, and when it told nothing). */
-export const AgentChatHelperWithResult = AgentChatHelper.extend({ result: z.string().max(AGENT_CHAT_HELPER_LIMITS.resultChars).nullable() })
-export type AgentChatHelperWithResult = z.infer<typeof AgentChatHelperWithResult>
-
 /** `stopped`: the helper worked or waited, and was told to stop. False: it, or the answer, had ended. */
 export const StoppedAgentChatHelper = z.strictObject({ stopped: z.boolean(), helper: AgentChatHelper })
 export type StoppedAgentChatHelper = z.infer<typeof StoppedAgentChatHelper>

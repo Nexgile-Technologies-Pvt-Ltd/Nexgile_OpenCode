@@ -7,7 +7,8 @@
  *     and to the creator (while a member) and the owners and admins for a service token. A token made for 7 days or
  *     less is warned at the next run. For the token of the company's directory it goes to the owners, who alone can make a new one.
  *   - a token that has expired is audited `api_token.expired` once.
- * - `api_tokens.cleanup`, daily: rows revoked or expired more than 30 days ago are deleted, in batches of 1000.
+ * - `api_tokens.cleanup`, daily: rows revoked or expired more than 30 days ago are deleted, in batches of 1000. Their name stays in
+ *   `ended_api_tokens`, so that the record can say through which token something was done (OPN-1).
  */
 import type { Db } from '@nexgile/db'
 import { DIRECTORY_SCOPE } from '@nexgile/platform-client'
@@ -101,7 +102,7 @@ export async function runTokenExpiry(deps: ApiTokenJobDeps, now: Date): Promise<
   return out
 }
 
-/** Deletes rows that ended (revoked or expired) more than 30 days ago; returns how many. */
+/** Deletes rows that ended (revoked or expired) more than 30 days ago, and leaves their names for the record (ended_api_tokens); returns how many. */
 export async function runTokenCleanup(db: Db, now: Date): Promise<number> {
   const before = new Date(now.getTime() - KEEP_ENDED_MS)
   let total = 0
@@ -109,9 +110,12 @@ export async function runTokenCleanup(db: Db, now: Date): Promise<number> {
     const n = (
       await db.system('api_tokens.sweep', (tx) =>
         tx.named('api_tokens.cleanup')`
-          delete from api_tokens where id in (
-            select id from api_tokens where (revoked_at is not null and revoked_at < ${before}) or expires_at < ${before} limit ${BATCH}
-          ) returning 1`,
+          with gone as (
+            delete from api_tokens where id in (
+              select id from api_tokens where (revoked_at is not null and revoked_at < ${before}) or expires_at < ${before} limit ${BATCH}
+            ) returning org_id, id, user_id, name, least(coalesce(revoked_at, expires_at), expires_at) as ended_at
+          )
+          insert into ended_api_tokens (org_id, id, user_id, name, ended_at) select org_id, id, user_id, name, ended_at from gone returning 1`,
       )
     ).length
     total += n

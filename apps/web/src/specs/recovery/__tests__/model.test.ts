@@ -18,9 +18,9 @@ test('a plan that was discarded hides no run that did something', () => {
 
 describe('the address', () => {
   test('names the run, the filter and the repository, and keeps what is not its own', () => {
-    expect(readRecoveryQuery('')).toEqual({ run: null, show: 'all', repository: null, owner: null })
-    expect(readRecoveryQuery(`?run=${uid(1).toUpperCase()}&show=failed&repository=${uid(2)}`)).toEqual({ run: uid(1), show: 'failed', repository: uid(2), owner: null })
-    for (const bad of ['?run=../x&show=nothing&repository=1', '?run=&show=&repository=&owner=', '?run=%F0%9F%8E%81']) expect(readRecoveryQuery(bad)).toEqual({ run: null, show: 'all', repository: null, owner: null })
+    expect(readRecoveryQuery('')).toEqual({ run: null, show: 'all', repository: null, owner: null, rules: null })
+    expect(readRecoveryQuery(`?run=${uid(1).toUpperCase()}&show=failed&repository=${uid(2)}`)).toEqual({ run: uid(1), show: 'failed', repository: uid(2), owner: null, rules: null })
+    for (const bad of ['?run=../x&show=nothing&repository=1', '?run=&show=&repository=&owner=', '?run=%F0%9F%8E%81']) expect(readRecoveryQuery(bad)).toEqual({ run: null, show: 'all', repository: null, owner: null, rules: null })
     expect(recoverySearch({ run: uid(1), show: 'review', repository: null }, '?chat=abc')).toBe(`?chat=abc&run=${uid(1)}&show=review`)
     expect(recoverySearch({ show: 'all' }, '?show=failed')).toBe('')
     // RPO-12: an owner is a name with any characters in it

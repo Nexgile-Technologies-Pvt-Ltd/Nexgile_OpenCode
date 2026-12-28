@@ -216,8 +216,8 @@ async function playWith(answers: Planned[], room: Room, runId: string, pkg: Agen
 /** The id of the step at the beginning of its key: `book/2` is the step `book`. */
 const stepIdOf = (key: string): string => key.split('/')[0]!
 
-/** That nobody answers can be said of an approval and of a question. */
-const fits = ({ answer }: Answer, { kind }: OpenAsk): boolean => answer === 'none' || (answer === undefined) === (kind === 'question')
+/** That nobody answers can be said of an approval and of a question, and that somebody does not want to also of what a system asks. */
+const fits = ({ answer }: Answer, { kind, isOfSystem = false }: OpenAsk): boolean => answer === 'none' || (isOfSystem && answer === 'no') || (answer === undefined) === (kind === 'question')
 
 /** Whether the one who was asked says nothing, and the next answer is that of the stand-in, who is asked at the deadline (and may say nothing either). */
 const leavesItTo = (next: Answer, { answer, by }: Answer, { role, standInRole }: OpenAsk): boolean => answer === 'none' && by === role && next.by !== role && next.by === standInRole

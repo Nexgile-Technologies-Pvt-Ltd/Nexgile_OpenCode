@@ -301,7 +301,7 @@ starts:
     only: { project: project }
     event:
       signature: { header: X-Todoist-Hmac-SHA256, form: base64, of: "{body}", secret: client_secret }
-      id: { header: X-Todoist-Delivery-ID }
+      page: https://app.todoist.com/app/settings/integrations/app-management
       is: { at: event_name, one_of: [item:completed] }
       account: user_id
       value: event_data

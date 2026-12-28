@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { changeFlag } from '../../../flags/store.ts'
+import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import type { ExportPartContext } from '../../../privacy/index.ts'
 import { skillProposalsPart } from '../privacy.ts'
 import { FOLLOW_UP, learningWorld, NOTE, ok, PRIVATE, textOf, type LearningWorld, type Project } from './learning-world.ts'
@@ -151,15 +152,29 @@ describe('the exports', () => {
     ok(await x.propose(turn, { ...(await x.addsALine(p, 'Name the person who answers for each number.')), saw: 'People asked who answers for a number.', places }))
     await x.runs.end(second)
     const [one, two] = (await x.listed(p)).items
+    expect((await x.w.call(x.P.commenter, 'POST', `${x.org}/spec-projects/${p.id}/skill-proposals/${one!.id}/recommend`, { recommend: true })).status).toBe(200)
     expect((await x.reject(p, one!.id, { reason: 'Our checklist says it.' }, x.P.mia)).status).toBe(200)
     expect((await x.reject(p, two!.id, {}, x.P.editor)).status).toBe(200)
 
-    const files: Record<string, unknown> = {}
-    const counts: Record<string, number> = {}
-    const ctx = { db: x.w.t.db, userId: x.P.mia.userId, archive: { addRedactedJson: (name: string, body: unknown) => void (files[name] = body) }, count: (what: string, n: number) => void (counts[what] = n) }
-    await skillProposalsPart(ctx as unknown as ExportPartContext)
-    expect(files).toEqual({ 'skill-proposals.json': [{ orgId: x.A, projectId: p.id, kind: 'change_skill', name: 'Review requirements', state: 'rejected', reason: 'Our checklist says it.', decidedAt: expect.any(String) }] })
-    expect(counts).toEqual({ skill_proposals: 1 })
+    const exportOf = async (who: Person) => {
+      const files: Record<string, unknown> = {}
+      const counts: Record<string, number> = {}
+      const ctx = { db: x.w.t.db, userId: who.userId, archive: { addRedactedJson: (name: string, body: unknown) => void (files[name] = body) }, count: (what: string, n: number) => void (counts[what] = n) }
+      await skillProposalsPart(ctx as unknown as ExportPartContext)
+      return [files, counts]
+    }
+    expect(await exportOf(x.P.mia)).toEqual([
+      {
+        'skill-proposals.json': [{ orgId: x.A, projectId: p.id, kind: 'change_skill', name: 'Review requirements', state: 'rejected', reason: 'Our checklist says it.', decidedAt: expect.any(String) }],
+        'skill-proposals-recommended.json': [],
+      },
+      { skill_proposals: 1, skill_proposal_recommendations: 0 },
+    ])
+    // LRN-5: who recommended one finds that in theirs
+    expect(await exportOf(x.P.commenter)).toEqual([
+      { 'skill-proposals.json': [], 'skill-proposals-recommended.json': [{ orgId: x.A, projectId: p.id, proposalId: one!.id, at: expect.any(String) }] },
+      { skill_proposals: 0, skill_proposal_recommendations: 1 },
+    ])
   })
 })
 

@@ -10,6 +10,7 @@ import { ChecksStopped, ChecksUnavailable, createThreadRunner, type RunnerWorker
 import type { AgentSays } from '../agents/says.ts'
 import type { Proposed, ProposeTask } from '../assistant/propose.ts'
 import type { Compared, ComparisonTask } from '../comparison/compare.ts'
+import type { SavedAsFile, SaveAsFileTask } from '../projects/as-file.ts'
 import type { Shelved, ShelveTask } from '../store/shelve.ts'
 import type { LetRead, LetReadTask } from '../texts/let-read.ts'
 import { hasPlace, needPlace } from './places.ts'
@@ -46,6 +47,8 @@ export interface PackageReading {
   compare(task: ComparisonTask): Promise<Compared | null>
   /** One archive with all files, without a signature. */
   pack(files: ReadonlyArray<{ path: string; content: string }>): Promise<Uint8Array>
+  /** A project as one file for a person, or where something stands in it that looks like a key. Null when the package is too large for it. */
+  asFile(task: SaveAsFileTask): Promise<SavedAsFile | null>
   /** What the assistant proposed, over the newest version and checked, or null when the package is too large for it. */
   propose(task: ProposeTask): Promise<Proposed | null>
   /** What somebody puts in the app store, or why it cannot be there. Null when the package is too large for it. */
@@ -117,6 +120,7 @@ export function createPackageReading({ timeoutMs = TIMEOUT_MS, createWorker = ()
       if (!packed) throw new ApiError('unavailable', 'This package could not be packed. Try again in a moment.', { details: { reason: 'packing_unavailable' } })
       return packed
     },
+    asFile: (task) => run({ task: 'asFile', ...task }, size(task.files), 'process'),
     propose(task) {
       const changed = [...task.draft, ...task.changes].reduce((sum, [, content]) => sum + (content?.length ?? 0), 0)
       return run({ task: 'propose', ...task }, size(task.package) + changed, 'process')

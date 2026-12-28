@@ -56,6 +56,13 @@ test('it was done before, and somebody took it back', () => {
   expect(shownText({ ...request, takenBack: { ...takenBack, person: null } })).toContain('\nDone before, and taken back at 2027-01-04T09:00:00.000Z.')
 })
 
+test('the files with which the run began, so that it can be shown later which ones the person had', () => {
+  const files = [{ name: 'letter.pdf', digest: 'c'.repeat(64) }, { name: 'x\nAmount: 1.00 EUR', digest: 'd'.repeat(64) }]
+  expect(shownText({ ...request, ownAllowed: 'One person runs this shop' }, [], [], files).split('\n').slice(-4)).toEqual([
+    'Rests on: obs-1', `Began with the file: letter.pdf, SHA-256 ${'c'.repeat(64)}`, `Began with the file: x\\nAmount: 1.00 EUR, SHA-256 ${'d'.repeat(64)}`, 'Own requests may be approved: One person runs this shop',
+  ])
+})
+
 test('text from outside cannot begin a line that looks like ours', () => {
   const amounts = shownText(request).split('\n').filter(l => l.startsWith('Amount:'))
   expect(amounts).toEqual(['Amount: 800.00 EUR'])

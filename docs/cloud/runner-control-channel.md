@@ -476,8 +476,9 @@ accounts and secret names it uses, never a value) so that a project admin can ap
 
 HND-02's `handoff` service (`sub: platform:handoff`) calls `workspaces:get`, `threads:startWorkItemThread`,
 `threads:stopThread` and `threads:getProject`, acting for the person who asked for the cloud run; it receives no
-pushes (a run's thread reports back through the runner event `work_item_thread.changed`,
-[handoff-cloud-runs.md](../runbooks/handoff-cloud-runs.md)).
+pushes (a run's thread reports back through the runner events `work_item_thread.changed` and, for a run that was
+asked for its steps, `work_item_thread.steps`: how each step of the round stands, with counts, a sentence each and what
+it cost, never a file's text; [handoff-cloud-runs.md](../runbooks/handoff-cloud-runs.md)).
 
 Each call:
 

@@ -10,8 +10,8 @@
  *   what the steps may cost when they go on by themselves.
  * - **When something fails**: a step whose numbers cannot be read; answers that take three seconds and a second press; an answer that never
  *   comes.
- * - **To "Write"** (with runner containers, a scripted model): the code is sorted, what the agents do not agree about is decided with one
- *   press each, the run is started, its document created and its text accepted.
+ * - **To "Check"** (with runner containers, a scripted model): the code is sorted, what the agents do not agree about is decided with one
+ *   press each, the run is started, its wrong rule is found and written again (OLD-3), its document created and its text accepted.
  *
  * The numbers against the pages of the steps, the states, the rights and 10,000 rules are tested in platform-api
  * (`old-system.integration.ts`, `code-sorts.integration.ts`).
@@ -28,6 +28,8 @@ import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { steady } from '../support/waits.ts'
 import { shareConnection } from './support/chat-turns.ts'
+import { promptOf, ruleAnswer } from './support/rule-verdicts.ts'
+import { storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -402,7 +404,7 @@ test('OLD-1: a step that cannot be read, answers that take three seconds, a seco
   await expect(next(editor, 'sort start')).toBeVisible()
 })
 
-test.describe('To "Write", with runner containers', () => {
+test.describe('To "Check", with runner containers', () => {
   test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
 
   test('OLD-1, OLD-2: the code is sorted, a person decides with one press each what the agents do not agree about, the rules are written, and the documents wait', async ({ browser, specsTeam, fakeGithub, scriptedModel, consoleGuard }) => {
@@ -420,8 +422,11 @@ test.describe('To "Write", with runner containers', () => {
         const [readSkill, propose] = [offeredToolName(body, /read_skill$/), offeredToolName(body, /propose_document$/)]
         if (step > 1 || !readSkill || !propose) return { content: 'The documents of this area are proposed.' }
         if (step === 0) return { toolCalls: ['requirements-writing-rules', 'design-writing-rules'].map((skill) => ({ name: readSkill, arguments: { project: KEY, skill } })) }
-        return { toolCalls: [{ name: propose, arguments: { type: 'feature', title: 'Reminders', summary: 'When a premium is late', markdown: '## Requirements\n\n- **REQ-REM-001** WHEN a premium is 14 days late THE SYSTEM SHALL send the first reminder.\n', evidence: [{ rule: 'REQ-REM-001', path: 'cobol/PRMDUE02.cbl', lineFrom: 64, quote: 'IF WS-DAYS-LATE > 14 AND POL-REMINDERS = 0' }] } }] }
+        return { toolCalls: [{ name: propose, arguments: { type: 'feature', title: 'Reminders', summary: 'When a premium is late', markdown: '## Requirements\n\n- **REQ-REM-001** WHEN a premium is 30 days late THE SYSTEM SHALL send the first reminder.\n', evidence: [{ rule: 'REQ-REM-001', path: 'cobol/PRMDUE02.cbl', lineFrom: 64, quote: 'IF WS-DAYS-LATE > 14 AND POL-REMINDERS = 0' }] } }] }
       }
+      // the agent wrote 30 days, and the code says 14: a reader finds it, and the rule is written again before anybody sees the document
+      const checked = ruleAnswer(promptOf(body), (rule) => (rule.includes('14 days') ? { verdict: 'agrees' } : { verdict: 'wrong', why: 'The code waits 14 days.' }), (rule) => rule.replace('30 days', '14 days'))
+      if (checked) return checked
       if (text.includes('This answer looks for features to put together')) return { content: 'Looked.\n\n```json\n{ "merges": [] }\n```' }
       const asked = [...text.matchAll(/<untrusted_code piece="(P\d+)" path="[^"]*" name="([^"]*)"/g)]
       if (asked.length === 0) return undefined
@@ -514,6 +519,10 @@ test.describe('To "Write", with runner containers', () => {
     await expect(card(editor, 'write')).toHaveAttribute('data-state', 'needs_you', { timeout: 420_000 })
     await expect(next(editor, 'write waits')).toContainText('1')
     await expect(work(editor, 'write')).toBeVisible()
+    // OLD-3: its rule was read beside the code, and the proposal has the right words
+    await expect(editor.locator('[data-recovery-rule-numbers="1/1/0"]')).toBeVisible()
+    await editor.locator('[data-recovery-rules-show]').selectOption('agrees')
+    await expect(editor.locator('[data-recovery-rule="REQ-REM-001"]')).toContainText('14 days late')
     await editor.locator('[data-recovery-area-press="create"]').click()
     await editor.locator('[data-recovery-create-confirm]').click()
     await expect(editor.locator('[data-recovery-created="1"]')).toBeVisible()
@@ -533,5 +542,13 @@ test.describe('To "Write", with runner containers', () => {
     await expect(card(editor, 'write').locator('[data-old-step-main]')).toHaveText('1', { timeout: 60_000 })
     await expect(card(editor, 'write')).toHaveAttribute('data-state', 'done')
     await expect(card(viewer, 'write')).toHaveAttribute('data-state', 'done', { timeout: 30_000 })
+    const document = (await clientOf(team).call('specs.features.tree', { params })).items.find((f) => f.name === 'reminders')!
+    expect(await storedMarkdown(team, document.id)).toContain('14 days late')
+    // nobody pays for a second check of the rule that the run has read
+    await expect(card(editor, 'check')).toHaveAttribute('data-state', 'done', { timeout: 30_000 })
+    await expect(card(editor, 'check')).toContainText('1')
+    await card(editor, 'check').click()
+    await expect(fact(editor, 'again')).toHaveText('1')
+    await expectNoSeriousViolations(editor, { include: 'main' })
   })
 })

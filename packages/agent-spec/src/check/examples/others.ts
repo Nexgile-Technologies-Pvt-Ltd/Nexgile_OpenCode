@@ -319,6 +319,14 @@ deadline`)),
     changes: [swap('ontology/links/letter-invoice.yaml', 'to: { object: invoice, fields: [customerId] }', 'to: { object: invoice, fields: [customer] }')],
   },
   {
+    code: 'READ_CHANGES_SOMETHING', name: 'a-read-that-ticks-off', base: 'tasks', at: { file: 'ontology/reads/one-task.yaml', path: 'call.action' },
+    changes: [swap('ontology/reads/one-task.yaml', 'action: read-task', 'action: finish-task')],
+  },
+  {
+    code: 'ACTION_CHANGES_NOTHING', name: 'an-action-that-only-looks', base: 'tasks', at: { file: 'ontology/actions/remove-task.yaml', path: 'call.action' },
+    changes: [swap('ontology/actions/remove-task.yaml', 'action: delete-task', 'action: read-task')],
+  },
+  {
     code: 'WRONG_CONNECTION', name: 'a-request-to-a-database', base: 'complaints', at: { file: 'ontology/reads/get-letter.yaml', path: 'call' },
     changes: [
       swap('connections.yaml', `  post-room:
@@ -618,6 +626,10 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     repair: [swap(REFUND, `              amount: \${steps.summary.output.amount}
 `, `              amount: \${steps.read-letter.output.amount}
 `)],
+  },
+  {
+    code: 'PROMPT_DOES_NOT_FIT', name: 'a-value-that-is-missing', base: 'servers', at: { file: 'agents/answers.yaml', path: 'prompts[0]' },
+    changes: [swap('agents/answers.yaml', '{ read: house-style, with: { language: "${input.language}" } }', '{ read: house-style }')],
   },
   {
     code: 'MAIL_VALUE', name: 'the-price-in-the-mailbox', base: 'offer', at: { file: OFFER, path: 'steps[1].mail.texts.en.text' },

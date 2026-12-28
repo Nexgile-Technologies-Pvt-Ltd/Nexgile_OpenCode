@@ -156,7 +156,8 @@ export async function fileAnswer(runtime: Runtime, area: string, { kind, file }:
     runtime.log.error('given_file_lost', { area, run: file.runId, file: file.id })
     throw new HttpError('not_found', 'This file is not there any more as it was given. Whoever runs the Runtime can look for it in the backup of its object store.', { reason: 'file_lost' })
   }
-  return new Response(body as Uint8Array<ArrayBuffer> | ReadableStream, { headers: savedAs(file.name) })
+  // of one that somebody made up for a try, its text is here, and no program for a PDF opens that
+  return new Response(body as Uint8Array<ArrayBuffer> | ReadableStream, { headers: savedAs(file.told === null ? file.name : `${file.name}.txt`) })
 }
 
 /** The bytes as they are read. Null: they are lost. When a later part is lost, the connection breaks, so that nobody takes the beginning for the whole. */

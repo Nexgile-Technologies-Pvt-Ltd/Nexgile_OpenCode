@@ -36,7 +36,8 @@ A person has one open interview in a project. A second one waits until the first
 ## Answering
 
 The questions stand on the page **Rules to check** (`/specs/<project>/checks`), before the rules that wait there. The
-notification leads to it, and so does the project's home under **Needs attention**.
+notification leads to it, and so does the project's home under **Waits for you** ([**Needs attention**](getting-started.md#waits-for-you) without the new
+screens).
 
 - **One question at a time**, on a phone too. The person chooses an answer, or writes in their own words.
 - **Later** puts a question behind the others.

@@ -23,6 +23,12 @@ reports Finished first and the branch's pull request a few seconds later, so a r
 minute for it before the item says "The cloud run finished without a pull request: …" (`handoff.resync` with `noPr`).
 The item reaches Done only when a person merges the pull request (SPC-12).
 
+A run that builds has six steps in each of its rounds (CWK-2, `work_item_run_steps`; the switch `specs.run_steps`): plan,
+build, a second agent checks, tests, tries it out, pull request. The runner's `work_item_thread.steps` events say how they stand;
+platform-api believes them only where it cannot look itself: the step "Pull request" is done only when the run's pull request is known.
+**Ask for a change** (`POST /api/v1/orgs/<org>/cloud-runs/<id>/changes`) gives a run that ended another round: the same run is `queued`
+again, and its thread gets the words.
+
 - **`HandoffCloudRunsFailing`**: more than 25% of the runs that ended in the last hour (at least 10) ended `failed`,
   or `refused` with any code other than `quota_exceeded` (the plan's quota refusing a wake is the organisation's limit,
   not an outage). People see the run end on the item with a comment ("The cloud run failed: …", "The cloud run was
@@ -43,6 +49,7 @@ The codes a run ends with (`error_code`, shown on the run and in `handoff_cloud_
 | `workspace_gone`, `requester_gone`, `repository_gone` | failed | The workspace, the person who asked, or the repository was removed before the run started; `workspace_gone` also ends an active run whose workspace was deleted, at its next re-read (within 10 minutes). |
 | `start_failed` | failed | The runner answered the start with an error (or a code platform-api does not know). |
 | `threads_off`, `invalid_input`, `project_not_found`, `folder_missing`, `folder_not_trusted`, `paused`, `daily_cap`, `cost_limit`, `budget_invalid`, `disk_full` | refused | The runner refused the start with that code (M1's `WORK_ITEM_THREAD_REFUSALS`). |
+| `thread_gone` | refused | A change was asked for, and the workspace no longer has the run's thread (its data was reset, or the thread was deleted). A new run works. |
 | `thread_failed` | failed | The thread failed; its masked summary is the run's `errorMessage`. |
 | `stopped_by_person`, `budget_reached`, `thread_stopped` | stopped | Stop was pressed, the thread reached the run's budget ("Stopped at its budget."), or it stopped for another reason. |
 
@@ -59,6 +66,8 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - From the request to the thread running: `histogram_quantile(0.95, sum by (le) (rate(handoff_cloud_run_start_seconds_bucket[1h])))`.
 - Thread changes applied and ignored: `sum by (result) (increase(handoff_sync_events_total[1h]))` (`applied`,
   `duplicate`, `unknown_run`, `wrong_workspace`, `resynced`).
+- Steps applied and ignored: `sum by (result) (increase(handoff_step_events_total[1h]))` (`applied`, `duplicate`, also for an
+  earlier round, `unknown_run`, `wrong_workspace`, `no_steps`).
 - Requests refused at a limit: `sum by (limit) (increase(handoff_budget_refusals_total[1h]))` (`person_rate`,
   `active_runs`, `daily_budget`).
 - Runners: PLT-07's workspace and runner dashboards (`RunnersNearCapacity`, runner starts and failures) and PLT-15's
@@ -76,8 +85,11 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
     `handoff.item_change_refused` and `handoff.comment_refused` (`code`), `handoff.stop_unsent`,
     `handoff.late_thread_stopped`, `handoff.resynced`, `handoff.resync_failed`, `handoff.workspace_gone` (an active
     run whose workspace was deleted), `handoff.no_pr_checked` (`commented`:
-    whether the item was told the run finished without a pull request).
-- Audit: `work_item.cloud_run_requested`, `_started`, `_finished`, `_stopped` and `_taken_over` on the item, with
+    whether the item was told the run finished without a pull request);
+  - CWK-2: `handoff.steps_ignored` (`reason`, as the metric's results), `handoff.change_requested` (`round`, `held_by`),
+    `handoff.change_not_taken` (the workspace answered with another round: its image is older than rounds), `handoff.plan_refused`
+    (`code`: the plan was not put on the item).
+- Audit: `work_item.cloud_run_requested`, `_started`, `_finished`, `_stopped`, `_change_requested` and `_taken_over` on the item, with
   the run id, the key, the status, the codes and the amounts.
 
 ## First 5 minutes
@@ -124,6 +136,16 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   in cloud again. A retried start never makes a second thread (the runner answers the first thread of a run again).
 - Many `start_retry` lines with `detail` `workspace_unavailable` for one organisation: its workspaces cannot wake
   (suspended, waking off); its owner or an admin fixes that.
+
+### The steps stand still, or a change does nothing
+
+- A run whose steps all say "waits" while its thread works: the workspace's runner is older than the steps (it takes the request and
+  reports none). Nothing is wrong with the run; a workspace gets the new image when it starts again.
+- `handoff.change_not_taken`: the same for **Ask for a change**. The run ends `failed` / `start_failed` ("The workspace did not take the
+  change."), its pull request and branch stay. Restart the workspace, then ask again.
+- Steps that say "done" and are not: turn the steps off, `set specs.run_steps --enabled false`
+  ([kill-switches.md](kill-switches.md#specsrun_steps)); the runs themselves go on. The rules of what is believed are `believed` in
+  `apps/platform-api/src/handoff/steps.ts`.
 
 ### The budget refusal
 

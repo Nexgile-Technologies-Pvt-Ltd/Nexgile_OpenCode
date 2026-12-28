@@ -82,6 +82,7 @@ export {
   resolveSourceAnchor,
   sameAnchorWords,
   sourceAnchorsOf,
+  splitSourceAnchors,
   wordOverlap,
   wordsOf,
   writtenAnchorId,

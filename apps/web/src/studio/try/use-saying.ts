@@ -1,11 +1,10 @@
 import { useCallback, useState } from 'react'
-import type { TrySaid } from '@nexgile/agent-spec/studio-link'
 import { usePress } from '../meanwhile'
-import type { SaidToTry } from './try-store'
+import type { SaidHere, SaidToTry } from './try-store'
 import { tryProblem } from './words'
 
 /** What a person says to a running try. `say` answers with its number. */
-export type Say = (what: TrySaid) => Promise<number>
+export type Say = (what: SaidHere) => Promise<number>
 
 export interface Saying {
   /** The last of what was said about this, or null. */
@@ -14,7 +13,7 @@ export interface Saying {
   isWaiting: boolean
   error: unknown
   /** Whether it was sent. */
-  say(what: TrySaid): Promise<boolean>
+  say(what: SaidHere): Promise<boolean>
 }
 
 /** `said`: what was said about one question or one step, in the order of its numbers. */
@@ -25,7 +24,7 @@ export function useSaying(onSay: Say, said: readonly SaidToTry[]): Saying {
   // until the page has read it back, only this component knows of it
   const isOnItsWay = sent === 'now' || (sent !== null && (last === null || last.number < sent))
   const press = usePress(tryProblem)
-  const say = useCallback(async (what: TrySaid) => {
+  const say = useCallback(async (what: SaidHere) => {
     const now = press()
     setSent('now')
     setError(null)

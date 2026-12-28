@@ -9,7 +9,7 @@
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
 import { pause } from '../clock/index.ts'
-import type { Clock, ModelAnswer, ModelClient, ModelFailure, ModelName, ModelRequest, ModelTry, ModelUsage, Stops } from '../contracts/index.ts'
+import type { Clock, ModelAnswer, ModelClient, ModelFailure, ModelName, ModelRequest, ModelTry, ModelUsage, ModelWatch, Stops } from '../contracts/index.ts'
 import type { Network } from '../http/index.ts'
 import { compare } from './decimal.ts'
 import { failureOf, MAY_PASS, retryAfterOf, sentenceFor } from './failures.ts'
@@ -59,6 +59,8 @@ const AWAY_MS = 5 * 60_000
 /** Of an answer, at least so much is read, and more for a model that may write more: a vendor sends some hundred bytes around each token. */
 const LEAST_ANSWER_BYTES = 10_000_000
 const BYTES_FOR_A_TOKEN = 1_000
+/** Of the words themselves: real texts have three to four, also in Arabic and Chinese. */
+const BYTES_OF_A_TOKEN = 3
 
 /** No model reads or writes so many tokens in one call. A vendor, or a program in front of it, that says so has not counted. */
 const MOST_COUNTED = 100_000_000
@@ -120,7 +122,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     return { kind: 'cost', usd: costs.reduce((most, next) => (compare(next, most) > 0 ? next : most)) }
   }
 
-  async function call(request: ModelRequest, signal?: AbortSignal): Promise<ModelAnswer> {
+  async function call(request: ModelRequest, signal?: AbortSignal, watch?: ModelWatch): Promise<ModelAnswer> {
     signal?.throwIfAborted()
     const main = await chosenFor(request, request.role)
     if (!main) {
@@ -129,23 +131,24 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       return { kind: 'failed', code: 'not_set_up', message, retryAfterMs: null, model: null, usage: null, costUsd: '0', tries: [] }
     }
     const tries: ModelTry[] = []
-    const first = await withRepeats(request, main, tries, signal)
+    const first = await withRepeats(request, main, tries, signal, watch)
     if (!first.goesOn) return first.answer
     const reserve = await reserveFor(request, main)
     if (!reserve) return first.answer
-    const second = await withRepeats(request, reserve, tries, signal)
+    const second = await withRepeats(request, reserve, tries, signal, watch)
     // Neither answers now: the first one says when to come back, because the next call begins with it again
     return second.goesOn || second.isStopped ? { ...first.answer, tries } : second.answer
   }
 
   /** `goesOn`: the reserve model may answer in its place. */
-  async function withRepeats(request: ModelRequest, chosen: Chosen, tries: ModelTry[], signal?: AbortSignal): Promise<{ answer: ModelAnswer; goesOn: boolean; isStopped?: true }> {
+  async function withRepeats(request: ModelRequest, chosen: Chosen, tries: ModelTry[], signal?: AbortSignal, watch?: ModelWatch): Promise<{ answer: ModelAnswer; goesOn: boolean; isStopped?: true }> {
     const begun = parts.clock.now()
     const isAwayNow = async (answer: Failed, words: string) => {
       await noteAway(request, chosen, begun, words)
       return { answer, goesOn: true }
     }
     for (let count = 1; ; count++) {
+      if (watch?.enough.aborted) return { answer: endedEarly(chosen, tries), goesOn: false }
       try {
         const stop = await parts.stops.covering({ areaId: request.areaId, connection: chosen.connectionId, model: chosen.choice.model })
         // A person who stops a model can say that the reserve goes on
@@ -154,7 +157,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
         return { answer: failed('stopped', chosen, 'Nobody can say now whether it is allowed, so nothing was sent.', tries), goesOn: false, isStopped: true }
       }
       const about: AboutCall = { isSilent: false, forOperators: '' }
-      const answer = await once(request, chosen, tries, about, signal)
+      const answer = await once(request, chosen, tries, about, signal, watch)
       if (answer.kind === 'answer' || !MAY_PASS.has(answer.code)) {
         away.delete(keyOf(chosen))
         lastAnswers.set(keyOf(chosen), parts.clock.now())
@@ -164,14 +167,18 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       if (about.isSilent || count >= MOST_TRIES) return isAwayNow(answer, about.forOperators)
       const wait = answer.retryAfterMs ?? WAITS_MS[count - 1]! * (0.75 + random() * 0.5)
       if (wait > LONGEST_WAIT_MS) return isAwayNow(answer, about.forOperators)
-      await pause(parts.clock, wait, signal)
+      try {
+        await pause(parts.clock, wait, watch ? AbortSignal.any([watch.enough, ...(signal ? [signal] : [])]) : signal)
+      } catch (error) {
+        if (signal?.aborted || !watch?.enough.aborted) throw error
+      }
     }
   }
 
   /** One request to one vendor. */
-  async function once(request: ModelRequest, chosen: Chosen, tries: ModelTry[], about: AboutCall, signal?: AbortSignal): Promise<ModelAnswer> {
+  async function once(request: ModelRequest, chosen: Chosen, tries: ModelTry[], about: AboutCall, signal?: AbortSignal, reader?: ModelWatch): Promise<ModelAnswer> {
     const ended = new AbortController()
-    const both = signal ? AbortSignal.any([signal, ended.signal]) : ended.signal
+    const both = AbortSignal.any([ended.signal, ...(signal ? [signal] : []), ...(reader ? [reader.enough] : [])])
     const seen: { status: number | null; retryAfterMs: number | null; networkError: string | null; tooLarge: string | null } = { status: null, retryAfterMs: null, networkError: null, tooLarge: null }
     const fail = async (code: ModelFailure, said: string, usage: ModelUsage | null = null, repeatsQuestion = false): Promise<Failed> => {
       const answer = failed(code, chosen, said, tries, usage, seen.retryAfterMs)
@@ -204,6 +211,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       })
     } catch (error) {
       signal?.throwIfAborted()
+      if (reader?.enough.aborted) return endedEarly(chosen, tries)
       if (error instanceof SecretMissing) return fail('not_set_up', error.message)
       if (error instanceof KeyProblem) return fail('not_allowed', error.message)
       if (error instanceof GoogleAccessProblem) {
@@ -237,11 +245,28 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
           counted.version ??= facts.version
         },
       })
+      let hasText = false
+      if (reader) {
+        for await (const piece of stream) {
+          if (piece.type !== 'text_delta' || typeof piece.delta !== 'string' || piece.delta === '') continue
+          hasText = true
+          reader.text(piece.delta)
+        }
+      }
       answer = await stream.result()
+      // a server that writes no pieces sends all of it at the end
+      if (reader && !hasText && answer.stopReason !== 'aborted' && answer.stopReason !== 'error') for (const part of answer.content) if (part.type === 'text' && typeof part.text === 'string') reader.text(part.text)
     } finally {
       clearTimeout(timer)
     }
     signal?.throwIfAborted()
+
+    if (reader?.enough.aborted && (answer.stopReason === 'aborted' || answer.stopReason === 'error')) {
+      record(null)
+      const usage = usageSoFar(answer, counted.usage, request, chosen)
+      const message = fromPi({ ...answer, content: answer.content.filter(({ type }) => type === 'text') }, { ...placeOf(chosen), api: vendor.model.api, tokens: null, countedFor: '' })
+      return { kind: 'answer', message, ended: 'enough', model: nameOf(chosen, counted.version), usage, costUsd: chosen.prices ? costOf(chosen.prices, usage) : null, tries }
+    }
 
     const usage = usageOf(answer, counted.usage, request, chosen)
     if (answer.stopReason === 'stop' || answer.stopReason === 'toolUse' || answer.stopReason === 'length') {
@@ -304,6 +329,17 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       output: outputKnown ? output : most.outputTokens,
       estimated: true,
     }
+  }
+
+  /** Of an answer that its reader has ended: a vendor counts the words at the end, so those that came are counted by their length. */
+  function usageSoFar(answer: AssistantMessage, counted: 'none' | 'input' | 'all', request: ModelRequest, chosen: Chosen): ModelUsage {
+    const usage = usageOf(answer, counted, request, chosen)
+    return usage.estimated ? { ...usage, output: Math.min(usage.output, Math.ceil(Buffer.byteLength(JSON.stringify(answer.content), 'utf8') / BYTES_OF_A_TOKEN)) } : usage
+  }
+
+  /** The reader wanted no more before anything was sent. */
+  function endedEarly(chosen: Chosen, tries: ModelTry[]): ModelAnswer {
+    return { kind: 'answer', message: { role: 'assistant', text: '', toolCalls: [], vendor: null }, ended: 'enough', model: nameOf(chosen, null), usage: NOTHING_USED, costUsd: '0', tries }
   }
 
   function failed(

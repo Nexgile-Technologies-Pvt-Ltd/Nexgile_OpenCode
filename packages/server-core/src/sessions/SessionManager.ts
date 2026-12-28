@@ -1,6 +1,6 @@
 import type { EventSink, RpcServer } from '@nexgile/server-core/transport'
 import { artifactSessionFacts } from '../artifacts/session-facts'
-import type { ISessionManager, IBrowserPaneManager, ExecutePromptAutomationInput, WorkflowCommandHandler, SessionActivityEvent, AdmittedMessage, MessageAdmission } from '@nexgile/server-core/handlers'
+import type { ISessionManager, IBrowserPaneManager, ExecutePromptAutomationInput, WorkflowCommandHandler, SessionActivityEvent, SessionSubtask, AdmittedMessage, MessageAdmission } from '@nexgile/server-core/handlers'
 import { RemoteBrowserPaneManager } from './RemoteBrowserPaneManager'
 import {
   type AgentEvent,
@@ -105,7 +105,7 @@ import * as hookChats from './session-manager/hook-chats'
 import * as skillProposals from './session-manager/skill-proposals'
 import * as promptSuggestions from './session-manager/prompt-suggestions'
 import * as eventStream from './session-manager/event-stream'
-import { waitedSubtasksOf } from './session-manager/delegation'
+import { costWithSubtasks, subtasksOf, waitedSubtasksOf } from './session-manager/delegation'
 import type { PendingPermissionAsk } from '../handlers/session-manager-interface'
 import * as transfer from './session-manager/transfer'
 import * as computerUse from './session-manager/computer-use'
@@ -1331,6 +1331,14 @@ export class SessionManager implements ISessionManager {
 
   onSessionActivity(sessionId: string, listener: (event?: SessionActivityEvent) => void): () => void {
     return turnLifecycle.onSessionActivity.call(this, sessionId, listener)
+  }
+
+  subtasksOf(sessionId: string): SessionSubtask[] {
+    return subtasksOf.call(this, sessionId)
+  }
+
+  costWithSubtasks(sessionId: string): number | undefined {
+    return costWithSubtasks.call(this, sessionId)
   }
 
   notifySessionActivity(sessionId: string, event?: SessionActivityEvent): void {

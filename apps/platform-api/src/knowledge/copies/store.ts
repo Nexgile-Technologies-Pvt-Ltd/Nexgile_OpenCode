@@ -6,7 +6,7 @@
  *   says that there is one.
  * - `knowledge_files.superseded_by` names the file that counts instead. A project's file replaces files of its project only
  *   (elsewhere nobody would find what counts), one of the organisation's any. A mark holds while the file it names can be
- *   found by the search (`replacesIt` in files.ts, and the functions of migration 0209): when that is deleted, refused or moved away,
+ *   found by the search (`replacesIt` in needs.ts, and the functions of migration 0209): when that is deleted, refused or moved away,
  *   the copy counts again.
  * - Undo gives each file what stood there before the last choice (`superseded_before`). Choices made before that one are
  *   taken back by the next undo, without what they had replaced.
@@ -19,7 +19,8 @@ import { ApiError } from '../../http/errors.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { compareMarkdown } from '../../specs/versions/compare.ts'
 import { knowledgeActionsAt, knowledgeReadScopes, readableKnowledgeFiles } from '../authz.ts'
-import { changeAuditActor, lockKnowledge, placeIs, replacesIt, type KnowledgeActor } from '../files.ts'
+import { changeAuditActor, lockKnowledge, placeIs, type KnowledgeActor } from '../files.ts'
+import { replacesIt } from '../needs.ts'
 import { filesInProject, inScopes, type KnowledgeReadScopes } from '../shared/rule.ts'
 import { knowledgeFileText } from '../text.ts'
 import { agreementOf, FINGERPRINT_VERSION } from './fingerprint.ts'

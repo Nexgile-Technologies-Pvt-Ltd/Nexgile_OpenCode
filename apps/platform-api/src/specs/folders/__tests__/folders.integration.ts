@@ -287,6 +287,8 @@ describe('who may what', () => {
     const calls: Array<[RouteName, unknown, Record<string, string>?]> = [
       ['specs.contents.get', undefined],
       ['specs.contents.headings', undefined, { documents: shop.docs.Goals! }],
+      ['specs.contents.tree', undefined],
+      ['specs.contents.search', undefined, { q: 'goals' }],
       ['specs.contents.addFolder', { name: 'New' }],
       ['specs.contents.changeFolder', { name: 'F' }],
       ['specs.contents.move', { entries: [spec(shop.specs.Cards!)], to: f }],
@@ -299,12 +301,12 @@ describe('who may what', () => {
       for (const [name, body, query] of calls) out.push((await call(who, name, { ...shop, folderId: f, ...(query ? { query } : {}) }, body)).status)
       return out
     }
-    expect(await statuses(null)).toEqual([401, 401, 401, 401, 401, 401, 401])
-    for (const nobody of [s.P.sue, s.P.outsider]) expect(await statuses(nobody)).toEqual([404, 404, 404, 404, 404, 404, 404])
-    expect(await statuses(commenter)).toEqual([200, 200, 403, 403, 403, 403, 403])
+    expect(await statuses(null)).toEqual(calls.map(() => 401))
+    for (const nobody of [s.P.sue, s.P.outsider]) expect(await statuses(nobody)).toEqual(calls.map(() => 404))
+    expect(await statuses(commenter)).toEqual([200, 200, 200, 200, 403, 403, 403, 403, 403])
     expect((await read(shop, commenter)).mayEdit).toBe(false)
     // the organisation's admin has at least the role Admin, whatever the project says
-    expect(await statuses(viewer)).toEqual([200, 200, 201, 200, 200, 200, 200])
+    expect(await statuses(viewer)).toEqual([200, 200, 200, 200, 201, 200, 200, 200, 200])
   })
 
   test('somebody with a part of the project sees their specs and the folders on the way to them, and changes nothing', async () => {

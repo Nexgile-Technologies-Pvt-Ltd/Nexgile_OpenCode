@@ -2,6 +2,7 @@
  * The steps of a workflow, by their ids. An id is there once in the whole workflow, so a step that went into a branch is "moved", and not
  * deleted in one place and added in another.
  */
+import { promptReadsOf } from '../schema/agents.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { Json } from '../schema/values.ts'
@@ -101,8 +102,8 @@ export function decidingParts({ agents, actions, workflows }: Pick<AgentPackage,
   const withAgent = (id: string) => {
     if (found.has(`agents/${id}`)) return
     found.add(`agents/${id}`)
-    const { tools = [], team } = agents[id] ?? {}
-    for (const tool of [...tools, ...(team?.tools ?? [])]) found.add(tool.replace(/^(read|rule):/, '$1s/'))
+    const { tools = [], team, prompts } = agents[id] ?? {}
+    for (const tool of [...tools, ...(team?.tools ?? []), ...promptReadsOf({ prompts })]) found.add(tool.replace(/^(read|rule):/, '$1s/'))
     team?.helpers.forEach(({ agent }) => withAgent(agent))
   }
   for (const workflow of Object.values(workflows)) {

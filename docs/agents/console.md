@@ -23,6 +23,7 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e 
 | The person goes back to a list with the button of the browser | It is at the place where they were, and the keyboard is at the link through which they went |
 | The session ends while a page is open | A dialog. The person signs in in another tab, and the page goes on with what was written into it. When it is another person, it starts anew |
 | The Runtime does not answer | A notice since when. What is shown stays, with its age. The page asks again after 1 second, then more and more seldom up to 15 seconds, and at once when the person comes back to the tab |
+| The Runtime makes a mistake while it looks for what a page shows (an answer from 500 on) | One sentence with the number under which its log has more, and **Try again**. The page asks again by itself after 30 seconds too. Where somebody fills in a form, the form stays |
 | No answer comes to a click that changes something | The page says that nobody knows whether it was done, asks the Runtime, and says it as soon as it knows. What was written stays until it was done ([how a new button does it](#a-new-button-that-changes-something)) |
 | **Sign out** gets no answer | A notice that it is not known whether the person is signed out, and not to leave the computer to others yet |
 | Something was done, or the page changes by itself, and the person does not see it | The screen reader reads out one sentence about it, once, after the place where the keyboard is then. It is not said again because time goes by or the language changes |
@@ -186,7 +187,7 @@ An email links to `inbox/<id>`, an approval or a question.
 | In this order | From |
 | --- | --- |
 | What happens after a yes, whether it can be undone, the amount, and what the limits have left now and after a yes | The action in the package, and the ledger |
-| The values of the action, and the data behind them with their source and time | What the run asked for, and its receipts |
+| The values of the action, [the files with which the run began](files.md#who-can-open-a-file), and the data behind them with their source and time | What the run asked for, and its receipts |
 | What is different in that data now | The business system, which is asked while the page is open: [observations.md](observations.md#while-an-approval-waits) |
 | What is different from the last request for the same step, with the old value beside the new one. At most 50 values, and the page says when there are more | The request before |
 | The rule that asked for a person, and its condition | The package |
@@ -222,6 +223,8 @@ What has no mark: another kind of space inside a text, such as one that does not
 The page makes the form from the `form` of the step, in the order and with the words of the package: labels, help, the words of each choice, the possible days, and which files. What does not fit is said beside the field. A number that can be read in two ways, such as "1.250", is not sent. A file goes to the Runtime when it is chosen, and becomes a part of the answer when the answer is sent. From then on [whoever may see it](approvals.md) saves it with a click on its name, here and wherever else its number stands: in the values of an approval, in the text of a later question, and on the page of an action.
 
 When a run waits for the [own account of a person](person-access.md), the question has the button **Connect your account**. It leads to the page where they agree, and back to the question. Nobody has to write an answer: with the account, the run goes on by itself.
+
+When a business system [asks something back](mcp.md#a-server-that-asks-back), the page names the system above its words, and has the button **Do not answer** beside **Send the answer**.
 
 ### A result that nobody knows
 
@@ -276,9 +279,21 @@ The page **Memory** (`areas/<area>/memory`) shows operators and auditors [what a
 
 The page **Channels** (`areas/<area>/channels`) is there when the area has the part [`channels`](channels.md). Administrators, operators and auditors see each chat program in which agents of the area answer: whether it works, how many people are linked, which agents answer, and when the last message came. Administrators and operators send themselves a test message. **Who is who** shows administrators and auditors which account belongs to each person who has written to a bot, 50 at a time and with a search; administrators undo a link. Everybody with a role sees and undoes their own.
 
+## People outside
+
+The page **People outside** (`areas/<area>/outside`) is there when the area has the part [`flows`](outside-answers.md). Administrators, operators and auditors see at which domains people without an account may be asked, by which packages, who allowed it, when and why, and which kinds of values an email may say. Administrators change both, each time with a reason. More than ten domains have a search. What is asked at the moment stands with its question or its approval in the [Inbox](#inbox).
+
+The page behind the link of an email (`answer/<area>`) is for whoever is asked. It belongs to the Console and has nothing of it: no menu, no sign-in, and no way to another page.
+
 ## Sealed box
 
 The page **Sealed box** (`areas/<area>/sealed-box`) is there when the area has the part [`sealed_box`](sealed-box.md). Administrators, operators and auditors see what code in a box can do, what a program of the Runtime tried from the inside on this server and was refused, which walls are in use, how many boxes are at work, and what was broken off today in the area. When the service does not work or does not answer, the page says why, and something that was *not* refused stands there in red. Administrators allow code in the area, and forbid it again, each time with a reason for the record.
+
+## Changes
+
+The page **Changes** (`areas/<area>/changes`) is there when the area has the part [`settings`](area-settings.md). Administrators and auditors see each setting that a page can change, whether its value comes from the settings file, from here or from both, and every change with who, when and why, the newest first. A long list has a search by setting, person and words of the reason. `changes/<number>` is one change: what it made different, compared with what held before it or with what holds now.
+
+An administrator changes a setting with a reason and goes back to any older value, which makes a new change. When another administrator has to agree, the change stands on top of the page until somebody agrees, refuses it or takes it back. Whoever is slower than another administrator reads that change first and keeps what they have written. A setting that the settings file fixes has no button.
 
 ## People and keys
 

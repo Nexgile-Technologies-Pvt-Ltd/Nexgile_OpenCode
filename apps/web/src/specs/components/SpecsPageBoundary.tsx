@@ -1,6 +1,9 @@
 import { Suspense, useMemo, useState, type ReactNode } from 'react'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import type { SpecsRoute } from '../paths'
+import { useAddHelpEntry } from '../../shell/help-entry'
+import { FirstStepsDrawer } from '../first-steps/FirstStepsDrawer'
+import { useFirstSteps } from '../first-steps/use-first-steps'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { ProjectMenu, ProjectMenuLoading } from '../menu/ProjectMenu'
 import { menuPlaceOf, type PlaceId } from './project-places'
@@ -14,9 +17,9 @@ type ProjectPage = Extract<SpecsRoute, { key: string }>['page']
 const pagePlaces: Record<ProjectPage, PlaceId | null> = {
   project: 'specs', requirements: 'specs', tools: 'specs', contents: 'specs', spec: 'specs', contract: 'specs', specImpact: 'specs', specPlan: 'specs',
   programme: 'programme', programmeReleases: 'programme', programmeRelease: 'programme', programmeWeeks: 'programme', programmeWeek: 'programme',
-  items: 'items', epics: 'items', item: 'items', projectRequests: 'items', projectRequest: 'items', urgentFixes: 'items', urgentFix: 'items',
+  items: 'items', epics: 'items', item: 'items', itemRun: 'items', projectRequests: 'items', projectRequest: 'items', urgentFixes: 'items', urgentFix: 'items',
   tests: 'tests', testCase: 'tests', testRuns: 'tests', testRun: 'tests', testBugs: 'tests', testBug: 'tests',
-  testLinks: 'tests', aiTestSets: 'tests', aiTestSet: 'tests',
+  testLinks: 'tests', aiTestSets: 'tests', aiTestSet: 'tests', testData: 'tests', testDataSet: 'tests',
   feedback: 'feedback', feedbackItem: 'feedback', themes: 'feedback', theme: 'feedback', compareCases: 'feedback',
   product: 'product', projectDoc: 'product', goals: 'product',
   features: 'features', feature: 'features', secondLook: 'features', parity: 'features', merge: 'features', cutover: 'features',
@@ -66,7 +69,7 @@ export function placeOf(route: SpecsRoute): PlaceId | null {
   }
 }
 
-/** The page of `route`, and beside it the project's side menu on the new screens. `above`: what stands over a page without a project. */
+/** The page of `route`, and beside it the project's side menu and the steps to get started on the new screens. `above`: what stands over a page without a project. */
 export function SpecsPageBoundary({ route, above, children }: { route: SpecsRoute; above?: ReactNode; children: ReactNode }) {
   const org = useOptionalCurrentOrg()
   const newScreens = useNewScreens()
@@ -79,13 +82,18 @@ export function SpecsPageBoundary({ route, above, children }: { route: SpecsRout
     return frame.render(place, isDocument)
   }, [frame, isDocument, key, org, route.page, place])
   // Documents, contracts, Impact and Plan share a live editor. Keep it mounted within the same spec.
-  const page = 'specSlug' in route ? 'spec' : route.page
+  // On the new screens a theme and a message open beside the list of Feedback, which stays (FDB-2).
+  const page = 'specSlug' in route ? 'spec' : newScreens && (route.page === 'theme' || route.page === 'feedbackItem') ? 'feedback' : route.page
   const isInProject = org !== null && key !== null && frame !== null && (!frame || (frame.org.orgId === org.orgId && frame.key === key))
+  const isWithMenu = newScreens && isInProject && !isViewer(route.page)
+  const address = Object.values(route).join('/')
+  const project = isWithMenu && frame ? frame.project : null
+  // HLP-1: the steps to the first change that is built
+  const firstSteps = useFirstSteps(project && org, project, address)
+  useAddHelpEntry('getStarted', firstSteps && 'specs.firstSteps.help', () => firstSteps?.open())
   return (
     <>
-      {newScreens && isInProject && !isViewer(route.page) && (
-        frame ? <ProjectMenu org={org} project={frame.project} current={menuPlaceOf(place)} page={Object.values(route).join('/')} /> : <ProjectMenuLoading />
-      )}
+      {isWithMenu && (project ? <ProjectMenu org={org} project={project} current={menuPlaceOf(place)} page={address} firstSteps={firstSteps} /> : <ProjectMenuLoading />)}
       <div className="min-w-0 flex-1" data-specs-page="">
         {above}
         <PublishFrame.Provider value={publish}>
@@ -96,6 +104,7 @@ export function SpecsPageBoundary({ route, above, children }: { route: SpecsRout
           </ProjectPlaceholder.Provider>
         </PublishFrame.Provider>
       </div>
+      {org && project && firstSteps?.isShown && <FirstStepsDrawer org={org} project={project} steps={firstSteps} />}
     </>
   )
 }

@@ -2,7 +2,7 @@
  * The tests of a project (EVL-4, docs/agents/test-sets.md): those of the package, the sets of settled cases, and what no test touches. The
  * address names the set that is open, a page of it, and which of its cases are shown.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LoadingRows } from '../../shell/LoadingState'
 import { ArrowLeft } from 'lucide-react'
@@ -14,6 +14,7 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Problem, SCROLLS } from '../changes/parts'
 import type { StudioClient } from '../home-store'
+import { useGap } from '../gaps'
 import { focusLater, useStillAt, type TakeFocus } from '../meanwhile'
 import { studioProjectPath } from '../paths'
 import type { ProjectViewProps } from '../project/views'
@@ -25,11 +26,17 @@ import { SetPage } from './SetPage'
 import { useKept } from './use-kept'
 import { fieldsOf } from './values'
 
+const JudgesPage = lazy(() => import('../judges/JudgesPage').then((module) => ({ default: module.JudgesPage })))
+
 export default function TestsView({ project, version, read, mayEdit, onReload, client = platform }: ProjectViewProps & { client?: StudioClient }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const search = useShellSearch()
-  const place = useMemo(() => placeOf(search), [search])
+  const hasJudges = useGap('qua', org.orgId)
+  const place = useMemo(() => {
+    const asked = placeOf(search)
+    return asked.page === 'judges' && !hasJudges ? placeOf('') : asked
+  }, [search, hasJudges])
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a new version of the project is a reason to ask again: another rule gives other results
   const ask = useCallback((signal: AbortSignal) => client.call('studio.tests.get', { params }, { signal }), [client, params, version])
@@ -55,12 +62,15 @@ export default function TestsView({ project, version, read, mayEdit, onReload, c
     setDone(null)
   }
   const where = `${place.set} ${place.page}`
-  const isThere = tests !== null
-  useEffect(() => {
-    if (!isThere) return
+  const settle = useCallback(() => {
     moving.current?.(heading.current)
     moving.current = null
-  }, [where, isThere])
+  }, [])
+  // the page of the judges reads something else, and says itself when it is there
+  const isThere = tests !== null && place.page !== 'judges'
+  useEffect(() => {
+    if (isThere) settle()
+  }, [where, isThere, settle])
 
   const set: StudioTestSet | undefined = tests?.sets.find(({ id }) => id === place.set)
   const fields = useMemo(() => (set ? fieldsOf(read.package.model, set.tests) : { input: [], decision: [] }), [read, set])
@@ -73,9 +83,14 @@ export default function TestsView({ project, version, read, mayEdit, onReload, c
           <p><ShellLink href={place.set !== null && place.page !== null ? hrefOf({ set: place.set }) : hrefOf({})} onClick={onMove} className={`${LINK} inline-flex items-center gap-1.5 rounded-lg py-1`} data-tests-back=""><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{place.set !== null && place.page !== null ? t('studio.tests.backToSet') : t('studio.tests.back')}</ShellLink></p>
         )}
         <p role="status" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm empty:sr-only" data-tests-done="">{done}</p>
-        {error !== null && <Problem error={error} onRetry={again} />}
-        {!tests && error === null && <LoadingRows label={t('studio.tests.reading')} />}
-        {tests && place.set === null && place.page === null && <Overview {...shared} tests={tests} mayEdit={mayEdit} onChanged={again} onReload={onReload} />}
+        {error !== null && place.page !== 'judges' && <Problem error={error} onRetry={again} />}
+        {!tests && error === null && place.page !== 'judges' && <LoadingRows label={t('studio.tests.reading')} />}
+        {tests && place.set === null && place.page === null && <Overview {...shared} tests={tests} mayEdit={mayEdit} hasJudges={hasJudges} onChanged={again} onReload={onReload} />}
+        {place.page === 'judges' && (
+          <Suspense fallback={<LoadingRows label={t('studio.judges.reading')} />}>
+            <JudgesPage {...shared} onShown={settle} place={place} model={read.package.model} version={version} mayEdit={mayEdit} onReload={onReload} />
+          </Suspense>
+        )}
         {tests && place.page === 'new' && (mayEdit
           ? <SetForm {...shared} tests={tests} set={null} onDone={(made, focus) => { again(); go({ set: made.id, page: 'file' }, t('studio.tests.done.created', { title: made.title }), focus) }} />
           : <p>{t('studio.errors.notAllowed')}</p>)}

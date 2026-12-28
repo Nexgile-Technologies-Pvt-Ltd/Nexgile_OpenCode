@@ -78,6 +78,11 @@ export function parseMarkup(text: string, mode: unknown): { text: string; entiti
   if (mode === 'MarkdownV2') {
     const RESERVED = '_*[]()~`>#+-=|{}.!'
     const MARKS: Array<[string, string]> = [['```', 'pre'], ['||', 'spoiler'], ['__', 'underline'], ['*', 'bold'], ['_', 'italic'], ['~', 'strikethrough'], ['`', 'code']]
+    const noEnd = () => {
+      const { type, at } = open.at(-1)!
+      const name = MARKS.find(([sign]) => sign === type)![1]
+      return wrong(`Can't find end of ${name[0]!.toUpperCase()}${name.slice(1)} entity at byte offset ${Buffer.byteLength(text.slice(0, at))}`)
+    }
     for (let i = 0; i < text.length; ) {
       const inCode = open.at(-1)?.type === '`' || open.at(-1)?.type === '```'
       if (text[i] === '\\' && i + 1 < text.length && text.charCodeAt(i + 1) <= 126) {
@@ -90,7 +95,7 @@ export function parseMarkup(text: string, mode: unknown): { text: string; entiti
         const [sign, type] = mark
         if (open.at(-1)?.type === sign) close(type)
         else {
-          if (open.some(o => o.type === sign)) throw wrong(`Can't find end of ${MARKS.find(([s]) => s === open.at(-1)!.type)?.[1] ?? 'the'} entity at byte offset ${Buffer.byteLength(text.slice(0, open.at(-1)!.at))}`)
+          if (open.some(o => o.type === sign)) throw noEnd()
           open.push({ type: sign, offset: out.length, at: i })
         }
         i += sign.length
@@ -117,7 +122,7 @@ export function parseMarkup(text: string, mode: unknown): { text: string; entiti
       if (RESERVED.includes(text[i]!)) throw wrong(`Character '${text[i]}' is reserved and must be escaped with the preceding '\\'`)
       out += text[i++]
     }
-    if (open.length > 0) throw wrong(`Can't find end of ${MARKS.find(([s]) => s === open.at(-1)!.type)![1]} entity at byte offset ${Buffer.byteLength(text.slice(0, open.at(-1)!.at))}`)
+    if (open.length > 0) throw noEnd()
     return { text: out, entities }
   }
   if (mode === 'Markdown') return { text, entities: [] }
@@ -257,7 +262,12 @@ export function createTelegram(around: Around): AppService {
     const wait = limits.take('telegram/all', 30, 30) ?? (chat === GROUP.id ? limits.take(`telegram/${chat}`, 20, 20 / 60) : limits.take(`telegram/${chat}`, 5, 1))
     if (wait !== null) throw new No(429, `Too Many Requests: retry after ${wait}`, { retry_after: wait })
   }
-  const parsed = (value: unknown) => (typeof value === 'string' && value !== '' ? jsonOf(Buffer.from(value)) : value)
+  /** JSON in a form or a query; an empty text is nothing. A text that is no JSON stays a text, which no method takes. */
+  const parsed = (value: unknown) => {
+    if (typeof value !== 'string') return value
+    const found = value === '' ? undefined : jsonOf(Buffer.from(value))
+    return found === undefined && value !== '' ? value : found
+  }
   function keyboardOf(value: unknown): TgMessage['keyboard'] {
     const markup = parsed(value)
     if (markup === undefined || markup === null) return null
@@ -282,6 +292,7 @@ export function createTelegram(around: Around): AppService {
   }
   function replyOf(args: Record<string, unknown>, chat: number): number | null {
     const given = parsed(args.reply_parameters)
+    if (given !== undefined && !isRecord(given)) throw bad("can't parse reply parameters JSON object")
     const id = isRecord(given) ? given.message_id : args.reply_to_message_id
     if (id === undefined) return null
     if (messages.some(m => m.chat === chat && m.id === Number(id) && !m.deleted)) return Number(id)

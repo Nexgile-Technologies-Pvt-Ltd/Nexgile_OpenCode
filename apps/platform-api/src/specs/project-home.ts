@@ -97,6 +97,7 @@ import {
   suggestionsFor,
   urgentFixesFor,
 } from './home-lists.ts'
+import { firstStepsHandlers } from './first-steps.ts'
 import { homeStageHandlers, projectStages, stageReader } from './home-stages.ts'
 import { homeWaits, waitHandlers, waitsOn } from './home-waits/handlers.ts'
 import { waitReader } from './home-waits/read.ts'
@@ -323,7 +324,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
             rules: deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId: tx.orgId, userId: actor.userId }) ? await markedRules(tx, project.id, new Date(deps.now())) : null,
             sources: coverageOn(deps.flags, tx.orgId, actor.userId) ? await sourceCounts(tx, project.id) : null,
           }
-          return { home, project, stages: stageReader(deps, tx.orgId, userId, { areas, guest }), waits: isNew ? waitReader(deps, tx.orgId, { userId, role, allowed, isForParts: areas === true }) : null }
+          return { home, project, stages: stageReader(deps, tx.orgId, userId, { areas, guest }), waits: isNew ? waitReader(deps, tx.orgId, { userId, role, allowed, seesNoCode: areas === true || guest === true }) : null }
         }
         const { home, project, ...readers } = await deps.db.withOrg(params.orgId, read, { userId: actor.userId, name: 'specs.projects.home.read' })
         const [stages, waits, prompts] = await Promise.all([
@@ -336,6 +337,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
     },
     ...homeStageHandlers(deps),
     ...menuCountHandlers(deps),
+    ...firstStepsHandlers(deps),
     ...waitHandlers(deps),
     ...areaStepHandlers(deps),
   }

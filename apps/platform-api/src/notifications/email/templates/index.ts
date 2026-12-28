@@ -632,6 +632,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.rule_checks.reminder': (data, ctx) => ruleChecksEmail('reminder', data, ctx, {}),
   'specs.expert_interview.sent': (data, ctx) => expertInterviewEmail('sent', data, ctx, 'checks'),
   'specs.expert_interview.done': (data, ctx) => expertInterviewEmail('done', data, ctx, `checks/interviews/${enc(data.interviewId)}`),
+  'specs.skill_proposal.for_you': (data, ctx) => skillProposalEmail(data, ctx),
   'specs.question_set.sent': (data, ctx) => questionSetEmail('sent', data, ctx),
   'specs.question_set.reminder': (data, ctx) => questionSetEmail('reminder', data, ctx),
   'specs.question_set.done': (data, ctx) => {
@@ -710,6 +711,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.release.decided': (data, ctx) => studioReleaseEmail(data.what, data, ctx),
   'studio.agents.nobody': agentsOfNobodyEmail,
   'studio.access.let_in': (data, ctx) => studioLetInEmail(data, ctx),
+  'studio.lock.asked': (data, ctx) => studioLockEmail('asked', data, ctx),
+  'studio.lock.ended': (data, ctx) => studioLockEmail('ended', data, ctx),
   'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx, data.kind === 'declined' ? data.connectionName : undefined),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
@@ -810,9 +813,9 @@ function parityAskedEmail(data: NotificationPayload<'specs.parity.asked'>, ctx: 
 }
 
 /** RPO-7.3: a long recovery run of the recipient. Never the name of a document or the words of a question. */
-function recoveryEmail(kind: 'budget_low' | `paused.${RecoveryPause}`, data: { projectKey: string; runId: string }, ctx: RenderContext, about: Record<string, string>): EmailBody {
+function recoveryEmail(kind: 'budget_low' | `paused.${RecoveryPause}`, data: { projectKey: string; runId: string; kind?: 'check' }, ctx: RenderContext, about: Record<string, string>): EmailBody {
   const params = { projectKey: data.projectKey, ...about }
-  const subject: Msg = { key: `${P}.specs.recovery_run.${kind}.subject`, params }
+  const subject: Msg = { key: data.kind === 'check' ? (kind === 'budget_low' ? `${P}.specs.recovery_run.budget_low.check.subject` : `${P}.specs.recovery_run.paused.check.subject`) : `${P}.specs.recovery_run.${kind}.subject`, params }
   return { ...recoveryBody(data, ctx, subject), paragraphs: [{ key: `${P}.specs.recovery_run.${kind}.body`, params }] }
 }
 
@@ -836,12 +839,17 @@ function recoveryReadyEmail(data: NotificationPayload<'specs.recovery_run.areas_
   }
 }
 
-/** Every area of the run is done, or somebody else stopped it. */
+/** Every area of the run is done and its rules are checked, or somebody else stopped it. */
 function recoveryEndedEmail(data: NotificationPayload<'specs.recovery_run.ended'>, ctx: RenderContext): EmailBody {
   const about = (part: string, count: number) => (count > 0 ? [{ key: `${P}.specs.recovery_run.ended.${part}`, params: { count } }] : [])
   return {
-    ...recoveryBody(data, ctx, { key: `${P}.specs.recovery_run.ended.${data.state}.subject`, params: { projectKey: data.projectKey } }),
-    paragraphs: [{ key: `${P}.specs.recovery_run.ended.areas`, params: { count: data.done } }, ...about('failed', data.failed), ...about('documents', data.documents)],
+    ...recoveryBody(data, ctx, { key: `${P}.specs.recovery_run.ended.${data.kind === 'check' ? 'check.' : ''}${data.state}.subject`, params: { projectKey: data.projectKey } }),
+    paragraphs: [
+      ...(data.kind === 'check' ? [] : [{ key: `${P}.specs.recovery_run.ended.areas`, params: { count: data.done } }]),
+      ...about('failed', data.failed),
+      ...about('documents', data.documents),
+      ...(data.rules ? [{ key: `${P}.specs.recovery_run.ended.rules`, params: { count: data.rules.agree } }, ...about('person', data.rules.person)] : []),
+    ],
   }
 }
 
@@ -884,6 +892,19 @@ function openPointEmail(kind: 'assigned' | 'due' | 'overdue' | 'overdue_nobody' 
     heading: subject,
     paragraphs: [...whyDeputy(data, ctx), { key: `${P}.specs.open_point.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.open_point.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/open-points/${enc(data.pointKey)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** LRN-5: an automation that an agent proposed for the recipient. Never what it would do. */
+function skillProposalEmail(data: NotificationPayload<'specs.skill_proposal.for_you'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey, actorName: data.actorName ?? String(ctx.t(`${P}.specs.skill_proposal.someone`)) }
+  const subject: Msg = { key: `${P}.specs.skill_proposal.for_you.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.skill_proposal.for_you.body`, params }],
+    action: { label: { key: `${P}.specs.skill_proposal.for_you.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/automations?sheet=proposal:${enc(data.proposalId)}` },
     reason: reason(ctx),
   }
 }
@@ -1307,6 +1328,19 @@ function studioLetInEmail(data: NotificationPayload<'studio.access.let_in'>, ctx
     heading: subject,
     paragraphs: [{ key: `${P}.studio.access.let_in.${data.may}`, params }, { key: `${P}.studio.access.let_in.body`, params }],
     action: { label: { key: `${P}.studio.access.action` }, href: `${orgPath(ctx)}/studio/projects/${enc(data.projectId)}/members` },
+    reason: reason(ctx),
+  }
+}
+
+/** ORG-4: that somebody asks to unlock a project or a part of it, or that it was unlocked. Their words and the names of files are read on its members page. */
+function studioLockEmail(what: 'asked' | 'ended', data: NotificationPayload<'studio.lock.asked'>, ctx: RenderContext): EmailBody {
+  const params = { name: data.name, actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.studio.lock.${what}.subject`, params } : { key: `${P}.studio.lock.${what}.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.lock.${what}.${data.part}`, params }, { key: `${P}.studio.lock.${what}.body` }],
+    action: { label: { key: `${P}.studio.lock.action` }, href: `${orgPath(ctx)}/studio/projects/${enc(data.projectId)}/members` },
     reason: reason(ctx),
   }
 }

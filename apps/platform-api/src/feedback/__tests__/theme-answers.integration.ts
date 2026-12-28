@@ -20,6 +20,7 @@ import { addMember, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld
 import { createCapturingLogger } from '../../observability/logger.ts'
 import type { ExportPartContext } from '../../privacy/export-job.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
+import { followsTicket } from '../../handover/__tests__/world.ts'
 import { runDueAnswers } from '../answer-reminders.ts'
 import { inAMonth } from '../answers.ts'
 import { caseRemindersEnv } from '../case-reminders.ts'
@@ -383,8 +384,12 @@ describe('raise', () => {
     expect(refusal(await give(P.editor, theme.id, { answer: 'raise', workItemId: Bun.randomUUIDv7() }))).toEqual([404, 'not_found', null])
     const secret = `the key is AKIA${'ABCDEFGHIJKLMNOP'}`
     expect(refusal(await give(P.editor, theme.id, { answer: 'raise', workItemId: open.id, reason: secret }))[1]).toBe('secret_in_comment')
-    expect((await itemRow(open.id)).priority).toBe('none')
-    expect([await answersIn(theme.id), (await themeOf(theme.id)).links, await comments(open.id), await told(p, 'specs.work_item.raised')]).toEqual([0, [], [], []])
+    // its ticket in Jira says how urgent it is
+    const bound = await newItem(p, 'With a ticket')
+    await followsTicket(w.t.admin, { orgId: A, projectId: p.id, itemId: bound.id, owners: { priority: 'jira' } })
+    expect(refusal(await give(P.editor, theme.id, { answer: 'raise', workItemId: bound.id }))).toEqual([409, 'set_in_tracker', null])
+    expect([(await itemRow(open.id)).priority, (await itemRow(bound.id)).priority]).toEqual(['none', 'none'])
+    expect([await answersIn(theme.id), (await themeOf(theme.id)).links, [...(await comments(open.id)), ...(await comments(bound.id))], await told(p, 'specs.work_item.raised')]).toEqual([0, [], [], []])
   })
 })
 
@@ -467,13 +472,29 @@ describe('fix', () => {
     expect((await askedFor(fifth)).map((n) => n.userId)).toEqual([P.second.userId])
   })
 
-  test('while nobody can start Cowork, only the item is made and nobody is asked', async () => {
+  test('while nobody can start Cowork, the item is made ready for a person and nobody is asked; one that is on its way, or whose ticket says where it stands, stays there', async () => {
     const app = runsFor()
+    const fix = async (themeId: string) => {
+      const res = await app.call(P.editor, 'POST', `${org()}/themes/${themeId}/answers`, { answer: 'fix', seen: null })
+      ok(res, 201)
+      return res.body as GivenThemeAnswer
+    }
     const { p, theme } = await fresh()
     expect((await themeOf(theme.id, P.editor, app)).next.fix).toBe('off')
-    const res = await app.call(P.editor, 'POST', `${org()}/themes/${theme.id}/answers`, { answer: 'fix', seen: null })
-    ok(res, 201)
-    expect([res.body.made, res.body.given.asked, (await told(p, 'specs.theme_answer.asked')).length]).toEqual([true, false, 0])
+    const out = await fix(theme.id)
+    expect([out.made, out.given.asked, out.given.workItem!.status, (await told(p, 'specs.theme_answer.asked')).length]).toEqual([true, false, 'ready', 0])
+    expect((await itemRow(out.given.workItem!.id)).status).toBe('ready')
+    for (const [status, then, owners] of [['backlog', 'ready', null], ['in_progress', 'in_progress', null], ['in_review', 'in_review', null], ['backlog', 'ready', { status: 'none', priority: 'jira' }], ['backlog', 'backlog', { status: 'jira' }]] as const) {
+      const other = await newTheme(p, `Covered, ${status}`)
+      const item = await newItem(p, 'What it asks for')
+      await linkTo({ kind: 'theme', id: other.id }, 'work_item', item.id)
+      if (status !== 'backlog') await setItem(item.id, status)
+      if (owners) await followsTicket(w.t.admin, { orgId: A, projectId: p.id, itemId: item.id, owners })
+      expect([(await fix(other.id)).made, (await itemRow(item.id)).status]).toEqual([false, then])
+    }
+    // where somebody lets Cowork build it, the run says where it stands
+    const { theme: run } = await fresh()
+    expect((await given(P.editor, run.id, { answer: 'fix' })).given.workItem!.status).toBe('backlog')
   })
 })
 

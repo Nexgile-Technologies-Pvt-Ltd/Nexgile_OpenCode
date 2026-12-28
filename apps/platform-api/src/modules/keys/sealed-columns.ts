@@ -172,6 +172,33 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
     },
   },
   {
+    name: 'studio_judge_answers.about_encrypted',
+    label: 'studio-judge-answer-about',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_judge_about_read')<SealedRow>`
+      select id::text as id, about_encrypted as value from studio_judge_answers
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(about_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_judge_about_write')`
+      update studio_judge_answers set about_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and about_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_judge_answers.content_encrypted',
+    label: 'studio-judge-answer',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_judge_answer_read')<SealedRow>`
+      select id::text as id, content_encrypted as value from studio_judge_answers
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(content_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_judge_answer_write')`
+      update studio_judge_answers set content_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and content_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_judge_measurements.reasons_encrypted',
+    label: 'studio-judge-reasons',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_judge_reasons_read')<SealedRow>`
+      select id::text as id, reasons_encrypted as value from studio_judge_measurements
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(reasons_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_judge_reasons_write')`
+      update studio_judge_measurements set reasons_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and reasons_encrypted = ${r.value}`,
+  },
+  {
     name: 'studio_runtime_orders.order_encrypted',
     label: 'studio-order',
     read: (tx, before, after, limit) => tx.named('keys.sealed_order_read')<SealedRow>`

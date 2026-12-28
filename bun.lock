@@ -145,6 +145,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@nexgile/adk": "workspace:*",
+        "@nexgile/agent-connectors": "workspace:*",
         "@nexgile/agent-ontology": "workspace:*",
         "@nexgile/agent-runtime": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",
@@ -279,6 +280,7 @@
         "@mixmark-io/domino": "2.2.0",
         "@modelcontextprotocol/sdk": "1.32.2",
         "@myriaddreamin/typst-ts-web-compiler": "0.7.0",
+        "@nexgile/agent-connectors": "workspace:*",
         "@nexgile/agent-ontology": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",
         "@nexgile/db": "workspace:*",
@@ -353,6 +355,7 @@
         "@fontsource/jetbrains-mono": "5.3.0",
         "@lezer/highlight": "1.2.5",
         "@lezer/markdown": "1.8.3",
+        "@nexgile/agent-connectors": "workspace:*",
         "@nexgile/agent-ontology": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",
         "@nexgile/app-ui": "workspace:*",
@@ -394,6 +397,7 @@
       },
       "dependencies": {
         "@cedar-policy/cedar-wasm": "4.16.0",
+        "@nexgile/agent-connectors": "workspace:*",
         "@nexgile/agent-ontology": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",
         "mysql2": "3.27.0",
@@ -442,6 +446,7 @@
         "@earendil-works/pi-schema": "1.11.0",
         "@hyzyla/pdfium": "3.0.1",
         "@modelcontextprotocol/server": "2.6.0",
+        "@nexgile/agent-connectors": "workspace:*",
         "@nexgile/agent-ontology": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",
         "@nexgile/db": "workspace:*",
@@ -474,6 +479,7 @@
       "devDependencies": {
         "@cedar-policy/cedar-wasm": "4.16.0",
         "@cfworker/json-schema": "4.1.9",
+        "@readme/openapi-schemas": "5.0.0",
       },
     },
     "packages/app-ui": {

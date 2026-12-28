@@ -623,6 +623,31 @@ export async function deleteProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   return { projectId: doc.projectId }
 }
 
+/**
+ * LRN-5: a deleted skill is there again, with its text, its versions and its name, which stayed taken; 404 once it is purged. Only what a
+ * proposal of **Improve our skills** deleted comes back this way: no page has a list of deleted skills.
+ */
+export async function undeleteSkill(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, documentId: string): Promise<void> {
+  await lockProject(tx, projectId)
+  checkRoom(ctx, await documentCounts(tx, projectId), 1, 'skill')
+  const at = new Date(ctx.now())
+  const rows = await tx.named('specs.project_docs.undelete')`
+    update spec_documents set deleted_at = null, updated_at = ${at} where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${documentId} and kind = 'skill' and deleted_at is not null returning id`
+  if (rows.length === 0) throw new ApiError('not_found')
+  await recordSpecsEvent(tx, ctx, {
+    projectId,
+    verb: 'specs.project_document.restored',
+    objectType: 'spec_document',
+    objectId: documentId,
+    documentId,
+    ...eventActor(actor),
+    data: { project_id: projectId, kind: 'skill' },
+    meta: actor.meta,
+  })
+  await notifyRightsChanged(tx, projectId)
+  await touchProject(tx, projectId, at)
+}
+
 // ---- handlers ----
 
 type R = typeof SPECS_PROJECT_DOCS_ROUTES

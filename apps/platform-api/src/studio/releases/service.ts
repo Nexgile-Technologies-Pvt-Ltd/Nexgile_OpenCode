@@ -24,7 +24,8 @@ import { allowsInProject, type ProjectStanding } from '../../authz/studio-projec
 import { ApiError } from '../../http/errors.ts'
 import { approvedHere } from '../ontology/catch-up.ts'
 import { callerOf, nameInPackage } from '../ontology/view.ts'
-import { holdProject, openProject, type StudioActor, type StudioEnv } from '../projects/service.ts'
+import { refuseLocked } from '../locks/check.ts'
+import { holdProject, openProject, tokenIdOf, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { person, readFiles, type ProjectRow } from '../projects/store.ts'
 import { noProjectRight, releaseApprovalOf, requireSecondPerson } from '../rights.ts'
 import { releasesChanged } from '../runtimes/releases.ts'
@@ -38,7 +39,7 @@ import { missingFor, needsFor, type ReleaseFacts } from './needs.ts'
 import { tellDecided, tellOthers } from './notices.ts'
 import {
   activeKey, approversByName, cameBack, changedBy, digestOf, findRelease, findReport, insertRelease, insertReport, isOpen, listReleases, lockNumbers, namesOf, newestReport, nextReportId, numbersOf, openReleases, othersOf, publishedOf, readArchive, releaseJson, reportDays, setPublished,
-  setReviewed, setTakenBack, setWithdrawn, statementOf, type Published, type ReleaseRow, type ReportRow,
+  setReviewed, setTakenBack, setWithdrawn, statementOf, type NewReport, type Published, type ReleaseRow, type ReportRow,
 } from './store.ts'
 import type { Looked, ShownReport, Texts } from './tasks.ts'
 import { lastRun, placesOf, workPlacesOf } from './test-runs-view.ts'
@@ -112,7 +113,7 @@ interface Situation {
 }
 
 const reportJson = (row: ReportRow, shown: ShownReport, reasons: Looked['reasons'], days: number | null): StudioTestReport => ({
-  ...shown, id: row.id, source: row.source, addedBy: person(row.addedBy, row.addedByName), addedAt: row.addedAt.toISOString(), reasons: reasons.slice(0, 20), countsDays: { ...shown.countsDays, organization: days },
+  ...shown, id: row.id, source: row.source, addedBy: person(row.addedBy, row.addedByName, row.addedToken), addedAt: row.addedAt.toISOString(), reasons: reasons.slice(0, 20), countsDays: { ...shown.countsDays, organization: days },
 })
 
 /** What a report proves about these files, with the organisation's own limit for its age. */
@@ -269,6 +270,7 @@ export async function askFor(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
     throw new AuthzRefusal('studio.runtime.manage', 'role', 'forbidden', { message: 'Only Owners and Admins release for tests: no second person looks at such a release.' })
   }
   const project = await holdProject(tx, projectId)
+  await refuseLocked(env, tx, projectId, 'project')
   if (body.version !== project.version) throw refuseStep('newer_version', 'Somebody changed the project meanwhile. Look at what is new, then ask again.', { version: project.version })
   const at = await lookAt(env, tx, project)
   const open = (await openReleases(tx, projectId)).find(({ forTests }) => forTests === body.forTests)
@@ -292,7 +294,7 @@ export async function askFor(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
     statement = made.envelope
   }
   await insertRelease(tx, projectId, {
-    id, projectVersion: project.version, package: name, version, digest: at.digest, forTests: body.forTests, statement, beforeId: at.editors.before?.id ?? null, userId: actor.userId, at: new Date(now), words: body.words,
+    id, projectVersion: project.version, package: name, version, digest: at.digest, forTests: body.forTests, statement, beforeId: at.editors.before?.id ?? null, userId: actor.userId, tokenId: tokenIdOf(actor), at: new Date(now), words: body.words,
   })
   await record(env, tx, actor, 'studio.release.asked', projectId, { releaseId: id, version, projectVersion: project.version, digest: at.digest, forTests: body.forTests })
   if (!body.forTests) await tellOthers(env, tx, actor, project, { id, version }, body.to === undefined ? at.others : [body.to])
@@ -323,6 +325,7 @@ const outdated = (row: ReleaseRow, project: ProjectRow, digest: string): ApiErro
 
 export async function approve(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string, id: string, body: { words: string; report: string; wroteNone: boolean }): Promise<StudioRelease> {
   const { project, row, digest } = await holdOpen(tx, projectId, id, ['asked'])
+  await refuseLocked(env, tx, projectId, 'project')
   if (row.digest !== digest) throw outdated(row, project, digest)
   const at = await lookAt(env, tx, project)
   const target = { project_id: projectId, release_id: id }
@@ -383,6 +386,7 @@ export async function statementToSign(tx: OrgTx, projectId: string, id: string):
 
 export async function sign(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string, id: string, body: { keyId: string; signature?: string }): Promise<StudioRelease> {
   const { project, row, digest } = await holdOpen(tx, projectId, id, ['approved'])
+  await refuseLocked(env, tx, projectId, 'project')
   if (row.digest !== digest) throw outdated(row, project, digest)
   await lockNumbers(tx)
   const at = await lookAt(env, tx, project, row.reportId)
@@ -444,7 +448,7 @@ async function countsSince(env: StudioEnv, tx: OrgTx, projectId: string, digest:
  * count: an older report is refused, or one that passed yesterday would hide what failed an hour ago.
  */
 export async function keepReport(
-  env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, { bytes, source, order }: { bytes: Uint8Array; source: StudioReportSource; order?: { id: string; version: number } },
+  env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, { bytes, source, order }: { bytes: Uint8Array; source: StudioReportSource; order?: { id: string; version: number; tokenId: string | null } },
 ): Promise<StudioTestReport> {
   const newest = await holdProject(tx, projectId)
   const project = order ? { ...newest, version: order.version } : newest
@@ -459,7 +463,7 @@ export async function keepReport(
   if (testedAt > env.now() + CLOCK_MS) throw refuseReport('from_the_future', `The tests ran on ${minute(testedAt)}, which is in the future. Look at the clock of the machine that ran them.`)
   const since = await countsSince(env, tx, projectId, digest)
   if (testedAt < since) throw refuseReport('older_tests', `These tests ran on ${minute(testedAt)}, before those of the report that counts now (${minute(since)}). The newest tests count. Run them again, and add the new report.`)
-  const row: ReportRow = { id: await nextReportId(tx, projectId), projectVersion: project.version, digest, source, orderId: order?.id ?? null, addedBy: actor.userId, addedByName: null, addedAt: new Date(env.now()), report: bytes }
+  const row: NewReport = { id: await nextReportId(tx, projectId), projectVersion: project.version, digest, source, orderId: order?.id ?? null, addedBy: actor.userId, tokenId: order ? order.tokenId : tokenIdOf(actor), addedAt: new Date(env.now()), report: bytes }
   await insertReport(tx, projectId, row)
   await record(env, tx, actor, 'studio.test_report.added', projectId, { reportId: row.id, projectVersion: project.version, digest, source, result: shown.result })
   const days = await reportDays(tx)
@@ -469,6 +473,7 @@ export async function keepReport(
 /** An exception from a rule that the tests broke. It is part of the report, and so of the release: everybody who gets the release reads it. */
 export async function allow(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string, reportId: string, body: { rule: StudioTestRule; words: string; until: string }): Promise<StudioTestReport> {
   const project = await holdProject(tx, projectId)
+  await refuseLocked(env, tx, projectId, 'project')
   const found = await findReport(tx, projectId, reportId)
   if (!found) throw new ApiError('not_found', 'This project has no such test report.')
   const newest = await newestReport(tx, projectId, await digestOf(tx, project))

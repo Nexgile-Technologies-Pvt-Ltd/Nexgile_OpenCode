@@ -12,6 +12,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../components/parts'
 import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { ItemFold } from '../items/ItemFold'
 import { projectRequestPath } from '../paths'
 import { dayWords } from '../urgent/model'
 import { AskProjectButton } from './AskProject'
@@ -50,6 +51,8 @@ interface ItemRequestsProps {
   item: Pick<WorkItemDetail, 'id' | 'key' | 'status' | 'requests'>
   client: SpecsClient
   onSent(): void
+  /** On the new screens (WRK-2): a folded section with its number, not there without a request. Asking stands in the menu of the item. */
+  fold?: boolean
 }
 
 export function ItemRequests(props: ItemRequestsProps) {
@@ -57,7 +60,7 @@ export function ItemRequests(props: ItemRequestsProps) {
 }
 
 /** The section, while `specs.project_requests` is `on` or off. */
-export function ItemRequestsSection({ org, project, item, client, onSent, on }: ItemRequestsProps & { on: boolean }) {
+export function ItemRequestsSection({ org, project, item, client, onSent, on, fold = false }: ItemRequestsProps & { on: boolean }) {
   const { t } = useTranslation()
   const id = useId()
   const { asked = [], answers = [] } = item.requests ?? {}
@@ -65,6 +68,17 @@ export function ItemRequestsSection({ org, project, item, client, onSent, on }: 
   // with the switch off, what was agreed still shows, without its page
   if (!on && asked.length + answers.length === 0) return null
   const rows = { orgSlug: org.slug, projectKey: project.key, linked: on }
+  if (fold) {
+    if (asked.length + answers.length === 0) return null
+    return (
+      <ItemFold name="requests" title={t('specs.projectRequests.title')} count={asked.length + answers.length}>
+        <div className="flex min-w-0 flex-col gap-3" data-item-requests-section="">
+          {asked.length > 0 && <div className="flex flex-col gap-1.5"><p className="text-label-sm text-secondary">{t('specs.projectRequests.side.asked')}</p><RequestRows {...rows} side="asked" requests={asked} /></div>}
+          {answers.length > 0 && <div className="flex flex-col gap-1.5"><p className="text-label-sm text-secondary">{t('specs.projectRequests.item.answers')}</p><RequestRows {...rows} side="answers" requests={answers} /></div>}
+        </div>
+      </ItemFold>
+    )
+  }
   return (
     <section aria-labelledby={`${id}-h`} className={SPECS_SECTION} data-item-requests-section="">
       <h2 id={`${id}-h`} className={SPECS_HEADING}><Forward aria-hidden="true" className={SPECS_HEADING_ICON} />{t('specs.projectRequests.title')}</h2>

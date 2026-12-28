@@ -56,12 +56,12 @@ const ADMINS = [
   'studio.people.manage',
 ] as const
 
-/** Creating a workspace (PLT-07) and a spec project (SPC-01), publishing a skill (SAG-03), building in Studio (STU-1), saying who sees a project there that they manage (ORG-1): every role but the view-only one. */
-const WRITERS = ['workspace.create', 'specs.project.create', 'skills.publish', 'studio.project.create', 'studio.package.edit', 'studio.project.share'] as const
+/** Creating a workspace (PLT-07) and a spec project (SPC-01), publishing a skill (SAG-03), building in Studio (STU-1), saying who sees a project there that they manage (ORG-1) and locking it (ORG-4): every role but the view-only one. */
+const WRITERS = ['workspace.create', 'specs.project.create', 'skills.publish', 'studio.project.create', 'studio.package.edit', 'studio.project.lock', 'studio.project.share'] as const
 
 /** The actions each role has on its organisation without a resource grant, sorted. */
 export const ROLE_ACTIONS: Readonly<Record<OrgRole, readonly string[]>> = {
-  owner: [...EVERY_MEMBER, ...ADMINS, ...WRITERS, 'org.delete', 'org.restore', 'org.transfer', 'billing.manage', 'org.sso.manage'].sort(),
+  owner: [...EVERY_MEMBER, ...ADMINS, ...WRITERS, 'org.delete', 'org.restore', 'org.transfer', 'billing.manage', 'org.sso.manage', 'test_data.real'].sort(),
   admin: [...EVERY_MEMBER, ...ADMINS, ...WRITERS].sort(),
   editor: [...EVERY_MEMBER, ...WRITERS].sort(),
   viewer: [...EVERY_MEMBER].sort(),
@@ -75,9 +75,9 @@ export function roleAllows(role: OrgRole, action: string): boolean {
 /**
  * What a member of any role may do when an administrator lets them approve in Studio (`studioApprover` of a member and of a
  * membership): decide about entries of the business map and test cases, approve a release that they changed nothing in, and
- * approve apps for the store. For the people who answer for a decision and do not run the organisation, such as a head of finance.
+ * approve apps for the store, and lock a project that they approve in. For the people who answer for a decision and do not run the organisation, such as a head of finance.
  */
-export const STUDIO_APPROVER_ACTIONS: readonly string[] = ['studio.entry.approve', 'studio.release.approve', 'studio.store.approve']
+export const STUDIO_APPROVER_ACTIONS: readonly string[] = ['studio.entry.approve', 'studio.project.lock', 'studio.release.approve', 'studio.store.approve']
 
 /**
  * What a member of any role may do when an administrator makes them an auditor (`auditor` of a member and of a membership): read
@@ -109,7 +109,7 @@ export function memberAllows(member: MemberStanding, action: string): boolean {
  * Studio (STU-1), and it is deleted with its owner's account, not by itself. The server refuses these with 403 `forbidden`, `details.reason: 'personal_space'` (`decide()` reads
  * this list; `role-actions.test.ts` checks every name is an action); the web app hides their pages and buttons.
  */
-export const PERSONAL_SPACE_BLOCKED_ACTIONS: readonly string[] = ['directory.sync', 'guest.manage', 'member.invite', 'member.remove', 'member.role.update', 'org.delete', 'org.sso.manage', 'org.transfer', 'studio.people.manage', 'studio.project.share', 'studio.release.approve']
+export const PERSONAL_SPACE_BLOCKED_ACTIONS: readonly string[] = ['directory.sync', 'guest.manage', 'member.invite', 'member.remove', 'member.role.update', 'org.delete', 'org.sso.manage', 'org.transfer', 'studio.people.manage', 'studio.project.lock', 'studio.project.share', 'studio.release.approve']
 
 /** True when `action` is possible in a personal space at all (the role still has to allow it). */
 export function personalSpaceAllows(action: string): boolean {

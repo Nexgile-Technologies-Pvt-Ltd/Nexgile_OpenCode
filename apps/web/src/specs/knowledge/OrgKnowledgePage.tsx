@@ -13,9 +13,10 @@
  * DRD-9: under the files, whether a file with a secret is refused (RefuseSecretFilesPanel.tsx).
  * DRD-14: whether a recorded meeting is kept beside its text, while recordings are on (KeepRecordingsPanel.tsx).
  * DSI-6: under that, what the organisation does with personal data that is found (PersonalDataPanel.tsx).
+ * OLD-8: and whether its owners may bring real data into tests (RealTestDataPanel.tsx), on the new screens.
  */
 import { useEffect, useState } from 'react'
-import { ArrowRight, FileX2, KeyRound, Mic, Scale, ShieldAlert } from 'lucide-react'
+import { ArrowRight, Database, FileX2, KeyRound, Mic, Scale, ShieldAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { roleAllows, type KnowledgeSource } from '@nexgile/platform-client'
 import { PersonalDataPanel } from '../../settings/PersonalDataPanel'
@@ -25,7 +26,10 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../components/parts'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { standardsPath } from '../paths'
+import { TEST_DATA_FLAG } from '../tests/data/model'
+import { RealTestDataPanel } from '../tests/data/RealTestDataPanel'
 import { canConnectPlaces } from './choose-model'
 import { canManageKnowledge } from './model'
 import { KeepRecordingsPanel } from './KeepRecordingsPanel'
@@ -57,6 +61,8 @@ export default function OrgKnowledgePage() {
   const canApprove = canConnectPlaces(org.role)
   const canErase = canEraseKnowledge(org.role)
   const recordingsOn = useFlag(KNOWLEDGE_RECORDINGS_FLAG, org.orgId)
+  const isNew = useNewScreens()
+  const testDataOn = useFlag(TEST_DATA_FLAG, org.orgId) && isNew
   const [removedRound, setRemovedRound] = useState(0)
   useEffect(() => {
     if (canErase && window.location.hash === `#${REMOVED_ANCHOR}`) showRemoved()
@@ -96,6 +102,11 @@ export default function OrgKnowledgePage() {
       <SettingsCard icon={ShieldAlert} id="settings-knowledge-personal-data" title={t('specs.personalData.policy.title')}>
         <PersonalDataPanel key={org.orgId} canEdit={roleAllows(org.role, 'org.update')} />
       </SettingsCard>
+      {testDataOn && (
+        <SettingsCard icon={Database} id="settings-knowledge-real-test-data" title={t('specs.tests.data.realSetting.title')}>
+          <RealTestDataPanel canEdit={roleAllows(org.role, 'test_data.real')} />
+        </SettingsCard>
+      )}
     </SettingsColumn>
   )
 }

@@ -45,7 +45,7 @@ Each epic of [the plan](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_
 | `obs` | What agents do and cost, and who hears of it |
 | `org` | Units, rights for each project, budgets |
 | `opn` | Interfaces for programs, pipelines and agents of other makers |
-| `flw` | New steps, new starts, new ways to repair a flow |
+| `flw` | New steps, new starts, new ways to repair a flow, a project as a file, notes on the picture |
 | `sbx` | Code and a computer in a closed place |
 | `lib` | Finding, sharing and beginning |
 | `mem` | What agents remember |
@@ -148,10 +148,10 @@ Then run `cd packages/agent-spec && bun run docs`, and the tests of `packages/ag
 - [ ] [`packages/agent-spec/src/check/reading.ts`](../../packages/agent-spec/src/check/reading.ts): What a test may put in its place under `start`, when the format knows the form of it.
 - [ ] [`packages/agent-spec/fixtures/v1`](../../packages/agent-spec/fixtures/v1): A package with a connection of it, a read and, when it can, an action. In `everything`, or in a new folder: the others stay as they are.
 - [ ] [`packages/adk/src/kit/agent.ts`](../../packages/adk/src/kit/agent.ts): The kind in the type of a connection.
-- [ ] [`packages/adk/src/kit/__tests__/packages/everything.ts`](../../packages/adk/src/kit/__tests__/packages/everything.ts): A connection of it in the package that both kits write alike.
+- [ ] [`packages/adk/src/kit/__tests__/packages`](../../packages/adk/src/kit/__tests__/packages): A connection of it in `everything.ts`, or in the same new package as in the fixtures: both kits write it alike.
 - [ ] [`sdks/python/src/nexgile_adk/resources.py`](../../sdks/python/src/nexgile_adk/resources.py): The kind in the type of a connection.
 - [ ] [`sdks/python/src/nexgile_adk/call.py`](../../sdks/python/src/nexgile_adk/call.py): A line in the table, and a function when the call has a form of its own.
-- [ ] [`sdks/python/tests/packages/everything.py`](../../sdks/python/tests/packages/everything.py): The same connection as in the other kit.
+- [ ] [`sdks/python/tests/packages`](../../sdks/python/tests/packages): The same connection as in the other kit.
 - [ ] [`packages/adk/src/cli/dev/replay.ts`](../../packages/adk/src/cli/dev/replay.ts): What stands in its place when a recording is played again.
 - [ ] [`packages/adk/src/cli/dev/test-runs.ts`](../../packages/adk/src/cli/dev/test-runs.ts): Whether a test at a terminal brings all that stands behind it, so that nothing has to be set up.
 - [ ] [`packages/agent-runtime/src/connectors/index.ts`](../../packages/agent-runtime/src/connectors/index.ts): Its connector, in a folder of its own beside this file: settings, reads, actions, what counts as "nothing has happened", limits, a proof of the connection. Only the gateway calls it.

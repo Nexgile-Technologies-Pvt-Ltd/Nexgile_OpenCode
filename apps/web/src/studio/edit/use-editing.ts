@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import type { Finding } from '@nexgile/agent-spec/check'
 import type { Command, Edited, EditProblem } from '@nexgile/agent-spec/edit'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
-import type { StudioProject } from '@nexgile/platform-client'
+import { studioLockHolds, type StudioProject } from '@nexgile/platform-client'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useKnownSession } from '../../shell/session'
 import { CodeStore } from '../code/code-store'
@@ -15,13 +15,17 @@ import { draftKeeper, type DraftKeeper } from '../code/kept-drafts'
 import { WAIT_FOR_CHECK_MS, within } from '../code/notes'
 import { secretsToSave } from '../code/secrets'
 import { useCheck } from '../code/use-check'
+import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
+import { useLockEnd } from '../locks/SaveCopy'
 import { readFiles } from '../project/check'
 import { EditStore, type EditSnapshot, type UndoHistory } from './edit-store'
 
 export type Done = Extract<Edited, { ok: true }>
 
 export interface Editing {
+  client: StudioClient
+  project: StudioProject
   store: EditStore
   now: EditSnapshot
   files: PackageFiles
@@ -29,6 +33,8 @@ export interface Editing {
   findings: readonly Finding[]
   /** Nothing can be changed: first the person says whose words stay where two people changed the same. */
   isLocked: boolean
+  /** Emails in the words of the package, and people outside the company who may answer, are offered (FLW-9). */
+  hasMails: boolean
   /** Why the last thing was not done. */
   refusal: EditProblem | null
   setRefusal(problem: EditProblem | null): void
@@ -56,23 +62,25 @@ export interface EditingOf {
 export function useEditing({ client, project, version, files: saved, findings: first, onReload, history, keeper }: EditingOf): Editing {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
+  const hasMails = useGap('flw', orgId)
   const userId = useKnownSession().session?.user.id ?? ''
   const start = useRef({ version, files: saved })
   /** What the store asks the page for, as it is at that moment. */
-  const page = useRef<{ onReload(): Promise<void>; findingsOf(files: PackageFiles): Promise<readonly Finding[] | null> }>(null!)
+  const page = useRef<{ onReload(): Promise<void>; findingsOf(files: PackageFiles): Promise<readonly Finding[] | null>; locks: StudioProject['locks'] }>(null!)
   const store = useMemo(() => {
     const code = new CodeStore({ client, orgId, projectId: project.id, keeper: keeper ?? draftKeeper({ userId, orgId, projectId: project.id }) }, start.current)
     return new EditStore({
       code,
       history,
       onSaved: () => void page.current.onReload(),
+      isHeld: (changed) => page.current.locks?.some(({ path }) => changed.some((file) => studioLockHolds(path, file))) === true,
       secretsIn: async (snapshot) => secretsToSave(snapshot, await within(page.current.findingsOf(snapshot.files), WAIT_FOR_CHECK_MS)),
     })
   }, [client, orgId, project.id, userId, history, keeper])
   const now = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const { files, toDecide, changes } = now.code
   const { checked, findingsOf } = useCheck(files, first)
-  page.current = { onReload, findingsOf }
+  page.current = { onReload, findingsOf, locks: project.locks }
   const { model } = useMemo(() => readFiles(files), [files]).package
 
   useEffect(() => {
@@ -86,6 +94,8 @@ export function useEditing({ client, project, version, files: saved, findings: f
     window.addEventListener('online', again)
     return () => window.removeEventListener('online', again)
   }, [store])
+  // So does what a lock held back, as soon as it ends
+  useLockEnd(now.code.refused, project.locks, () => store.save())
   const isChanged = changes.size > 0
   // The tab may be gone a moment after it is out of sight
   useEffect(() => {
@@ -124,5 +134,5 @@ export function useEditing({ client, project, version, files: saved, findings: f
   }, [store, t])
   const undo = useCallback(() => takeBack('undo'), [takeBack])
   const redo = useCallback(() => takeBack('redo'), [takeBack])
-  return { store, now, files, model, findings: checked.findings, isLocked: toDecide.size > 0, refusal, setRefusal, said, run, attempt, undo, redo }
+  return { client, project, store, now, files, model, findings: checked.findings, isLocked: toDecide.size > 0, hasMails, refusal, setRefusal, said, run, attempt, undo, redo }
 }

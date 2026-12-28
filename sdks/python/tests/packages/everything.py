@@ -87,6 +87,8 @@ order = business_object(
             data.integer(1, 2, minimum=1, maximum=2, title="Line", description="Its place.", nullable=False), column="LINE_NO", personal=False, ignore_changes=False
         ),
         "open": data.field(data.boolean(title="Open", description="Still open.", nullable=False), column="OPEN", personal=False, ignore_changes=True),
+        "asked": data.sql("postgres", max=4000),
+        "contract": data.openapi(),
         "tags": data.field(
             data.list(data.text(), min=0, max=5, title="Tags", description="Words.", nullable=True), column="TAGS", personal=False, ignore_changes=True
         ),
@@ -303,6 +305,7 @@ helper = agent(
             "kind": data.choice("a", "b", optional=True),
             "price": data.decimal(minimum="0.00", maximum="99.99", currency_field="currency", sent_as_number=True, optional=True),
             "fee": data.decimal("EUR", optional=True),
+            "query": data.sql("sqlserver", optional=True),
             "currency": data.text(optional=True),
             "count": data.integer(1, 2, 3, title="Count", description="How many.", nullable=True, minimum=1, maximum=3, optional=True),
             "ready": data.boolean(title="Ready", description="Whether it is ready.", nullable=True, optional=True),

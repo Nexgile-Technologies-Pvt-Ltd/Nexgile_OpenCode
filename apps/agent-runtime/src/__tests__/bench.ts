@@ -11,11 +11,13 @@ import { join } from 'node:path'
 import type { BoxLimit, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { testClamd } from '@nexgile/agent-runtime/files/testing'
+import { sealSetting } from '@nexgile/agent-runtime/area-settings'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { readPublicKey } from '@nexgile/agent-spec/release'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
-import { activateRelease, addApproval, addTrouble, deleteConnection, getOutside, getRun, giveRole, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
+import { activateRelease, addApproval, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdSettings, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
+import { DEV_TODOIST, startFakeApps } from '../../../../infra/dev/fake-apps.ts'
 import { startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
@@ -85,8 +87,8 @@ BOOKING_AREAS.push('lagoon', 'atoll', 'geyser')
 // and those in which runs are found by everything (#2047): with many, with a few, with none yet, for people with fewer rights, and for the tests by hand
 const WITH_RUNS = ['vista', 'summit', 'plain', 'ridge', 'crest', 'knoll']
 BOOKING_AREAS.push(...WITH_RUNS)
-// and those in which people outside the company are asked (#2070): one for the page behind the link, one for the rules, one with none yet. The buttons are pressed in `echo`
-const WITH_OUTSIDE = ['envoy', 'embassy', 'consulate']
+// and those in which people outside the company are asked (#2070): one for the page behind the link, one for the rules, one with none yet, one with a thousand. The buttons are pressed in `echo`
+const WITH_OUTSIDE = ['envoy', 'embassy', 'consulate', 'legation']
 BOOKING_AREAS.push(...WITH_OUTSIDE)
 const channels = madeUpChannels({ echo: [['chat', 'Made-up chat']], lagoon: [['teams', 'Microsoft Teams'], ['slack', 'Slack'], ['telegram', 'Telegram']], atoll: [['teams', 'Microsoft Teams']], geyser: [] })
 channels.talks.offered = [{ id: 'help.desk', title: 'Help desk' }, { id: 'refunds.agent', title: 'Refunds' }]
@@ -95,26 +97,47 @@ const BOX_AREAS = ['canyon', 'grotto', 'cavern']
 BOOKING_AREAS.push(...BOX_AREAS)
 const boxes = await madeUpBoxes()
 // and those of the files with which runs begin (#2022): nobody looks for viruses in the last one
-const FILE_AREAS = ['silo', 'vault', 'cellarage', 'hangar', 'depot', 'arcade', 'annex', 'garage', 'loft']
+const FILE_AREAS = ['silo', 'vault', 'cellarage', 'hangar', 'depot', 'arcade', 'annex', 'garage', 'granary', 'loft']
 BOOKING_AREAS.push(...FILE_AREAS)
 const scanner = await testClamd()
-/** What the settings of an area say about its files. */
+/** What the settings of an area say about its files. In the last one, nobody looks for viruses. */
 const filesIn = (area: string): string => (FILE_AREAS.slice(0, -1).includes(area) ? `    files: { viruses: { clamd: '${scanner.address}' } }\n` : '')
+// and those of the settings that change in the Console (#1981). The buttons are pressed in `echo`
+const SETTING_AREAS: Record<string, string> = {
+  atelier: '',
+  bureau: '    observationDays: 90\n    twoPeople: [models.main]\n    content: { places: { to_model: { email: hide } } }\n',
+  chancery: '    doorRequestsPerMinute: 50\n    locked: [doorRequestsPerMinute]\n',
+  foyer: '',
+  gallery: '',
+  registry: '',
+  salon: '',
+}
+BOOKING_AREAS.push(...Object.keys(SETTING_AREAS))
+// and those of the ready connections (#2011), with the made-up Todoist
+const APP_AREAS = ['bakery', 'brewery', 'cannery', 'dyery', 'foundry', 'glassworks', 'hatchery']
+BOOKING_AREAS.push(...APP_AREAS)
+const apps = await startFakeApps({ port: 0 })
+const APPS_ENV = { TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie') }
+const appsIn = (area: string): string => {
+  if (!APP_AREAS.includes(area)) return ''
+  const todoist = (name: string, signIn: string, secret: string) => `      ${name}: { kind: app, settings: { app: todoist, sign_in: ${signIn}, made_up: '${apps.url}' }, secret: { env: ${secret} }, test: true }\n`
+  return todoist('to-dos', `{ area: { client_id: ${DEV_TODOIST.clientId} } }`, 'TODOIST_CLIENT') + todoist('with-key', 'key', 'TODOIST_KEY')
+}
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : [])]
+const partsIn = (area: string): string[] => [...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) ? ['settings'] : []), ...(APP_AREAS.includes(area) ? ['connections'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${SETTING_AREAS[id] ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
     name: Clinic
     timeZone: Europe/Berlin
     roles:
-      administrator: { people: [owner@acme.test] }
+      administrator: { people: [admin@acme.test] }
     content:
       places:
         input: { passport: hide, tax_id: hide, national_id: hide, health_id: hide, email: note, phone: note, ip_address: note }
@@ -195,7 +218,7 @@ Object.assign(installation.env, boxes.env)
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ env: LEDGERLY_ENV, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), channels, consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
+  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV }, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), channels, consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
 }
 await start()
 
@@ -291,11 +314,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /**
    * An approval as a run asks for it: `AskOptions` of inbox-things.ts. `reads`: what the run read before, `{ output, tool, input, forPerson }`.
    * Without `run`, it opens one with `caseKey` and `startedBy`; `isOfRefund`: one of the example "refund", whose names a page shows,
-   * or of that example with the changes of `installedRelease`.
+   * or of that example with the changes of `installedRelease`. `inside`: `{ run, input }`, a run that this one has started, with this input.
    */
-  async ask({ reads = [], run, caseKey, startedBy, isTest, isOfRefund, ...options }) {
+  async ask({ reads = [], run, inside, caseKey, startedBy, isTest, isOfRefund, ...options }) {
     const release = isOfRefund ? { id: await installedRelease(program!, isOfRefund === true ? {} : isOfRefund), package: 'refund' } : undefined
-    const id = run ?? (await openRun(program!, { ...(caseKey && { caseKey }), ...(startedBy && { startedBy }), ...(isTest && { isTest }), ...(release && { release }) }))
+    const id = run ?? (await openRun(program!, { ...(caseKey && { caseKey }), ...(startedBy && { startedBy }), ...(isTest && { isTest }), ...(release && { release }), ...(options.area && { area: options.area }), ...(inside && { parentRunId: inside.run, subject: 'the invoice', input: inside.input }) }))
     const observationIds: string[] = []
     for (const { output, ...more } of reads) observationIds.push(await readBefore(program!, id, output, more))
     return { run: id, id: await askApproval(program!, { observationIds, ...options, run: id }) }
@@ -325,6 +348,16 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const id = await (about === 'question' ? askQuestion : askApproval)(program!, { ...options, area, run, outside })
     const { id: invitation, link } = await invitedTo(program!, about, id, area)
     return { run, id, invitation, page: `${address}/answer/${area}#${invitation}.${link.number}.${link.secret}` }
+  },
+  /** The question of `outsider` so many times more, each to somebody of their own, and as many domains that are allowed. */
+  async outsideCrowd({ area, id, count }) {
+    await installation.owner`insert into questions select (jsonb_populate_record(q, jsonb_build_object('id', id || '-' || i, 'request_key', request_key || '-' || i))).*
+      from questions q, generate_series(1, ${count}::int) i where area_id = ${area} and id = ${id}`
+    await installation.owner`insert into outside_people select (jsonb_populate_record(p, jsonb_build_object('id', id || '-' || i, 'question_id', question_id || '-' || i))).*
+      from outside_people p, generate_series(1, ${count}::int) i where area_id = ${area} and question_id = ${id}`
+    await installation.owner`insert into outside_domains select area_id, 'customer-' || lpad(i::text, 4, '0') || '.test', null, 'Contract ' || i, added_by, added_at
+      from outside_domains, generate_series(1, ${count}::int) i where area_id = ${area}`
+    for (const table of ['questions', 'outside_people', 'outside_domains']) await installation.owner`analyze ${installation.owner(table)}`
   },
   /** So many wrong codes were typed before. */
   async wrongCodes({ invitation, times }) {
@@ -439,6 +472,16 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     if (!heldSince) return
     await program!.runtime.switches.set(area, { covers: 'area', id: null, form: 'pause', reason: 'For a test' }, { kind: 'person', id: 'person-1' })
     await installation.owner`update triggers set next_at = ${new Date(heldSince)} where area_id = ${area} and kind = 'schedule'`
+  },
+  /** A release whose workflow begins with each task that is finished in the made-up Todoist, over the connection `with-key` (it works) or `to-dos` (an administrator has to connect it). */
+  async appStarts({ area, connections = ['with-key', 'to-dos'] }: { area: string; connections?: string[] }) {
+    const triggers = connections.map((name) => `- { id: ${name}-done, kind: app, connection: ${name}, start: task-finished, version: "1", input: { order: "\${output.title}" } }`).join('\n  ')
+    const files = { ...workflow({ triggers, key: '${input.order}' }), 'connections.yaml': `connections:\n${connections.map((name) => `  ${name}: { kind: app, app: todoist, title: Tasks of the team, access: itself }\n`).join('')}` }
+    await activate(program!, files, area)
+  },
+  /** A command of the made-up Todoist, such as `finish_task`. */
+  async todoist({ command, ...input }: { command: string }) {
+    return apps.do('todoist', command, input)
   },
   /** `document` and `approvedPage` of approved-page.ts: a document that nobody has approved, and one that somebody has. */
   /** What an agent has kept in runs before: `{ value, texts, field, agent }`. Gives the id of the memory. */
@@ -735,6 +778,28 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const ended = (limit: BoxLimit, n: number): RunEvent => ({ type: 'code.ended', v: 1, step: 'sum', requestKey: `sum/${n}`, result: 'broke_off', limit, refusal: null, way: 'gvisor', limits: null, times: null, exit: null, output: '', errors: '', files: [] })
     return { id: await recordedRun(program!, { area, events: (limits as BoxLimit[]).map(ended) }) }
   },
+  /** What `by` has changed in an area, one after the other: `{ area, by, changes: [{ name, value, reason }] }`. The answers of the Runtime. */
+  async settings({ area, by, changes }) {
+    const { settingsDesk, areaSettings } = program!.runtime
+    const answers = []
+    for (const change of changes) {
+      const answer = await settingsDesk.change(area, { ...change, replaces: settingsDesk.one(area, change.name).change?.row.number ?? null, by })
+      if (answer.kind === 'refused') throw new Error(answer.message)
+      answers.push(answer)
+    }
+    await areaSettings.look()
+    return answers
+  },
+  /** A version of the Runtime that comes later has stored a setting that this one does not know. */
+  async newerSetting({ area, by }) {
+    const { store, clock, areaSettings, settings } = program!.runtime
+    await store.inArea(area, async (tx) => {
+      const { next: number } = (await holdSettings(tx))!
+      const row = { number, name: 'colours.main', value: { a: 1 }, replaces: null, backTo: null, by, approvedBy: null, at: clock.now(), reason: 'From a newer version' }
+      await addSetting(tx, { ...row, ...sealSetting(settings.encryptionKeys, area, row) })
+    })
+    await areaSettings.look()
+  },
   async letAnswer() {
     letAnswer()
     bookings.holdAnswer = null
@@ -775,6 +840,7 @@ await installation.drop()
 await service.close()
 await collector.stop(true)
 await bookings.stop()
+await apps.stop()
 await business.stop()
 await boxes.stop()
 await scanner.close()

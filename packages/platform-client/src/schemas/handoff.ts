@@ -9,9 +9,13 @@
  * POST   /api/v1/orgs/:orgId/specs/:specId/cloud-runs             specs.cloudRuns.createForStories  as `create` (202; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/cloud-runs/:runId                    specs.cloudRuns.get       specs.project.view
  * POST   /api/v1/orgs/:orgId/cloud-runs/:runId/stop               specs.cloudRuns.stop      the person who asked, the workspace's owner or a project Admin
+ * POST   /api/v1/orgs/:orgId/cloud-runs/:runId/changes            specs.cloudRuns.askForChange  as `create` (202; Idempotency-Key)
  *
  * `createForStories` hands over several stories of a spec at once: each gets a run, a pull request and a budget of its own, and
  * one whose tasks wait for tasks outside the run stays `queued` (`waitsFor`) until those are done.
+ *
+ * CWK-2: a run that builds has steps (`cloud-run-steps.ts`) and rounds. `askForChange` gives the run's thread another round once
+ * it has ended; the run is the same one and works on the same branch and pull request.
  *
  * A run is never merged by anyone but a person: no channel platform-api calls for it merges a pull request, and SPC-12
  * moves the item to Done only once a person merged it on GitHub.
@@ -19,6 +23,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { isGitBranchName } from '../git-branch.ts'
+import { AskForChangeBody, CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEPS, CloudRunChange, CloudRunStep } from './cloud-run-steps.ts'
 import { Id, Timestamp } from './common.ts'
 import { WorkItemRef } from './specs-work-items.ts'
 import { WORKSPACE_STATES } from './workspaces.ts'
@@ -70,6 +75,8 @@ export const CLOUD_RUN_ERRORS = {
   cost_limit: 'specs.cloudRun.errors.costLimit',
   budget_invalid: 'specs.cloudRun.errors.budgetInvalid',
   disk_full: 'specs.cloudRun.errors.diskFull',
+  /** CWK-2: a change was asked for, and the workspace no longer has the run's thread. */
+  thread_gone: 'specs.cloudRun.errors.threadGone',
   /** The thread failed (its summary is the run's `errorMessage`). */
   thread_failed: 'specs.cloudRun.errors.threadFailed',
   /** The thread was stopped by a person (Stop on the run or in its pane). */
@@ -178,8 +185,18 @@ export const CloudRun = z.strictObject({
   runnerProjectId: z.string().max(200).nullable(),
   branch: z.string().max(300).nullable(),
   prUrl: z.string().max(2000).nullable(),
-  /** What the thread spent so far, in US dollars. */
+  /** What the thread spent so far, in US dollars; null before it said so, and for who may not see costs (`seesCosts`). */
   spentUsd: z.number().min(0).nullable(),
+  /** You see what the run costs: you may change the project's work items. */
+  seesCosts: z.boolean(),
+  /** CWK-2: which pass this is; a change that a person asked for begins the next one. */
+  round: z.int().min(1).max(CLOUD_RUN_STEP_LIMITS.rounds),
+  /** Its steps, round by round, each round in the order of `CLOUD_RUN_STEPS`; none for a run without steps (a cloud task, one that only reads, an old one). */
+  steps: z.array(CloudRunStep).max(CLOUD_RUN_STEPS.length * CLOUD_RUN_STEP_LIMITS.rounds),
+  /** What people asked to be changed, the first one first. */
+  changes: z.array(CloudRunChange).max(CLOUD_RUN_STEP_LIMITS.rounds),
+  /** You can ask for a change now (`askForChange`). */
+  mayAskForChange: z.boolean(),
   /** One of `CLOUD_RUN_ERRORS` for `failed`, `stopped` and `refused` (a thread stopped at its budget: `budget_reached`). */
   errorCode: z.string().max(40).nullable(),
   /** Masked thread text or the runner's message, at most 2,000 characters (a run that finished without a pull request: its summary). */
@@ -315,6 +332,19 @@ export const HANDOFF_ROUTES = {
     response: CloudRunAnswer,
     auth: 'session',
     scope: 'org',
+  }),
+  'specs.cloudRuns.askForChange': defineRoute({
+    id: 'specs.cloudRuns.askForChange',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/cloud-runs/:runId/changes',
+    params: RunParams,
+    body: AskForChangeBody,
+    response: CloudRunAnswer,
+    status: 202,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+    maxBodyBytes: 32768,
   }),
   'specs.cloudRuns.stop': defineRoute({
     id: 'specs.cloudRuns.stop',

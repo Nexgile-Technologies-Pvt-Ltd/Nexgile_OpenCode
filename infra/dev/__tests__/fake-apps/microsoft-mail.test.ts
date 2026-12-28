@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { startFakeApps, type FakeApps } from '../../fake-apps.ts'
 import { graphOf, refusal } from './graph-help.ts'
-import { ask, bearer, LONG_TEXT, startApp, type TestApp } from './help.ts'
+import { ask, bearer, LONG_TEXT, notRefused, startApp, type TestApp, type Wrong } from './help.ts'
 
 let apps: FakeApps
 let app: TestApp
@@ -459,5 +459,78 @@ describe('limits and faults', () => {
     apps.fault({ fault: 'token_ended', service: 'microsoft' })
     expect(await refusal(get('/me/messages'))).toEqual([401, 'InvalidAuthenticationToken'])
     expect(await refusal(get('/me/messages'))).toEqual([401, 'InvalidAuthenticationToken'])
+  })
+})
+
+describe('what is wrong in a call', () => {
+  it('is named for a filter and for an order', async () => {
+    await mail({ subject: 'One' })
+    const row = (what: string, query: Record<string, string>, says: string): Wrong => [what, () => get(`/me/messages?${new URLSearchParams(query)}`), 400, says]
+    const filter = (what: string, text: string, says = 'Invalid filter clause') => row(what, { $filter: text }, says)
+    expect((await get(`/me/messages?${new URLSearchParams({ $filter: "categories/any(x:x eq 'y') or (contains(subject,'n') eq true and not (isRead eq true))" })}`)).body.value).toHaveLength(1)
+    expect(await notRefused([
+      filter('a sign that is not there', "subject ~ 'x'", 'Syntax error at position'),
+      filter('a word where a value stands', 'isRead eq perhaps'),
+      filter('a bracket that stays open', '(isRead eq true true'),
+      filter('nothing to compare with', 'isRead eq'),
+      filter('a value first', "'x' eq 'y'"),
+      filter('a value in place of a field', "contains('x','y')"),
+      filter('a number in a text', 'contains(subject,7)'),
+      filter('contains that is false', "contains(subject,'x') eq false"),
+      filter('any with a value', "categories/any('x':x eq 'y')"),
+      filter('a value in place of an operator', "subject 'eq' 'x'"),
+      filter('more than one', 'isRead eq true true'),
+      row('an order that is none', { $orderby: 'subject sideways' }, 'is not valid'),
+      row('a page of a word', { $top: 'many' }, "Invalid value 'many' for $top"),
+      row('a search that leaves some out', { $search: '"One"', $skip: '1' }, "'$skip' is not supported with '$search'"),
+    ])).toEqual([])
+  })
+
+  it('is named for a mail, a folder and a file', async () => {
+    const id = (await mail({ subject: 'One' })).id
+    const other = await post('/me/messages', { subject: 'Draft' })
+    const row = (what: string, fields: Record<string, unknown>, says: string, status = 400): Wrong => [what, () => post('/me/messages', { subject: 'x', ...fields }), status, says]
+    const file = (what: string, fields: unknown, says: string, status = 400) => row(what, { attachments: [fields] }, says, status)
+    const on = (what: string, method: string, path: string, body: unknown, says: string, status = 400): Wrong => [what, () => call(mia, method, path, body), status, says]
+    const one = { '@odata.type': '#microsoft.graph.fileAttachment', name: 'a.txt', contentBytes: 'eA==' }
+    expect(await notRefused([
+      row('people that are a text', { toRecipients: 'otto@northwind.test' }, 'is a list of recipients'),
+      row('a person who is a text', { ccRecipients: ['otto@northwind.test'] }, "An entry of 'ccRecipients'"),
+      row('headers that are a record', { internetMessageHeaders: { 'x-run': '1' } }, "'internetMessageHeaders' is a list"),
+      row('files that are a text', { attachments: 'a.txt' }, "'attachments' is a list"),
+      file('a file without a name', { ...one, name: '' }, 'An attachment has'),
+      file('a mail as a file', { ...one, '@odata.type': '#microsoft.graph.itemAttachment' }, 'takes a file only'),
+      file('a file that is no base64', { ...one, contentBytes: '<x>' }, 'is the file in base64'),
+      file('a file of 3 MB', { ...one, contentBytes: Buffer.alloc(3 * 1024 * 1024).toString('base64') }, 'RequestEntityTooLarge', 413),
+      on('a folder whose id is none', 'GET', '/me/mailFolders/invoices/messages', undefined, 'Id is malformed'),
+      on('a file that is not there', 'GET', `/me/messages/${id}/attachments/AAMkNothing`, undefined, 'ErrorItemNotFound', 404),
+      on('a folder without a name', 'POST', '/me/mailFolders', {}, "'displayName' is required"),
+      on('headers later', 'PATCH', `/me/messages/${other.body.id}`, { internetMessageHeaders: [{ name: 'x-run', value: '1' }] }, 'can only be set when a message is created'),
+      on('files with a change', 'PATCH', `/me/messages/${other.body.id}`, { attachments: [one] }, 'Attachments have an address of their own'),
+      on('to move nowhere', 'POST', `/me/messages/${id}/move`, {}, "'destinationId' is required"),
+      on('to upload without a size', 'POST', `/me/messages/${other.body.id}/attachments/createUploadSession`, { AttachmentItem: { attachmentType: 'file', name: 'a.bin' } }, "'AttachmentItem' is"),
+    ])).toEqual([])
+    const sender = await asApp('Mail.Send')
+    const basic = await asApp('Mail.ReadBasic.All')
+    expect(await notRefused([
+      ['an app that sends as somebody else', () => post('/users/member@acme.test/sendMail', { message: { subject: 'x', toRecipients: to('otto@northwind.test'), from: to('editor@acme.test')[0] } }, {}, sender), 403, 'ErrorSendAsDenied'],
+      ['an app that may not see the text', () => get('/users/member@acme.test/messages?$select=body', {}, basic), 403, 'ErrorAccessDenied'],
+    ])).toEqual([])
+  })
+
+  it('is named for a subscription', async () => {
+    app.answers = seen => new Response(new URL(`http://x${seen.path}`).searchParams.get('validationToken'), { headers: { 'content-type': 'text/plain' } })
+    const all = await asApp('Mail.Read')
+    const usual = { changeType: 'created', notificationUrl: `${app.url}/news`, resource: '/me/messages', expirationDateTime: new Date(Date.now() + 3_600_000).toISOString() }
+    const row = (what: string, fields: Record<string, unknown>, says: string, status = 400, access = mia): Wrong => [what, () => post('/subscriptions', { ...usual, ...fields }, {}, access), status, says]
+    expect(await notRefused([
+      row('without what', { resource: undefined }, 'changeType and resource are required'),
+      row('with the content', { includeResourceData: true }, 'leave includeResourceData out'),
+      row('me, by an app', {}, '/me request is only valid', 400, all),
+      row('the mailbox of nobody', { resource: '/users/nobody@acme.test/messages' }, 'The mailbox was not found', 404, all),
+    ])).toEqual([])
+    apps.limits(false)
+    for (let i = 0; i < 1000; i += 100) await Promise.all(Array.from({ length: 100 }, (_, n) => post('/subscriptions', { ...usual, resource: `/me/messages?$filter=contains(subject,'${i + n}')` })))
+    expect(await notRefused([row('one more than 1,000', {}, 'has 1,000 subscriptions already', 403)])).toEqual([])
   })
 })

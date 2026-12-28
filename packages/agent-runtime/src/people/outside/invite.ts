@@ -156,7 +156,7 @@ export async function endOne(deps: Pick<PeopleDeps, 'record'>, tx: AreaTx, row: 
     actor: end.by !== undefined ? { kind: 'person', id: end.by } : end.state === 'closed' ? { kind: 'person', id: outsidePerson(one.id) } : { kind: 'system' },
     event: { type: 'outside.ended', v: 1, outsideId: one.id, result: end.state, by: end.by ?? null },
   })
-  if (end.state === 'taken_back' && (await listOutsideMails(tx, [one.id])).some(({ result }) => result === 'sent')) await addOutsideMail(tx, { outsideId: one.id, kind: 'taken_back', linkNumber: one.linkNumber }, now)
+  if (end.state === 'taken_back' && (await listOutsideMails(tx, [one.id])).some(({ result, begun }) => result === 'sent' || (begun && result === null))) await addOutsideMail(tx, { outsideId: one.id, kind: 'taken_back', linkNumber: one.linkNumber }, now)
 }
 
 /** They have answered. `address`: as the request has it, which can be a sign. */

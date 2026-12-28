@@ -232,7 +232,7 @@ export class SettingsDesk {
       if (Buffer.byteLength(canonicalJson(value)) > MOST_SETTING_BYTES) return { refused: refuse('too_large', `The value has more than ${MOST_SETTING_BYTES / 1000} KB.`) }
       const unkept = unsaveableIn(value)
       if (unkept) return { refused: refuse('not_usable', 'The value cannot be used.', { problems: [{ path: unkept, message: 'has a sign in it that nobody can see, or half of a character' }] }) }
-      const secrets = secretsIn(value)
+      const secrets = secretsIn(value, (path) => kind.isNoSecret?.(path) ?? false)
       if (secrets.length > 0) return { refused: refuse('not_usable', 'A key or a password stands in the value. A secret is stored with its connection and never here.', { problems: secrets }) }
       const reading = kind.read(areaId, value, key)
       if (!reading.ok) return { refused: refuse('not_usable', 'The value cannot be used.', { problems: reading.problems }) }
@@ -285,10 +285,10 @@ const ENDED = { approved: 'somebody has agreed to it', refused: 'somebody has re
 const behind = (newest: SettingRow | null): SettingAnswer => refuse('behind', 'Somebody else has changed this setting in the meantime. Look at their change, and make yours on top of it.', { now: newest?.number ?? null })
 
 /** Where something with the shape of a key or a password stands, or a field whose name says that it holds one. */
-function secretsIn(value: Json): SettingProblem[] {
+function secretsIn(value: Json, isNoSecret: (path: SettingProblem['path']) => boolean): SettingProblem[] {
   const problems: SettingProblem[] = []
   const look = (path: Array<string | number>, before: Json, after: Json): void => {
-    if (problems.length >= 20 || before === after) return
+    if (problems.length >= 20 || before === after || (isNoSecret(path) && typeof before === 'string' && hideSecrets(before) === before)) return
     if (typeof before !== 'object' || before === null || typeof after !== 'object' || after === null) return void problems.push({ path, message: 'looks like a key or a password' })
     for (const [name, inner] of Object.entries(before)) look([...path, Array.isArray(before) ? Number(name) : name], inner, (after as { [name: string]: Json })[name] ?? null)
   }

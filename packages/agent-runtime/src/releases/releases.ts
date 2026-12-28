@@ -595,7 +595,7 @@ export class StoredReleases implements Releases {
     const access = missingFor([pkg], await listIdentities(tx), this.options.isForTests(tx.area) ? connectionsOf(pkg) : [])
     const roles = new Set(Object.keys(this.options.models(tx.area)))
     const { needed, reserves } = modelsOf(pkg)
-    return { connections: connectionsOf(pkg).filter((name) => there.get(name) !== kindOf(pkg, name)), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)), access, asks: await this.asksOf(tx, pkg), features: this.featuresOff(tx.area, pkg) }
+    return { connections: connectionsOf(pkg).filter((name) => there.get(name) !== kindOf(pkg, name)), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)), access, asks: await this.asksOf(tx, pkg), features: this.featuresOff(tx.area, pkg), accounts: (await this.options.accounts?.(tx, pkg)) ?? [] }
   }
 
   private async asksOf(tx: AreaTx, pkg: AgentPackage): Promise<Missing['asks']> {

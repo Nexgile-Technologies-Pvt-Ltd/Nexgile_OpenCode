@@ -49,6 +49,7 @@ import type { StoredReference } from '../agent-chat/references.ts'
 import type { CommentsEnv } from '../comments.ts'
 import type { OpenPointsEnv } from '../open-points/service.ts'
 import { agentDayLimit, agentSpendToday, dailyCostDecision, dayCostRefusal, lockOrgAgentJobs, noteDailyCostRefusal, personJobsLastHour, personRateDecision, refusePastHostedPlanCap, type AgentLimit } from './limits.ts'
+import type { SkillTryInput } from '../skill-learning/tries.ts'
 import { refuseWhenNotReady } from './readiness.ts'
 import { checkedJobSources } from './sources.ts'
 import { activeJobOfDocument, readJob, type AgentJobBaseVersion, type AgentJobRow } from './store.ts'
@@ -181,6 +182,8 @@ export interface CreateAgentJobInput {
   oldSpecs?: { repository: { fullName: string; defaultBranch: string } | null }
   /** OLD-2's `sort_code`: which look at how many pieces of a sorting (never taken from a request body). */
   codeSort?: { sortId: string; look: 1 | 2 | 3; pieces: number }
+  /** OLD-3's `check_rules` and `rewrite_rules`: how many rules of a recovery run (never taken from a request body). */
+  ruleCheck?: { runId: string; rules: number }
   /** RPO-15's `fork_difference`: the feature or the folder of a fork that the agent reads (never taken from a request body). */
   forkCellId?: string
   /** REG-4's `point_changes`: the number of the open point whose changes the agent writes (never taken from a request body). */
@@ -195,6 +198,8 @@ export interface CreateAgentJobInput {
   expertInterviewId?: string
   /** FDB-1's `theme_verdict`: the feedback theme the agent looks at (never taken from a request body). */
   themeId?: string
+  /** LRN-5's `skill_try`: which answer of which try of a proposal for a skill (never taken from a request body). */
+  skillTry?: SkillTryInput
   /** GRN-6.1: what the agent works from, for a kind that `takesSources` (draft, refine); at most 20. */
   sources?: readonly AgentJobSource[]
   /** TRC-9: the same work again without some files: the sources as the first job had them, and the files that its person left out (held-reply.ts). */
@@ -489,7 +494,8 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
   // ACC-5: on Nexgile's own model the day's limit is its own, lower cap
   const day = await agentDayLimit(tx, env, ready.hostedModel)
   const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: ready.hostedModel }), cap, day.limitUsd, nowMs)
-  if (!spend.allowed) {
+  // OLD-3: a long recovery run has a limit of the day of its own, which its work keeps to
+  if (!spend.allowed && !input.ruleCheck) {
     refused(env, tx.orgId, 'daily_cost')
     throw dayCostRefusal("The organisation's agent jobs reached today's cost limit.", spend, day.raisable)
   }

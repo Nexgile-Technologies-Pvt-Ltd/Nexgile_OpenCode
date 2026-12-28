@@ -1,12 +1,12 @@
 /**
  * Who may see and change a project (ORG-1, docs/agents/project-members.md): everybody in the organisation, or only the people and groups that
- * stand here. Whoever manages the project changes it, and everybody who sees the project can read it.
+ * stand here. Whoever manages the project changes it, and everybody who sees the project can read it. Beside it stands what is locked (ORG-4).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { GitBranch, Store } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import type { StudioAccessEntry, StudioAccessWho, StudioProjectAccess, StudioProjectAccessKind, StudioProjectRight } from '@nexgile/platform-client'
+import { roleAllows, type StudioAccessEntry, type StudioAccessWho, type StudioProjectAccess, type StudioProjectAccessKind, type StudioProjectRight } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -21,6 +21,7 @@ import { useSession } from '../../shell/session'
 import { MoreButton, Problem, SaidHere, SCROLLS } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { CARD, PAGE_STACK, SECTION_TITLE, SUMMARY } from '../layout'
+import { LockCards } from '../locks/LockCards'
 import { usePress } from '../meanwhile'
 import { useOnce } from '../once'
 import { studioPath } from '../paths'
@@ -29,6 +30,7 @@ import { FIELD, useStep } from '../release/parts'
 import { studioProblem, untilGone } from '../studio-errors'
 import { aboutWho, ACCESS_FLAG, accessProblem, MAY, MEANS, nameOfWho, RIGHT, RIGHTS, ROLE, sinceWords } from './access-words'
 import { AccessStore } from './access-store'
+import { LetIn } from './LetIn'
 import { Avatar, Refused } from './parts'
 import { WhoPicker } from './WhoPicker'
 
@@ -103,10 +105,10 @@ function Meanings() {
   )
 }
 
-/** What waits for a yes: to show the project to everybody, or to give up the own right on it. */
-type Asks = { what: 'open' } | { what: 'self'; entry: StudioAccessEntry; may: StudioProjectRight | null }
+/** What waits for a yes: to show the project to everybody, to give up the own right on it, or, for an Owner or Admin, to take a further one. */
+type Asks = { what: 'open' } | { what: 'more' } | { what: 'self'; entry: StudioAccessEntry; may: StudioProjectRight | null }
 
-export default function MembersView({ project, onReload, client = platform }: Pick<ProjectViewProps, 'project' | 'onReload'> & { client?: StudioClient }) {
+export default function MembersView({ project, files, onReload, client = platform }: Pick<ProjectViewProps, 'project' | 'files' | 'onReload'> & { client?: StudioClient }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const self = useSession().session?.user.id ?? null
@@ -147,82 +149,92 @@ export default function MembersView({ project, onReload, client = platform }: Pi
   const isShut = value?.access === 'people'
   return (
     <div className={SCROLLS} data-keeps-place="page" data-studio-members="" data-ready={value ? '' : undefined}>
-      <div className={`${PAGE_STACK} mx-auto max-w-5xl`}>
-        <section aria-labelledby={`${id}-title`} className={CARD}>
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <h2 id={`${id}-title`} ref={heading} tabIndex={-1} className={SECTION_TITLE}>{t('studio.access.title')}</h2>
-            {value && (value.mayManage ? (
-              <select
-                value={value.access} aria-label={t('studio.access.who.label')} aria-disabled={isBusy || undefined} className={`${FIELD} h-10 max-w-full font-medium`} data-access-who=""
-                onChange={(event) => {
-                  const access = event.target.value as StudioProjectAccessKind
-                  if (access === 'everyone') setAsks({ what: 'open' })
-                  else void run('open', () => open(access, value.access))
-                }}
-              >
-                <option value="everyone">{t('studio.access.who.everyone')}</option>
-                <option value="people">{t('studio.access.who.people')}</option>
-              </select>
-            ) : <p className="font-medium" data-access-who={value.access}>{t(isShut ? 'studio.access.who.people' : 'studio.access.who.everyone')}</p>)}
+      <div className="mx-auto grid w-full max-w-7xl min-w-0 items-start gap-4 min-[75rem]:grid-cols-[minmax(0,1fr)_26rem]">
+        <div className={PAGE_STACK}>
+          <section aria-labelledby={`${id}-title`} className={CARD}>
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <h2 id={`${id}-title`} ref={heading} tabIndex={-1} className={SECTION_TITLE}>{t('studio.access.title')}</h2>
+              {value && (value.mayManage ? (
+                <select
+                  value={value.access} aria-label={t('studio.access.who.label')} aria-disabled={isBusy || undefined} className={`${FIELD} h-10 max-w-full font-medium`} data-access-who=""
+                  onChange={(event) => {
+                    const access = event.target.value as StudioProjectAccessKind
+                    if (access === 'everyone') setAsks({ what: 'open' })
+                    else void run('open', () => open(access, value.access))
+                  }}
+                >
+                  <option value="everyone">{t('studio.access.who.everyone')}</option>
+                  <option value="people">{t('studio.access.who.people')}</option>
+                </select>
+              ) : <p className="font-medium" data-access-who={value.access}>{t(isShut ? 'studio.access.who.people' : 'studio.access.who.everyone')}</p>)}
+            </div>
+            {error !== null && <Problem error={error} reading={reading} onRetry={() => void store.read()} />}
+            {!value && error === null && <LoadingRows label={t('studio.access.loading')} />}
+            {value && (
+              <>
+                <p className="text-label-sm text-secondary" data-access-about={value.access}>{t(isShut ? 'studio.access.about.people' : 'studio.access.about.everyone')}</p>
+                {isShut && value.elsewhere.repository !== null && <Warning icon={GitBranch} name="repository">{t('studio.access.elsewhere.repository', { repository: value.elsewhere.repository })}</Warning>}
+                {isShut && value.elsewhere.store && <Warning icon={Store} name="store">{t('studio.access.elsewhere.store')}</Warning>}
+                {value.mayManage && entries.length < value.limit && (
+                  <Add client={client} params={params} isBusy={isBusy} onAdd={(who, may, send) => run('add', () => act(send, t('studio.access.said.added', { name: nameOfWho(who), right: t(RIGHT[may]) })))} />
+                )}
+                {value.mayManage && entries.length >= value.limit && <p className="text-label-sm" data-access-full="">{t('studio.access.refused.entries', { max: formatNumber(value.limit) })}</p>}
+                <Refused error={refused} />
+                <SaidHere>{said && refused === null && <p className="text-label-sm" data-access-said="">{said}</p>}</SaidHere>
+                {entries.length > FEW && (
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+                    <label htmlFor={`${id}-find`} className="text-label-sm font-medium">{t('studio.access.findHere')}</label>
+                    <input id={`${id}-find`} type="search" dir="auto" maxLength={200} value={words} onChange={(event) => setWords(event.target.value)} className={`${FIELD} h-9 min-w-0 flex-1 basis-48 text-label-sm`} data-access-find="" />
+                    <p role="status" className="text-label-sm text-secondary">{t('studio.access.shown', { number: formatNumber(shown.length), all: formatNumber(entries.length) })}</p>
+                  </div>
+                )}
+                {entries.length === 0 ? <p className="py-2 text-label" data-access-none="">{t('studio.access.none')}</p> : shown.length > 0 && (
+                  <table role="table" aria-labelledby={`${id}-title`} className="w-full min-w-0 table-fixed text-label max-md:block" data-access-entries={entries.length}>
+                    <thead role="rowgroup" className="max-md:sr-only">
+                      <tr role="row">
+                        <th role="columnheader" scope="col" className={`${HEAD} w-[38%] text-label-sm`}>{t('studio.access.column.who')}</th>
+                        <th role="columnheader" scope="col" className={`${HEAD} w-[23%] text-label-sm`}>{t('studio.access.column.may')}</th>
+                        <th role="columnheader" scope="col" className={`${HEAD} text-label-sm`}>{t('studio.access.column.since')}</th>
+                        <th role="columnheader" scope="col" className={`${HEAD} w-34 text-label-sm`}><span className="sr-only">{t('studio.access.take')}</span></th>
+                      </tr>
+                    </thead>
+                    <tbody role="rowgroup" className="max-md:block">
+                      {shown.slice(0, most).map((entry) => (
+                        <Row
+                          key={entry.id} entry={entry} mayManage={value.mayManage} isBusy={isBusy}
+                          onChange={(may) => { if (isSelf(entry)) setAsks({ what: 'self', entry, may }); else void run('change', () => change(entry, may)) }}
+                          onTake={() => {
+                            if (isSelf(entry)) return setAsks({ what: 'self', entry, may: null })
+                            void run('take', async ({ focus }) => {
+                              await take(entry)
+                              // the button is gone with its row
+                              focus(heading.current)
+                            })
+                          }}
+                        />
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+                {shown.length > most && <MoreButton reading={false} onMore={() => setMost(most + STEP)} className="self-center">{t('studio.access.more', { number: formatNumber(shown.length - most) })}</MoreButton>}
+                {entries.length > 0 && shown.length === 0 && <p className="py-2 text-label" data-access-found-none="">{t('studio.access.foundNone')}</p>}
+                <Meanings />
+              </>
+            )}
+          </section>
+          <div className="flex min-w-0 flex-col items-start gap-3 rounded-xl border border-border bg-sunken px-4 py-3 text-label-sm text-secondary sm:px-5" data-access-owners="">
+            <p><strong className="font-semibold text-foreground">{t('studio.access.owners.who')}</strong> {t('studio.access.owners.text')}</p>
+            {value && isShut && !value.mayManage && roleAllows(org.role, 'studio.people.manage') && <SecondaryButton onClick={() => setAsks({ what: 'more' })} data-let-in-more="">{t('studio.access.letIn.more')}</SecondaryButton>}
           </div>
-          {error !== null && <Problem error={error} reading={reading} onRetry={() => void store.read()} />}
-          {!value && error === null && <LoadingRows label={t('studio.access.loading')} />}
-          {value && (
-            <>
-              <p className="text-label-sm text-secondary" data-access-about={value.access}>{t(isShut ? 'studio.access.about.people' : 'studio.access.about.everyone')}</p>
-              {isShut && value.elsewhere.repository !== null && <Warning icon={GitBranch} name="repository">{t('studio.access.elsewhere.repository', { repository: value.elsewhere.repository })}</Warning>}
-              {isShut && value.elsewhere.store && <Warning icon={Store} name="store">{t('studio.access.elsewhere.store')}</Warning>}
-              {value.mayManage && entries.length < value.limit && (
-                <Add client={client} params={params} isBusy={isBusy} onAdd={(who, may, send) => run('add', () => act(send, t('studio.access.said.added', { name: nameOfWho(who), right: t(RIGHT[may]) })))} />
-              )}
-              {value.mayManage && entries.length >= value.limit && <p className="text-label-sm" data-access-full="">{t('studio.access.refused.entries', { max: formatNumber(value.limit) })}</p>}
-              <Refused error={refused} />
-              <SaidHere>{said && refused === null && <p className="text-label-sm" data-access-said="">{said}</p>}</SaidHere>
-              {entries.length > FEW && (
-                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-                  <label htmlFor={`${id}-find`} className="text-label-sm font-medium">{t('studio.access.findHere')}</label>
-                  <input id={`${id}-find`} type="search" dir="auto" maxLength={200} value={words} onChange={(event) => setWords(event.target.value)} className={`${FIELD} h-9 min-w-0 flex-1 basis-48 text-label-sm`} data-access-find="" />
-                  <p role="status" className="text-label-sm text-secondary">{t('studio.access.shown', { number: formatNumber(shown.length), all: formatNumber(entries.length) })}</p>
-                </div>
-              )}
-              {entries.length === 0 ? <p className="py-2 text-label" data-access-none="">{t('studio.access.none')}</p> : shown.length > 0 && (
-                <table role="table" aria-labelledby={`${id}-title`} className="w-full min-w-0 table-fixed text-label max-md:block" data-access-entries={entries.length}>
-                  <thead role="rowgroup" className="max-md:sr-only">
-                    <tr role="row">
-                      <th role="columnheader" scope="col" className={`${HEAD} w-[38%] text-label-sm`}>{t('studio.access.column.who')}</th>
-                      <th role="columnheader" scope="col" className={`${HEAD} w-[23%] text-label-sm`}>{t('studio.access.column.may')}</th>
-                      <th role="columnheader" scope="col" className={`${HEAD} text-label-sm`}>{t('studio.access.column.since')}</th>
-                      <th role="columnheader" scope="col" className={`${HEAD} w-34 text-label-sm`}><span className="sr-only">{t('studio.access.take')}</span></th>
-                    </tr>
-                  </thead>
-                  <tbody role="rowgroup" className="max-md:block">
-                    {shown.slice(0, most).map((entry) => (
-                      <Row
-                        key={entry.id} entry={entry} mayManage={value.mayManage} isBusy={isBusy}
-                        onChange={(may) => { if (isSelf(entry)) setAsks({ what: 'self', entry, may }); else void run('change', () => change(entry, may)) }}
-                        onTake={() => {
-                          if (isSelf(entry)) return setAsks({ what: 'self', entry, may: null })
-                          void run('take', async ({ focus }) => {
-                            await take(entry)
-                            // the button is gone with its row
-                            focus(heading.current)
-                          })
-                        }}
-                      />
-                    ))}
-                  </tbody>
-                </table>
-              )}
-              {shown.length > most && <MoreButton reading={false} onMore={() => setMost(most + STEP)} className="self-center">{t('studio.access.more', { number: formatNumber(shown.length - most) })}</MoreButton>}
-              {entries.length > 0 && shown.length === 0 && <p className="py-2 text-label" data-access-found-none="">{t('studio.access.foundNone')}</p>}
-              <Meanings />
-            </>
-          )}
-        </section>
-        <p className="rounded-xl border border-border bg-sunken px-4 py-3 text-label-sm text-secondary sm:px-5" data-access-owners="">
-          <strong className="font-semibold text-foreground">{t('studio.access.owners.who')}</strong> {t('studio.access.owners.text')}
-        </p>
+        </div>
+        <LockCards client={client} params={params} files={files} onReload={onReload} />
       </div>
+      {asks?.what === 'more' && (
+        <LetIn
+          client={client} orgId={org.orgId} project={project} has={project.may ?? 'look'} onClose={() => setAsks(null)} onRefused={() => void store.read()}
+          onDone={() => { setAsks(null); setSaid(t('studio.access.said.more')); void store.read(); void onReload() }}
+        />
+      )}
       {asks?.what === 'open' && (
         <ConfirmDialog
           name="studio-access-open" title={t('studio.access.opening.title')} description={t('studio.access.opening.text')} confirmLabel={t('studio.access.opening.button')} busyLabel={t('studio.access.saving')}

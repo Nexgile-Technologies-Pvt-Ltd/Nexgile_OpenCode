@@ -188,6 +188,12 @@ export async function findSignIn(tx: AdminTx, tokenHash: string, now: Date): Pro
 }
 
 /** Notes that a session was used; or, with `checked`, what the sign-in service said when it was asked again. */
+/** Which of these sessions are not over. That a page stays open is no use of a session, so nothing is written down. */
+export async function openSignIns(tx: AdminTx, ids: readonly string[], now: Date): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`select id from sign_ins where id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))) and ended_at is null and ends_at > ${now}`
+  return rows.map(({ id }) => id)
+}
+
 export async function touchSignIn(tx: AdminTx, signInId: string, seen: { at: Date; checked?: { groups: readonly string[]; refreshToken: Uint8Array | null } }): Promise<boolean> {
   const sql = sqlOf(tx)
   if (!seen.checked) await sql`update people set last_seen_at = ${seen.at} from sign_ins s where s.id = ${signInId} and people.id = s.person_id and people.last_seen_at < ${seen.at}`
@@ -255,6 +261,14 @@ export async function findAccessKey(tx: AdminTx, keyHash: string, now: Date): Pr
   return row && { ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant) }
 }
 
+/** Which of these keys still hold. */
+export async function openAccessKeys(tx: AdminTx, ids: readonly string[], now: Date): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`
+    select k.id from access_keys k join areas a on a.id = k.area_id
+    where k.id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))) and k.revoked_at is null and k.ends_at > ${now} and a.closed_at is null`
+  return rows.map(({ id }) => id)
+}
+
 export async function touchAccessKey(tx: AdminTx, area: string, keyId: string, at: Date): Promise<void> {
   await sqlOf(tx)`update access_keys set last_used_at = ${at} where area_id = ${area} and id = ${keyId}`
 }
@@ -301,6 +315,13 @@ export async function areasWithStarts(tx: AdminTx, now: Date): Promise<string[]>
       or exists (select 1 from starts s where s.area_id = a.id and s.begun_at is null and s.given_at is null)
       or exists (select 1 from starts s where s.area_id = a.id and s.begun_at is not null and s.given_at is null)
     order by a.id`).map((row) => row.id)
+}
+
+/** Whose time to ask has come, in all areas that are open. Those that wait longest come first. */
+export async function dueAppStarts(tx: AdminTx, now: Date, limit: number): Promise<Array<{ areaId: string; triggerId: string }>> {
+  return all(await sqlOf(tx)<{ areaId: string; triggerId: string }>`
+    select s.area_id as "areaId", s.trigger_id as "triggerId" from app_starts s join areas a on a.id = s.area_id
+    where s.next_at <= ${now} and a.closed_at is null order by s.next_at, s.area_id, s.trigger_id limit ${limit}`)
 }
 
 /**
@@ -765,4 +786,25 @@ export async function putEncryptedSessions(tx: AdminTx, sessions: ReadonlyArray<
 /** Encrypts the key of the connection with Studio anew, unless there is another connection by now. */
 export async function renewStudioKey(tx: AdminTx, publicKey: string, sealed: { ciphertext: Uint8Array; keyId: string }): Promise<void> {
   await sqlOf(tx)`update studio_link set private_key = ${sealed.ciphertext}, key_id = ${sealed.keyId} where public_key = ${publicKey}`
+}
+
+/** In these areas the news of the runs (`run-news.ts`) are noted from now on, and in no other one. What was noted in an area that has the part off now is deleted. */
+export async function setRunNews(tx: AdminTx, areas: readonly string[], { series, at }: { series: string; at: Date }): Promise<void> {
+  const sql = sqlOf(tx)
+  const list = JSON.stringify(areas)
+  await sql`delete from run_news_areas where area_id not in (select jsonb_array_elements_text(${list}::text::jsonb))`
+  await sql`delete from run_news_unnumbered where area_id not in (select area_id from run_news_areas)`
+  await sql`delete from run_news where area_id not in (select area_id from run_news_areas)`
+  await sql`insert into run_news_areas (area_id, series, since) select id, ${series}, ${at} from jsonb_array_elements_text(${list}::text::jsonb) id on conflict do nothing`
+}
+
+/** After a restore the same numbers would come again for other events. So a number of before means nothing any more, and whoever has one hears it. */
+export async function beginNewSeries(tx: AdminTx, series: string): Promise<void> {
+  await sqlOf(tx)`update run_news_areas set series = ${series}, kept_from = last + 1`
+  await sqlOf(tx)`delete from run_news`
+}
+
+export async function listAreasWithNews(tx: AdminTx): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ area: string }>`select area_id as area from run_news_areas a where exists (select 1 from run_news_unnumbered u where u.area_id = a.area_id) order by 1`
+  return rows.map(({ area }) => area)
 }

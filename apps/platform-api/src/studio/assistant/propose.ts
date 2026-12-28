@@ -10,6 +10,7 @@
  * - **The approval of a fact out of a document.** A fact that the project does not have in exactly this form is a draft.
  */
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
+import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { checkPackage, WAITS_FOR_A_PERSON, type Finding } from '@nexgile/agent-spec/check'
 import { bytesOfDraft, unreadableBecause, valueOfFile } from '@nexgile/agent-spec/files'
 import { type Json, partOfPath, type PartName } from '@nexgile/agent-spec/schema'
@@ -73,6 +74,7 @@ export const saysWhatIsWanted = (path: string): boolean => isTest(path) || partO
 const stays = (what: 'test' | 'judge') =>
   `This is a ${what} of the project, and it says what the person wants. Leave it as it is, and put right what it ${what === 'test' ? 'tests' : 'judges'}. Only when the ${what} itself is wrong, propose it again and say in tests_because why: the person reads that beside the draft.`
 const NO_LIMIT = 'Only a person may set a limit to "none", by hand and with a reason. Write a limit. When you do not know which one, ask the person.'
+const NOTES_ARE_FOR_PEOPLE = 'Only people write notes on the picture (notes/). Say it in your answer.'
 
 /** The facts of the file, each a draft again unless a person has approved the same one: with the same words, about the same things. Null: nothing is different. */
 function draftsOfFacts(was: Fields | null, is: Fields): Fields | null {
@@ -93,6 +95,7 @@ function take(path: string, content: string, before: string | undefined): { cont
   const unreadable = unreadableBecause(path, encoder.encode(content))
   if (unreadable.length > 0) return { refused: unreadable.map(({ line, message }) => ({ file: path, ...(line !== undefined && { line }), message })) }
   const part = partOfPath(path)!.part
+  if (part === 'notes') return { refused: [{ file: path, message: NOTES_ARE_FOR_PEOPLE }] }
   if (!ENTRIES.has(part) && part !== 'facts') return { content }
   const [was, is] = [read(path, before), read(path, content)]
   if (is === null) return { content }
@@ -161,7 +164,7 @@ export function propose({ package: files, draft: before, changes, testsStay = fa
 }
 
 export function checkDraft(files: Texts): DraftCheck {
-  const { findings, rest, ...all } = checkPackage(new Map(files.map(([path, content]) => [path, encoder.encode(content)])), { cedar, most: Infinity })
+  const { findings, rest, ...all } = checkPackage(new Map(files.map(([path, content]) => [path, encoder.encode(content)])), { cedar, apps: ALL_FACTS, most: Infinity })
   const waiting = findings.filter(({ code }) => WAITS_FOR_A_PERSON.has(code))
   const own = findings.filter(({ code }) => !WAITS_FOR_A_PERSON.has(code))
   const inOrder = [...own.filter(({ severity }) => severity === 'error'), ...own.filter(({ severity }) => severity !== 'error')]

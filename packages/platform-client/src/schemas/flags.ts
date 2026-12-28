@@ -158,6 +158,7 @@ export const FLAG_KEYS = [
   'specs.document_files',
   'specs.code_imports',
   'specs.code_uploads',
+  'specs.test_data',
   'specs.contracts',
   'specs.returned_files',
   'specs.repository_templates',
@@ -215,6 +216,7 @@ export const FLAG_KEYS = [
   'specs.ai_features',
   'specs.old_specs',
   'specs.code_sorts',
+  'specs.rule_verdicts',
   // RPO-11: submodules and large files kept in Git LFS
   'specs.submodules',
   'specs.gitlab_code',
@@ -225,6 +227,8 @@ export const FLAG_KEYS = [
   'specs.knowledge_recordings',
   // CWK-1: a Cowork workspace knows the projects of its repositories by itself
   'specs.cowork_connected',
+  // CWK-2: a run that builds a work item has six steps that everybody can follow
+  'specs.run_steps',
   // UIK-1: the new screens of Specs, off until all of them are there (SHL-6)
   'specs.new_screens',
   'cloud.uploads',

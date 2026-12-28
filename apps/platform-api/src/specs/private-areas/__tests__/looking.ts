@@ -79,6 +79,7 @@ export function lookingAt(world: () => PrivateWorld, open: Open) {
       'specs.workItems.contextTargets': [{ kind: 'knowledge', q: SECRET }, { kind: 'knowledge', q: 'offer' }, { kind: 'document', q: SECRET }],
       'specs.workItems.groups': [{ groupBy: 'status' }],
       'specs.contents.headings': [{ documents: open.feature }],
+      'specs.contents.search': [{ q: 'parcels' }],
       'specs.areas.readers': [{ documentIds: open.feature }],
       'specs.projectRequests.list': [{ side: 'asked' }],
       'specs.testCaseRules.find': [{ q: SECRET }, { q: SHARED_WORD }],

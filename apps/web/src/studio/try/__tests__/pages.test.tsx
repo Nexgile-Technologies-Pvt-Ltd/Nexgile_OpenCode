@@ -39,7 +39,7 @@ const nothing = () => {}
 describe('the start', () => {
   const show = (more: Partial<ComponentProps<typeof StartForm>> = {}) =>
     whole(html(<StartForm client={client} params={params} orgSlug="acme-dev" model={MODEL} version={3} runtimes={{ runtimes: [runtime()], limit: 5, ours: null }} before={null} mayManageRuntimes onStarted={nothing} onRefused={nothing} {...more} />))
-  const before = (more: Partial<Before> = {}): Before => ({ one: tried(DONE), input: INPUT, step: null, isStepGone: false, ...more })
+  const before = (more: Partial<Before> = {}): Before => ({ one: tried(DONE), input: INPUT, files: [], step: null, isStepGone: false, ...more })
 
   test('asks what, where, with which input and which models, and says that only tests are reached and when all of it is deleted', () => {
     const page = show()
@@ -93,17 +93,17 @@ describe('the start', () => {
   })
   test('again from a step: its own input, in the same area, and what was before is taken over', () => {
     const decide = MODEL.workflows.refund!.steps.find(({ id }) => id === 'decide')!
-    const page = show({ before: before({ step: { step: decide, input: { amount: '1200.00', status: 'paid' } } }) })
+    const page = show({ before: before({ step: { step: decide, input: { amount: '1200.00', status: 'paid' }, files: {} } }) })
     for (const part of ['Try again from “Is the refund allowed?”', 'What “Is the refund allowed?” gets', 'What came before this step is taken over']) expect(words(page), part).toContain(part)
     expect(page).toContain('value="1200.00"')
     expect(page.match(/<select[^>]*disabled=""[^>]*data-try-wh/g)).toHaveLength(2)
-    expect(words(show({ before: before({ step: { step: decide, input: undefined } }) }))).toContain('The page does not have what this step got.')
+    expect(words(show({ before: before({ step: { step: decide, input: undefined, files: {} } }) }))).toContain('The page does not have what this step got.')
     const allowed = MODEL.workflows.refund!.steps.find(({ id }) => id === 'allowed')!
-    const without = show({ before: before({ step: { step: allowed, input: null } }) })
+    const without = show({ before: before({ step: { step: allowed, input: null, files: {} } }) })
     expect(words(without)).toContain('This step gets no input of its own.')
     expect(without).not.toContain('data-try-input')
     // only this area knows what the steps before gave
-    const elsewhere = show({ before: before({ step: { step: decide, input: {} } }), runtimes: { runtimes: [runtime({ areas: [area({ id: 'try-two' })] })], limit: 5, ours: null } })
+    const elsewhere = show({ before: before({ step: { step: decide, input: {}, files: {} } }), runtimes: { runtimes: [runtime({ areas: [area({ id: 'try-two' })] })], limit: 5, ours: null } })
     expect(elsewhere).toContain('data-no-area="elsewhere"')
     expect(words(elsewhere)).toContain('Only Berlin knows what the steps of the earlier try gave, in its area try-out')
   })

@@ -83,7 +83,7 @@
   gap: .25rem;
   padding-inline: .75rem .1875rem;
 
-  & > h2 {
+  & h2 {
     min-width: 0;
     flex: 1;
     overflow: hidden;
@@ -94,7 +94,22 @@
   }
 }
 
-.frame-tree > .frame-head { border-block-end-color: transparent; }
+/* Its name and its buttons come from the tree itself (TreeHead.tsx) */
+.frame-tree-head {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+
+  & > .frame-button[data-on] { background: var(--accent-tint); color: var(--accent-text); }
+}
+
+.frame-tree > .frame-head {
+  border-block-end-color: transparent;
+
+  /* the tree is narrow, and its name is read whole */
+  @media (pointer: fine) { & .frame-button { width: 1.625rem; } }
+}
 
 .frame-button {
   display: inline-grid;
@@ -338,26 +353,148 @@
   gap: .0625rem;
 
   & > li {
+    --at: calc(var(--level) * .875rem + .375rem);
+    position: relative;
     display: flex;
+    box-sizing: border-box;
     min-width: 0;
     min-height: 1.75rem;
     align-items: center;
     gap: .375rem;
-    padding-inline-end: .5rem;
+    padding-inline: var(--at) .25rem;
     border-radius: .4375rem;
     color: var(--text-secondary);
     cursor: default;
     font-size: var(--fs-label-sm);
     outline: none;
 
-    & > span,
-    & > a { min-width: 0; flex: 1; overflow: hidden; padding-block: .25rem; text-overflow: ellipsis; white-space: nowrap; }
     &:hover { background: var(--fill-hover); }
     &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    &[data-kind=part], &[data-kind=more] { padding-inline-start: calc(var(--at) + .25rem); }
+    /* found only for what is below it */
+    &[data-on-the-way] > .tree-name { color: var(--text-tertiary); }
+    &[aria-current=location] { color: var(--foreground); font-weight: 600; }
     &[aria-current=page] { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }
-    @media (forced-colors: active) { &[aria-current=page] { border: 1px solid Highlight; } }
+    &[data-drop=inside] { background: var(--accent-tint); outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    &:is([data-drop=before], [data-drop=after])::after {
+      position: absolute;
+      height: 2px;
+      background: var(--accent-solid);
+      content: "";
+      inset-inline: var(--at) 0;
+    }
+    &[data-drop=before]::after { inset-block-start: -1px; }
+    &[data-drop=after]::after { inset-block-end: -1px; }
+    @media (forced-colors: active) {
+      &:is([aria-current=page], [data-drop=inside]) { border: 1px solid Highlight; }
+      &:is([data-drop=before], [data-drop=after])::after { background: Highlight; }
+    }
     @media (pointer: coarse) { min-height: 2.5rem; }
   }
+}
+
+.tree-name {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  gap: .375rem;
+  padding-block: .25rem;
+  outline: none;
+
+  & > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* the whole row leads there, its symbol too */
+  a&::before { position: absolute; content: ""; inset: 0; }
+  @media (pointer: coarse) { padding-block: .625rem; }
+}
+
+.tree-number {
+  flex: none;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tree-icon {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+
+/* The arrow takes the place of the symbol while somebody is at the row, and for a finger always */
+.tree-arrow {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: .375rem;
+  color: var(--text-secondary);
+  inset-inline-start: calc(var(--at) - .25rem);
+  opacity: 0;
+  place-items: center;
+
+  & > svg { width: 1rem; height: 1rem; }
+  &:hover { background: var(--fill-hover); color: var(--foreground); }
+  &:dir(rtl) > svg { rotate: 180deg; }
+  li[aria-expanded=true] > & > svg { rotate: 90deg; }
+  li:is(:hover, :focus-visible, :focus-within) > & { opacity: 1; }
+  li:is(:hover, :focus-visible, :focus-within) > & + .tree-icon { opacity: 0; }
+
+  @media (pointer: coarse) {
+    position: relative;
+    inset: auto;
+    width: 2rem;
+    height: 2.5rem;
+    margin-inline-start: -.5rem;
+    opacity: 1;
+
+    & + .tree-icon { display: none; }
+  }
+}
+
+/* Something is open on this requirement; orange when it waits for the person */
+.tree-dot {
+  width: .4375rem;
+  height: .4375rem;
+  flex: none;
+  margin-inline: .25rem .4375rem;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+
+  &[data-mine] { background: var(--info-solid); }
+  @media (forced-colors: active) {
+    background: CanvasText;
+    &[data-mine] { background: Highlight; }
+  }
+}
+
+/* It takes room only while somebody is at the row */
+.tree-menu {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: 0;
+  flex: none;
+  overflow: hidden;
+  opacity: 0;
+
+  li:is(:hover, :focus-visible, :focus-within) > &,
+  &:has(button[data-state=open]) { width: auto; overflow: visible; opacity: 1; }
+  @media (pointer: coarse) { width: auto; overflow: visible; opacity: 1; }
+}
+
+.tree-filter {
+  position: sticky;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: .375rem;
+  padding: .25rem .125rem .375rem;
+  background: var(--surface-raised);
+  inset-block-start: -.25rem;
+
+  & input,
+  & select { height: 2rem; border-color: var(--border); border-radius: .4375rem; }
+  @media (pointer: coarse) { & input, & select { height: 2.75rem; } }
 }
 
 .document-tree-more {
@@ -372,12 +509,6 @@
 
   &:hover { background: var(--fill-hover); color: var(--foreground); }
   &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
-}
-
-/* The features below it are not one tree with the rest yet (PGE-4). In so little room their names come first */
-.frame-tree-body [data-feature-tree-rows] {
-  & > li { gap: .25rem; padding-block: 0; }
-  & [data-spec-state] { display: none; }
 }
 
 /* On paper the text stands alone, at its whole length (print.css has the rules for every page) */

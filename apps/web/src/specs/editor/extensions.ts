@@ -87,6 +87,8 @@ import { answersDemands, demandMarksPlugin } from '../demands/useDocumentDemands
 import { goalMarksPlugin, hasGoalMarks } from '../goals/useDocumentGoals'
 import { hasScopeMarks, scopeMarksPlugin } from '../scope/useDocumentScope'
 import { sourceMarksPlugin } from '../sources/source-marks'
+import { placeMarkPlugin } from '../connections/place-mark'
+import { hasPlaceNumbers, placeNumbersPlugin } from '../connections/place-numbers'
 
 export interface SpecEditorSetup {
   kind: SpecDocumentKind
@@ -496,6 +498,10 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         // IMP-3: "Will change with <spec>" after a rule an open spec changes (empty until the rules are read)
         ...(setup.kind === 'feature' && setup.documentId ? [ruleMarksPlugin(ruleId => openRule(setup.documentId!, ruleId))] : []),
         sourceMarksPlugin(),
+        // LNK-2: the requirement whose connections are shown beside the text (none until the sheet is open)
+        placeMarkPlugin(),
+        // LNK-3: the number of a criterion as the button to its connections (none until the page asks for them)
+        ...(hasPlaceNumbers(setup.kind) ? [placeNumbersPlugin()] : []),
         // SCP-1: the demands a requirement answers (empty until they are read)
         ...(answersDemands(setup.kind) ? [demandMarksPlugin()] : []),
         // SCP-11: a requirement's importance and effort (empty until they are read)

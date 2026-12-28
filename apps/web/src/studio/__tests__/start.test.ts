@@ -11,3 +11,11 @@ test('no file outside Studio names one of its texts', () => {
   const texts = studioTexts()
   expect(files.flatMap(file => studioTextIn(readFileSync(join(src, file), 'utf8'), texts) ?? [])).toEqual([])
 })
+
+test('no text of Studio has the name of a route: the app loads the names of all routes at its start', () => {
+  const schemas = join(import.meta.dir, '../../../../../packages/platform-client/src')
+  const files = [...new Bun.Glob('**/*.ts').scanSync(schemas)]
+  expect(files.length).toBeGreaterThan(50)
+  const texts = studioTexts()
+  expect(files.flatMap(file => studioTextIn(readFileSync(join(schemas, file), 'utf8'), texts) ?? [])).toEqual([])
+})

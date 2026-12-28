@@ -67,7 +67,7 @@ import { createAgentKnowledgeSearch } from '../../../knowledge/agent-context.ts'
 import { processExtractor } from '../../../knowledge/extractor.ts'
 import { createNote, createUploads } from '../../../knowledge/files.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../../../modules/oauth/internal-agent.ts'
-import { isChatOnlyTool, OPENED_FOR_A_TURN, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../../../mcp/client-tools.ts'
+import { isChatOnlyTool, isLearningTool, OPENED_FOR_A_TURN, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../../../mcp/client-tools.ts'
 import { excelFile, formula } from '../../../knowledge/__tests__/excel-file.ts'
 import { change, comment, commentHere, heading, p, run, wordFile } from '../../../knowledge/__tests__/word-file.ts'
 import { createIngestHandler } from '../../../knowledge/ingest.ts'
@@ -2789,8 +2789,8 @@ describe('the Specs read tools (KB-1.2)', () => {
     for (const n of [1, 40, 72, 80]) expect(whole).toContain(`Section ${n}:`)
     expect(whole).toContain('After seven failed sign-ins in a row the account is locked for twenty minutes.')
     // read tools only, and the person's own rights; GRN-2's ask_questions is a chat turn's alone (chatOnly), and the code
-    // of RPO-5 and RPO-10 is opened for a turn, so a job's token lists none of them
-    expect(tools).toEqual(SPECS_AGENT_READ_TOOLS.filter((tool) => !isChatOnlyTool(tool) && !OPENED_FOR_A_TURN.has(tool)).sort())
+    // of RPO-5 and RPO-10 is opened for a turn, and LRN-4's tools are of a run that learns, so a job's token lists none of them
+    expect(tools).toEqual(SPECS_AGENT_READ_TOOLS.filter((tool) => !isChatOnlyTool(tool) && !OPENED_FOR_A_TURN.has(tool) && !isLearningTool(tool)).sort())
     expect(tools).not.toContain('ask_questions')
     for (const write of SPECS_AGENT_WRITE_TOOLS) expect(tools).not.toContain(write)
     expect(writeAnswer!.isError).toBe(true)

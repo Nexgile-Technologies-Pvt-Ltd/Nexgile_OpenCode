@@ -91,6 +91,8 @@ function run(overrides: Partial<CloudRun> = {}): CloudRun {
     branch: 'nex-3-create-the-user-model',
     prUrl: null,
     spentUsd: 0.42,
+    seesCosts: true,
+    round: 1, steps: [], changes: [], mayAskForChange: false,
     errorCode: null,
     errorMessage: null,
     createdAt: '2026-12-03T11:50:00.000Z',
@@ -560,6 +562,15 @@ describe('the run panel', () => {
       // what happened is still said
       if (of.errorMessage) expect(textOf(html)).toContain(of.errorMessage)
     }
+  })
+
+  test('CWK-2: what a run costs is shown only to who may see it, also in the earlier runs', () => {
+    const runs = (seesCosts: boolean) => [run({ seesCosts, spentUsd: seesCosts ? 0.42 : null }), run({ id: 'b', status: 'finished', seesCosts, spentUsd: seesCosts ? 1.5 : null })]
+    expect(textOf(panel(runs(true)))).toContain('0.42')
+    expect(textOf(panel(runs(true)))).toContain('1.50')
+    const hidden = panel(runs(false))
+    expect(hidden).not.toContain('data-run-cost')
+    expect(textOf(hidden)).not.toContain('5.00')
   })
 
   test('the helpers: active run, Open thread, amounts', () => {

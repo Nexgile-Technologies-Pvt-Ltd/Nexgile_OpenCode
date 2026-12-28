@@ -363,7 +363,7 @@ def action(
     effect: Literal["reversible", "compensated", "final"],
     undo: Action | str | None = None,
     key: Callable[[Given], Sequence[Value]] | Sequence[str],
-    key_sent_as: SentAs | Literal["none"],
+    key_sent_as: SentAs | Literal["none", "connection"],
     check: Check,
     limit: Limit | NoLimit | Sequence[Limit],
     approval: Approval,
@@ -395,6 +395,7 @@ def action(
     - ``effect``: ``reversible`` when the action ``undo`` takes it back, ``compensated`` when ``undo`` makes up for it, ``final`` when nothing does.
       Two actions that take each other back name one another by the id.
     - ``key``: what makes this order the same as another one. The same key is done only once.
+    - ``key_sent_as``: how the system gets the key. For a ready connection ``"connection"``: the catalogue knows how that system takes a key.
     - ``depends_on``: the fields that have to be the same as when they were read. Without it, all fields of the object.
     """
     used = Used()

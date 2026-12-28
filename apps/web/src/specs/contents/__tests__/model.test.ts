@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { ContentsSpec, SpecContents, SpecFolder } from '@nexgile/platform-client'
 import { arrowMove, dropOn, folderChoices, isFiltered, itemsOf, neighbours, NO_FILTER, partKey, partRows, pathNames, treeAfter, totalsOf, zoneAt, type PartRow } from '../model'
-import { closedAtStart, parseViewState, ROWS_OPEN_AT_START } from '../view-state'
+import { closedAtStart, parseViewState, ROWS_OPEN_AT_START, type TreeViewState } from '../view-state'
 
 const folder = (id: string, parentId: string | null, position: string, name = id, description: string | null = null): SpecFolder => ({ id, parentId, position, name, description, updatedAt: '2026-12-27T10:00:00.000Z' })
 const spec = (id: string, over: Partial<ContentsSpec> = {}): ContentsSpec => ({
@@ -145,8 +145,18 @@ describe('the keyboard', () => {
 
 describe('what a browser keeps', () => {
   test('only what it understands', () => {
-    expect(parseViewState('{"view":"contents","closed":["a",3]}')).toEqual({ view: 'contents', closed: ['a'] })
-    for (const text of [null, '', '{', '7', '{"view":"other","closed":"a"}']) expect(parseViewState(text)).toEqual({ view: null, closed: null })
+    const tree = { toggled: [], here: null, only: 'all' as const }
+    expect(parseViewState('{"view":"contents","closed":["a",3]}')).toEqual({ view: 'contents', closed: ['a'], tree })
+    for (const text of [null, '', '{', '7', '{"view":"other","closed":"a"}', '{"tree":7}']) expect(parseViewState(text)).toEqual({ view: null, closed: null, tree })
+  })
+  test('PGE-4: how the tree beside a document was left', () => {
+    const tree = { toggled: [['spec:a', true], ['features', false]], here: { of: 'spec:a', closed: ['folder:b'] }, only: 'mine' }
+    expect(parseViewState(JSON.stringify({ view: null, closed: null, tree })).tree).toEqual(tree as TreeViewState)
+    const odd = { toggled: [['spec:a', 'yes'], ['spec:b'], 7, ['spec:c', false]], here: { closed: ['folder:b'] }, only: 'yours' }
+    expect(parseViewState(JSON.stringify({ tree: odd })).tree).toEqual({ toggled: [['spec:c', false]], here: null, only: 'all' })
+    // a browser does not keep more and more of it: the oldest go
+    const many = parseViewState(JSON.stringify({ tree: { toggled: Array.from({ length: 1_000 }, (_, i) => [`spec:${i}`, true]) } })).tree.toggled
+    expect([many.length, many.at(-1)]).toEqual([400, ['spec:999', true]])
   })
   test('a long index starts closed', () => {
     expect(closedAtStart([{ id: 'a' }], ROWS_OPEN_AT_START)).toEqual([])

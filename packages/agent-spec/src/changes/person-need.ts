@@ -31,7 +31,9 @@ const LEADS_ON: ReadonlySet<string> = new Set(['workflows', 'agents', 'reads', '
  * workflows that it starts call with the access of a person, how they look what became of an action, and how somebody takes it back. Null:
  * they need nobody, and work as the agents themselves.
  */
-export function personNeedOf(model: PackageModel, workflow: string): PersonNeed | null {
+export function personNeedOf({ workflows, ...others }: PackageModel, workflow: string): PersonNeed | null {
+  // the ready connection of a start says only that something has happened. No run calls it there
+  const model: PackageModel = { ...others, workflows: Object.fromEntries(Object.entries(workflows).map(([id, one]) => [id, { ...one, triggers: [] }])) }
   const way: Pick<Named, 'part' | 'id'>[] = [{ part: 'workflows', id: workflow }]
   const seen = new Set([`workflows/${workflow}`])
   for (const one of way) {

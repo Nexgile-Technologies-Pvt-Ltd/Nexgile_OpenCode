@@ -25,6 +25,7 @@ import { ApiError } from '../../http/errors.ts'
 import { requireUnchanged } from '../../http/unchanged.ts'
 import { refusesSecretFiles } from '../../knowledge/hide-secrets.ts'
 import { keepsRecordings } from '../../knowledge/recordings/store.ts'
+import { realTestDataAllowed } from '../../testing/test-data/store.ts'
 import { personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { describePicturesAllowed } from '../../knowledge/pictures/store.ts'
 import { helpersSetOf } from '../../specs/agent-chat/limits.ts'
@@ -612,6 +613,19 @@ export class OrgStore {
       set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}'::jsonb) || jsonb_build_object('keepRecordings', ${enabled}::boolean), true)
       where id = ${tx.orgId}`
     await this.record(tx, actor, 'org.keep_recordings_changed', { type: 'organization', id: tx.orgId }, { enabled })
+    return enabled
+  }
+
+  /** OLD-8: let the owners bring real data into tests, or not any more; what is there stays until its last day. `org.real_test_data_changed` when it changed. */
+  async setRealTestData(tx: OrgTx, actor: Actor, enabled: boolean): Promise<boolean> {
+    const rows = await tx.named('orgs.real_test_data_lock')<{ id: string }>`select id from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    if (rows.length === 0) throw new ApiError('not_found')
+    if ((await realTestDataAllowed(tx)) === enabled) return enabled
+    await tx.named('orgs.real_test_data_set')`
+      update organizations
+      set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}'::jsonb) || jsonb_build_object('realTestData', ${enabled}::boolean), true)
+      where id = ${tx.orgId}`
+    await this.record(tx, actor, 'org.real_test_data_changed', { type: 'organization', id: tx.orgId }, { enabled })
     return enabled
   }
 

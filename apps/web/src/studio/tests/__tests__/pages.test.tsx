@@ -35,7 +35,7 @@ const shared = { client, params, hrefOf: (to: object) => `/tests?${JSON.stringif
 const fields = fieldsOf(REFUND_MODEL, { kind: 'rule', id: 'refund-allowed' })
 
 describe('all tests of a project', () => {
-  const show = (more: Partial<StudioTests> = {}, mayEdit = true) => whole(html(<Overview {...shared} tests={tests(more)} mayEdit={mayEdit} onChanged={() => {}} onReload={async () => {}} />))
+  const show = (more: Partial<StudioTests> = {}, mayEdit = true) => whole(html(<Overview {...shared} tests={tests(more)} mayEdit={mayEdit} hasJudges={false} onChanged={() => {}} onReload={async () => {}} />))
 
   test('the sets with what they test, who answers, and how many cases pass', () => {
     const text = words(show())

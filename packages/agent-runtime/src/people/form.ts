@@ -118,13 +118,16 @@ function valueProblem(name: string, field: DataSchema, value: unknown, files: Re
       return checkData(field, value).length === 0 ? null : { code: 'not_possible', message: 'Write an email address, such as mia@example.com.' }
     case 'uri':
       return checkData(field, value).length === 0 && value.length <= 2000 ? null : { code: 'not_possible', message: 'Write a whole address, such as https://example.com/page.' }
+    case 'sql':
+    case 'openapi':
     case undefined: {
       if (CONTROL.test(value) || HALF.test(value)) return { code: 'bad_character', message: 'This text holds a character that cannot be saved. Write it again.' }
       const most = Math.min(field.maxLength ?? FORM_LIMITS.text, FORM_LIMITS.text)
       const length = lengthOf(value, most)
       if (length > most) return { code: 'too_long', message: `This text has ${length} characters. At most ${most} fit.` }
       if (field.minLength !== undefined && [...value].length < field.minLength) return { code: 'too_short', message: `At least ${field.minLength} characters are needed.` }
-      return null
+      const [problem] = field.format === undefined ? [] : checkData(field, value)
+      return problem ? { code: 'not_possible', message: problem.message } : null
     }
   }
 }

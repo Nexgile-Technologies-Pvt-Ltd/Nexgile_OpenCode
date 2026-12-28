@@ -17,6 +17,14 @@ export const eventsSchema = z
   .nullish()
   .transform((all) => Object.entries(all ?? {}).map(([trigger, { secret, oldSecret }]): EventSecrets => ({ trigger, places: [secret, ...(oldSecret ? [oldSecret] : [])] })))
 
+/** Of a ready connection whose system signs its events with a secret of their own (CNX-3). */
+export const connectionEventsSchema = z.strictObject({
+  secret: outerPlace,
+  /** While the system changes to a new secret, the one before holds too. */
+  oldSecret: outerPlace.optional(),
+}, { error: `needs "secret": ${OUTER_PLACES}` }).transform(({ secret, oldSecret }) => ({ places: [secret, ...(oldSecret ? [oldSecret] : [])] }))
+export type ConnectionEvents = z.output<typeof connectionEventsSchema>
+
 export interface EventSecrets {
   trigger: string
   /** The one that holds, and the one before while it is changed. */
@@ -40,13 +48,32 @@ export function eventSecrets({ areas, folder }: Pick<Settings, 'areas' | 'folder
   return (areaId, trigger) => all.get(areaId)?.get(trigger) ?? []
 }
 
+/** The same for the ready connections of an area: the secrets that are only for their events. Most have none, because the system signs with the one of the program. */
+export function connectionEventSecrets({ areas, folder }: Pick<Settings, 'areas' | 'folder'>, secrets: Pick<AreaSecrets, 'readPlace'>): (areaId: string, connection: string) => ReadonlyArray<() => Promise<string>> {
+  const all = new Map<string, Readers>()
+  for (const { id, connections } of areas) {
+    all.set(id, new Map(connections.flatMap(({ name, events }) => (events ? [[
+      name,
+      events.places.map((one, at) => {
+        const where = referenceOf(one, folder)
+        return () => secrets.readPlace(id, `connections.${name}.events.${at === 0 ? 'secret' : 'oldSecret'}`, where, 'its events are refused')
+      }),
+    ] as const] : []))))
+  }
+  return (areaId, connection) => all.get(areaId)?.get(connection) ?? []
+}
+
 /** Says at the start which secrets are not there. A key service is not asked: it may be slow, and one secret stops no other event. */
-export async function lookAtEventSecrets({ areas }: Pick<Settings, 'areas'>, secretsOf: ReturnType<typeof eventSecrets>, log: Log): Promise<void> {
-  for (const { id, events } of areas) {
-    for (const { trigger, places } of events) {
-      for (const [at, read] of secretsOf(id, trigger).entries()) {
+export async function lookAtEventSecrets({ areas }: Pick<Settings, 'areas'>, secretsOf: ReturnType<typeof eventSecrets>, secretsOfConnection: ReturnType<typeof connectionEventSecrets>, log: Log): Promise<void> {
+  for (const { id, events, connections } of areas) {
+    const all = [
+      ...events.map(({ trigger, places }) => ({ of: `events.${trigger}`, places, readers: secretsOf(id, trigger) })),
+      ...connections.flatMap(({ name, events }) => (events ? [{ of: `connections.${name}.events`, places: events.places, readers: secretsOfConnection(id, name) }] : [])),
+    ]
+    for (const { of, places, readers } of all) {
+      for (const [at, read] of readers.entries()) {
         if (!('env' in places[at]!) && !('file' in places[at]!)) continue
-        const field = `areas.${id}.events.${trigger}.${at === 0 ? 'secret' : 'oldSecret'}`
+        const field = `areas.${id}.${of}.${at === 0 ? 'secret' : 'oldSecret'}`
         try {
           if (keyOfSecret(await read()) === null) log.warn('event_secret_short', { field, why: `It has fewer than ${LEAST_SECRET_BYTES} bytes, so its events are refused.` })
         } catch (err) {

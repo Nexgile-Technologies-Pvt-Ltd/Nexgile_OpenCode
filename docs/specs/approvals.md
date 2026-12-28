@@ -163,6 +163,11 @@ by their settings). A phase can be asked about once every 10 minutes; the reques
 reopened. Whoever owns code that the spec's documents or its features link to comes first in the list, with the name that the
 `CODEOWNERS` file has for them ([code-owners.md](code-owners.md)); nobody is ticked for you.
 
+Whoever was asked finds the request in the list [Waits for you](getting-started.md#waits-for-you) on the project's home (under
+**Needs attention** without the new screens). **Review** opens the document with its **Approvals** panel, where **Approve** is. A
+deputy finds it in theirs too, with the name of the person they [stand in for](deputies.md). The line goes when they approve,
+when somebody else completes the approval, or when the phase is opened again.
+
 A design whose review is requested is checked against the company's standards at once, when the organisation does that
 ([standards.md](standards.md)). The Approve dialog says how many rules it breaks and for how many the agent could not
 tell; approving never waits for the check.

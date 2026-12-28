@@ -1,0 +1,46 @@
+/**
+ * CWK-2: what the agent of a cloud run with steps is told: the steps of its first message, and the message that begins another round
+ * when somebody asks for a change. Model-facing English. Which step is done is decided by the app (`run-steps.ts`); `report_step`
+ * answers with what is missing.
+ */
+import { EXPLORE_MODE_SLUG } from '../modes/prompts/explore-prompt.ts'
+
+/** The section of a thread's first message that says how its run goes. `files`: the item's documents in its checkout. */
+export function runStepsSection(input: { opensPullRequest: boolean; files: readonly string[]; askedBy?: string }): string {
+  const has = (name: string) => input.files.some(file => file.endsWith(`/${name}`))
+  const meetings = input.files.filter(file => file.includes('/meetings/'))
+  const files = input.files.length
+    ? `It cannot see your task, so name the files to it: ${input.files.map(file => `\`${file}\``).join(', ')} (git ignores that folder), and the spec's documents that the item names under \`.nexgile/specs/\`.`
+    : 'It cannot see your task, so give it the item\'s brief and criteria, and the spec\'s documents that the item names under `.nexgile/specs/`.'
+  return [
+    '## The steps of this run',
+    `People follow this run step by step: plan, build, tests${input.opensPullRequest ? ', pull request' : ''}. Most of them do not read code. Go through the steps in this order, and call \`report_step\` when the plan, the build and the tests are over. Its \`summary\` is one or two sentences for those people: what came of the step, in the words of the item, without names of files or functions.`,
+    '',
+    `1. Plan. Before you change anything, send two sub-tasks at the same time, with one call of \`new_parallel_tasks\`, both in mode "${EXPLORE_MODE_SLUG}", which only reads:`,
+    `   - One reads what is wanted${meetings.length ? ', the meetings too' : ''}. ${files} It answers what has to be true in the end, what was decided already${has('design.md') ? ', what the design shows' : ''}, and what is open or contradicts itself.`,
+    '   - One reads the code: which files the change concerns, how the code there does such things now, which tests cover it, and how the tests are run.',
+    '   Write the plan from their answers: what you change and where, what stays as it is, and how you check it. Then `report_step` with step "plan" and the plan (Markdown, at most 3,500 characters). It is posted on the item. Nobody has to approve it: go on at once.',
+    '2. Build. Make the change and its tests. Then `report_step` with step "build".',
+    '3. Tests. Run all the tests that your change can break, yourself, in this chat and in the foreground, so that the output ends with the counts (no `grep`, `head` or `tail` on it). Fix what fails and run them again. Then `report_step` with step "tests".',
+    ...(input.opensPullRequest
+      ? ['4. Pull request. Commit, push and open it as your landing rules say. The app finds it by itself: there is nothing to report for this step.']
+      : ['This run opens no pull request.']),
+    '',
+    'The app looks itself whether a step is done, and `report_step` answers what is missing when it is not: do that, and do not only say it again. A step that cannot be done is no reason to stop: report it with state "not_possible" and say why in its summary ("This repository has no tests."), then go on with the next. When files change after the tests ran, run them again and report "tests" again.',
+  ].join('\n')
+}
+
+/** The note that goes with a person's words when they ask for a change after the run ended (`round`: 2 or later). */
+export function runRoundNote(input: { round: number; askedBy: string; opensPullRequest: boolean; hasPullRequest: boolean }): string {
+  const who = input.askedBy.replace(/\s+/g, ' ').trim().slice(0, 100) || 'A person'
+  return [
+    `${who} looked at the result of your run and asks for a change with this message. It begins round ${input.round} of the run, with the steps build, tests${input.opensPullRequest ? ' and pull request' : ''}. There is no plan step and nobody has to approve anything.`,
+    'Change what is asked and what it needs, nothing else; what was built before stays as it is unless the message says otherwise. Then `report_step` with step "build", run the tests again, `report_step` with step "tests".',
+    input.opensPullRequest
+      ? input.hasPullRequest
+        ? 'Commit and push to the same branch: your pull request takes the change. Do not open another one, and never merge it.'
+        : 'Commit, push and open the pull request as your landing rules say. Never merge it.'
+      : 'This run opens no pull request: commit on your branch.',
+    'When the message asks for something you cannot do or do not understand, say so with your report (outcome blocked and a question). End with `report_to_project`.',
+  ].join('\n')
+}

@@ -87,7 +87,10 @@ export function createSearch({ settings, areaSettings, env, network, store, rele
 
   const search = new DocumentSearch({
     store, clock, models, forVendor, neverPgvector,
-    onWithout: (area, why, details) => log.info('search_without_meaning', { area, why, details }),
+    onWithout(area, why, details) {
+      log.info('search_without_meaning', { area, why, details })
+      if (why === 'away') indexer.notAnswering(area, details)
+    },
   })
   const indexer = new SearchIndexer({
     store, clock, models, forVendor, log,

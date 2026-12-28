@@ -5,12 +5,13 @@
  * Run by `bun run test:platform studio-sittings` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { createJobQueue, type OrgTx } from '@nexgile/db'
+import type { OrgTx } from '@nexgile/db'
 import { STUDIO_PROJECT_LIMITS as L, StudioSaveConflict, StudioSittingList, StudioVersionList, StudioVersionPutTogether, type StudioFileInput, type StudioMadeBy, type StudioSitting } from '@nexgile/platform-client'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
 import { randomOf } from '../../../../test/helpers/random.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { ApiError } from '../../../http/errors.ts'
+import { studioEnv } from '../../env.ts'
 import { createProject, restoreVersion, saveVersion, type StudioActor, type StudioEnv } from '../service.ts'
 import { changesSinceRelease } from '../../releases/editors.ts'
 import { cameBack, changedBy } from '../../releases/store.ts'
@@ -31,7 +32,7 @@ beforeAll(async () => {
   w = await orgsWorld()
   c = await twoOrgs(w, 'sit')
   A = c.orgA.id
-  env = { audit: w.deps.auditSink, now: () => now, queue: createJobQueue(w.t.db) }
+  env = studioEnv({ ...w.deps, now: () => now })
 }, 180_000)
 afterAll(() => w?.close(), 60_000)
 

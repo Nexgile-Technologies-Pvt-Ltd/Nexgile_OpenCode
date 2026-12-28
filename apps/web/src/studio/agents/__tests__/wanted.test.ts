@@ -2,7 +2,8 @@
 import { expect, test } from 'bun:test'
 import type { StudioAgentItem } from '@nexgile/platform-client'
 import { matchStudioRoute } from '../../paths'
-import { isFiltered, joined, pathOfAgent, wantedOf, wantedPath } from '../wanted'
+import { joinedBy } from '../use-paged'
+import { isFiltered, keyOf, pathOfAgent, wantedOf, wantedPath } from '../wanted'
 
 const ID = '01a2b336-7bb1-76a8-b5a0-0ad7af9be8f6'
 const agent = (id: string, more: Partial<StudioAgentItem> = {}): StudioAgentItem => ({
@@ -35,5 +36,5 @@ test('an agent leads to its form, to its file for whoever only looks or when nob
 })
 
 test('an agent that moved to the next page while somebody saved stands there once', () => {
-  expect(joined([agent('a'), agent('b')], [agent('b', { title: 'Newer' }), agent('c')]).map(({ title }) => title)).toEqual(['a', 'b', 'c'])
+  expect(joinedBy([agent('a'), agent('b')], [agent('b', { title: 'Newer' }), agent('c')], keyOf).map(({ title }) => title)).toEqual(['a', 'b', 'c'])
 })

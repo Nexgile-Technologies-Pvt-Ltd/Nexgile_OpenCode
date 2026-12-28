@@ -48,6 +48,8 @@ export interface DifferenceRow {
   decidedBy: string | null
   decidedAt: Date | null
   decideReason: string | null
+  /** The position of the place that is right, when somebody named one. */
+  rightPosition: number | null
   workItemId: string | null
   suggestionIds: string[]
   endedAt: Date | null
@@ -66,7 +68,7 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   d.pr_repository_id as "prRepositoryId", d.pr_number as "prNumber", d.pr_title as "prTitle", d.pr_author as "prAuthor", d.pr_merged_at as "prMergedAt",
   d.responsible_user_id as "responsibleId", d.responsible_why as "responsibleWhy", d.opinion_side as "opinionSide", d.opinion_reason as "opinionReason",
   d.asked_user_id as "askedId", d.asked_by as "askedBy", d.asked_at as "askedAt", d.asked_words as "askedWords",
-  d.decided_by as "decidedBy", d.decided_at as "decidedAt", d.decide_reason as "decideReason", d.work_item_id as "workItemId", d.suggestion_ids::text[] as "suggestionIds",
+  d.decided_by as "decidedBy", d.decided_at as "decidedAt", d.decide_reason as "decideReason", d.right_position as "rightPosition", d.work_item_id as "workItemId", d.suggestion_ids::text[] as "suggestionIds",
   d.ended_at as "endedAt", d.ended_why as "endedWhy", d.ended_repository_id as "endedRepositoryId", d.ended_commit as "endedCommit", d.ended_document_id as "endedDocumentId",
   d.ended_revision::int as "endedRevision", d.same_as as "sameAs", d.version, d.updated_at as "updatedAt"`
 
@@ -94,9 +96,11 @@ export const waitsSql = (tx: OrgTx, projectId: string): Fragment => tx.fragment`
       else cardinality(d.sides) - coalesce(sum(k.places - k.live), 0) >= least(2, cardinality(d.sides)) and (select count(distinct s) from unnest(d.sides) s) - count(*) filter (where k.live = 0) >= least(2, (select count(distinct s) from unnest(d.sides) s)) end
     from (select count(*) as places, count(*) filter (where ${liveSql(tx, projectId)}) as live from drift_difference_places x where x.org_id = d.org_id and x.difference_id = d.id group by x.kind) k))`
 
-/** Whether `d` waits for one of these people, once it waits: whom somebody asked, while they are of the organisation, else who looks after it. */
-export const waitsForSql = (tx: OrgTx, people: readonly string[]): Fragment =>
-  tx.fragment`(case when d.state = 'asked' and exists (select 1 from memberships m where m.org_id = d.org_id and m.user_id = d.asked_user_id) then d.asked_user_id else d.responsible_user_id end) = any(${uuidArray(people)}::uuid[])`
+const isIds = (people: readonly string[] | Fragment): people is readonly string[] => Array.isArray(people)
+
+/** Whether `d` waits for one of these people, once it waits: whom somebody asked, while they are of the organisation, else who looks after it. `people`: their ids, or an array of them in SQL. */
+export const waitsForSql = (tx: OrgTx, people: readonly string[] | Fragment): Fragment =>
+  tx.fragment`(case when d.state = 'asked' and exists (select 1 from memberships m where m.org_id = d.org_id and m.user_id = d.asked_user_id) then d.asked_user_id else d.responsible_user_id end) = any(${isIds(people) ? tx.fragment`${uuidArray(people)}::uuid[]` : people})`
 
 /** One difference of a project by its number. `lock`: its row locked until the transaction ends. */
 export async function readDifference(tx: OrgTx, projectId: string, number: number, opts: { lock?: boolean } = {}): Promise<DifferenceRow | null> {

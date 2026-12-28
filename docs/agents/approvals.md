@@ -63,7 +63,7 @@ How the page of the [Console](console.md#inbox) shows all this, and what it hide
 
 When two people answer at the same moment, the first answer counts, and the second person sees it.
 
-The record of the run keeps for each yes and each no the person, the time, the role, the rule that asked for the approval, and the text that the person saw, word for word. In that text, signs that nobody sees are written out, letters that only look like Latin ones are named, and a text that would look like no value, or that begins or ends with a space, stands in quotation marks. It is written at that moment, so of two people the first yes stands there too while the second person is still asked.
+The record of the run keeps for each yes and each no the person, the time, the role, the rule that asked for the approval, and the text that the person saw, word for word, with the name and the SHA-256 of [each file](files.md#who-can-open-a-file) with which the run began. In that text, signs that nobody sees are written out, letters that only look like Latin ones are named, and a text that would look like no value, or that begins or ends with a space, stands in quotation marks. It is written at that moment, so of two people the first yes stands there too while the second person is still asked.
 
 ## Questions
 
@@ -87,9 +87,15 @@ Numbers with decimals are text (`"300.00"`), so that no amount is rounded.
 - **An agent reads its text** when its input has a field [with the format `file`](agent-step.md#a-file-in-the-input). A business system gets the number alone: no connection sends a file.
 - **When it is lost** in the object store, or other bytes lie there, the page says so. The [check of the backup](restore.md) finds such files too. With the [personal data of the case](record.md#delete-the-personal-data-of-one-case) it is deleted.
 
+## Somebody outside the company
+
+A package can ask a customer or an auditor who has no account here, when the area allows their domain. They open one page with a code from an email and answer once. What cannot be taken back they never approve alone. [People outside who answer](outside-answers.md) says all of it.
+
 ## Emails
 
-An email says that something waits, until when, and where. It never says what: no title, no amount, no name, and no button that decides. The link leads to the inbox, which asks for the sign-in.
+An email says that something waits, until when, and where. It does not say what: no title, no amount, no name, and no button that decides. The link leads to the inbox, which asks for the sign-in.
+
+A package can bring [words of its own](outside-answers.md#an-email-in-your-own-words) for an approval or a question. They stand in the email when the area has the part `flows` on, and a value of the case stands in them only when the package asks for its kind and the area allows it. No email ever has a button that decides.
 
 - The first email goes out at once (within 10 seconds). What comes in the next 10 minutes is one email. Up to 20 things have a line of their own.
 - Whether an email is still needed is looked up when it is sent. Nobody gets one about what is decided.

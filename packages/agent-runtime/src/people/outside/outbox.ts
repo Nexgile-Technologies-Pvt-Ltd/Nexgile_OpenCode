@@ -4,12 +4,12 @@
  * cannot open the page of somebody else.
  */
 import { openSecret } from '../../secrets/stored.ts'
-import { delayOutsideMail, endOutsideMail, getArea, getOutside, listOutsideMails, takeOutsideMail } from '../../store/index.ts'
+import { beginOutsideMail, delayOutsideMail, endOutsideMail, getArea, getOutside, listOutsideMails, takeOutsideMail, type AreaTx } from '../../store/index.ts'
 import { stopIn } from '../../stops/stored-stops.ts'
 import { type PeopleDeps, scopeOf } from '../deps.ts'
 import { MailRefused } from '../mail/mailer.ts'
 import { codeOf, FIRST_WAIT_MS, LEASE_MS, MOST_TRIES, type OutboxOptions, type SendResult, TELL_AT, tellOperators } from '../mail/outbox.ts'
-import { addressesOf, allowsInMail, outsideOf } from './invite.ts'
+import { addressesOf, allowsInMail, outsideOf, type Waiting } from './invite.ts'
 import { endUnlessAllowed, failOutside, hold, waitingFor } from './steps.ts'
 import { outsideMail, type OutsideMail } from './words.ts'
 
@@ -21,7 +21,7 @@ export const outsideLink = (address: string, areaId: string, { id, number, secre
   `${address.replace(/\/+$/, '')}/answer/${encodeURIComponent(areaId)}#${id}.${number}.${secret}`
 
 export async function sendNextOutside(deps: PeopleDeps, areaId: string, { mailer, address }: OutboxOptions): Promise<SendResult> {
-  const { store, outside, record, clock, log } = deps
+  const { store, outside, clock, log } = deps
   if (!outside) return 'nothing'
   const now = clock.now()
   const taken = await store.inArea(areaId, async (tx) => {
@@ -36,15 +36,35 @@ export async function sendNextOutside(deps: PeopleDeps, areaId: string, { mailer
   const person = asked.people[taken.one.place]!
   const known = (await addressesOf(deps, { areaId, caseId: taken.row.caseId }, [person]))[0]!
 
+  /** Ends it, once, and writes down word for word what went out. */
+  const note = async (tx: AreaTx, row: Waiting, result: 'sent' | 'unsure', written: OutsideMail): Promise<void> => {
+    if (!(await endOutsideMail(tx, mail.id, result, clock.now()))) return
+    const { subject, text } = outsideMail(written, null)
+    await deps.record.appendIn(tx, {
+      scope: scopeOf(tx, row), eventKey: `outside.sent:${mail.id}`, actor: { kind: 'system' },
+      event: { type: 'outside.sent', v: 1, outsideId: mail.outsideId, kind: mail.kind, link: mail.linkNumber, address: person.email, subject, text, ...(result === 'unsure' && { unsure: true }) },
+    })
+  }
   const ready = await store.inArea(areaId, async (tx): Promise<{ written: OutsideMail; secret: string } | null> => {
     const held = await hold(tx, mail.outsideId)
     if (held === null) return null
     const { row, one } = held
+    const { name, timeZone } = (await getArea(tx))!
+    const words = (await allowsInMail(deps, tx, asked.kinds)) ? { subject: person.subject, text: person.text } : null
+    const written: OutsideMail = { kind: mail.kind, language: person.language, name: known.name, words, until: one.endsAt, area: { name, timeZone }, from: asked.from }
+    // when a program has ended while it sent this one, nobody knows whether it went out
+    const drop = async () => (mail.begun ? await note(tx, row, 'unsure', written) : void (await endOutsideMail(tx, mail.id, 'not_needed', now)))
+    const isOfLink = one.linkNumber === mail.linkNumber && (mail.kind === 'asked' || mail.kind === 'again')
+    // but who has asked for a code has read it, and gets it no second time
+    if (mail.begun && isOfLink && one.codesSince !== null) {
+      await note(tx, row, 'sent', written)
+      return null
+    }
     const others = await listOutsideMails(tx, [one.id])
     // a reminder of an email that has not gone out yet would be the same email twice
     const isFirst = mail.kind === 'remind' && others.some(({ id, linkNumber, endedAt }) => id !== mail.id && linkNumber === mail.linkNumber && endedAt === null)
     if (isFirst || one.linkNumber !== mail.linkNumber || one.state !== (mail.kind === 'taken_back' ? 'taken_back' : 'asked') || known.to === null) {
-      await endOutsideMail(tx, mail.id, 'not_needed', now)
+      await drop()
       return null
     }
     if (!outside.isOn(areaId) || (await stopIn(tx, { areaId, runId: row.runId })) !== null) {
@@ -52,12 +72,11 @@ export async function sendNextOutside(deps: PeopleDeps, areaId: string, { mailer
       return null
     }
     if (mail.kind !== 'taken_back' && (await endUnlessAllowed(deps, tx, held, known, now)) !== null) {
-      await endOutsideMail(tx, mail.id, 'not_needed', now)
+      await drop()
       return null
     }
-    const { name, timeZone } = (await getArea(tx))!
-    const words = (await allowsInMail(deps, tx, asked.kinds)) ? { subject: person.subject, text: person.text } : null
-    return { written: { kind: mail.kind, language: person.language, name: known.name, words, until: one.endsAt, area: { name, timeZone }, from: asked.from }, secret: openSecret(outside.keys, ['outside_link', areaId, one.id], one.link!) }
+    await beginOutsideMail(tx, mail.id)
+    return { written, secret: openSecret(outside.keys, ['outside_link', areaId, one.id], one.link!) }
   }, 'outside.ready')
   if (ready === null) return 'dropped'
 
@@ -81,13 +100,8 @@ export async function sendNextOutside(deps: PeopleDeps, areaId: string, { mailer
     return 'failed'
   }
   await store.inArea(areaId, async (tx) => {
-    const { row } = (await hold(tx, mail.outsideId))!
     // when the lease was over, somebody else has sent it too, with the same id
-    if (!(await endOutsideMail(tx, mail.id, 'sent', clock.now()))) return
-    await record.appendIn(tx, {
-      scope: scopeOf(tx, row), eventKey: `outside.sent:${mail.id}`, actor: { kind: 'system' },
-      event: { type: 'outside.sent', v: 1, outsideId: mail.outsideId, kind: mail.kind, link: mail.linkNumber, address: person.email, subject, text: outsideMail(ready.written, null).text },
-    })
+    await note(tx, (await hold(tx, mail.outsideId))!.row, 'sent', ready.written)
   }, 'outside.sent')
   return 'sent'
 }

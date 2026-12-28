@@ -6,6 +6,7 @@
  * somebody takes a decision that is not theirs to take (`forbiddenIn`).
  */
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
+import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { checkPackage, type Finding, type PackageCheck } from '@nexgile/agent-spec/check'
 import { readPackage, valueOfFile, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
 import { policyHeads, type PolicyHead } from '@nexgile/agent-spec/policy'
@@ -68,7 +69,7 @@ export interface RepairInput {
 
 export async function repairPackage({ files: before, model, areaId, role, rounds: most = MOST_ROUNDS, signal }: RepairInput): Promise<Repair> {
   const files = new Map(before)
-  let check = checkPackage(files, { cedar })
+  let check = checkPackage(files, { cedar, apps: ALL_FACTS })
   const messages: ModelMessage[] = [{ role: 'user', text: `${allFiles(files)}\n\n${allFindings(check, files)}` }]
   const costs: Array<string | null> = []
   let name: string | null = null
@@ -88,7 +89,7 @@ export async function repairPackage({ files: before, model, areaId, role, rounds
       const said = isCut ? { isError: true, text: 'Your answer was too long and was cut, so nothing of it was done. Change less at once.' } : change(files, call)
       messages.push({ role: 'tool', callId: call.callId, name: call.name, ...said })
     }
-    check = checkPackage(files, { cedar })
+    check = checkPackage(files, { cedar, apps: ALL_FACTS })
     messages.push({ role: 'user', text: answer.message.toolCalls.length === 0 ? `You changed nothing. Make the changes with the tools.\n\n${allFindings(check, files)}` : allFindings(check, files) })
   }
 

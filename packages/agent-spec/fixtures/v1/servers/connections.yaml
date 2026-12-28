@@ -1,0 +1,6 @@
+# Names only. Where the server is, and how the Runtime signs in there, stands in the settings of the area.
+connections:
+  handbook:
+    kind: mcp
+    title: The handbook of the shop
+    access: itself

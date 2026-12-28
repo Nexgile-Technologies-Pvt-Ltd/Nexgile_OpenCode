@@ -5,10 +5,11 @@
  * The types know what each field holds, so `input.amount.above('500')` compiles and `input.invoiceId.above('500')` does not.
  */
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
+import type { SqlDatabase } from '@nexgile/agent-spec/sql'
 import { DescriptionError, inWords, isGroup, only } from './entry.ts'
 
 /** The words for a field without more to say. `text` is `type: string` of the format, the others are its formats and types. */
-export type Word = 'text' | 'integer' | 'decimal' | 'boolean' | 'date' | 'date-time' | 'time' | 'email' | 'uri' | 'file'
+export type Word = 'text' | 'integer' | 'decimal' | 'boolean' | 'date' | 'date-time' | 'time' | 'email' | 'uri' | 'file' | 'openapi'
 
 /** A decimal number as a text, so that no digit is lost: `'5000.00'`. A JavaScript number does not compile here. */
 export type DecimalText = `${number}`
@@ -67,6 +68,10 @@ export interface TextOptions<Value extends string = string> extends Common {
   minLength?: number
   maxLength?: number
 }
+export interface SqlOptions extends TextOptions {
+  /** The kind of database that has to read it. */
+  database: SqlDatabase
+}
 export interface DecimalOptions extends Common {
   /** The smallest amount, in quotes. */
   minimum?: DecimalText
@@ -106,6 +111,7 @@ const WORDS: Readonly<Record<Word, DataSchema>> = {
   email: { type: 'string', format: 'email' },
   uri: { type: 'string', format: 'uri' },
   file: { type: 'string', format: 'file' },
+  openapi: { type: 'string', format: 'openapi' },
 }
 
 const made = <What extends Holds>(schema: DataSchema): Field<What, false> => Object.freeze({ [FIELD]: Object.freeze({ schema, optional: false as const }) })
@@ -117,6 +123,7 @@ function said<T extends object>(value: T): T {
 
 const COMMON = ['title', 'description', 'nullable'] as const satisfies readonly (keyof Common)[]
 const TEXT = ['oneOf', 'minLength', 'maxLength', ...COMMON] as const satisfies readonly (keyof TextOptions)[]
+const SQL = ['database', ...TEXT] as const satisfies readonly (keyof SqlOptions)[]
 const DECIMAL = ['currency', 'currencyField', 'minimum', 'maximum', 'sentAs', ...COMMON] as const satisfies readonly (keyof DecimalOptions)[]
 const INTEGER = ['oneOf', 'minimum', 'maximum', ...COMMON] as const satisfies readonly (keyof IntegerOptions)[]
 const FILE = ['types', 'maxBytes', ...COMMON] as const satisfies readonly (keyof FileOptions)[]
@@ -239,6 +246,27 @@ export function uri<const IsNullable extends boolean = false>(options: Said<Text
   return textWith('uri', 'uri', options)
 }
 /**
+ * SQL for one kind of database. An agent whose answer the database could not read hears what is wrong with it, and answers again. Nothing runs
+ * the SQL, and whether its tables exist nobody looks up. For expressions it is a text.
+ *
+ * @example
+ * output: { query: sql({ database: 'postgres', maxLength: 4000 }) }
+ */
+export function sql<const IsNullable extends boolean = false>(options: Said<SqlOptions, IsNullable>): Field<{ kind: 'text'; of: string } & OrNull<IsNullable>, false> {
+  const about = common('sql', options, SQL, "sql({ database: 'postgres' })")
+  if (options.database === undefined) throw new DescriptionError("Say which kind of database has to read it: sql({ database: 'postgres' }).")
+  return made(said({ type: 'string' as const, ...about, format: 'sql' as const, database: options.database, enum: options.oneOf && [...options.oneOf], minLength: options.minLength, maxLength: options.maxLength }))
+}
+/**
+ * An OpenAPI document (3.0, 3.1 or 3.2) as YAML or JSON. An agent whose document is wrong hears where, and answers again. For expressions it is a text.
+ *
+ * @example
+ * output: { contract: openapi({ maxLength: 100_000 }) }
+ */
+export function openapi<const IsNullable extends boolean = false>(options: Said<TextOptions, IsNullable> = {}): Field<{ kind: 'text'; of: string } & OrNull<IsNullable>, false> {
+  return textWith('openapi', 'openapi', options)
+}
+/**
  * A file of the case: one with which a run begins, or one that a person gave as an answer. For expressions it is a text.
  *
  * @example
@@ -313,6 +341,7 @@ const WORD_HINTS: Readonly<Record<string, string>> = {
   bool: "'boolean'",
   datetime: "'date-time'",
   money: "decimal({ currency: 'EUR' })",
+  sql: "sql({ database: 'postgres' })",
 }
 
 /** The schema of the format for one field. */

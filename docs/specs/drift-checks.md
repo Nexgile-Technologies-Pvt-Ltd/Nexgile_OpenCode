@@ -392,7 +392,7 @@ a person can answer ("How long is a basket kept?"), its places, a state and a pe
 they are kept. The project's agent reports one with its tool [`report_difference`](mcp.md#report_difference), in a chat or in a run of an
 automation: **Detect code drift** for the code, [**Requirements and design in step**](automations.md#requirements-and-design-in-step-sync-22)
 for two documents without any code. The check of a pull request [writes down what it finds](#what-a-pull-request-brings). On the documents each has
-[a mark](#the-mark-on-a-document). A difference has no page of its own yet: its link leads to the project.
+[a mark](#the-mark-on-a-document), and its question is answered on [one page](#the-page-of-a-difference).
 
 **Places.** A difference has one to five: a requirement, a design, code. A passage of a document is known by its criterion or its
 heading, and code by its repository, commit, file and lines, each with what it says and the few words it comes to (`90 days`), since
@@ -427,6 +427,34 @@ into a renamed file is the same place.
 - **Before a merge** nobody is asked: see [What a pull request brings](#what-a-pull-request-brings).
 
 Every change of a state is in the project's activity and in the organisation's [audit log](../cloud/audit-log.md).
+
+### The page of a difference
+
+The page belongs to the new screens (`useNewScreens()`); without them the address leads to the project. Its address is
+`/o/<organisation>/specs/<project>/differences/<number>`, and the home, the messages and the comments lead there. Beside a document
+the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?sheet=difference:<number>`).
+
+- **The question** is the heading. Above it stands for whom it waits ("Waits for you, 1 of 3"), under it since when: "The code and the
+  requirement say different things since pull request 214 was merged at 16:40."
+- **A card for each side**: its place, its words, who wrote them and when, or the pull request that brought the code. The words that
+  differ are marked. A side that says something else than all the others is orange and says so ("Differs from both"); one that says the
+  same as the requirement says that too, and so does one that was approved ("Agreed by Olivia Owner"). Pressing a card opens the place
+  beside the page, with the passage in view, or with all lines of the extract and the way to them on the Git host.
+- **Which one is right?** Each side is an answer, and sides that say the same are one. An answer says what has to change and ends by
+  itself. Between two documents the question is "Which text is right?". One press answers. The difference keeps which side it was, so
+  that everybody reads "The requirement is right", also where three sides say three things.
+- **Somebody else must say** asks a person, with a few words if you like. **It is not a difference** wants a reason, which the
+  agent is told when it finds the same again. **Give it to somebody else** changes who looks after it, and **Not today** takes it off
+  your home until tomorrow.
+- **What the agent thinks** stands under the answers, with its reason. It never fills in an answer. **Ask about it** opens a chat with
+  the question and what each side says; nothing is sent before you press Send.
+- **Before and Next** go through the ones that wait for you, the oldest first (all that wait, when you opened one that waits for
+  somebody else). The keys 1, 2, 3 go to an answer, and Enter gives it.
+- **After an answer** the page says who decided what, and when, without buttons to answer. Your own answer can be taken back
+  there; the answer of somebody else is opened again from the menu of the page. When somebody else was faster your answer is
+  not kept, and the page says what was decided.
+- **Who may not answer** sees the same without the answers, and who can give one. Who may change documents and not make work for others
+  sees that the code cannot be sent back by them.
 
 ### What a pull request brings
 

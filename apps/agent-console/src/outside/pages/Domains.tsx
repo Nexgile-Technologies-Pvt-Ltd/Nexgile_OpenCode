@@ -1,7 +1,9 @@
-/** At which domains people may be asked, and by which packages. Nobody at the beginning. */
+/** At which domains people may be asked, and by which packages. Nobody at the beginning. The address of the page has the search in it. */
 import { useId, useState, type ReactNode } from 'react'
+import { areaPath } from '../../state/address.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
+import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
 import { visible } from '../../ui/outside.ts'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
@@ -9,9 +11,17 @@ import { done, type Domain, refusal, type RulesPart } from '../rules.ts'
 import { Refused } from './Refused.tsx'
 
 const COLUMNS = 'md:grid md:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,5fr)_13rem] md:gap-x-4'
+/** More than these do not stand on one screen, so there is a search for them. */
+const FEW = 10
+
+const hasWords = ({ domain, packages, reason, addedBy }: Domain, search: string): boolean => [domain, ...(packages ?? []), reason, addedBy].some((text) => text.toLowerCase().includes(search.toLowerCase()))
 
 export function Domains({ area, rules, known, mayChange }: RulesPart) {
   const { t } = useTexts()
+  const { address } = useConsole()
+  const search = address.query().get('search')?.trim() ?? ''
+  const isLong = useIsLong(search !== '' || rules.domains.length > FEW)
+  const found = rules.domains.filter((one) => hasWords(one, search))
   const columns = [t('outside.domain'), t('outside.domain.sees'), t('outside.domain.by')]
   return (
     <section aria-labelledby="outside-domains" className="min-w-0 rounded-lg border bg-paper">
@@ -21,8 +31,22 @@ export function Domains({ area, rules, known, mayChange }: RulesPart) {
         </h2>
         {mayChange && <Allow area={area} rules={rules} known={known} domain={null} />}
       </div>
-      {rules.domains.length === 0 ? (
-        <p className="px-4 pb-4">{t('outside.domains.none')}</p>
+      {isLong && (
+        <ListForm
+          values={{ search }}
+          from=""
+          found={{ count: found.length, hasMore: false, nothing: t('outside.domains.nothing') }}
+          send={t('runs.list.find')}
+          onSend={({ search = '' }) => address.go(areaPath(area, 'outside') + (search && `?${new URLSearchParams({ search })}`))}
+          className="max-w-3xl px-4"
+        >
+          <ListField label={t('outside.domains.search')} className="min-w-0 flex-1 basis-64">
+            <input name="search" type="search" maxLength={200} className={FIELD} />
+          </ListField>
+        </ListForm>
+      )}
+      {found.length === 0 ? (
+        <p className="px-4 pb-4">{t(rules.domains.length === 0 ? 'outside.domains.none' : 'outside.domains.nothing')}</p>
       ) : (
         <>
           <div aria-hidden className={`hidden border-b border-subtle px-4 pb-2 text-label text-secondary ${COLUMNS}`}>
@@ -31,7 +55,7 @@ export function Domains({ area, rules, known, mayChange }: RulesPart) {
             ))}
           </div>
           <ul className="divide-y divide-subtle">
-            {rules.domains.map((one) => (
+            {found.map((one) => (
               <One key={one.domain} area={area} rules={rules} known={known} mayChange={mayChange} domain={one} />
             ))}
           </ul>

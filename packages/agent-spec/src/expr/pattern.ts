@@ -318,6 +318,23 @@ export class Pattern {
    * It rests after every 5,000 characters.
    */
   *findAll(text: string, longest: number, spend: (work: number) => void): Generator<void, Array<[start: number, end: number]>> {
+    const { found } = yield* this.walk(text, longest, spend, false)
+    return found
+  }
+
+  /**
+   * Where the first place begins that `findAll` could still find, or change, when the text goes on. The length of the text when there is none:
+   * then nothing in it changes any more.
+   */
+  openFrom(text: string, longest: number, spend: (work: number) => void): number {
+    const walk = this.walk(text, longest, spend, true)
+    for (;;) {
+      const step = walk.next()
+      if (step.done) return step.value.open
+    }
+  }
+
+  private *walk(text: string, longest: number, spend: (work: number) => void, goesOn: boolean): Generator<void, { found: Array<[start: number, end: number]>; open: number }> {
     const { after, ends, starts, states, takes, later, first } = this
     const kinds = this.borders.length + 1
     const found: Array<[number, number]> = []
@@ -327,6 +344,8 @@ export class Pattern {
     let best: [number, number] | null = null
     let [work, rest] = [0, 5_000]
     for (let at = 0; at < text.length || best; ) {
+      // whether the word ends here, and what else fits, only the rest of the text says
+      if (goesOn && at >= text.length) break
       if (at >= text.length || (best && now.length === 0)) {
         // nothing that began as early can still become longer
         const [, end]: [number, number] = best!
@@ -379,7 +398,8 @@ export class Pattern {
       }
     }
     spend(work)
-    return found
+    const open: number = best?.[0] ?? now.reduce((first, id) => Math.min(first, from[id]!), text.length)
+    return { found, open }
   }
 
   private findKind(code: number): number {

@@ -1,19 +1,31 @@
 /**
- * LRN-4: what the nightly automation **Improve our skills** read in a project, and the changes it proposes for a person to decide
- * (docs/specs/skills.md#proposals).
+ * LRN-4: what the nightly automation **Improve our skills** read in a project, and the changes it proposes for a person to decide.
+ * LRN-5: deciding (docs/specs/skills.md#better-skills).
  *
- * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals                      specs.skillProposals.list    project.view
- * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId          specs.skillProposals.get     project.view
- * POST /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/reject   specs.skillProposals.reject  document.edit
- * GET  /api/v1/orgs/:orgId/automations/:automationId/reads                               specs.automations.reads      automations.read
+ * Below /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals:
+ *
+ * GET  /                        specs.skillProposals.list       project.view
+ * GET  /:proposalId             specs.skillProposals.get        project.view
+ * POST /:proposalId/accept      specs.skillProposals.accept     document.edit, and what the change itself needs
+ * POST /:proposalId/go-back     specs.skillProposals.goBack     the same
+ * POST /:proposalId/reject      specs.skillProposals.reject     document.edit
+ * POST /:proposalId/recommend   specs.skillProposals.recommend  document.comment
+ * POST /:proposalId/send        specs.skillProposals.send       document.edit
+ * GET  /:proposalId/try         specs.skillProposals.tried      document.edit
+ * POST /:proposalId/try         specs.skillProposals.try        document.edit
+ *
+ * GET  /api/v1/orgs/:orgId/automations/:automationId/reads      specs.automations.reads         automations.read
  *
  * A proposal rests on places: a comment of an agent that people rated or called not a problem, a suggestion they rejected or changed
  * right after, a run that failed or whose change was refused, a chat that its owner shared. A place opens only for a reader who
  * may open it; the others are counted (`hidden`). People are a number, never a name. What a proposal changes is shown against
  * the skill as it is now: `fits` is false once the words that it replaces are gone.
  *
- * Rejecting again what one rejected already changes nothing; what somebody else decided first answers 409 `already_decided`, with
- * who and when.
+ * Deciding again what one decided already changes nothing; what somebody else decided first answers 409 `already_decided`, with
+ * who and when. Accepting a change of a skill needs the `revision` of the skill that the person saw: when it is another one now, 409
+ * `stale_revision`, and nothing was changed. An accepted change is a version of the skill like any other (`specs.versions`), so it can be taken
+ * back from there at any time; `goBack` does it in one press for `goBackDays`, while nobody changed the skill since (409 `conflict`, reason
+ * `changed_since`, else).
  */
 import { z } from 'zod'
 import { AUTOMATION_LIMITS } from '../automations.ts'
@@ -51,6 +63,24 @@ export const SKILL_LEARNING_LIMITS = {
   newSkillChars: 8000,
   /** What a person says with a rejection. */
   reasonChars: 500,
+  /** LRN-5: how long an accepted proposal goes back in one press. */
+  goBackDays: 30,
+  /** After so many days it is looked whether it helped. */
+  helpedDays: 14,
+  /** How many accepted proposals one run looks at. */
+  checks: 5,
+  /** The lines of a change that a list holds. */
+  linesShown: 40,
+  lineChars: 1000,
+} as const
+
+/** LRN-5: a try of the skill as it is and as it would be on questions that people asked before. */
+export const SKILL_TRY_LIMITS = {
+  questions: 5,
+  questionChars: 4000,
+  answerChars: 20_000,
+  /** What one answer may cost, in US dollars. */
+  answerCostUsd: 0.2,
 } as const
 
 export const SKILL_PROPOSAL_KINDS = ['change_skill', 'new_skill', 'new_automation', 'remove_skill', 'remove_automation'] as const
@@ -131,6 +161,17 @@ export const SkillProposalChange = z.discriminatedUnion('kind', [
 ])
 export type SkillProposalChange = z.infer<typeof SkillProposalChange>
 
+/** Why a proposal cannot be accepted by the reader as it is: `not_yours` is a new automation for somebody else. */
+export const SKILL_PROPOSAL_HINDERS = ['no_right', 'not_yours', 'no_longer_fits', 'gone', 'name_taken'] as const
+export type SkillProposalHinder = (typeof SKILL_PROPOSAL_HINDERS)[number]
+
+/** A line that the change brings or takes out. */
+export const ChangedLine = z.strictObject({ mark: z.enum(['added', 'taken_out']), text: z.string().max(SKILL_LEARNING_LIMITS.lineChars) })
+export type ChangedLine = z.infer<typeof ChangedLine>
+
+/** In how many places of each kind it was seen, and of how many that were read. */
+export const LearningSeen = z.array(z.strictObject({ kind: z.enum(LEARNING_PLACE_KINDS), places: Count, of: Count })).max(LEARNING_PLACE_KINDS.length)
+
 export const SkillProposalSummary = z.strictObject({
   id: Id,
   kind: z.enum(SKILL_PROPOSAL_KINDS),
@@ -142,7 +183,7 @@ export const SkillProposalSummary = z.strictObject({
   /** What the agent saw, in one sentence without numbers. */
   saw: z.string().max(600),
   /** The places behind it, by kind: how many of how many that were read. */
-  seen: z.array(z.strictObject({ kind: z.enum(LEARNING_PLACE_KINDS), places: Count, of: Count })).max(LEARNING_PLACE_KINDS.length),
+  seen: LearningSeen,
   places: Count,
   people: Count,
   days: Count,
@@ -154,6 +195,31 @@ export const SkillProposalSummary = z.strictObject({
   decidedBy: z.strictObject({ id: Id.nullable(), name: z.string().max(200).nullable() }).nullable(),
   decidedAt: Timestamp.nullable(),
   createdAt: Timestamp,
+  /**
+   * The lines that it changes, as far as a list holds them: of a skill as it is now (once it is decided, as it was then), or of the text of
+   * something new. `linesLeft` counts the others.
+   */
+  lines: z.array(ChangedLine).max(SKILL_LEARNING_LIMITS.linesShown),
+  linesLeft: Count,
+  /** When a new automation would run. */
+  schedule: z.strictObject({ cron: z.string().max(100), timezone: z.string().max(100) }).nullable(),
+  /** The skill's revision that `lines` are about: accepting a change of it names this. */
+  revision: Count.nullable(),
+  /** The address of what it is about or made, while that is there. */
+  skillName: z.string().max(200).nullable(),
+  madeAutomationId: Id.nullable(),
+  canAccept: z.boolean(),
+  hinder: z.enum(SKILL_PROPOSAL_HINDERS).nullable(),
+  /** People who may not accept it and think that somebody should. */
+  recommended: z.strictObject({ people: Count, byMe: z.boolean() }),
+  canRecommend: z.boolean(),
+  /** A new automation for one person: when they were told, and whether the reader may tell them. */
+  sentAt: Timestamp.nullable(),
+  canSend: z.boolean(),
+  /** Until when it goes back in one press; null when it does not (any more). */
+  goBackUntil: Timestamp.nullable(),
+  /** Two weeks after it was accepted: how often the same was seen again, of how many places that were read since. */
+  helped: z.strictObject({ at: Timestamp, seen: LearningSeen }).nullable(),
 })
 export type SkillProposalSummary = z.infer<typeof SkillProposalSummary>
 
@@ -178,6 +244,52 @@ export const RejectSkillProposalBody = z.strictObject({
   reason: z.string().trim().min(1).max(SKILL_LEARNING_LIMITS.reasonChars).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }).optional(),
 })
 export type RejectSkillProposalBody = z.input<typeof RejectSkillProposalBody>
+
+/** `revision`: the skill as the person saw it, for a change of it (400 without). */
+export const AcceptSkillProposalBody = z.strictObject({ revision: Count.optional() })
+export type AcceptSkillProposalBody = z.input<typeof AcceptSkillProposalBody>
+export const RecommendSkillProposalBody = z.strictObject({ recommend: z.boolean() })
+export type RecommendSkillProposalBody = z.input<typeof RecommendSkillProposalBody>
+const Nothing = z.strictObject({})
+
+/** One answer of a try: it waits for its turn, the agent works on it, it is there, or it failed (with the code of its agent job). */
+export const SkillTryAnswer = z.strictObject({
+  state: z.enum(['waits', 'works', 'done', 'failed']),
+  text: z.string().max(SKILL_TRY_LIMITS.answerChars).nullable(),
+  errorCode: z.string().max(100).nullable(),
+})
+export type SkillTryAnswer = z.infer<typeof SkillTryAnswer>
+
+const TryQuestion = {
+  no: z.number().int().min(1).max(SKILL_TRY_LIMITS.questions),
+  /** The first question of a chat that somebody shared; null once the chat is not shared any more. */
+  chat: z.strictObject({ title: z.string().max(400), itemKey: z.string().max(40), shareId: Id }).nullable(),
+  question: z.string().max(SKILL_TRY_LIMITS.questionChars).nullable(),
+}
+export const SkillTry = z.strictObject({
+  id: Id,
+  startedAt: Timestamp,
+  startedBy: z.string().max(200).nullable(),
+  running: z.boolean(),
+  /** The skill's text was changed since, or the change does not fit it any more. */
+  outdated: z.boolean(),
+  /** What the answers cost so far, in US dollars. */
+  costUsd: z.number().min(0),
+  questions: z.array(z.strictObject({ ...TryQuestion, now: SkillTryAnswer, changed: SkillTryAnswer })).max(SKILL_TRY_LIMITS.questions),
+})
+export type SkillTry = z.infer<typeof SkillTry>
+
+export const SkillTryView = z.strictObject({
+  /** The questions that a try would ask, each with the skill as it is and as it would be. */
+  questions: z.array(z.strictObject(TryQuestion)).max(SKILL_TRY_LIMITS.questions),
+  /** What it costs at most, in US dollars. */
+  maxCostUsd: z.number().min(0),
+  /** Why it cannot be tried: nobody shared a chat, it does not fit any more, it is decided, it is no skill, or the project's agent cannot work now. */
+  hinder: z.enum(['no_questions', 'no_longer_fits', 'decided', 'no_skill', 'agent_not_ready']).nullable(),
+  /** The newest try. */
+  last: SkillTry.nullable(),
+})
+export type SkillTryView = z.infer<typeof SkillTryView>
 
 /** What one run of **Improve our skills** read. */
 export const LearningRead = z.strictObject({
@@ -224,6 +336,70 @@ export const SPECS_SKILL_PROPOSAL_ROUTES = {
     params: ProposalParams,
     body: RejectSkillProposalBody,
     response: SkillProposal,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.skillProposals.accept': defineRoute({
+    id: 'specs.skillProposals.accept',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/accept',
+    params: ProposalParams,
+    body: AcceptSkillProposalBody,
+    response: SkillProposal,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.skillProposals.goBack': defineRoute({
+    id: 'specs.skillProposals.goBack',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/go-back',
+    params: ProposalParams,
+    body: Nothing,
+    response: SkillProposal,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.skillProposals.recommend': defineRoute({
+    id: 'specs.skillProposals.recommend',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/recommend',
+    params: ProposalParams,
+    body: RecommendSkillProposalBody,
+    response: SkillProposal,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.skillProposals.send': defineRoute({
+    id: 'specs.skillProposals.send',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/send',
+    params: ProposalParams,
+    body: Nothing,
+    response: SkillProposal,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.skillProposals.tried': defineRoute({
+    id: 'specs.skillProposals.tried',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/try',
+    params: ProposalParams,
+    response: SkillTryView,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.skillProposals.try': defineRoute({
+    id: 'specs.skillProposals.try',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/try',
+    params: ProposalParams,
+    body: Nothing,
+    response: SkillTryView,
     auth: 'session',
     scope: 'org',
     idempotency: 'supported',

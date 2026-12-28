@@ -9,12 +9,12 @@
  */
 import type { Page } from '@playwright/test'
 import { lastUserText, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
-import { platformScript } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
+import { daysAgo, sharedChat, systemSql } from './support/shared-chats.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
@@ -28,24 +28,6 @@ const LINE = 'For each step, say what happens when it fails.'
 const pageOf = (team: SpecsTeam, key: string, rest = '') => `${specsPaths.project(team.orgSlug, key)}/automations${rest}`
 const entryCard = (page: Page) => page.locator(`[data-recommended="${ENTRY}"]`)
 const reads = (page: Page) => page.locator('[data-automation-reads]')
-
-/** Runs SQL with the stack's own database login (`infra/.env.local`, never printed); the rows are this test's own. */
-const systemSql = (statements: string[]) =>
-  platformScript(['-e', ['const sql = new Bun.SQL(process.env.DATABASE_SYSTEM_URL || process.env.DATABASE_URL, { max: 1 })', `for (const q of ${JSON.stringify(statements)}) await sql.unsafe(q)`, 'await sql.close()'].join('\n')])
-
-const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
-
-/** A chat that its owner shared on an item, as the app leaves it. */
-function sharedChat(at: { orgId: string; projectId: string; itemId: string }, by: string, days: number, title: string, said: string[]): { id: string; sql: string } {
-  const id = crypto.randomUUID()
-  const message = (role: 'person' | 'agent', text: string) => ({ role, text, status: 'done', citations: [], skills: [], createdAt: daysAgo(days) })
-  const messages = said.flatMap((text, i) => [message('person', text), message('agent', `Here is answer ${i + 1}.`)])
-  return {
-    id,
-    sql: `insert into spec_work_item_shared_chats (id, org_id, project_id, item_id, chat_id, title, message_count, messages, text_chars, shared_by, shared_at)
-      values ('${id}', '${at.orgId}', '${at.projectId}', '${at.itemId}', '${crypto.randomUUID()}', '${title}', ${messages.length}, '${JSON.stringify(messages)}'::jsonb, 100, '${by}', '${daysAgo(days)}')`,
-  }
-}
 
 /** A chat that nobody shared. */
 function privateChat(at: { orgId: string; projectId: string }, by: string, days: number, text: string): string[] {

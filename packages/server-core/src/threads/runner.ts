@@ -153,6 +153,10 @@ import {
   type ThreadFolderAccess,
 } from '@nexgile/shared/threads/folders'
 import { placeRunContracts } from './contract-files'
+import { RunStepsKeeper } from './run-steps'
+import { placedRunFiles, placeRunFiles } from './run-files'
+import { runStepsSection } from '@nexgile/shared/threads/run-steps-prompt'
+import type { SessionActivityEvent } from '../handlers/session-manager-interface'
 import { countAddressed, fileStamps, folderChanges, folderGitState, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { projectThreadSettings, projectThreadsAtOnce, threadEditsApproved, threadModel, threadsRunInAutoMode } from '@nexgile/shared/threads/project-settings'
@@ -185,7 +189,7 @@ import {
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'personsOf' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal'>>
+> & Partial<Pick<ISessionManager, 'personsOf' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 /** ART-49: what an Ask to change adds to the person's message to a thread. */
@@ -321,6 +325,8 @@ interface ThreadSession {
   /** What it had spent when the pages were last told (`SPEND_SAID_USD`). */
   spendSaid?: number
   offActivity?: () => void
+  /** Its chat waits for sub-tasks, whose cost and questions nothing in the chat itself announces. */
+  subtaskChecks?: ReturnType<typeof setInterval>
   activityCheck?: ReturnType<typeof setTimeout>
   /**
    * Its "Done when" checklist this turn: the steps (tool calls) it took, whether it said where it is
@@ -354,6 +360,10 @@ export const GO_ON_MESSAGE = 'Your last answer had no words and no tool call, so
 const STOP_SETTLE_MS = 7000
 /** How long after a step the runner checks whether the thread waits on the person. */
 const ACTIVITY_CHECK_MS = 150
+/** How often a thread that waits for its sub-tasks is looked at: they spend from its budget too. */
+const SUBTASK_CHECK_MS = 5000
+/** Whether a tool's call starts sub-tasks and waits for them. */
+const startsSubtasks = (tool: string | undefined): boolean => /(?:^|__)(?:new_task|new_parallel_tasks|message_task)$/.test(tool ?? '')
 /** A working thread's cost is told to who follows it when it moved by a cent, the smallest step the pages show. */
 const SPEND_SAID_USD = 0.01
 /** RUN-19: how long a report waits for the merge request that the app opens for its thread, before it is passed on without one. */
@@ -527,6 +537,10 @@ export class ThreadRunner {
   readonly apps: ThreadApps
   /** THR-11: turn snapshots, Review changes, Apply to my folder and Move to a thread. */
   readonly review: ThreadReviewGit
+  /** CWK-2: the steps of the threads of cloud runs. */
+  readonly runSteps: RunStepsKeeper
+  /** Where a thread with steps is, by its id (`runSteps` knows threads only). */
+  private readonly withSteps = new Map<string, { workspaceId: string; projectId: string }>()
   private readonly github: ThreadGitHost
   /** THR-15: a thread's PR lookups, one after another (`<projectId>/<threadId>`). */
   private readonly prRefresh = new Map<string, Promise<ThreadRecord | undefined>>()
@@ -559,6 +573,55 @@ export class ThreadRunner {
     this.github = host.github ?? defaultThreadGitHost()
     this.review = new ThreadReviewGit({ scratch: this.worktrees.base, hooksBase: this.worktrees.hooksBase })
     this.apps = host.apps ?? new ThreadApps({ host: () => null })
+    this.runSteps = new RunStepsKeeper({
+      thread: id => this.threadWithSteps(id)?.thread,
+      change: (id, change) => {
+        const at = this.threadWithSteps(id)
+        if (!at) return
+        let changed = false
+        this.patch(at.project, id, th => { changed = !!th.runSteps && change(th.runSteps) })
+        if (changed) this.host.changed(at.workspaceId, at.project.config.id)
+      },
+      subtasks: sessionId => host.sessions.subtasksOf?.(sessionId) ?? [],
+      checkout: thread => thread.worktree && thread.base && !thread.worktreeRemovedAt ? { folder: thread.worktree, base: thread.base } : undefined,
+      stateTree: (folder, key) => this.review.stateTree(folder, key),
+      now: () => new Date(host.now?.() ?? Date.now()),
+      log: host.log,
+    })
+  }
+
+  /** The thread of `id` and its project, when it was seen to have steps and is still there. */
+  private threadWithSteps(id: string): { workspaceId: string; project: LoadedProject; thread: ThreadRecord } | undefined {
+    const at = this.withSteps.get(id)
+    if (!at) return undefined
+    try {
+      const project = this.resolve(at.workspaceId, at.projectId)
+      return { workspaceId: at.workspaceId, project, thread: this.threadOf(project, id) }
+    } catch {
+      this.withSteps.delete(id)
+      this.runSteps.forget(id)
+      return undefined
+    }
+  }
+
+  /**
+   * CWK-2: a project's threads changed (`ThreadsService.changed`): the time of a step runs only while its thread works, and what
+   * the thread spent goes to its step.
+   */
+  followRunSteps(workspaceId: string, projectId: string): void {
+    let project: LoadedProject
+    let threads: ThreadRecord[]
+    try {
+      project = this.resolve(workspaceId, projectId)
+      threads = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads
+    } catch {
+      return
+    }
+    for (const thread of threads) {
+      if (!thread.runSteps) continue
+      this.withSteps.set(thread.id, { workspaceId, projectId: project.config.id })
+      this.runSteps.follow(thread, thread.sessionId ? this.spentOf(thread.sessionId) : undefined)
+    }
   }
 
   /** Tests: waits until no setup command runs and every turn being started has its message (THR-11). */
@@ -566,6 +629,7 @@ export class ThreadRunner {
     while (this.settingUp.size > 0 || this.prRefresh.size > 0 || this.telling.size > 0 || this.turnsStarting.size > 0) {
       await Promise.all([...this.settingUp.values(), ...this.prRefresh.values(), ...this.telling, ...[...this.turnsStarting].map(p => p.catch(() => {}))])
     }
+    await this.runSteps.settled()
   }
 
   private settingUpIn(projectId: string): number {
@@ -1134,6 +1198,7 @@ export class ThreadRunner {
       runApp: async (input) => this.runAppFromThread(sessionId, input?.restart === true),
       journeysRan: (run) => this.noteRecordings(sessionId, run),
       shownRecordings: () => this.shownRecordings(sessionId),
+      ...(thread.runSteps ? { step: input => this.runSteps.report(live.threadId, input) } : {}),
     })
     try {
       const project = this.resolve(live.workspaceId, live.projectId)
@@ -1231,9 +1296,9 @@ export class ThreadRunner {
     this.host.changed(workspaceId, config.id)
   }
 
-  /** What a thread's session has spent, in USD. */
+  /** What a thread has spent, in USD: its session and the sub-tasks it started. */
   private spentOf(sessionId: string): number | undefined {
-    const own = this.host.spentUsd?.(sessionId)
+    const own = this.host.spentUsd?.(sessionId) ?? this.host.sessions.costWithSubtasks?.(sessionId)
     if (own !== undefined) return own
     return this.host.sessions.getSessionSnapshot?.(sessionId)?.tokenUsage?.costUsd
   }
@@ -1894,6 +1959,12 @@ export class ThreadRunner {
    * not be put there, or undefined.
    */
   private contractsPlaced(project: LoadedProject, thread: ThreadRecord, checkout: string): { kind: 'failed'; detail: string } | undefined {
+    // CWK-2: what the agents of the plan read. Without them they are given the item's words by the agent that sends them.
+    try {
+      placeRunFiles(project.workspaceRootPath, project.config.slug, thread.workItem?.runId, checkout)
+    } catch (error) {
+      this.host.log?.warn(`[threads] ${project.config.slug}: thread ${thread.id} works without the documents of its run: ${error instanceof Error ? error.message : String(error)}`)
+    }
     try {
       const placed = placeRunContracts(project.workspaceRootPath, project.config.slug, thread.workItem?.runId, checkout)
       if (placed.length) this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} has ${placed.length} API contract file(s) in its checkout`)
@@ -2088,7 +2159,7 @@ export class ThreadRunner {
       ...(started.startedFrom?.length ? { startedFrom: started.startedFrom } : {}),
       ...(thread.budget ? { budgetUsd: thread.budget.usd } : {}),
       ...(taskFile ? { taskFile } : {}),
-    }), ...(place.kind === 'worktree' && started.repos?.length ? [threadReposText(started.repos.map(r => ({ ...r, worktree: r.workDir ?? r.worktree })))] : []), ...(appSection ? [appSection] : []), ...inboxText(thread.inbox, titles)].join('\n\n')
+    }), ...(started.runSteps ? [runStepsSection({ opensPullRequest: !!own && !thread.noPullRequest, files: thread.worktree ?? started.worktree ? placedRunFiles((started.worktree ?? thread.worktree)!) : [] })] : []), ...(place.kind === 'worktree' && started.repos?.length ? [threadReposText(started.repos.map(r => ({ ...r, worktree: r.workDir ?? r.worktree })))] : []), ...(appSection ? [appSection] : []), ...inboxText(thread.inbox, titles)].join('\n\n')
     const message = thread.task.length < THREAD_TASK_FILE_MIN ? firstMessage() : this.keptAsFile(sessionFolderOf(root, sessionId), firstMessage)
     await this.markTurnStart(workspaceId, project, thread.id)
     // The brief is for the thread's model only: hidden, so its chat starts with the thread's own work.
@@ -2142,8 +2213,11 @@ export class ThreadRunner {
   /** Listens to a thread's session: its report, its activity, its end. */
   private attach(workspaceId: string, project: LoadedProject, thread: ThreadRecord, sessionId: string, folder: string | undefined): ThreadSession {
     const { config } = project
+    if (thread.runSteps) this.withSteps.set(thread.id, { workspaceId, projectId: config.id })
     this.ensureListening()
-    this.bySession.get(sessionId)?.offActivity?.()
+    const before = this.bySession.get(sessionId)
+    before?.offActivity?.()
+    if (before?.subtaskChecks) clearInterval(before.subtaskChecks)
     const live: ThreadSession = { workspaceId, projectId: config.id, threadId: thread.id, folder }
     this.bySession.set(sessionId, live)
     // A thread started before threads kept their mode is locked once it is taken up again
@@ -2777,6 +2851,7 @@ export class ThreadRunner {
       })
       this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} has pull request #${found.number}`)
     }
+    if (saved?.runSteps && isNew) void this.runSteps.lookedForPullRequest(threadId, false)
     // Saved as merged here, it would never be read as open and then merged: the watcher says it and resolves the thread
     if (isNew || ended) this.host.prFound?.(workspaceId, project, threadId)
     this.host.changed(workspaceId, config.id)
@@ -2958,9 +3033,17 @@ export class ThreadRunner {
    * its place. Activity is announced before the event that brings a prompt is handled, so the
    * check runs a moment later.
    */
-  private activity(sessionId: string, event?: { type: string; parentToolUseId?: string }): void {
+  private activity(sessionId: string, event?: SessionActivityEvent): void {
     const live = this.bySession.get(sessionId)
     if (!live) return
+    if (event && this.withSteps.has(live.threadId)) this.runSteps.heard(live.threadId, sessionId, event)
+    if (event?.type === 'tool_start' && !live.subtaskChecks && startsSubtasks(event.toolName)) {
+      live.subtaskChecks = setInterval(() => this.checkWaiting(sessionId), SUBTASK_CHECK_MS)
+      live.subtaskChecks.unref?.()
+    } else if (live.subtaskChecks && (event?.type === 'complete' || (event?.type === 'tool_result' && (!event.toolName || startsSubtasks(event.toolName))))) {
+      clearInterval(live.subtaskChecks)
+      live.subtaskChecks = undefined
+    }
     if (event?.type === 'tool_start' && !event.parentToolUseId) {
       this.countStep(sessionId, live)
       if (this.sentAgain.delete(sessionId)) this.requestAnswered(live)
@@ -3387,6 +3470,10 @@ export class ThreadRunner {
   private ended(evt: Pick<SessionCompletionEvent, 'sessionId' | 'workspaceId' | 'reason' | 'finalText' | 'backgroundWorkRunning' | 'refused' | 'errorText'>): void {
     const live = this.bySession.get(evt.sessionId)
     if (!live || this.compacting.has(evt.sessionId)) return
+    if (live.subtaskChecks) {
+      clearInterval(live.subtaskChecks)
+      live.subtaskChecks = undefined
+    }
     // Background agents still running wake the session for another turn: not done yet.
     if (evt.reason === 'complete' && (evt.backgroundWorkRunning ?? 0) > 0 && !live.report) return
     let project: LoadedProject
@@ -4235,6 +4322,11 @@ export class ThreadRunner {
     if (thread) this.tellWaiters(workspaceId, project, thread, report)
     // THR-15: the PR it may have opened from its branch, or its branch pushed (THR-13: in each of its repositories).
     const looked = thread?.branch || thread?.repos?.length ? this.refreshPr(workspaceId, config.id, threadId) : undefined
+    // CWK-2: its steps end with what is true of them now, the pull request once it was looked for.
+    if (thread?.runSteps) {
+      void this.runSteps.settle(threadId, report.outcome)
+      if (report.outcome === 'finished') void Promise.resolve(looked).catch(() => undefined).then(() => this.runSteps.lookedForPullRequest(threadId, true))
+    }
     if (thread && looked && report.outcome === 'finished' && !thread.pr && this.github.requestsBy) {
       // RUN-19: where the app opens the merge request itself, it is on the thread before the coordinator hears of the report. Told
       // before, it sent the thread back for a merge request that the thread cannot open, and which was open a second later.
@@ -4289,6 +4381,7 @@ export class ThreadRunner {
   private forget(sessionId: string): void {
     const live = this.bySession.get(sessionId)
     live?.offActivity?.()
+    if (live?.subtaskChecks) clearInterval(live.subtaskChecks)
     this.bySession.delete(sessionId)
     this.sentAgain.delete(sessionId)
     this.setAwake(sessionId, false)

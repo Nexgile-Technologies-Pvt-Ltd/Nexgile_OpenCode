@@ -18,6 +18,7 @@
  * person's review. AGT-2.2 adds the five proposal tools (`propose_document`, `propose_work_items`, `propose_rename`,
  * `propose_move`, `propose_delete`): they only add a proposal to the turn's answer, which the person applies. GRN-2
  * adds `ask_questions` (read access: it changes nothing of the project, only adds a Questions card to the turn's answer).
+ * SHL-3 adds `read_what_waits`, the list "Waits for you" of the person who reads the chat.
  * TST-2 adds `propose_test_cases` (Draft test cases the person creates in the chat).
  *
  * The proposal tools are the chat's alone (`chatOnly` in `SPECS_MCP_TOOLS`): no other client lists or calls them, and
@@ -193,6 +194,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'list_backlinks',
   'get_connections',
   'ask_questions',
+  'read_what_waits',
   'get_workflow_state',
   'report_security_finding',
 ] as const)
@@ -217,6 +219,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_delete',
   'propose_test_cases',
   'propose_test_links',
+  'propose_test_data',
   'propose_work_item_changes',
   'propose_wireframe',
   'propose_contract',

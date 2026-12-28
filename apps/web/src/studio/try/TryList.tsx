@@ -8,6 +8,7 @@ import { LINK, MoreButton, Problem } from '../changes/parts'
 import type { Pages } from '../changes/use-pages'
 import { dollars } from '../runtimes/runtime-words'
 import { Section } from './parts'
+import { whoWords } from '../who'
 import type { TryPlace } from './place'
 import { thingOf } from './start'
 import { TRY_STATES } from './words'
@@ -34,7 +35,7 @@ export function TryList({ tries, model, hrefOf, onMove }: { tries: Pick<Pages<St
               <li key={first.group} className="flex min-w-0 flex-col gap-0.5 rounded-md border border-border p-3" data-try-line={first.id} data-try-state={first.state}>
                 <h3 dir="auto" className="wrap-anywhere"><ShellLink href={hrefOf({ open: first.id })} onClick={onMove} className={LINK.replace('text-label-sm ', '')}>{thingOf(model, first.start)?.title ?? first.start.id}</ShellLink></h3>
                 <p className="text-label-sm text-secondary wrap-anywhere">
-                  {t(first.startedBy?.name ? 'studio.try.page.about' : 'studio.try.page.aboutSomebody', { version: first.version, runtime: first.runtime.name, area: first.area, name: first.startedBy?.name, time: formatDateTime(first.startedAt) })}
+                  {t(first.startedBy?.name ? 'studio.try.page.about' : 'studio.try.page.aboutSomebody', { version: first.version, runtime: first.runtime.name, area: first.area, name: whoWords(t, first.startedBy, ''), time: formatDateTime(first.startedAt) })}
                 </p>
                 <p className="text-label-sm">
                   {group.map(({ id, state, model: role }) => (group.length === 1 ? t(TRY_STATES[state]) : t('studio.tests.value.named', { name: role ?? t('studio.try.models.asPackage'), value: t(TRY_STATES[state]) }))).join(', ')}

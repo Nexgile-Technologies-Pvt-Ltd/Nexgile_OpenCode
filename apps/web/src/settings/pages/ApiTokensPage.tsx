@@ -19,7 +19,7 @@ import { useTranslation } from 'react-i18next'
 import type { ApiToken } from '@nexgile/platform-client'
 import { CreateTokenDialog, TOKEN_FIELD, type CreateTokenBody } from '../../account/tokens/CreateTokenDialog'
 import { TokenRevealDialog } from '../../account/tokens/TokenRevealDialog'
-import { expiresSoon, type CreatedToken } from '../../account/tokens/token-form'
+import { expiresSoon, SERVICE_TOKEN_SCOPES, type CreatedToken } from '../../account/tokens/token-form'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -224,6 +224,7 @@ export default function ApiTokensPage() {
         <CreateTokenDialog
           orgId={org.orgId}
           role={tokenRole}
+          scopes={SERVICE_TOKEN_SCOPES}
           scopeNotAllowed={t('web.settings.apiTokens.scopeAboveRole')}
           title={t('web.settings.apiTokens.createTitle')}
           create={create}

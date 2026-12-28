@@ -18,7 +18,7 @@ import { isRecord } from '../fake-business/core.ts'
 export { basicOf, bearerOf, isRecord, jsonOf, WRONG_SHAPES, wrongShape, type WrongShape } from '../fake-business/core.ts'
 import type { WrongShape } from '../fake-business/core.ts'
 
-export const SERVICE_NAMES = ['sign_in', 'slack', 'telegram', 'teams', 'microsoft', 'google', 'a2a'] as const
+export const SERVICE_NAMES = ['sign_in', 'slack', 'telegram', 'teams', 'microsoft', 'google', 'a2a', 'todoist'] as const
 export type ServiceName = (typeof SERVICE_NAMES)[number]
 
 export interface AppCall {
@@ -64,6 +64,8 @@ export interface AppService {
   readonly label: string
   /** The vendor's hosts that it answers for. */
   readonly hosts: readonly string[]
+  /** Its paths, with the host, that a pattern such as `/tasks/{task}` would take too, although they are something else: `api.todoist.com/api/v1/tasks/filter`. */
+  readonly fixed?: readonly string[]
   handle(call: AppCall): Answer | Promise<Answer>
   /** The answer of an ordered failure, in the vendor's own shape. `token_ended`: also really ends the token of the call. */
   failure(kind: 'error_500' | 'limit_429' | 'token_ended', call: AppCall, retryAfter: number): Answer
@@ -78,6 +80,10 @@ export interface AppService {
   readonly commands: Readonly<Record<string, Command>>
   /** Messages for the page `/_dev`, oldest first. */
   messages?(): readonly ShownMessage[]
+  /** What it holds at the beginning of a world, in place of what it starts with. Throws `BadCommand`. Without it, nobody can say it. */
+  begin?(start: unknown): void
+  /** The access of a person as a sign-in service gives it, for a test that runs for this person: `{ access_token, refresh_token?, expires_in? }`. */
+  account?(person: Person): Record<string, unknown>
   /** Back to what it starts with. */
   reset(): void
 }
@@ -264,6 +270,8 @@ export interface FaultOrder {
   method?: string
   /** A part of `<host><path>` of a call, or of the kind of a message. */
   path?: string
+  /** The whole path of a call, `/<host>/<path>`: `/api.todoist.com/api/v1/tasks/{task}`. */
+  pattern?: string
   ms?: number
   retry_after?: number
   size?: number
@@ -273,7 +281,7 @@ export interface FaultOrder {
 export class BadOrder extends Error {}
 
 const FIELDS_OF: Partial<Record<FaultKind, 'ms' | 'retry_after' | 'size' | 'as'>> = { slow: 'ms', limit_429: 'retry_after', small_pages: 'size', wrong_shape: 'as' }
-const ORDER_FIELDS = ['fault', 'times', 'service', 'method', 'path', 'ms', 'retry_after', 'size', 'as']
+const ORDER_FIELDS = ['fault', 'times', 'service', 'system', 'method', 'path', 'pattern', 'ms', 'retry_after', 'size', 'as']
 
 function whole(value: unknown, name: string, least: number, most: number, usual?: number): number {
   if (value === undefined && usual !== undefined) return usual
@@ -290,9 +298,11 @@ export function readFaultOrder(input: unknown, id: number): FaultOrder {
   if (!FAULT_KINDS.includes(fault)) throw new BadOrder(`fault is one of ${FAULT_KINDS.join(', ')}`)
   const times = whole(input.times, 'times', 1, 100_000, 1)
   const order: FaultOrder = { id, fault, times, left: times }
-  if (input.service !== undefined) {
-    if (!SERVICE_NAMES.includes(input.service as ServiceName)) throw new BadOrder(`service is one of ${SERVICE_NAMES.join(', ')}`)
-    order.service = input.service as ServiceName
+  // the tests of a package say "system" (docs/agents/tests.md)
+  const service = input.service ?? input.system
+  if (service !== undefined) {
+    if (!SERVICE_NAMES.includes(service as ServiceName)) throw new BadOrder(`service is one of ${SERVICE_NAMES.join(', ')}`)
+    order.service = service as ServiceName
   }
   if (input.method !== undefined) {
     if (typeof input.method !== 'string' || !/^[A-Za-z]{3,7}$/.test(input.method)) throw new BadOrder('method is a method of HTTP such as POST')
@@ -302,6 +312,11 @@ export function readFaultOrder(input: unknown, id: number): FaultOrder {
   if (input.path !== undefined) {
     if (typeof input.path !== 'string' || input.path === '' || input.path.length > 200) throw new BadOrder('path is a part of the address such as /api/chat.postMessage, at most 200 characters')
     order.path = input.path
+  }
+  if (input.pattern !== undefined) {
+    if (typeof input.pattern !== 'string' || !/^\/[^?#]{0,499}$/.test(input.pattern)) throw new BadOrder('pattern is a whole path such as /api.todoist.com/api/v1/tasks/{task}, at most 500 characters')
+    if (!CALL_FAULTS.includes(fault as never)) throw new BadOrder('pattern goes with a fault of a call of the app only')
+    order.pattern = input.pattern
   }
   for (const [kind, field] of Object.entries(FIELDS_OF)) if (input[field] !== undefined && kind !== fault) throw new BadOrder(`${field} goes with the fault ${kind} only`)
   if (fault === 'slow') order.ms = whole(input.ms, 'ms (how long the answer waits)', 0, 600_000, 5000)
@@ -326,9 +341,11 @@ export class FaultQueue {
     return { ...order }
   }
 
-  take(way: 'call' | 'send', at: { service: ServiceName; method: string; path: string }): FaultOrder | null {
+  /** `fixed`: the paths of the service that look like one with a part that can be anything, and are not. */
+  take(way: 'call' | 'send', at: { service: ServiceName; method: string; path: string; fixed?: readonly string[] | undefined }): FaultOrder | null {
     const kinds: readonly FaultKind[] = way === 'call' ? CALL_FAULTS : SEND_FAULTS
-    const order = this.orders.find(o => kinds.includes(o.fault) && (o.service ?? at.service) === at.service && (o.method ?? at.method) === at.method && at.path.includes(o.path ?? ''))
+    const isLike = (pattern: string) => (at.fixed?.includes(at.path) ? pattern === `/${at.path}` : partsOf(`/${at.path}`, pattern.replace(/\{[^{}/]*\}/g, '{part}')) !== null)
+    const order = this.orders.find(o => kinds.includes(o.fault) && (o.service ?? at.service) === at.service && (o.method ?? at.method) === at.method && at.path.includes(o.path ?? '') && (o.pattern === undefined || isLike(o.pattern)))
     if (!order) return null
     order.left--
     this.orders = this.orders.filter(o => o.left > 0)
@@ -387,6 +404,8 @@ export interface Send {
   again?: readonly number[]
   /** Which attempt this is, for a service that counts them itself. */
   attempt?: number
+  /** Whether the answer is a success, where a vendor takes only some of 200 to 299 for one. */
+  isGood?(answer: SentAnswer): boolean
   /** Whether an answer ends the attempts although it is no success. */
   stops?(answer: SentAnswer): boolean
 }

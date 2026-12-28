@@ -70,7 +70,7 @@ import type { SpecDocumentContext } from '../../editor/registries'
 import { HeldTexts } from '../../restricted/HeldTexts'
 import { AgentChangesBox } from './AgentChangesBox'
 import { AnswerMarkdown } from './AnswerMarkdown'
-import { AnswerProgress, useAnswerProgressWords, type ChatProgress } from './AnswerProgress'
+import { AnswerCost, AnswerProgress, useAnswerProgressWords, type ChatProgress } from './AnswerProgress'
 import { AnswerWaiting } from './AnswerWaiting'
 import { sentencesOf, visibleAnswerText, type ChatPlace } from './answer'
 import { moveToHeading } from './cited-heading'
@@ -108,6 +108,7 @@ import { ModelPicker } from './ModelPicker'
 export const CHAT_PANEL_ID = 'agent-chat'
 
 const NO_ANSWER_STEPS = {}
+const NO_HELPER_NOTES = {}
 
 export interface AskAgentViewProps {
   state: ChatState
@@ -816,7 +817,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
   const text = visibleAnswerText(message.text, streaming)
   const gettingCode = streaming && isGettingCode(message)
   // what the agent did already stays in sight, whatever it waits for now
-  const hasProgress = !gettingCode || message.todo != null || (message.stepCount ?? 0) > 0
+  const hasProgress = !gettingCode || message.todo != null || (message.stepCount ?? 0) > 0 || (message.helpers?.length ?? 0) > 0
   const together = createdTogether(message)
   const createAll = together.length > 0 && props.onApplyAll && (
     <PrimaryButton className="h-7 self-start px-2 text-label-sm" disabled={props.state.busy} onClick={() => props.onApplyAll?.(message.id, together)} data-proposals-create-all="">
@@ -879,6 +880,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           {t('specs.agent.chat.model.answeredWith', { model: message.model })}
         </p>
       )}
+      {props.progress && <AnswerCost message={message} locale={props.locale} />}
       {!streaming && message.skills && message.skills.length > 0 && (
         <p className="text-label-sm text-foreground/70" data-answer-skills="">
           {t('specs.agent.chat.skills.used', { count: message.skills.length, titles: skillTitles(message.skills, (title) => t('specs.agent.chat.skills.deleted', { title })).join(', ') })}
@@ -1652,7 +1654,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   // LIV-2: what an answer does while it is written, on the new screens
   const newScreens = useNewScreens()
   const progress: ChatProgress | undefined = newScreens
-    ? { steps: state.steps ?? NO_ANSWER_STEPS, onRead: store.readSteps, onGoOn: (request) => void store.ask(request), connectingAgain: state.connectingAgain === true }
+    ? { steps: state.steps ?? NO_ANSWER_STEPS, onRead: store.readSteps, helpers: { notes: state.helperNotes ?? NO_HELPER_NOTES, onRead: store.readHelper, onStop: store.stopHelper }, onGoOn: (request) => void store.ask(request), connectingAgain: state.connectingAgain === true }
     : undefined
   // RPO-5.1: which repositories the agent reads, read again when an answer starts, opens one or ends
   const code = useCodeRepositories(part ? null : (readiness ?? null), codeReadKey(state.messages), state.messages.some((m) => m.status === 'streaming'), newScreens)

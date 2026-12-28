@@ -5,14 +5,15 @@
  * A button leads to the place where the thing is done, never only to its page: the comment is open, the suggestion or the passage
  * is in view, the proposal is open in its panel.
  */
-import type { FindingKind, ProjectWait, ProjectWaitAction, ProjectWaitKind } from '@nexgile/platform-client'
+import type { FindingKind, ProjectWait, ProjectWaitAction, ProjectWaitKind, SkillProposalKind } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDateTime, formatNumber, startSentence } from '../../format'
 import { memberQuestionsPath } from '../../guest/paths'
 import { documentPath } from '../agent/chat/answer-changes'
 import { toolWords } from '../automations/model'
+import { sawWords } from '../automations/proposals-model'
 import { DELIVERY_KEYS, demandsHref, todayOf } from '../demands/model'
-import { askedApprovalPath, automationRunPath, differencePath, placeHref, projectPath, ruleChecksPath, rulesFirstPath, statusProposalPath, suggestionHref, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
+import { askedApprovalPath, automationRunPath, differencePath, projectPath, ruleChecksPath, rulesFirstPath, skillProposalPath, statusProposalPath, suggestionHref, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
 import { dayWords } from '../urgent/model'
 import { homeDocumentLabel, PHASE_DOCUMENT_KEYS, type HomePlace } from './home-model'
 
@@ -43,6 +44,7 @@ export const CHIP_KEYS: Readonly<Record<ProjectWaitKind | 'code_differs', string
   code_differs: 'specs.project.waits.chip.codeDiffers',
   suggestion: 'specs.project.waits.chip.suggestion',
   status_proposal: 'specs.project.waits.chip.statusProposal',
+  skill_proposal: 'specs.project.waits.chip.skillProposal',
 }
 
 /** All of a kind together: the choices above the whole list, and what a list that could not be read is called. */
@@ -60,13 +62,14 @@ export const KIND_KEYS: Readonly<Record<ProjectWaitKind, string>> = {
   difference: 'specs.project.waits.kind.difference',
   suggestion: 'specs.project.waits.kind.suggestion',
   status_proposal: 'specs.project.waits.kind.statusProposal',
+  skill_proposal: 'specs.project.waits.kind.skillProposal',
 }
 
 export type ChipTone = 'urgent' | 'approve' | 'differs' | 'proposed' | 'plain'
 /** What a line's chip shows: what is wrong with a passage has the look it has everywhere (UIK-3). */
 export type WaitChip = { finding: FindingKind } | { key: string; tone: ChipTone }
 
-const TONES: Readonly<Partial<Record<ProjectWaitKind, ChipTone>>> = { urgent_fix: 'urgent', blocked_item: 'urgent', approval: 'approve', difference: 'differs', suggestion: 'proposed', status_proposal: 'proposed' }
+const TONES: Readonly<Partial<Record<ProjectWaitKind, ChipTone>>> = { urgent_fix: 'urgent', blocked_item: 'urgent', approval: 'approve', difference: 'differs', suggestion: 'proposed', status_proposal: 'proposed', skill_proposal: 'proposed' }
 
 export function chipOf(wait: ProjectWait): WaitChip {
   if (wait.kind === 'comment' && wait.finding) return { finding: wait.finding }
@@ -99,15 +102,14 @@ export function waitHref(wait: ProjectWait, place: HomePlace): string {
       return waitingTextsPath(orgSlug, projectKey)
     case 'contract_clause':
       return demandsHref(orgSlug, projectKey, { list: wait.listId, demand: wait.demandId })
-    case 'difference': {
-      if (!wait.document) return differencePath(orgSlug, projectKey, wait.number)
-      const document = pathOf(wait.document)
-      return wait.threadId ? threadHref(document, wait.threadId) : wait.anchor ? placeHref(document, wait.anchor) : document
-    }
+    case 'difference':
+      return differencePath(orgSlug, projectKey, wait.number)
     case 'suggestion':
       return suggestionHref(pathOf(wait.document), wait.suggestionId)
     case 'status_proposal':
       return statusProposalPath(orgSlug, projectKey, wait)
+    case 'skill_proposal':
+      return skillProposalPath(orgSlug, projectKey, wait.proposalId)
   }
 }
 
@@ -132,11 +134,21 @@ export function waitTitle(wait: ProjectWait, t: Translate): string {
       return t('specs.restricted.waiting.count', { count: wait.waiting, n: formatNumber(wait.waiting) })
     case 'comment':
       return wait.title ?? t('specs.project.waits.title.comment', { document: homeDocumentLabel(wait.document) })
+    case 'skill_proposal':
+      return t(LEARNED_KEYS[wait.change], { name: wait.title ?? '' })
     case 'difference':
     case 'question_set':
     case 'automation_call':
       return wait.title ?? t(CHIP_KEYS[wait.kind])
   }
+}
+
+const LEARNED_KEYS: Readonly<Record<SkillProposalKind, string>> = {
+  change_skill: 'specs.project.waits.learned.changeSkill',
+  new_skill: 'specs.project.waits.learned.newSkill',
+  new_automation: 'specs.project.waits.learned.newAutomation',
+  remove_skill: 'specs.project.waits.learned.removeSkill',
+  remove_automation: 'specs.project.waits.learned.removeAutomation',
 }
 
 const SIDE_KEYS = { requirement: 'specs.project.waits.side.requirement', design: 'specs.project.waits.side.design', code: 'specs.project.waits.side.code' } as const
@@ -199,6 +211,8 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
       return [{ text: t(wait.byAgent ? 'specs.project.waits.proposedAgent' : name ? 'specs.project.waits.proposedBy' : 'specs.project.waits.proposed', { count: wait.pending, name, when }) }]
     case 'status_proposal':
       return [{ text: t(wait.verdict === 'done' ? 'specs.project.attention.proposedDone' : 'specs.project.attention.proposedPartial', { when }) }]
+    case 'skill_proposal':
+      return [{ text: sawWords(wait, locale, t) }, { text: when }]
   }
 }
 

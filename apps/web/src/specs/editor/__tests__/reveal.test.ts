@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { EditorState, type Transaction } from '@tiptap/pm/state'
 import { parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
-import { revealRange } from '../reveal'
+import { keepInSight, revealRange } from '../reveal'
 
 const HEADER = 57
 const WINDOW = 860
@@ -17,7 +17,8 @@ function page(paragraphs: number) {
   let state = EditorState.create({ schema: specSchema('design'), doc: specSchema('design').nodeFromJSON(parseSpecMarkdown(markdown, 'design').doc) })
   const calls: string[] = []
   const win = { innerHeight: WINDOW, getComputedStyle: () => ({ overflowY: 'auto', overflowX: 'visible' }), scrollBy: (_x: number, y: number) => calls.push(`window ${y}`) }
-  const document = { defaultView: win, scrollingElement: null, body: null }
+  const listeners = new Set<() => void>()
+  const document = { defaultView: win, scrollingElement: null, body: null, addEventListener: (_: string, heard: () => void) => listeners.add(heard), removeEventListener: (_: string, heard: () => void) => listeners.delete(heard) }
   const main = { nodeType: 1, scrollTop: 0, scrollHeight: 100_000, clientHeight: WINDOW - HEADER, scrollWidth: 10, clientWidth: 10, scrollLeft: 0, parentElement: null, ownerDocument: document, getBoundingClientRect: () => ({ top: HEADER, bottom: WINDOW, left: 0, right: 10 }) }
   const top = (pos: number) => HEADER + pos * 10 - main.scrollTop
   const editor = {
@@ -36,7 +37,7 @@ function page(paragraphs: number) {
       coordsAtPos: (pos: number) => ({ top: top(pos), bottom: top(pos) + 20, left: 0, right: 5 }),
     },
   }
-  return { editor: editor as unknown as Parameters<typeof revealRange>[0], main, calls, top, selected: () => state.doc.textBetween(state.selection.from, state.selection.to) }
+  return { editor: editor as unknown as Parameters<typeof revealRange>[0], main, calls, top, act: () => [...listeners].forEach((heard) => heard()), selected: () => state.doc.textBetween(state.selection.from, state.selection.to) }
 }
 
 /** The start and end of the words of heading `n`. */
@@ -67,5 +68,26 @@ describe('going to a place in the text', () => {
     revealRange(p.editor, { from: at.from, to: at.from }, { toTop: true })
     expect(p.top(at.from)).toBeGreaterThan(HEADER)
     expect(p.top(at.from)).toBeLessThan(HEADER + 80)
+  })
+
+  test('the place of what is open beside the text comes into sight, and the caret and the focus stay where they are (LNK-3)', async () => {
+    const p = page(200)
+    const at = heading(p.editor, 150)
+    // not written in yet: the text can be edited later, and does not take the focus then either
+    const view = p.editor.view as { editable: boolean }
+    view.editable = false
+    keepInSight(p.editor as Parameters<typeof keepInSight>[0], 2_000, { placeOf: () => at.from })
+    await Bun.sleep(150)
+    expect(Math.round(p.top(at.from))).toBe(Math.round(HEADER + (WINDOW - HEADER) / 3))
+    view.editable = true
+    p.main.scrollTop = 0
+    await Bun.sleep(150)
+    expect(Math.round(p.top(at.from))).toBe(Math.round(HEADER + (WINDOW - HEADER) / 3))
+    expect(p.calls).toEqual([])
+    // from the first thing the person does it stays where they put it
+    p.act()
+    p.main.scrollTop = 0
+    await Bun.sleep(150)
+    expect(p.main.scrollTop).toBe(0)
   })
 })

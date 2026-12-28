@@ -5,7 +5,7 @@ import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activit
 import type { SpecsChangeActor } from '../store.ts'
 import type { SystemRow } from './store.ts'
 
-export async function said(tx: OrgTx, ctx: SpecsEventContext, actor: SpecsChangeActor, system: Pick<SystemRow, 'id' | 'projectId'>, change: OldSystemChange, more: { repositories?: number; budget_usd?: number; step?: 'sort' | 'write' | 'compare' } = {}): Promise<void> {
+export async function said(tx: OrgTx, ctx: SpecsEventContext, actor: SpecsChangeActor, system: Pick<SystemRow, 'id' | 'projectId'>, change: OldSystemChange, more: { repositories?: number; budget_usd?: number; step?: 'sort' | 'write' | 'check' | 'compare' } = {}): Promise<void> {
   await recordSpecsEvent(tx, ctx, {
     projectId: system.projectId,
     verb: 'specs.old_system.changed',

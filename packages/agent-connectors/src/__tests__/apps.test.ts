@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { checkData, type ObjectData } from '@nexgile/agent-spec/schema'
 import { appIds, APPS, readApp, readExamples } from '../../scripts/read.ts'
 import { modulesOf, schemaFile, versionProblems, versionsOf } from '../../scripts/catalogue.ts'
-import { ask, entryFrom, listIn, loadApp, nextPage, refusalIn, requestOf, SUMMARIES, valueAt, withCodes } from '../index.ts'
+import { accountIn, ask, entryFrom, entryInEvent, isChosen, isMeant, listIn, loadApp, nameOfEntry, nextPage, refusalIn, requestOf, SUMMARIES, timeOfEntry, valueAt, withCodes } from '../index.ts'
 import ALL from '../catalogue/files/all.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { type ActionDescription, entryOf, GROUPS, isList } from '../schema/index.ts'
@@ -32,7 +32,8 @@ describe.each(appIds())('%s', (id) => {
     for (const [name, { event }] of Object.entries(app.starts ?? {})) if (event) expect(examples.starts![name]!.some((one) => one.event !== undefined)).toBeTrue()
   })
 
-  test.each(actions)('%s sends what its examples say, and reads what they answer', (name, action) => {
+  // what a function sends is seen by the common list of tests of the Runtime, which plays the whole talk
+  test.each(actions.filter(([, { code }]) => code === undefined))('%s sends what its examples say, and reads what they answer', (name, action) => {
     for (const raw of examples.actions[name]!) {
       const example = withRun(raw, RUN)
       expect(checkData(action.input, example.input)).toEqual([])
@@ -67,9 +68,16 @@ describe.each(appIds())('%s', (id) => {
         expect(difference(made, example.ask.request)).toBeNull()
         const [entry] = listIn(example.ask.answer, start.ask.answer)!
         expect(entryFrom(entry!, start, names)).toEqual(example.output as never)
+        const output = example.output as JsonObject
+        expect(isChosen(start, example.input as JsonObject, output)).toBeTrue()
+        expect([nameOfEntry(start, output), timeOfEntry(start, output)]).toEqual([expect.any(String), expect.any(Date)])
         if (example.event && start.event) {
-          expect(start.event.is.one_of).toContain(String(valueAt(example.event.body, start.event.is.at)))
-          expect(entryFrom(start.event.value === undefined ? example.event.body : valueAt(example.event.body, start.event.value)!, start, names)).toEqual(example.output as never)
+          const event = example.event.body as Json
+          expect(isMeant(start.event, event)).toBeTrue()
+          // of an entry that comes in both ways, the workflow gets the same, and once
+          if (!start.event.tells_only) expect(entryInEvent(start, event)).toEqual(output)
+          // the account of the examples has got it
+          if (start.event.account !== undefined) expect(accountIn(start.event, event)).toBe(examples.account.id)
         }
         expect(checkData(start.output, example.output)).toEqual([])
       }

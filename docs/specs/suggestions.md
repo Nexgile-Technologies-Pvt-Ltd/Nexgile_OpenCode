@@ -58,7 +58,8 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
   with a note naming the change; rejecting it leaves the comment open, with a note that says who rejected it. The change that a
   [finding](comments.md#take-the-offered-change) offers is such a suggestion too, and can be taken back after it was accepted: the text is as
   before then, the comment is open again, and the suggestion is **withdrawn**.
-- Choosing a suggestion's text selects it in the document and scrolls to it.
+- Choosing a suggestion's text selects it in the document and scrolls to it. A link to a suggestion that is decided already (**Show it** of a
+  settled finding) opens this tab and marks it in the Decided list, also when it is older than the ones listed.
 - **Accept** makes the change part of the document; **Reject** removes it. Both are for project Editors and above; on an
   approved document only for people who may [reopen it](approvals.md), and the panel says so to everybody else who could decide. When an
   accepted suggestion deletes all the text of a list item, a paragraph, a heading or a row of a table, the item, paragraph,

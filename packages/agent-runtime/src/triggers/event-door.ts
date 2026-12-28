@@ -6,6 +6,7 @@ import type { Clock, Json } from '../contracts/index.ts'
 import { SecretUnreadable } from '../secrets/index.ts'
 import { addTrouble, getTrigger, type Store } from '../store/index.ts'
 import { checkSignature, keyOfSecret, LEAST_SECRET_BYTES, type SignedEvent } from './signature.ts'
+import type { HeadersOfStart } from './passed-on.ts'
 import type { Starts } from './starts.ts'
 import type { StartResult } from './types.ts'
 
@@ -17,6 +18,8 @@ export interface EventFromSender {
   /** `refunds.refund.order-returned` */
   trigger: string
   body: Uint8Array
+  /** Of the request, for the connections that pass one of them on. A signature covers the body alone, so of an event that is signed nobody reads them. */
+  headers?: HeadersOfStart
   proof: ({ kind: 'signature' } & Omit<SignedEvent, 'body'>) | { kind: 'access_key'; keyId: string; /** The sender's name for this event, when it gave one. */ eventId: string | null }
 }
 
@@ -52,7 +55,7 @@ export class EventDoor {
   }
 
   /** Rejects with `SecretUnreadable` when the key service is away: the sender comes again later. */
-  async take({ areaId, trigger, body, proof }: EventFromSender): Promise<EventResult> {
+  async take({ areaId, trigger, body, headers, proof }: EventFromSender): Promise<EventResult> {
     const { store, starts } = this.options
     const row = await store.inArea(areaId, (tx) => getTrigger(tx, trigger), 'events.look')
     if (row?.kind !== 'event') return { kind: 'not_proven' }
@@ -61,7 +64,7 @@ export class EventDoor {
       await this.tell(areaId, trigger, wrong)
       return { kind: 'not_proven' }
     }
-    const from = { areaId, trigger, ...(proof.kind === 'signature' ? { id: proof.id, accessKey: null } : { id: proof.eventId, accessKey: proof.keyId }) }
+    const from = { areaId, trigger, ...(proof.kind === 'signature' ? { id: proof.id, accessKey: null } : { id: proof.eventId, accessKey: proof.keyId, ...(headers && { headers }) }) }
     let input: Json
     try {
       input = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)) as Json

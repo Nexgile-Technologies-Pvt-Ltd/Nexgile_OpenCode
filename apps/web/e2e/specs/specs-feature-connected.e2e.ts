@@ -8,14 +8,15 @@
  * with no role on the private project gets neither the feature nor the tab (the API answers 404), and the tab is not
  * offered on a feature shared with someone. A work item's new status reaches the open tab without a reload. **Show as a
  * graph** draws the same items (nothing of it can run) and the list stays under it; by keyboard; axe with the graph
- * open; 320 px. The groups and rights in full (test cases while the Tests module is off, themes, another organisation,
- * deleted items) are tested in platform-api (`feature-connected.integration.ts`).
+ * open; 320 px. **Connections** (LNK-2) beside the text holds the same things. The groups and rights in full (test cases
+ * while the Tests module is off, themes, another organisation, deleted items) are tested in platform-api
+ * (`feature-connected.integration.ts`).
  */
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { editorContent, seedDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -190,4 +191,28 @@ test('DOC-6: the Checkout feature’s Connected tab lists its two specs, their d
   await expect(mia.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await expect(mia.locator('[data-side-panel-tab]').first()).toBeVisible()
   await expect(tab(mia)).toHaveCount(0)
+
+  // "Everything connected" (LNK-2, with the new screens on) holds what the tab holds, takes its place while it is open, and gives it back
+  await setNewScreens(team, true)
+  await openShown(editor, team, featurePage(team, 'CONN', 'checkout'), editor.locator('[data-editor-ready="true"]'))
+  if (!(await panel(editor).isVisible())) await tab(editor).click()
+  await expect(group(editor, 'workItems').locator('[data-connected-item]')).toHaveCount(8)
+  await editor.locator('[data-connections-button]').click()
+  const sheet = editor.locator('[data-side-sheet]')
+  await expect(editor.locator('[data-connections-map]')).toBeVisible()
+  await expect(panel(editor)).toBeHidden()
+  await sheet.locator('[data-connections-view="list"]').click()
+  await sheet.locator('[data-list-group="work_item"] [data-list-fold]').click()
+  const connected = sheet.locator('[data-list-row]')
+  await expect(sheet.locator('[data-list-row^="spec:"]')).toHaveCount(2)
+  await expect(sheet.locator('[data-list-row^="work_item:"]')).toHaveCount(8)
+  for (const name of ['Pay by card', 'Saved cards', ...STATUSES.map((_, i) => `Pay step ${i + 1}`), 'Store the card token', 'Billing', 'src/cart.ts', 'src/pay.ts']) await expect(connected.filter({ hasText: name })).not.toHaveCount(0)
+  await expect(connected.filter({ hasText: 'Search' })).toHaveCount(0)
+  await expectNoSeriousViolations(editor, { include: '[data-side-sheet]' })
+  await sheet.locator('[data-connections-view="map"]').click()
+  await expect(editor.locator('[data-connections-map]')).toBeVisible()
+  await expectNoSeriousViolations(editor, { include: '[data-side-sheet]' })
+  await editor.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
+  await expect(group(editor, 'workItems').locator('[data-connected-item]')).toHaveCount(8)
 })

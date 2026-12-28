@@ -6,7 +6,7 @@ import type { ObjectData } from '../../schema/data.ts'
 import { checkRule, columnsOf, readDraft } from '../../tables/index.ts'
 import { cellOf, readLiteral, readTests, resultOf } from '../feel.ts'
 import { type DmnTable, readDmn, writeDmn } from '../index.ts'
-import { readXml } from '../xml.ts'
+import { attributeOf, readXml } from '../../xml/read.ts'
 import { madeUp, ruleOf } from './made-up.ts'
 
 const EMPTY = { id: 'x', input: { type: 'object', properties: {} }, output: { type: 'object', properties: {} } } as const
@@ -231,6 +231,6 @@ describe('FEEL', () => {
   test('a result with ${…} in it would take values of the case, so a person looks at it', () => expect(resultOf('"${input.x}"', { type: 'string' })).toBeNull())
   test('a text that looks like XML inside of a text is a text', () => {
     const found = readXml('<a b="1 &lt; 2 &#x1F642;">x &amp;lt; y<!-- <c> --><![CDATA[<d>]]></a>')
-    expect(found.ok && [found.root.attributes.get('b'), found.root.text]).toEqual(['1 < 2 🙂', 'x &lt; y<d>'])
+    expect(found.ok && [attributeOf(found.root, 'b'), found.root.text]).toEqual(['1 < 2 🙂', 'x &lt; y<d>'])
   })
 })

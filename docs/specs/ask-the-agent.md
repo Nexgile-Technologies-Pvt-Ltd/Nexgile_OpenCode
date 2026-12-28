@@ -411,6 +411,27 @@ separate questions; you can also ask for it ("use a helper for each country").
   answer on. Operators also have the kill switch `specs.agent_helpers`.
 - An automation's run and a long recovery run have no helpers.
 
+### The cards of the helpers
+
+On the new screens (`specs.new_screens`) each helper has a card under the to-do list and the steps of the answer (LIV-4):
+
+- **What it says**: the part the helper looks into, its state (waits, running, done, stopped, failed) with its time, and the step it is
+  at. One that failed or was ended early says why, one that was stopped says who did it.
+- **Pressed** it opens the helper's steps and, once it is done, **What the helper told the agent**, with its links. That is material for
+  the answer, in the helper's words. Links to what you may not open any more are left out.
+- **Stop this one** ends that helper alone. It stands in the place of the state when you point at the card or reach it with Tab, and
+  beside it on a touch screen.
+- **When all have ended** the cards become one line, such as "3 helpers, 1 stopped, 2 min 40 s", which opens again. It stays open for
+  who had opened a card.
+- **Under the answer** stands what it cost, its helpers included: "This answer cost $0.42, 3 helpers included". Only the person whose
+  chat it is sees it; an answer without a stored cost has no such line.
+- **The panel is closed or folded**: a ring turns around the agent's button while the answer of the open chat is written. After a reload
+  that is known again once the chat was opened.
+- **A copy on a work item** has "Helper 1", "Helper 2" with how each ended and its steps, named by the rights of whoever reads it. What
+  each looked into, what it told the agent and what it cost stay with the chat's owner.
+
+Screen readers are told once when a helper begins and once when it ends.
+
 ## What the agent may change
 
 The agent suggests; it never decides. Documents, knowledge files and code are text other people wrote, and an

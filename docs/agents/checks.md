@@ -656,6 +656,38 @@ A call has the form of another kind of system than its connection. A database ha
 - **The check says:** The connection "archive" is of the kind "sql", and this call is written for "http".
 - **Repair:** Write "table" with "columns", or "query" into "call", or name another connection.
 
+### READ_CHANGES_SOMETHING
+
+A read calls something of a ready connection that changes data there. A read has no limit and no approval, and is not taken back. The change would happen without any of them, so the Runtime refuses it.
+
+`ontology/reads/one-task.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ connection: to-do
+-call: { action: finish-task, version: "1" }
++call: { action: read-task, version: "1" }
+ input:
+```
+
+- **The check says:** "finish-task" of Todoist changes something, and this is a read.
+- **Repair:** Write an action in ontology/actions/ that calls "finish-task", with its limit and its approval, or name something that only reads in line 5 of ontology/reads/one-task.yaml.
+
+### ACTION_CHANGES_NOTHING
+
+An action calls something of a ready connection that only reads. A person would approve something that does not happen, and it would count against a limit.
+
+`ontology/actions/remove-task.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ connection: to-do
+-call: { action: read-task, version: "1" }
++call: { action: delete-task, version: "1" }
+ input:
+```
+
+- **The check says:** "read-task" of Todoist only reads, and this is an action.
+- **Repair:** Write a read in ontology/reads/ that calls "read-task", or name an action that changes something in line 5 of ontology/actions/remove-task.yaml.
+
 ### TEST_ONLY_JUDGED
 
 **A warning.** Only a model decides whether a test has passed. A model can be wrong about it. What a business system shows at the end is a proof.
@@ -676,6 +708,22 @@ A call has the form of another kind of system than its connection. A database ha
 
 - **The check says:** Only a model decides whether this test has passed.
 - **Repair:** Add to "expect" in tests/answered.yaml what a business system shows at the end ("systems"), or which actions happened ("actions").
+
+### PROMPT_DOES_NOT_FIT
+
+A prompt of an MCP server is used in a way that does not fit: a read that gives no prompt, a value that is missing or that the prompt does not have, or an "output" without the field "text". The agent would start without a part of its instructions, so the Runtime would refuse each run.
+
+`agents/answers.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ prompts:                 # what the server says about the way to answer. It is the text that somebody has approved, or the step stops
+-  - { read: house-style }
++  - { read: house-style, with: { language: "${input.language}" } }
+ model: main
+```
+
+- **The check says:** The prompt "house-style" needs a value for ""language"", and there is none.
+- **Repair:** Write in line 8 of agents/answers.yaml: with: { language: "${input.language}" }.
 
 <!-- end -->
 
@@ -1185,7 +1233,7 @@ People can talk with an agent, and it or a helper of it can use an action that h
 
 ### CHAT_WITHOUT_INPUT
 
-People can talk with an agent whose memory, or that of a helper, is about a field of its input. Nobody gives an input in a conversation, so nobody could say whose memory it is. The agent could not answer one message.
+People can talk with an agent whose memory, or that of a helper, is about a field of its input, or whose prompt takes a value from there. Nobody gives an input in a conversation, so nobody could say whose memory it is or what the value is. The agent could not answer one message.
 
 `agents/orders.yaml`, where `-` is wrong and `+` is right:
 

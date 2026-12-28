@@ -120,9 +120,9 @@ async function approval(bench: Bench, context: BrowserContext, more: object = {}
   return { ...opened, role, view, button: (name: string | RegExp) => main(opened.page).getByRole('button', { name }) }
 }
 
-async function question(bench: Bench, context: BrowserContext, form: object) {
+async function question(bench: Bench, context: BrowserContext, form: object, more: object = {}) {
   const role = unique('lead')
-  const { id } = await bench.tell('question', { role, form })
+  const { id } = await bench.tell('question', { role, form, ...more })
   const opened = await at(bench, context, 'finance', `inbox/${id}`, [role, 'approver'])
   await settled(opened.page)
   return { ...opened, view: (): Promise<any> => opened.get(`questions/${id}`) }
@@ -188,6 +188,26 @@ async function views(bench: Bench, context: BrowserContext) {
   return { ...opened, viewName: name, view, chosen: () => main(opened.page).getByRole('combobox', { name: 'View' }).locator('option:checked') }
 }
 
+const DAYS = 'Days to confirm an entry of the business map'
+/** The page of the changed settings, and the changes that somebody has made there: each has its own reason. */
+async function settings(bench: Bench, context: BrowserContext, changes: readonly string[] = []) {
+  const opened = await at(bench, context, 'salon', 'changes', ['administrator'])
+  const now = async (): Promise<number> => (await opened.get('settings')).settings.find((one: any) => one.name === 'confirmWithinDays').value
+  for (const reason of changes) await bench.tell('settings', { area: 'salon', by: opened.id, changes: [{ name: 'confirmWithinDays', value: ((await now()) % 80) + 1, reason }] })
+  await opened.page.reload()
+  await settled(opened.page)
+  const count = async (): Promise<number> => (await opened.get('settings/changes?limit=200')).changes.length
+  return { ...opened, now, count, before: await count(), row: main(opened.page).getByRole('region', { name: 'Settings of this area' }).getByRole('listitem', { name: DAYS }), all: main(opened.page).getByRole('region', { name: 'All changes' }) }
+}
+
+/** A change of another administrator that waits, open on the page. */
+async function waitingChange(bench: Bench, context: BrowserContext) {
+  const { id } = await bench.tell('person', { name: 'Walter', roles: { salon: ['administrator'] } })
+  await bench.tell('settings', { area: 'salon', by: id, changes: [{ name: 'pageOwners', value: [unique('lead').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '')], reason: 'For the handbook' }] })
+  const opened = await settings(bench, context)
+  return { ...opened, waiting: (): Locator => main(opened.page).getByRole('region', { name: 'Waits for another administrator' }) }
+}
+
 export const BUTTONS: Record<string, PressedButton> = {
   'yes to an approval': {
     route: 'approvals.decide',
@@ -251,6 +271,14 @@ export const BUTTONS: Record<string, PressedButton> = {
       const written = (): Locator => page.getByLabel('Why was it late?')
       await written().fill('The truck broke down.')
       return { page, written, words: 'The truck broke down.', button: () => page.getByRole('button', { name: 'Send the answer' }), shows: says(page, /^Your answer to “.*” is in\.|^Your answer arrived\./), count: async () => ((await view()).state === 'answered' ? 1 : 0) }
+    },
+  },
+  'no answer to a system that asks': {
+    route: 'questions.answer',
+    hears: /^“.*” is over without an answer\.|^Your answer arrived\./,
+    async open(bench, context) {
+      const { page, view } = await question(bench, context, { type: 'object', properties: { floor: { type: 'string', title: 'Floor' } }, required: ['floor'] }, { system: 'rooms' })
+      return { page, button: () => page.getByRole('button', { name: 'Do not answer' }), shows: says(page, /^“.*” is over without an answer\.|^Your answer arrived\./), count: async () => ((await view()).state === 'answered' ? 1 : 0) }
     },
   },
   'a file for a question': {
@@ -376,6 +404,46 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, get } = await at(bench, context, AREA, 'sealed-box', ['administrator'], { first: (send) => send('PUT', 'box', { isOn: false, reason: 'For the next test.' }) })
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Allow code' }), 'Reason, for the record', 'Allow it now')
       return { page, ...form, shows: says(page, 'On: code may run in this area.'), count: async () => ((await get('box')).switch?.isOn ? 1 : 0) }
+    },
+  },
+  'a setting that gets a new value': {
+    route: 'settings.set',
+    hears: /^It is changed, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, row, now, count, before } = await settings(bench, context)
+      const form = await inDialog(page, row.getByRole('button', { name: 'Change', exact: true }), 'Reason, for the record', 'Save')
+      const value = ((await now()) % 80) + 1
+      await dialog(page).getByLabel('The new value').fill(String(value))
+      return { page, ...form, shows: () => expect(row).toContainText(new RegExp(`map${value}Set here`)), count: async () => (await count()) - before }
+    },
+  },
+  'a setting that goes back': {
+    route: 'settings.back',
+    hears: /^It is changed, and holds within five seconds\./,
+    async open(bench, context) {
+      const reason = unique('Quarter end')
+      const { page, all, count, before } = await settings(bench, context, [reason, 'Too long'])
+      const older = all.getByRole('listitem').filter({ hasText: reason })
+      const form = await inDialog(page, older.getByRole('button', { name: 'Go back to this' }), 'Reason, for the record', 'Take this value again')
+      return { page, ...form, shows: () => expect(all.getByRole('listitem').first()).toContainText(/The value of change \d+ again\./), count: async () => (await count()) - before }
+    },
+  },
+  'a change that a second administrator agrees to': {
+    route: 'settings.approve',
+    hears: /^You agreed\. The change holds now\./,
+    async open(bench, context) {
+      const { page, waiting, count, before } = await waitingChange(bench, context)
+      await waiting().getByRole('button', { name: 'Agree' }).click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Agree now' }), shows: isGone(waiting), count: async () => (await count()) - before }
+    },
+  },
+  'a change that a second administrator refuses': {
+    route: 'settings.refuse',
+    hears: /^The change is refused\./,
+    async open(bench, context) {
+      const { page, waiting, get } = await waitingChange(bench, context)
+      const form = await inDialog(page, waiting().getByRole('button', { name: 'Refuse' }), 'Reason, for the record', 'Refuse it')
+      return { page, ...form, shows: isGone(waiting), count: async () => ((await get('settings/proposals')).proposals.length === 0 ? 1 : 0) }
     },
   },
   'a release that is activated': {

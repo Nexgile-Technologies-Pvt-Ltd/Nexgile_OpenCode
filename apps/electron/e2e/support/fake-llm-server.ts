@@ -39,6 +39,8 @@ export interface FakeTurn {
   content?: string
   /** Same as `content`. */
   text?: string
+  /** Let so much time pass after each word, as a real model does. Left out: all of them come at once. */
+  everyMs?: number
   /** Hold the stream open this long before finishing (to observe "working" states). */
   delayMs?: number
   /** Hold the stream open until this settles: a test lets the turn finish once it has seen a state. */
@@ -204,9 +206,9 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
           const text = turn.content ?? turn.text
           send({ role: 'assistant', content: '' }, null)
           // Stream word by word so the app's incremental rendering is exercised.
-          if (text) for (const piece of text.split(/(?<= )/)) send({ content: piece }, null)
+          const pieces = text ? text.split(/(?<= )/) : []
           const toolCalls = turn.toolCalls ?? []
-          toolCalls.forEach((call, index) => {
+          const sendCalls = () => toolCalls.forEach((call, index) => {
             send({
               tool_calls: [{
                 index,
@@ -223,8 +225,22 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
             res.end()
           }
           const after = () => (turn.delayMs ? setTimeout(finish, turn.delayMs) : finish())
-          if (turn.holdUntil) void turn.holdUntil.then(after, after)
-          else after()
+          const end = () => {
+            sendCalls()
+            if (turn.holdUntil) void turn.holdUntil.then(after, after)
+            else after()
+          }
+          if (turn.everyMs) {
+            const timer = setInterval(() => {
+              const piece = pieces.shift()
+              if (piece !== undefined && !res.destroyed) return send({ content: piece }, null)
+              clearInterval(timer)
+              if (!res.destroyed) end()
+            }, turn.everyMs)
+            return
+          }
+          for (const piece of pieces) send({ content: piece }, null)
+          end()
           return
         }
         res.writeHead(200, { 'content-type': 'application/json' })

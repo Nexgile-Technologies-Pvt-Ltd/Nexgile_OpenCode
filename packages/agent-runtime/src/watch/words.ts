@@ -1,13 +1,17 @@
 /** Why an entry is not used, in a sentence or two: for its state, for lists, and for the email to its owner. */
 import type { EntryUsers, FindingRow, ToolChangeKind } from '../store/index.ts'
 
-const TOOL_REASONS: Record<ToolChangeKind, (tool: string, connection: string) => string> = {
-  changed: (tool, connection) => `The server "${connection}" has changed the tool "${tool}". The owner has to confirm the new one.`,
-  gone: (tool, connection) => `The server "${connection}" does not offer the tool "${tool}" any more.`,
-  twice: (tool, connection) => `The server "${connection}" offers two different tools with the name "${tool}".`,
-  unusable: (tool, connection) => `The server "${connection}" has changed the tool "${tool}", and the new one cannot be used here.`,
+/** `kind`: "tool", or "prompt" for one that stands beside the tools (`promptKey`). */
+const TOOL_REASONS: Record<ToolChangeKind, (kind: string, name: string, connection: string) => string> = {
+  changed: (kind, name, connection) => `The server "${connection}" has changed the ${kind} "${name}". The owner has to confirm the new one.`,
+  gone: (kind, name, connection) => `The server "${connection}" does not offer the ${kind} "${name}" any more.`,
+  twice: (kind, name, connection) => `The server "${connection}" offers two different ${kind}s with the name "${name}".`,
+  unusable: (kind, name, connection) => `The server "${connection}" has changed the ${kind} "${name}", and the new one cannot be used here.`,
 }
-export const reasonOfTool = ({ kind, tool, connection }: { kind: ToolChangeKind; tool: string; connection: string }): string => TOOL_REASONS[kind](tool, connection)
+export const reasonOfTool = ({ kind, tool, connection }: { kind: ToolChangeKind; tool: string; connection: string }): string => {
+  const isPrompt = tool.startsWith('prompt:')
+  return TOOL_REASONS[kind](isPrompt ? 'prompt' : 'tool', isPrompt ? tool.slice('prompt:'.length) : tool, connection)
+}
 
 const MOST_USERS = 3
 

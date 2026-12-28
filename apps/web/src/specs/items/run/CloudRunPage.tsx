@@ -1,0 +1,253 @@
+/**
+ * The page of one cloud run, `/o/:orgSlug/specs/:projectKey/items/:itemKey/runs/:runId` (CWK-2): what was asked, what started it, what
+ * each step did with its time and its numbers, and what a person does now: **Ask for a change**, **Read pull request 219**. Each round has steps of
+ * its own; the one that a person asked for last stands open, with their words.
+ *
+ * It stays as new as the run (`run-live.ts`). A run without steps, made before they existed, is the panel as it always was.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Shield } from 'lucide-react'
+import { isActiveCloudRunStatus, type CloudRun, type SpecProjectDetail, type WorkItemDetail } from '@nexgile/platform-client'
+import { relativeTime } from '../../../cloud/agents/relative-time'
+import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
+import { serverNow } from '../../../server-clock'
+import { nameProps } from '../../../shell/display'
+import NotFoundPage from '../../../shell/NotFoundPage'
+import type { CurrentOrg } from '../../../shell/OrgRoute'
+import { usePageHeadingFocus } from '../../../shell/page-heading'
+import { platform } from '../../../shell/platform'
+import { useSession } from '../../../shell/session'
+import { PageBar } from '../../components/PageBar'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../../components/parts'
+import { ProjectFrame } from '../../components/ProjectFrame'
+import { useSearchAndAgent } from '../../components/useSearchAndAgent'
+import { useProjectEvents, type SpecsClient } from '../../hooks/useSpecsProject'
+import { WithProject } from '../../pages/ProjectHomePage'
+import { workItemPath } from '../../paths'
+import { awaitsPullRequest, canStop } from '../cloud-run-model'
+import { CloudRunPanelView } from '../CloudRunPanel'
+import { AskForChange } from './AskForChange'
+import { useCloudRun } from './run-live'
+import { barWords, dollars, effortWords, hasSteps, nowWords, pullRequestNumber, pullRequestStateOf, STAGE_CHIPS, stageOf, startedWords, stepNow, stepsOf } from './run-model'
+import { RunNotes, RunWays } from './RunNotes'
+import { RunStepList } from './RunSteps'
+import '../item-screen.css'
+import './run.css'
+
+/** The item of the run, for its title and what became of the pull request; null until it is read, and when it cannot be. */
+function useItemOf(client: SpecsClient, orgId: string, itemKey: string): { item: WorkItemDetail | null; reload(): void } {
+  const [item, setItem] = useState<WorkItemDetail | null>(null)
+  const isThere = useRef(true)
+  useEffect(() => {
+    isThere.current = true
+    return () => { isThere.current = false }
+  }, [])
+  const reload = useCallback(() => {
+    client.call('specs.workItems.get', { params: { orgId, key: itemKey } }).then(
+      (read) => { if (isThere.current) setItem(read) },
+      () => {}, // the run says the rest, with the item's key for a title
+    )
+  }, [client, orgId, itemKey])
+  useEffect(reload, [reload])
+  return { item, reload }
+}
+
+function RunPage({ org, project, itemKey, runId, client }: { org: CurrentOrg; project: SpecProjectDetail; itemKey: string; runId: string; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const { session } = useSession()
+  const state = useCloudRun(client, org.orgId, runId)
+  const { item, reload: reloadItem } = useItemOf(client, org.orgId, itemKey)
+  const { run, reload } = state
+  useProjectEvents(org.orgId, project.id, () => {
+    void reload()
+    reloadItem()
+  })
+  // The pull request is linked to the item a moment after the run ends
+  const status = run?.status
+  useEffect(() => {
+    if (status) reloadItem()
+  }, [status, run?.prUrl, reloadItem])
+  const actions = useSearchAndAgent(org, project)
+  const isOfItem = !run || run.itemKey === itemKey || run.itemKeys.includes(itemKey)
+  if (state.is === 'missing' || !isOfItem || (run && run.projectId !== project.id)) return <NotFoundPage />
+  const now = serverNow()
+  const chip = run && STAGE_CHIPS[stageOf(run, pullRequestStateOf(item, run))]
+  const allowed = project.allowed
+  const me = session?.user.id ?? ''
+  return (
+    <ProjectFrame
+      orgSlug={org.slug}
+      project={project}
+      current="items"
+      title={t('specs.cloudRun.page.title', { key: itemKey })}
+      bar={<PageBar title={t('specs.cloudRun.page.title', { key: itemKey })} isHeading={!run} state={chip && { label: t(chip.key), tone: chip.tone }} actions={actions} />}
+    >
+      <div className="run-page">
+        {state.is === 'loading' && <SkeletonRows rows={6} label={t('specs.cloudRun.page.loading')} />}
+        {run && (hasSteps(run)
+          ? <RunOnPage org={org} project={project} itemKey={itemKey} item={item} run={run} me={me} now={now} isStopping={state.isStopping} onStop={() => void state.stop()} onAsk={state.askForChange} />
+          : (
+            <>
+              <RunHeading org={org} project={project} itemKey={itemKey} item={item} run={run} now={now} />
+              <CloudRunPanelView orgSlug={org.slug} projectKey={project.key} runs={[run]} me={me} allowed={allowed} now={now} stopping={state.isStopping} onStop={() => void state.stop()} />
+            </>
+          ))}
+        {state.problem && <SpecsProblemNotice problem={state.problem} onRetry={state.problem.retryable ? () => void reload() : undefined} />}
+      </div>
+    </ProjectFrame>
+  )
+}
+
+interface OfRun {
+  org: CurrentOrg
+  project: SpecProjectDetail
+  itemKey: string
+  item: WorkItemDetail | null
+  run: CloudRun
+  now: number
+}
+
+/** The item, or the story when the run builds the whole of it, and what started it. */
+function RunHeading({ org, project, itemKey, item, run, now }: OfRun) {
+  const { t, i18n } = useTranslation()
+  const heading = usePageHeadingFocus()
+  const isStory = run.story !== null && run.itemKeys.length > 1
+  const title = isStory ? run.story!.title : item?.title ?? run.taskTitle ?? itemKey
+  return (
+    <div className="min-w-0 flex-1 basis-80">
+      <p className="text-label-sm text-foreground/70" data-run-started-by="">
+        <ShellLink href={workItemPath(org.slug, project.key, itemKey)} className="font-mono underline underline-offset-2" data-run-item="">{itemKey}</ShellLink>
+        {', '}{startedWords(run, t)} <time dateTime={run.createdAt}>{relativeTime(run.createdAt, now, i18n.language || 'en') ?? ''}</time>
+      </p>
+      <h1 ref={heading} tabIndex={-1} className="run-title" data-run-title="" {...nameProps(title, 300)} />
+      {isStory && (
+        <p className="text-label-sm text-foreground/70" data-run-story={run.story!.id}>
+          {t('specs.cloudRun.page.wholeStory', { count: run.itemKeys.length })}{' '}
+          {run.itemKeys.map((key, n) => <span key={key}>{n > 0 && ', '}<ShellLink href={workItemPath(org.slug, project.key, key)} className="font-mono underline underline-offset-2">{key}</ShellLink></span>)}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** The page as data (unit tests render it with `react-dom/server`). */
+export function RunOnPage({ org, project, itemKey, item, run, me, now, isStopping, onStop, onAsk }: OfRun & { me: string; isStopping: boolean; onStop(): void; onAsk(text: string, key: string): Promise<void> }) {
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language || 'en'
+  const [isAsking, setIsAsking] = useState(false)
+  const [draft, setDraft] = useState('')
+  const stage = stageOf(run, pullRequestStateOf(item, run))
+  const steps = stepsOf(run, run.round)
+  const atWork = stepNow(run)
+  const number = run.prUrl && pullRequestNumber(run.prUrl)
+  const effort = effortWords(run, now, t, locale)
+  const chip = STAGE_CHIPS[stage]
+  return (
+    <>
+      <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3">
+        <RunHeading org={org} project={project} itemKey={itemKey} item={item} run={run} now={now} />
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="item-state" data-tone={chip.tone} data-run-stage={stage}>{t(chip.key)}</span>
+          {run.mayAskForChange && <SecondaryButton onClick={() => setIsAsking(true)} className="h-8 !px-3 text-label-sm" data-run-ask-change="">{t('specs.cloudRun.change.title')}</SecondaryButton>}
+          {canStop(run, me, project.allowed) && (
+            <SecondaryButton onClick={onStop} disabled={isStopping} aria-disabled={isStopping} className="h-8 !px-3 text-label-sm text-destructive" data-run-stop="">
+              {t(isStopping ? 'specs.cloudRun.panel.stopping' : 'specs.cloudRun.panel.stop')}
+            </SecondaryButton>
+          )}
+          {run.prUrl && (
+            <a href={run.prUrl} target="_blank" rel="noopener noreferrer" className={`${PRIMARY_BUTTON_CLASS} h-8 !px-3 text-label-sm`} data-run-pr={run.prUrl}>
+              {number ? t('specs.cloudRun.page.readPullRequest', { number }) : t('specs.cloudRun.page.readAPullRequest')}
+            </a>
+          )}
+        </div>
+      </div>
+      <p aria-live="polite" aria-atomic="true" className="sr-only" data-run-aloud="">{t(chip.key)}{atWork ? `. ${barWords(steps, steps.indexOf(atWork), t)}` : ''}</p>
+      <div className="run-columns">
+        <section aria-labelledby="run-did" className="run-card" data-run-did="">
+          <header>
+            <h2 id="run-did" className="text-body font-semibold">{t(isActiveCloudRunStatus(run.status) ? 'specs.cloudRun.page.doing' : 'specs.cloudRun.page.did')}</h2>
+            {effort && <span className="text-label-sm text-foreground/70" data-run-effort="">{effort}</span>}
+          </header>
+          {stage === 'works' && run.status === 'running' && <p className="text-label-sm font-medium" data-run-now="">{t('specs.cloudRun.now.line', { what: nowWords(atWork, t, locale) })}</p>}
+          {stage === 'starting' && <p className="text-label-sm" data-run-starting="">{t('specs.cloudRun.now.starting')}</p>}
+          {awaitsPullRequest(run, now) && <p className="text-label-sm" data-run-pr-pending="">{t('specs.cloudRun.steps.reason.awaitsPullRequest')}</p>}
+          <RunNotes orgSlug={org.slug} projectKey={project.key} run={run} now={now} />
+          <Rounds run={run} now={now} />
+          {stage === 'ready' && <p className="text-label-sm font-medium" data-run-left="">{t(run.mayAskForChange ? 'specs.cloudRun.page.leftOrChange' : 'specs.cloudRun.page.left')}</p>}
+          <p className="run-only-people"><Shield aria-hidden="true" className="size-3.5 shrink-0" /><span>{t('specs.cloudRun.page.onlyPeople')}</span></p>
+        </section>
+        <About org={org} project={project} run={run} />
+      </div>
+      {isAsking && <AskForChange run={run} text={draft} onText={setDraft} onAsk={onAsk} onClose={() => setIsAsking(false)} />}
+    </>
+  )
+}
+
+function ChangeWords({ run, round }: { run: CloudRun; round: number }) {
+  const change = run.changes.find((c) => c.round === round)
+  return change ? <blockquote dir="auto" className="run-change" data-run-change={round}>{change.text}</blockquote> : null
+}
+
+/** The round that is at work or was the last, and under it the ones before, folded. */
+function Rounds({ run, now }: { run: CloudRun; now: number }) {
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language || 'en'
+  const asked = run.changes.find((change) => change.round === run.round)
+  const before = Array.from({ length: run.round - 1 }, (_, i) => run.round - 1 - i).filter((round) => stepsOf(run, round).length > 0)
+  return (
+    <>
+      {run.round > 1 && (
+        <div className="flex flex-col gap-1">
+          <h3 className="text-label-sm font-semibold" data-run-round={run.round}>
+            {asked
+              ? t('specs.cloudRun.page.roundAsked', { n: run.round, name: asked.askedByName ?? t('specs.cloudRun.panel.deletedUser'), when: relativeTime(asked.at, now, locale) ?? '' })
+              : t('specs.cloudRun.page.round', { n: run.round })}
+          </h3>
+          <ChangeWords run={run} round={run.round} />
+        </div>
+      )}
+      <RunStepList steps={stepsOf(run, run.round)} now={now} label={t(run.round > 1 ? 'specs.cloudRun.page.stepsOfRound' : 'specs.cloudRun.page.steps', { n: run.round })} />
+      {before.map((round) => (
+        <details key={round} data-run-round-before={round}>
+          <summary className="cursor-pointer text-label-sm font-medium">{t('specs.cloudRun.page.round', { n: round })}</summary>
+          <div className="mt-2 flex flex-col gap-1">
+            <ChangeWords run={run} round={round} />
+            <RunStepList steps={stepsOf(run, round)} now={now} label={t('specs.cloudRun.page.stepsOfRound', { n: round })} />
+          </div>
+        </details>
+      ))}
+    </>
+  )
+}
+
+/** Where it worked: the workspace, the code and the limit, for who wants to look closer. */
+function About({ org, project, run }: { org: CurrentOrg; project: SpecProjectDetail; run: CloudRun }) {
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language || 'en'
+  const none = <span className="text-foreground/70">{t('specs.cloudRun.panel.none')}</span>
+  return (
+    <section aria-labelledby="run-about" className="run-card" data-run-about="">
+      <h2 id="run-about" className="text-body font-semibold">{t('specs.cloudRun.page.about')}</h2>
+      <dl className="run-facts">
+        <dt>{t('specs.cloudRun.panel.workspace')}</dt>
+        <dd>{run.workspaceName !== null ? <span {...nameProps(run.workspaceName)} /> : <span className="text-foreground/70">{t('specs.cloudRun.panel.workspaceGone')}</span>}</dd>
+        <dt>{t('specs.cloudRun.panel.repository')}</dt>
+        <dd className="font-mono break-all">{run.repository ?? none}</dd>
+        <dt>{t('specs.cloudRun.panel.branch')}</dt>
+        <dd className="font-mono break-all" data-run-branch="">{run.branch ?? none}</dd>
+        {run.seesCosts && (
+          <>
+            <dt>{t('specs.cloudRun.panel.cost')}</dt>
+            <dd data-run-cost="">{t('specs.cloudRun.page.costOf', { spent: dollars(run.spentUsd ?? 0, locale), limit: dollars(run.budgetUsd, locale) })}</dd>
+          </>
+        )}
+      </dl>
+      <div className="flex flex-wrap gap-2 empty:hidden"><RunWays orgSlug={org.slug} projectKey={project.key} run={run} /></div>
+    </section>
+  )
+}
+
+export default function CloudRunPage({ projectKey, itemKey, runId, client = platform }: { projectKey: string; itemKey: string; runId: string; client?: SpecsClient }) {
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <RunPage key={`${org.orgId}:${runId}`} org={org} project={project} itemKey={itemKey} runId={runId} client={client} />} />
+}

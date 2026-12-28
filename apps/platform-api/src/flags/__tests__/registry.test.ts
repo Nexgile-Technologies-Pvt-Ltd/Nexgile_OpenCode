@@ -25,7 +25,7 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and cloud.git_relay (RPO-9, off until its steps outside are done) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.new_screens (UIK-1, off until every new screen is there) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic)', () => {
+  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and cloud.git_relay (RPO-9, off until its steps outside are done) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.run_steps (CWK-2, off until the screens that show the steps are there) and specs.new_screens (UIK-1, off until every new screen is there) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
       ['cloud.git_relay', false, '2027-06-20'],
@@ -35,6 +35,7 @@ describe('the registry', () => {
       ['specs.knowledge_relay', false, '2027-06-20'],
       ['specs.knowledge_connected_sources', false, '2027-06-20'],
       ['specs.knowledge_recordings', false, '2027-06-20'],
+      ['specs.run_steps', false, '2027-06-25'],
       ['specs.new_screens', false, '2027-06-25'],
       ['studio.enabled', false, '2027-06-20'],
       // BAS-1: one for each group of "Studio without gaps"
@@ -56,6 +57,8 @@ describe('the registry', () => {
       'specs.agentJobs.create': 'specs.agent_drafting',
       // SAG-09: starting an Ask the agent chat and sending a message (reading, applying and deleting are not)
       'specs.agentChats.create': 'specs.agent_chat',
+      // CWK-2: another round of a cloud run (reading and stopping runs are not)
+      'specs.cloudRuns.askForChange': 'specs.run_steps',
       'specs.agentChats.send': 'specs.agent_chat',
       // AGT-7: the list of models a chat may name (a chat's model is refused in the route; turns use the default)
       'specs.agentModels.list': 'specs.agent_chat_models',
@@ -641,6 +644,7 @@ describe('the registry', () => {
       'specs.codeSorts.create': 'specs.code_sorts',
       'specs.codeSorts.start': 'specs.code_sorts',
       'specs.codeSorts.decide': 'specs.code_sorts',
+      'specs.ruleVerdicts.decide': 'specs.rule_verdicts',
       'specs.testRuns.importResults': 'specs.rule_tests',
       'specs.testRuns.exportCases': 'specs.rule_tests',
       'specs.testAccounts.environments': 'specs.rule_tests',
@@ -678,6 +682,13 @@ describe('the registry', () => {
       'specs.codeUploads.addVersion': 'specs.code_uploads',
       'specs.codeUploads.part': 'specs.code_uploads',
       'specs.codeUploads.complete': 'specs.code_uploads',
+      // OLD-8: making test data and using it (reading, downloading and deleting it is not behind it)
+      'specs.testData.create': 'specs.test_data',
+      'specs.testData.setPlan': 'specs.test_data',
+      'specs.testData.decide': 'specs.test_data',
+      'specs.testData.keep': 'specs.test_data',
+      'specs.testData.update': 'specs.test_data',
+      'specs.testData.setOfCase': 'specs.test_data',
       'specs.returnedFiles.read': 'specs.returned_files',
       'specs.returnedFiles.add': 'specs.returned_files',
       // DRD-8: changing what is known of a file's pictures (reading it is not behind it)
@@ -709,8 +720,8 @@ describe('the registry', () => {
     for (const id of STUDIO_ROUTE_IDS) expect(routes.get(id)?.[0]).toBe('studio.enabled')
     // LIB-1: what is noted about agents is behind its own switch beside it
     for (const id of routes.keys()) if (id.startsWith('studio.registry.')) expect(routes.get(id)).toEqual(['studio.enabled', 'studio.gaps.lib'])
-    // ORG-1: who sees a project is behind a switch of its own; whatever one shows is not
-    const ofAccess = STUDIO_ROUTE_IDS.filter((id) => /^studio\.(access|groups)\./.test(id))
+    // ORG-1 and ORG-4: who sees a project and what is locked in it are behind a switch of their own; whatever a project shows is not
+    const ofAccess = STUDIO_ROUTE_IDS.filter((id) => /^studio\.(access|groups|locks)\./.test(id))
     expect(ofAccess.length).toBeGreaterThan(10)
     expect(STUDIO_ROUTE_IDS.filter((id) => routes.get(id)?.includes('studio.gaps.org'))).toEqual(ofAccess)
     expect([...routes.keys()].filter((id) => !id.startsWith('specs.') && !id.startsWith('studio.')).sort()).toEqual([

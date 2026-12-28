@@ -198,6 +198,56 @@
         {
           "type": "object",
           "properties": {
+            "resource": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:",
+              "maxLength": 1000,
+              "description": "The address of one text of the MCP server. A field of the input stands in braces: \"invoices://{invoiceId}\"."
+            }
+          },
+          "required": [
+            "resource"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "description": "The name of one prompt of the MCP server."
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "description": "The digest of the prompt: its description, its values and its text with a sign in place of each value that comes later. When the server changes one of them, the prompt is refused."
+            },
+            "values": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 10000
+              },
+              "description": "For each value of the prompt a fixed text, which the server gets, or a field of the input: \"${input.customer}\". The server never sees a field of the input. Without \"values\", each field of the input is the value of the same name."
+            }
+          },
+          "required": [
+            "prompt",
+            "digest"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
             "table": {
               "type": "string",
               "minLength": 1,
@@ -452,6 +502,43 @@
             "version"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "What the ready connection does, by its id in the catalogue: \"find-tasks\"."
+            },
+            "version": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,3}$",
+              "description": "The version of it with which the package was tested, in quotes. A newer one can ask for something else."
+            },
+            "values": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "What it gets, where the input has no field of the same name: a fixed value, or \"${input.orderId}\". A field of the input that has the same name goes in by itself."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "description": "The most entries, for one that gives a list. Its pages are read until then."
+            }
+          },
+          "required": [
+            "action",
+            "version"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -501,9 +588,22 @@
                 "time",
                 "email",
                 "uri",
-                "file"
+                "file",
+                "sql",
+                "openapi"
               ],
               "description": "What the text holds. \"decimal\" is an exact number, such as an amount."
+            },
+            "database": {
+              "type": "string",
+              "enum": [
+                "postgres",
+                "sqlserver",
+                "mysql",
+                "mariadb",
+                "oracle"
+              ],
+              "description": "The kind of database that has to read it, for the format \"sql\"."
             },
             "enum": {
               "minItems": 1,

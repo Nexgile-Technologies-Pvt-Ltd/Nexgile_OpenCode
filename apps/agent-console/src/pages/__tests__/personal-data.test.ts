@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { textsOf } from '../../i18n/index.ts'
+import { textsOf } from '../../i18n/all.ts'
 import { type Content, type Kind, kindsInWords, PERSONAL, type Rule } from '../kinds.ts'
 import { linesOf } from '../PersonalData.tsx'
 

@@ -57,6 +57,7 @@ export function TryColumn({ client, params, store, model, nameOf, mayEdit, isOne
     const all = seen?.steps ?? []
     return inPlace(isOver ? all.map((step) => endedWith(step, endedAt)) : all, standingOf)
   }, [seen?.steps, isOver, endedAt, standingOf])
+  const fileNames = useMemo(() => Object.assign({}, ...steps.map(({ files }) => files)) as Record<string, string>, [steps])
   const once = useOnce()
   const press = usePress(tryProblem)
   const say = useCallback<Say>(async (what) => {
@@ -130,7 +131,7 @@ export function TryColumn({ client, params, store, model, nameOf, mayEdit, isOne
         <div className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-sunken p-3" data-try-result={result.state}>
           <h3 className="font-semibold">{t('studio.try.page.result')}</h3>
           {result.problem && <p dir="auto" className="text-destructive wrap-anywhere">{failedStep ? t('studio.try.page.problemAt', { step: stepTitle(t, nameOf(failedStep)), problem: result.problem.message }) : result.problem.message}</p>}
-          <Shown label={t('studio.try.page.output')} value={result.output} fields={[]} name="result" />
+          <Shown label={t('studio.try.page.output')} value={result.output} fields={[]} name="result" files={fileNames} />
           {!result.problem && result.output === null && <p className="text-secondary">{t('studio.try.page.noOutput')}</p>}
         </div>
       )}

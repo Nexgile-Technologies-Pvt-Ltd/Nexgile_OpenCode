@@ -3,7 +3,7 @@ import type { JsonObject } from '../contracts/json.ts'
 import { all, one, sqlOf, type AreaTx } from './internal.ts'
 import type { ReleaseState } from './releases.ts'
 
-export type TriggerKind = 'manual' | 'api' | 'event' | 'schedule'
+export type TriggerKind = 'manual' | 'api' | 'event' | 'app' | 'schedule'
 
 export interface TriggerRow {
   /** `refunds.refund.daily`: the package, the workflow and the name of the start in it. */
@@ -138,6 +138,20 @@ export async function listNamedStarts(tx: AreaTx, by: { workflow: string; packag
     where t.area_id = ${tx.area} and (${id}::text is null or t.id = ${id}) and (${workflow}::text is null or t.workflow = ${workflow}) and (${name}::text is null or t.package = ${name})
       and (${trigger}::text is null or t.id = t.package || '.' || t.workflow || '.' || ${trigger})
     order by t.id`)
+}
+
+/** Which of these names a start has had already, whether a run came of them or not. */
+export async function knownTriggerEvents(tx: AreaTx, triggerId: string, names: readonly string[]): Promise<Set<string>> {
+  if (names.length === 0) return new Set()
+  const rows = await sqlOf(tx)<{ key: string }>`select key from trigger_events where area_id = ${tx.area} and trigger_id = ${triggerId} and key = any(array(select jsonb_array_elements_text(${JSON.stringify(names)}::text::jsonb)))`
+  return new Set(rows.map(({ key }) => key))
+}
+
+/** Something that has happened cannot start a run, now and the next time that somebody hears of it. False: that was known. */
+export async function refuseTriggerEvent(tx: AreaTx, event: { id: string; triggerId: string; key: string; at: Date }): Promise<boolean> {
+  return (await sqlOf(tx)`
+    insert into trigger_events (area_id, id, trigger_id, key, state, received_at, handled_at) values (${tx.area}, ${event.id}, ${event.triggerId}, ${event.key}, 'refused', ${event.at}, ${event.at})
+    on conflict (area_id, trigger_id, key) do nothing returning id`).length > 0
 }
 
 export async function endTriggerEvent(tx: AreaTx, eventId: string, { runId, at }: { runId: string; at: Date }): Promise<boolean> {

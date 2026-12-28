@@ -270,13 +270,34 @@ const findNationalPhones = (text: string, out: Found): Rest =>
     if (!DATE.test(m[0]) && phoneWordBefore(text, m.index)) add(out, m)
   })
 
+// ── as one pattern each ─────────────────────────────────────────────────────
+
+/** Between two groups of a card, in one pattern. */
+const JOINED = [SAME_LINE, NEXT_LINE, NEXT_CELL].map(({ source }) => source.slice(1, -1)).join('|')
+const NO_GROUP_BEFORE = String.raw`(?<!(?:[\p{LC}\p{N}_+]|\p{N}\.|[\p{LC}\p{N}]-))`
+/** The countries by the length of an account there. */
+const COUNTRIES = new Map<number, string[]>()
+for (const [country, length] of Object.entries(IBAN_LENGTHS)) COUNTRIES.set(length, [...(COUNTRIES.get(length) ?? []), country])
+
+/**
+ * Each kind as patterns that fit at least everywhere where it can be found: whoever reads a text that is still being written looks with them for
+ * what could still become one (`settled.ts`).
+ */
+export const WIDE_SHAPES: Readonly<Record<Exclude<FirstShape, 'secret'>, readonly RegExp[]>> = {
+  card: [String.raw`\d{13,19}`, String.raw`\d(?:(?:${JOINED})\d){12,18}`, ...CARD_LAYOUTS.map((layout) => [...layout].map((size) => String.raw`\d{${size}}`).join(`(?:${JOINED})`))].map((digits) => new RegExp(NO_GROUP_BEFORE + digits, 'u')),
+  iban: [...COUNTRIES].map(([length, countries]) => new RegExp(String.raw`(?<![\p{LC}\p{N}])(?:IBAN)?(?:${countries.join('|')}) ?\d{2}(?:(?:[ -]|${LINE_BREAK.source.slice(1)})?[A-Z0-9]){${length - 4}}`, 'iu')),
+  us_ssn: [SSN],
+  email: [new RegExp(String.raw`${ANY_LOCAL_CHAR.source}{1,64}(?:@[\p{L}\p{N}.-]{0,254})?`, 'u')],
+  phone: [PHONE_WITH_COUNTRY, PHONE_AMERICAN, PHONE_NATIONAL, PHONE_CHINESE],
+}
+
 // ── all kinds ───────────────────────────────────────────────────────────────
 
 const digitsOf = (value: string) => value.replace(/\D/g, '')
 
 /** The surer kind wins where two overlap: a key that holds the digits of a card, a card that also looks like a phone number. */
-const FIRST_SHAPES = ['secret', 'iban', 'card', 'us_ssn', 'email', 'phone'] as const satisfies readonly ContentShape[]
-type FirstShape = (typeof FIRST_SHAPES)[number]
+export const FIRST_SHAPES = ['secret', 'iban', 'card', 'us_ssn', 'email', 'phone'] as const satisfies readonly ContentShape[]
+export type FirstShape = (typeof FIRST_SHAPES)[number]
 const RANK = Object.fromEntries(FIRST_SHAPES.map((kind, i) => [kind, i])) as Readonly<Record<FirstShape, number>>
 /** The same for what is looked for only where an area asks for it. */
 const MORE_RANK: readonly ContentShape[] = ['passport', 'health_id', 'national_id', 'tax_id', 'bank_code', 'driving_licence', 'birth_date', 'ip_address', 'mac_address', 'location', 'number_plate', 'user_name', 'address', 'name']
@@ -285,16 +306,8 @@ const NOTHING_MORE: ReadonlySet<ContentShape> = new Set()
 
 const WITH_DIGITS = [findCards, findIbans, findSocialSecurityNumbers, findPhonesWithCountry, findAmericanPhones, findChinesePhones, findNationalPhones]
 
-/** Every value in a text that was read already, by its place in the text as it is written, in order and without overlaps. */
-export const findInReading = (text: string, reading: Reading, asked?: ReadonlySet<ContentShape>): ContentHit[] => atOnce(findAll(text, reading, asked))
-
-/**
- * `asked`: the kinds that the area does something with in this place. What is looked for only on request counts from there, and the first six
- * kinds as ever: they are found also when the area lets them through.
- *
- * In a long text it rests between two kinds, and after many places of one.
- */
-export function* findAll(text: string, { read, startOf, endOf }: Reading, asked: ReadonlySet<ContentShape> = NOTHING_MORE): Generator<void, ContentHit[]> {
+/** Every value of the first six kinds in a text that was read already, also those that lie over each other. In a long text it rests between two kinds. */
+export function* findFirst(read: string): Generator<void, Array<ContentHit & { kind: FirstShape }>> {
   const rests = isLong(read)
   const found: Array<ContentHit & { kind: FirstShape }> = []
   const add: Found = (kind, start, end, value) => found.push({ kind, start, end, value })
@@ -310,9 +323,21 @@ export function* findAll(text: string, { read, startOf, endOf }: Reading, asked:
     }
   }
   if (rests) yield
-  found.sort((a, b) => a.start - b.start || RANK[a.kind] - RANK[b.kind] || b.end - a.end)
+  return found.sort((a, b) => a.start - b.start || RANK[a.kind] - RANK[b.kind] || b.end - a.end)
+}
+
+/** Every value in a text that was read already, by its place in the text as it is written, in order and without overlaps. */
+export const findInReading = (text: string, reading: Reading, asked?: ReadonlySet<ContentShape>): ContentHit[] => atOnce(findAll(text, reading, asked))
+
+/**
+ * `asked`: the kinds that the area does something with in this place. What is looked for only on request counts from there, and the first six
+ * kinds as ever: they are found also when the area lets them through.
+ *
+ * In a long text it rests between two kinds, and after many places of one.
+ */
+export function* findAll(text: string, { read, startOf, endOf }: Reading, asked: ReadonlySet<ContentShape> = NOTHING_MORE): Generator<void, ContentHit[]> {
   const out: ContentHit[] = []
-  for (const hit of found) {
+  for (const hit of yield* findFirst(read)) {
     const last = out.at(-1)
     if (!last || hit.start >= last.end) out.push(hit)
     else if (RANK[hit.kind] < RANK[last.kind as FirstShape]) out[out.length - 1] = hit

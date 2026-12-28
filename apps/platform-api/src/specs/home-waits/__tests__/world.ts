@@ -4,6 +4,7 @@
  */
 import type { ProjectWaitKind } from '@nexgile/platform-client'
 import { aSpec, type Admin } from '../../../handover/__tests__/world.ts'
+import { wordingKey } from '../../rule-certainty.ts'
 
 const id = () => Bun.randomUUIDv7()
 const SHA = 'a'.repeat(64)
@@ -22,9 +23,9 @@ export interface WaitsFor {
 }
 
 /** The light kinds are made first, so that a list in the order of its age is wrong. */
-export const MADE = ['status_proposal', 'suggestion', 'difference', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
+export const MADE = ['status_proposal', 'suggestion', 'skill_proposal', 'difference', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
 /** Their places in the list. */
-export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'status_proposal', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
+export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'status_proposal', 'suggestion', 'skill_proposal'] as const satisfies readonly ProjectWaitKind[]
 
 export const dayAt = (now: number, days: number): string => new Date(now + days * DAY).toISOString().slice(0, 10)
 
@@ -56,10 +57,11 @@ export async function anApproval(sql: Admin, o: WaitsFor, of: { at?: Date; title
   return { id: request, specId: spec.id, documentId: spec.documentId }
 }
 
-/** Numbered far above those that a test makes through the API. */
+/** Numbered far above those that a test makes through the API, also when another program made some before. */
 async function aWorkItem(sql: Admin, o: WaitsFor, assignee: string, title: string): Promise<string> {
   const item = id()
-  await sql`insert into work_items (id, org_id, project_id, number, title, assignee_user_id) values (${item}, ${o.orgId}, ${o.projectId}, ${100_000 + ++n}, ${title}, ${assignee})`
+  await sql`insert into work_items (id, org_id, project_id, number, title, assignee_user_id) values (${item}, ${o.orgId}, ${o.projectId},
+    (select greatest(max(number), 100000) + 1 from work_items where org_id = ${o.orgId} and project_id = ${o.projectId}), ${title}, ${assignee})`
   return item
 }
 
@@ -70,13 +72,28 @@ export async function aBlockedItem(sql: Admin, o: WaitsFor, of: { at?: Date; tit
   return item
 }
 
+/** What the agents learned: a line for a skill, or an automation for one person. */
+export async function aSkillProposal(sql: Admin, o: WaitsFor, of: { at?: Date; name?: string; saw?: string; forUser?: string } = {}): Promise<string> {
+  const [proposal, skill] = [id(), id()]
+  const at = of.at ?? new Date(o.now - MINUTE)
+  const name = of.name ?? 'Write requirements'
+  if (!of.forUser) {
+    await sql`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes)
+      values (${skill}, ${o.orgId}, ${o.projectId}, 'skill', ${`skill-${++n}`}, ${name}, '# Write', ${SHA}, 7)`
+  }
+  await sql`insert into skill_proposals (id, org_id, project_id, kind, skill_id, for_user_id, name, saw, seen, change, evidence, places, people, days, created_at)
+    values (${proposal}, ${o.orgId}, ${o.projectId}, ${of.forUser ? 'new_automation' : 'change_skill'}, ${of.forUser ? null : skill}, ${of.forUser ?? null}, ${name}, ${of.saw ?? 'People asked for the case that it fails.'},
+      '{"chat": [8, 11], "rating": [2, 5]}'::jsonb, ${of.forUser ? { name, instructions: 'List what is open.', cron: '0 7 * * *', timezone: 'UTC' } : { edits: [{ find: '', put: 'Name the case that it fails.' }], revision: 1 }}::jsonb, '[]'::jsonb, 10, 3, 5, ${at})`
+  return proposal
+}
+
 /** Between a requirement and its design, or (`code`) between a requirement and the code. */
 export async function aDifference(sql: Admin, o: WaitsFor, documents: { requirement: string; design?: string }, of: { at?: Date; question?: string } = {}): Promise<string> {
   const difference = id()
   const at = of.at ?? new Date(o.now - MINUTE)
   const sides = documents.design ? ['requirement', 'design'] : ['requirement', 'code']
   await sql`insert into drift_differences (id, org_id, project_id, number, question, sides, since, responsible_user_id, created_at, updated_at)
-    values (${difference}, ${o.orgId}, ${o.projectId}, ${++n}, ${of.question ?? 'How long is a basket kept?'}, ${`{${sides.join(',')}}`}::text[], ${at}, ${o.person}, ${at}, ${at})`
+    values (${difference}, ${o.orgId}, ${o.projectId}, (select coalesce(max(number), 0) + 1 from drift_differences where org_id = ${o.orgId} and project_id = ${o.projectId}), ${of.question ?? 'How long is a basket kept?'}, ${`{${sides.join(',')}}`}::text[], ${at}, ${o.person}, ${at}, ${at})`
   await sql`insert into drift_difference_places (org_id, project_id, difference_id, position, kind, document_id, anchor, anchor_text, says, value)
     values (${o.orgId}, ${o.projectId}, ${difference}, 1, 'requirement', ${documents.requirement}, '1.1', 'THE shop SHALL keep the basket for 30 days', 'The basket is kept for 30 days.', '30 days')`
   if (documents.design) {
@@ -84,9 +101,9 @@ export async function aDifference(sql: Admin, o: WaitsFor, documents: { requirem
       values (${o.orgId}, ${o.projectId}, ${difference}, 2, 'design', ${documents.design}, 'overview', 'It is kept for 90 days.', '90 days')`
   } else {
     const [installation, repository] = [id(), id()]
-    await sql`insert into git_installations (id, org_id, provider, external_id, account_login, account_type) values (${installation}, ${o.orgId}, 'github', ${String(++n)}, ${`shop-${n}`}, 'Organization')`
+    await sql`insert into git_installations (id, org_id, provider, external_id, account_login, account_type) values (${installation}, ${o.orgId}, 'github', ${installation}, ${`shop-${++n}`}, 'Organization')`
     await sql`insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
-      values (${repository}, ${o.orgId}, ${installation}, 'github', ${String(n)}, ${`shop-${n}/web`}, 'main', false, ${`https://github.com/shop-${n}/web`}, ${`https://github.com/shop-${n}/web.git`}, now())`
+      values (${repository}, ${o.orgId}, ${installation}, 'github', ${repository}, ${`shop-${n}/web`}, 'main', false, ${`https://github.com/shop-${n}/web`}, ${`https://github.com/shop-${n}/web.git`}, now())`
     await sql`insert into spec_project_repositories (id, org_id, project_id, git_repository_id) values (${id()}, ${o.orgId}, ${o.projectId}, ${repository})`
     await sql`insert into drift_difference_places (org_id, project_id, difference_id, position, kind, repository_id, commit_sha, path, line_from, line_to, says, value)
       values (${o.orgId}, ${o.projectId}, ${difference}, 2, 'code', ${repository}, ${'a'.repeat(40)}, 'src/basket.ts', 12, 12, 'const DAYS = 90', '90 days')`
@@ -94,14 +111,17 @@ export async function aDifference(sql: Admin, o: WaitsFor, documents: { requirem
   return difference
 }
 
-/** One of each kind; the ids that the list names them by. */
-export async function oneOfEach(sql: Admin, o: WaitsFor): Promise<Record<ProjectWaitKind, string>> {
+/**
+ * One of each kind; the ids that the list names them by. `real`: a spec made through the API, whose documents can be opened and read;
+ * a suggestion of theirs stands in the text itself, so whoever has one makes it through the API too.
+ */
+export async function oneOfEach(sql: Admin, o: WaitsFor, real?: { specId: string; requirements: string; design: string }): Promise<Record<ProjectWaitKind, string>> {
   const { orgId, projectId, person, other } = o
   const at = Object.fromEntries(MADE.map((kind, i) => [kind, new Date(o.now - DAY + i * MINUTE)])) as Record<ProjectWaitKind, Date>
   const out = {} as Record<ProjectWaitKind, string>
-  const spec = await aSpec(sql, { orgId, projectId, title: 'The basket' })
-  const design = id()
-  await sql`insert into spec_documents (id, org_id, project_id, spec_id, kind, title, markdown, markdown_sha256, size_bytes) values (${design}, ${orgId}, ${projectId}, ${spec.id}, 'design', 'Design of the basket', '', ${SHA}, 0)`
+  const spec = real ? { id: real.specId, documentId: real.requirements } : await aSpec(sql, { orgId, projectId, title: 'The basket' })
+  const design = real?.design ?? id()
+  if (!real) await sql`insert into spec_documents (id, org_id, project_id, spec_id, kind, title, markdown, markdown_sha256, size_bytes) values (${design}, ${orgId}, ${projectId}, ${spec.id}, 'design', 'Design of the basket', '', ${SHA}, 0)`
 
   const item = await aWorkItem(sql, o, other, 'Keep the basket')
   const job = id()
@@ -112,7 +132,8 @@ export async function oneOfEach(sql: Admin, o: WaitsFor): Promise<Record<Project
     values (${out.status_proposal}, ${orgId}, ${job}, ${item}, 1, 'done', 'done', 'It is in the code', ${'a'.repeat(40)}, ${at.status_proposal})`
 
   out.suggestion = design
-  await aSuggestion(sql, o, design, { at: at.suggestion, source: 'agent' })
+  if (!real) await aSuggestion(sql, o, design, { at: at.suggestion, source: 'agent' })
+  out.skill_proposal = await aSkillProposal(sql, o, { at: at.skill_proposal })
   out.difference = await aDifference(sql, o, { requirement: spec.documentId }, { at: at.difference })
 
   // a clause waits from 14 days before its last day on: since yesterday
@@ -132,12 +153,13 @@ export async function oneOfEach(sql: Admin, o: WaitsFor): Promise<Record<Project
   for (const position of [0, 1]) await sql`insert into expert_questions (id, org_id, project_id, interview_id, position, kind, question) values (${id()}, ${orgId}, ${projectId}, ${interview}, ${position}, 'own', ${`What happens at night? ${position}`})`
 
   const [feature, rule] = [id(), id()]
+  const [ref, text] = [`REQ-PAY-${++n}`, 'A card is charged once']
   out.rule_check = projectId
   await sql`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes, revision, rules_revision)
-    values (${feature}, ${orgId}, ${projectId}, 'feature', ${`feature-${++n}`}, 'Paying by card', '', ${SHA}, 0, 1, 1)`
-  await sql`insert into feature_rules (id, org_id, project_id, document_id, ref, text, text_key, section, position) values (${rule}, ${orgId}, ${projectId}, ${feature}, ${`REQ-PAY-${n}`}, 'A card is charged once', ${SHA}, 'requirements', 1)`
+    values (${feature}, ${orgId}, ${projectId}, 'feature', ${`feature-${n}`}, 'Paying by card', ${`# Paying by card\n\n## Requirements\n\n- ${ref}: ${text}\n`}, ${SHA}, 0, 1, 1)`
+  await sql`insert into feature_rules (id, org_id, project_id, document_id, ref, text, text_key, section, position) values (${rule}, ${orgId}, ${projectId}, ${feature}, ${ref}, ${text}, ${wordingKey(text)}, 'requirements', 1)`
   await sql`insert into rule_checks (id, org_id, project_id, document_id, rule_id, expert_user_id, wording, wording_key, evidence_key, sent_by, sent_at)
-    values (${id()}, ${orgId}, ${projectId}, ${feature}, ${rule}, ${person}, 'A card is charged once', ${SHA}, ${'0'.repeat(32)}, ${other}, ${at.rule_check})`
+    values (${id()}, ${orgId}, ${projectId}, ${feature}, ${rule}, ${person}, ${text}, ${wordingKey(text)}, ${'0'.repeat(32)}, ${other}, ${at.rule_check})`
 
   const [question, asked] = [id(), id()]
   out.question_set = id()
@@ -164,7 +186,7 @@ export async function aCall(sql: Admin, o: WaitsFor, of: { at?: Date; expiresAt?
   const at = of.at ?? new Date(o.now - MINUTE)
   await sql`insert into automations (id, org_id, project_id, name, run_as_user_id, run_as_accepted_at, trigger, action, restrictions, accepted_restrictions, created_by)
     values (${automation}, ${o.orgId}, ${o.projectId}, ${`Read what people say ${++n}`}, ${o.person}, ${at}, '{"type": "schedule", "cron": "0 6 * * *", "timezone": "UTC"}'::jsonb, '{"type": "agent_prompt", "instructions": "Sort what came in."}'::jsonb, '{}'::jsonb, '{}'::jsonb, ${o.other})`
-  await sql`insert into automation_runs (id, org_id, automation_id, trigger_summary, effective_permissions, status, created_at) values (${run}, ${o.orgId}, ${automation}, '{}'::jsonb, ${{ ...MAY, runAsUserId: o.person, agentTools: { triage_feedback: 'ask' } }}::jsonb, 'waiting', ${at})`
+  await sql`insert into automation_runs (id, org_id, automation_id, trigger_summary, effective_permissions, status, created_at) values (${run}, ${o.orgId}, ${automation}, '{}'::jsonb, ${{ ...MAY, runAsUserId: o.person, agentTools: { triage_feedback: 'confirm' } }}::jsonb, 'waiting', ${at})`
   await sql`insert into automation_pending_calls (id, org_id, run_id, chat_id, message_id, tool, arguments, status, created_at, expires_at)
     values (${call}, ${o.orgId}, ${run}, ${id()}, ${id()}, 'triage_feedback', '{}'::jsonb, 'pending', ${at}, ${of.expiresAt ?? new Date(o.now + 6 * DAY)})`
   return call

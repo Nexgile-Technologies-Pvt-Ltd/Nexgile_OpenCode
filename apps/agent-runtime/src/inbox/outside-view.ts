@@ -25,7 +25,7 @@ export const OutsideView = z.object({
   endedBy: z.string().nullable(),
   /** A new link has the next number, and ends the one before. */
   link: z.int(),
-  mails: z.array(z.object({ kind: z.enum(['asked', 'remind', 'again', 'taken_back']), createdAt: Time, endedAt: Time.nullable(), /** Null: it is on its way. */ result: z.enum(['sent', 'not_needed', 'refused', 'given_up']).nullable() })),
+  mails: z.array(z.object({ kind: z.enum(['asked', 'remind', 'again', 'taken_back']), createdAt: Time, endedAt: Time.nullable(), /** Null: it is on its way. */ result: z.enum(['sent', 'unsure', 'not_needed', 'refused', 'given_up']).nullable() })),
   /** What they read: the email, and the page behind it. */
   subject: z.string(),
   text: z.string(),

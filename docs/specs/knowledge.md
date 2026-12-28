@@ -613,6 +613,12 @@ text.
   …/tree/folders/:folderId/page` gives a folder its page, and `POST …/tree/moves` moves something. What is refused says why in
   `details.reason`: `cycle`, `too_deep`, `connected`, `not_a_page`, `neighbour_moved` or `too_many`. The routes for files, notes and
   folders go on as before.
+- **What a level says** (KNW-1). `?of=ours` reads what the people of the place keep, `?of=<source id>` what one connected source brought;
+  a folder in which both have files is in both, each time with its own files. `needs` of a page or file says why it needs somebody:
+  `secret` (a secret was found, so it was refused), `unread` (it could not be read, or never arrived), `personal_data` (it holds some that
+  nobody has decided about, or that the organisation does not take) or `old` (withdrawn, replaced, or past its last day). The first page
+  of the top also counts them, with the files that are being read, in `place`; `GET …/knowledge?needs=<reason>` lists them. All of it
+  counts only what the caller may read.
 
 ## Previews
 

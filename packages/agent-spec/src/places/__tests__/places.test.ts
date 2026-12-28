@@ -3,6 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse } from 'yaml'
+import { EXAMPLE_APPS } from '../../check/examples/index.ts'
 import { evaluate, evaluateTemplate, evaluateValue } from '../../expr/index.ts'
 import { fixture, fixtureNames, fixtureRoot } from '../../schema/__tests__/fixtures.ts'
 import { ActionSchema, ReadSchema, readPackageParts } from '../../schema/index.ts'
@@ -56,14 +57,14 @@ describe('the example packages', () => {
     for (const name of fixtureNames) {
       const value = fixture(name)
       const listed = new Set<string>()
-      for (const place of placesOf(value)) {
+      for (const place of placesOf(value, EXAMPLE_APPS)) {
         const found = at(value, place.file, place.path)
         expect(found === undefined ? {} : withoutFiles(found)).toEqual(place.form === 'value' ? place.value : place.text)
         listed.add(`${place.file} ${place.path.join('.')}`)
       }
       const missing: string[] = []
       for (const [file, content] of files(value)) {
-        // the texts of a rule are checked as a whole, and an agent has no expressions
+        // the texts of a rule are checked as a whole
         if (file.startsWith('ontology/rules/')) continue
         walk(content, [], (text, path) => {
           if (!text.includes('${')) return
@@ -472,7 +473,7 @@ test('a workflow with the most steps is checked quickly', () => {
 // --- helpers of the test of the list -----------------------------------------------------------------------------------------------------
 
 function files(value: AgentPackage): Array<[string, unknown]> {
-  const folders = { workflows: 'workflows', reads: 'ontology/reads', rules: 'ontology/rules', actions: 'ontology/actions', objects: 'ontology/objects', tests: 'tests', judges: 'judges' } as const
+  const folders = { workflows: 'workflows', agents: 'agents', reads: 'ontology/reads', rules: 'ontology/rules', actions: 'ontology/actions', objects: 'ontology/objects', tests: 'tests', judges: 'judges' } as const
   return Object.entries(folders).flatMap(([part, folder]) => Object.entries(value[part as keyof typeof folders]).map(([id, content]): [string, unknown] => [`${folder}/${id}.yaml`, content]))
 }
 

@@ -3,7 +3,7 @@
  * is missing and two unclear ones, two of them on one line, and a normal comment. The shop is made up.
  */
 import type { Page } from '@playwright/test'
-import type { CommentPlaceInput, FindingKind, SpecCommentThread } from '@nexgile/platform-client'
+import type { CommentOffer, CommentPlaceInput, FindingKind, SpecCommentThread } from '@nexgile/platform-client'
 import { clientOf, createSpec, setNewScreens, type SpecsTeam } from './specs-fixtures.ts'
 import { editorContent, editorSpec, seedDocuments, type EditorSpec } from './spec-editor.ts'
 
@@ -57,15 +57,35 @@ export interface FindingsPage {
   findings: SpecCommentThread[]
 }
 
-export type NewFinding = { exact: string; kind?: FindingKind; body: string; other?: CommentPlaceInput }
+export type NewFinding = { exact: string; kind?: FindingKind; body: string; offer?: CommentOffer; other?: CommentPlaceInput }
 
 export async function comment(team: SpecsTeam, documentId: string, { exact, ...finding }: NewFinding, email?: string): Promise<SpecCommentThread> {
   const client = clientOf(team, email ? team.people[email] : undefined)
   return client.call('specs.comments.createThread', { params: { orgId: team.orgId, documentId }, body: { anchor: { type: 'quote', quote: { exact, prefix: '', suffix: '' } }, ...finding } })
 }
 
-/** The page with its findings, for the people of `roles`, with the new screens on. */
-export async function findingsPage(team: SpecsTeam, roles: Parameters<typeof editorSpec>[1], extra: readonly NewFinding[] = []): Promise<FindingsPage> {
+/**
+ * RVW-4: the change that each of the seven offers, by the words it is on. The sixth offers none. The first one can be settled on either page:
+ * here, or in "Saved basket".
+ */
+export const OFFERS: Readonly<Record<string, CommentOffer>> = {
+  'add the numbers': { change: 'replace', text: 'keep the higher number', label: 'Use the higher number' },
+  'THE SYSTEM SHALL show the merged basket': { change: 'insert', text: '\n4. WHEN an item is no longer sold THE SYSTEM SHALL show it greyed out', label: 'Add: it stays, greyed out' },
+  'fast enough': { change: 'replace', text: 'within 2 seconds', label: 'Say: within 2 seconds' },
+  'keep the basket on this device': { change: 'replace', text: 'show the same basket on every device', label: 'Use the same on every device' },
+  'WHILE a guest is not signed in': { change: 'insert', text: ', for at most 30 days,', label: 'Say: for 30 days' },
+  'say so beside the item': { change: 'replace', text: 'show the old and the new price beside the item', label: 'Say: both prices' },
+}
+export const OFFER_THERE: CommentOffer = { change: 'replace', text: 'add the numbers', label: 'Add the numbers there' }
+
+const withOffer = (finding: NewFinding): NewFinding => ({
+  ...finding,
+  ...(OFFERS[finding.exact] ? { offer: OFFERS[finding.exact] } : {}),
+  ...(finding.exact === 'add the numbers' && finding.other?.type === 'document' ? { other: { ...finding.other, offer: OFFER_THERE } } : {}),
+})
+
+/** The page with its findings, for the people of `roles`, with the new screens on. `hasOffers`: each finding offers the change of `OFFERS`. */
+export async function findingsPage(team: SpecsTeam, roles: Parameters<typeof editorSpec>[1], extra: readonly NewFinding[] = [], { hasOffers = false } = {}): Promise<FindingsPage> {
   await setNewScreens(team, true)
   const made = await editorSpec(team, roles)
   const merge = await createSpec(team, made.project.id, { name: 'Basket merge', type: 'feature' })
@@ -88,7 +108,9 @@ export async function findingsPage(team: SpecsTeam, roles: Parameters<typeof edi
     { exact: 'say so beside the item', kind: 'unclear', body: 'Says what: the old price, the new one, or both?' },
     ...extra,
   ] satisfies NewFinding[])
-    findings.push(await comment(team, documentId, finding))
+    findings.push(await comment(team, documentId, hasOffers ? withOffer(finding) : finding))
+  // "Accept at once" is the person's, and the people of the tests are the same in each of them
+  if (hasOffers) for (const person of Object.values(team.people)) await clientOf(team, person).call('me.update', { body: { acceptsAtOnce: false } })
   return { target, documentId, savedId, findings }
 }
 

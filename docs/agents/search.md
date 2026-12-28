@@ -27,7 +27,7 @@ In Studio, the page **Documents** of a project has the choice as "How a question
 - What an agent gets for each part is the same as with words: title, place, version and text, through the same rules, limits, [checks of the content](content-checks.md) and the same record.
 - An older Runtime does not know `by`, and refuses the package.
 
-**When the meaning cannot be compared, the words are,** and the agent gets a note with its result that says so and why: no model is set up, the documents are still being read, or the model does not answer. A search never fails because of this. The note stands in the record of the run.
+**When the meaning cannot be compared, the words are,** and the agent gets a note with its result that says so and why: no model is set up, the documents are still being read, the model does not answer, or the rules of the area keep the question from it. A search never fails because of this. The note stands in the record of the run.
 
 A [test of the package](tests.md) has no index and no model: it compares words and gives the same note. Try a search by meaning in a Runtime for tests.
 
@@ -51,7 +51,7 @@ Without `features`, nothing of this page is there, and everything is as it was. 
 
 ### The model on this machine
 
-It is the one that Specs uses, too ([ADR 0021](../adr/0021-search-by-meaning.md)): `granite-embedding-311m-multilingual-r2`, Apache-2.0, for German, English and many other languages. No text leaves the machine, and it needs no network.
+It is the one that Specs uses, too ([ADR 0021](../adr/0021-search-by-meaning.md)): `granite-embedding-311m-multilingual-r2`, Apache-2.0, for German, English and many other languages. No text leaves the machine, and it needs no network: a test asks it in a network of its own, in which there is nothing else (`src/search/__tests__/here.test.ts` of the Runtime).
 
 | | |
 | --- | --- |
@@ -105,7 +105,7 @@ An operator reads it in the Console under [Problems](console.md#problems). Each 
 | Entry | What it means | What to do |
 | --- | --- | --- |
 | `search.no_model` | Agents search by meaning, and no model has the role `embedding` | Write one to the settings |
-| `search.model_away` | The model gives no vectors. The entry says why: a key, an address, a folder without the files, a process that ended | Repair that. The Runtime asks again by itself, first after 5 seconds, then more seldom, at the latest every 10 minutes |
+| `search.model_away` | The model gives no vectors. The entry says why: a key, an address, a folder without the files, a process that ended | Repair that. Until then questions are answered by their words. The Runtime asks again by itself, first after 5 seconds, then more seldom, at the latest every 10 minutes |
 | `search.left_out` | The model did not take some parts, or the rules for contents do not let them out | Look at the document that the log names (`search_document_read`, `refused`) |
 | `search.no_pgvector` | The database has no pgvector that is new enough | [Install it](#pgvector), if there are many documents or searches take long |
 
@@ -132,10 +132,10 @@ No question was worse off with `both` than with words. Of 20 questions that the 
 | Parts in one package | Words | Meaning | Both |
 | --- | --- | --- | --- |
 | 20,000, with pgvector | 80 ms | 10 ms | 76 ms |
-| 100,000, with pgvector | 133 ms | 18 ms | 145 ms |
+| 100,000, with pgvector | 132 ms | 28 ms | 132 ms |
 | 50,000, without pgvector | 107 ms | 47 ms | 118 ms |
 
-The index does not look at every vector. Of the ten parts that are really the nearest, it found 99.8 of 100 in the made-up ones, and 99.2 of 100 in 1,959 parts of real texts.
+The index does not look at every vector. Of the ten parts that are really the nearest, it found all in the made-up ones, also beside hundreds of texts that are nearly the same, such as a form that stands in many documents. For that, it ties each vector to 32 others and looks at 1,000 of them for a question. PostgreSQL needed 2 minutes and 31 seconds to make it over 100,000 parts at once, with `maintenance_work_mem` at its 64 MB. With more, it is quicker.
 
 **How long does it take to read documents?** The model on this machine read 1,000 pages of 1,800 characters in 5 minutes and 54 seconds with four processes: 5.5 parts of 900 characters in a second. The processors are the limit: each of them reads about 400 tokens in a second, whatever the way of asking. A text that is there already is not read again.
 

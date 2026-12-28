@@ -5,12 +5,13 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
-import type { SpecComment, ThreadQuestion } from '@nexgile/platform-client'
+import type { SpecComment, SpecCommentThread, ThreadQuestion } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
 import { CommentMarkdown, parseCommentInline, parseCommentMarkdown } from '../markdown'
 import { commentAuthor, commentBadge } from '../model'
 import { NewCommentPopover } from '../NewCommentPopover'
 import { DeleteAsk, ThreadView, type ThreadViewProps } from '../ThreadView'
+import type { Offers } from '../useOffers'
 import { ANA, BEN, comment, DOCUMENT, memoryDrafts, t, thread } from './fixtures'
 
 const NOW = Date.parse('2026-12-02T12:00:00.000Z')
@@ -427,7 +428,7 @@ describe('TRC-5: a question about a source', () => {
 })
 
 describe('a comment that marks a difference between code and documents (DFT-2)', () => {
-  const finding = { name: 'Differs, 1 of 1', onKind: noop, onNotAProblem: async () => null }
+  const finding = { name: 'Differs, 1 of 1', onKind: noop, onNotAProblem: async () => null, offers: null }
   const mark = (state: 'open' | 'code_wrong') => thread({ kind: 'differs', difference: { projectKey: 'SC', number: 12, state } })
 
   test('says how the difference stands, with the new screens and without them', () => {
@@ -443,5 +444,72 @@ describe('a comment that marks a difference between code and documents (DFT-2)',
     expect(html).not.toContain('data-finding-dismiss')
     expect(html).toContain('data-comment-resolve')
     expect(render(createElement(ThreadView, props({ thread: thread({ kind: 'differs' }), finding, canModerate: true })))).toContain('data-finding-dismiss')
+  })
+})
+
+describe('a finding with an offered change (RVW-4)', () => {
+  const offer = { change: 'replace' as const, text: 'warn the person', label: 'Warn first' }
+  const offers: Offers = {
+    userId: ANA,
+    maySuggest: true,
+    right: 'yes',
+    isApproved: false,
+    atOnce: false,
+    onAtOnce: noop,
+    isNotSaved: false,
+    step: null,
+    isUndoing: false,
+    isBusy: () => false,
+    isOld: () => false,
+    onTake: async () => [],
+    onTakeBack: noop,
+    onUndo: noop,
+    onPutAway: noop,
+    mayWriteAgain: () => true,
+    onWriteAgain: noop,
+    shownAt: () => null,
+  }
+  const view = (one: SpecCommentThread, extra: Partial<Offers> = {}, name: string | null = 'Missing, 1 of 1', placed = true) =>
+    render(createElement(ThreadView, props({ thread: one, placed, finding: { name, onKind: noop, onNotAProblem: async () => null, offers: { ...offers, ...extra } } })))
+  const missing = (extra: Partial<SpecCommentThread> = {}) => thread({ kind: 'missing', offer, ...extra })
+
+  test('says what the change does and has its button above the reply; who may not suggest reads it', () => {
+    const html = view(missing())
+    expect(textOf(html)).toContain('“lock the account” becomes “warn the person”.')
+    expect(html.indexOf('data-offer-main')).toBeGreaterThan(0)
+    expect(html.indexOf('data-offer-main')).toBeLessThan(html.indexOf('data-comment-composer'))
+    const reader = view(missing(), { maySuggest: false })
+    expect(textOf(reader)).toContain('“lock the account” becomes “warn the person”.')
+    expect(reader).not.toContain('data-offer-main')
+  })
+
+  test('nothing of it without a change, when the passage is gone, with old words, and on a normal comment', () => {
+    expect(view(missing({ offer: null }))).not.toContain('data-thread-offer')
+    const gone = missing({ orphanedAt: '2026-12-27T10:00:00.000Z' })
+    expect(view(gone, {}, 'Missing, 1 of 1', false)).not.toContain('data-thread-offer')
+    // the passage came back with an undo
+    expect(view(gone)).toContain('data-offer-main')
+    expect(textOf(view(missing(), { isOld: () => true }))).not.toContain('becomes')
+    expect(view(thread({ offer }), {}, null)).not.toContain('data-thread-offer')
+  })
+
+  test('settled, it says so with the way back; while the change waits, who suggested it', () => {
+    const suggestion = { id: 's1', documentId: ANA, side: 'here' as const, authorUserId: BEN, authorName: 'Ben', status: 'pending' as const, canUndo: false }
+    const waits = view(missing({ suggestion }))
+    expect(waits).toContain('data-offer-waits')
+    expect(waits).toContain('data-offer-accept')
+    expect(waits).not.toContain('data-offer-settled')
+    const settled = view(missing({ status: 'resolved', suggestion: { ...suggestion, status: 'accepted', canUndo: true } }), {}, null)
+    expect(settled).toContain('data-offer-settled')
+    expect(settled).toContain('data-offer-take-back')
+    expect(settled).not.toContain('data-thread-offer')
+  })
+
+  test('in an approved document it says what is needed, and the button points to it', () => {
+    const html = view(missing(), { isApproved: true })
+    const id = /id="([^"]+)"[^>]*>[^<]*<\/p><div[^>]*><span[^>]*data-offer-take/.exec(html)?.[1]
+    expect(id).toBeDefined()
+    expect(html).toContain(`aria-describedby="${id}"`)
+    expect(textOf(html)).toContain(t('specs.comments.offers.approved'))
   })
 })

@@ -20,6 +20,8 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
+import { StudioTryFiles } from './studio-try-files.ts'
+import { studioRead, studioWrite } from './studio-rights.ts'
 
 const MiB = 1024 * 1024
 
@@ -108,8 +110,10 @@ export const StudioNewTry = z.strictObject({
   models: z.array(Name.nullable()).min(1).max(L.models).refine((models) => new Set(models).size === models.length, 'must be different'),
   /** What goes in. Not with `from`, which has the input of the try before it. */
   input: z.unknown().optional(),
-  /** Begins at a step of an earlier try. `input`: what this step gets in place of its own. */
-  from: z.strictObject({ tryId: Id, step: Name, input: z.record(z.string(), z.unknown()).optional() }).optional(),
+  /** The files of the input. Not with `from` either. The area has to take files. */
+  files: StudioTryFiles.optional(),
+  /** Begins at a step of an earlier try. `input`: what this step gets in place of its own, and `files` those in it. */
+  from: z.strictObject({ tryId: Id, step: Name, input: z.record(z.string(), z.unknown()).optional(), files: StudioTryFiles.optional() }).optional(),
 })
 export type StudioNewTry = z.infer<typeof StudioNewTry>
 
@@ -125,7 +129,7 @@ export const StudioTryLook = z.strictObject({
   more: z.boolean(),
   /** It has more than is kept: steps after the first 2,000 are missing, or some are here without their input and output. */
   isCut: z.boolean(),
-  /** Everything that people said to it. `what` is a `TrySaid`. */
+  /** Everything that people said to it. `what` is a `TrySaid`; the files of an answer are as in `StudioTryFile`. */
   said: z.array(z.strictObject({ number: z.number().int().min(1), what: Told, by: StudioPerson.nullable(), at: Timestamp, heardAt: Timestamp.nullable(), problem: z.string().nullable() })),
   /** How it ended: a `TryResult`. Null while it runs, and when no run came of it. */
   result: Told.nullable(),
@@ -139,17 +143,16 @@ export type StudioTryLook = z.infer<typeof StudioTryLook>
 const OrgParams = z.strictObject({ orgId: Id, projectId: Id })
 const TryParams = z.strictObject({ orgId: Id, projectId: Id, tryId: Id })
 const PATH = '/api/v1/orgs/:orgId/studio/projects/:projectId/tries'
-const session = { auth: 'session', scope: 'org' } as const
 
 export const STUDIO_TRIES_ROUTES = {
-  'studio.tries.list': defineRoute({ id: 'studio.tries.list', method: 'GET', path: PATH, params: OrgParams, query: StudioTryListQuery, response: StudioTryList, ...session }),
-  'studio.tries.start': defineRoute({ id: 'studio.tries.start', method: 'POST', path: PATH, params: OrgParams, body: StudioNewTry, response: z.strictObject({ tries: z.array(StudioTry).min(1).max(L.models) }), status: 201, maxBodyBytes: L.requestBytes, idempotency: 'supported', ...session }),
+  'studio.tries.list': defineRoute({ id: 'studio.tries.list', method: 'GET', path: PATH, params: OrgParams, query: StudioTryListQuery, response: StudioTryList, ...studioRead }),
+  'studio.tries.start': defineRoute({ id: 'studio.tries.start', method: 'POST', path: PATH, params: OrgParams, body: StudioNewTry, response: z.strictObject({ tries: z.array(StudioTry).min(1).max(L.models) }), status: 201, maxBodyBytes: L.requestBytes, idempotency: 'supported', ...studioWrite }),
   'studio.tries.look': defineRoute({
-    id: 'studio.tries.look', method: 'GET', path: `${PATH}/:tryId`, params: TryParams, query: z.strictObject({ after: z.coerce.number().int().min(0).max(2_147_483_647).default(0) }), response: StudioTryLook, ...session,
+    id: 'studio.tries.look', method: 'GET', path: `${PATH}/:tryId`, params: TryParams, query: z.strictObject({ after: z.coerce.number().int().min(0).max(2_147_483_647).default(0) }), response: StudioTryLook, ...studioRead,
   }),
-  'studio.tries.input': defineRoute({ id: 'studio.tries.input', method: 'GET', path: `${PATH}/:tryId/input`, params: TryParams, response: z.strictObject({ input: z.unknown() }), ...session }),
+  'studio.tries.input': defineRoute({ id: 'studio.tries.input', method: 'GET', path: `${PATH}/:tryId/input`, params: TryParams, response: z.strictObject({ input: z.unknown(), files: StudioTryFiles }), ...studioRead }),
   'studio.tries.say': defineRoute({
-    id: 'studio.tries.say', method: 'POST', path: `${PATH}/:tryId/say`, params: TryParams, body: z.strictObject({ what: Told }), response: z.strictObject({ number: z.number().int().min(1) }), status: 201, maxBodyBytes: L.sayBytes, idempotency: 'supported', ...session,
+    id: 'studio.tries.say', method: 'POST', path: `${PATH}/:tryId/say`, params: TryParams, body: z.strictObject({ what: Told }), response: z.strictObject({ number: z.number().int().min(1) }), status: 201, maxBodyBytes: L.sayBytes, idempotency: 'supported', ...studioWrite,
   }),
-  'studio.tries.stop': defineRoute({ id: 'studio.tries.stop', method: 'POST', path: `${PATH}/:tryId/stop`, params: TryParams, response: StudioTry, ...session }),
+  'studio.tries.stop': defineRoute({ id: 'studio.tries.stop', method: 'POST', path: `${PATH}/:tryId/stop`, params: TryParams, response: StudioTry, ...studioWrite }),
 } as const

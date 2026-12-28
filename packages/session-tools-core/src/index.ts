@@ -198,6 +198,7 @@ export type {
   ThreadReportToolCallbacks,
   MessageProjectToolInput,
   DoneWhenProgressToolInput,
+  ReportStepToolInput,
   RequestFolderToolInput,
   RunAppToolInput,
   ThreadJourneyRun,

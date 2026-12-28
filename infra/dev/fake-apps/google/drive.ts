@@ -372,7 +372,6 @@ export function createDrive(base: Base, gmail: Gmail, editors: readonly Editor[]
     const role = roleOf(c, item)
     if (given.trashed !== undefined && given.trashed !== (item.trashed !== null) && (item.driveId === null ? role !== 'owner' : rank(role) < rank('fileOrganizer'))) throw noRight(item.id)
     if (given.mime !== undefined && given.mime !== item.mime && (c.media === null || noBytes(given.mime) || noBytes(item.mime))) throw refused('fieldNotWritable', 'The resource body includes fields which are not directly writable.')
-    if (c.media && noBytes(item.mime) && !editorOf(item.mime)) throw refused('badRequest', `A ${item.mime} has no content.`, 400)
     const content = c.media ? contentFor(noBytes(item.mime) ? item.mime : (given.mime ?? c.media.type), c.media, item.name) : null
     const moves = move(c, item)
     const trash = given.trashed !== undefined && given.trashed !== (item.trashed !== null)

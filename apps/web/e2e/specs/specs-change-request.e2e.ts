@@ -25,7 +25,7 @@ import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { closeGuests, letIn, sharedPath } from './support/specs-guests.ts'
-import { projectTabs } from './support/project-tabs.ts'
+import { expectOpenTab, projectTabs } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, guardOf, openInbox, openShown, openSpec, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -132,7 +132,7 @@ test('the whole way: a reopen is stopped, the request says what it touches, it i
 
   // ---- the Owner asks for requests ----
   await openShown(owner, team, changes(team), owner.locator('[data-changes-empty="none"]'))
-  await expect(owner.locator('[data-project-tab="changes"]')).toHaveAttribute('aria-current', 'page')
+  await expectOpenTab(owner, 'changes')
   await expect(owner.locator('[data-change-required-on]')).toHaveCount(0)
   await owner.locator('[data-change-settings-open]').click()
   const settings = dialogOf(owner, 'change-request-settings')

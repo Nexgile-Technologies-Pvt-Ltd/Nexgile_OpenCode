@@ -55,7 +55,7 @@ curl -X POST http://127.0.0.1:4154/_dev/faults -H 'Content-Type: application/jso
 | `old_signature` | a message to the app | It is signed as of ten minutes ago, as one that somebody kept and sends again |
 | `sent_twice` | a message to the app | The same message arrives two times |
 
-An order holds for the next `times` calls or messages that match its `service`, `method` and `path`: a part of the address of a call, or of the kind of a message, such as `event_callback` (each may be left out). `GET /_dev/faults` shows the orders that wait, and `DELETE /_dev/faults` takes them back.
+An order holds for the next `times` calls or messages that match its `service`, `method` and `path`: a part of the address of a call, or of the kind of a message, such as `event_callback` (each may be left out). `pattern` is the whole address with `{…}` for a part that can be anything: `/api.todoist.com/api/v1/tasks/{task}`. `GET /_dev/faults` shows the orders that wait, and `DELETE /_dev/faults` takes them back.
 
 ## Time and limits
 
@@ -66,6 +66,15 @@ An order holds for the next `times` calls or messages that match its `service`, 
 ## A world for each test
 
 Tests that run side by side must not see each other. `POST /_dev/worlds` makes all services once more below an address of its own, `http://127.0.0.1:4154/_worlds/<id>`, with their own messages, faults, log, time and `/_dev`. `DELETE /_dev/worlds/<id>` takes it away. There are at most 1,000.
+
+A world can begin with something else than the services start with, where a service says that it can (Todoist does):
+
+```sh
+curl -X POST http://127.0.0.1:4154/_dev/worlds -H 'Content-Type: application/json' \
+  -d '{"start":{"todoist":{"tasks":[{"id":"t-1","person":"mia","title":"Call the supplier","due":"2027-03-31"}]}}}'
+```
+
+The answer has the address of each service in `urls`. With that, and with `POST <url>/_dev/accounts` for the access of a person, a world is what the [tests of a package](tests.md) need: `test: { worlds: "http://127.0.0.1:4154/_dev/worlds", system: todoist }`.
 
 In a test of this repository:
 
@@ -261,6 +270,7 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/azure
 | A date of a series that is moved over the next one | 400 ErrorOccurrenceCrossingBoundary | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/event-update) |
 | A list of dates without its time window | 400 ErrorInvalidParameter | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/user-list-calendarview) |
 | A room that is taken | the meeting is made, and the room declines | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/user-post-events) |
+| A file of more than 250 MB in one call | 413 | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/driveitem-put-content) |
 | A site that did not say yes to an app with `Sites.Selected`; a search with that right | 403 accessDenied | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/permissions-selected-overview) |
 | A file that somebody did not share, whatever right the app has in the name of a person | 403 accessDenied | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/auth/auth-concepts) |
 | A name that is there already | 409 nameAlreadyExists, or another name with `rename` | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession) |
@@ -502,6 +512,37 @@ It follows these documents, read on 2026-12-28: [a2a-protocol.org/v1.0.1/specifi
 | `POST /_dev/a2a/caller_cancels` | `{ "talk"?: "<id>", "task"?: "<id>", "as"?: a sign-in }` breaks the task of a talk off |
 | `POST /_dev/a2a/caller_lists` | `{ "talk"?: "<id>", "as"?: a sign-in, "all"?: true }` gives the tasks of the context of a talk, or all that this sign-in may see |
 | `POST /_dev/a2a/caller_checks` | `{ "card": "http://…", "sign_in"?, "other_sign_in"? (somebody who must not see the tasks), "finishes": { "text" }` or { "data" } (a message whose task ends without a question), "leave_out"?: ["card_signature"], "timeout_ms"? } goes through the rules of the document one by one, over each address of the card, and says which hold |
+
+### Todoist: tasks, projects and comments
+
+`todoist`, at `/api.todoist.com`, `/app.todoist.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A token that is unknown or ran out | 401 UNAUTHORIZED with WWW-Authenticate | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Authorization) |
+| A call that needs a right the token does not have | 403, insufficient scope | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Authorization/OAuth) |
+| A renewal with a token that was used more than 60 seconds ago; everything that was given ends | 400 invalid_grant | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Authorization) |
+| A second renewal with the same token within 60 seconds | 200 with the same access token, and without a new refresh token | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Authorization) |
+| More than 100 commands, or one without a uuid: none of them runs | 400 | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Sync/Overview) |
+| A command with the uuid of one that went well | "ok", and nothing is done a second time | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Sync/Overview/Command-UUID) |
+| A command for a task that is not there, or with a value that is wrong | 200, with the error in sync_status | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Sync/Overview) |
+| A filter that it does not understand, also one with a comma | 400 INVALID_SEARCH_QUERY | [developer.todoist.com](https://developer.todoist.com/api/v1/#operation/get_tasks_by_filter_api_v1_tasks_filter_get) |
+| A page with more than 200 entries | 400 INVALID_ARGUMENT_VALUE | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Pagination) |
+| More than 1,000 requests of a person in 15 minutes | 429 with Retry-After | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Request-limits) |
+| A webhook that answers anything but 200 | it comes again after 15 minutes, three times | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Webhooks) |
+
+It does not play: reading with /sync; sections, sub-tasks, reminders, durations and shared projects; the other phrases for a date: it knows a day such as 2027-03-31, today, tomorrow, a weekday, and "every" before one of them; the other filters: it knows today, tomorrow, overdue, no date, recurring, "7 days", p1 to p4, #project, @label, search:, all, and |, &, ! and brackets; the registration of apps by themselves.
+
+It follows these documents, read on 2026-12-28: [developer.todoist.com/api/v1](https://developer.todoist.com/api/v1/), [www.todoist.com/help/articles/introduction-to-filters-V98wIH](https://www.todoist.com/help/articles/introduction-to-filters-V98wIH).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/todoist/app` | `{ "request_url": "http://127.0.0.1:…" }` says where the events go, for people who have agreed to the app. An empty text: nowhere |
+| `POST /_dev/todoist/add_task` | { "person": "mia", "title": "Call the supplier", "text"?, "due"?: "tomorrow", "priority"?: 1 to 4, "labels"?, "project"?: "Purchasing" }: the person writes it down in Todoist |
+| `POST /_dev/todoist/finish_task` | { "person": "mia", "task": "<id or title>" }: the person ticks it off |
+| `POST /_dev/todoist/revoke` | { "person": "mia" }: the person takes the access of the app away in the settings of Todoist |
+| `POST /_dev/todoist/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime (3600 at the start) |
+| `POST /_dev/todoist/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
 
 <!-- end of services -->
 

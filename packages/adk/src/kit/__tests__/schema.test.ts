@@ -18,12 +18,16 @@ import everything from './packages/everything.ts'
 import helpdesk from './packages/helpdesk.ts'
 import judges from './packages/judges.ts'
 import offer from './packages/offer.ts'
+import servers from './packages/servers.ts'
+import tasks from './packages/tasks.ts'
 
 type Schema = { [word: string]: any }
 type Schemas = Map<string, Schema>
 
 const FOLDER = resolve(import.meta.dir, '../../../../agent-spec/json-schema')
-const published = (): Schemas => new Map(readdirSync(FOLDER).filter((name) => name.endsWith('.schema.json')).sort().map((name) => [name.replace('.schema.json', ''), withoutNumbers(JSON.parse(readFileSync(join(FOLDER, name), 'utf8')) as Schema)]))
+/** People write notes on the picture in Studio (docs/agents/notes.md). No code makes one, and a release has none, so the kit has no function for them. */
+const BY_PEOPLE = 'notes.schema.json'
+const published = (): Schemas => new Map(readdirSync(FOLDER).filter((name) => name.endsWith('.schema.json') && name !== BY_PEOPLE).sort().map((name) => [name.replace('.schema.json', ''), withoutNumbers(JSON.parse(readFileSync(join(FOLDER, name), 'utf8')) as Schema)]))
 
 /** A definition with a number for a name (`__schema0`) is one that the program made, in each file at another place of the same data. It goes back where it was. */
 function withoutNumbers(root: Schema): Schema {
@@ -181,7 +185,7 @@ function open(schemas: Schemas, models: Record<string, any>[]): string[] {
 }
 
 const isField = (place: string) => /\/properties\/[^/]+$/.test(place)
-const PACKAGES = [everything, credit, eachKind, eachValue, helpdesk, judges, offer, refund]
+const PACKAGES = [everything, credit, eachKind, eachValue, helpdesk, judges, offer, refund, servers, tasks]
 
 describe('the kit and the schema of the format', () => {
   const schemas = published()
@@ -224,6 +228,6 @@ describe('the kit and the schema of the format', () => {
     expect(fewer.length).toBeGreaterThan(20)
     expect(fewer.filter((place) => /^Step\/oneOf\/\d+\/properties\/on_failure\/anyOf\/1\/properties\/(steps|then)$/.test(place)).length).toBeGreaterThanOrEqual(10)
     expect(fewer).toContain('Trigger/oneOf/3/properties/limit/properties/per_hour')
-    expect(fewer).toContain('value format of [decimal date date-time time email uri file] = date')
+    expect(fewer).toContain('value format of [decimal date date-time time email uri file sql openapi] = date')
   })
 })

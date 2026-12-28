@@ -18,7 +18,8 @@ import { ShellLink } from '../components/parts'
 import { focusMenuButton, menuRow } from '../components/SpecMenu'
 import { phaseWords, TYPE_KEYS } from '../phase'
 import type { SpecsProblem } from '../specs-errors'
-import { arrowMove, dropOn, entryOf, entryOfKey, partHref, partKey, refusalKey, totalsOf, zoneAt, type ContentsTotals, type PartItem, type PartMove, type PartRow, type PartZone } from './model'
+import { arrowMove, dropOn, entryOf, partHref, partKey, totalsOf, zoneAt, type ContentsTotals, type PartItem, type PartMove, type PartRow, type PartZone } from './model'
+import { movedWords, refusedWords, stayedWords } from './move-words'
 
 /** Hovering a closed folder this long while dragging opens it. */
 const OPEN_ON_HOVER_MS = 700
@@ -272,23 +273,15 @@ export function ContentsTable({ folders, items, rows, orgSlug, projectKey, mayEd
   }, [])
 
   const say = (text: string, refused = false) => setSaid((prev) => ({ text: prev.text === text ? `${text}\u00a0` : text, refused }))
-  const titleOf = (key: string | null) => {
-    if (key === null) return ''
-    const { kind, id } = entryOfKey(key)
-    return kind === 'folder' ? (folders.find((f) => f.id === id)?.name ?? '') : (items.find((i) => i.kind === kind && i.id === id)?.title ?? '')
-  }
-  const refuse = (move: Extract<PartMove, { ok: false }>) => say(t(refusalKey(move.reason), { title: titleOf(move.key), max: SPEC_CONTENTS_LIMITS.depth }), true)
+  const placed = { folders, items }
+  const refuse = (move: Extract<PartMove, { ok: false }>) => say(stayedWords(t, placed, move), true)
 
   async function run(move: PartMove | null) {
     if (!move) return
     if (!move.ok) return refuse(move)
-    const { body } = move
-    const title = body.entries.length === 1 ? titleOf(`${body.entries[0]!.kind}:${body.entries[0]!.id}`) : ''
-    const where = body.to === null ? null : (folders.find((f) => f.id === body.to)?.name ?? '')
-    const what = title || t('specs.contents.moved.count', { count: body.entries.length })
-    say(where !== null ? t('specs.contents.moved.into', { title: what, folder: where }) : body.entries.every((e) => e.kind === 'folder') ? t('specs.contents.moved.top', { title: what }) : t('specs.contents.moved.out', { title: what }))
-    const problem = await onMove(body)
-    if (problem && !problem.silent) say(t(problem.key, { title: what, ...problem.values }), true)
+    say(movedWords(t, placed, move.body))
+    const problem = await onMove(move.body)
+    if (problem && !problem.silent) say(refusedWords(t, placed, move.body, problem), true)
   }
 
   function clearHover() {

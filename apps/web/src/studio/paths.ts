@@ -5,7 +5,10 @@
  *   ''                             the start page with the projects, of which `?search=` finds some
  *   start                          a new agent, begun with its procedure or a few words (docs/cloud/home.md)
  *   runtimes                       the connected Runtimes (STU-12)
- *   agents                         every agent of every project (#1770), of which `?search=`, `?does=` and `?stage=` find some
+ *   agents                         every agent of every project (#1770), of which `?search=`, `?does=` and `?stage=` find some, and the filters of `agents/register/filters.ts` (LIB-1)
+ *   agents/:projectId/:agent       one of them: who answers for it, where it works, its versions, its tests and its cost (LIB-1)
+ *   agents/outside/new             the form for an agent of another platform
+ *   agents/outside/:outsideId      one of those
  *   store                          the app store (#1775), of which `?search=`, `?area=` and `?needs=` find some
  *   store/ready/:readyId           one of the ready projects that come with Nexgile
  *   texts                          the shared texts (#1771)
@@ -24,7 +27,7 @@
 export const PROJECT_VIEWS = ['picture', 'code', 'map', 'documents', 'tables', 'assistant', 'try', 'tests', 'versions', 'releases', 'git', 'members'] as const
 export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
-export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'agents' } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
@@ -37,7 +40,14 @@ export function matchStudioRoute(rest: string): StudioRoute {
   if (parts.length === 0) return { page: 'home' }
   if (rest === 'start' || rest === 'start/') return { page: 'start' }
   if (rest === 'runtimes' || rest === 'runtimes/') return { page: 'runtimes' }
-  if (rest === 'agents' || rest === 'agents/') return { page: 'agents' }
+  if (parts[0] === 'agents') {
+    const [, first, second] = parts
+    if (parts.length === 1) return { page: 'agents' }
+    if (parts.length === 3 && first === 'outside' && second === 'new') return { page: 'newOutsideAgent' }
+    if (parts.length === 3 && first === 'outside' && isId(second!)) return { page: 'outsideAgent', outsideId: second!.toLowerCase() }
+    if (parts.length === 3 && isId(first!)) return { page: 'agent', projectId: first!.toLowerCase(), agent: second! }
+    return { page: 'notFound' }
+  }
   if (parts[0] === 'store') {
     const [, first, second] = parts
     if (parts.length === 1) return { page: 'store' }
@@ -76,6 +86,9 @@ const queryOf = (place: Place): string => {
 }
 /** `place`: what is searched there. */
 export const studioAgentsPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/agents${queryOf(place)}`
+export const studioAgentPath = (orgSlug: string, projectId: string, agent: string): string => `${studioAgentsPath(orgSlug)}/${projectId}/${encodeURIComponent(agent)}`
+export const studioNewOutsideAgentPath = (orgSlug: string): string => `${studioAgentsPath(orgSlug)}/outside/new`
+export const studioOutsideAgentPath = (orgSlug: string, outsideId: string): string => `${studioAgentsPath(orgSlug)}/outside/${outsideId}`
 export const studioStorePath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/store${queryOf(place)}`
 /** `place`: the step or the file that is open there, and for an entry its version. */
 export const studioReadyPath = (orgSlug: string, readyId: string, place: Place = {}): string => `${studioPath(orgSlug)}/store/ready/${readyId}${queryOf(place)}`

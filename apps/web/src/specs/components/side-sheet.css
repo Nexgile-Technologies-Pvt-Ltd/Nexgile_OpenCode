@@ -16,6 +16,25 @@
   &[data-sheet-place="beside"] { width: max(28rem, var(--sheet-width)); }
 }
 
+/* `makesRoom`: the page is as much narrower, and the sheet stands in what became free */
+[data-sheet-room] {
+  padding-inline-end: var(--sheet-room);
+
+  & > .side-sheet-host { margin-inline-end: calc(-1 * var(--sheet-room)); }
+  /* The page of a document fills its place by itself (project-frame.css) */
+  & .project-page-whole { inset-inline-end: var(--sheet-room); }
+
+  /* A document has one column then: its outline and its tabs come back with the room. In a `DocumentFrame` they fold by themselves */
+  & [data-spec-editor] { flex-direction: column; }
+  & [data-editor-sidebar]:not(.document-frame [data-editor-sidebar]) { display: none; }
+
+  @media print {
+    padding-inline-end: 0;
+
+    & > .side-sheet-host { margin-inline-end: 0; }
+  }
+}
+
 @media print {
   /* What is open is printed, not the list behind it */
   :has(> .side-sheet-host > .side-sheet) > :not(.side-sheet-host) { display: none !important; }

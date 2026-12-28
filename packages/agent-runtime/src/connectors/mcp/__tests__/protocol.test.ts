@@ -4,7 +4,7 @@ import { readTool } from '@nexgile/agent-spec/mcp'
 import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
 import { headerValue } from '../client.ts'
 import { NEWER, OLDER } from '../settings.ts'
-import { eventsOf } from '../wire.ts'
+import { eventsOf, type StreamEvent } from '../wire.ts'
 import type { MadeUpTool } from '../../../testing/made-up-mcp-server.ts'
 import { ADD, BOTH, GET, openWorld, TOKEN, type World, type WorldOptions } from './world.ts'
 
@@ -355,7 +355,7 @@ describe('where the key goes', () => {
 
 describe('a stream of events', () => {
   const eventsIn = async (...parts: string[]) => {
-    const events: string[] = []
+    const events: StreamEvent[] = []
     for await (const event of eventsOf((async function* () { yield* parts })())) events.push(event)
     return events
   }
@@ -364,7 +364,7 @@ describe('a stream of events', () => {
     for (const end of ['\n', '\r\n', '\r']) {
       const text = [': a comment', 'event: message', 'id: 1', 'data: {"a":', 'data:  1}', '', '', 'data:two', 'retry: 10', '', 'data', 'data: ', '', 'data: half'].join(end)
       const whole = await eventsIn(text)
-      expect(whole).toEqual(['{"a":\n 1}', 'two', ''])
+      expect(whole).toEqual([{ id: '1', data: '{"a":\n 1}' }, { retry: 10, data: 'two' }, { data: '' }])
       for (let cut = 1; cut < text.length; cut++) expect({ cut, events: await eventsIn(text.slice(0, cut), text.slice(cut)) }).toEqual({ cut, events: whole })
       expect(await eventsIn(...text)).toEqual(whole)
     }
@@ -373,7 +373,7 @@ describe('a stream of events', () => {
   test('takes time with its length only, also when one line of it comes in very many parts', async () => {
     const took = async (parts: number) => {
       const begun = performance.now()
-      expect((await eventsIn('data: ', ...Array.from({ length: parts }, () => 'x'.repeat(100)), '\n\n'))[0]).toHaveLength(parts * 100)
+      expect((await eventsIn('data: ', ...Array.from({ length: parts }, () => 'x'.repeat(100)), '\n\n'))[0]!.data).toHaveLength(parts * 100)
       return performance.now() - begun
     }
     await took(1_000)

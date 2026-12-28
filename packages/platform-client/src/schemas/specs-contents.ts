@@ -6,6 +6,8 @@
  *
  * GET    (nothing more)         specs.contents.get           specs.document.read
  * GET    /headings              specs.contents.headings      specs.document.read   the headings of the documents that are asked for
+ * GET    /tree                  specs.contents.tree          specs.document.read   PGE-4: everything down to single requirements, with the open flags
+ * GET    /tree/search           specs.contents.search        specs.document.read   PGE-4: the parts of documents whose name or text has some words
  * POST   /folders               specs.contents.addFolder     specs.document.edit (201)
  * PATCH  /folders/:folderId     specs.contents.changeFolder  specs.document.edit   its name and what it is for
  * DELETE /folders/:folderId     specs.contents.deleteFolder  specs.document.edit   what is in it moves up; nothing else is deleted
@@ -133,6 +135,99 @@ export type DocumentHeadings = z.infer<typeof DocumentHeadings>
 export const ContentsHeadings = z.strictObject({ documents: z.array(DocumentHeadings).max(MAX_IDS) })
 export type ContentsHeadings = z.infer<typeof ContentsHeadings>
 
+// ---- the tree beside a document (PGE-4) ----
+
+/** The first two are those of `@nexgile/spec-model/document-parts`; a test keeps them equal. */
+export const SPEC_TREE_LIMITS = {
+  /** Requirements, or headings, that are listed of one document. */
+  parts: 500,
+  partTitleChars: 300,
+  searchChars: 200,
+  /** Documents that a search answers. */
+  found: 200,
+} as const
+
+/**
+ * What is open on something: comments of a kind that nobody settled, differences that wait for a decision, and questions without an
+ * answer (open points, and what was asked about a source). `mine`: those of them that wait for the reader.
+ */
+export const OpenFlags = z.strictObject({ open: z.number().int().min(0), mine: z.number().int().min(0) })
+export type OpenFlags = z.infer<typeof OpenFlags>
+
+/** A requirement of a document, or a heading of one without requirements. */
+export const DocumentPart = z.strictObject({
+  /** Its anchor, which the address of the page has after a `#`: `REQ-SAV-001`, `3`, `#words-we-use`. */
+  id: z.string().min(1).max(200),
+  /** `001` of `REQ-SAV-001`; null for a heading. */
+  number: z.string().max(80).nullable(),
+  title: z.string().max(SPEC_TREE_LIMITS.partTitleChars),
+  /** Absent: nothing is open on it. */
+  openFlags: OpenFlags.optional(),
+})
+export type DocumentPart = z.infer<typeof DocumentPart>
+
+const WithParts = z.strictObject({
+  id: Id,
+  /** What is open on the document, wherever it is in it. */
+  openFlags: OpenFlags,
+  parts: z.array(DocumentPart).max(SPEC_TREE_LIMITS.parts),
+  /** Parts that are not in the list. */
+  more: z.number().int().min(0),
+})
+
+export const TreeSpecDocument = WithParts.extend({
+  kind: SpecDocumentKindSchema,
+  /** Whether its phase is approved; null where nobody has to approve it. */
+  agreed: z.boolean().nullable(),
+})
+export type TreeSpecDocument = z.infer<typeof TreeSpecDocument>
+
+export const TreeSpec = z.strictObject({
+  id: Id,
+  slug: z.string().max(64),
+  title: z.string().max(200),
+  type: SpecTypeSchema,
+  /** What is open on it and on its documents, each thing once, without what is open only on its design: the designs have a tree of their own. */
+  openFlags: OpenFlags,
+  documents: z.array(TreeSpecDocument),
+})
+export type TreeSpec = z.infer<typeof TreeSpec>
+
+export const TreeDocument = WithParts.extend({ kind: z.enum(CONTENTS_DOCUMENTS), name: z.string().max(64), title: z.string().max(200) })
+export type TreeDocument = z.infer<typeof TreeDocument>
+
+export const TreeFeature = WithParts.extend({
+  name: z.string().max(64),
+  title: z.string().max(200),
+  /** The feature that it is below; null at the top, also for one whose parent is not there for the reader. */
+  parentId: Id.nullable(),
+  position: Position,
+})
+export type TreeFeature = z.infer<typeof TreeFeature>
+
+export const SpecTree = z.strictObject({
+  enabled: z.boolean(),
+  mayEdit: z.boolean(),
+  partial: z.boolean(),
+  /** False when the flags could not be counted: every number is 0 then, and nobody knows. */
+  counted: z.boolean(),
+  tree: ContentsTree,
+  specs: z.array(TreeSpec),
+  documents: z.array(TreeDocument),
+  /** Without those that the product no longer has. */
+  features: z.array(TreeFeature),
+})
+export type SpecTree = z.infer<typeof SpecTree>
+
+const SearchWords = z.string().trim().min(1).max(SPEC_TREE_LIMITS.searchChars).regex(NO_CONTROLS, { message: 'must not contain control characters' })
+export const TreeSearch = z.strictObject({
+  /** The documents that have a part with all of the words, by id, and the anchors of those parts. */
+  documents: z.array(z.strictObject({ id: Id, parts: z.array(z.string().max(200)).max(SPEC_TREE_LIMITS.parts) })).max(SPEC_TREE_LIMITS.found),
+  /** Documents that are not in the list. */
+  more: z.number().int().min(0),
+})
+export type TreeSearch = z.infer<typeof TreeSearch>
+
 // ---- changes ----
 
 export const ContentsEntry = z.strictObject({ kind: z.enum(['folder', 'spec', 'document']), id: Id })
@@ -234,6 +329,8 @@ const session = { auth: 'session', scope: 'org' } as const
 export const SPECS_CONTENTS_ROUTES = {
   'specs.contents.get': defineRoute({ id: 'specs.contents.get', method: 'GET', path: CONTENTS, params: ProjectParams, response: SpecContents, ...session }),
   'specs.contents.headings': defineRoute({ id: 'specs.contents.headings', method: 'GET', path: `${CONTENTS}/headings`, params: ProjectParams, query: z.strictObject({ documents: IdList }), response: ContentsHeadings, ...session }),
+  'specs.contents.tree': defineRoute({ id: 'specs.contents.tree', method: 'GET', path: `${CONTENTS}/tree`, params: ProjectParams, response: SpecTree, ...session }),
+  'specs.contents.search': defineRoute({ id: 'specs.contents.search', method: 'GET', path: `${CONTENTS}/tree/search`, params: ProjectParams, query: z.strictObject({ q: SearchWords }), response: TreeSearch, ...session }),
   'specs.contents.addFolder': defineRoute({ id: 'specs.contents.addFolder', method: 'POST', path: `${CONTENTS}/folders`, params: ProjectParams, body: AddSpecFolderBody, response: SpecFolderAdded, status: 201, idempotency: 'supported', ...session }),
   'specs.contents.changeFolder': defineRoute({ id: 'specs.contents.changeFolder', method: 'PATCH', path: `${CONTENTS}/folders/:folderId`, params: FolderParams, body: ChangeSpecFolderBody, response: ContentsTree, ...session }),
   'specs.contents.deleteFolder': defineRoute({ id: 'specs.contents.deleteFolder', method: 'DELETE', path: `${CONTENTS}/folders/:folderId`, params: FolderParams, response: ContentsTree, ...session }),

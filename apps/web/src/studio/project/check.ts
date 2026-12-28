@@ -1,7 +1,7 @@
 /** What is wrong with the files of a project, for every view of it: the check that a release has to pass too. */
-import { checkPackage, type Finding } from '@nexgile/agent-spec/check'
+import type { Finding } from '@nexgile/agent-spec/check'
 import { PackageMemory, readPackage, type PackageFiles, type ReadResult } from '@nexgile/agent-spec/files'
-import { MOST_ANSWERED } from '../code/checking'
+import { answerFor, type KnownApps } from '../code/checking'
 
 export interface CheckedFiles {
   read: ReadResult
@@ -14,7 +14,8 @@ const MEMORY = new PackageMemory()
 
 export const readFiles = (files: PackageFiles): ReadResult => readPackage(files, MEMORY)
 
-export function checkFiles(files: PackageFiles): CheckedFiles {
+/** `apps`: what `useApps` or `appsOf` of `./apps` gave for these files. */
+export function checkFiles(files: PackageFiles, apps: KnownApps): CheckedFiles {
   const read = readFiles(files)
-  return { read, findings: checkPackage(read, { memory: MEMORY, most: MOST_ANSWERED }).findings }
+  return { read, findings: answerFor(read, null, apps, MEMORY).findings }
 }

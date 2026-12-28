@@ -10,7 +10,7 @@ import { pause } from '../../clock/index.ts'
 import type { AskedOutside, Clock, Json, JsonObject, NotAsked, Question } from '../../contracts/index.ts'
 import { openSecret } from '../../secrets/stored.ts'
 import {
-  countOutsideTry, dropOutsideCode, getArea, getFile, getOutside, getQuestionFile, listDecisions, listOutside, listQuestionFiles, noteOutsideCode, openOutside, outsidePerson, packageBehind, renewOutside, sha256, addOutsideMail,
+  countOutsideTry, dropOutsideCode, getArea, getFile, getOutside, getQuestionFile, listDecisions, listOutside, listQuestionFiles, noteOutsideCode, openOutside, outsideMailArrived, outsidePerson, packageBehind, renewOutside, sha256, addOutsideMail,
   type AreaTx, type FileRow, type InboxKind, type OutsideRow, type QuestionFile,
 } from '../../store/index.ts'
 import type { PostgresApprovals } from '../approvals.ts'
@@ -132,6 +132,7 @@ export class OutsideDesk {
       const codes = isNewHour ? 1 : one.codes + 1
       if (codes > CODES_PER_HOUR) return { kind: 'wait', until: new Date(since.getTime() + 60 * MINUTE) }
       await noteOutsideCode(tx, one.id, { hash, at: now, codes, since })
+      await outsideMailArrived(tx, one, now)
       return { kind: 'sent', until: new Date(now.getTime() + CODE_MS) }
     })
     if (ready.kind !== 'sent') return ready

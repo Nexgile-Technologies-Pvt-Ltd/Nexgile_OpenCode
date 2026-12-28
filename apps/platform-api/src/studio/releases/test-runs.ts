@@ -55,7 +55,7 @@ export const reportKeeper = (env: StudioEnv): OrderKeeper => async (tx, order, a
   // the person who started them asked for it, and the Runtime did it
   const actor: StudioActor = { userId: order.createdBy, audit: { type: 'system', id: 'studio-link' }, meta: { requestId: null, ip: null, userAgent: null } }
   try {
-    const { id } = await keepReport(env, tx, actor, order.projectId, { bytes: new TextEncoder().encode(tested.data.report), source: 'runtime', order: { id: order.id, version: order.version } })
+    const { id } = await keepReport(env, tx, actor, order.projectId, { bytes: new TextEncoder().encode(tested.data.report), source: 'runtime', order: { id: order.id, version: order.version, tokenId: order.tokenId } })
     return { result: { report: id } }
   } catch (err) {
     if (!(err instanceof ApiError)) throw err

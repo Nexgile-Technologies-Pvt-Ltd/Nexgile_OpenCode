@@ -14,6 +14,7 @@ import { WebSocketRouteRegistry } from '../../server.ts'
 import { applyServerChange, readLiveDocument, startCollab, type CollabService } from '../collab/index.ts'
 import { commentsEnv, createThread, type CommentActor, type CommentsEnv } from '../comments.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
+import { registerLockedDecisionCheck } from '../suggestions.ts'
 
 setDefaultTimeout(60_000)
 
@@ -190,6 +191,29 @@ describe('taking the change that a finding offers', () => {
     // one press later without it, and by somebody else: it is in the text already
     expect(await take(P.ana, doc, id)).toEqual([taken!])
     expect(await rowsOf(doc)).toHaveLength(1)
+  })
+
+  test('of a finding that a person wrote it is the same: which side was taken is known, a second press gets the one there is, and accepted it settles', async () => {
+    const doc = await newDoc('Search is fast enough.')
+    const other = await newDoc('Answers come within 5 seconds.')
+    const made = await w.call(P.editor, 'POST', threadsPath(doc), {
+      anchor: { type: 'quote', quote: { exact: 'fast enough', prefix: '', suffix: '' } },
+      body: 'The other page says 5 seconds.',
+      kind: 'contradicts',
+      offer: say('answered within 5 seconds'),
+      other: { type: 'document', documentId: other.id, quote: 'within 5 seconds', offer: say('fast enough', 'Say it as here') },
+    })
+    expect([made.status, made.status === 201 ? null : made.body]).toEqual([201, null])
+    const { id } = made.body as { id: string }
+    const [taken] = await take(P.ana, doc, id)
+    expect(taken).toMatchObject({ state: 'waits', reason: null })
+    expect((await rowsOf(doc))[0]).toMatchObject({ source: 'person', ref: { offer: 'here' }, author: P.ana.userId })
+    expect((await threadOf(P.viewer, id)).suggestion).toMatchObject({ status: 'pending', side: 'here' })
+    expect(await take(P.editor, doc, id)).toEqual([taken!])
+    expect(await take(P.editor, doc, id, { side: 'there' })).toMatchObject([{ state: 'refused', reason: 'other_waits' }])
+    expect(await take(P.editor, doc, id, { accept: true })).toMatchObject([{ state: 'accepted', suggestionId: taken!.suggestionId }])
+    expect(await take(P.editor, doc, id, { accept: true })).toMatchObject([{ state: 'accepted', suggestionId: taken!.suggestionId }])
+    expect((await threadOf(P.ana, id)).suggestion).toMatchObject({ status: 'accepted', side: 'here' })
   })
 
   test('a person who may only suggest: with “accept” it waits, and the finding with it, until somebody accepts', async () => {
@@ -592,6 +616,9 @@ describe('the other place of a contradiction', () => {
     expect(await threadOf(P.viewer, id)).toMatchObject({ status: 'resolved', suggestion: { documentId: shop.id, status: 'accepted', side: 'there' } })
     // nobody has to be able to open the other document to read this one, so its words are not in the note
     expect(await historyOf(id)).toEqual([[nameOf(P.editor), 'Resolved: the suggestion that answers this comment was accepted (a change of the other document).']])
+    // the same press again is the one that settled it; the change of this place was never taken
+    expect(await take(P.editor, doc, id, { side: 'there', accept: true })).toEqual([taken!])
+    expect(await take(P.editor, doc, id, { accept: true })).toEqual([{ threadId: id, state: 'refused', reason: 'settled', suggestionId: null, documentId: null }])
     // the comments of the other document have nothing of it, and its suggestion names no thread that cannot be opened there
     expect((await w.call(P.ana, 'GET', suggestionPath(waiting!.suggestionId!))).body).toMatchObject({ status: 'accepted', answersThreadId: null, sourceRef: { offer: 'there' } })
     expect(await threads(P.viewer, shop)).toEqual([])
@@ -712,8 +739,16 @@ describe('an approved document', () => {
     const id = await finding(doc, 'fast enough', say('done within 2 seconds'))
     await approve(doc)
     const before = await markdownOf(doc)
-    const [taken] = await take(P.owner, doc, id, { accept: true })
+    // with the rule of the product, which opens an approved document for whoever decides on a suggestion there
+    let opened = 0
+    const forget = registerLockedDecisionCheck(async (tx) => {
+      opened++
+      await tx.named('test.open_again')`update spec_documents set lock = 'none' where org_id = ${tx.orgId} and id = ${doc.id}`
+      return 'reopen_then_decide'
+    })
+    const [taken] = await take(P.owner, doc, id, { accept: true }).finally(forget)
     expect(taken).toMatchObject({ state: 'waits', reason: 'approved', documentId: doc.id })
+    expect(opened).toBe(0)
     expect(await markdownOf(doc)).toBe(before)
     expect((await w.t.admin`select lock from spec_documents where id = ${doc.id}`) as unknown).toEqual([{ lock: 'approved' }])
     // without “accept” there is nothing to say

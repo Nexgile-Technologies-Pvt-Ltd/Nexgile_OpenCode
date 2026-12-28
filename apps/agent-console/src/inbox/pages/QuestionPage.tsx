@@ -32,7 +32,7 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
           <Standing view={view} times={times} />
           {view.connects !== null && <Connect area={place.area.id} connection={view.connects} />}
           {view.text && (
-            <OutsideBox source={t('inbox.question.text')} note={view.about ? t('inbox.question.from', { who: visible(view.about.askedBy) }) : t('inbox.fromOutside')}>
+            <OutsideBox source={t('inbox.question.text')} note={view.about ? t('inbox.question.from', { who: visible(view.about.askedBy) }) : view.system !== null ? t('inbox.question.fromSystem', { system: visible(view.system) }) : t('inbox.fromOutside')}>
               <LongText text={view.text} />
             </OutsideBox>
           )}
@@ -99,6 +99,7 @@ function Standing({ view, times }: { view: Question; times: Times }) {
 function Answered({ view, times }: { view: Question; times: Times }) {
   const { t } = useTexts()
   const fields = fieldsOf(view.form, view.details)
+  if (view.system !== null && view.answer === null) return <Notice>{t('inbox.question.declined', { system: visible(view.system) })}</Notice>
   // without its files: where the number of one stands, `Values` has the file
   const answer = readAnswer(fields, view.answer, [], (at) => times.moment(at))
   return (

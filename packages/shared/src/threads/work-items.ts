@@ -61,6 +61,10 @@ export interface WorkItemThreadInput {
   projectDocumentsNewer?: boolean
   /** Titles of those that were too many or too long to send. */
   projectDocumentsLeftOut?: readonly string[]
+  /** CWK-2: what was said in the meetings that the item or its requirements come from, for the agents that read before a run builds. The task does not show them. */
+  meetings?: readonly { title: string; date?: string; markdown: string }[]
+  /** Names of those that were too many to send. */
+  meetingsLeftOut?: readonly string[]
   /**
    * DSI-1: the API contracts of the item's spec and those they refer to, which the runner puts in the thread's checkout
    * (`WORK_ITEM_CONTRACTS_FOLDER`); the task names them and says to follow them.
@@ -120,6 +124,9 @@ export const WORK_ITEM_SPEC_DOCUMENTS_MAX = 8
 /** At most this many of the project's own documents, of at most this many characters together, go in a task. */
 export const WORK_ITEM_PROJECT_DOCUMENTS_MAX = 12
 export const WORK_ITEM_PROJECT_DOCUMENTS_MAX_CHARS = 120_000
+/** Meetings a cloud run gets, and the characters of each (a file of `.nexgile/run/` holds a little more). */
+export const WORK_ITEM_MEETINGS_MAX = 5
+export const WORK_ITEM_MEETING_MAX = 55_000
 /** DSI-1: where a thread's API contracts are in its checkout; git ignores the folder there. */
 export const WORK_ITEM_CONTRACTS_FOLDER = '.nexgile/contracts'
 /** DSI-1: at most this many files of contracts, of at most this many bytes of UTF-8 together, go to a thread. */
@@ -509,6 +516,18 @@ export interface StartWorkItemThreadRequest {
   openPullRequest?: boolean
   /** The only sources the thread's session may use (an automation's restrictions); absent: the session's default. */
   enabledSourceSlugs?: readonly string[]
+  /** CWK-2: the run has steps: the thread is told to go through them, and reports each (`run-steps.ts`). */
+  steps?: boolean
+  /** CWK-2: what a person asked to be changed after the run ended. The run's thread gets the words and goes on; nothing is started anew. */
+  change?: WorkItemThreadAsk
+}
+
+/** CWK-2: a change somebody asked for, which begins the run's `round` (2 or later; the same round twice is taken once). */
+export interface WorkItemThreadAsk {
+  round: number
+  text: string
+  /** The display name of the person who asked. */
+  askedBy: string
 }
 
 /**
@@ -522,15 +541,23 @@ export interface StartWorkItemThreadRequest {
  * - `daily_cap`: Settings → Workstreams' Daily cap is reached;
  * - `cost_limit`: the project's cost limit is reached;
  * - `budget_invalid`: the budget is not above 0 and at most `MAX_BUDGET_USD`;
- * - `disk_full`: the runner's volume is full (RUN-09).
+ * - `disk_full`: the runner's volume is full (RUN-09);
+ * - `thread_gone`: a `change` for a run whose thread is no longer here (CWK-2).
  */
 export const WORK_ITEM_THREAD_REFUSALS = [
-  'threads_off', 'invalid_input', 'project_not_found', 'folder_missing', 'folder_not_trusted', 'paused', 'daily_cap', 'cost_limit', 'budget_invalid', 'disk_full',
+  'threads_off', 'invalid_input', 'project_not_found', 'folder_missing', 'folder_not_trusted', 'paused', 'daily_cap', 'cost_limit', 'budget_invalid', 'disk_full', 'thread_gone',
 ] as const
 export type WorkItemThreadRefusal = (typeof WORK_ITEM_THREAD_REFUSALS)[number]
 
 export type StartWorkItemThreadResult =
-  | { ok: true; projectId: string; threadId: string; branch?: string }
+  | {
+      ok: true
+      projectId: string
+      threadId: string
+      branch?: string
+      /** CWK-2: the round of the run whose steps this thread reports; absent: it reports none (a runner from before them). */
+      round?: number
+    }
   | { ok: false; code: WorkItemThreadRefusal; message: string }
 
 // ─── What the runner tells the platform (`work_item_thread.changed`) ────────
@@ -539,6 +566,8 @@ export type StartWorkItemThreadResult =
 export interface WorkItemThreadChange {
   runId: string
   threadId: string
+  /** CWK-2: the round of the run it is in, once a change was asked for. */
+  round?: number
   state: ThreadState
   pr?: { url: string; number: number; state: ThreadPr['state'] }
   /** Its branch, once its worktree was made. */
@@ -561,16 +590,19 @@ export function threadCloudRunId(thread: Pick<ThreadRecord, 'workItem' | 'cloudT
 
 /** The event a cloud run's thread (a work item's or a cloud task's) gives now, or null for any other thread. */
 export function workItemThreadChange(
-  thread: Pick<ThreadRecord, 'id' | 'mode' | 'workItem' | 'cloudTask' | 'pr' | 'branch' | 'lastReport' | 'stopped' | 'budget' | 'resolvedAt' | 'needsYou' | 'running' | 'sessionId' | 'setup' | 'waitFailed' | 'folderRequest'>,
+  thread: Pick<ThreadRecord, 'id' | 'mode' | 'workItem' | 'cloudTask' | 'pr' | 'branch' | 'lastReport' | 'stopped' | 'budget' | 'resolvedAt' | 'needsYou' | 'running' | 'sessionId' | 'setup' | 'waitFailed' | 'folderRequest'> & Partial<Pick<ThreadRecord, 'runSteps'>>,
   at: Date,
 ): WorkItemThreadChange | null {
   const runId = threadCloudRunId(thread)
   if (!runId) return null
   const state = threadState(thread)
   const summary = thread.lastReport?.report.summary.trim()
+  // Until the words of a change are in its chat, how the thread stands is still the end of the round before
+  const round = thread.runSteps ? thread.runSteps.round - (thread.runSteps.round > 1 && !thread.runSteps.asked ? 1 : 0) : 1
   return {
     runId,
     threadId: thread.id,
+    ...(round > 1 ? { round } : {}),
     state,
     ...(thread.pr ? { pr: { url: thread.pr.url, number: thread.pr.number, state: thread.pr.state } } : {}),
     // A run that only reads has a branch for its checkout alone: nothing is ever on it
@@ -586,5 +618,5 @@ export function workItemThreadChange(
 
 /** What makes two changes the same for the platform: a change of any of these is sent. */
 export function workItemThreadChangeKey(change: WorkItemThreadChange): string {
-  return [change.state, change.pr?.url ?? '', change.pr?.state ?? '', change.branch ?? '', change.stopReason ?? ''].join('|')
+  return [change.state, change.pr?.url ?? '', change.pr?.state ?? '', change.branch ?? '', change.stopReason ?? '', ...(change.round ? [change.round] : [])].join('|')
 }

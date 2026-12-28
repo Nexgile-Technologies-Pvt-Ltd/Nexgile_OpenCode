@@ -47,7 +47,8 @@ const newest = async (id: string) => StudioPackage.parse((await w.call(c.members
 
 describe('who may do what', () => {
   type Call = { method: string; rest: (id: string) => string; body?: unknown; ok: number; writes?: true; deleted?: true }
-  const CALLS: Record<keyof typeof STUDIO_PROJECT_ROUTES, Call> = {
+  // the file of a version has tests of its own: as-file.integration.ts
+  const CALLS: Record<Exclude<keyof typeof STUDIO_PROJECT_ROUTES, 'studio.versions.download'>, Call> = {
     'studio.projects.list': { method: 'GET', rest: () => '', ok: 200 },
     'studio.projects.create': { method: 'POST', rest: () => '', body: { title: 'New' }, ok: 201, writes: true },
     'studio.projects.get': { method: 'GET', rest: (id) => `/${id}`, ok: 200 },

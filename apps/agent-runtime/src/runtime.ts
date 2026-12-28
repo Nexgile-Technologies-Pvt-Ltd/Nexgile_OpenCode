@@ -3,11 +3,13 @@ import type { MemoryDesk } from '@nexgile/agent-runtime/agent-memory'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
+import type { AppEvents } from '@nexgile/agent-runtime/connectors/app'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks'
+import type { AreaAccess, ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import type { Clock, ContentChecks, ModelClient } from '@nexgile/agent-runtime/contracts'
-import type { Conversations } from '@nexgile/agent-runtime/conversations'
+import type { Conversations, LiveTalks } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Gateway } from '@nexgile/agent-runtime/gateway'
 import type { PostgresLedger } from '@nexgile/agent-runtime/ledger'
@@ -21,16 +23,18 @@ import type { Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
-import type { EventDoor, Starts } from '@nexgile/agent-runtime/triggers'
+import type { AppAsker, AppEventDoor, EventDoor, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioLink } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange } from '@nexgile/agent-runtime/workers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { FileDesk } from './files-part.ts'
+import type { EventStreams } from './http/event-streams.ts'
 import type { Outside } from './inbox-part.ts'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
 import type { Part } from './parts.ts'
+import type { Programs } from './programs-part.ts'
 import type { SearchInProgram } from './search-part.ts'
 import type { ReplayClock } from './recording/clock.ts'
 import type { Tape } from './recording/tape.ts'
@@ -64,6 +68,10 @@ export interface Runtime {
   readonly code: CodeDesk
   /** The accounts of people in these systems, for what is done in their name. */
   readonly personAccess: PersonAccess
+  /** The accounts to which an administrator agreed for a whole area. */
+  readonly areaAccess: AreaAccess
+  /** How the systems of the catalogue stand that an area has connected. */
+  readonly readyConnections: ReadyConnections
   /** The only way to a business system, for runs (`act`) and for an operator who takes something back (`undo`). */
   readonly gateway: Gateway
   /** What was done in business systems, and what became of it. */
@@ -97,6 +105,10 @@ export interface Runtime {
   readonly starts: Starts
   /** Where events of other systems show who sent them, and start runs. */
   readonly eventDoor: EventDoor
+  /** What happens in the ready connections and starts runs: who asks, where events come in, and whether they could be proven. */
+  readonly appAsker: AppAsker
+  readonly appEventDoor: AppEventDoor
+  readonly appEvents: AppEvents
   /** What reaches the runs of workflows from outside: events, and the end by a person. */
   readonly workflows: Workflows
   /** Where runs and action workers meet: the programs of the customer that run own functions. */
@@ -105,6 +117,12 @@ export interface Runtime {
   readonly door: DoorHandler
   /** What people say to agents, and what these answer. */
   readonly conversations: Conversations
+  /** Brings what is said there to the windows of people while it is written. */
+  readonly live: LiveTalks
+  /** The answers that stay open and tell a page what happens. */
+  readonly streams: EventStreams
+  /** For other programs: what happens in the runs, and the addresses that are called for it. */
+  readonly programs: Programs
   /** Where people talk with agents in the chat program that they use anyway. */
   readonly channels: ChannelDesk
   /** The search by meaning in the documents that agents read. */

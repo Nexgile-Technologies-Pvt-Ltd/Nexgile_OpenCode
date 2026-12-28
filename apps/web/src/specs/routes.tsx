@@ -34,6 +34,7 @@ const AutomationRunPage = lazy(() => import('./automations/AutomationRunPage'))
 const AutomationRunsPage = lazy(() => import('./automations/AutomationRunsPage'))
 const AutomationsPage = lazy(() => import('./automations/AutomationsPage'))
 const ConnectAgentPage = lazy(() => import('./connect-agent/ConnectAgentPage'))
+const FeedbackDeskPage = lazy(() => import('./feedback/desk/FeedbackDeskPage'))
 const FeedbackInboxPage = lazy(() => import('./feedback/FeedbackInboxPage'))
 const FeedbackItemPage = lazy(() => import('./feedback/FeedbackItemPage'))
 const ThemePage = lazy(() => import('./feedback/ThemePage'))
@@ -84,6 +85,7 @@ const IndexPage = lazy(() => import('./contents/IndexPage'))
 const FeaturesPage = lazy(() => import('./features/FeaturesPage'))
 const ProjectHistoryPage = lazy(() => import('./versions/ProjectHistoryPage'))
 const WorkItemPage = lazy(() => import('./items/WorkItemPage'))
+const CloudRunPage = lazy(() => import('./items/run/CloudRunPage'))
 const TestCasePage = lazy(() => import('./tests/TestCasePage'))
 const TestCasesPage = lazy(() => import('./tests/TestCasesPage'))
 const TestBugPage = lazy(() => import('./tests/TestBugPage'))
@@ -91,6 +93,8 @@ const TestBugsPage = lazy(() => import('./tests/TestBugsPage'))
 const TestLinksPage = lazy(() => import('./tests/TestLinksPage'))
 const AiTestSetsPage = lazy(() => import('./tests/ai/AiTestSetsPage'))
 const AiTestSetPage = lazy(() => import('./tests/ai/AiTestSetPage'))
+const TestDataPage = lazy(() => import('./tests/data/TestDataPage'))
+const TestDataSetPage = lazy(() => import('./tests/data/TestDataSetPage'))
 const TestRunPage = lazy(() => import('./tests/TestRunPage'))
 const TestRunsPage = lazy(() => import('./tests/TestRunsPage'))
 const DocumentFilePage = lazy(() => import('./doc-files/DocumentFilePage'))
@@ -296,6 +300,9 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <EpicsPage key={`${route.key}/epics`} projectKey={route.key} />
     case 'item':
       return <WorkItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
+    case 'itemRun':
+      // The screens of before have no page for a run: its item shows it
+      return newScreens ? <CloudRunPage key={`${route.key}/${route.itemKey}/${route.runId}`} projectKey={route.key} itemKey={route.itemKey} runId={route.runId} /> : <WorkItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
     case 'tests':
       return <TestCasesPage key={`${route.key}/tests`} projectKey={route.key} />
     case 'testCase':
@@ -312,6 +319,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <AiTestSetsPage key={`${route.key}/tests/ai`} projectKey={route.key} />
     case 'aiTestSet':
       return <AiTestSetPage key={`${route.key}/tests/ai/${route.setId}`} projectKey={route.key} setId={route.setId} />
+    case 'testData':
+      return <TestDataPage key={`${route.key}/tests/data`} projectKey={route.key} />
+    case 'testDataSet':
+      return <TestDataSetPage key={`${route.key}/tests/data/${route.setId}`} projectKey={route.key} setId={route.setId} />
     case 'testLinks':
       return <TestLinksPage key={`${route.key}/tests/links`} projectKey={route.key} />
     case 'documentFile':
@@ -341,7 +352,7 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'oddities':
       return <OdditiesPage key={`${route.key}/oddities`} projectKey={route.key} />
     case 'difference':
-      return <DifferencePage key={`${route.key}/differences/${route.number}`} projectKey={route.key} />
+      return <DifferencePage key={`${route.key}/differences/${route.number}`} projectKey={route.key} number={route.number} />
     case 'openPoint':
       return <OpenPointPage key={`${route.key}/open-points/${route.number}`} projectKey={route.key} number={route.number} />
     case 'parity':
@@ -412,16 +423,17 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <UrgentFixesPage key={`${route.key}/urgent-fixes`} projectKey={route.key} />
     case 'urgentFix':
       return <UrgentFixPage key={`${route.key}/urgent-fixes/${route.fixId}`} projectKey={route.key} fixId={route.fixId} />
+    // on the new screens a theme and a message open beside the same list (FDB-2)
     case 'feedback':
-      return <FeedbackInboxPage key={`${route.key}/feedback`} projectKey={route.key} />
+      return newScreens ? <FeedbackDeskPage key={`${route.key}/feedback`} projectKey={route.key} open={null} /> : <FeedbackInboxPage key={`${route.key}/feedback`} projectKey={route.key} />
     case 'feedbackItem':
-      return <FeedbackItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
+      return newScreens ? <FeedbackDeskPage key={`${route.key}/feedback`} projectKey={route.key} open={{ kind: 'item', key: route.itemKey }} /> : <FeedbackItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
     case 'themes':
       return <ThemesPage key={`${route.key}/themes`} projectKey={route.key} />
     case 'compareCases':
       return <CompareCasesPage key={`${route.key}/themes/compare`} projectKey={route.key} />
     case 'theme':
-      return <ThemePage key={`${route.key}/${route.themeKey}`} projectKey={route.key} themeKey={route.themeKey} />
+      return newScreens ? <FeedbackDeskPage key={`${route.key}/feedback`} projectKey={route.key} open={{ kind: 'theme', key: route.themeKey }} /> : <ThemePage key={`${route.key}/${route.themeKey}`} projectKey={route.key} themeKey={route.themeKey} />
     case 'notFound':
       return <NotFoundPage />
   }

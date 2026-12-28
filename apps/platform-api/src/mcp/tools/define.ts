@@ -452,7 +452,7 @@ export function installToolCalls(
 const SAID_IN_WORDS: readonly unknown[] = ['^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$', '^[A-Za-z0-9_-]+$', '^(?:[0-9a-f]{40}|[0-9a-f]{64})$', '^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$']
 /** The description shows a key as the pattern wants it (`OP-12`), or names the answer the value is copied from. */
 const showsOne = (pattern: string, description: string): boolean =>
-  /^next(?:Cursor)? of /.test(description) || (/\[1-9\]\[0-9\]/.test(pattern) && description.split(/[\s(),]+/).some((word) => new RegExp(pattern, 'u').test(word)))
+  /^next(?:Cursor|\.id)? of /.test(description) || (/\[1-9\]\[0-9\]/.test(pattern) && description.split(/[\s(),]+/).some((word) => new RegExp(pattern, 'u').test(word)))
 const saidInWords = ({ pattern, description }: Record<string, unknown>): boolean =>
   typeof pattern === 'string' && typeof description === 'string' && (SAID_IN_WORDS.includes(pattern) || showsOne(pattern, description))
 
@@ -479,20 +479,20 @@ export function shortDefinition<T>(value: T): T {
 const NAMES_OF_THINGS: ReadonlySet<string> = new Set(['project', 'spec', 'item', 'items', 'plan', 'theme', 'ticket', 'tracker', 'system', 'repository', 'path', 'paths', 'commit', 'release', 'table', 'column', 'list', 'point', 'place', 'section', 'feature', 'featureDocument', 'routine', 'rule', 'cursor'])
 
 /**
- * The arguments without `additionalProperties: false` in the objects inside them (450 tokens in the tools of one chat): the tool's own
- * list says it once. And without the form of an ID (250 tokens) and the largest length of a name (350): both are copied from an
- * answer, never made up.
+ * The arguments without `additionalProperties: false` (450 tokens in the objects inside the arguments, and 600 in the eighty tools of
+ * one chat): an argument that a tool does not have is refused by its name. And without the form of an ID (250 tokens) and the largest
+ * length of a name (350): both are copied from an answer, never made up.
  */
-function closedOnce<T>(value: T, inside = false, name?: string): T {
-  if (Array.isArray(value)) return value.map((v) => closedOnce(v, true, name)) as T
+function withoutKnown<T>(value: T, name?: string): T {
+  if (Array.isArray(value)) return value.map((v) => withoutKnown(v, name)) as T
   if (value === null || typeof value !== 'object') return value
   const isCopied = name !== undefined && NAMES_OF_THINGS.has(name)
   return Object.fromEntries(
     Object.entries(value).flatMap(([k, v]) => {
-      if ((inside && k === 'additionalProperties' && v === false) || (k === 'format' && v === 'uuid') || (isCopied && k === 'maxLength')) return []
+      if ((k === 'additionalProperties' && v === false) || (k === 'format' && v === 'uuid') || (isCopied && k === 'maxLength')) return []
       // under `properties` a key is an argument's own name
-      if (k === 'properties' && v !== null && typeof v === 'object') return [[k, Object.fromEntries(Object.entries(v).map(([n, p]) => [n, closedOnce(p, true, n)]))]]
-      return [[k, closedOnce(v, true, k === 'items' ? name : undefined)]]
+      if (k === 'properties' && v !== null && typeof v === 'object') return [[k, Object.fromEntries(Object.entries(v).map(([n, p]) => [n, withoutKnown(p, n)]))]]
+      return [[k, withoutKnown(v, k === 'items' ? name : undefined)]]
     }),
   ) as T
 }
@@ -564,8 +564,8 @@ function describedOnce<T>(value: T, inList: SaidInList, said = new Set<string>()
  * A list as clients get it: short definitions, and arguments without `$schema`. Its address is 50 characters in each of
  * eighty tools and tells a model nothing; the keywords the arguments use mean the same in every draft (tools-snapshot.test.ts).
  * `oneOrganisation`: the caller's token sees one organisation only, as a turn of the agent does, so no tool asks for
- * `organisation` (1,500 tokens in fifty tools). A call that names it is answered as before. The same turn reads once in
- * each tool that no other argument is taken (`closedOnce`) and what an argument is (`describedOnce`); an argument that a tool does not know is refused by name.
+ * `organisation` (1,500 tokens in fifty tools). A call that names it is answered as before. The same turn does not
+ * read what it learns from an answer (`withoutKnown`), and once in each tool what an argument is (`describedOnce`).
  */
 export function shortList({ tools, ...rest }: ListToolsResult, oneOrganisation = false): ListToolsResult {
   const inList = { words: new Set<string>(), explained: new Map<string, string>() }
@@ -576,7 +576,7 @@ export function shortList({ tools, ...rest }: ListToolsResult, oneOrganisation =
       inputSchema.properties = properties
     }
     const { outputSchema, ...said } = shortDefinition(tool)
-    return { ...said, ...(outputSchema && { outputSchema: orRefusal(outputSchema) }), inputSchema: oneOrganisation ? describedOnce(closedOnce(inputSchema), { ...inList, tool: tool.name }) : inputSchema }
+    return { ...said, ...(outputSchema && { outputSchema: orRefusal(outputSchema) }), inputSchema: oneOrganisation ? describedOnce(withoutKnown(inputSchema), { ...inList, tool: tool.name }) : inputSchema }
   }
   return { ...rest, tools: tools.map(short) }
 }

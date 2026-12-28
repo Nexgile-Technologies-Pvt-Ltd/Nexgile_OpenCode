@@ -7,7 +7,9 @@
  */
 import type { Json } from '../contracts/json.ts'
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
+import type { ToldFile } from './files.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { runFamily } from './run-family.ts'
 import { FINAL_RUN_STATES, type RunState } from './runs.ts'
 import { OUTSIDE, outsideIdOf } from './outside.ts'
 import { fromColumns, toColumns, type Kept } from './values.ts'
@@ -407,19 +409,21 @@ export interface QuestionFile {
   type: string
   digest: string
   size: number
+  /** As of `FileRow`. */
+  told: ToldFile | null
   addedAt: Date
 }
 
-export async function addQuestionFile(tx: AreaTx, f: QuestionFile): Promise<void> {
+export async function addQuestionFile(tx: AreaTx, f: Omit<QuestionFile, 'told'> & Partial<Pick<QuestionFile, 'told'>>): Promise<void> {
   const outsideId = outsideIdOf(f.personId)
   await sqlOf(tx)`
-    insert into question_files (area_id, id, question_id, person_id, outside_id, field, name, type, digest, size, added_at)
-    values (${tx.area}, ${f.id}, ${f.questionId}, ${outsideId === null ? f.personId : OUTSIDE}, ${outsideId}, ${f.field}, ${f.name}, ${f.type}, ${f.digest}, ${f.size}, ${f.addedAt})`
+    insert into question_files (area_id, id, question_id, person_id, outside_id, field, name, type, digest, size, told, added_at)
+    values (${tx.area}, ${f.id}, ${f.questionId}, ${outsideId === null ? f.personId : OUTSIDE}, ${outsideId}, ${f.field}, ${f.name}, ${f.type}, ${f.digest}, ${f.size}, ${f.told ?? null}, ${f.addedAt})`
 }
 
 export async function listQuestionFiles(tx: AreaTx, questionId: string): Promise<QuestionFile[]> {
   const rows = await sqlOf(tx)<Omit<QuestionFile, 'size'> & { size: string | number }>`
-    select id, question_id as "questionId", coalesce('outside:' || outside_id, person_id) as "personId", field, name, type, digest, size, added_at as "addedAt"
+    select id, question_id as "questionId", coalesce('outside:' || outside_id, person_id) as "personId", field, name, type, digest, size, told, added_at as "addedAt"
     from question_files where area_id = ${tx.area} and question_id = ${questionId} order by added_at, id`
   return rows.map(row => ({ ...row, size: Number(row.size) }))
 }
@@ -427,7 +431,7 @@ export async function listQuestionFiles(tx: AreaTx, questionId: string): Promise
 /** One of them, with the run that asked for it. */
 export async function getQuestionFile(tx: AreaTx, id: string): Promise<(QuestionFile & { runId: string; caseId: string; givenBy: string | null }) | null> {
   return one(await sqlOf(tx)<QuestionFile & { runId: string; caseId: string; givenBy: string | null }>`
-    select f.id, f.question_id as "questionId", coalesce('outside:' || f.outside_id, f.person_id) as "personId", f.field, f.name, f.type, f.digest, f.size::float8 as size, f.added_at as "addedAt",
+    select f.id, f.question_id as "questionId", coalesce('outside:' || f.outside_id, f.person_id) as "personId", f.field, f.name, f.type, f.digest, f.size::float8 as size, f.told, f.added_at as "addedAt",
       q.run_id as "runId", r.case_id as "caseId", (select p.name from people p where p.id = f.person_id) as "givenBy"
     from question_files f join questions q on q.area_id = f.area_id and q.id = f.question_id join runs r on r.area_id = q.area_id and r.id = q.run_id
     where f.area_id = ${tx.area} and f.id = ${id}`)
@@ -447,6 +451,18 @@ export async function listNamingFile(tx: AreaTx, file: { id: string; caseId: str
     select kind, id from named order by created_at desc, id desc limit 100`
   const of = (kind: string) => rows.filter(row => row.kind === kind).map(({ id }) => id)
   return { approvals: of('approval'), questions: of('question') }
+}
+
+/**
+ * Who is asked for an approval that shows this file (`listFilesBehind`). `runId`: the run that began with it. `isStandInAsked`: the stand-in too,
+ * also when the clockwork is late.
+ */
+export async function listAskedWithFile(tx: AreaTx, { id, runId }: { id: string; runId: string }, now: Date): Promise<Array<{ role: string; standIn: string | null; isStandInAsked: boolean }>> {
+  return all(await sqlOf(tx)`
+    with recursive ${runFamily(tx, runId)}
+    select distinct a.role, a.stand_in_role as "standIn", a.stand_in_role is not null and (a.stand_in_asked_at is not null or (a.state = 'open' and a.due_at <= ${now})) as "isStandInAsked"
+    from family f join runs r on r.area_id = ${tx.area} and r.id = f.id join approvals a on a.area_id = ${tx.area} and a.run_id = r.id
+    where r.parent_run_id is null or strpos(r.input::text, ${id}) > 0`)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

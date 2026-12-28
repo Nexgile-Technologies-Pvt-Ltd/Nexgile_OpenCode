@@ -242,6 +242,10 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     get workItemChanged() {
       return sessionRuntimeHooks.workItemThreadChanged
     },
+    // CWK-2: the steps of its run
+    get workItemStepsChanged() {
+      return sessionRuntimeHooks.workItemThreadStepsChanged
+    },
     // ART-47: each project's status board.
     statusBoards: true,
     // THR-20: a GitHub event a project's scheduled task's trigger matched runs the task.

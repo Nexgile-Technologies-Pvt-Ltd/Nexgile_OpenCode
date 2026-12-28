@@ -168,6 +168,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', interviewId: crypto.randomUUID(), count: 12, actorName: 'A development expert' }
     case 'specs.rule_checks.reminder':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 12 }
+    case 'specs.skill_proposal.for_you':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', proposalId: crypto.randomUUID(), actorName: 'A development owner' }
     case 'specs.question_set.sent':
     case 'specs.question_set.reminder':
       return { setId: crypto.randomUUID(), count: 6, dueOn: '2027-01-15', actorName: 'A development owner' }
@@ -262,6 +264,9 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), releaseId: crypto.randomUUID(), name: 'Refunds', version: '1.4.0', actorName: 'A development owner', ...(type === 'studio.release.decided' ? { what: 'approved' } : {}) }
     case 'studio.agents.nobody':
       return { personName: 'Kim Example', count: 4 }
+    case 'studio.lock.asked':
+    case 'studio.lock.ended':
+      return { projectId: crypto.randomUUID(), name: 'Refunds', actorName: 'A development editor', part: 'project' }
     case 'studio.access.let_in':
       return { projectId: crypto.randomUUID(), name: 'Payroll', actorName: 'A development owner', may: 'look' }
     default:

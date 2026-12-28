@@ -51,7 +51,7 @@ describe('the digest', () => {
   test.each(examples)('%s: another program finds the same digest', async (name) => {
     const files = example(name)
     const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
-    const list = [...files].sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b))).map(([path, bytes]) => `${sha(bytes)} ${bytes.length} ${path}\n`)
+    const list = [...files].filter(([path]) => !path.startsWith('notes/')).sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b))).map(([path, bytes]) => `${sha(bytes)} ${bytes.length} ${path}\n`)
     expect(await digestOf(files)).toBe(sha(Buffer.from(list.join(''))))
   })
 

@@ -68,7 +68,7 @@ export async function endDifference(tx: OrgTx, events: SpecsEventContext, who: W
 /** It is open as on its first day: an earlier answer, whom somebody asked and what came of it are in the activity. */
 export async function openAgain(tx: OrgTx, events: SpecsEventContext, who: Who, difference: DifferenceRow, by: 'person' | 'check' | 'code' | 'text', at: Date, told = false): Promise<void> {
   await tx.named('drift.differences.open_again')`
-    update drift_differences set state = 'open', asked_user_id = null, asked_by = null, asked_at = null, asked_words = null, decided_by = null, decided_at = null, decide_reason = null,
+    update drift_differences set state = 'open', asked_user_id = null, asked_by = null, asked_at = null, asked_words = null, decided_by = null, decided_at = null, decide_reason = null, right_position = null,
       work_item_id = null, suggestion_ids = '{}', ended_at = null, ended_why = null, ended_repository_id = null, ended_commit = null, ended_document_id = null, ended_revision = null, same_as = null,
       told_at = ${told ? at : null}, ${changed(tx, at)}
     where org_id = ${tx.orgId} and id = ${difference.id}`

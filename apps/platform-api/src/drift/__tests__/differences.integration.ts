@@ -395,6 +395,47 @@ describe('what people do', () => {
     expect((await decide(s, P.editor, { answer: 'code_wrong', version: 3 })).status).toBe(200)
   })
 
+  test('an answer can name the side that is right: it is kept, in the audit row too, and goes with the answer', async () => {
+    const s = await scene()
+    // the requirement, the design and the code say three things
+    const passages = [requirement(s), design(s, { value: '30 days' })]
+    await record(s, byAutomation(s), basket(s, { passages }))
+    const d = await one(s, 1, P.editor)
+    expect(d.places.map((p) => [p.kind, p.position])).toEqual([['requirement', 1], ['design', 2], ['code', 3]])
+    const refused = async (body: object) => [(await decide(s, P.editor, body)).status, (await decide(s, P.editor, body)).body.error.details?.[0]?.path]
+    // the code cannot be both wrong and right; a side that is not there; no number; not for the answers that name none
+    expect(await refused({ answer: 'code_wrong', right: 3 })).toEqual([400, 'body.right'])
+    for (const answer of ['code_wrong', 'text_wrong']) expect(await refused({ answer, right: 4 })).toEqual([400, 'body.right'])
+    for (const right of [0, 6, 1.5, '1', null]) expect((await decide(s, P.editor, { answer: 'code_wrong', right })).status).toBe(400)
+    expect((await decide(s, P.editor, { answer: 'not_a_difference', reason: 'It is only the example.', right: 1 })).status).toBe(400)
+    expect((await decide(s, P.editor, { answer: 'asked', userId: P.owner.userId, right: 1 })).status).toBe(400)
+    expect(await steps(s)).toEqual(['found'])
+
+    const res = await decide(s, P.editor, { answer: 'code_wrong', right: 2, version: d.version })
+    expect([res.status, res.body.state, res.body.decision.right]).toEqual([200, 'code_wrong', 2])
+    // the same again changes nothing, also without the side; another side is another answer
+    expect((await decide(s, P.owner, { answer: 'code_wrong', right: 2 })).body.version).toBe(2)
+    expect((await decide(s, P.owner, { answer: 'code_wrong' })).body.version).toBe(2)
+    expect(failure(await decide(s, P.owner, { answer: 'code_wrong', right: 1 }))).toEqual([409, 'conflict', 'decided'])
+    expect((await audited(s)).at(-1)).toMatchObject({ action: 'decided', details: { answer: 'code_wrong', right: 2 } })
+
+    // taken back: the side goes with it, and the next answer may name none
+    expect((await reopen(s, P.editor)).body.decision).toBeNull()
+    expect((await decide(s, P.editor, { answer: 'text_wrong' })).body.decision.right).toBeNull()
+    expect((await audited(s)).at(-1)!.details).not.toHaveProperty('right')
+    await reopen(s, P.editor)
+    expect((await decide(s, P.editor, { answer: 'text_wrong', right: 3 })).body.decision.right).toBe(3)
+  })
+
+  test('two people name another side at one moment: one stays, the other hears who was first', async () => {
+    const s = await scene()
+    await record(s, byAutomation(s), basket(s, { passages: [requirement(s), design(s, { value: '30 days' })] }))
+    const said = await Promise.all([decide(s, P.editor, { answer: 'code_wrong', right: 1 }), decide(s, P.owner, { answer: 'code_wrong', right: 2 })])
+    expect(said.map((r) => r.status).sort()).toEqual([200, 409])
+    expect((await one(s)).decision!.right).toBe(said[0]!.status === 200 ? 1 : 2)
+    expect(await steps(s)).toEqual(['found', 'decided'])
+  })
+
   test('two people at one moment: one answer stays, the other hears who was first', async () => {
     for (let i = 0; i < 5; i++) {
       const s = await withBasket()
@@ -583,6 +624,29 @@ describe('its places', () => {
     expect((await one(s)).places[1]).toMatchObject({ value: '80 days', says: 'It deletes baskets that nobody opened for 80 days.', by: { userId: P.owner.userId } })
   })
 
+  test('who agreed to a document, as long as its text is the one that they agreed to', async () => {
+    const s = await scene({ live: true })
+    await record(s, byAutomation(s), basket(s))
+    const agreed = async (who = P.viewer) => (await one(s, 1, who)).places.map((p) => p.agreed)
+    expect(await agreed()).toEqual([null, null, null])
+    const approve = async (who: Person, phase: 'requirements' | 'design') => {
+      const [d] = (await w.t.admin`select revision::int as revision from spec_documents where id = ${s[phase]}`) as Array<{ revision: number }>
+      const res = await app.call(who, 'POST', `${org()}/specs/${s.specId}/phases/${phase}/approve`, { revision: d!.revision })
+      expect([res.status, res.body?.error]).toEqual([200, undefined])
+    }
+    expect((await app.call(P.owner, 'PATCH', `${org()}/specs/${s.specId}/approval-policy`, { required: 2 })).status).toBe(200)
+    await approve(P.admin, 'requirements')
+    expect(await agreed()).toMatchObject([{ by: { userId: P.admin.userId }, others: 0 }, null, null])
+    w.clock.now += 60_000
+    await approve(P.owner, 'requirements')
+    const now = new Date(w.clock.now).toISOString()
+    // the last one, and how many others; the list says the same
+    expect(await agreed()).toEqual([{ by: { userId: P.owner.userId, name: expect.any(String) }, at: now, others: 1 }, null, null])
+    expect((await list(s))[0]!.places[0]!.agreed).toMatchObject({ others: 1 })
+    await write(s.requirements, REQUIREMENTS('45 days'))
+    expect(await agreed()).toEqual([null, null, null])
+  })
+
   test('the changed text of the documents ends it, and opens it again; the audit row has the revision', async () => {
     const s = await withBasket()
     await told()
@@ -753,7 +817,7 @@ describe('readers', () => {
     expect((await setting(true)).status).toBe(200)
     try {
       for (const d of [await one(s), (await list(s))[0]!]) {
-        expect(d.places[2]).toEqual({ kind: 'code', readable: false, says: null, value: null, gone: false, document: null, anchor: null, heading: null, code: null, since: null, by: null })
+        expect(d.places[2]).toEqual({ kind: 'code', position: 3, readable: false, says: null, value: null, gone: false, document: null, anchor: null, heading: null, code: null, since: null, by: null, agreed: null })
         expect(d).toMatchObject({ question: 'How long is a basket kept?', opinion: { side: 'text', reason: null }, pullRequest: { number: 214, title: null, url: null }, ended: { commit: null, commitUrl: null } })
         expect(d.places[0]).toMatchObject({ readable: true, says: 'The shop SHALL keep a saved basket for 90 days.' })
         const words = JSON.stringify(d)

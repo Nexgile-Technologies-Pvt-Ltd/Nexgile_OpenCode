@@ -34,6 +34,18 @@ describe('activate', () => {
     expect(error).toContain('Nobody has given these the access to their systems in Finance yet. An administrator does it in the Console, under "People and keys", when the release is active:\n  the workflow refund (Refund a customer): ledgerly, desk\n')
   })
 
+  test('names the accounts at business systems that are missing or may not do enough, and who repairs that', async () => {
+    expect((await call('activate', 'refund@1.2.0', ...WHY)).error).not.toContain('account')
+    double.contents.missingAccounts = [
+      { connection: 'to-dos', system: 'Todoist', state: 'ready', rights: [{ right: 'data:read_write', title: { en: 'Change tasks' } }], page: 'https://example.test/settings' },
+      { connection: 'notes', system: 'Todoist', state: 'over', rights: [], page: 'https://example.test/settings' },
+    ]
+    const said = 'Its steps with these systems fail in Finance until somebody has done this:\n  to-dos: its account lacks "Change tasks" (data:read_write). An administrator of Todoist gives that here: https://example.test/settings\n  notes: the access has ended. An administrator of the area connects one of Todoist.\n'
+    const { exit, error } = await call('activate', 'refund@1.0.0', ...WHY)
+    expect(exit).toBe(0)
+    expect(error).toContain(said)
+  })
+
   test('the first release of a package replaces none, and says so', async () => {
     for (const one of double.contents.releases) one.isActive = false
     const { exit, error } = await call('activate', newest.toUpperCase(), ...WHY)

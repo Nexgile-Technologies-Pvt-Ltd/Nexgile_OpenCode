@@ -38,6 +38,12 @@ exports[`every event has a sentence in every language en 1`] = `
     File: letter Letter of Ada Example.pdf"
 ,
   
+"run.started: The program “Mailbox” started “Refund a customer”.
+    (plain)
+    With: customer Ada Example
+    For the systems that it calls: x-acme-tenant Ada Example"
+,
+  
 "step.started: “Read the letter” began.
     (plain)"
 ,
@@ -606,6 +612,13 @@ exports[`every event has a sentence in every language en 1`] = `
     Text: Dear Jonas Weber"
 ,
   
+"outside.sent: An email to Somebody outside the company may have been sent: the program ended while it sent it.
+    (plain)
+    Address: jonas@weber.test
+    Subject: Our offer 4711
+    Text: Dear Jonas Weber"
+,
+  
 "outside.opened: Somebody outside the company opened the page with the code from an email.
     (plain)"
 ,
@@ -885,6 +898,12 @@ exports[`every event has a sentence in every language de 1`] = `
 "file.given: Der Lauf hat mit einer Datei begonnen: PDF, 1,4 MB. Niemand hat darin nach Viren gesucht.
     (plain)
     Datei: letter Letter of Ada Example.pdf"
+,
+  
+"run.started: Das Programm „Mailbox“ hat „Refund a customer“ gestartet.
+    (plain)
+    Mit: customer Ada Example
+    Für die Systeme, die er aufruft: x-acme-tenant Ada Example"
 ,
   
 "step.started: „Read the letter“ hat begonnen.
@@ -1449,6 +1468,13 @@ exports[`every event has a sentence in every language de 1`] = `
 ,
   
 "outside.sent: Jemand außerhalb der Firma: Eine E-Mail wurde gesendet, dass keine Antwort mehr gebraucht wird.
+    (plain)
+    Adresse: jonas@weber.test
+    Betreff: Our offer 4711
+    Text: Dear Jonas Weber"
+,
+  
+"outside.sent: Eine E-Mail an Jemand außerhalb der Firma wurde vielleicht gesendet: Das Programm endete, während es sie sendete.
     (plain)
     Adresse: jonas@weber.test
     Betreff: Our offer 4711

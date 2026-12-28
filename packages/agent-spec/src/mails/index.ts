@@ -9,8 +9,11 @@ import { MAIL_LANGUAGES } from '../schema/asks.ts'
 import type { BusinessObject } from '../schema/objects.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import { walkSteps, type Step, type Workflow } from '../schema/workflows.ts'
+import { LOCALE } from './around.ts'
 
 export { MAIL_KINDS, MAIL_LANGUAGES, type MailKind, type MailLanguage } from '../schema/asks.ts'
+export { AROUND, untilWords, type Around } from './around.ts'
+export { sampleMail, type SampleMail, type WhereWords } from './sample.ts'
 
 /** The languages in which an email is written, the first one first: the others fall back to it. */
 export const languagesOf = ({ texts }: AskMail): MailLanguage[] => MAIL_LANGUAGES.filter((language) => texts[language] !== undefined)
@@ -67,7 +70,6 @@ export interface Reader {
   timeZone: string
 }
 
-const LOCALE: Record<MailLanguage, string> = { en: 'en-GB', de: 'de-DE' }
 const YES_NO: Record<MailLanguage, readonly [yes: string, no: string]> = { en: ['yes', 'no'], de: ['ja', 'nein'] }
 
 /** Digits after the point, as they were written: nothing is rounded in the words to a customer. */

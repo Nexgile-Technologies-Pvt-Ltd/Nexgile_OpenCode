@@ -5,6 +5,8 @@
  */
 import type { SpecsMcpToolInput, SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { askPerson, proposeChange, readDocuments, readFormat, readMap, readPackage, readTestReport, refusalOf } from '../../studio/assistant/tools.ts'
+import { studioEnv } from '../../studio/env.ts'
+import type { LocksEnv } from '../../studio/locks/check.ts'
 import { McpToolFailure } from '../errors.ts'
 import { requireStudioTurn } from '../studio-turn.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps, type ToolAnswer } from './define.ts'
@@ -21,11 +23,11 @@ async function said<T>(work: Promise<T>): Promise<T> {
   }
 }
 
-type Work<N extends SpecsMcpToolName> = (env: McpToolDeps['app'], turn: ReturnType<typeof requireStudioTurn>, input: SpecsMcpToolInput<N>) => Promise<ToolAnswer<N>>
+type Work<N extends SpecsMcpToolName> = (env: McpToolDeps['app'] & LocksEnv, turn: ReturnType<typeof requireStudioTurn>, input: SpecsMcpToolInput<N>) => Promise<ToolAnswer<N>>
 const inAnswer =
   <N extends SpecsMcpToolName>(work: Work<N>) =>
   (deps: McpToolDeps, input: SpecsMcpToolInput<N>, ctx: McpToolContext): Promise<ToolAnswer<N>> =>
-    said(work(deps.app, requireStudioTurn(deps, ctx), input))
+    said(work({ ...deps.app, locksHold: studioEnv(deps.app).locksHold }, requireStudioTurn(deps, ctx), input))
 /** The same for one that reads a whole package: it waits for a place before it takes a connection (#1544). */
 const withPlace =
   <N extends SpecsMcpToolName>(work: Work<N>): Work<N> =>

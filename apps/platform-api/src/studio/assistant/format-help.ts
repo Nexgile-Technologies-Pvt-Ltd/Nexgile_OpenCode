@@ -24,7 +24,8 @@ const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   calls: { about: 'the calls of reads and actions, connections, models and policies', headings: ['Calls', 'Connections and models', 'Policies'] },
   tests: { about: 'tests of a package, with their documents, and the limits of the format', headings: ['Tests', 'The documents of a test', 'A file in a test', 'Limits of the format'] },
   judges: { about: 'judges of answers: the ready ones, questions to a model with a scale, and checks by a program, for tests of texts that agents write', headings: ['Judges', 'Checks by a program'] },
-  expressions: { about: 'signs and functions, money, days, missing values and what a step knows', page: 'expressions', headings: ['Values from the case', 'Values that you write', 'Signs', 'Functions', 'Types do not change by themselves', 'Money', 'A value that is missing', 'Days', 'Texts with values', 'What a step knows', 'Limits'] },
+  expressions: { about: 'values, signs, money, days, missing values and what a step knows', page: 'expressions', headings: ['Values from the case', 'Values that you write', 'Signs', 'Types do not change by themselves', 'Money', 'A value that is missing', 'Days', 'Texts with values', 'What a step knows', 'Limits'] },
+  functions: { about: 'every function that an expression has: for texts, numbers, days, lists and objects', page: 'expressions', headings: ['Functions'] },
   lists: { about: 'filter, order, cut and add up a list with one expression, and what a condition in a decision table can say', page: 'expressions', headings: ['Lists', 'Decision tables'] },
 }
 

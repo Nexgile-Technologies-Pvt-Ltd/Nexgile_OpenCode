@@ -5,15 +5,14 @@
  * Whoever looks after the Runtimes sees every package that works there. For everybody else, those of projects that are shut to them are left
  * out, also of the numbers (ORG-1).
  */
-import { createJobQueue } from '@nexgile/db'
 import { STUDIO_RUNTIME_LIMITS as L, type STUDIO_RUNTIME_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import { roleAllows } from '../../authz/policy.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import { studioEnv } from '../env.ts'
 import { actorOf } from '../projects/routes.ts'
-import type { StudioEnv } from '../projects/service.ts'
 import { shutReleases } from '../releases/store.ts'
 import { createRuntime, deleteRuntime, newCode, oneRuntime, renameRuntime, takeKeyBack } from './service.ts'
 import { listRuntimes, NOTHING_HIDDEN, readNumbers, runtimeJson, testRuntime, testRuntimeJson, type Hidden } from './store.ts'
@@ -28,7 +27,7 @@ const DAY_MS = 86_400_000
 const day = (at: number): string => new Date(at).toISOString().slice(0, 10)
 
 export function studioRuntimeHandlers(deps: AppDeps): Handlers<typeof STUDIO_RUNTIME_ROUTES> {
-  const env: StudioEnv = { audit: deps.auditSink, now: deps.now, queue: createJobQueue(deps.db) }
+  const env = studioEnv(deps)
   const hiddenFrom = async (ctx: RequestContext): Promise<Hidden> => (roleAllows(orgScope(ctx).role, 'studio.runtime.manage') ? NOTHING_HIDDEN : shutReleases(orgScope(ctx).tx))
   return {
     'studio.runtimes.list': {

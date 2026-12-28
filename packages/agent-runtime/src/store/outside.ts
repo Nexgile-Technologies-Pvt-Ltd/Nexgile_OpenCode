@@ -142,7 +142,8 @@ export async function openOutside(tx: AreaTx, id: string, session: { hash: strin
 // ── the emails to them ───────────────────────────────────────────────────────
 
 export type OutsideMailKind = 'asked' | 'remind' | 'again' | 'taken_back'
-export type OutsideMailResult = 'sent' | 'not_needed' | 'refused' | 'given_up'
+/** `unsure`: a program ended while it sent it, and then it was not needed any more. */
+export type OutsideMailResult = 'sent' | 'unsure' | 'not_needed' | 'refused' | 'given_up'
 
 export interface OutsideMailRow {
   id: string
@@ -150,6 +151,8 @@ export interface OutsideMailRow {
   kind: OutsideMailKind
   linkNumber: number
   tries: number
+  /** It was handed to the mail server, and nobody has heard yet how that ended. */
+  begun: boolean
   createdAt: Date
   endedAt: Date | null
   result: OutsideMailResult | null
@@ -167,23 +170,33 @@ export async function takeOutsideMail(tx: AreaTx, now: Date, leaseUntil: Date): 
   return one(await sqlOf(tx)<OutsideMailRow>`
     update outside_mails set next_at = ${leaseUntil}, tries = tries + 1
     where area_id = ${tx.area} and id = (select id from outside_mails where area_id = ${tx.area} and next_at <= ${now} order by next_at, id limit 1 for update skip locked)
-    returning id, outside_id as "outsideId", kind, link_number as "linkNumber", tries, created_at as "createdAt", ended_at as "endedAt", result`)
+    returning id, outside_id as "outsideId", kind, link_number as "linkNumber", tries, begun, created_at as "createdAt", ended_at as "endedAt", result`)
 }
 
 export async function listOutsideMails(tx: AreaTx, outsideIds: readonly string[]): Promise<OutsideMailRow[]> {
   if (outsideIds.length === 0) return []
   return all(await sqlOf(tx)<OutsideMailRow>`
-    select id, outside_id as "outsideId", kind, link_number as "linkNumber", tries, created_at as "createdAt", ended_at as "endedAt", result
+    select id, outside_id as "outsideId", kind, link_number as "linkNumber", tries, begun, created_at as "createdAt", ended_at as "endedAt", result
     from outside_mails where area_id = ${tx.area} and outside_id = any(array(select jsonb_array_elements_text(${JSON.stringify(outsideIds)}::text::jsonb))) order by created_at, id`)
+}
+
+/** Right before the mail server gets it: whoever takes it after a program has ended knows that it may be there already. */
+export async function beginOutsideMail(tx: AreaTx, id: string): Promise<void> {
+  await sqlOf(tx)`update outside_mails set begun = true where area_id = ${tx.area} and id = ${id}`
+}
+
+/** Somebody uses this link, so its email is there. When nobody has written that down, because a program ended, it is done now. */
+export async function outsideMailArrived(tx: AreaTx, { id, linkNumber }: Pick<OutsideRow, 'id' | 'linkNumber'>, now: Date): Promise<void> {
+  await sqlOf(tx)`update outside_mails set next_at = ${now} where area_id = ${tx.area} and outside_id = ${id} and link_number = ${linkNumber} and kind in ('asked', 'again') and begun and ended_at is null`
 }
 
 export async function endOutsideMail(tx: AreaTx, id: string, result: OutsideMailResult, at: Date): Promise<boolean> {
   return (await sqlOf(tx)`update outside_mails set ended_at = ${at}, result = ${result}, next_at = null where area_id = ${tx.area} and id = ${id} and ended_at is null returning id`).length > 0
 }
 
-/** `counts`: false when nobody has tried it, because a person has stopped the run. */
+/** `counts`: false when nobody has tried it now, because a person has stopped the run. */
 export async function delayOutsideMail(tx: AreaTx, id: string, nextAt: Date, { counts }: { counts: boolean }): Promise<void> {
-  await sqlOf(tx)`update outside_mails set next_at = ${nextAt}, tries = tries - ${counts ? 0 : 1}::int where area_id = ${tx.area} and id = ${id} and ended_at is null`
+  await sqlOf(tx)`update outside_mails set next_at = ${nextAt}, tries = tries - ${counts ? 0 : 1}::int, begun = begun and not ${counts} where area_id = ${tx.area} and id = ${id} and ended_at is null`
 }
 
 /** The mail server takes emails again: what it did not take before is due at once. A program may be sending what is due before `later`. */

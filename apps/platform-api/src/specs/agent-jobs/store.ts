@@ -139,11 +139,12 @@ export const readerOfJob = (job: Pick<AgentJobRow, 'requestedBy'>): FileReader =
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
 
-const READ_ELSEWHERE: ReadonlySet<unknown> = new Set(['explain_rule', 'feature_second_look'])
+const READ_ELSEWHERE: ReadonlySet<unknown> = new Set(['explain_rule', 'feature_second_look', 'skill_try'])
 
 /**
  * A report as the job routes answer it. What an `explain_rule` (DBR-3.2) or a `feature_second_look` job (RUL-6) read stays
- * out: its own route checks first that the person may read the repository it is from.
+ * out: its own route checks first that the person may read the repository it is from. So does what a `skill_try` (LRN-5) asked and answered: only
+ * those who decide about the proposal read it, while the chat with the question is shared.
  */
 function reportJson(result: Record<string, unknown> | null): Record<string, unknown> | null {
   if (!result || !READ_ELSEWHERE.has(result.kind)) return result

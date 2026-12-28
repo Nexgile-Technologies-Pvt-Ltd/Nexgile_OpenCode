@@ -25,6 +25,7 @@ import { projectModelChoiceSchema } from './project-settings.ts'
 import { THINKING_LEVEL_IDS } from '../agent/thinking-levels.ts'
 import { REPLY_QUOTE_MAX } from '../sessions/reply-to.ts'
 import type { RequestsBy } from './pull-requests.ts'
+import { threadRunStepsSchema } from './run-steps.ts'
 
 /** The version of `threads.json`; a newer one is refused, never half-read or overwritten. */
 export const THREADS_STATE_VERSION = 1
@@ -629,6 +630,11 @@ export const threadRecordSchema = z.object({
    * dropped.
    */
   cloudTask: z.object({ runId: nonEmpty }).optional().catch(undefined),
+  /**
+   * CWK-2: the steps of its cloud run, in the round it is in (`run-steps.ts`); a run without steps has none. They are sent to the
+   * platform as `work_item_thread.steps`. One that cannot be read is dropped: the thread goes on, and its run shows the last it heard.
+   */
+  runSteps: threadRunStepsSchema.optional().catch(undefined),
   /**
    * HND-02: the branch its cloud run asked to start from (**Base branch** of Run in cloud). Absent: the project's
    * Base branch, else the repository's default branch.

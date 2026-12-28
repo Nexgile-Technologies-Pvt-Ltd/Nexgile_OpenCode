@@ -1,0 +1,28 @@
+id: open-tasks
+title: Open tasks about an order
+object: task
+connection: to-do
+call:
+  action: find-tasks
+  version: "1"
+  values: { filter: "search: ${input.order}" }
+  limit: 50
+input:
+  type: object
+  properties:
+    order: { type: string, minLength: 1, maxLength: 40 }
+  required: [order]
+output:
+  type: array
+  maxItems: 50
+  items:
+    type: object
+    properties:
+      task: { type: string }
+      title: { type: string }
+      due: { type: string, nullable: true }
+    required: [task, title]
+state: approved
+source: { kind: service, ref: todoist }
+owner: role:purchasing-lead
+valid: { from: 2027-01-01, until: null }

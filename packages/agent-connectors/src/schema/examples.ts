@@ -10,6 +10,8 @@ import { LANGUAGES } from './app.ts'
 
 const line = text({ max: 2_000, lines: 'one' })
 const values = z.record(z.string(), JsonSchema)
+/** As it goes over the line. A package writes no number with a point, and a system does. */
+const wire = z.json()
 
 const SentSchema = z.strictObject({
   method: z.string(),
@@ -17,7 +19,7 @@ const SentSchema = z.strictObject({
   path: line,
   query: z.record(z.string(), z.union([z.string(), z.array(z.string())])).optional(),
   headers: z.record(z.string(), z.string()).optional(),
-  body: JsonSchema.optional(),
+  body: wire.optional(),
 })
 export type SentExample = z.infer<typeof SentSchema>
 
@@ -26,24 +28,26 @@ const ActionExampleSchema = z.strictObject({
   input: values,
   request: SentSchema,
   status: z.int().min(200).max(299).optional(),
-  answer: JsonSchema.optional(),
+  answer: wire.optional(),
   output: JsonSchema,
+  /** For a function in `code`, which asks more than once: what it sends after the first request, and what comes back. */
+  then: z.array(z.strictObject({ request: SentSchema, status: z.int().min(200).max(299).optional(), answer: wire.optional() })).min(1).optional(),
   /** For `repeat: look`: what the system answers when it is asked for our mark. */
-  look: z.strictObject({ request: SentSchema, answer: JsonSchema, output: JsonSchema }).optional(),
+  look: z.strictObject({ request: SentSchema, answer: wire, output: JsonSchema }).optional(),
 })
 export type ActionExample = z.infer<typeof ActionExampleSchema>
 
 const StartExampleSchema = z.strictObject({
   input: values,
-  event: z.strictObject({ headers: z.record(z.string(), z.string()).optional(), body: JsonSchema }).optional(),
-  ask: z.strictObject({ request: SentSchema, answer: JsonSchema }),
+  event: z.strictObject({ headers: z.record(z.string(), z.string()).optional(), body: wire }).optional(),
+  ask: z.strictObject({ request: SentSchema, answer: wire }),
   output: values,
 })
 export type StartExample = z.infer<typeof StartExampleSchema>
 
 export const ExamplesSchema = z.strictObject({
   settings: z.record(z.string(), z.string()).optional(),
-  account: z.strictObject({ request: SentSchema, answer: JsonSchema, name: line, id: line }),
+  account: z.strictObject({ request: SentSchema, answer: wire, name: line, id: line }),
   actions: z.record(z.string(), z.array(ActionExampleSchema).min(1)),
   starts: z.record(z.string(), z.array(StartExampleSchema).min(1)).optional(),
   /** Tasks as a person would write them, and the action that does each. The test of the search asks them all. */

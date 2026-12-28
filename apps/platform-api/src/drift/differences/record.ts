@@ -91,7 +91,8 @@ export type FoundBy =
   | { by: 'person'; key: string; userId: string }
 
 export type RecordProblem = 'no_place' | 'too_many_places' | 'no_question' | 'document_not_found' | 'place_not_found' | 'agrees_by_now' | 'repository_not_connected' | 'no_code' | 'too_many_waiting' | 'too_many_found'
-export type RecordedDifference = { is: 'new' | 'known' | 'opened_again'; id: string; number: number; state: DifferenceState } | { is: 'refused'; problem: RecordProblem }
+/** `reason`: why a person said that a known one is no difference, for the agent that found it again. */
+export type RecordedDifference = { is: 'new' | 'known' | 'opened_again'; id: string; number: number; state: DifferenceState; reason?: string } | { is: 'refused'; problem: RecordProblem }
 
 type NewPlace = Omit<PlaceRow, 'differenceId' | 'position'>
 interface Checked {
@@ -413,7 +414,7 @@ export async function recordDifferences(env: DifferencesEnv, orgId: string, proj
           if (pr && (row.prNumber === null || isOpenedAgain)) await tx.named('drift.differences.pull_request')`update drift_differences set ${pullRequestSql(tx, pr)} where org_id = ${tx.orgId} and id = ${row.id}`
         }
         seen.add(row.id)
-        results.push({ is: isOpenedAgain ? 'opened_again' : 'known', id: row.id, number: row.number, state: row.state })
+        results.push({ is: isOpenedAgain ? 'opened_again' : 'known', id: row.id, number: row.number, state: row.state, ...(row.state === 'not_a_difference' && row.decideReason ? { reason: row.decideReason } : {}) })
         continue
       }
       if (waiting >= L.waiting) {

@@ -2117,6 +2117,8 @@ export function shouldAllowToolInMode(
         includeHelpers: true,
         // A thread's report (THR-04) only records it: allowed in every mode a thread runs in.
         includeThreadReport: true,
+        // …and so does a step of its cloud run (CWK-2).
+        includeRunSteps: true,
         // A team's messages and shared list (Agent Teams) change only the team's in-memory state.
         includeTeamTools: true,
         // attempt_completion only hands the result on (to the user, or the chat that delegated).

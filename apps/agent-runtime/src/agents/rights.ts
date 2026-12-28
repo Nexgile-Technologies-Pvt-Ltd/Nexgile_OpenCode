@@ -1,5 +1,5 @@
 /** What an agent may do, as facts of its package. The pages make sentences of them, in the language of the reader. */
-import { type Action, type Approval, needsApproval, toolOf } from '@nexgile/agent-spec/schema'
+import { type Action, type Approval, needsApproval, promptReadsOf, toolOf } from '@nexgile/agent-spec/schema'
 import { canEverAllow, policyHeads } from '@nexgile/agent-spec/policy'
 import type { AgentInUse, Named } from './in-use.ts'
 import type { ShownLimit, UsedLimits } from './limits.ts'
@@ -36,8 +36,8 @@ export function rightsOf(one: AgentInUse, limits: UsedLimits, accounts: Readonly
     const read = policyHeads(text)
     return read.ok ? read.policies : []
   })
-  const own = new Set(agent.tools)
-  return [...new Set([...agent.tools, ...(agent.team?.tools ?? [])])].flatMap((ref): ToolRight[] => {
+  const own = new Set([...agent.tools, ...promptReadsOf(agent)])
+  return [...new Set([...own, ...(agent.team?.tools ?? [])])].flatMap((ref): ToolRight[] => {
     const { kind, id } = toolOf(ref)
     const isForHelpers = !own.has(ref)
     if (kind === 'rule') {

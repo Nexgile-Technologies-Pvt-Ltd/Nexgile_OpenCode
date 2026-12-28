@@ -18,6 +18,8 @@ export interface ControlProps {
   describedBy?: string
   isWrong?: boolean
   disabled?: boolean
+  /** Hands over each sign, and not only the finished text: for a form with a button of its own. */
+  asTyped?: boolean
 }
 
 /** What such a text looks like. These are no words: they are written the same in every language. */
@@ -54,13 +56,14 @@ export function takenText(draft: string, before: string, form: TextForm | 'whole
   return form === 'whole' ? seen : form === 'lines' ? withLastBreak(seen.replace(/\s+$/, ''), before) : seen.trim()
 }
 
-export function TextInput({ id, value, form, example = EXAMPLES[form], most, isLong: isWhole = false, label, describedBy, isWrong, disabled, onCommit }: TextInputProps) {
+export function TextInput({ id, value, form, example = EXAMPLES[form], most, isLong: isWhole = false, label, describedBy, isWrong, disabled, asTyped, onCommit }: TextInputProps) {
   const { t } = useTranslation()
   /** What was written, and what the field said when the person began. */
-  const [written, setWritten] = useState<{ text: string; from: string } | null>(null)
+  const [written, setWritten] = useState<{ text: string; from: string; isHandedOver?: boolean } | null>(null)
+  if (written?.isHandedOver && written.from !== value) setWritten({ text: written.text, from: value })
   const draft = written?.text ?? null
   const setDraft = (text: string | null) => setWritten(text === null ? null : { text, from: written?.from ?? value })
-  const isTheirs = written !== null && written.from !== value && written.text !== value
+  const isTheirs = written !== null && !written.isHandedOver && written.from !== value && written.text !== value
   const theirs = useId()
   const area = useRef<HTMLTextAreaElement>(null)
   const isLong = isWhole || LONG.has(form)
@@ -80,6 +83,12 @@ export function TextInput({ id, value, form, example = EXAMPLES[form], most, isL
     if (text !== value && onCommit(text) === false) return
     setDraft(null)
   }
+  const onText = (text: string) => {
+    // An empty one is handed over when the person leaves it: they may be about to write another word
+    const taken = asTyped ? takenText(text, value, isWhole ? 'whole' : form) : ''
+    const isHandedOver = taken !== '' && taken !== value && onCommit(taken) !== false
+    setWritten({ text, from: written?.from ?? value, isHandedOver })
+  }
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.nativeEvent.isComposing) return
     if (event.key === 'Enter' && (!isLong || event.ctrlKey || event.metaKey)) {
@@ -94,7 +103,7 @@ export function TextInput({ id, value, form, example = EXAMPLES[form], most, isL
   const shared = {
     id: id || undefined, 'aria-label': label, value: shown, disabled, onKeyDown, onBlur: () => { if (!isTheirs) commit() }, spellCheck: AS_CODE.has(form) ? false : undefined, autoComplete: 'off', dir: AS_CODE.has(form) ? 'ltr' : 'auto', placeholder: example,
     'aria-describedby': `${describedBy ?? ''} ${isTheirs ? theirs : ''}`.trim() || undefined, 'aria-invalid': isWrong || undefined, 'data-written': draft !== null && draft !== value ? '' : undefined, maxLength: most,
-    onChange: (event: { target: { value: string } }) => setDraft(event.target.value),
+    onChange: (event: { target: { value: string } }) => onText(event.target.value),
   } as const
   const look = `${CONTROL} ${AS_CODE.has(form) ? 'font-mono' : ''}`
   return (

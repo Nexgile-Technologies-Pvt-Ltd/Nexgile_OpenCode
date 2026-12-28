@@ -53,9 +53,9 @@ describe('LIV-3: the helpers of an answer', () => {
   test('one says what it looks into, how it stands and what it cost, and not what it told the agent: that is read apart', () => {
     expect(AgentChatHelper.parse(helper)).toEqual(helper as never)
     expect(AgentChatHelper.safeParse({ ...helper, result: 'Found.' }).success).toBe(false)
-    expect(AgentChatHelperWithResult.parse({ ...helper, result: 'Found.' }).result).toBe('Found.')
+    expect(AgentChatHelperWithResult.parse({ ...helper, result: 'Found.', citations: [] }).result).toBe('Found.')
     for (const wrong of [{ id: 'h0' }, { id: '1' }, { title: '' }, { title: 'x'.repeat(121) }, { state: 'paused' }, { reason: 'bored' }, { costUsd: -1 }]) expect([wrong, AgentChatHelper.safeParse({ ...helper, ...wrong }).success]).toEqual([wrong, false])
-    expect(AgentChatHelperWithResult.safeParse({ ...helper, result: 'x'.repeat(20_001) }).success).toBe(false)
+    expect(AgentChatHelperWithResult.safeParse({ ...helper, result: 'x'.repeat(20_001), citations: [] }).success).toBe(false)
   })
 
   test('a copy of a chat has no place for its title, its cost or who stopped it', () => {

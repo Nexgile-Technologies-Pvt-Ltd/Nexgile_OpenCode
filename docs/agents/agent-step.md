@@ -83,10 +83,11 @@ The answer has to be one JSON value that fits `output`, with nothing around it. 
 
 | Code | What it means | What helps |
 | --- | --- | --- |
-| `model_unavailable` | The provider did not answer in four tries over about six minutes, and the step [does not wait longer](#a-model-that-is-away). Or its answer broke off four times | The `on_failure` of the step, or an operator who lets it go again |
+| `model_unavailable` | The provider did not answer in four tries over about six minutes, and the step [does not wait longer](#a-model-that-is-away). Or its answer broke off four times, or once when a person [had read a part of it](conversations.md#while-the-answer-is-written) | The `on_failure` of the step, or an operator who lets it go again |
 | `step_too_large` | The messages are longer than the model can read | Give the step less input, or split it. Nothing is left out of the conversation without a word |
 | `bad_request`, `filtered` | The provider refused the question for good. The message says what it wrote | Depends on the words: another model, less in the question |
 | `not_allowed`, `model_gone`, `not_set_up`, `price_unknown` | The key is refused, the vendor has no such model, the area has no model for this role, the model has no price, or nobody wrote down what the currency of the budget is worth ([models.md](models.md#when-a-model-does-not-answer)). Only a step that [does not wait](#a-model-that-is-away) fails for it | An administrator repairs the settings, and an operator lets the step go again |
+| `prompt_refused` | A [prompt of an MCP server](mcp.md#prompts) that belongs to the instructions has changed, is gone, or its server does not answer. No model was asked | Its owner confirms the new text under **Changed tools**, and an operator lets the step go again |
 | `content_refused` | The area does not let a value go to a model, or a person said no | [Content checks](content-checks.md) |
 | `action_unknown` | An action was started, and nobody knows whether it happened. The agent is not asked again | A person looks into the business system |
 | `overdue` | The time of the run is over | A longer `deadline` of the workflow |

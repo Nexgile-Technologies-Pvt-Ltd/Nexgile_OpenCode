@@ -7,14 +7,15 @@ triggers=[start.manual("by-hand"), start.schedule("at-night", "30 2 * * *", inpu
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
 from nexgile_adk._yaml import Json
-from nexgile_adk.part import Condition, Given, Role, Value, checked_id, maybe_expression, written
+from nexgile_adk.entries import Connection
+from nexgile_adk.part import Answered, Condition, Given, Role, Value, checked_id, maybe_expression, value_with, written
 
-__all__ = ["Trigger", "api", "event", "manual", "schedule"]
+__all__ = ["Trigger", "api", "app", "event", "manual", "schedule"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +68,31 @@ def event(
 ) -> Trigger:
     """An event starts it. ``proof`` is how the sender shows who it is: a signature over time and body, or an access key."""
     return _trigger(id, "event", title, case_key, at_once, per_hour, proof=proof)
+
+
+def app(
+    id: str,
+    connection: Connection,
+    start: str,
+    version: str,
+    *,
+    title: str | None = None,
+    with_: Mapping[str, Value] | None = None,
+    input: Mapping[str, Value] | Callable[[Answered], Mapping[str, Value]] | None = None,
+    case_key: Condition[Given] | None = None,
+    at_once: int | None = None,
+    per_hour: int | None = None,
+) -> Trigger:
+    """Something that has happened at a ready system starts it: ``start.app("task-done", to_do, "task-finished", "1")``.
+
+    The catalogue says which starts a system has, what can be chosen with ``with_`` (fixed values, such as only this project), and what is known of
+    what has happened. A field of the input that has the same name there goes in by itself. ``input`` holds the others:
+    ``input=lambda c: {"name": c.output.title}``.
+    """
+    given = None if input is None else value_with(input, Answered())
+    return _trigger(
+        id, "app", title, case_key, at_once, per_hour, connection=connection.id, start=start, version=version, with_=with_, input=given
+    )
 
 
 def schedule(

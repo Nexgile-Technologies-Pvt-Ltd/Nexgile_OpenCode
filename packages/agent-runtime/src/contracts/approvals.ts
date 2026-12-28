@@ -1,4 +1,3 @@
-import type { MailKind, MailLanguage } from '@nexgile/agent-spec/schema'
 import type { SeenBy } from './gateway.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { LimitUse } from './ledger.ts'
@@ -15,6 +14,10 @@ export interface AskedPeople {
   /** When it is over without an answer. That is a no. */
   end: Time
 }
+
+/** As in the format of a package (`MAIL_KINDS`, `MAIL_LANGUAGES`): the kinds of values that an area has to allow, and the languages around the words. */
+type MailKind = 'amount' | 'person' | 'text'
+type MailLanguage = 'en' | 'de'
 
 /** The email that says it waits, in the words of the package and with the values of this case (FLW-9). People of the area get it. */
 export interface AskedMail {
@@ -202,6 +205,11 @@ export interface QuestionRequest {
    * then. Who asks says it only when the form, the words and the people are the same too.
    */
   same?: string
+  /**
+   * The connection whose system asks this. Its words stand in the text and at the fields, and nobody here wrote them. Whoever is asked can also
+   * say that they do not answer: then the answer is null.
+   */
+  system?: string
   people: AskedPeople
   mail?: AskedMail
   outside?: AskedOutside
@@ -211,7 +219,7 @@ export interface Question {
   questionId: string
   request: QuestionRequest
   state: 'open' | 'answered' | 'over' | 'withdrawn'
-  /** The answer, when there is one. */
+  /** The answer, when there is one. Null in the state `answered`: the person does not answer the system that asks (`QuestionRequest.system`). */
   answer: Json
   /** As in `ApprovalDecision`. */
   answeredBy: string | null

@@ -635,7 +635,7 @@ test.describe('the page of a document', () => {
     const { team, url } = await shop(await specsTeam(browser, TEAM))
     await page.setViewportSize({ width: 1440, height: 900 })
     let isBroken = true
-    await page.route(/\/contents(\?|$)/, (route) => (isBroken ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"code":"internal","message":"made up"}}' }) : route.continue()))
+    await page.route(/\/contents\/tree(\?|$)/, (route) => (isBroken ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"code":"internal","message":"made up"}}' }) : route.continue()))
     await openShown(page, team, url(), ready(page))
     await expect(editorContent(page)).toContainText(criterion(1, 1))
     const again = tree(page).getByRole('button', { name: en('specs.project.retry') })
@@ -644,7 +644,7 @@ test.describe('the page of a document', () => {
     isBroken = false
     await again.click()
     await expect(inTree(page, 'Saved basket')).toBeVisible()
-    await page.unroute(/\/contents(\?|$)/)
+    await page.unroute(/\/contents\/tree(\?|$)/)
 
     // Three seconds for every answer: the parts stand there and wait
     await page.route(/\/api\/v1\/orgs\//, async (route) => {

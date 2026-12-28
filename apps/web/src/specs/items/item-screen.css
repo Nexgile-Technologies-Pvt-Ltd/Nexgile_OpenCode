@@ -1,0 +1,320 @@
+/* A work item on the new screens (WRK-2): the text at the left, the fields in a column of 188 pixels at the right. Under 640 pixels
+   of its own width (not of the window: it stands in a sheet too) the fields are one line of chips under the title. In rem, so that
+   the column grows with the text size of the browser. */
+.item-screen {
+  container: item / inline-size;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  font-family: var(--font-sans);
+  font-size: var(--fs-label-sm);
+  color: var(--foreground);
+}
+
+.item-grid {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .875rem;
+}
+
+.item-top, .item-text, .item-more, .item-rests, .item-code {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.item-top { gap: .5rem; }
+.item-text { gap: .875rem; }
+.item-more { gap: 1rem; padding-block-start: .25rem; }
+.item-rests, .item-code { gap: .5rem; }
+
+.item-title {
+  min-width: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -.01em;
+  outline: none;
+  overflow-wrap: anywhere;
+
+  /* Text until it is pressed */
+  & > button {
+    margin: -.125rem -.375rem;
+    padding: .125rem .375rem;
+    border-radius: .5rem;
+    text-align: start;
+    cursor: text;
+    overflow-wrap: anywhere;
+
+    &:hover { background: var(--fill-hover); }
+    &:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+  }
+  & > input { font: inherit; }
+}
+
+/* ── The state in the line above ─────────────────────────────────────────────────────────────────────────────── */
+
+.item-state, select.item-state {
+  display: inline-flex;
+  box-sizing: border-box;
+  flex: 0 1 auto;
+  max-width: 11rem;
+  min-width: 0;
+  height: 1.375rem;
+  align-items: center;
+  gap: .25rem;
+  padding: 0 .5rem;
+  border: 0;
+  border-radius: .4375rem;
+  background: var(--fill-pressed);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--fs-label-sm);
+  font-weight: 500;
+  white-space: nowrap;
+
+  &[data-tone=accent] { background: var(--accent-tint); color: var(--accent-text); }
+  &[data-tone=good] { background: var(--success-tint); color: var(--success-text); }
+  &[data-tone=wait] { background: var(--info-tint); color: var(--info-text); }
+  &[data-tone=bad] { background: var(--destructive-tint); color: var(--destructive-text); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  @media (forced-colors: active) { border: 1px solid; }
+}
+select.item-state {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  line-height: 1.375rem;
+  text-overflow: ellipsis;
+  cursor: pointer;
+
+  /* A finger meets the whole height of the line */
+  @media (pointer: coarse) { height: 1.75rem; line-height: 1.75rem; }
+}
+/* The bar draws the chip itself where there is no control in it */
+.page-bar-state:has(> select.item-state, > .item-state) { padding: 0; background: none; }
+
+/* ── The fields ──────────────────────────────────────────────────────────────────────────────────────────────── */
+
+.item-side {
+  display: contents;
+
+  & > * { order: 3; }
+  & > .item-fields { order: 1; }
+}
+.item-top { order: 0; }
+.item-text { order: 2; }
+.item-more { order: 4; }
+
+.item-fields {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .375rem;
+
+  /* On a phone every control has 16 pixels (`index.css`): so have the words beside them */
+  @media (max-width: 47.99875rem) { font-size: max(1rem, 16px); }
+}
+
+.item-field { min-width: 0; max-width: 100%; }
+.item-field-value { display: flex; min-width: 0; align-items: center; gap: .125rem; }
+
+.item-value, .item-value-text, select.item-value {
+  display: inline-flex;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 1.75rem;
+  align-items: center;
+  padding: .125rem .375rem;
+  border: 1px solid transparent;
+  border-radius: .5rem;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.item-value-text { gap: .125rem; }
+button.item-value, select.item-value {
+  cursor: pointer;
+
+  &:hover { background: var(--fill-hover); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+  @media (pointer: coarse) { min-height: 2.5rem; }
+}
+/* The arrow says that there is a list as soon as somebody is there */
+select.item-value:not(:hover, :focus-visible, :open)::picker-icon, select.item-state::picker-icon { display: none; }
+
+.item-value-box {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 2rem;
+  padding-inline: .5rem;
+  border: 1px solid var(--border-control);
+  border-radius: .5rem;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: var(--fs-label-sm);
+
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+  &[aria-invalid=true] { border-color: var(--destructive); }
+  @media (pointer: coarse) { height: 2.5rem; }
+}
+.item-title .item-value-box { height: auto; padding-block: .25rem; }
+
+.item-small {
+  position: relative;
+  display: inline-grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  place-items: center;
+  border-radius: .375rem;
+  color: var(--text-secondary);
+
+  & > svg { width: .875rem; height: .875rem; }
+  &:hover { background: var(--fill-hover); color: var(--foreground); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+  &:disabled { opacity: .5; }
+  @media (pointer: coarse) { width: 2.5rem; height: 2.5rem; }
+}
+
+.item-there { display: inline-flex; flex: none; color: var(--text-secondary); }
+.item-there > a { display: inline-grid; min-width: 1.5rem; min-height: 1.5rem; place-items: center; }
+
+.item-dependency { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: .125rem; padding: .25rem .375rem; font-weight: 500; }
+.item-dependency > .item-small { margin-block: -.125rem; }
+
+.item-add, .item-say {
+  display: inline-flex;
+  min-height: 1.75rem;
+  align-items: center;
+  gap: .375rem;
+  padding: .125rem .5rem .125rem .375rem;
+  border-radius: .5rem;
+  color: var(--text-secondary);
+
+  & > svg { width: .875rem; height: .875rem; flex: none; }
+  &:hover, &[data-state=open] { background: var(--fill-hover); color: var(--foreground); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+  @media (pointer: coarse) { min-height: 2.5rem; }
+}
+.item-say { width: 100%; padding-block: .5rem; border: 1px dashed var(--border-control); text-align: start; cursor: text; }
+
+.item-rest { display: flex; min-width: 0; align-items: flex-start; gap: .375rem; }
+.item-rest > .item-small { margin-block: -.125rem; }
+.item-rest > span > .item-small { vertical-align: middle; }
+
+/* ── The text ────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+.item-criteria {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+
+  & > li { display: flex; min-width: 0; align-items: flex-start; gap: .5rem; padding-block: .25rem; }
+  & > li > svg { width: .875rem; height: .875rem; flex: none; margin-block-start: .1875rem; color: var(--text-secondary); }
+  & > li > :last-child { flex: 1; min-width: 0; }
+}
+.item-criterion-id { flex: none; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+.item-face {
+  display: inline-grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-tint-strong);
+  font-size: .625rem;
+  font-weight: 600;
+}
+
+.item-fold {
+  border-block-start: 1px solid var(--border);
+
+  &:last-child { border-block-end: 1px solid var(--border); }
+  & button[aria-expanded] {
+    display: flex;
+    width: 100%;
+    min-height: 2.25rem;
+    align-items: center;
+    gap: .5rem;
+    border-radius: .375rem;
+    text-align: start;
+
+    &:hover { background: var(--fill-hover); }
+    &:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    @media (pointer: coarse) { min-height: 2.75rem; }
+  }
+  & > :is(h2, h4) svg { transition: rotate .12s; }
+  &[data-open] > :is(h2, h4) svg { rotate: 90deg; }
+  &:dir(rtl):not([data-open]) > :is(h2, h4) svg { rotate: 180deg; }
+  @media (prefers-reduced-motion: reduce) { & > :is(h2, h4) svg { transition: none; } }
+}
+.item-fold-count { color: var(--text-secondary); font-weight: 400; font-variant-numeric: tabular-nums; }
+
+/* ── One line of chips ───────────────────────────────────────────────────────────────────────────────────────── */
+
+@container item (width < 40rem) {
+  .item-field {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--border);
+    border-radius: .5rem;
+  }
+  .item-field-name { flex: none; padding-inline-start: .5rem; color: var(--text-secondary); }
+  .item-dependency { align-items: center; }
+  /* What they are is said by their words: Mia Member, High */
+  .item-field:is([data-item-field-row=assignee], [data-item-field-row=priority], [data-item-field-row=phase], [data-item-field-row=type], [data-item-field-row=labels]) > .item-field-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .item-field:has(.item-value-box) { flex-basis: 100%; }
+  .item-field:has(.item-value-box) > .item-field-value { flex: 1; flex-wrap: wrap; padding: .25rem; }
+  .item-field-value > .item-value-box { min-width: 8rem; }
+}
+
+/* ── A column at the right ───────────────────────────────────────────────────────────────────────────────────── */
+
+@container item (width >= 40rem) {
+  .item-grid {
+    display: grid;
+    flex: 1 0 auto;
+    grid-template: "top side" auto "text side" auto "more side" 1fr / minmax(0, 1fr) 13.75rem;
+    gap: .75rem 1.25rem;
+  }
+  .item-top { grid-area: top; }
+  .item-text { grid-area: text; }
+  .item-more { grid-area: more; }
+  .item-side {
+    display: flex;
+    grid-area: side;
+    min-width: 0;
+    flex-direction: column;
+    gap: .875rem;
+    padding-inline-start: 1rem;
+    border-inline-start: 1px solid var(--border);
+
+    /* In a sheet the line beside the column goes from the top to the bottom of the sheet */
+    [data-item-sheet-text] > .item-screen > .item-grid > & { margin-block-end: -1.25rem; }
+    [data-item-sheet-text] > .item-screen:first-child > .item-grid:first-child > & { margin-block-start: -1.25rem; padding-block-start: 1.25rem; }
+
+    & > * { order: 0; }
+    & > * + * { padding-block-start: .875rem; border-block-start: 1px solid var(--border); }
+  }
+  .item-fields { flex-flow: column nowrap; align-items: stretch; gap: .125rem; }
+  .item-field { display: grid; grid-template-columns: 4.25rem minmax(0, 1fr); align-items: start; }
+  .item-field-name { padding-block: .3125rem; color: var(--text-secondary); overflow-wrap: anywhere; }
+  .item-field-value { flex-wrap: wrap; }
+  .item-field-value > :is(.item-value, .item-value-text, ul, div) { flex: 1; }
+  .item-add { align-self: flex-start; margin-inline-start: -.375rem; }
+}

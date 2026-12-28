@@ -33,6 +33,7 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { OrgRoleSchema } from './roles.ts'
 import { STUDIO_PROJECT_ACCESS, STUDIO_PROJECT_RIGHTS, StudioPerson, StudioProject } from './studio-projects.ts'
+import { studioPeople } from './studio-rights.ts'
 
 export const STUDIO_ACCESS_LIMITS = {
   /** People and groups that one project names. */
@@ -176,25 +177,24 @@ const ofProject = z.strictObject({ orgId: Id, projectId: Id })
 const ofEntry = z.strictObject({ orgId: Id, projectId: Id, entryId: Id })
 const ofGroup = z.strictObject({ orgId: Id, groupId: Id })
 const inGroup = z.strictObject({ orgId: Id, groupId: Id, userId: Id })
-const own = { auth: 'session', scope: 'org' } as const
 
 export const STUDIO_ACCESS_ROUTES = {
-  'studio.access.get': defineRoute({ ...own, id: 'studio.access.get', method: 'GET', path: OF_PROJECT, params: ofProject, response: StudioProjectAccess }),
-  'studio.access.open': defineRoute({ ...own, id: 'studio.access.open', method: 'PUT', path: OF_PROJECT, params: ofProject, body: StudioAccessOpen, response: StudioProjectAccess }),
-  'studio.access.find': defineRoute({ ...own, id: 'studio.access.find', method: 'GET', path: `${OF_PROJECT}/find`, params: ofProject, query: StudioAccessFindQuery, response: StudioAccessFound }),
-  'studio.access.add': defineRoute({ ...own, id: 'studio.access.add', method: 'POST', path: `${OF_PROJECT}/people`, params: ofProject, body: StudioAccessAdd, response: StudioProjectAccess, idempotency: 'supported' }),
-  'studio.access.change': defineRoute({ ...own, id: 'studio.access.change', method: 'PATCH', path: ENTRY, params: ofEntry, body: StudioAccessChange, response: StudioProjectAccess }),
-  'studio.access.remove': defineRoute({ ...own, id: 'studio.access.remove', method: 'DELETE', path: ENTRY, params: ofEntry, response: z.undefined(), status: 204 }),
-  'studio.access.settings': defineRoute({ ...own, id: 'studio.access.settings', method: 'GET', path: `${STUDIO}/access`, params: ofOrg, response: StudioAccessSettings }),
-  'studio.access.updateSettings': defineRoute({ ...own, id: 'studio.access.updateSettings', method: 'PATCH', path: `${STUDIO}/access`, params: ofOrg, body: StudioAccessSettings, response: StudioAccessSettings }),
-  'studio.access.shut': defineRoute({ ...own, id: 'studio.access.shut', method: 'GET', path: SHUT, params: ofOrg, query: z.strictObject(PageQuery), response: StudioShutProjects }),
-  'studio.access.letIn': defineRoute({ ...own, id: 'studio.access.letIn', method: 'POST', path: `${SHUT}/:projectId`, params: ofProject, body: StudioLetIn, response: StudioProject, idempotency: 'supported' }),
-  'studio.groups.list': defineRoute({ ...own, id: 'studio.groups.list', method: 'GET', path: GROUPS, params: ofOrg, query: z.strictObject(PageQuery), response: StudioGroupList }),
-  'studio.groups.create': defineRoute({ ...own, id: 'studio.groups.create', method: 'POST', path: GROUPS, params: ofOrg, body: StudioGroupNew, response: StudioGroupDetail, status: 201, idempotency: 'supported' }),
-  'studio.groups.get': defineRoute({ ...own, id: 'studio.groups.get', method: 'GET', path: GROUP, params: ofGroup, query: z.strictObject(PageQuery), response: StudioGroupDetail }),
-  'studio.groups.find': defineRoute({ ...own, id: 'studio.groups.find', method: 'GET', path: `${GROUP}/find`, params: ofGroup, query: StudioAccessFindQuery, response: StudioGroupFound }),
-  'studio.groups.update': defineRoute({ ...own, id: 'studio.groups.update', method: 'PATCH', path: GROUP, params: ofGroup, body: StudioGroupChange, response: StudioGroup }),
-  'studio.groups.delete': defineRoute({ ...own, id: 'studio.groups.delete', method: 'DELETE', path: GROUP, params: ofGroup, response: z.undefined(), status: 204 }),
-  'studio.groups.add': defineRoute({ ...own, id: 'studio.groups.add', method: 'PUT', path: `${GROUP}/people/:userId`, params: inGroup, response: StudioGroup }),
-  'studio.groups.remove': defineRoute({ ...own, id: 'studio.groups.remove', method: 'DELETE', path: `${GROUP}/people/:userId`, params: inGroup, response: z.undefined(), status: 204 }),
+  'studio.access.get': defineRoute({ ...studioPeople('members'), id: 'studio.access.get', method: 'GET', path: OF_PROJECT, params: ofProject, response: StudioProjectAccess }),
+  'studio.access.open': defineRoute({ ...studioPeople('members'), id: 'studio.access.open', method: 'PUT', path: OF_PROJECT, params: ofProject, body: StudioAccessOpen, response: StudioProjectAccess }),
+  'studio.access.find': defineRoute({ ...studioPeople('members'), id: 'studio.access.find', method: 'GET', path: `${OF_PROJECT}/find`, params: ofProject, query: StudioAccessFindQuery, response: StudioAccessFound }),
+  'studio.access.add': defineRoute({ ...studioPeople('members'), id: 'studio.access.add', method: 'POST', path: `${OF_PROJECT}/people`, params: ofProject, body: StudioAccessAdd, response: StudioProjectAccess, idempotency: 'supported' }),
+  'studio.access.change': defineRoute({ ...studioPeople('members'), id: 'studio.access.change', method: 'PATCH', path: ENTRY, params: ofEntry, body: StudioAccessChange, response: StudioProjectAccess }),
+  'studio.access.remove': defineRoute({ ...studioPeople('members'), id: 'studio.access.remove', method: 'DELETE', path: ENTRY, params: ofEntry, response: z.undefined(), status: 204 }),
+  'studio.access.settings': defineRoute({ ...studioPeople('members'), id: 'studio.access.settings', method: 'GET', path: `${STUDIO}/access`, params: ofOrg, response: StudioAccessSettings }),
+  'studio.access.updateSettings': defineRoute({ ...studioPeople('members'), id: 'studio.access.updateSettings', method: 'PATCH', path: `${STUDIO}/access`, params: ofOrg, body: StudioAccessSettings, response: StudioAccessSettings }),
+  'studio.access.shut': defineRoute({ ...studioPeople('members'), id: 'studio.access.shut', method: 'GET', path: SHUT, params: ofOrg, query: z.strictObject(PageQuery), response: StudioShutProjects }),
+  'studio.access.letIn': defineRoute({ ...studioPeople('members'), id: 'studio.access.letIn', method: 'POST', path: `${SHUT}/:projectId`, params: ofProject, body: StudioLetIn, response: StudioProject, idempotency: 'supported' }),
+  'studio.groups.list': defineRoute({ ...studioPeople('members'), id: 'studio.groups.list', method: 'GET', path: GROUPS, params: ofOrg, query: z.strictObject(PageQuery), response: StudioGroupList }),
+  'studio.groups.create': defineRoute({ ...studioPeople('members'), id: 'studio.groups.create', method: 'POST', path: GROUPS, params: ofOrg, body: StudioGroupNew, response: StudioGroupDetail, status: 201, idempotency: 'supported' }),
+  'studio.groups.get': defineRoute({ ...studioPeople('members'), id: 'studio.groups.get', method: 'GET', path: GROUP, params: ofGroup, query: z.strictObject(PageQuery), response: StudioGroupDetail }),
+  'studio.groups.find': defineRoute({ ...studioPeople('members'), id: 'studio.groups.find', method: 'GET', path: `${GROUP}/find`, params: ofGroup, query: StudioAccessFindQuery, response: StudioGroupFound }),
+  'studio.groups.update': defineRoute({ ...studioPeople('members'), id: 'studio.groups.update', method: 'PATCH', path: GROUP, params: ofGroup, body: StudioGroupChange, response: StudioGroup }),
+  'studio.groups.delete': defineRoute({ ...studioPeople('members'), id: 'studio.groups.delete', method: 'DELETE', path: GROUP, params: ofGroup, response: z.undefined(), status: 204 }),
+  'studio.groups.add': defineRoute({ ...studioPeople('members'), id: 'studio.groups.add', method: 'PUT', path: `${GROUP}/people/:userId`, params: inGroup, response: StudioGroup }),
+  'studio.groups.remove': defineRoute({ ...studioPeople('members'), id: 'studio.groups.remove', method: 'DELETE', path: `${GROUP}/people/:userId`, params: inGroup, response: z.undefined(), status: 204 }),
 } as const

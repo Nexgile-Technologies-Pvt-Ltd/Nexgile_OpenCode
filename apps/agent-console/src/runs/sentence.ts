@@ -54,13 +54,13 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
     case 'run.started': {
       const { kind, id } = event.startedBy
       const workflow = words.workflow(event.workflow)
-      const input = fact('runs.fact.input', event.input)
+      const given = [fact('runs.fact.input', event.input), event.v === 2 ? fact('runs.fact.headers', event.headers) : null]
       switch (kind) {
-        case 'person': return say('plain', sentence('runs.story.startedByPerson', { who: words.person(id), workflow }), input)
-        case 'api': return say('plain', sentence('runs.story.startedByApi', { who: words.accessKey(id), workflow }), input)
-        case 'schedule': return say('plain', sentence('runs.story.startedBySchedule', { who: words.quoted(id), workflow }), input)
-        case 'event': return say('plain', sentence('runs.story.startedByEvent', { who: id, workflow }), input)
-        case 'workflow': return say('plain', sentence('runs.story.startedByWorkflow', { who: id, workflow }), input)
+        case 'person': return say('plain', sentence('runs.story.startedByPerson', { who: words.person(id), workflow }), ...given)
+        case 'api': return say('plain', sentence('runs.story.startedByApi', { who: words.accessKey(id), workflow }), ...given)
+        case 'schedule': return say('plain', sentence('runs.story.startedBySchedule', { who: words.quoted(id), workflow }), ...given)
+        case 'event': return say('plain', sentence('runs.story.startedByEvent', { who: id, workflow }), ...given)
+        case 'workflow': return say('plain', sentence('runs.story.startedByWorkflow', { who: id, workflow }), ...given)
       }
       return missing(kind)
     }
@@ -209,7 +209,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       return event.by === null ? say('waiting', sentence('runs.story.outsideAsked', { who, until }), ...about) : say('waiting', sentence('runs.story.outsideRenewed', { by: words.person(event.by), who, until }), ...about)
     }
     case 'outside.sent':
-      return say('plain', sentence(`runs.story.outsideSent.${event.kind}`, { who: words.person(`outside:${event.outsideId}`) }), fact('runs.fact.address', event.address), fact('runs.fact.subject', event.subject), fact('runs.fact.text', event.text))
+      return say('plain', sentence(event.unsure ? 'runs.story.outsideUnsure' : `runs.story.outsideSent.${event.kind}`, { who: words.person(`outside:${event.outsideId}`) }), fact('runs.fact.address', event.address), fact('runs.fact.subject', event.subject), fact('runs.fact.text', event.text))
     case 'outside.opened':
       return say('plain', sentence('runs.story.outsideOpened', { who: words.person(`outside:${event.outsideId}`) }))
     case 'outside.answered':

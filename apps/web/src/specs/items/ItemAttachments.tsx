@@ -13,7 +13,7 @@
  */
 import { LoadingStatus } from '../../shell/LoadingState'
 import { Paperclip } from 'lucide-react'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ATTACHMENT_LIMITS, ATTACHMENT_VIDEO_TYPES, createIdempotencyKey, isAttachmentVideoType, type AttachmentSummary } from '@nexgile/platform-client'
 import { formatAttachmentBytes } from '@nexgile/shared/protocol'
@@ -22,6 +22,7 @@ import { FILE_ACCEPT } from '../comments/CommentAttachments'
 import { attachmentFailure, attachmentFailureKey, uploadAttachment, type AttachmentUploadError } from '../editor/attachments/upload'
 import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { ItemFold } from './ItemFold'
 
 /** One file being attached. */
 export interface ItemUpload {
@@ -46,6 +47,9 @@ export interface ItemAttachmentsViewProps {
   headingKey?: string
   /** A panel of its own on the page; without it the list stands in a panel of the page around it. */
   panel?: boolean
+  /** On the new screens (WRK-2): a folded section with its number, not there without a file. `inputRef` opens the file picker from elsewhere. */
+  fold?: boolean
+  inputRef?: RefObject<HTMLInputElement>
   /**
    * Videos play and images show in the list (an execution's evidence, TST-4.3: the test agent's recording): **Play** or
    * **Show** under the file's name opens it in place. Off unless given.
@@ -119,13 +123,34 @@ export function UploadRow({ upload, reason, onRetry, onRemove }: { upload: ItemU
 export function ItemAttachmentsView(props: ItemAttachmentsViewProps) {
   const { t } = useTranslation()
   const headingId = useId()
-  const input = useRef<HTMLInputElement>(null)
+  const own = useRef<HTMLInputElement>(null)
+  const input = props.inputRef ?? own
+  /** Somebody attached a file here: the list stays open once it is there. */
+  const [isAdding, setAdding] = useState(false)
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const items = props.items ?? []
   const full = props.max !== undefined && items.length + props.uploads.filter((u) => u.state.phase !== 'failed').length >= props.max
-  return (
-    <section aria-labelledby={headingId} className={props.panel ? SPECS_SECTION : 'flex flex-col gap-2'} data-item-attachments="">
-      <h2 id={headingId} className={props.panel ? SPECS_HEADING : 'text-label-lg font-semibold'}>{props.panel && <Paperclip aria-hidden="true" className={SPECS_HEADING_ICON} />}{t(props.headingKey ?? 'specs.workItems.attachments.heading')}</h2>
+  const picker = props.canWrite && (
+    <input
+      ref={input}
+      type="file"
+      multiple
+      hidden
+      accept={props.accept ?? FILE_ACCEPT}
+      tabIndex={-1}
+      aria-hidden="true"
+      data-item-attach-input=""
+      onChange={(event) => {
+        const files = Array.from(event.target.files ?? [])
+        event.target.value = ''
+        if (files.length === 0) return
+        setAdding(true)
+        props.onPick(files)
+      }}
+    />
+  )
+  const content = (
+    <>
       {props.loadFailed ? (
         <Notice>
           <span className="flex flex-col items-start gap-1.5">
@@ -181,27 +206,32 @@ export function ItemAttachmentsView(props: ItemAttachmentsViewProps) {
       )}
       {props.max !== undefined && items.length > 0 && <p className="text-label-sm text-foreground/70" data-item-attachment-count={items.length}>{t('specs.workItems.attachments.count', { count: items.length, max: props.max })}</p>}
       {props.problem && <p role="alert" className="text-label-sm text-destructive">{t(props.problem)}</p>}
+    </>
+  )
+  if (props.fold) {
+    const isWrong = props.loadFailed || props.problem !== null
+    return (
+      <>
+        {picker}
+        {(isWrong || items.length + props.uploads.length > 0) && (
+          <ItemFold name="attachments" isOpen={isWrong || props.uploads.length > 0 || isAdding} title={t(props.headingKey ?? 'specs.workItems.attachments.heading')} count={props.loadFailed ? null : items.length}>
+            <div className="flex min-w-0 flex-col gap-2" data-item-attachments="">{content}</div>
+          </ItemFold>
+        )}
+      </>
+    )
+  }
+  return (
+    <section aria-labelledby={headingId} className={props.panel ? SPECS_SECTION : 'flex flex-col gap-2'} data-item-attachments="">
+      <h2 id={headingId} className={props.panel ? SPECS_HEADING : 'text-label-lg font-semibold'}>{props.panel && <Paperclip aria-hidden="true" className={SPECS_HEADING_ICON} />}{t(props.headingKey ?? 'specs.workItems.attachments.heading')}</h2>
+      {content}
       {props.canWrite && (
         <div className="flex flex-wrap items-center gap-2">
           <SecondaryButton className="!px-3 text-label-sm" disabled={props.busy || full} onClick={() => input.current?.click()} data-item-attach="">
             {t('specs.workItems.attachments.attach')}
           </SecondaryButton>
           {full && <span className="text-label-sm text-foreground/70" data-item-attach-full="">{t('specs.workItems.attachments.full', { max: props.max })}</span>}
-          <input
-            ref={input}
-            type="file"
-            multiple
-            hidden
-            accept={props.accept ?? FILE_ACCEPT}
-            tabIndex={-1}
-            aria-hidden="true"
-            data-item-attach-input=""
-            onChange={(event) => {
-              const files = Array.from(event.target.files ?? [])
-              event.target.value = ''
-              if (files.length > 0) props.onPick(files)
-            }}
-          />
+          {picker}
         </div>
       )}
     </section>
@@ -377,6 +407,8 @@ export function ItemAttachments({
   client,
   targetType = 'work_item',
   panel = false,
+  fold = false,
+  inputRef,
 }: {
   orgId: string
   projectId: string
@@ -386,6 +418,8 @@ export function ItemAttachments({
   client: SpecsClient
   targetType?: ItemAttachmentTarget
   panel?: boolean
+  fold?: boolean
+  inputRef?: RefObject<HTMLInputElement>
 }) {
   const state = useItemAttachments({ orgId, projectId, itemId, itemKey, client, targetType })
   const evidence = targetType === 'test_execution'
@@ -394,6 +428,8 @@ export function ItemAttachments({
       {...state.view}
       canWrite={canWrite}
       panel={panel}
+      fold={fold}
+      {...(inputRef ? { inputRef } : {})}
       {...(evidence ? { accept: EVIDENCE_ACCEPT, max: ATTACHMENT_LIMITS.perTestExecution, headingKey: 'specs.tests.execution.evidence' } : {})}
       {...(targetType === 'test_bug' ? { max: ATTACHMENT_LIMITS.perTestBug, headingKey: 'specs.tests.bugs.files' } : {})}
     />

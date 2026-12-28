@@ -33,7 +33,7 @@ export function urlIn(urls: World['urls'], { name, test: { worlds, system } }: P
 const AccountSchema = z.object({ access_token: z.string().min(1), refresh_token: z.string().min(1).optional(), expires_in: z.number().positive().optional() })
 
 /** The access of somebody who has an account of their own at one of its systems, as if they had agreed to it. */
-export async function accountIn(fetch: Fetch, { url }: World, system: string, account: string): Promise<GivenAccount> {
+export async function accountIn(fetch: Fetch, { url }: Pick<World, 'url'>, system: string, account: string): Promise<GivenAccount> {
   const given = await askPlace(fetch, AccountSchema, 'POST', `${url}/_dev/accounts`, { system, account })
   return { access: given.access_token, refresh: given.refresh_token ?? null, seconds: given.expires_in ?? null }
 }

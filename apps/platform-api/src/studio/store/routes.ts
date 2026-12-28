@@ -2,15 +2,14 @@
  * The routes of Studio's app store (#1775, `STUDIO_STORE_ROUTES`; docs/agents/app-store.md). Every member sees what is approved. Owners, Admins
  * and Editors put projects in and begin with one; Owners, Admins and Studio approvers approve, withdraw and delete.
  */
-import { createJobQueue } from '@nexgile/db'
 import type { STUDIO_STORE_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import { studioEnv } from '../env.ts'
 import { actorOf } from '../projects/routes.ts'
-import type { StudioEnv } from '../projects/service.ts'
 import { type Caller, compareStore, decide, deleteFromStore, listStore, originOf, packageOf, putIn, takeBack, takeNewer, useFromStore, withdraw } from './service.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
@@ -27,7 +26,7 @@ const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction o
 const callerOf = (ctx: RequestContext): Caller => ({ ...actorOf(ctx), approves: memberAllows(orgScope(ctx), 'studio.store.approve') })
 
 export function studioStoreHandlers(deps: AppDeps): Handlers<typeof STUDIO_STORE_ROUTES> {
-  const env: StudioEnv = { audit: deps.auditSink, now: deps.now, queue: createJobQueue(deps.db) }
+  const env = studioEnv(deps)
   return {
     'studio.store.list': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx) => listStore(orgScope(ctx).tx, callerOf(ctx)) },
     'studio.store.putIn': { authz: CREATE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => putIn(env, orgScope(ctx).tx, callerOf(ctx), body) },

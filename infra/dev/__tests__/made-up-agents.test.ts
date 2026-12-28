@@ -60,6 +60,13 @@ describe('the reader of letters', () => {
     expect(read('It is broken.')).toMatchObject({ invoiceId: 'none' })
   })
 
+  test('reads a letter that came as a file: its number stands in the input, and its text behind that', () => {
+    const letter = 'file-01a2bb3d-a848-7768-83c8-d0fe407a6f76'
+    const content = `${data({ customerId: 'cus-1', letter })}\n\n<data-00aa source="the file &#34;a.pdf&#34; in &#34;letter&#34;">\n[Page 1]\nThe table of inv-1002 is broken. I want 640.00 euros back.\n</data-00aa>`
+    const answer = playMadeUpAgents({ messages: [{ role: 'user', content }, { role: 'tool', content: data({ items: [CHAIRS, TABLE] }) }], tools: reader })
+    expect(said(answer)).toEqual({ invoiceId: 'inv-1002', amount: '640.00', reason: 'broken' })
+  })
+
   test('takes the amount as people write it, in English and in German', () => {
     const amounts = { 'I want 120 euros back': '120.00', 'I want 1,200.50 EUR back': '1200.50', 'Bitte 1.200,50 € zurück': '1200.50', 'Bitte 500,01 Euro zurück': '500.01', 'Bitte 1.200 Euro zurück': '1200.00', 'I want 0.5 euro back': '0.50', 'I want it all back': '480.00' }
     for (const [letter, amount] of Object.entries(amounts)) expect([letter, read(`${letter} for inv-1001`, CHAIRS).amount]).toEqual([letter, amount])
@@ -77,11 +84,20 @@ describe('the help desk', () => {
   const read = (value: unknown, source = 1) => `${data(value)}\nThis answer is [source ${source}].`
   const RULES = read([{ title: 'Returns', text: '## How long\n\nA lamp can be returned within 30 days.' }], 2)
   /** What was said before, the message, and what the tools have answered to it. */
-  const talk = (before: string[], message: string, ...answers: string[]) =>
-    playMadeUpAgents({
+  const talk = (before: string[], message: string, ...answers: string[]) => {
+    const { everyMs, ...turn } = playMadeUpAgents({
       messages: [...before.map((content, n) => ({ role: n % 2 === 0 ? 'user' : 'assistant', content })), { role: 'user', content: `${message}\n\n[Sent on Monday, 28 December 2026 at 04:43, Europe/Berlin]` }, ...answers.map((content) => ({ role: 'tool', content }))], tools: offered,
-    })
+    })!
+    // the person reads its words as they come
+    expect(everyMs).toBe(turn.content === undefined ? undefined : 40)
+    return turn
+  }
   const look = (invoiceId: string) => ({ toolCalls: [{ name: 'get-invoice', arguments: { invoiceId } }] })
+
+  test('has something long to say, which somebody can stop', () => {
+    expect(talk([], 'Tell me everything').content!.split(' ').length).toBeGreaterThan(180)
+    expect(talk([], 'Sag mir bitte alles').content).toStartWith('Das kann ich f\u00fcr Sie tun.')
+  })
 
   test('looks up the invoice and the rules, and says where each stands', () => {
     const ask = 'Is inv-1001 paid, and how long can the lamp go back?'

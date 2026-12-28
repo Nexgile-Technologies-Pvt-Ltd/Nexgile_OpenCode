@@ -373,7 +373,7 @@ describe('several models, and going on from a step', () => {
     const [next] = (await start({ from: { tryId: before, step: 'decide', input: { amount: '12.00' } }, models: ['small'] }, c.members.A.admin)) as [StudioTry]
     expect(next.from).toEqual({ tryId: before, step: 'decide' })
     expect((await program.news()).orders).toEqual([{ do: 'try', id: next.id, link: 1, area: 'try-out', start: { workflow: 'refund' }, input: CASE, model: 'small', from: { order: before, step: 'decide', input: { amount: '12.00' } } }])
-    expect((await w.call(c.members.A.viewer, 'GET', tries(`/${next.id}/input`))).body).toEqual({ input: CASE })
+    expect((await w.call(c.members.A.viewer, 'GET', tries(`/${next.id}/input`))).body).toEqual({ input: CASE, files: [] })
   })
 
   test('nothing to go on from: a try that runs, that did not run, of another project, another workflow, another Runtime, or with an input of its own', async () => {

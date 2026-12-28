@@ -54,9 +54,10 @@ export function stepsMissing(message: Pick<AgentChatMessage, 'stepCount'>, steps
   return steps.items.length < Math.min(message.stepCount ?? 0, AGENT_CHAT_STEP_LIMITS.steps)
 }
 
-/** The step that goes on, else the one that ended last: what the agent is at. */
+/** The step that goes on, else the one that ended last: what the agent is at. What its helpers are at stands on their cards. */
 export function presentStep(steps: AnswerSteps): AgentChatStep | null {
-  return steps.items.findLast((s) => s.state === 'running') ?? steps.items.at(-1) ?? null
+  const own = steps.items.filter((s) => !s.helper)
+  return own.findLast((s) => s.state === 'running') ?? own.at(-1) ?? null
 }
 
 // ── the line that sums up ──────────────────────────────────────────────────

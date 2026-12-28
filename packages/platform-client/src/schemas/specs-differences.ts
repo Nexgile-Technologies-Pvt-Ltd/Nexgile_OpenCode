@@ -82,6 +82,8 @@ export type DifferenceDocument = z.infer<typeof DifferenceDocument>
 
 export const DifferencePlace = z.strictObject({
   kind: z.enum(DIFFERENCE_PLACE_KINDS),
+  /** Which of its places it is, for an answer that names the side that is right. Null for one that is outside the reader's parts or was deleted for good. */
+  position: z.number().int().min(1).max(L.places).nullable(),
   /** Whether the reader may see it. When not, everything below is null, and `gone` false. */
   readable: z.boolean(),
   /** What stands there, with its secrets hidden; null: the document says nothing about it. */
@@ -109,6 +111,8 @@ export const DifferencePlace = z.strictObject({
   /** Since when it says so, and who wrote it, as far as that is known. */
   since: Timestamp.nullable(),
   by: Person.nullable(),
+  /** The people who approved the document as it is now: the last one, and how many others. */
+  agreed: z.strictObject({ by: Person, at: Timestamp, others: z.number().int().min(0) }).nullable(),
 })
 export type DifferencePlace = z.infer<typeof DifferencePlace>
 
@@ -137,7 +141,15 @@ export const Difference = z.strictObject({
   /** Whom somebody asked, and with which words. */
   asked: z.strictObject({ person: Person, by: Person, at: Timestamp, words: z.string().max(L.reasonChars).nullable() }).nullable(),
   /** Stays with one that is gone, so that everybody sees what led there. */
-  decision: z.strictObject({ by: Person, at: Timestamp, reason: z.string().max(L.reasonChars).nullable() }).nullable(),
+  decision: z
+    .strictObject({
+      by: Person,
+      at: Timestamp,
+      reason: z.string().max(L.reasonChars).nullable(),
+      /** The place that is right (`places[].position`), when the answer named one. */
+      right: z.number().int().min(1).max(L.places).nullable(),
+    })
+    .nullable(),
   /** What came of it. */
   item: z.strictObject({ id: Id, key: z.string().max(32), title: z.string().max(1000), status: z.string().max(32) }).nullable(),
   suggestions: z.array(Id).max(20),
@@ -202,12 +214,17 @@ export type DifferenceCounts = z.infer<typeof DifferenceCounts>
 const Reason = z.string().trim().min(1).max(L.reasonChars)
 /** The record as the caller saw it; without it whatever it is now. */
 const Seen = z.number().int().min(1).optional()
+/**
+ * The place that is right (`places[].position`), one of several that say the same when they do. What says something else has to change.
+ * Without it `code_wrong` means that the documents are right, and `text_wrong` that the code is.
+ */
+const Right = z.number().int().min(1).max(L.places).optional()
 
 export const DecideDifferenceBody = z.discriminatedUnion('answer', [
-  /** The documents are right. */
-  z.strictObject({ answer: z.literal('code_wrong'), reason: Reason.optional(), version: Seen }),
-  /** The code is right, or one text is. */
-  z.strictObject({ answer: z.literal('text_wrong'), reason: Reason.optional(), version: Seen }),
+  /** The documents are right, or the one that `right` names: the code has to change. */
+  z.strictObject({ answer: z.literal('code_wrong'), reason: Reason.optional(), right: Right, version: Seen }),
+  /** The code is right, or between documents the one that `right` names: a text has to change. */
+  z.strictObject({ answer: z.literal('text_wrong'), reason: Reason.optional(), right: Right, version: Seen }),
   z.strictObject({ answer: z.literal('not_a_difference'), reason: Reason, version: Seen }),
   /** Somebody else must say. */
   z.strictObject({ answer: z.literal('asked'), userId: Id, words: Reason.optional(), version: Seen }),

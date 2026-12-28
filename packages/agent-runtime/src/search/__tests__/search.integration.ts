@@ -54,6 +54,11 @@ const HANDBOOK = [
   document('parts', 'Spare parts', ['P-20', 'The pump P-20 has a warranty of two years.'], ['P-200', 'The pump P-200 has a warranty of five years.'], ['P-21', 'The pump P-21 has a warranty of one year.']),
 ]
 
+const withPgvector = async (): Promise<void> => {
+  await owner`create extension if not exists vector`
+  expect((await makeSearchIndexes(t.ownerUrl)).problem).toBeNull()
+}
+
 beforeAll(async () => {
   t = await createTestStore()
   owner = new SQL(t.ownerUrl, { max: 1 })
@@ -109,10 +114,7 @@ describe.each([['with pgvector', false], ['without pgvector', true]] as const)('
 
   beforeAll(async () => {
     if (skips) return
-    if (!neverPgvector) {
-      await owner`create extension if not exists vector`
-      expect((await makeSearchIndexes(t.ownerUrl)).problem).toBeNull()
-    }
+    if (!neverPgvector) await withPgvector()
   })
 
   test.skipIf(skips)('the meaning finds what the words do not, in another language, too', async () => {
@@ -149,6 +151,11 @@ describe.each([['with pgvector', false], ['without pgvector', true]] as const)('
     model.questions.length = 0
     expect((await ask(shelf, 'P-20', 'both'))!.without).toBe('only_codes')
     expect(model.questions).toEqual([])
+
+    // also where both lists have another part above it: that one says more of the question, and is about another pump
+    const above = await shelve(own('codes below'), [document('all', 'Warranty of a pump', 'The warranty period of a pump, and how long the warranty is.'), document('box', 'Boxes', 'P-20 comes in a box.')])
+    const question = 'How long is the warranty period of the pump P-20?'
+    expect((await ask(above, question, 'both'))!.parts.map(({ of, inWords, inMeaning }) => [of.title, inWords, inMeaning === null])).toEqual([['Boxes', 2, true], ['Warranty of a pump', 1, false]])
   })
 
   test.skipIf(skips)('one source under two names is one answer, which names the other one', async () => {
@@ -219,6 +226,7 @@ describe('the indexes of PostgreSQL', () => {
   }, 20_000)
 
   test.skipIf(!hasVector)('give the nearest vectors of a large shelf, and still as many as were asked for on a small one beside it', async () => {
+    await withPgvector()
     // as a real model does it: every number says something, and what shares a word is nearer than what shares none
     const ofWord = new Map<string, Float32Array>()
     const meaning = (text: string): Float32Array => {
@@ -233,21 +241,36 @@ describe('the indexes of PostgreSQL', () => {
       return ofLengthOne(sum)!
     }
     const names = Array.from({ length: 200 }, (_, i) => `word${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))}`)
-    const large = await shelve('index of vectors', Array.from({ length: 200 }, (_, i) => document(`d${i}`, names[i]!, ...Array.from({ length: 10 }, (_, n) => `${names[(i + n) % 200]} and ${names[(i * n) % 200]}`))), { meaning })
+    // texts that are nearly the same, on this shelf and on another one: the index comes to such a group and finds no way out of it when it looks at too few
+    const nearlyTheSame = (thing: string) => Array.from({ length: 6 }, (_, i) => document(`${thing}${i}`, thing, ...Array.from({ length: 100 }, (_, n) => `${`${thing} `.repeat(12)}${names[(i * 100 + n) % 200]}`)))
+    await shelve('nearly the same texts', [...nearlyTheSame('confirmation'), ...nearlyTheSame('reminder')], { meaning })
+    const large = await shelve('index of vectors', [
+      ...nearlyTheSame('receipt'),
+      ...Array.from({ length: 200 }, (_, i) => document(`d${i}`, names[i]!, ...Array.from({ length: 10 }, (_, n) => `${names[(i + n) % 200]} and ${names[(i * n) % 200]}`))),
+    ], { meaning })
     const small = await shelve('small beside it', [document('a', 'Holiday', 'Everyone has 25 days.'), document('b', 'Leave', 'Ask your manager.')], { meaning })
     const near = async (shelf: SearchQuestion['shelf'], question: string, parts: number) =>
       t.store.inArea('finance', async (tx) => nearestParts(tx, { shelf: (await takeShelf(tx, shelf.kind, shelf.owner))!.id, edition: 1, model: model.name, vector: meaning(question), most: 10, parts }))
-    // the index is quick because it does not look at everything: now and then it takes the next one for the nearest
-    let found = 0
-    for (let i = 0; i < 20; i++) {
-      const question = `${names[i * 7]} ${names[i * 3 + 50]}`
-      const [quick, exact] = [await near(large, question, 100_000), await near(large, question, 1)]
-      expect([quick.length, exact.length]).toEqual([10, 10])
-      found += quick.filter(({ likeness }) => likeness >= exact.at(-1)!.likeness - 1e-6).length
+    // the index is quick because it does not look at everything: now and then it takes the next one for the nearest, and never one that is far away
+    // each index is another one, because chance decides who gets the long ways: six of them, and none may lead somewhere else
+    for (let index = 0; index < 6; index++) {
+      await owner`drop index search_vectors_near_384`
+      // one that ties each vector to fewer others is made again, as if it was missing
+      if (index === 0) await owner`create index search_vectors_near_384 on search_vectors using hnsw ((embedding::halfvec(384)) halfvec_cosine_ops) where cardinality(embedding) = 384`
+      expect((await makeSearchIndexes(t.ownerUrl)).made).toEqual(['search_vectors_near_384'])
+      expect((await makeSearchIndexes(t.ownerUrl)).made).toEqual([])
+      let found = 0
+      for (let i = 0; i < 20; i++) {
+        const question = `${names[i * 7]} ${names[i * 3 + 50]}`
+        const [quick, exact] = [await near(large, question, 100_000), await near(large, question, 1)]
+        expect([quick.length, exact.length]).toEqual([10, 10])
+        expect(quick.map(({ likeness }) => likeness)).toEqual(quick.map(({ likeness }) => likeness).sort((a, b) => b - a))
+        found += quick.filter(({ likeness }) => likeness >= exact.at(-1)!.likeness - 1e-6).length
+      }
+      expect(found).toBeGreaterThanOrEqual(190)
     }
-    expect(found).toBeGreaterThanOrEqual(180)
     expect(await near(small, 'holiday', 100_000)).toHaveLength(2)
-  }, 20_000)
+  }, 60_000)
 })
 
 describe('without the meaning, the words answer', () => {
@@ -273,6 +296,14 @@ describe('without the meaning, the words answer', () => {
     const away = madeUpVectorModel({ before: () => { throw new VectorProblem('away', 'There is no connection.') } })
     expect(await asked(searchWith({ models: madeUpModels(away), onWithout: (area, why, details) => heard.push(`${area} ${why} ${details}`) }))).toEqual({ first: 'Absence#1', without: 'away', by: 'words', model: null })
     expect(heard).toEqual(['finance away There is no connection.'])
+    // what it says about this one question is no word about the model, and what is no answer of a model is not repeated
+    const refuses = madeUpVectorModel({ before: () => { throw new VectorProblem('bad_request', 'It refused.') } })
+    expect(await asked(searchWith({ models: madeUpModels(refuses) }))).toMatchObject({ first: 'Absence#1', without: 'no_vector' })
+    expect(await asked(searchWith({ models: madeUpModels({ ...madeUpVectorModel(), question: async () => null }) }))).toMatchObject({ first: 'Absence#1', without: 'no_vector' })
+    const breaks = madeUpVectorModel({ before: () => { throw new Error('annual leave of Mia') } })
+    heard.length = 0
+    expect(await asked(searchWith({ models: madeUpModels(breaks), onWithout: (area, why, details) => heard.push(`${area} ${why} ${details}`) }))).toMatchObject({ without: 'away' })
+    expect(heard).toEqual(['finance away The model did not answer.'])
   })
   test('when the vector of the question comes too late, and the next time it is there', async () => {
     let let_go = () => {}
@@ -286,10 +317,22 @@ describe('without the meaning, the words answer', () => {
     expect(await asked(search)).toMatchObject({ first: 'Absence#1', without: null, by: 'both' })
     expect(slow.questions).toHaveLength(1)
   }, 15_000)
+  test('a model that is late three times in a row is not there', async () => {
+    let isSlow = true
+    const slow = madeUpVectorModel({ before: (kind) => (kind === 'question' && isSlow ? new Promise(() => {}) : undefined) })
+    const search = searchWith({ models: madeUpModels(slow), questionWithinMs: 300 })
+    const ways: unknown[] = []
+    for (const question of ['annual leave a', 'annual leave b']) ways.push((await search.ask({ areaId: 'finance', shelf, question, by: 'both', limit: 1 }))!.without)
+    isSlow = false
+    ways.push((await search.ask({ areaId: 'finance', shelf, question: 'annual leave c', by: 'both', limit: 1 }))!.without)
+    isSlow = true
+    for (const question of ['annual leave d', 'annual leave e', 'annual leave f', 'annual leave g']) ways.push((await search.ask({ areaId: 'finance', shelf, question, by: 'both', limit: 1 }))!.without)
+    expect(ways).toEqual(['late', 'late', null, 'late', 'late', 'away', 'away'])
+  })
   test('a question that the area keeps from vendors is not sent, and one with a hidden value goes without it', async () => {
     const vendor = madeUpVectorModel({ isHere: false })
     const models = madeUpModels(vendor)
-    expect(await asked(searchWith({ models, forVendor: async () => null }))).toMatchObject({ first: 'Absence#1', without: 'away' })
+    expect(await asked(searchWith({ models, forVendor: async () => null }))).toMatchObject({ first: 'Absence#1', without: 'kept' })
     expect(vendor.questions).toEqual([])
     expect(await asked(searchWith({ models, forVendor: async (_area, text) => text.replace('annual', '[own]') }))).toMatchObject({ without: null })
     expect(vendor.questions).toEqual(['[own] leave'])

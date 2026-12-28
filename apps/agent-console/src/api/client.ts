@@ -70,7 +70,8 @@ export type Client = <Id extends RouteId>(id: Id, ...rest: CallArguments<Id>) =>
 /** The address of a route, below the address of the Runtime. */
 export function addressOf(id: RouteId, params: Record<string, unknown> = {}, query: Record<string, unknown> = {}): string {
   const path = API_ROUTES[id].path.slice(1).replace(/\{(\w+)\}/g, (_, name: string) => {
-    const value = params[name]
+    const given = params[name]
+    const value = Number.isSafeInteger(given) ? String(given) : given
     if (typeof value !== 'string' || value === '') throw new TypeError(`${id} needs ${name}`)
     // A browser takes `.` and `..` for a way through the folders, also when they are written as %2E
     if (/^\.{1,2}$/.test(value)) throw new TypeError(`${name} is no name`)
@@ -88,6 +89,38 @@ function errorIn(status: number, body: unknown): ApiError | null {
   if (!isObject(error) || typeof error.code !== 'string' || typeof error.message !== 'string') return null
   const fields = Array.isArray(error.fields) ? error.fields.filter(isObject).map((one) => ({ field: String(one.field), message: String(one.message), ...(typeof one.code === 'string' && { code: one.code }) })) : []
   return new ApiError(status, error.code, error.message, fields, typeof error.requestId === 'string' ? error.requestId : null, typeof error.reason === 'string' ? error.reason : null)
+}
+
+/** A route whose answer stays open, and tells what happens in pieces (`text/event-stream`). */
+type StreamId = 'conversations.events'
+/** Gives the pieces as they come, as soon as the Runtime has said yes. `lastEvent`: the number of the last one that the page has seen. */
+export type OpenStream = <Id extends StreamId>(id: Id, input: CallInput<Id>, options: { signal: AbortSignal; lastEvent?: number }) => Promise<ReadableStream<Uint8Array>>
+
+/** The same rules as for `createClient`: a stream from something in between is none, and a no of the Runtime is an `ApiError`. */
+export function createOpenStream({ base, onAnswer = () => {}, ...options }: Omit<ClientOptions, 'timeoutMs'>): OpenStream {
+  const send = options.fetch ?? ((url, init) => globalThis.fetch(url, init))
+  return async (id, input, { signal, lastEvent }) => {
+    const { params, query } = input as { params?: Record<string, unknown>; query?: Record<string, unknown> }
+    const lost = () => {
+      signal.throwIfAborted()
+      onAnswer({ reached: false, signedOut: false, build: null })
+      return new Unreachable(false)
+    }
+    const response = await send(new URL(addressOf(id, params, query), base).href, {
+      method: 'GET', headers: { accept: 'text/event-stream', ...(lastEvent !== undefined && { 'last-event-id': String(lastEvent) }) }, credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal,
+    }).catch(() => {
+      throw lost()
+    })
+    const build = response.headers.get('x-runtime-build')
+    if (response.ok && response.body && response.headers.get('content-type')?.startsWith('text/event-stream')) {
+      onAnswer({ reached: true, signedOut: false, build })
+      return response.body
+    }
+    const error = errorIn(response.status, await response.json().catch(() => null))
+    if (response.ok || error === null || error.code === 'unavailable') throw lost()
+    onAnswer({ reached: true, signedOut: response.status === 401, build })
+    throw error
+  }
 }
 
 export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ...options }: ClientOptions): Client {

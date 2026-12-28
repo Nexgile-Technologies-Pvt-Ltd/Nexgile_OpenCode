@@ -4,6 +4,7 @@
  * person has no place in what a whole organisation copies. Pure: it runs in a process of its own (`../reading`).
  */
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
+import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { type KnownPerson, privatePlaces, type StoreSummary, summaryOf, withoutApprovals } from '@nexgile/agent-spec/app-store'
 import { checkPackage, WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
 import { readPackage } from '@nexgile/agent-spec/files'
@@ -23,7 +24,7 @@ const decoder = new TextDecoder()
 export function shelve({ files, people }: ShelveTask): Shelved {
   const bytes = withoutApprovals(new Map(files.map(([path, content]) => [path, encoder.encode(content)])))
   // an entry that nobody approved yet is approved in the project of whoever begins with it
-  const errors = checkPackage(bytes, { cedar, most: Infinity }).findings.filter(({ severity, code }) => severity === 'error' && !WAITS_FOR_A_PERSON.has(code))
+  const errors = checkPackage(bytes, { cedar, apps: ALL_FACTS, most: Infinity }).findings.filter(({ severity, code }) => severity === 'error' && !WAITS_FOR_A_PERSON.has(code))
   const read = readPackage(bytes)
   if (errors.length > 0 || !read.ok) {
     const places = errors.slice(0, L.places).map(({ file, line, message }) => ({ file, line: line ?? null, what: 'mistake' as const, text: message }))

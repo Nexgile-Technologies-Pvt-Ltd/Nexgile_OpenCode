@@ -120,6 +120,8 @@ export function createTasks(base: GraphBase): Area {
     const assignments = new Map(t.assignments)
     if (input.assignments !== undefined) {
       if (!isRecord(input.assignments)) throw wrong('assignments is a record with the ids of people.')
+      const all = Object.entries({ ...Object.fromEntries(assignments), ...input.assignments }).filter(([, value]) => value !== null)
+      if (all.length > MOST_ASSIGNED) throw planner(403, 'MaximumAssigneesInTasks', 'The assignments property on the plannerTask resource contains too many values.')
       for (const [id, value] of Object.entries(input.assignments)) {
         if (value === null) {
           assignments.delete(id)
@@ -131,7 +133,6 @@ export function createTasks(base: GraphBase): Area {
         if (!PEOPLE.some(p => entraId(p) === id)) throw wrong('The user that is assigned does not exist.')
         if (!assignments.has(id)) assignments.set(id, { by: person, at: nowText() })
       }
-      if (assignments.size > MOST_ASSIGNED) throw planner(403, 'MaximumAssigneesInTasks', 'The assignments property on the plannerTask resource contains too many values.')
     }
     if (fields.percentComplete === 100 && t.fields.percentComplete !== 100) t.completed = { at: nowText(), by: person }
     if (fields.percentComplete !== 100) t.completed = null

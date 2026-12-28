@@ -86,7 +86,7 @@ const SHORT_LIVED = ['approval_signing_requests', 'idempotency_keys', 'jobs', 'n
 
 /** Tables that hold no sentence of a file, by what they hold instead. */
 const HOLDS_NONE: Record<string, string> = {
-  'who may do what, and how people sign in': `api_tokens beta_allowlist email_sign_in_codes email_suppressions guest_invitations invitations legal_acceptances memberships oauth_clients oauth_codes oauth_grants
+  'who may do what, and how people sign in': `api_tokens ended_api_tokens beta_allowlist email_sign_in_codes email_suppressions guest_invitations invitations legal_acceptances memberships oauth_clients oauth_codes oauth_grants
     join_requests role_requests org_directory_people org_directory_groups oauth_requests oauth_tokens org_domains org_guest_grants org_guest_settings org_guests org_identity_providers setup_handovers sign_in_attempts signing_keys source_sign_ins sso_break_glass_uses sso_saml_assertions
     user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_project_area_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
     spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists org_groups studio_project_people studio_access_settings`,
@@ -99,7 +99,7 @@ const HOLDS_NONE: Record<string, string> = {
   'what happened, by ids and codes': `activity_events spec_agent_chat_steps audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events
     schema_migrations design_standard_checks drift_checks drift_difference_findings spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters test_counters spec_exports knowledge_removals knowledge_removal_places
     knowledge_never_copied feature_place_changes parity_runs parity_run_sums parity_run_rows control_states recovery_runs spec_impact_approvals lost_program_sessions`,
-  'code and repositories': `studio_git_commits code_sort_repositories code_sort_files code_sort_pieces code_sort_jobs code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code open_point_code spec_design_files spec_project_repositories
+  'code and repositories': `studio_git_commits code_sort_repositories code_sort_files code_sort_pieces code_sort_jobs rule_verdict_jobs code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code open_point_code spec_design_files spec_project_repositories
     spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories release_branches workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
     feature_rechecks project_forks fork_comparisons feature_code_commits feature_vectors feature_looks feature_look_pairs spec_code_owner_files`,
   'which program got words of which file, by ids': `program_given_files`,
@@ -109,9 +109,11 @@ const HOLDS_NONE: Record<string, string> = {
   'frames of a design in Figma, a source of its own that is no knowledge file': `figma_files figma_frames figma_frame_versions requirement_source_frames`,
   'configuration tables that people import, a source of their own that is no knowledge file': `config_tables config_table_versions config_table_rows requirement_source_config_rows`,
   'test sets for features that use AI and the results of their runs, files that a person imports and no knowledge file': `ai_test_sets ai_test_set_cases ai_test_results`,
+  'answers that a person writes or takes over to compare a judge with people, encrypted, and no knowledge file': `studio_judge_answers studio_judge_measurements`,
   'settled cases that a person takes out of a business system to test an agent with, without personal data, and no knowledge file': `studio_test_sets studio_test_cases`,
   'the releases of agent packages, with the reports of their tests, what people wrote when they approved them, and the keys that sign them': `studio_releases studio_release_files studio_signing_keys studio_test_reports`,
   'code that is probably never used, by the names in the repositories, and names of what production called, from a file that a person sends to the project': `usage_lists unused_code_looks unused_code_kept`,
+  'test data that a person makes, or that an owner brings into the tests as files of their own': `test_data_sets test_data_files test_data_tables`,
   'where test cases of another tool came from, out of a file that a person sends to the project': `test_case_origins test_case_import_tools`,
   'who calls an API: callers in a log that a person sends to the project, calls in its repositories, and what people write of both': `spec_apis spec_api_looks spec_api_look_repositories spec_api_logs
     spec_api_log_callers spec_api_callers spec_api_change_plans`,
@@ -326,6 +328,7 @@ describe('what the report reads', () => {
     feature_rules: 'ref section heading text_key confirmed_key',
     rule_checks: 'state wording_key evidence_key right_key',
     rule_check_answers: 'state',
+    rule_verdicts: 'anchor before_key wording_key code code_key state reason verdict commit_sha to_place place_error',
     feature_recheck_items: 'verdict reason commits pairs state error rights',
     fork_comparison_items: 'area verdict cause reason pairs places digest state error',
     feature_comparison_rows: 'result',
@@ -348,6 +351,8 @@ describe('what the report reads', () => {
     spec_work_item_shared_chats: '',
     work_item_events: 'source field source_ref',
     work_item_runs: 'base_branch source mode forced_waits story_id waits_for held_by status status_sync thread_id runner_project_id branch pr_url thread_state sync_key error_code error_message enabled_source_slugs',
+    work_item_run_steps: 'step state reason numbers',
+    work_item_run_changes: '',
     work_item_status_proposals: 'proposed_status verdict base_commit state',
     work_item_context_links: 'kind heading',
     test_cases: 'status source source_ref variant_mark',
@@ -428,8 +433,8 @@ describe('what the report reads', () => {
     spec_projects: 'key visibility settings drift_checks drift_conclusion_on_difference kind release_policy standards_kinds places_word scope_settings',
     spec_design_categories: '',
     // ids, times and numbers alone in `seen`, `evidence`, `places` and `counts`
-    skill_proposals: 'kind state seen evidence',
-    skill_learning_runs: 'stage places counts',
+    skill_proposals: 'kind state seen evidence helped',
+    skill_learning_runs: 'stage places counts checks',
     repository_creations: 'template_name full_name host_group_id state',
     handover_things: 'kind object_id state from_name',
     library_skills: 'state target',
@@ -440,6 +445,9 @@ describe('what the report reads', () => {
     studio_drafts: '',
     studio_chat_documents: '',
     studio_chat_readings: 'question model',
+    // the reason and the words are read
+    studio_project_locks: 'path',
+    studio_unlock_asks: '',
     studio_versions: 'made_by kept_for',
     studio_files: 'path sha256',
     studio_git_links: 'folder branch mode place request others decision pushed_commit',
@@ -451,6 +459,8 @@ describe('what the report reads', () => {
     studio_texts: 'name',
     studio_text_versions: 'sha256',
     studio_registry_outside: 'address does card_address problem owner_role tags',
+    studio_judges: 'name',
+    studio_judge_versions: 'counts_as',
     project_requests: 'to_project_name state',
     expert_interviews: 'state error_code',
     expert_questions: 'kind state',

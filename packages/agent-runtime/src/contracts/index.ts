@@ -8,11 +8,13 @@
 export { isNoDeeperThan, notJson, type Decimal, type Json, type JsonObject, type Time } from './json.ts'
 export type { Actor, Problem, RunScope, ToolRef } from './scope.ts'
 export type { Clock } from './clock.ts'
+export type { AppEntry, AppStartWanted, AskedForStart, AskForStart, EventFound, NotProvenEvent, SentEvent, WaitingStart } from './app-starts.ts'
+export type { AccountNeed } from './accounts.ts'
 export { BOX_LANGUAGES, BOX_LIMITS, BOX_REFUSALS, BOX_TRIAL_KINDS, BOX_WAYS, CODE_REFUSALS, type BoxCall, type Boxes, type BoxEnd, type BoxFile, type BoxLanguage, type BoxLimit, type BoxLimits, type BoxRefusal, type BoxState, type BoxTimes, type BoxTrial, type BoxTrialKind, type BoxWay, type CodeRefusal } from './boxes.ts'
 export { NothingHappened, NotNow, notNowPauseMs, RUN_STATES, RunCanceled, StepFailed, UnknownProgram, UnknownRun, type DurableContext, type DurableEngine, type RunState, type StepFailure, type StepOptions, type StepWork } from './engine.ts'
 export { approvalSignal, isUndoKey, questionSignal, REFUSALS, type ActionGateway, type ActionRequest, type ActionResult, type Refusal, type SeenBy, undoKey, workerSignal } from './gateway.ts'
 export { LEFT_OUT, type ApprovedVersion, type DocumentApproval, type DocumentPart, type FoundDocument, type LeftOut, type SeenPage, type SourceDocument } from './documents.ts'
-export { busyPauseMs, type DocumentCall, type DocumentOutcome, type FoundWrite, LONGEST_BUSY_MS, NOBODY_ANSWERED, SYSTEM_AWAY, TOO_MANY_CALLS, type ToolCall, type ToolConnector, type ToolOutcome, type WorkerNeed } from './tools.ts'
+export { type AnsweredBack, type AskedBack, ASKS_BACK, busyPauseMs, type DocumentCall, type DocumentOutcome, type FoundWrite, isHeaderValue, LONGEST_BUSY_MS, NOBODY_ANSWERED, SYSTEM_AWAY, TOO_MANY_CALLS, type ToolCall, type ToolConnector, type ToolOutcome, type WorkerNeed } from './tools.ts'
 export { ATTEMPT_STATES, LedgerRefused, type Attempt, type AttemptState, type Claim, type ClaimResult, type Ledger, type LimitUse, type Settlement } from './ledger.ts'
 export type { PolicyAnswer, PolicyDecider, PolicyQuestion, Principal } from './policy.ts'
 export type { Approval, ApprovalDecision, ApprovalRequest, Approvals, ApprovalState, AskedMail, AskedOutside, AskedPeople, OutsidePerson, Question, QuestionFieldDetails, QuestionRequest, Questions } from './approvals.ts'
@@ -44,6 +46,6 @@ export {
   type OrderMark,
   type RevealedValue,
 } from './content.ts'
-export type { ModelAnswer, ModelClient, ModelFailure, ModelMessage, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage } from './model.ts'
+export type { ModelAnswer, ModelClient, ModelFailure, ModelMessage, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage, ModelWatch } from './model.ts'
 export { type CodeFile, neverEvent, NOT_ASKED, type NotAsked, PROBLEM_SAID_BY, type RecordedProblem, recordedProblem, RUN_EVENTS, type RunEvent, type RunEventType } from './events.ts'
 export type { KeptEvent, NewerEvent, RunRecord } from './record.ts'

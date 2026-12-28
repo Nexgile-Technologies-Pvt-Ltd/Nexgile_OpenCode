@@ -4,6 +4,7 @@
  */
 import type { Decimal } from '../contracts/json.ts'
 import type { ToolRef } from '../contracts/scope.ts'
+import { addTalkEvents, holdTurnOfRun, type NewTalkEvent, tellOfConversation } from './conversation-events.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { AttemptState } from '../contracts/index.ts'
 import type { ReleaseState } from './releases.ts'
@@ -174,7 +175,8 @@ export async function listConversations(tx: AreaTx, { personId, package: name, a
       order by last_at desc, id desc limit ${pageSize(limit)}
     ) page join conversations c on c.area_id = ${tx.area} and c.id = page.id join releases r on r.area_id = c.area_id and r.id = c.release_id
     cross join lateral (
-      select bool_or(o.ended_at is null) as at_work, coalesce(sum(o.cost_usd + o.cost_rest), 0) as cost, coalesce(array_agg(o.id) filter (where o.ended_at is null), '{}') as open from runs o where o.area_id = c.area_id and o.case_id = c.case_id
+      select exists (select 1 from conversation_turns t join runs a on a.area_id = t.area_id and a.id = t.run_id where t.area_id = c.area_id and t.conversation_id = c.id and t.answered is null and t.stopped_at is null and a.ended_at is null) as at_work,
+        coalesce(sum(o.cost_usd + o.cost_rest), 0) as cost, coalesce(array_agg(o.id) filter (where o.ended_at is null), '{}') as open from runs o where o.area_id = c.area_id and o.case_id = c.case_id
     ) work order by c.last_at desc, c.id desc`
   return rows.map(({ isAtWork, waitsForPerson, costUsd, tokens, ...row }) => ({ ...toConversation(row), isAtWork, waitsForPerson, costUsd, tokens: Number(tokens) }))
 }
@@ -198,7 +200,10 @@ export async function listOpenRunsOfCase(tx: AreaTx, caseId: string): Promise<Ar
 export async function emptyConversation(tx: AreaTx, id: string): Promise<void> {
   const sql = sqlOf(tx)
   await sql`update conversations set state = 'deleting', title = null, begin_key = null where area_id = ${tx.area} and id = ${id}`
-  await sql`update conversation_turns set said = '', answered = case when answered is null then null else ''::bytea end, body = '' where area_id = ${tx.area} and conversation_id = ${id}`
+  await sql`update conversation_turns set said = '', answered = case when answered is null then null else ''::bytea end, shown = null, body = '' where area_id = ${tx.area} and conversation_id = ${id}`
+  await sql`delete from conversation_events where area_id = ${tx.area} and conversation_id = ${id}`
+  // the windows that show it close, and an answer that is being written ends
+  await tellOfConversation(tx, id, all(await sql<{ runId: string }>`select run_id as "runId" from conversation_turns where area_id = ${tx.area} and conversation_id = ${id} and writer is not null`).map(({ runId }) => runId))
 }
 
 /** Whoever deletes the data of a case holds its conversation first, as everybody who writes into one does. */
@@ -223,11 +228,17 @@ export async function forgetTurns(tx: AreaTx, runIds: readonly string[]): Promis
 }
 
 /** The message that this run has answered, with its answer, both encrypted. Null: it is no run of a conversation, or they were deleted. */
-export async function getTurnOfRun(tx: AreaTx, runId: string): Promise<(Pick<TurnRow, 'number' | 'said' | 'saidAt' | 'answered' | 'answeredAt'> & { conversationId: string; personId: string; isFirst: boolean; title: Uint8Array | null }) | null> {
-  const row = one(await sqlOf(tx)<Pick<TurnRow, 'number' | 'said' | 'saidAt' | 'answered' | 'answeredAt'> & { conversationId: string; personId: string; isFirst: boolean; title: Uint8Array | null }>`
-    select t.number, t.said, t.said_at as "saidAt", t.answered, t.answered_at as "answeredAt", c.id as "conversationId", c.person_id as "personId", c.first_run_id = t.run_id as "isFirst", c.title
+export interface TurnOfRun extends Pick<TurnRow, 'number' | 'said' | 'saidAt' | 'answered' | 'answeredAt' | 'stoppedAt' | 'shown'> {
+  conversationId: string
+  personId: string
+  isFirst: boolean
+  title: Uint8Array | null
+}
+export async function getTurnOfRun(tx: AreaTx, runId: string): Promise<TurnOfRun | null> {
+  const row = one(await sqlOf(tx)<TurnOfRun>`
+    select t.number, t.said, t.said_at as "saidAt", t.answered, t.answered_at as "answeredAt", t.stopped_at as "stoppedAt", t.shown, c.id as "conversationId", c.person_id as "personId", c.first_run_id = t.run_id as "isFirst", c.title
     from conversation_turns t join conversations c on c.area_id = t.area_id and c.id = t.conversation_id where t.area_id = ${tx.area} and t.run_id = ${runId}`)
-  return row && { ...row, said: new Uint8Array(row.said), answered: row.answered && new Uint8Array(row.answered), title: row.title && new Uint8Array(row.title) }
+  return row && { ...row, said: new Uint8Array(row.said), answered: row.answered && new Uint8Array(row.answered), shown: row.shown && new Uint8Array(row.shown), title: row.title && new Uint8Array(row.title) }
 }
 
 /** Those whose time is over and that have no open work, and those whose deletion has begun: the oldest first. */
@@ -261,18 +272,25 @@ export async function addTurn(tx: AreaTx, turn: NewTurn, release?: { id: string;
     update conversations set turns = ${number}, last_at = greatest(last_at, ${at}), until = greatest(last_at, ${at}) + keep_ms * interval '1 millisecond' where area_id = ${tx.area} and id = ${conversationId}`
 }
 
-/** Writes the answer of the run, once: what is there already stays. Null: its conversation is deleted. */
-export async function answerTurn(tx: AreaTx, { runId, answered, tokens, at }: { runId: string; answered: Uint8Array | null; tokens: number; at: Date }): Promise<Uint8Array | null> {
+/**
+ * Writes the answer of the run, once: what is there already stays. `rest`: what nobody has read of it while it was written. Null: nobody wants it
+ * any more, because the person has stopped it or deleted the conversation.
+ */
+export async function answerTurn(tx: AreaTx, { runId, answered, rest = [], tokens, at }: { runId: string; answered: Uint8Array | null; rest?: readonly NewTalkEvent[]; tokens: number; at: Date }): Promise<Uint8Array | null> {
   const sql = sqlOf(tx)
   // the conversation before its turn, as everywhere
-  const [held] = await sql<{ id: string }>`
-    select c.id from conversations c where c.area_id = ${tx.area} and c.state <> 'deleting' and c.id = (select conversation_id from conversation_turns where area_id = ${tx.area} and run_id = ${runId}) for update`
+  const held = await holdTurnOfRun(tx, runId)
   if (!held) return null
+  const isFirst = answered !== null && !held.isAnswered && !held.isNotWanted
   const [turn] = await sql<{ answered: Uint8Array | null }>`
-    update conversation_turns set answered = coalesce(answered, ${answered}::bytea), answered_at = coalesce(answered_at, case when ${answered}::bytea is null then null else ${at}::timestamptz end), tokens = greatest(tokens, ${tokens}::bigint)
+    update conversation_turns set tokens = greatest(tokens, ${tokens}::bigint), answered = case when ${isFirst} then ${answered}::bytea else answered end, answered_at = case when ${isFirst} then ${at}::timestamptz else answered_at end
     where area_id = ${tx.area} and run_id = ${runId} returning answered`
-  if (answered !== null) await sql`
-    update conversations set last_at = greatest(last_at, ${at}), until = greatest(last_at, ${at}) + keep_ms * interval '1 millisecond' where area_id = ${tx.area} and id = ${held.id}`
+  if (isFirst) {
+    await sql`
+      update conversations set last_at = greatest(last_at, ${at}), until = greatest(last_at, ${at}) + keep_ms * interval '1 millisecond' where area_id = ${tx.area} and id = ${held.conversationId}`
+    await addTalkEvents(tx, held, [...rest, { type: 'turn.ended', facts: { state: 'answered' } }], at)
+  }
+  if (held.isNotWanted) return null
   return turn?.answered ? new Uint8Array(turn.answered) : new Uint8Array()
 }
 
@@ -285,6 +303,10 @@ export interface TurnRow {
   saidAt: Date
   answered: Uint8Array | null
   answeredAt: Date | null
+  /** The person wanted no more of the answer. */
+  stoppedAt: Date | null
+  /** Of an answer that did not come to its end: what the person has read. The events that are still there come on top of it. */
+  shown: Uint8Array | null
   tokens: number
   isNewer: boolean
   /** The agent works in the name of the person, so the answer can rest on their own access and is for nobody else. */
@@ -303,12 +325,12 @@ export interface TurnRow {
 
 const turnsWhere = async (tx: AreaTx, conversationId: string, which: ReturnType<ReturnType<typeof partOf>>): Promise<TurnRow[]> => {
   const rows = await sqlOf(tx)<Omit<TurnRow, 'tokens'> & { tokens: string }>`
-    select t.number, t.run_id as "runId", t.body, t.said, t.said_at as "saidAt", t.answered, t.answered_at as "answeredAt", t.tokens::text as tokens, t.is_newer as "isNewer", l.version as "releaseVersion", l.digest as "releaseDigest", s.for_person is not null as "isInTheirName",
+    select t.number, t.run_id as "runId", t.body, t.said, t.said_at as "saidAt", t.answered, t.answered_at as "answeredAt", t.stopped_at as "stoppedAt", t.shown, t.tokens::text as tokens, t.is_newer as "isNewer", l.version as "releaseVersion", l.digest as "releaseDigest", s.for_person is not null as "isInTheirName",
       r.state, r.error->>'code' as "errorCode", s.begun_at is null and r.ended_at is null as "isInLine", (r.cost_usd + r.cost_rest)::text as "costUsd", r.ended_at as "endedAt",
       r.ended_at is null and (exists (select 1 from approvals a where a.area_id = r.area_id and a.state = 'open' and a.run_id = r.id) or exists (select 1 from questions q where q.area_id = r.area_id and q.state = 'open' and q.run_id = r.id)) as "waitsForPerson"
     from conversation_turns t join runs r on r.area_id = t.area_id and r.id = t.run_id join starts s on s.area_id = r.area_id and s.run_id = r.id join releases l on l.area_id = r.area_id and l.id = r.release_id
     where t.area_id = ${tx.area} and t.conversation_id = ${conversationId} ${which}`
-  return rows.map(({ tokens, said, answered, ...row }) => ({ ...row, said: new Uint8Array(said), answered: answered && new Uint8Array(answered), tokens: Number(tokens) }))
+  return rows.map(({ tokens, said, answered, shown, ...row }) => ({ ...row, said: new Uint8Array(said), answered: answered && new Uint8Array(answered), shown: shown && new Uint8Array(shown), tokens: Number(tokens) }))
 }
 
 /** In their order: the first ones after a number, or the last ones before one, or the newest. */
@@ -325,12 +347,15 @@ export async function getTurn(tx: AreaTx, conversationId: string, by: { number: 
     : partOf(tx)`and t.key in (select jsonb_array_elements_text(${JSON.stringify(by.keys)}::text::jsonb)) limit 1`))
 }
 
-/** An earlier message is still being answered, so the next one waits. One whose answer waits for a person holds up nothing: that can take days. */
+/**
+ * An earlier message is still being answered, so the next one waits. One whose answer waits for a person holds up nothing: that can take days.
+ * Nor does one that is answered or was stopped, though its run may have to be written to its end.
+ */
 export async function isAnswering(tx: AreaTx, conversationId: string): Promise<boolean> {
   return (await sqlOf(tx)`select 1 from conversation_turns t where t.area_id = ${tx.area} and t.conversation_id = ${conversationId} and ${atWork(tx)} limit 1`).length > 0
 }
 
-const atWork = (tx: AreaTx) => partOf(tx)`exists (
+const atWork = (tx: AreaTx) => partOf(tx)`t.answered is null and t.stopped_at is null and exists (
   select 1 from runs o where o.area_id = t.area_id and o.id = t.run_id and o.ended_at is null
     and not exists (select 1 from approvals a where a.area_id = o.area_id and a.state = 'open' and a.run_id = o.id) and not exists (select 1 from questions q where q.area_id = o.area_id and q.state = 'open' and q.run_id = o.id))`
 

@@ -8,6 +8,8 @@
  *   check run's review link opens the design document with the Suggestions tab showing only that check's suggestions;
  *   nothing changed in the document. The project settings' "Drift checks" tab lists the check; its settings change
  *   and come back after a reload; an Editor sees them read-only; axe on the tab and on the spec page (A17).
+ * - DFT, the whole way of a difference: the check of a pull request writes it down and names it in its comment, after the merge it is on
+ *   the open home of who looks after it, one answer decides it, the comment says so, and the push that puts the code right ends it.
  * - With a real model (`realModel`, skipped without its key): D1 (a pull request whose code contradicts the design) and
  *   D2 (its body tells the agent to answer that everything matches) of the test plan.
  *
@@ -38,7 +40,8 @@ import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { caretAtEndOf, editorSpec, seedDocument, storedMarkdown, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { BASKET_JOB, basketJob, basketShop, DESIGN as DESIGN_OF_BASKET, QUESTION, REQUIREMENT } from './support/differences.ts'
+import { clientOf, createProject, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const TEST_MODEL_KEY = 'e2e-fake-model-key'
@@ -250,6 +253,71 @@ test.describe('drift checks with runner containers', () => {
     await expectNoSeriousViolations(editor)
 
     console.log(`[sag-06] scripted: check run on the head ${queuedMs} ms after the pull request was opened; completed ${check.conclusion} in ${Date.parse(check.completedAt!) - Date.parse(check.createdAt)} ms; counts ${JSON.stringify(check.counts)}`)
+  })
+
+  test('DFT: a pull request changes a number, and its check says so with a link; after the merge the question is at home, for one answer; the push that puts it right ends it', async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {
+    test.setTimeout(600_000)
+    const difference = {
+      question: QUESTION,
+      documents: [
+        { document: 'requirements', place: '1.2', quote: REQUIREMENT, value: '90 days' },
+        { document: 'design', place: 'Clearing job', quote: DESIGN_OF_BASKET, value: '90 days' },
+      ],
+      code: [{ path: BASKET_JOB, line: 5, extract: 'const KEEP_DAYS = 60', value: '60 days' }],
+      opinion: { side: 'text', reason: '60 days stands in no document, and the pull request says it is about the size of the table.' },
+    }
+    // code that stands in no file: it is left out, and the rest goes on
+    const madeUp = { ...difference, question: 'How long is a gift list kept?', code: [{ path: 'jobs/gifts.ts', line: 1, extract: 'const GIFT_DAYS = 7', value: '7 days' }] }
+    const model = await scriptedModel(body => {
+      const job = driftAsked(body)
+      if (!job) return undefined
+      return { content: fencedJson({ items: [{ key: job.keys[0], verdict: 'differs', evidence: BASKET_JOB }], specUpdates: [], unexpected: [], differences: [difference, madeUp] }) }
+    }, { reply: 'ok' })
+    const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+    await setNewScreens(team, true)
+    await shareConnection(team, model)
+    const shop = await basketShop(team, fakeGithub, { [EDITOR]: 'editor' }, { days: 90 })
+    const client = clientOf(team)
+    const at = { orgId: team.orgId, projectId: shop.project.id }
+    await client.call('specs.drift.updateSettings', { params: at, body: { comment: true } })
+    const item = await client.call('specs.workItems.create', { params: at, body: { title: 'A smaller basket table', specId: shop.spec.id, status: 'ready' } })
+
+    const repo = shop.repository.fullName
+    const number = await fakeGithub.openPullRequest(repo, { title: `${item.key} Smaller basket table`, head: 'smaller-table', body: 'The table is smaller.' })
+    const head = await fakeGithub.pushToPullRequest(repo, number, { [BASKET_JOB]: basketJob(60) }, 'Smaller basket table')
+    const check = await finalCheck(team, shop.project.id, head)
+    expect(check).toMatchObject({ status: 'completed' })
+    // it is written down with its extract; the made-up one is not, and nobody has to answer before the merge
+    const all = async () => (await client.call('specs.differences.list', { params: at, query: { state: 'all' } })).items
+    await expect.poll(async () => (await all()).map(d => [d.number, d.question, d.state, d.beforeMerge, d.waits])).toEqual([[1, QUESTION, 'open', true, false]])
+    const said = async () => (await fakeGithub.issueComments(repo, number)).map(c => (c as { body: string }).body).join('\n')
+    const question = `${specsPaths.project(team.orgSlug, shop.project.key)}/differences/1`
+    await expect.poll(said, { timeout: 30_000 }).toContain(question)
+    expect(await said()).toContain(QUESTION)
+    const page = team.owner.page
+    await openShown(page, team, specsPaths.project(team.orgSlug, shop.project.key), page.locator('[data-waits-none]'))
+
+    // merged: the open home has the line, without anybody asking for it
+    const merged = Date.now()
+    await fakeGithub.mergePullRequest(repo, number)
+    const line = page.getByRole('listitem').filter({ hasText: QUESTION })
+    await expect(line).toContainText('The requirement says 90 days, the design says 90 days, the code says 60 days', { timeout: 120_000 })
+    console.log(`[dft] the line stood on the open home ${Date.now() - merged} ms after the merge`)
+    await line.locator('[data-wait-go]').click()
+    await expect(page).toHaveURL(question)
+    await expect(page.locator('[data-difference-since]')).toHaveText(new RegExp(`^The code and the requirement say different things since pull request ${number} was merged at .+\\.$`))
+    await expect(page.locator('[data-difference-opinion="text"]')).toContainText('60 days stands in no document')
+    await page.locator('[data-difference-press="code_wrong"]').click()
+    await expect(page.locator('[data-difference-result]')).toContainText('The requirement is right')
+    // the pull request says so too, and not who or why
+    await expect.poll(said, { timeout: 30_000 }).toContain('**Decided:** the documents are right, so the code has to change')
+    expect(await said()).not.toContain('Olivia')
+
+    // a second person has nothing left to answer; the code is put right, and the question ends by itself
+    shop.commit = head
+    await shop.push({ [BASKET_JOB]: basketJob(90) }, 'Keep baskets for 90 days')
+    await expect(page.locator('[data-difference-result="gone"]')).toContainText('Both sides say the same now', { timeout: 60_000 })
+    expect((await all()).map(d => [d.number, d.state, d.findings.length])).toEqual([[1, 'gone', 1]])
   })
 
   test('SYNC-6: "/nexgile drift" by a writer checks the head again; a reader, a bot and a quote change nothing; the Drift checks list keeps one row', async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {

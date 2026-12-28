@@ -118,7 +118,7 @@ import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText, repairedText } from './specs-agent-jobs.ts'
 import { AttachmentMediaType, NewAttachmentName } from './specs-attachments.ts'
 import { AcceptRestricted } from './specs-restricted.ts'
-import { AGENT_CHAT_HELPER_LIMITS, AgentChatHelper, AgentChatHelperId, AgentChatHelperWithResult, SharedAgentChatHelper, StoppedAgentChatHelper } from './specs-agent-chat-helpers.ts'
+import { AGENT_CHAT_HELPER_LIMITS, AgentChatHelper, AgentChatHelperId, SharedAgentChatHelper, StoppedAgentChatHelper } from './specs-agent-chat-helpers.ts'
 import { AGENT_CHAT_STEP_LIMITS, AgentChatStep, AgentChatStepsQuery, AgentChatTodo } from './specs-agent-chat-steps.ts'
 import { SPEC_CONTENTS_LIMITS } from './specs-contents.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
@@ -389,6 +389,16 @@ export const AgentChatCitation = z.discriminatedUnion('kind', [
   }),
 ])
 export type AgentChatCitation = z.infer<typeof AgentChatCitation>
+
+/**
+ * LIV-4: a helper of an answer with what it told the agent, in its words (null while it works, and when it told nothing).
+ * `citations`: the markers in it that lead somewhere, for whoever reads it now; the others are taken out of the text.
+ */
+export const AgentChatHelperWithResult = AgentChatHelper.extend({
+  result: z.string().max(AGENT_CHAT_HELPER_LIMITS.resultChars).nullable(),
+  citations: z.array(AgentChatCitation).max(AGENT_CHAT_LIMITS.citationsPerMessage),
+})
+export type AgentChatHelperWithResult = z.infer<typeof AgentChatHelperWithResult>
 
 /** One text change of a Suggest this change: `find` is text of the document (its only occurrence), `replace` its new text ('' deletes it). */
 export const AgentChatChange = z.strictObject({

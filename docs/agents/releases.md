@@ -83,6 +83,10 @@ Connections and models are asked when a release is **activated**, so it can be i
 
 **Who may not use a system yet** stops nobody from activating a release: the access is given to [agents and workflows](identities.md), and an administrator does that when the release is active. Until then each of their calls is refused, and a case goes the way that its workflow has for a failure. So `missingAccess` names them, on the page of the release, in the answers of the API and in the command line. In an area with `forTests` it is empty.
 
+**A ready connection without a working account** stops nobody either: no account is connected yet, it is over, or it lacks a right that this release needs. The answer names it in `missingAccounts` with the page where an administrator gives the right, and so do the command and the page of the release ([ready connections](ready-connections.md#what-is-missing-before-the-first-run)). The steps that need it fail until then, and the operators have an entry.
+
+**What its emails want to say, and whom it asks outside,** stops nobody either. `missingAsks` names the [kinds of values and the domains](outside-answers.md#allow-it) that the area does not allow yet, and says when the part `flows` is off. Until an administrator allows them, an email says only that something waits, and people of the area are asked.
+
 ### How long the check may take
 
 A package comes from somebody else, and it could be made so that a check of it never ends, or by mistake have become so. So the Runtime checks each package in a process of its own, one after the other, beside its work. The process gets the file and nothing else, no setting and no secret. It is ended after 30 seconds, when it has more than 1 GB of memory, or when the machine or the container has [no memory left](sizing.md#a-package-or-a-document-that-needs-much-memory) for it. The release is refused then, or the try of a draft, and the message says why: "The check of this package was ended, because it took more than 30 seconds or too much memory." When only the container is too small, it says "This Runtime has too little memory for the check of this package, which may be right." The runs, the inbox and the health check go on meanwhile.
@@ -156,8 +160,8 @@ Below `/api/v1/areas/<area>`, described in [runtime-openapi.json](runtime-openap
 | `GET /releases/<release>/changes` | `builder`, `operator`, `auditor`, `administrator` | What it does that the active release of its package does not, or that the one `from` does not: `changes` as [changes.md](changes.md) describes them, at most 300, with what lets it do more first, and `total` for each risk. For the active one it compares with the release that it replaced. The words of a source of the business map are left out |
 | `GET /studio/releases` | every role | `connection`: how the Runtime is known in Studio and when it answered last, or null. `releases`: those that Studio has, each with its `state` there and with the same one of this area (`installed`) |
 | `POST /studio/releases/<digest>/install` | `operator` | Fetches it from Studio and installs it; answers like `POST /releases`. 503 with `studio_away`: the file did not arrive. 409 with `taken_back`: it was taken back |
-| `POST /releases` | `operator` | `{ release, missingConnections, missingModels, missingReserves, missingAccess, missingFeatures? }` |
-| `POST /releases/<release>/activate` | `operator` | Takes `{ reason, instead? }`, answers `{ release, before, missingReserves, missingAccess, warnings }` |
+| `POST /releases` | `operator` | `{ release, missingConnections, missingModels, missingReserves, missingAccess, missingAsks, missingFeatures?, missingAccounts? }` |
+| `POST /releases/<release>/activate` | `operator` | Takes `{ reason, instead? }`, answers `{ release, before, missingReserves, missingAccess, missingAsks, missingAccounts?, warnings }` |
 | `POST /releases/<release>/retire` | `operator` | Takes `{ reason }`, answers `{ release, openRuns }` |
 | `POST /releases/<release>/delete` | `operator` | Takes `{ reason }`, answers 204 |
 

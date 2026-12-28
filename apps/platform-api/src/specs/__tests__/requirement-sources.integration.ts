@@ -404,6 +404,55 @@ describe('the text changes', () => {
     expect(await places(doc.id)).toEqual({ [SECRET.quote]: '1.3', [SECRET.statement]: '1.2' })
   })
 
+  test('LNK-3: a criterion that is split in two has its sources at both, and once again when the two become one', async () => {
+    const doc = await newDoc()
+    const both = 'WHEN the same item is in both baskets THE SYSTEM SHALL keep the higher number and tell the customer about the change.'
+    const [head, tail] = ['WHEN the same item is in both baskets THE SYSTEM SHALL keep the higher number', 'and tell the customer about the change.']
+    await rewrite(doc.id, requirements([CRITERIA.a, both, CRITERIA.b], [CRITERIA.c]))
+    await added(P.editor, doc.id, { anchor: '1.2', target: policy() })
+    await added(P.editor, doc.id, { anchor: '1.2', target: { kind: 'statement', statement: SECRET.statement } })
+    await added(P.editor, doc.id, { anchor: '1.3', target: policy('A gift is paid back to the giver only') })
+    const at = async () => (await list(P.viewer, doc.id)).map((s) => `${s.anchorGone ? 'gone ' : ''}${s.anchor} ${s.kind === 'statement' ? 'said' : s.quote === SECRET.quote ? 'policy' : 'gift'}`).sort()
+    expect(await at()).toEqual(['1.2 policy', '1.2 said', '1.3 gift'])
+    // Enter in the middle of it
+    await rewrite(doc.id, requirements([CRITERIA.a, head, tail, CRITERIA.b], [CRITERIA.c]))
+    const split = ['1.2 policy', '1.2 said', '1.3 policy', '1.3 said', '1.4 gift']
+    expect(await at()).toEqual(split)
+    const [first, second] = (await list(P.viewer, doc.id)).filter((s) => s.quote === SECRET.quote)
+    expect({ ...second, id: '', anchor: '', anchorText: '' }).toEqual({ ...first!, id: '', anchor: '', anchorText: '' })
+    expect([first!.fileId, second!.fileId]).toEqual([files.policy, files.policy])
+    // a new one beside it has none, and the second half is written out
+    await rewrite(doc.id, requirements([CRITERIA.a, head, 'WHEN the number changes THE SYSTEM SHALL tell the customer about the change.', CRITERIA.b, 'WHEN it is Sunday THE SYSTEM SHALL wait.'], [CRITERIA.c]))
+    expect(await at()).toEqual(split)
+    // undone: nothing is left over as a source without a place
+    await rewrite(doc.id, requirements([CRITERIA.a, head, tail, CRITERIA.b], [CRITERIA.c]))
+    await rewrite(doc.id, requirements([CRITERIA.a, both, CRITERIA.b], [CRITERIA.c]))
+    expect(await at()).toEqual(['1.2 policy', '1.2 said', '1.3 gift'])
+    // written anew as three at once
+    await rewrite(doc.id, requirements([CRITERIA.a, 'WHEN the same item is in both baskets THE SYSTEM SHALL keep one.', 'THE SYSTEM SHALL take the higher number.', 'THE SYSTEM SHALL tell the customer about the change.', CRITERIA.b], [CRITERIA.c]))
+    expect(await at()).toEqual(['1.2 policy', '1.2 said', '1.3 policy', '1.3 said', '1.4 policy', '1.4 said', '1.5 gift'])
+  })
+
+  test('LNK-3: lines of code go with both halves, and what speaks of one place does not', async () => {
+    const doc = await newDoc()
+    const both = 'WHEN the same item is in both baskets THE SYSTEM SHALL keep the higher number and tell the customer about the change.'
+    await rewrite(doc.id, requirements([both], [CRITERIA.c]))
+    const source = await added(P.editor, doc.id, { anchor: '1.1', target: { kind: 'statement', statement: SECRET.statement } })
+    const as = async (kind: string) => await w.t.admin`insert into requirement_sources select (jsonb_populate_record(r, jsonb_build_object('id', gen_random_uuid(), 'kind', ${kind}::text))).* from requirement_sources r where id = ${source.id} returning id`
+    const [code] = await as('code')
+    await as('open_point')
+    const named = await added(P.editor, doc.id, { anchor: '1.1', target: policy() })
+    await w.t.admin`insert into requirement_source_files (source_id, org_id, project_id, file_id, state, now_version, changed_at) values (${named.id}, ${A}, ${projectId}, ${files.policy}, 'gone', 2, now())`
+    await w.t.admin`insert into requirement_source_code (source_id, org_id, project_id, repository, path, line_from, line_to, commit_sha, blob_sha, lines, state, checked_at) values (${code.id}, ${A}, ${projectId}, 'shop/web', 'src/cart.ts', 3, 9, ${'a'.repeat(40)}, ${'b'.repeat(40)}, 'const higher = 1', 'checked', now())`
+    await rewrite(doc.id, requirements(['WHEN the same item is in both baskets THE SYSTEM SHALL keep the higher number', 'and tell the customer about the change.'], [CRITERIA.c]))
+    const rows = await w.t.admin`select r.anchor, r.kind, c.path, c.line_from as "from", c.lines, c.state from requirement_sources r left join requirement_source_code c on c.source_id = r.id where r.document_id = ${doc.id} and r.kind <> 'knowledge' order by 1, 2`
+    const lines = { path: 'src/cart.ts', from: 3, lines: 'const higher = 1', state: 'checked' }
+    const none = { path: null, from: null, lines: null, state: null }
+    expect(rows.map((r: Record<string, unknown>) => ({ ...r }))).toEqual([{ anchor: '1.1', kind: 'code', ...lines }, { anchor: '1.1', kind: 'open_point', ...none }, { anchor: '1.1', kind: 'statement', ...none }, { anchor: '1.2', kind: 'code', ...lines }, { anchor: '1.2', kind: 'statement', ...none }])
+    const ofFile = await w.t.admin`select r.anchor, f.file_id as file, f.state from requirement_source_files f join requirement_sources r on r.id = f.source_id where r.document_id = ${doc.id} order by 1`
+    expect(ofFile.map((r: Record<string, unknown>) => ({ ...r }))).toEqual(['1.1', '1.2'].map((anchor) => ({ anchor, file: files.policy, state: 'gone' })))
+  })
+
   test('a version lists the sources of its time, at the places of its time', async () => {
     const doc = await newDoc()
     const first = await added(P.editor, doc.id, { anchor: '1.2', target: policy() })

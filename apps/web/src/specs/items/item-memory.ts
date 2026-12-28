@@ -29,9 +29,17 @@ interface MemoryState {
   failed: (() => Promise<unknown>) | null
   /** What the change that failed asked to be told once it is stored. */
   told: (() => void) | null
+  /** The changes of fields that are on their way, which the item shows at once. */
+  sending: readonly Sending[]
 }
 
-const NOTHING: MemoryState = { kept: new Map(), isSaving: false, problem: null, failed: null, told: null }
+/** `until`: the version that has the change, as soon as it is stored; an item that was read since does not need it any more. */
+export interface Sending {
+  fields: ItemChange
+  until: number | null
+}
+
+const NOTHING: MemoryState = { kept: new Map(), isSaving: false, problem: null, failed: null, told: null, sending: [] }
 
 export class ItemMemory {
   /** The changes of the fields, one after the other, and those of them that were refused. */
@@ -57,6 +65,13 @@ export class ItemMemory {
   read<V>(name: string, start: V): V {
     const kept = this.state.kept.get(name)
     return kept ? (kept.value as V) : start
+  }
+
+  /** A change goes on its way. What it returns says how it went: the version that has it, or null when it was refused. */
+  send(fields: ItemChange): (until: number | null) => void {
+    const own: Sending = { fields, until: null }
+    this.set({ sending: [...this.state.sending, own] })
+    return (until) => this.set({ sending: this.state.sending.flatMap((one) => (one !== own ? [one] : until === null ? [] : [{ fields, until }])) })
   }
 
   keep(name: string, value: unknown, start: unknown, isWritten: boolean): void {
@@ -128,6 +143,13 @@ export class ItemMemories {
     }
     for (const listener of [...this.listeners]) listener()
   }
+}
+
+/** The changes that an item of this version does not have yet, as one. */
+export function onTheirWay(sending: readonly Sending[], version: number): ItemChange | null {
+  const open = sending.filter(({ until }) => until === null || version < until)
+  if (open.length === 0) return null
+  return open.reduce<ItemChange>((all, { fields }) => ({ ...all, ...fields, ...(all.description || fields.description ? { description: { ...all.description, ...fields.description } } : {}) }), {})
 }
 
 /** The memories of a list, for as long as the list is there. */

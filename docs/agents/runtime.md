@@ -25,7 +25,7 @@ docker run --rm -v /etc/nexgile-agents:/etc/nexgile-agents:ro nexgile/agent-runt
 | `studio` | Connects this Runtime with Nexgile Studio, says how the connection is, and ends it ([connect-studio.md](connect-studio.md#pair-a-runtime)) |
 | `boxes` | `boxes serve` is the service that makes sealed boxes for code, a program of its own with [settings of its own](sealed-box.md#settings-of-the-service). `boxes state` says how it is, and `boxes try` runs a program in a box ([sealed-box.md](sealed-box.md#try-a-program)) |
 | `draft-map` | Drafts the business map from a SQL database ([business-map.md](business-map.md#drafts-from-a-database)), from the OpenAPI file of a service ([drafts-from-openapi.md](drafts-from-openapi.md)), or from written procedures ([drafts-from-documents.md](drafts-from-documents.md)). It needs no settings and no running Runtime |
-| `try-read` | Checks a connection to a database ([databases.md](databases.md#try-a-connection-and-a-read)) or names the tools of an MCP server ([mcp.md](mcp.md#find-a-tool-and-its-digest)), and tries a read of a package with it, also from an HTTP service ([http.md](http.md#try-a-connection-and-a-read)), from ServiceNow ([servicenow.md](servicenow.md#try-it)) or from SharePoint ([sharepoint.md](sharepoint.md#try-it)). It needs no settings and no running Runtime |
+| `try-read` | Checks a connection to a database ([databases.md](databases.md#try-a-connection-and-a-read)) or to a system of the catalogue ([ready-connections.md](ready-connections.md#try-it)), or names the tools, texts and prompts of an MCP server ([mcp.md](mcp.md#find-a-tool-and-its-digest)), and tries a read of a package with it, also from an HTTP service ([http.md](http.md#try-a-connection-and-a-read)), from ServiceNow ([servicenow.md](servicenow.md#try-it)) or from SharePoint ([sharepoint.md](sharepoint.md#try-it)). It needs no settings and no running Runtime |
 | `check-map` | Holds the business map of a package in a folder against its databases, its systems and past cases ([map-checks.md](map-checks.md#reads-and-actions)): `nexgile-agents map check`, and with it the reads and the actions. It needs no settings and no running Runtime |
 | `try-models` | Asks every model of the settings one short question: does it answer, can it call a tool, what did it cost ([models.md](models.md#try-the-models)). It needs no running Runtime and no database |
 | `version` | Prints the version |
@@ -154,7 +154,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.conversations` | no | For [conversations with agents](conversations.md): `textsFor` names the roles that may read what other people say in theirs (`administrator`, `builder`, `operator`, `approver`, `auditor`), and each look stands in the record. Without it, nobody. `releaseDays` (1 to 365, 30 without it) says for how long a conversation keeps the version of the agent with which it began |
 | `areas.<id>.content` | no | What happens with card numbers, email addresses, keys and hidden orders in texts ([content-checks.md](content-checks.md#what-an-area-chooses)), and with names, addresses and the numbers of a person ([personal-data.md](personal-data.md#switch-it-on)). Without it, the careful values hold |
 | `areas.<id>.connections.<name>` | no | A business system that agents and workflows of this area may call. A package names it in its `connections.yaml` with the same name, at most 63 small letters, digits and `-`. No other area reaches it. With `sign_in: { person: … }` each person uses [their own account](person-access.md) there |
-| `….kind` | yes | `http` ([http.md](http.md)), `mcp` ([mcp.md](mcp.md)), `servicenow` ([servicenow.md](servicenow.md)), `sharepoint` ([sharepoint.md](sharepoint.md)), `sql` ([databases.md](databases.md)) or `worker`, for [your own functions](workers.md#let-it-in) |
+| `….kind` | yes | `app`, for a system of [the catalogue](ready-connections.md#set-one-up) (with the switch `connections`), `http` ([http.md](http.md)), `mcp` ([mcp.md](mcp.md)), `servicenow` ([servicenow.md](servicenow.md)), `sharepoint` ([sharepoint.md](sharepoint.md)), `sql` ([databases.md](databases.md)) or `worker`, for [your own functions](workers.md#let-it-in) |
 | `….settings` | yes | Where the system is and how the Runtime signs in, as the page of the kind says |
 | `….secret` | when it signs in, secret | Where the key, the token or the password lies: a file, a variable, a key service, or `stored` in the Runtime ([secrets.md](secrets.md#where-a-secret-can-lie)). A changed secret works without a restart |
 | `….test` | no | For the tests of a package alone: `true` for a system that is there for tests, or where one is made for each test ([tests.md](tests.md#business-systems-for-tests)). Without it no test calls this connection. Not for a `worker` |
@@ -211,10 +211,10 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `chat` | [Conversations with agents](conversations.md) |
 | `connections` | Connections to more business systems, set up in the Console |
 | `files` | [Runs that begin with a file](files.md), and files that agents write |
-| `flows` | Schedules and addresses for events on a page |
+| `flows` | Emails in the words of the package, and [people outside the company who answer](outside-answers.md). Schedules and addresses for events on a page |
 | `hosted` | A Runtime of ours for trials |
 | `knowledge` | [Search by meaning](search.md) in the documents of a package. Knowledge bases that many agents share are being built |
-| `mcp` | More parts of the protocol for tools |
+| `mcp` | More of [MCP servers](mcp.md): the program signs in by itself, by its own document |
 | `outside_index` | An index for the search outside of this Runtime |
 | `quality` | Judging the answers of agents |
 | `runs` | Finding and comparing runs by everything in them. Runs from before the update are counted beside the other work, the newest first; the log says `old_runs_counted` when it is done |
@@ -359,7 +359,9 @@ Many proxies have limits that are too low until somebody raises them:
 | --- | --- | --- |
 | A large request | 50 MB: a file in an answer to a question. A [release](releases.md) has 36 MB at most | `client_max_body_size 50m;` Without it, nginx takes 1 MB |
 | An answer that takes its time | 100 seconds: an undo asks the business system first, and then waits for it | `proxy_read_timeout 100s;` Without it, nginx waits 60 seconds |
+| An answer that stays open and comes in pieces: a [conversation](conversations.md#the-stream-of-events) while the agent writes | 10 minutes, with something every 15 seconds | Nothing: the Runtime sends `X-Accel-Buffering: no`, and nginx then passes each piece on. A proxy of another kind may need a setting that turns buffering off for `text/event-stream` |
 
+- **A proxy that does not let pieces through** still works: the Console notices, and asks once a second. Only the words then come in larger steps.
 - **A connection that the proxy keeps for the next request** may stand still for 100 seconds at most. The Runtime closes it after 120. A proxy that keeps it for longer now and then sends a request into a connection that is just being closed, and answers 502. That fits nginx, Traefik and the load balancer of Amazon as they are.
 - **In Kubernetes** these are annotations of the ingress: [the example](install.md#7-write-the-choices-for-the-cluster) has them.
 - **A file is the whole body of its request**, and no part of a form. A firewall for web applications that has one limit for bodies and a higher one for files in forms counts it as a body.

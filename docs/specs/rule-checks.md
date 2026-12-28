@@ -38,7 +38,7 @@ while rules wait.
 ## Answering
 
 The page **Rules to check** (`/specs/<project>/checks`) is for people who know the work and may never have seen Specs. The
-notification leads there, the project's home has an entry under **Needs attention** with the number of rules that wait, and
+notification leads there, the project's home has an entry under **Waits for you** (**Needs attention** without the new screens) with the number of rules that wait, and
 the **Features** page a link.
 
 - **One rule at a time**, in large letters, between the rule before it and the one after it, in the order of the features.

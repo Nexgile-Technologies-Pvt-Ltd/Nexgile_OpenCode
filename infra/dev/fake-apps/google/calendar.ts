@@ -722,7 +722,6 @@ export function createCalendar(base: Base, gmail: Gmail): CalendarArea {
       on: `GET ${BASE}/users/me/calendarList`, scopes: LISTS, query: ['pageToken', 'showHidden', 'syncToken', 'showOwnOrganizationOnly', 'showDeleted', 'minAccessRole', 'maxResults'],
       run(c) {
         const own = calendarOf(c.account.mail)
-        if (!own) throw missing()
         const least = c.query.get('minAccessRole') ?? 'freeBusyReader'
         const mine = [...calendars.values()].filter(k => k === own || (k.owner === c.account && !k.primary) || subscribed.get(c.account.mail)?.has(k.id)).filter(k => holds(roleOf(k, c.account), least))
         const { items, next } = base.page(c, mine, { usual: 100, most: 250 })

@@ -27,6 +27,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { studioRead, studioWrite } from './studio-rights.ts'
 
 const MiB = 1024 * 1024
 
@@ -73,7 +74,12 @@ export const StudioProjectDescription = z.string().trim().max(L.description).ref
 export const StudioMessage = line(L.message)
 
 /** Somebody who changed something. `name` is null for a person who has left the organisation or deleted their account. */
-export const StudioPerson = z.strictObject({ id: Id, name: z.string().max(200).nullable() })
+export const StudioPerson = z.strictObject({
+  id: Id,
+  name: z.string().max(200).nullable(),
+  /** The name of the API token through which they did it (OPN-1). Left out: they did it themselves, or it is not said here. */
+  token: z.string().max(80).optional(),
+})
 export type StudioPerson = z.infer<typeof StudioPerson>
 
 /**
@@ -101,6 +107,7 @@ const NEEDS: Readonly<Record<string, StudioProjectRight>> = {
   'studio.runtime.manage': 'release',
   'studio.git.manage': 'manage',
   'studio.project.share': 'manage',
+  'studio.project.lock': 'release',
 }
 /** Whether the right on a project is enough for an action on it. An action that nobody thought of here is refused. */
 export function studioRightAllows({ access = 'everyone', may = 'manage' }: { access?: StudioProjectAccessKind | undefined; may?: StudioProjectRight | undefined }, action: string): boolean {
@@ -108,6 +115,52 @@ export function studioRightAllows({ access = 'everyone', may = 'manage' }: { acc
   const needed = action === 'studio.project.create' ? (access === 'people' ? 'manage' : 'change') : NEEDS[action]
   return needed !== undefined && studioRightHolds(may, needed)
 }
+
+/** A lock on a project or on a part of it (ORG-4, schemas/studio-locks.ts). */
+export const STUDIO_LOCK_LIMITS = {
+  /** Locks of one project that hold at the same time, and those that have ended which it still shows. */
+  open: 50,
+  ended: 200,
+  /** The record of the organisation keeps it, whose texts are at most this long. */
+  reason: 200,
+  words: 200,
+  /** Days until which a lock can last. One without an end lasts until somebody unlocks. */
+  days: 366,
+} as const
+
+export const STUDIO_LOCK_PARTS = ['project', 'folder', 'file'] as const
+export type StudioLockPart = (typeof STUDIO_LOCK_PARTS)[number]
+/** What a lock on `path` is about. */
+export const studioLockPart = (path: string): StudioLockPart => (path === '' ? 'project' : path.endsWith('/') ? 'folder' : 'file')
+
+/** Whether a lock on `path` holds `file`. A path is empty for the whole project, ends with a slash for a folder, and else is a file. */
+export const studioLockHolds = (path: string, file: string): boolean => path === '' || path === file || (path.endsWith('/') && file.startsWith(path))
+
+export const StudioLock = z.strictObject({
+  id: Id,
+  /** Empty: the whole project. With a slash at its end: a folder. */
+  path: z.string(),
+  reason: z.string(),
+  /** The newest version when it was locked. */
+  version: VersionNumber,
+  by: StudioPerson.nullable(),
+  at: Timestamp,
+  /** When it ends by itself. */
+  until: Timestamp.nullable(),
+  /** Null while it holds. `by` is null when its time was over. */
+  ended: z.strictObject({ at: Timestamp, by: StudioPerson.nullable(), byItself: z.boolean() }).nullable(),
+})
+export type StudioLock = z.infer<typeof StudioLock>
+
+/** `details` of 409 `conflict` when something would change what is locked. */
+export const StudioLocked = z.strictObject({
+  reason: z.literal('locked'),
+  lock: StudioLock,
+  /** The files of the change that it holds, the first few, and how many there are. Empty when the change is about the whole project. */
+  files: z.array(z.string()).max(20),
+  total: Count,
+})
+export type StudioLocked = z.infer<typeof StudioLocked>
 
 export const StudioProject = z.strictObject({
   id: Id,
@@ -128,6 +181,8 @@ export const StudioProject = z.strictObject({
   access: z.enum(STUDIO_PROJECT_ACCESS).optional(),
   /** What the person who asks may do in it, as far as their role allows it. Left out as `access` is: all that the role allows. */
   may: z.enum(STUDIO_PROJECT_RIGHTS).optional(),
+  /** What is locked in it (ORG-4). Only the answer about one project has it, and only while something is locked. */
+  locks: z.array(StudioLock).max(STUDIO_LOCK_LIMITS.open).optional(),
 })
 export type StudioProject = z.infer<typeof StudioProject>
 
@@ -302,9 +357,9 @@ export type StudioVersionList = z.infer<typeof StudioVersionList>
 
 /**
  * What names a version, so that it has a line of its own: a release, a test report, the state of the project's folder in Git or something
- * that came from there. `comparison`: somebody compared it with another version. It ends its line then, and what came after it begins the next.
+ * that came from there. `lock`: it was the newest one when something was locked. `comparison`: somebody compared it with another version. It ends its line then, and what came after it begins the next.
  */
-export const STUDIO_VERSION_MARKS = ['release', 'tests', 'git', 'comparison'] as const
+export const STUDIO_VERSION_MARKS = ['release', 'tests', 'git', 'lock', 'comparison'] as const
 export type StudioVersionMark = (typeof STUDIO_VERSION_MARKS)[number]
 
 /** The changes that one person made in one go: the same person in the same way, a few minutes between two of them, and nobody else's. */
@@ -348,6 +403,9 @@ export const STUDIO_COMPARISON_LIMITS = {
   makers: 20,
   /** Agents, workflows and tests that are named for one change. */
   touched: 20,
+  /** Notes on the pictures that are named, and the characters of each. */
+  notes: 50,
+  noteChars: 300,
 } as const
 const C = STUDIO_COMPARISON_LIMITS
 
@@ -406,6 +464,22 @@ const Users = z.strictObject({ total: Count, first: z.array(z.strictObject({ id:
 export const StudioTouched = z.strictObject({ agents: Users, workflows: Users, tests: Users })
 export type StudioTouched = z.infer<typeof StudioTouched>
 
+export const STUDIO_NOTE_CHANGES = ['written', 'answered', 'closed', 'opened', 'changed', 'deleted'] as const
+export type StudioNoteChangeKind = (typeof STUDIO_NOTE_CHANGES)[number]
+/** What was done with a note on a picture (FLW-8). It is no change of what the package does. */
+export const StudioNoteChange = z.strictObject({
+  what: z.enum(STUDIO_NOTE_CHANGES),
+  id: z.string(),
+  workflow: z.string(),
+  /** Null: it stands at a free place of the picture. */
+  step: z.string().nullable(),
+  /** Who wrote it, answered it or closed it. Null: the files do not say it. */
+  by: z.string().nullable(),
+  /** The beginning of the note, or of the last answer, in Markdown. */
+  text: z.string(),
+})
+export type StudioNoteChange = z.infer<typeof StudioNoteChange>
+
 /** `raised`: an older format, compared as if it had the newest one. `unknown`: a format that this version of the app does not know. */
 export const STUDIO_SIDE_FORMATS = ['current', 'raised', 'unknown'] as const
 export type StudioSideFormat = (typeof STUDIO_SIDE_FORMATS)[number]
@@ -430,8 +504,19 @@ export const StudioComparison = z.strictObject({
   unreadable: z.array(z.strictObject({ file: z.string(), before: z.boolean(), after: z.boolean() })),
   touched: z.array(StudioTouched),
   format: z.strictObject({ before: z.enum(STUDIO_SIDE_FORMATS).nullable(), after: z.enum(STUDIO_SIDE_FORMATS) }),
+  /** Not there when nobody did anything with a note. `total` counts also those that the list has no room for. */
+  notes: z.strictObject({ total: Count, changes: z.array(StudioNoteChange).max(C.notes) }).optional(),
 })
 export type StudioComparison = z.infer<typeof StudioComparison>
+
+// ── a project as one file (FLW-8) ────────────────────────────────────────────
+
+/** How a project is saved as one file. Both hold the same files. */
+export const STUDIO_FILE_KINDS = ['zip', 'tar.gz'] as const
+export type StudioFileKind = (typeof STUDIO_FILE_KINDS)[number]
+/** Why no file is made: something in these files looks like a key or a password. `total` counts all of them. */
+export const StudioFileSecrets = z.strictObject({ reason: z.literal('secret'), files: z.array(z.strictObject({ path: z.string(), line: Count })).max(20), total: Count })
+export type StudioFileSecrets = z.infer<typeof StudioFileSecrets>
 
 const PROJECTS = '/api/v1/orgs/:orgId/studio/projects'
 const PROJECT = `${PROJECTS}/:projectId` as const
@@ -439,7 +524,6 @@ const VERSION = `${PROJECT}/versions/:version` as const
 const ofOrg = z.strictObject({ orgId: Id })
 const ofProject = z.strictObject({ orgId: Id, projectId: Id })
 const ofVersion = z.strictObject({ orgId: Id, projectId: Id, version: z.coerce.number().int().min(1).max(L.versionNumber) })
-const own = { auth: 'session', scope: 'org' } as const
 /**
  * Of a route that reads whole packages. It waits up to 10 seconds for a place and works up to 25 with the package, and saves then. The browser
  * waits 5 seconds longer, and hears what came of it. The other routes of Studio keep the 15 seconds of the client.
@@ -447,23 +531,27 @@ const own = { auth: 'session', scope: 'org' } as const
 export const STUDIO_PACKAGE_WORK = { answerSeconds: 50 } as const
 
 export const STUDIO_PROJECT_ROUTES = {
-  'studio.projects.list': defineRoute({ ...own, id: 'studio.projects.list', method: 'GET', path: PROJECTS, params: ofOrg, query: StudioProjectsQuery, response: StudioProjectList }),
+  'studio.projects.list': defineRoute({ ...studioRead, id: 'studio.projects.list', method: 'GET', path: PROJECTS, params: ofOrg, query: StudioProjectsQuery, response: StudioProjectList }),
   'studio.projects.create': defineRoute({
-    ...own, id: 'studio.projects.create', ...STUDIO_PACKAGE_WORK, method: 'POST', path: PROJECTS, params: ofOrg, body: StudioProjectCreate, response: StudioProject, status: 201, idempotency: 'supported', maxBodyBytes: L.requestBytes,
+    ...studioWrite, id: 'studio.projects.create', ...STUDIO_PACKAGE_WORK, method: 'POST', path: PROJECTS, params: ofOrg, body: StudioProjectCreate, response: StudioProject, status: 201, idempotency: 'supported', maxBodyBytes: L.requestBytes,
   }),
-  'studio.projects.get': defineRoute({ ...own, id: 'studio.projects.get', method: 'GET', path: PROJECT, params: ofProject, response: StudioProject }),
-  'studio.projects.update': defineRoute({ ...own, id: 'studio.projects.update', method: 'PATCH', path: PROJECT, params: ofProject, body: StudioProjectUpdate, response: StudioProject }),
-  'studio.projects.delete': defineRoute({ ...own, id: 'studio.projects.delete', method: 'DELETE', path: PROJECT, params: ofProject, response: z.undefined(), status: 204 }),
-  'studio.projects.bringBack': defineRoute({ ...own, id: 'studio.projects.bringBack', method: 'POST', path: `${PROJECT}/bring-back`, params: ofProject, response: StudioProject }),
-  'studio.versions.list': defineRoute({ ...own, id: 'studio.versions.list', method: 'GET', path: `${PROJECT}/versions`, params: ofProject, query: StudioVersionsQuery, response: StudioVersionList }),
-  'studio.versions.sittings': defineRoute({ ...own, id: 'studio.versions.sittings', method: 'GET', path: `${PROJECT}/sittings`, params: ofProject, query: StudioSittingsQuery, response: StudioSittingList }),
+  'studio.projects.get': defineRoute({ ...studioRead, id: 'studio.projects.get', method: 'GET', path: PROJECT, params: ofProject, response: StudioProject }),
+  'studio.projects.update': defineRoute({ ...studioWrite, id: 'studio.projects.update', method: 'PATCH', path: PROJECT, params: ofProject, body: StudioProjectUpdate, response: StudioProject }),
+  'studio.projects.delete': defineRoute({ ...studioWrite, id: 'studio.projects.delete', method: 'DELETE', path: PROJECT, params: ofProject, response: z.undefined(), status: 204 }),
+  'studio.projects.bringBack': defineRoute({ ...studioWrite, id: 'studio.projects.bringBack', method: 'POST', path: `${PROJECT}/bring-back`, params: ofProject, response: StudioProject }),
+  'studio.versions.list': defineRoute({ ...studioRead, id: 'studio.versions.list', method: 'GET', path: `${PROJECT}/versions`, params: ofProject, query: StudioVersionsQuery, response: StudioVersionList }),
+  'studio.versions.sittings': defineRoute({ ...studioRead, id: 'studio.versions.sittings', method: 'GET', path: `${PROJECT}/sittings`, params: ofProject, query: StudioSittingsQuery, response: StudioSittingList }),
   'studio.versions.save': defineRoute({
-    ...own, id: 'studio.versions.save', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${PROJECT}/versions`, params: ofProject, body: StudioSave, response: StudioSaved, idempotency: 'supported', maxBodyBytes: L.requestBytes,
+    ...studioWrite, id: 'studio.versions.save', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${PROJECT}/versions`, params: ofProject, body: StudioSave, response: StudioSaved, idempotency: 'supported', maxBodyBytes: L.requestBytes,
   }),
-  'studio.versions.get': defineRoute({ ...own, id: 'studio.versions.get', method: 'GET', path: VERSION, params: ofVersion, response: StudioVersionDetail }),
-  'studio.versions.files': defineRoute({ ...own, id: 'studio.versions.files', method: 'GET', path: `${VERSION}/files`, params: ofVersion, response: StudioFileList }),
-  'studio.versions.file': defineRoute({ ...own, id: 'studio.versions.file', method: 'GET', path: `${VERSION}/file`, params: ofVersion, query: z.strictObject({ path: Path }), response: StudioFile }),
-  'studio.versions.package': defineRoute({ ...own, id: 'studio.versions.package', method: 'GET', path: `${VERSION}/package`, params: ofVersion, response: StudioPackage }),
-  'studio.versions.restore': defineRoute({ ...own, id: 'studio.versions.restore', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${VERSION}/restore`, params: ofVersion, body: StudioRestore, response: StudioSaved, idempotency: 'supported' }),
-  'studio.versions.compare': defineRoute({ ...own, id: 'studio.versions.compare', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PROJECT}/compare`, params: ofProject, query: StudioCompareQuery, response: StudioComparison }),
+  'studio.versions.get': defineRoute({ ...studioRead, id: 'studio.versions.get', method: 'GET', path: VERSION, params: ofVersion, response: StudioVersionDetail }),
+  'studio.versions.files': defineRoute({ ...studioRead, id: 'studio.versions.files', method: 'GET', path: `${VERSION}/files`, params: ofVersion, response: StudioFileList }),
+  'studio.versions.file': defineRoute({ ...studioRead, id: 'studio.versions.file', method: 'GET', path: `${VERSION}/file`, params: ofVersion, query: z.strictObject({ path: Path }), response: StudioFile }),
+  'studio.versions.package': defineRoute({ ...studioRead, id: 'studio.versions.package', method: 'GET', path: `${VERSION}/package`, params: ofVersion, response: StudioPackage }),
+  'studio.versions.download': defineRoute({
+    ...studioRead, id: 'studio.versions.download', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${VERSION}/download`, params: ofVersion, query: z.strictObject({ as: z.enum(STUDIO_FILE_KINDS) }),
+    response: { kind: 'stream', contentTypes: ['application/zip', 'application/gzip'] },
+  }),
+  'studio.versions.restore': defineRoute({ ...studioWrite, id: 'studio.versions.restore', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${VERSION}/restore`, params: ofVersion, body: StudioRestore, response: StudioSaved, idempotency: 'supported' }),
+  'studio.versions.compare': defineRoute({ ...studioRead, id: 'studio.versions.compare', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PROJECT}/compare`, params: ofProject, query: StudioCompareQuery, response: StudioComparison }),
 } as const

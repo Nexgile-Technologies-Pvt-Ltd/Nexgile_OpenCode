@@ -23,6 +23,7 @@ describe('how a step is named', () => {
     expect(specAgentStepName('read_knowledge_file', 'done', 'Weekly, 12 December')).toBe('Read Weekly, 12 December');
     expect(specAgentStepName('search_code', 'done', null)).toBe('Searched the code');
     expect(specAgentStepName('ask_questions', 'done', null)).toBe('Asked questions');
+    expect([specAgentStepName('read_what_waits', 'running' as never, null), specAgentStepName('read_what_waits', 'done', null)]).toEqual(['Reading what waits for you', 'Read what waits for you']);
     expect(specAgentStepName('suggest_spec_change', 'running', null)).toBe('Suggesting a change in a document');
   });
 

@@ -42,11 +42,13 @@ import { Notice } from '../../pages/page-parts'
 import { PageBar, type PageBarProps } from '../components/PageBar'
 import { SteeringPromptNotice } from '../product-docs/SteeringPromptNotice'
 import { useFlag } from '../../shell/flags'
+import { useShellHash } from '../../shell/router'
 import { ConnectionStatus } from './ConnectionStatus'
 import { DocumentToolbar, SelectionMenu, type MenuPlace } from './DocumentActions'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { DocumentBars } from './DocumentBars'
 import { InFrame, useDocumentFrame } from './DocumentFrame'
+import { followPlace, usePlaceAsked } from './follow-place'
 import { TableMenu } from './tables/TableMenu'
 import { DocumentOpenFailed, EditorBoundary } from './EditorBoundary'
 import { markSyncedPaint, measureInputToPaint, specEditorPerf } from './editor-perf'
@@ -80,12 +82,13 @@ import { useDocumentGoals } from '../goals/useDocumentGoals'
 import { useRequirementSources } from '../sources/useRequirementSources'
 import { NO_RECORDS, suggestionRecordsFor } from '../suggestions/records'
 import { attachComments } from '../comments/attach'
-import { followCitedHeading } from '../agent/chat/cited-heading'
+import { PlaceFollower } from '../connections/PlaceFollower'
 import { useEditorAgentContext } from '../agent/chat/editor-target'
 import { useRecordOpened } from '../home/recent'
 import { followSearchBlock } from '../search/jump'
 import { platform } from '../../shell/platform'
 import { reportEditorProblem } from './report'
+import { closeSheetOver } from '../components/sheet-address'
 import { SidePanel, goToPanel, panelOutOfSight } from './SidePanel'
 import { frontMatterRefusalKey, isProjectDocKind, pasteRefusalKey, readOnlyReasonKey } from './status'
 import { UnsentChangesBanner } from './UnsentChangesBanner'
@@ -108,7 +111,7 @@ export interface EditorParts {
   ready: boolean
 }
 
-export type DocumentBar = Pick<PageBarProps, 'title' | 'state' | 'fact' | 'menu'>
+export type DocumentBar = Pick<PageBarProps, 'title' | 'state' | 'fact' | 'actions' | 'menu'>
 
 export interface SpecDocumentEditorProps {
   /** Optional guidance beside the live save status. */
@@ -184,6 +187,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   // the button shows and hides the panels; where they stand below the document (a phone, the open agent) it goes to them
   const sidebar = useRef<HTMLDivElement>(null)
   const togglePanels = () => {
+    if (closeSheetOver(sidebar.current)) return setCollapsed(false)
     if (!collapsed && !panelOutOfSight(sidebar.current)) return setCollapsed(true)
     setCollapsed(false)
     requestAnimationFrame(() => goToPanel(panelOutOfSight(sidebar.current)))
@@ -472,6 +476,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const hosts = (
     <>
       <CheckAtCaret editor={editor} />
+      {!outside && !source && <PlaceFollower editor={editor} ctx={ctx} />}
       {!source && <InsertEarsHost documentId={documentInfo.id} editor={editor} />}
       {!outside && !source && <QualityTargetsHost ctx={ctx} orgSlug={orgSlug} />}
       {!outside && !source && documentInfo.kind === 'requirements' && <AiBehaviorHost ctx={ctx} orgSlug={orgSlug} projectKey={projectKey} />}
@@ -837,11 +842,18 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
     return attachComments(editor, { client: platform, orgId: ctx.orgId, projectId: eventsProject, documentId: ctx.documentId, kind, allowed: allowedKey.split(','), t, mac: isMac, kinds })
   }, [allowedKey, ctx.documentId, ctx.orgId, eventsProject, editor, kind, kinds, t])
 
-  // `#<heading>` of an Ask the agent citation: the document opens at that heading once its text arrives (SAG-09)
+  // `#<part>` of the tree beside the document (PGE-4), or of an Ask the agent citation (SAG-09): the document opens at that part
+  // once its text arrives, and goes to another one without loading the page again
+  const hash = useShellHash()
+  const asked = usePlaceAsked()
+  const openedAt = useRef<Editor | null>(null)
   useEffect(() => {
     if (!editor || editor.isDestroyed || typeof window === 'undefined') return
-    return followCitedHeading(editor, window.location.hash)
-  }, [ctx.documentId, editor])
+    const isOpening = openedAt.current !== editor
+    openedAt.current = editor
+    // on a phone the focus would bring up the keyboard over the place
+    return followPlace(editor, { kind, hash, isOpening, takesFocus: !isOpening && !window.matchMedia('(pointer: coarse)').matches })
+  }, [asked, ctx.documentId, editor, hash, kind])
 
   // `?block=<n>` of a search result: the document opens at that block once its text arrives, with the words marked
   // for 3 s; so does a result of this document chosen while it is open (SPC-14)

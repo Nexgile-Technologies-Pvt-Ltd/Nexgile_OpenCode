@@ -6,8 +6,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { guardLeaving, navigateShell } from '../../../shell/router'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { closeSheet, isPassingOn, keepSheet, openSheet, passTo, readSheetName, SHEET_ID_MAX, SHEET_PARAM, sheetName, sheetOf, withSheet } from '../sheet-address'
-import { keepSheetWidth, keptSheetWidth, nearestWidth, SHEET_PERCENT, SHEET_WIDTHS, sheetPlace, widthAfter, widthBeside } from '../sheet-width'
+import { backInSheet, cameFromInside, closeSheet, isPassingOn, keepSheet, openSheet, passTo, readSheetName, SHEET_ID_MAX, SHEET_PARAM, sheetName, sheetOf, withSheet } from '../sheet-address'
+import { keepSheetWidth, keptSheetWidth, nearestWidth, SHEET_PERCENT, SHEET_WIDTHS, sheetPlace, sheetPx, widthAfter, widthBeside } from '../sheet-width'
 import { SheetLink, SideSheet, type SideSheetProps } from '../SideSheet'
 
 const item = (n: number) => ({ kind: 'item', id: `SHOP-${n}` })
@@ -162,6 +162,21 @@ describe('the steps in the history', () => {
     expect([page.at, page.address, page.went.at(-1)]).toEqual([0, LIST, -2])
   })
 
+  test('the way back inside of the sheet: to what it showed before, and opened by a link to what it is told', async () => {
+    openSheet(item(2))
+    expect(cameFromInside()).toBe(false)
+    openSheet(item(9), { isInside: true })
+    expect(cameFromInside()).toBe(true)
+    backInSheet(item(7))
+    await arrived()
+    expect([sheetOf(page.location.search), page.entries.length, cameFromInside()]).toEqual([item(2), 3, false])
+    // a second tab, or a copied link: nothing was shown before, so the browser does not leave the page
+    inBrowser(`${LIST}&sheet=item:SHOP-9`)
+    backInSheet(item(2))
+    await arrived()
+    expect([sheetOf(page.location.search), page.entries.length, page.went]).toEqual([item(2), 1, []])
+  })
+
   test('pressed twice, it closes once', async () => {
     openSheet(item(2))
     closeSheet()
@@ -212,6 +227,12 @@ describe('words that are not stored yet', () => {
 describe('the widths', () => {
   test('beside the list from 900 pixels of page, over it below, a page of its own below 640', () => {
     expect([1440, 900, 899, 640, 639, 320].map(sheetPlace)).toEqual(['beside', 'beside', 'over', 'over', 'page', 'page'])
+  })
+
+  test('a page that makes room gets as much narrower as the sheet is wide, and the sheet never less than 28 rem', () => {
+    expect([sheetPx(1440, 'half', 16), sheetPx(1200, 'wide', 16), sheetPx(1200, 'full', 16)]).toEqual([720, 792, 1200])
+    // 900 px of page, and somebody whose letters are half as large again
+    expect([sheetPx(900, 'half', 16), sheetPx(800, 'half', 16), sheetPx(900, 'half', 24)]).toEqual([450, 448, 672])
   })
 
   test('the edge stops at the nearest of three widths; the keys go one by one; a press goes round', () => {

@@ -79,6 +79,14 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       startedBy: z.strictObject({ kind: z.enum(['person', 'schedule', 'event', 'api', 'workflow']), id: name }),
       input: personal(json),
     }),
+    2: z.strictObject({
+      type: z.literal('run.started'),
+      v: v2,
+      workflow: name,
+      startedBy: z.strictObject({ kind: z.enum(['person', 'schedule', 'event', 'api', 'workflow']), id: name }),
+      input: personal(json),
+      headers: personal(z.record(name, words)),
+    }),
   },
   'file.given': {
     1: z.strictObject({
@@ -408,6 +416,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       address: personal(words),
       subject: personal(words),
       text: personal(z.string()),
+      unsure: z.literal(true).optional(),
     }),
   },
   'outside.opened': { 1: z.strictObject({ type: z.literal('outside.opened'), v: v1, outsideId: name, codeSentAt: time }) },

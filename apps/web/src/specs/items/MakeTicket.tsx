@@ -19,10 +19,35 @@ import { TicketFieldsForm } from '../trackers/TicketFieldsForm'
 import { useTicketFields } from '../trackers/use-ticket-fields'
 import { ticketMakeProblem } from './ticket'
 
-export function MakeTicket({ orgId, itemKey, client, onMade }: { orgId: string; itemKey: string; client: SpecsClient; onMade(item: WorkItem): void }) {
+/** Where a ticket of the item can be made; none while that is read, and where it cannot. `on`: whether to ask at all. */
+export function useTicketTargets({ orgId, itemKey, client, on = true }: { orgId: string; itemKey: string; client: SpecsClient; on?: boolean }): WorkItemTicketTargets['targets'] {
+  const [targets, setTargets] = useState<WorkItemTicketTargets['targets']>([])
+  const read = useCallback(async () => {
+    try {
+      setTargets(on ? (await client.call('specs.workItems.ticketTargets', { params: { orgId, key: itemKey } })).targets : [])
+    } catch {
+      // the rest of the page needs no ticket: nothing is offered then
+      setTargets([])
+    }
+  }, [client, itemKey, on, orgId])
+  useEffect(() => void read(), [read])
+  return targets
+}
+
+interface MakeTicketProps {
+  orgId: string
+  itemKey: string
+  client: SpecsClient
+  onMade(item: WorkItem): void
+}
+
+export function MakeTicket(props: MakeTicketProps) {
+  return <TicketForm {...props} targets={useTicketTargets(props)} />
+}
+
+export function TicketForm({ orgId, itemKey, client, onMade, targets }: MakeTicketProps & { targets: WorkItemTicketTargets['targets'] }) {
   const { t, i18n } = useTranslation()
   const id = useId()
-  const [targets, setTargets] = useState<WorkItemTicketTargets['targets']>([])
   const [trackerId, setTrackerId] = useState<string | null>(null)
   const [typeId, setTypeId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -30,16 +55,6 @@ export function MakeTicket({ orgId, itemKey, client, onMade }: { orgId: string; 
   const running = useRef(false)
   /** For which project and type the person pressed the button; the fields are read from then on. */
   const [pressed, setPressed] = useState<string | null>(null)
-
-  const read = useCallback(async () => {
-    try {
-      setTargets((await client.call('specs.workItems.ticketTargets', { params: { orgId, key: itemKey } })).targets)
-    } catch {
-      // the rest of the page needs no ticket: nothing is offered then
-      setTargets([])
-    }
-  }, [client, itemKey, orgId])
-  useEffect(() => void read(), [read])
 
   const target = targets.find((x) => x.trackerId === trackerId) ?? targets[0]
   const type = target?.types.find((x) => x.id === typeId) ?? target?.types.find((x) => x.suggested) ?? target?.types[0]

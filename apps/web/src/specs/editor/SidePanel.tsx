@@ -8,7 +8,9 @@
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShellSearch } from '../../shell/router'
+import { closeSheetOver } from '../components/sheet-address'
 import type { RevealedBy } from './document-frame'
+import { useDocumentFrame } from './DocumentFrame'
 import { isShown, useSpecSidePanelRequest, useSpecSidePanels, type SpecDocumentContext, type SpecSidePanel } from './registries'
 import { reportEditorProblem } from './report'
 
@@ -31,6 +33,8 @@ export function shownPanels(panels: readonly SpecSidePanel[], ctx: SpecDocumentC
   return shown.map((panel, index) => ({ panel, index })).sort((a, b) => (a.panel.order ?? 100) - (b.panel.order ?? 100) || a.index - b.index).map(entry => entry.panel)
 }
 
+/** A sheet beside the text hides the panels; after this time it is gone and they have their place again. */
+const SHEET_GONE_MS = 150
 /** At least this much of the panel must be in the window for it to count as seen. */
 const SEEN_PX = 120
 
@@ -94,6 +98,7 @@ export function SidePanel({ ctx, onReveal }: { ctx: SpecDocumentContext; onRevea
   const seen = useRef(request?.seq ?? 0)
   const aside = useRef<HTMLElement>(null)
   const isAskedOnLoad = useRef(chosen !== null)
+  const frame = useDocumentFrame()
   useEffect(() => {
     if (isAskedOnLoad.current) onReveal?.('address')
     isAskedOnLoad.current = false
@@ -102,17 +107,26 @@ export function SidePanel({ ctx, onReveal }: { ctx: SpecDocumentContext; onRevea
     if (!request || request.seq <= seen.current) return
     seen.current = request.seq
     setChosen(request.id)
-    onReveal?.(request.isByLink ? 'link' : 'person')
+    onReveal?.(request.isByLink ? 'link' : request.isQuiet ? 'mark' : 'person')
     if (request.isQuiet) return
     let stop: (() => void) | undefined
-    const frame = requestAnimationFrame(() => {
+    const reveal = () => {
       stop = revealIfOutOfSight(aside.current)
-    })
+    }
+    // the panel of a `DocumentFrame` opens over the text by itself
+    if (!frame && closeSheetOver(aside.current)) {
+      const timer = setTimeout(reveal, SHEET_GONE_MS)
+      return () => {
+        clearTimeout(timer)
+        stop?.()
+      }
+    }
+    const next = requestAnimationFrame(reveal)
     return () => {
-      cancelAnimationFrame(frame)
+      cancelAnimationFrame(next)
       stop?.()
     }
-  }, [request, onReveal])
+  }, [request, onReveal, frame])
   // a link to this document with a query that asks for a tab (EDT-1.2's `?chat=` from the agent drawer) opens it too
   const search = useShellSearch()
   const searched = useRef(search)

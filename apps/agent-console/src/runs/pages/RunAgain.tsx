@@ -27,6 +27,7 @@ export const EFFECTS: Record<string, TextKey> = {
   data_changed: 'runs.again.data_changed',
   no_answer: 'runs.again.no_answer',
   no_event: 'runs.again.no_event',
+  not_answered: 'runs.again.not_answered',
   outdated: 'runs.again.outdated',
   rule_not_in_use: 'runs.again.outdated',
 }

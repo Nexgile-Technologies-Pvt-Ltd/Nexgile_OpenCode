@@ -7,6 +7,7 @@ import { codeOf, detailsOf, detailString, reasonOf, statusOf } from '../../shell
 import { studioProblem, type StudioProblem } from '../studio-errors'
 import { timeWords } from '../release/words'
 import { decisionWords, valueWords, type Field, type Fields } from '../tests/values'
+import { problemWords } from '../given/words'
 import type { Wrong } from './input'
 import type { NotReady } from './start'
 import type { StepName } from './steps'
@@ -60,7 +61,7 @@ const REASONS: Readonly<Record<string, string>> = {
   runtime_not_connected: 'studio.try.refused.notConnected', runtime_silent: 'studio.try.refused.silent', runtime_too_old: 'studio.try.failure.tooOld', order_not_taken: 'studio.try.failure.notAllowed',
   area_unknown: 'studio.try.failure.areaUnknown', area_not_for_tests: 'studio.try.failure.areaNotForTests', too_many_orders: 'studio.try.refused.tooMany', model_unknown: 'studio.try.refused.modelUnknown',
   try_not_over: 'studio.try.refused.notOver', nothing_to_go_on_from: 'studio.try.refused.nothingBefore', other_place: 'studio.try.refused.otherPlace', other_start: 'studio.try.refused.otherStart',
-  try_not_running: 'studio.try.refused.notRunning', try_over: 'studio.try.refused.over',
+  try_not_running: 'studio.try.refused.notRunning', try_over: 'studio.try.refused.over', files_not_taken: 'studio.files.wrong.notTaken', file_gone: 'studio.files.wrong.goneHere',
 }
 const LIMITS: Readonly<Record<string, string>> = {
   studio_order_bytes: 'studio.try.refused.tooLarge', studio_try_answers: 'studio.try.refused.mostAnswers', studio_try_answer_bytes: 'studio.try.refused.answerTooLarge',
@@ -80,6 +81,7 @@ const WRONG: Readonly<Record<Extract<Wrong, { why: string }>['why'], string>> = 
 /** `type` is that of the field, for an example of what fits. */
 export function wrongWords(t: TFunction, wrong: Wrong, type?: string): string {
   if ('text' in wrong) return wrong.text
+  if ('file' in wrong) return problemWords(t, wrong.file)
   if (wrong.why === 'kind' && (type === 'integer' || type === 'decimal')) return t(type === 'integer' ? 'studio.tests.wrong.integer' : 'studio.tests.wrong.decimal')
   return t(WRONG[wrong.why])
 }

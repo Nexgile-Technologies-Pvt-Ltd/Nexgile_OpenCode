@@ -1,11 +1,11 @@
 /**
- * What the Runtime writes around the words of a package, for somebody outside the company: the greeting, the button, until when, and the
- * emails with a code. The package writes the subject and the text in the same languages (`@nexgile/agent-spec/mails`).
+ * The emails to somebody outside the company: the one that asks, with the words of the package, and those that come after it, and the ones with
+ * a code. What stands around the words of the package is in `@nexgile/agent-spec/mails`, because Studio shows it too.
  *
  * An email never holds a button that answers: programs open the links of an email before a person does. The link opens a page, a press there
  * sends a code, and only the code opens the question.
  */
-import type { MailLanguage } from '@nexgile/agent-spec/mails'
+import { AROUND, type MailLanguage, untilWords } from '@nexgile/agent-spec/mails'
 import type { OutsideMailKind } from '../../store/index.ts'
 
 export interface Written {
@@ -15,12 +15,6 @@ export interface Written {
 }
 
 interface Words {
-  locale: string
-  greeting(name: string | null): string
-  open: string
-  link: string
-  only(until: string): string
-  program: string
   remind: string
   again: string
   takenBack: { subject(of: string): string; text: string }
@@ -31,12 +25,6 @@ interface Words {
 
 const WORDS: Record<MailLanguage, Words> = {
   en: {
-    locale: 'en-GB',
-    greeting: (name) => (name === null ? 'Hello,' : `Dear ${name},`),
-    open: 'Open and answer',
-    link: 'Open this page and answer:',
-    only: (until) => `Only you can open this page, until ${until}. You get a code by email first. Do not pass this email on.`,
-    program: 'This email was sent by a program. Answers to it are not read.',
     remind: 'we have not heard from you yet. Here is our email once more:',
     again: 'here is a new link. The one in our email of before does not open any more.',
     takenBack: { subject: (of) => `Not needed any more: ${of}`, text: 'we do not need your answer any more. The link in our email does not open any more, and there is nothing that you have to do.' },
@@ -48,12 +36,6 @@ const WORDS: Record<MailLanguage, Words> = {
     },
   },
   de: {
-    locale: 'de-DE',
-    greeting: (name) => (name === null ? 'Guten Tag,' : `Guten Tag ${name},`),
-    open: 'Öffnen und antworten',
-    link: 'Öffnen Sie diese Seite, und antworten Sie dort:',
-    only: (until) => `Nur Sie können diese Seite öffnen, bis ${until}. Vorher bekommen Sie einen Code per E-Mail. Geben Sie diese E-Mail nicht weiter.`,
-    program: 'Ein Programm hat diese E-Mail verschickt. Antworten darauf liest niemand.',
     remind: 'wir haben noch nichts von Ihnen gehört. Hier ist unsere E-Mail noch einmal:',
     again: 'hier ist ein neuer Link. Der Link in unserer früheren E-Mail geht nicht mehr auf.',
     takenBack: { subject: (of) => `Nicht mehr nötig: ${of}`, text: 'wir brauchen Ihre Antwort nicht mehr. Der Link in unserer E-Mail geht nicht mehr auf, und Sie müssen nichts tun.' },
@@ -69,10 +51,6 @@ const WORDS: Record<MailLanguage, Words> = {
 const escaped = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 /** The name of an area or of a package is one line, whatever somebody typed. */
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
-
-/** The last moment, with its time zone: whoever reads it may live in another one. */
-export const untilWords = (at: Date, language: MailLanguage, timeZone: string): string =>
-  new Intl.DateTimeFormat(WORDS[language].locale, { timeZone, day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }).format(at)
 
 type Block = { text: string; is?: 'small' | 'code' } | { button: string; before: string; link: string }
 
@@ -105,19 +83,19 @@ export interface OutsideMail {
 
 /** `link` is null for the text that the record keeps: whoever reads it there cannot open the page. */
 export function outsideMail({ kind, language, name, words, until, area, from }: OutsideMail, link: string | null): Written {
-  const say = WORDS[language]
+  const [say, around] = [WORDS[language], AROUND[language]]
   const { subject, text } = words ?? say.plain
-  const last: Block[] = [{ text: `${oneLine(from)} · ${oneLine(area.name)}\n${say.program}`, is: 'small' }]
-  const greeting = { text: say.greeting(name === null ? null : oneLine(name) || null) }
+  const last: Block[] = [{ text: `${oneLine(from)} · ${oneLine(area.name)}\n${around.program}`, is: 'small' }]
+  const greeting = { text: around.greeting(name === null ? null : oneLine(name) || null) }
   if (kind === 'taken_back') return written(language, say.takenBack.subject(subject), [greeting, { text: say.takenBack.text }, ...last])
   const before = kind === 'remind' ? [{ text: say.remind }] : kind === 'again' ? [{ text: say.again }] : []
   return written(language, subject, [
-    greeting, ...before, { text }, ...(link === null ? [] : [{ button: say.open, before: say.link, link }]),
-    { text: say.only(untilWords(until, language, area.timeZone)), is: 'small' }, ...last,
+    greeting, ...before, { text }, ...(link === null ? [] : [{ button: around.open, before: around.link, link }]),
+    { text: around.only(untilWords(until, language, area.timeZone)), is: 'small' }, ...last,
   ])
 }
 
 export function codeMail({ language, code, minutes, area }: { language: MailLanguage; code: string; minutes: number; area: string }): Written {
   const say = WORDS[language].code
-  return written(language, say.subject(oneLine(area)), [{ text: say.text(`${code.slice(0, 3)} ${code.slice(3)}`, minutes), is: 'code' }, { text: say.notYou, is: 'small' }, { text: WORDS[language].program, is: 'small' }])
+  return written(language, say.subject(oneLine(area)), [{ text: say.text(`${code.slice(0, 3)} ${code.slice(3)}`, minutes), is: 'code' }, { text: say.notYou, is: 'small' }, { text: AROUND[language].program, is: 'small' }])
 }

@@ -32,7 +32,8 @@ const named = (tx: OrgTx, projectId: string) => tx.fragment`
   union select version, 'git' from studio_git_commits where org_id = ${tx.orgId} and project_id = ${projectId} and read_commit is not null
   union select version, 'git' from studio_versions where org_id = ${tx.orgId} and project_id = ${projectId} and 'pull_request' = any(kept_for)
   union select (at.place->>'version')::int, 'git' from studio_git_links l cross join lateral (values (l.place), (l.request)) as at (place)
-    where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and at.place->>'commit' is not null and at.place->>'together' is null`
+    where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and at.place->>'commit' is not null and at.place->>'together' is null
+  union select version, 'lock' from studio_project_locks where org_id = ${tx.orgId} and project_id = ${projectId}`
 
 /**
  * The versions of a project with the number of their line. A version begins a line when it or the one before stands alone, when another
@@ -42,12 +43,12 @@ const named = (tx: OrgTx, projectId: string) => tx.fragment`
  */
 const linesOf = (tx: OrgTx, projectId: string) => tx.fragment`
   seen as (
-    select v.version, v.made_by, v.created_by, v.created_at, v.stands_for, v.kept_for, v.restored_from is not null or 'period' = any(v.kept_for) or v.version in (select version from named) as alone
+    select v.version, v.made_by, v.created_by, v.token_id, v.created_at, v.stands_for, v.kept_for, v.restored_from is not null or 'period' = any(v.kept_for) or v.version in (select version from named) as alone
     from studio_versions v where v.org_id = ${tx.orgId} and v.project_id = ${projectId}),
   begun as (
     select seen.*, case
         when lag(version) over earlier is null or alone or lag(alone) over earlier or lag(kept_for) over earlier && array['comparison', 'words'] then 1
-        when made_by <> lag(made_by) over earlier or created_by is distinct from lag(created_by) over earlier then 1
+        when made_by <> lag(made_by) over earlier or created_by is distinct from lag(created_by) over earlier or token_id is distinct from lag(token_id) over earlier then 1
         when stands_for > 1 then 0
         when created_at - lag(created_at) over earlier > make_interval(mins => ${SITTING_GAP_MINUTES}) then 1
         else 0 end as begins
@@ -130,7 +131,7 @@ const PERIODS: Record<Exclude<WayToMakeRoom, 'sittings'>, { per: 'hour' | 'day' 
 /**
  * What something still works with, or what the approval of a release is worked out from (releases/editors.ts): releases, reports, where Git
  * stands, both ends of a restoring, a version that an approval brought an entry of the map back with, orders that wait and drafts of the
- * assistant. `also`: versions that the save which needs the room is about.
+ * assistant, and the version at which something was locked that still is. `also`: versions that the save which needs the room is about.
  */
 const always = (tx: OrgTx, projectId: string, also: readonly number[]) => tx.fragment`
   select project_version as version from studio_releases where org_id = ${tx.orgId} and project_id = ${projectId}
@@ -143,6 +144,7 @@ const always = (tx: OrgTx, projectId: string, also: readonly number[]) => tx.fra
     where f.gone < f.version and exists (
       select 1 from studio_map_decisions d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.version = f.version and d.decision = 'approve' and f.path = 'ontology/' || d.kind || 's/' || d.entry_id || '.yaml')
   union select project_version from studio_runtime_orders where org_id = ${tx.orgId} and project_id = ${projectId} and state in ('waiting', 'taken')
+  union select version from studio_project_locks where org_id = ${tx.orgId} and project_id = ${projectId} and ended_at is null
   union select d.base_version from studio_drafts d join studio_chats c on c.org_id = d.org_id and c.id = d.chat_id where c.org_id = ${tx.orgId} and c.project_id = ${projectId}
   union select jsonb_array_elements_text((${{ also }}::jsonb)->'also')::int`
 

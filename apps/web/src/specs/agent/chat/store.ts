@@ -59,8 +59,10 @@
  *   that this page did not follow from its start, `readSteps(messageId)` reads them (`specs.agentChats.steps`). While the
  *   stream is broken for longer than a moment, or the browser is offline, `connectingAgain` says so; a stream that brings
  *   nothing for a minute (the platform sends a sign of life every 25 s) is broken too, and is opened again.
+ * - LIV-4: the answer's helpers come the same way, `helper` `{ messageId, seq, helper }` with one as it is now. What one told the
+ *   agent is read when its card is opened (`readHelper`), once; `stopHelper` ends one alone. Both are kept in `helperNotes`.
  */
-import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type AgentChatStep, type AgentChatStepEvent, type AgentChatTask, type AgentChatTodoEvent, type KnowledgeReadingNote, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatHelperEvent, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type AgentChatStep, type AgentChatStepEvent, type AgentChatTask, type AgentChatTodoEvent, type KnowledgeReadingNote, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
 import { writtenSince } from '@nexgile/ui/after-sending'
 import { hashInWorker } from '../../../host/files/hash'
 import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/large-files'
@@ -72,6 +74,7 @@ import { knowledgeContentTypeOf } from '../../knowledge/model'
 import type { AgentProblem } from '../model'
 import { noteAgentRefusal } from '../readiness'
 import { announceAppliedProposal } from './applied'
+import { helperKey, isHelperOver, withHelper, type HelperNote } from './helpers'
 import { browserTimeZone, chatFileName } from './history'
 import { asWritten, NO_STEPS, withStep, withStepsRead, type AnswerSteps } from './progress'
 import { aboutChat, applyProblem, chatProblem, historyProblem, openProblem, sendProblem } from './model'
@@ -187,6 +190,8 @@ export interface ChatState {
   planFirst?: boolean
   /** LIV-2: what the open chat's answers did, by the answer's id, as far as this page read it. */
   steps?: Readonly<Record<string, AnswerSteps>>
+  /** LIV-4: what each helper of the open chat's answers told, once somebody opened its card, and the stops pressed (`helperKey`). */
+  helperNotes?: Readonly<Record<string, HelperNote>>
   /** LIV-2: the stream of the answer being written is broken, and is opened again. */
   connectingAgain?: boolean
 }
@@ -266,6 +271,10 @@ export interface ChatStore {
   markRead(chatId: string): Promise<void>
   /** LIV-2: reads what an answer of the open chat did, as far as this page does not have it. */
   readSteps(messageId: string): Promise<void>
+  /** LIV-4: reads what a helper of an answer of the open chat told the agent. */
+  readHelper(messageId: string, helperId: string): Promise<void>
+  /** LIV-4: ends one helper of the answer being written; the others and the answer go on. */
+  stopHelper(messageId: string, helperId: string): Promise<void>
   /** AGT-5: a view shows the store (the drawer, the Agent page); answers that end then are read. Returns its release. */
   attach(): () => void
   stop(): void
@@ -352,6 +361,12 @@ function isTodo(v: unknown): v is AgentChatTodoEvent {
   return !!d && typeof d.messageId === 'string' && Array.isArray(d.todo?.lines)
 }
 
+/** LIV-4: a helper of the answer as it is now. */
+function isHelper(v: unknown): v is AgentChatHelperEvent {
+  const d = v as AgentChatHelperEvent | null
+  return !!d && typeof d.messageId === 'string' && typeof d.helper?.id === 'string' && typeof d.helper.state === 'string'
+}
+
 function isDelta(v: unknown): v is DeltaData {
   const d = v as DeltaData | null
   return !!d && typeof d.messageId === 'string' && typeof d.seq === 'number' && typeof d.offset === 'number' && d.offset >= 0 && typeof d.text === 'string'
@@ -410,6 +425,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     model: null,
     planFirst: false,
     steps: {},
+    helperNotes: {},
     connectingAgain: false,
   }
   const hash = o.hash ?? ((file: UploadFile) => hashInWorker(file))
@@ -553,6 +569,45 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     }
   }
 
+  // ---- LIV-4: the helpers of an answer ----
+
+  const noteOf = (key: string): HelperNote => state.helperNotes?.[key] ?? {}
+  const setNote = (key: string, note: HelperNote) => set({ helperNotes: { ...state.helperNotes, [key]: note } })
+  const readHelper = async (messageId: string, helperId: string) => {
+    const chatId = state.chatId
+    const key = helperKey(messageId, helperId)
+    const known = noteOf(key).result?.status
+    if (!chatId || stopped || known === 'reading' || known === 'ready') return
+    setNote(key, { ...noteOf(key), result: { status: 'reading' } })
+    try {
+      const { result, citations } = await o.client.call('specs.agentChats.helper', { params: { orgId: o.orgId, chatId, messageId, helperId } })
+      if (!stopped && state.chatId === chatId) setNote(key, { ...noteOf(key), result: { status: 'ready', told: { result, citations } } })
+    } catch {
+      if (!stopped && state.chatId === chatId) setNote(key, { ...noteOf(key), result: { status: 'failed' } })
+    }
+  }
+  const stopHelper = async (messageId: string, helperId: string) => {
+    const chatId = state.chatId
+    const key = helperKey(messageId, helperId)
+    if (!chatId || stopped || noteOf(key).stop === 'asked') return
+    setNote(key, { ...noteOf(key), stop: 'asked' })
+    try {
+      const { stopped: isStopped, helper } = await o.client.call('specs.agentChats.stopHelper', { params: { orgId: o.orgId, chatId, messageId, helperId } })
+      if (stopped || state.chatId !== chatId) return
+      // told to stop: the stream says when it has. One that had ended already is shown as it ended; one that still works after
+      // all was not reached.
+      if (isStopped) return
+      setHelper(messageId, helper)
+      if (!isHelperOver(helper)) setNote(key, { ...noteOf(key), stop: 'failed' })
+    } catch {
+      if (!stopped && state.chatId === chatId) setNote(key, { ...noteOf(key), stop: 'failed' })
+    }
+  }
+  const setHelper = (messageId: string, helper: AgentChatHelperEvent['helper']) => {
+    const message = state.messages.find((m) => m.id === messageId)
+    if (message) replaceMessage(withHelper(message, helper))
+  }
+
   const onEvent = (chatId: string, e: SseEvent) => {
     if (stopped || state.chatId !== chatId) return
     if (e.id) lastEventId = e.id
@@ -576,7 +631,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       replaceMessage({ ...m, text, seq: data.seq, ...(data.codeRead && Array.isArray(data.codeRead.opened) ? { codeRead: data.codeRead } : {}) })
       return
     }
-    if ((e.event === 'step' && isStep(data)) || (e.event === 'todo' && isTodo(data))) {
+    if ((e.event === 'step' && isStep(data)) || (e.event === 'todo' && isTodo(data)) || (e.event === 'helper' && isHelper(data))) {
       const m = state.messages.find((x) => x.id === data.messageId)
       if (!m) {
         void open(chatId)
@@ -584,6 +639,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       }
       if (m.status !== 'streaming') return
       if ('todo' in data) replaceMessage({ ...m, todo: data.todo })
+      else if ('helper' in data) replaceMessage(withHelper(m, data.helper))
       else set({ steps: { ...state.steps, [m.id]: withStep(stepsOf(m.id), data.step) }, messages: state.messages.map((x) => (x.id === m.id ? { ...x, stepCount: Math.max(x.stepCount ?? 0, data.step.position) } : x)) })
       return
     }
@@ -876,7 +932,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         // GRN-7: the switch set before the first question goes with the chat it starts; the next new chat starts off
         planByChat.set(made.chat.id, newChatPlan)
         newChatPlan = false
-        set({ chatId: made.chat.id, current: made.chat, messages: [], steps: {}, files: filesOf(made.chat.id), chats: [made.chat, ...(state.chats ?? []).filter((c) => c.id !== made.chat.id)], planFirst: planByChat.get(made.chat.id) ?? false })
+        set({ chatId: made.chat.id, current: made.chat, messages: [], steps: {}, helperNotes: {}, files: filesOf(made.chat.id), chats: [made.chat, ...(state.chats ?? []).filter((c) => c.id !== made.chat.id)], planFirst: planByChat.get(made.chat.id) ?? false })
         return made.chat.id
       } finally {
         creating = null
@@ -980,7 +1036,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     lastEventId = null
     delay = RECONNECT_MS
     if (chatId === null) {
-      set({ chatId: null, current: null, messages: [], steps: {}, opening: false, problem: null, files: [], notices: [], planFirst: newChatPlan })
+      set({ chatId: null, current: null, messages: [], steps: {}, helperNotes: {}, opening: false, problem: null, files: [], notices: [], planFirst: newChatPlan })
       return
     }
     const listed = state.chats?.find((c) => c.id === chatId) ?? (state.current?.id === chatId ? state.current : null)
@@ -989,7 +1045,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       current: listed,
       opening: state.chatId !== chatId || state.messages.length === 0,
       problem: null,
-      ...(state.chatId !== chatId ? { messages: [], steps: {}, files: filesOf(chatId), notices: [], planFirst: planByChat.get(chatId) ?? false } : {}),
+      ...(state.chatId !== chatId ? { messages: [], steps: {}, helperNotes: {}, files: filesOf(chatId), notices: [], planFirst: planByChat.get(chatId) ?? false } : {}),
     })
     void loadFiles(chatId)
     try {
@@ -1401,6 +1457,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
 
     markRead,
     readSteps,
+    readHelper,
+    stopHelper,
 
     attach() {
       viewers++
@@ -1440,6 +1498,22 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
 }
 
 const stores = new Map<string, ChatStore>()
+const storeListeners = new Set<() => void>()
+const tellStores = () => {
+  for (const listener of [...storeListeners]) listener()
+}
+
+/** LIV-4: told of every change in the page's stores, and when one is made. */
+export function subscribeToChatStores(listener: () => void): () => void {
+  storeListeners.add(listener)
+  return () => storeListeners.delete(listener)
+}
+
+/** LIV-4: an answer of the project's open chat is being written, as far as this page follows it. Makes no store. */
+export function isAgentAnswering(orgId: string, projectId: string): boolean {
+  const store = stores.get(`${orgId}:${projectId}:`)
+  return store !== undefined && streamingAnswer(store.snapshot().messages) !== null
+}
 
 /** The page's store of a project's chats, or of one document's (the editor's panel); read once when made. */
 export function chatStoreFor(client: ChatClient, scope: { orgId: string; projectId: string; documentId?: string | null }): ChatStore {
@@ -1459,6 +1533,8 @@ export function chatStoreFor(client: ChatClient, scope: { orgId: string; project
       planOn: () => flagsStore.isOn(scope.orgId, 'specs.agent_plan_first'),
     })
     stores.set(key, store)
+    store.subscribe(tellStores)
+    tellStores()
     void store.load()
   }
   return store
@@ -1468,4 +1544,5 @@ export function chatStoreFor(client: ChatClient, scope: { orgId: string; project
 export function resetChatStores(): void {
   for (const store of stores.values()) store.stop()
   stores.clear()
+  tellStores()
 }

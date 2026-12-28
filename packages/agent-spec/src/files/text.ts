@@ -55,9 +55,9 @@ function upTo(numbers: readonly number[], most: number): number {
   return from
 }
 
-/** The bytes of a changed text, with the line ends that `before` has. A text that begins with a mark itself gets one more, because `decode` takes one away. */
+/** The bytes of a changed text, with the line ends that `before` has. */
 export function encode(text: string, before?: TextFile): Uint8Array {
-  const mark = before?.mark || text.startsWith(MARK) ? MARK : ''
+  const mark = before?.mark ? MARK : ''
   if (!before || before.ends === '\n') return encoder.encode(mark + text)
   if (before.ends === '\r\n') return encoder.encode(mark + text.replaceAll('\n', '\r\n'))
   return encoder.encode(mark + withMixedEnds(text, before.text, before.ends))

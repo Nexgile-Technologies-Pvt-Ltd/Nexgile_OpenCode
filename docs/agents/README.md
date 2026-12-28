@@ -14,7 +14,8 @@ The Runtime works without a line to Studio. Whoever writes code can also make an
 Nobody has to begin with an empty page: Studio's [app store](app-store.md) has whole projects that work, for seven areas of work, and those that your own people put in.
 Before you build one, look whether your company has it already: [all agents](agents-list.md) of every project stand in one list.
 What holds for the whole company, such as how it writes to customers, is written once: [shared texts](shared-texts.md). A project can be for
-only some people and groups: [members of a project](project-members.md).
+only some people and groups: [members of a project](project-members.md). During an audit it can be [locked](project-locks.md).
+A build server or a script can do the same with a token: [Studio for programs](studio-for-programs.md).
 
 ## Your page
 
@@ -54,6 +55,7 @@ The journeys in [The acceptance](acceptance.md) play all of this from the first 
 | Approval | The yes of a person, for exactly the values that stand on the page |
 | Sealed box | A closed place in which a program runs alone, without the network, without rights and without secrets, and which is gone afterwards ([sealed-box.md](sealed-box.md)) |
 | Conversation | What a person and an agent write to each other, message after message. Only that person sees it ([conversations.md](conversations.md)) |
+| Person outside | Somebody without an account, such as a customer, who answers one question over a link and a code ([outside-answers.md](outside-answers.md)) |
 | Channel | A chat program in which people talk with the agents of an area, through a bot ([channels.md](channels.md)) |
 
 Words for parts that are being built, such as knowledge base, stand with their German words in [new parts](new-parts.md#words).
@@ -79,6 +81,6 @@ What is not there yet, although you may look for it:
 
 ## For those who set it up
 
-[Install the Runtime](install.md), [how large it has to be](sizing.md), [settings](runtime.md), [settings that administrators change in the Console](area-settings.md), [what can go wrong and what holds it back](security.md), [hide names, addresses and the numbers of a person from a model](personal-data.md), [bring it back from a backup](restore.md), [change its keys and passwords](change-secrets.md), [connect it with Studio](connect-studio.md), [let people talk with agents in their chat program](channels.md), [let runs begin with files, and look for viruses in them](files.md), [let programs run in sealed boxes](sealed-box.md), [let agents search by meaning](search.md). To try everything on one machine: [the local stack](local-stack.md), with [made-up chat, mail, calendar and file services](made-up-apps.md). For whoever builds a new part: [what was decided, how it is switched on, and which files have to change](new-parts.md).
+[Install the Runtime](install.md), [how large it has to be](sizing.md), [settings](runtime.md), [settings that administrators change in the Console](area-settings.md), [what can go wrong and what holds it back](security.md), [hide names, addresses and the numbers of a person from a model](personal-data.md), [bring it back from a backup](restore.md), [change its keys and passwords](change-secrets.md), [connect it with Studio](connect-studio.md), [let people talk with agents in their chat program](channels.md), [let customers and auditors answer without an account](outside-answers.md), [let runs begin with files, and look for viruses in them](files.md), [let programs run in sealed boxes](sealed-box.md), [let agents search by meaning](search.md). To try everything on one machine: [the local stack](local-stack.md), with [made-up chat, mail, calendar and file services](made-up-apps.md). For whoever builds a new part: [what was decided, how it is switched on, and which files have to change](new-parts.md).
 
 For whoever adds an outside system: [how it comes into the catalogue of ready connections](ready-connections.md).

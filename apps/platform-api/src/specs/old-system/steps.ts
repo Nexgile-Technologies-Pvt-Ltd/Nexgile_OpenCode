@@ -141,13 +141,33 @@ export function writeStep({ isOn, rules, features, run, toAccept }: WriteFacts):
 // ---- check ----
 
 export interface CheckFacts {
+  /** The switch of the second look. */
   isOn: boolean
+  /** OLD-3: null while its switch is off. */
+  rules: OldSystemNumbers<'check'>['rules']
+  /** The newest run that only checks rules. */
+  run: { id: string; state: RecoveryRunState; pause: RecoveryPause | null } | null
+  /** The run that writes the documents checks their rules now. */
+  isWriting: boolean
   features: number
   looks: { looked: number; running: number; same: number; different: number; onlyDocument: number; onlyCode: number }
 }
 
-export function checkStep({ isOn, features, looks: { running, ...found } }: CheckFacts): OldSystemStepOf<'check'> {
-  const step = (state: OldSystemState, reason: OldSystemReason | null = null) => said('check', { features, ...found }, state, reason)
+/**
+ * With OLD-3 it is about the rules: each one read beside the lines of code it rests on. Rules without such lines, and all while
+ * that is off, have the second look, which looks for what is missing altogether.
+ */
+export function checkStep({ isOn, rules, run, isWriting, features, looks: { running, ...found } }: CheckFacts): OldSystemStepOf<'check'> {
+  const step = (state: OldSystemState, reason: OldSystemReason | null = null) => said('check', { rules, runId: run?.id ?? null, features, ...found }, state, reason)
+  if (rules) {
+    const checked = rules.withCode - rules.left
+    if (isWriting || run?.state === 'running') return step('going')
+    if (run?.state === 'paused') return run.pause === 'daily_limit' ? step('going', 'daily_limit') : step('needs_you', run.pause)
+    if (run?.state === 'planned') return step(checked > 0 ? 'needs_you' : 'not_begun', 'planned')
+    if (run?.state === 'stopped' && rules.left > 0) return step('needs_you', 'stopped')
+    if (rules.person > 0) return step('needs_you', 'rules_to_decide')
+    if (rules.withCode > 0) return rules.left === 0 ? step('done') : checked > 0 ? step('needs_you', 'rules_left') : step('not_begun')
+  }
   if (running > 0) return step('going')
   if (found.looked === 0) return step('not_begun', isOn ? null : 'switched_off')
   return found.looked < features ? step('needs_you', 'features_left') : step('done')
@@ -211,7 +231,7 @@ export interface Steps {
 }
 
 export interface Next {
-  step: 'sort' | 'write' | 'compare'
+  step: 'sort' | 'write' | 'check' | 'compare'
   action: 'plan' | 'start' | 'continue'
   id: string | null
   /** Nobody ever stopped it, and it did not fail: it may begin without a person who looks at it first. */
@@ -225,8 +245,8 @@ const AGAIN: ReadonlySet<OldSystemReason | null> = new Set(['person', 'stopped',
  * The step to go on with, in their order; null while the one before it works, or waits for something else than a start.
  * `on`: the switches of the steps; one that is off is passed over.
  */
-export function nextOf(steps: Steps, on: { sort: boolean; write: boolean; compare: boolean }): Next | null {
-  const { read, sort, write, compare } = steps
+export function nextOf(steps: Steps, on: { sort: boolean; write: boolean; check: boolean; compare: boolean }): Next | null {
+  const { read, sort, write, check, compare } = steps
   if ([read, sort, write, compare].some((s) => s.state === 'unavailable')) return null
   if (on.sort) {
     const { all, read: done, failed } = read.numbers!.repositories
@@ -245,6 +265,15 @@ export function nextOf(steps: Steps, on: { sort: boolean; write: boolean; compar
     if (write.reason === 'stopped' || write.reason === 'plan_failed') return { step: 'write', action: 'plan', id: null, mayStartItself: false }
     if (write.state === 'needs_you' && AGAIN.has(write.reason)) return { step: 'write', action: 'continue', id: runId, mayStartItself: write.reason === 'budget' }
     if (toReview + toAccept > 0) return null
+  }
+  if (on.check) {
+    if (check.state === 'going' || check.numbers === null) return null
+    const { runId, rules } = check.numbers
+    if (check.reason === 'planned') return { step: 'check', action: 'start', id: runId, mayStartItself: true }
+    // a run that was stopped is over: another one reads the rules that are left, and a person says so
+    const isStopped = check.reason === 'stopped'
+    if (check.state === 'needs_you' && AGAIN.has(check.reason) && !isStopped) return { step: 'check', action: 'continue', id: runId, mayStartItself: check.reason === 'budget' }
+    if (rules && rules.left > 0) return { step: 'check', action: 'plan', id: null, mayStartItself: !isStopped }
   }
   if (on.compare && compare.numbers!.planId !== null && write.numbers!.rules > 0) {
     const isNew = compare.state === 'not_begun'

@@ -1,0 +1,127 @@
+/** The events of all runs of an area in one order, for programs that follow them (OPN-2). Why they get their numbers afterwards stands in the migration `0086`. */
+import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
+
+export interface NewsRow {
+  runId: string
+  /** Of the event in its run. */
+  number: number
+  type: string
+  at: Date
+}
+
+export interface NumberedNews extends NewsRow {
+  /** Over the event and its place in the record. */
+  digest: string
+  /** Of an event that has one, such as `done`. */
+  result: string | null
+}
+
+/** Gives the next events their numbers, and answers them. Null: another program does it at this moment. */
+export async function numberNews(tx: AreaTx, limit: number): Promise<NumberedNews[] | null> {
+  const sql = sqlOf(tx)
+  const area = one(await sql<{ last: string }>`select last from run_news_areas where area_id = ${tx.area} for no key update skip locked`)
+  if (!area) return null
+  const rows = await sql<NumberedNews & { id: string }>`
+    delete from run_news_unnumbered where area_id = ${tx.area} and id in (select id from run_news_unnumbered where area_id = ${tx.area} order by id limit ${limit})
+    returning id, run_id as "runId", number, type, at, digest, result`
+  if (rows.length === 0) return []
+  const last = Number(area.last)
+  const sorted = rows.map(({ id, ...row }) => ({ id: BigInt(id), row })).sort((a, b) => (a.id < b.id ? -1 : 1)).map(({ row }) => row)
+  await sql`
+    insert into run_news (area_id, position, run_id, number, type, at)
+    select ${tx.area}, ${last}::bigint + place, one->>0, (one->>1)::int, one->>2, (one->>3)::timestamptz from jsonb_array_elements(${JSON.stringify(sorted.map(({ runId, number, type, at }) => [runId, number, type, at]))}::text::jsonb) with ordinality all_of_them (one, place)`
+  await sql`update run_news_areas set last = ${last + sorted.length}::bigint where area_id = ${tx.area}`
+  return sorted
+}
+
+export interface RunOfNews {
+  id: string
+  package: string
+  workflow: string
+  /** It belongs to the try of a draft. */
+  isTry: boolean
+}
+
+/** What has to be known of runs to say who hears of them. */
+export async function listRunsOfNews(tx: AreaTx, ids: readonly string[]): Promise<RunOfNews[]> {
+  if (ids.length === 0) return []
+  return all(await sqlOf(tx)<RunOfNews>`
+    select r.id, r.package, r.workflow, exists (select 1 from cases c where c.area_id = r.area_id and c.id = r.case_id and c.is_try) as "isTry"
+    from runs r where r.area_id = ${tx.area} and r.id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`)
+}
+
+export interface NewsState {
+  series: string
+  last: number
+  keptFrom: number
+}
+
+/** How far the numbers of an area are. Null: nothing is noted there. */
+export async function getNewsState(tx: AreaTx): Promise<NewsState | null> {
+  const row = one(await sqlOf(tx)<{ series: string; last: string; keptFrom: string }>`select series, last, kept_from as "keptFrom" from run_news_areas where area_id = ${tx.area}`)
+  return row && { series: row.series, last: Number(row.last), keptFrom: Number(row.keptFrom) }
+}
+
+export interface NewsFilter {
+  package?: string
+  workflow?: string
+  /** Who has started the run, or the one from which it comes. */
+  startedBy?: string
+  /** The person in whose name it works. */
+  forPerson?: string
+  /** Also the tries of drafts. */
+  withTries: boolean
+}
+
+export interface News extends NewsRow {
+  position: number
+  package: string
+  workflow: string
+}
+
+/**
+ * What is new after a number, of the runs that fit. It goes through `limit` events and no more: `end` is the last of them, also when none fits.
+ * A run whose row is gone is left out.
+ */
+export async function listRunNews(tx: AreaTx, { after, limit, filter }: { after: number; limit: number; filter: NewsFilter }): Promise<{ news: News[]; end: number }> {
+  const [sql, part] = [sqlOf(tx), partOf(tx)]
+  const { package: name, workflow, startedBy, forPerson, withTries } = filter
+  const nothing = part``
+  // a run that a step has started belongs to whoever started the first one
+  const rows = await sql<Omit<News, 'position'> & { position: string; fits: boolean }>`
+    with page as (select position, run_id, number, type, at from run_news where area_id = ${tx.area} and position > ${after}::bigint order by position limit ${limit}),
+    fits as (
+      select r.id, r.package, r.workflow from (select distinct run_id from page) p join runs r on r.area_id = ${tx.area} and r.id = p.run_id
+      where true ${withTries ? nothing : part`and not exists (select 1 from cases c where c.area_id = r.area_id and c.id = r.case_id and c.is_try)`}
+        ${name === undefined ? nothing : part`and r.package = ${name}`}
+        ${workflow === undefined ? nothing : part`and r.workflow = ${workflow}`}
+        ${startedBy === undefined && forPerson === undefined ? nothing : part`and exists (
+          with recursive up as (
+            select r.id, r.parent_run_id, r.started_by
+            union all select o.id, o.parent_run_id, o.started_by from runs o join up on o.area_id = ${tx.area} and o.id = up.parent_run_id
+          ) select 1 from up left join starts s on s.area_id = ${tx.area} and s.run_id = up.id where up.parent_run_id is null
+            ${startedBy === undefined ? nothing : part`and (up.started_by = ${startedBy} or s.access_key = ${startedBy})`}
+            ${forPerson === undefined ? nothing : part`and s.for_person = ${forPerson}`})`}
+    )
+    select p.position, p.run_id as "runId", p.number, p.type, p.at, f.package, f.workflow, f.id is not null as fits
+    from page p left join fits f on f.id = p.run_id
+    order by p.position`
+  return { news: rows.filter(({ fits }) => fits).map(({ fits: _, position, ...row }) => ({ ...row, position: Number(position) })), end: rows.length === 0 ? after : Number(rows.at(-1)!.position) }
+}
+
+/** Which runs have something new after a number, for those who follow one of them. */
+export async function listRunsWithNews(tx: AreaTx, after: number, limit: number): Promise<{ runs: string[]; end: number }> {
+  const rows = await sqlOf(tx)<{ position: string; runId: string }>`select position, run_id as "runId" from run_news where area_id = ${tx.area} and position > ${after}::bigint order by position limit ${limit}`
+  return { runs: [...new Set(rows.map(({ runId }) => runId))], end: rows.length === 0 ? after : Number(rows.at(-1)!.position) }
+}
+
+/** Deletes what is older. Whoever has read less far hears that something is missing. */
+export async function deleteOldRunNews(tx: AreaTx, before: Date, limit = 10_000): Promise<number> {
+  const sql = sqlOf(tx)
+  const rows = await sql<{ position: string }>`
+    delete from run_news where area_id = ${tx.area} and position in (select position from run_news where area_id = ${tx.area} order by position limit ${limit}) and at < ${before} returning position`
+  if (rows.length === 0) return 0
+  const end = Math.max(...rows.map(({ position }) => Number(position)))
+  await sql`update run_news_areas set kept_from = greatest(kept_from, ${end + 1}::bigint) where area_id = ${tx.area}`
+  return all(rows).length
+}

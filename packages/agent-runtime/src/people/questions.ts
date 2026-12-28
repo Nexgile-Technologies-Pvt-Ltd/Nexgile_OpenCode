@@ -113,7 +113,8 @@ export class PostgresQuestions implements Questions {
     if (seen.no) return told(seen.row, seen.no)
     const asked = await askedIn(this.deps, areaId, seen.row)
     const files = seen.files.filter(f => f.personId === person)
-    const fits = checkAnswer(asked.form as unknown as ObjectData, input.answer, files, asked.details)
+    // what a business system asks need not be answered, and it hears that
+    const fits = asked.system !== undefined && input.answer === null ? { ok: true as const, answer: null } : checkAnswer(asked.form as unknown as ObjectData, input.answer, files, asked.details)
     if (!fits.ok) return refusedAnswer(fits.problems)
     // Only what the area lets in is kept: the answer goes into its row, into the record and to the engine (SHP-3)
     const { value: answer, ...note } = await content.check({ areaId, caseId: seen.row.caseId, place: 'input', value: fits.answer })
@@ -153,7 +154,7 @@ export class PostgresQuestions implements Questions {
    * Keeps a file for a field of an open question, before the answer that names it by the id which comes back. Only the person who gave it can
    * use it. The bytes go with the run.
    */
-  async addFile(input: { areaId: string; questionId: string; field: string; name: string; type: string; bytes: Uint8Array } & ({ person: string } | { outsideId: string })): Promise<{ kind: 'taken'; file: QuestionFile } | { kind: 'late' } | Refused> {
+  async addFile(input: { areaId: string; questionId: string; field: string; name: string; type: string; bytes: Uint8Array; /** A made-up one, for a try or a test: nobody looks into it. */ told?: QuestionFile['told'] } & ({ person: string } | { outsideId: string })): Promise<{ kind: 'taken'; file: QuestionFile } | { kind: 'late' } | Refused> {
     const { areaId, questionId } = input
     const who: Who = 'person' in input ? { person: input.person } : { outsideId: input.outsideId, saw: '' }
     if (input.bytes.length === 0) return refused('file_empty', 'This file is empty. Choose the file again.')
@@ -163,7 +164,8 @@ export class PostgresQuestions implements Questions {
     const question = await this.deps.store.inArea(areaId, tx => getQuestion(tx, { id: questionId }), 'questions.get')
     if (question === null) return NOT_FOUND
     const { form, details = {} } = await askedIn(this.deps, areaId, question)
-    const lookInto = this.deps.looksIntoFiles?.(areaId) ?? null
+    const { told = null } = input
+    const lookInto = told === null ? (this.deps.looksIntoFiles?.(areaId) ?? null) : null
     /** `type` null: nobody has said yet what it is. */
     const look = async (tx: AreaTx, hold: 'no' | 'wait', type: string | null) => {
       const row = (await getQuestion(tx, { id: questionId }, hold))!
@@ -201,7 +203,7 @@ export class PostgresQuestions implements Questions {
       if (now.kind !== 'open') return now
       const file: QuestionFile = {
         id, questionId, personId: nameOf(who), field: input.field, name, type: /^[\w.+-]+\/[\w.+-]+$/.test(type) ? type.toLowerCase() : 'application/octet-stream',
-        digest, size: input.bytes.length, addedAt: this.deps.clock.now(),
+        digest, size: input.bytes.length, told, addedAt: this.deps.clock.now(),
       }
       await addQuestionFile(tx, file)
       return { kind: 'taken', file }

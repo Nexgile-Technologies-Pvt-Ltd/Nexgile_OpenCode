@@ -3,6 +3,7 @@
  * had an older check, or none.
  */
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
+import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import type { OpenPackage } from '@nexgile/agent-spec/files'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
@@ -17,7 +18,7 @@ export const MOST_PROBLEMS = 50
 
 export function problemsOf(opened: OpenPackage<AgentPackage>): ReleaseProblem[] {
   const { model } = opened
-  const problems: ReleaseProblem[] = checkPackage({ ok: true, package: opened, problems: [] }, { cedar, only: 'error' }).findings
+  const problems: ReleaseProblem[] = checkPackage({ ok: true, package: opened, problems: [] }, { cedar, apps: ALL_FACTS, only: 'error' }).findings
   if (problems.length > 0) return problems.slice(0, MOST_PROBLEMS)
   // The same words as a run would fail with
   const said = (work: () => string | null): string | null => {
@@ -56,6 +57,7 @@ export function modelsOf(pkg: AgentPackage): { needed: string[]; reserves: strin
 const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = {
   // its reads compare what the question means, and not only its words
   knowledge: ({ reads }) => Object.values(reads).some(isByMeaning),
+  connections: ({ connections }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app'),
 }
 export const featuresOf = (pkg: AgentPackage): string[] => Object.entries(NEEDS_FEATURE).flatMap(([name, needs]) => (needs(pkg) ? [name] : []))
 

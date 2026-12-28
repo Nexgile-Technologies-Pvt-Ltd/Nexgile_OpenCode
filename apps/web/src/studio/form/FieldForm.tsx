@@ -12,9 +12,12 @@ import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { FIELD_NAME_PATTERN, ID_PATTERN, type Json, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { FOCUS } from '../changes/parts'
+import { FilesField } from '../given/FilesField'
+import { isGiven, isMadeUp } from '../given/given'
+import { useFileDesk } from '../given/kept-files'
 import { AnyInput, ChoiceInput, CONTROL, NumberInput, TextInput, type ControlProps } from './inputs'
 import { partWord } from '../edit/things'
-import { choiceWord, fieldWord, wayWord } from './labels'
+import { choiceWord, fieldWord, isKindOfConnections, isOfConnections, wayWord } from './labels'
 import { ValueChoice } from './ValueChoice'
 
 export interface FormContext {
@@ -32,8 +35,14 @@ export interface FormContext {
   problemAt?(path: StepPath): string | null
   /** The titles of the steps of this workflow, by their ids: a value to choose is called by the step that gives it. */
   titles?: ReadonlyMap<string, string>
-  /** Fields that the page shows in its own way. */
-  isHidden?(path: StepPath): boolean
+  /** The ready connections are switched on for this organisation. Without them, what has them already keeps them, and nobody is offered more. */
+  hasConnections?: boolean
+  /** Fields that the page shows in its own way, or not at all. */
+  isHidden?(path: StepPath, field: FormField): boolean
+  /** What the page shows below a field, such as how somebody will read it. */
+  below?(path: StepPath): ReactNode
+  /** The form has a button of its own that saves. A text is taken with each sign then: a word about it that goes when the person leaves the field would move that button away from under their press. */
+  asTyped?: boolean
 }
 
 /** `depth`: how long the path to the form itself is. */
@@ -77,6 +86,14 @@ function useLabel() {
   }
 }
 
+/** The files of a test in this field. Null: it shows as any other value, because it holds something else, or because nobody can choose files here. */
+function useFilesIn({ input, value }: FormField) {
+  const desk = useFileDesk()
+  if (input.kind !== 'file' || !desk) return null
+  const files = value === undefined || value === null ? [] : input.isMany ? value : [value]
+  return Array.isArray(files) && files.every((one) => isGiven(one) && isMadeUp(one)) ? { desk, files, input } : null
+}
+
 /** The field after which the focus goes to, as soon as it is there. */
 function useFocusOn() {
   const keyOf = useKeyOf()
@@ -111,12 +128,14 @@ export interface FieldFormProps extends FormContext {
   last?: readonly string[]
   /** Fields that nobody has to press "+" for. */
   opened?: readonly string[]
+  /** Where the place can have several forms, the person chooses here which one. Without it, something around this form says so, such as the kind of a step. */
+  asksWay?: boolean
 }
 
-export function FieldForm({ field, title, first, last, opened, ...context }: FieldFormProps) {
+export function FieldForm({ field, title, first, last, opened, asksWay, ...context }: FieldFormProps) {
   return (
     <Context.Provider value={{ ...context, depth: field.path.length }}>
-      <Input field={field} first={first} last={last} opened={opened} label={title} isRoot />
+      <Input field={field} first={first} last={last} opened={opened} label={title} isRoot asksWay={asksWay} />
     </Context.Provider>
   )
 }
@@ -136,7 +155,8 @@ function Row({ field, group, isOpened = false, onTaken }: { field: FormField; gr
   const problem = isMissing ? null : (form.problemAt?.(field.path) ?? null)
   const describedBy = [isMissing && `${id}-missing`, field.about && `${id}-about`, problem && `${id}-problem`].filter(Boolean).join(' ') || undefined
   const canTake = !field.isRequired && !field.isMark && field.value !== undefined
-  const isGroup = ['group', 'named', 'list', 'steps'].includes(field.input.kind) && field.ways.length === 0
+  const hasFiles = useFilesIn(field) !== null
+  const isGroup = (hasFiles || ['group', 'named', 'list', 'steps'].includes(field.input.kind)) && field.ways.length === 0
   return (
     <div className="flex min-w-0 flex-col gap-1" role={isGroup ? 'group' : undefined} aria-labelledby={isGroup ? `${id}-label` : undefined} aria-describedby={isGroup ? describedBy : undefined} data-field={keyOf(field.path)}>
       <div className="flex min-h-7 min-w-0 items-center gap-1">
@@ -157,6 +177,7 @@ function Row({ field, group, isOpened = false, onTaken }: { field: FormField; gr
       </div>
       {field.about && <p id={`${id}-about`} dir="auto" className={isAsked ? 'text-label-sm text-secondary wrap-anywhere' : 'sr-only'}>{field.about}</p>}
       <Input field={field} label={label} id={id} describedBy={describedBy} isWrong={problem !== null} />
+      {field.value !== undefined && form.below?.(field.path)}
       {problem && <p id={`${id}-problem`} dir="auto" className="text-label-sm text-destructive wrap-anywhere" data-field-problem="">{problem}</p>}
     </div>
   )
@@ -170,21 +191,22 @@ interface InputProps extends Omit<ControlProps, 'id'> {
   last?: readonly string[]
   opened?: readonly string[]
   isRoot?: boolean
+  asksWay?: boolean
 }
 
 /** The control of a field. Where it can have several forms, the person says first which one. */
-function Input({ field, label, id = '', first, last, opened, isRoot, describedBy, isWrong }: InputProps) {
+function Input({ field, label, id = '', first, last, opened, isRoot, asksWay, describedBy, isWrong }: InputProps) {
   const { t } = useTranslation()
-  const { files, file, disabled, onSet } = useForm()
+  const { files, file, disabled, onSet, hasConnections } = useForm()
   const { ways, way, path, value } = field
-  if (ways.length === 0 || isRoot) return <Value field={field} label={label} id={id} first={first} last={last} opened={opened} describedBy={describedBy} isWrong={isWrong} />
+  if (ways.length === 0 || (isRoot && !asksWay)) return <Value field={field} label={label} id={id} first={first} last={last} opened={opened} describedBy={describedBy} isWrong={isWrong} />
   const ids = ways.map((one) => one.id)
   return (
     <>
       <div data-ways="">
         <ChoiceInput
-          id={id} value={way ?? null} isRequired={field.isRequired || value !== undefined} describedBy={describedBy} isWrong={isWrong} disabled={disabled}
-          options={ids.map((one) => ({ value: one, label: wayWord(t, ids, one, path) }))}
+          id={id} label={isRoot ? label : undefined} value={way ?? null} isRequired={field.isRequired || value !== undefined} describedBy={describedBy} isWrong={isWrong} disabled={disabled}
+          options={ids.filter((one) => hasConnections || one === way || !isOfConnections(ids, one, path)).map((one) => ({ value: one, label: wayWord(t, ids, one, path) }))}
           onCommit={(next) => onSet(path, next === null ? undefined : valueInWay(files, file, path, next), label)}
         />
       </div>
@@ -195,12 +217,13 @@ function Input({ field, label, id = '', first, last, opened, isRoot, describedBy
 
 function Value({ field, label, id, first, last, opened, describedBy, isWrong, isInWay }: Omit<InputProps, 'id' | 'isRoot'> & { id: string; isInWay?: boolean }) {
   const { t } = useTranslation()
-  const { part, files, file, disabled, onSet, titles = NO_TITLES } = useForm()
+  const { part, files, file, disabled, onSet, titles = NO_TITLES, asTyped, hasConnections } = useForm()
   const { input, value, path, takes } = field
   // Below the choice of a form, and in a file that is one text, no label stands beside the control
-  const control = { id, label: isInWay || path.length === 0 ? label : undefined, describedBy, isWrong, disabled }
+  const control = { id, label: isInWay || path.length === 0 ? label : undefined, describedBy, isWrong, disabled, asTyped }
   /** An empty field is no field, except where the form of the group rests on it. */
   const set = (next: Json | undefined) => onSet(path, next === '' || next === undefined ? (field.isMark || isInWay ? '' : undefined) : next, label)
+  const given = useFilesIn(field)
   const isReference = takes !== undefined && typeof value === 'string' && value.includes('${')
   const choose = takes && !disabled && <ValueChoice files={files} file={file} field={field} label={label} titles={titles} onChoose={(text) => onSet(path, text, label)} />
   const asText = (form: Parameters<typeof TextInput>[0]['form'], most?: number) => <TextInput {...control} form={form} example={form === 'expression' && !DECIDES.has(String(path.at(-1))) ? '${input.amount}' : undefined} most={most} isLong={path.length === 0} value={typeof value === 'string' ? value : isEmpty(value) ? '' : textOfValue(value)} onCommit={set} />
@@ -214,13 +237,21 @@ function Value({ field, label, id, first, last, opened, describedBy, isWrong, is
       const words = (
         <ChoiceInput
           {...control} isRequired={field.isRequired} value={isEmpty(value) ? null : String(value)} onCommit={(next) => set(next === null ? undefined : input.options.find((one) => String(one) === next) ?? next)}
-          options={[...input.options, ...(isEmpty(value) || input.options.some((one) => one === value) ? [] : [value as Json])].map((one) => ({ value: String(one), label: choiceWord(t, part, path, one) }))}
+          options={[...input.options.filter((one) => hasConnections || one === value || !isKindOfConnections(part, path, one)), ...(isEmpty(value) || input.options.some((one) => one === value) ? [] : [value as Json])].map((one) => ({ value: String(one), label: choiceWord(t, part, path, one) }))}
         />
       )
       // One of the words, or one that an earlier step found out
       return takes ? <>{isReference ? asText('expression') : words}{choose}</> : words
     }
     case 'open': return null
+    case 'file':
+      if (!given) return input.isMany || typeof value === 'object' ? <AnyInput {...control} value={value} onCommit={set} /> : asText('line')
+      return (
+        <FilesField
+          desk={given.desk} field={String(field.name)} title={label} takes={{ most: input.isMany ? (input.most ?? MOST_FILES) : 1, types: input.types ?? null, maxBytes: Infinity }} value={given.files} disabled={disabled} describedBy={describedBy} isWrong={isWrong}
+          onChange={(files) => onSet(path, files.length === 0 ? undefined : ((input.isMany ? files : files[0]) as Json), label)}
+        />
+      )
   }
   // What a value can be, a fixed one or a reference
   return (
@@ -239,6 +270,9 @@ function Value({ field, label, id, first, last, opened, describedBy, isWrong, is
     </>
   )
 }
+
+/** Of a list whose shape names no limit. */
+const MOST_FILES = 50
 
 // --- The name of something -------------------------------------------------------------------------------------------------------------
 
@@ -288,7 +322,7 @@ function Fields({ field, fields, first = [], last = [], opened: atOnce = [] }: {
     const [early, late] = [first.indexOf(String(name)), last.indexOf(String(name))]
     return early >= 0 ? early - first.length : late >= 0 ? late + 1 : 0
   }
-  const all = fields.filter((one) => !isHidden?.(one.path) && !isSettled(one)).sort((a, b) => place(a) - place(b))
+  const all = fields.filter((one) => !isHidden?.(one.path, one) && !isSettled(one)).sort((a, b) => place(a) - place(b))
   const isShown = (one: FormField) => one.value !== undefined || (atOnce.includes(String(one.name)) && !one.isIdle) || (one.isRequired && !one.isIdle) || (opened.has(keyOf(one.path)) && !one.isIdle)
   const more = all.filter((one) => !isShown(one) && !one.isIdle)
   const open = (one: FormField) => {
@@ -354,7 +388,7 @@ function Entry({ title, about, isOpen, onOpen, buttons, children, path }: { titl
 
 function List({ field, input, label }: { field: FormField; input: Extract<FormField['input'], { kind: 'list' }>; label: string }) {
   const { t } = useTranslation()
-  const { files, file, disabled, onSet } = useForm()
+  const { files, file, disabled, onSet, hasConnections } = useForm()
   const keyOf = useKeyOf()
   const { root, focusOn } = useFocusOn()
   const { path } = field
@@ -417,7 +451,7 @@ function List({ field, input, label }: { field: FormField; input: Extract<FormFi
       {!disabled && !isFull && !isAdding && (
         <div className="flex min-w-0 flex-wrap gap-1.5">
           {isOfGroups && ways.length > 1
-            ? ways.map((way) => <button key={way} type="button" className={CHIP} aria-label={t('studio.form.addToAs', { name: label, way: wayWord(t, ways, way, next) })} onClick={once(() => add(way))} data-add={way}><Plus aria-hidden="true" className="size-3.5 shrink-0" />{wayWord(t, ways, way, next)}</button>)
+            ? ways.filter((way) => hasConnections || !isOfConnections(ways, way, next)).map((way) => <button key={way} type="button" className={CHIP} aria-label={t('studio.form.addToAs', { name: label, way: wayWord(t, ways, way, next) })} onClick={once(() => add(way))} data-add={way}><Plus aria-hidden="true" className="size-3.5 shrink-0" />{wayWord(t, ways, way, next)}</button>)
             : <button type="button" className={CHIP} aria-label={t('studio.form.addTo', { name: label })} onClick={once(() => (isOfGroups ? add() : (setIsAdding(true), focusOn(next))))} data-add=""><Plus aria-hidden="true" className="size-3.5 shrink-0" />{t('studio.form.addShort')}</button>}
         </div>
       )}

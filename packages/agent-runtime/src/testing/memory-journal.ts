@@ -28,8 +28,8 @@ export class MemoryJournal implements Journal {
 
   async runBegins(start: RunStart): Promise<void> {
     if (!this.runs.has(start.scope.runId)) this.runs.set(start.scope.runId, { start: structuredClone(start), state: 'running', result: null, observationIds: [] })
-    const { scope, workflow, startedBy, input } = start
-    await this.record.append({ scope, eventKey: 'run.started', actor: actorOf(startedBy), event: { type: 'run.started', v: 1, workflow, startedBy, input } })
+    const { scope, workflow, startedBy, input, passOn } = start
+    await this.record.append({ scope, eventKey: 'run.started', actor: actorOf(startedBy), event: { type: 'run.started', v: 2, workflow, startedBy, input, headers: { ...passOn } } })
   }
 
   async runGoesOn(scope: RunScope): Promise<void> {

@@ -41,6 +41,8 @@ export type Input =
   | { kind: 'named'; fields: FormField[]; form: 'id' | 'field_name' | 'any'; canAdd: boolean }
   /** A value of any shape: a fixed one, a reference, or a group of them. */
   | { kind: 'any' }
+  /** A file that a person gives in a test: its name and its text, or a list of them. */
+  | { kind: 'file'; isMany: boolean; most?: number; types?: string[] }
   /** Steps are put in order in the picture. */
   | { kind: 'steps'; count: number }
   /** One of several forms, and nobody has said which. */
@@ -88,7 +90,7 @@ const PATTERNS = new Map<string, TextForm>([
 ])
 const BY_NAME: Readonly<Record<string, TextForm>> = { time_zone: 'time_zone', cron: 'schedule' }
 /** These have room for long names, and are one line all the same. */
-const ONE_LINE = new Set(['ref', 'source', 'place', 'table', 'column', 'function', 'version', 'tool'])
+const ONE_LINE = new Set(['ref', 'source', 'place', 'table', 'column', 'function', 'version', 'tool', 'prompt'])
 /** From here on, a text is more than a title. */
 const LONG = 500
 
@@ -106,13 +108,20 @@ function inputOfData(shape: DataSchema): Input {
   switch (shape.type) {
     case 'string': {
       if (shape.enum) return { kind: 'choice', options: shape.enum }
-      const form: TextForm = shape.format === 'date' ? 'date' : shape.format === 'date-time' ? 'moment' : shape.format === 'decimal' ? 'amount' : (shape.maxLength ?? 0) > LONG ? 'lines' : 'line'
+      const form: TextForm = shape.format === 'date' ? 'date' : shape.format === 'date-time' ? 'moment' : shape.format === 'decimal' ? 'amount' : (shape.maxLength ?? 0) > LONG || shape.format === 'sql' || shape.format === 'openapi' ? 'lines' : 'line'
       return { kind: 'text', form, ...(shape.maxLength !== undefined && { most: shape.maxLength }) }
     }
     case 'integer': return shape.enum ? { kind: 'choice', options: shape.enum } : { kind: 'number', ...(shape.minimum !== undefined && { least: shape.minimum }), ...(shape.maximum !== undefined && { most: shape.maximum }) }
     case 'boolean': return { kind: 'yesNo' }
     default: return { kind: 'any' }
   }
+}
+/** In a test stands the file itself where a workflow has its number: in the input, and in an answer. Null: this place has none. */
+function filesOfTestAt(part: PartName, path: StepPath, shape: DataSchema): Input | null {
+  if (part !== 'tests' || (path[0] !== 'input' && path[0] !== 'answers')) return null
+  const one = shape.type === 'array' ? shape.items : shape
+  if (one.type !== 'string' || one.format !== 'file') return null
+  return { kind: 'file', isMany: shape.type === 'array', ...(shape.type === 'array' && shape.maxItems !== undefined && { most: shape.maxItems }), ...(one.types && { types: one.types }) }
 }
 const DATA_TYPES: readonly unknown[] = ['string', 'integer', 'boolean', 'array', 'object']
 const isShape = (value: unknown): value is DataSchema => isFields(value) && DATA_TYPES.includes(value.type)
@@ -127,9 +136,9 @@ const has = (value: Readonly<Record<string, unknown>>, name: string) => value[na
 /** The fields that the format refuses beside others that are there. */
 function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, unknown>>): string[] {
   if (value.type === 'string') {
-    const ofFile = value.format === 'file' ? [] : ['types', 'max_bytes']
-    if (value.format !== 'decimal') return ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as', ...ofFile]
-    return [...(has(value, 'currency') ? ['currency_field'] : has(value, 'currency_field') ? ['currency'] : []), ...ofFile]
+    const ofOthers = [...(value.format === 'file' ? [] : ['types', 'max_bytes']), ...(value.format === 'sql' ? [] : ['database'])]
+    if (value.format !== 'decimal') return ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as', ...ofOthers]
+    return [...(has(value, 'currency') ? ['currency_field'] : has(value, 'currency_field') ? ['currency'] : []), ...ofOthers]
   }
   if (value.kind === 'wait') {
     const ways = ['for', 'until', 'event']
@@ -214,6 +223,8 @@ class Form {
       return open({ kind: 'text', form: textForm(schema, path), ...(schema.maxLength !== undefined && { most: schema.maxLength }) }, ways, way)
     }
     const known = shape ?? this.shapeAt(path)
+    const files = isShape(known) ? filesOfTestAt(part, path, known) : null
+    if (files) return whole(files, ways, way)
     return open(isShape(known) ? inputOfData(known) : { kind: 'any' }, ways, way)
   }
 

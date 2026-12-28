@@ -18,6 +18,7 @@ export const PROBLEM_WORDS: Readonly<Record<StudioGitProblemCode, { title: strin
   folder_gone: { title: 'studio.git.problem.folderGone', text: 'studio.git.problem.folderGoneText' },
   not_readable: { title: 'studio.git.problem.notReadable', text: 'studio.git.problem.notReadableText' },
   limit: { title: 'studio.git.problem.limit', text: 'studio.git.problem.limitText' },
+  locked: { title: 'studio.git.problem.locked', text: 'studio.git.problem.lockedText' },
   secret: { title: 'studio.git.problem.secret', text: 'studio.git.problem.secretText' },
   repository_gone: { title: 'studio.git.problem.repositoryGone', text: 'studio.git.problem.repositoryGoneText' },
   branch_gone: { title: 'studio.git.problem.branchGone', text: 'studio.git.problem.branchGoneText' },

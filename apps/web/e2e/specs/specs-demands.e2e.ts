@@ -135,7 +135,7 @@ test("a tender of 300 demands: read, 100 changed at once and taken back, and the
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Trading system', key: 'TRA' })
   await upload(team, project.id, 'Annex A.xlsx', tenderExcel())
-  await openShown(page, team, specsPaths.project(team.orgSlug, 'TRA'), page.locator('[data-project-tabs]'))
+  await openShown(page, team, specsPaths.project(team.orgSlug, 'TRA'), page.locator('[data-project-tabs], nav[data-project-menu]'))
   await goToProjectTab(page, 'demands')
   await expect(page.locator('[data-demands-empty]')).toContainText(en('specs.demands.emptyWriter'))
 

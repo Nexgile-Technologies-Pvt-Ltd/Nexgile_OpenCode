@@ -27,6 +27,7 @@ import type { RulesInUse, RunTime, StepRule, StepSkill } from './own-tools.ts'
 import type { ToRepair } from './model-step.ts'
 import type { KnowledgeEntry, SourceText, WithheldEntry, WrittenName } from './prompt.ts'
 import type { SameQuestions } from './same-questions.ts'
+import type { AnswerReader } from './live-answer.ts'
 import type { AnswerSource, Source } from './sources.ts'
 import type { SourceAnswers } from '../knowledge/answers.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
@@ -59,6 +60,16 @@ export interface ChatMessage {
 /** What the step gives in a conversation. */
 export type ChatAnswer = { text: string; sources: AnswerSource[] }
 
+/** A prompt of a server that belongs to the instructions of the agent. People have approved it with a sign in place of each value. */
+export interface StepPrompt {
+  ref: ToolRef
+  title: string
+  /** What its read gets: a sign for each value, so the server never sees the value itself. */
+  signs: JsonObject
+  /** The values, which the agent gets as data. A text says why they cannot be made out of this input. */
+  values: JsonObject | string
+}
+
 export interface AgentStepRequest {
   /** Unique in the run: the step's id, with the item of an `each` and the round of a `repeat`. */
   key: string
@@ -69,6 +80,7 @@ export interface AgentStepRequest {
     id: string
     role: string
     instructions: string
+    prompts?: readonly StepPrompt[]
     /** A role of `models.yaml`, such as `main`. */
     model: string
     /** Exactly the reads and actions that the agent's file names. */
@@ -123,6 +135,8 @@ export interface AgentStepRequest {
   waitsForRepair?: readonly ToRepair[]
   /** A person waits for the answer at this moment: they hear early that a model does not answer. */
   isWatched?: boolean
+  /** Reads the answer in a conversation while the model writes it, and hears of the tools, also of those of a helper. Left out: nobody does. */
+  reader?: AnswerReader
   /** The budgets that this agent shares with others, beside its own limits. */
   budgets?: readonly SharedBudget[]
   /** The agent that asked, when this one works as its helper. */
@@ -152,6 +166,8 @@ export interface AgentStepServices {
   files: CaseFiles
   /** What agents remember from one case for the next one. */
   memory: AgentMemory
+  /** Hears of what went wrong beside the work, such as an answer that could not be shown while it came. The work goes on. */
+  onProblem?(what: 'answer_not_shown', error: unknown): void
 }
 
 export type AgentStepFailure =
@@ -171,6 +187,10 @@ export type AgentStepFailure =
   | 'content_refused'
   /** An action was started and nobody knows its result. A person has to look before the work goes on. */
   | 'action_unknown'
+  /** A prompt of its instructions cannot be used: the server has changed it, does not answer, or may not be used. */
+  | 'prompt_refused'
+  /** The person who asked has stopped the answer. */
+  | 'not_wanted'
   /** It asked a helper the same three times and got the same answer, and nothing new came in between. */
   | 'in_circles'
   /** The time of the run was over. What was under way came to its end. */

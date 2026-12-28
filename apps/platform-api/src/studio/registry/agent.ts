@@ -51,7 +51,7 @@ export async function agentPage(tx: OrgTx, projectId: string, id: string, now: n
   const note = (await db.listNotes(tx, projectId)).find(({ agent }) => agent === id)
   const from = daysAgo(now, L.days)
   const told = toldOf(agents, await db.projectsOfPackages(tx), { runtimes, works: await db.worksSince(tx, from), heard: await db.heardOfAgents(tx) })
-  const item = ownItem(found, note, folders, told, now)
+  const item = ownItem(found, note, folders, told, await db.lookedAt(tx), now)
 
   const counted = new Set(told.placesOf.get(`${projectId} ${id}`))
   const packages = [...new Set([...counted].map((place) => (told.works.get(place) ?? told.heard.get(place))!.package))]

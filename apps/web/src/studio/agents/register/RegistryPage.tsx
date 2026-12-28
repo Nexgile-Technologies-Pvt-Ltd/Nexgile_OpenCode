@@ -1,0 +1,286 @@
+/**
+ * Every agent of the organisation, `/o/:orgSlug/studio/agents` (LIB-1, docs/agents/agents-list.md): what it does, who answers for it, and how it
+ * is. Also those of other platforms. The words, the filters and the order stand in the address. Whoever may change packages chooses some or
+ * all of them, and puts them into a folder, gives them a tag or names who answers.
+ */
+import { useCallback, useId, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ArrowLeft, Bot, Download, Plus, Search } from 'lucide-react'
+import { written } from '@nexgile/agent-spec/signs'
+import {
+  memberAllows, ownerKey, STATES_AT_WORK, STUDIO_AGENT_DOES, STUDIO_AGENT_STATES, STUDIO_AGENTS_LIMITS, STUDIO_REGISTRY_KINDS, STUDIO_REGISTRY_LIMITS as L, STUDIO_REGISTRY_SORTS,
+  type PlatformClient, type StudioRegistryItem, type StudioRegistryList, type StudioRegistrySort, type StudioRegistryView,
+} from '@nexgile/platform-client'
+import { formatNumber, formatRelative } from '../../../format'
+import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
+import { SecondaryButton } from '../../../pages/page-parts'
+import { saveBlobAs } from '../../../settings/audit-export'
+import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
+import { LoadingRows } from '../../../shell/LoadingState'
+import { useCurrentOrg } from '../../../shell/OrgRoute'
+import { usePageHeadingFocus } from '../../../shell/page-heading'
+import { platform } from '../../../shell/platform'
+import { navigateShell, useShellSearch } from '../../../shell/router'
+import { ShellLink } from '../../../shell/ShellLink'
+import { useShellTitle } from '../../../shell/titles'
+import { useTypedSearch } from '../../../shell/use-typed-search'
+import { fileNameOf } from '../../../specs/demands/model'
+import { LINK, MoreButton, Problem, SaidHere } from '../../changes/parts'
+import { useRead } from '../../changes/use-read'
+import type { StudioClient } from '../../home-store'
+import { STUDIO_PAGE } from '../../layout'
+import { FIELD } from '../../ontology/parts'
+import { studioNewOutsideAgentPath, studioPath, studioStorePath } from '../../paths'
+import { useStep } from '../../release/parts'
+import { useWhileOn } from '../../while-on'
+import { NoteDialog, Refused, type NoteKind } from './dialogs'
+import { FilterMenu, type Option } from './FilterMenu'
+import { EVERYTHING, filtersOf, filtersPath, isFiltered, keyOfItem, withFilters, type FilterName, type Filters } from './filters'
+import { DOES_WORDS, ownerWords, registryProblem, SORT_WORDS, STATE_WORDS } from './registry-words'
+import { Rows } from './Rows'
+import { canKeep, KeepDialog, SidePanel } from './SidePanel'
+import { useRegistry, type Registry } from './use-registry'
+
+/** `download`: the file with all agents. */
+export type RegistryClient = StudioClient & Pick<PlatformClient, 'download'>
+
+const KIND_WORDS = { own: 'studio.registry.kind.own', outside: 'studio.registry.kind.outside' } as const
+const TOOL_WORDS = { read: 'studio.registry.tool.read', action: 'studio.registry.tool.action', rule: 'studio.registry.tool.rule' } as const
+/** A Runtime tells how its agents do every half minute. */
+const REFRESH_MS = 60_000
+const NO_VIEWS: readonly StudioRegistryView[] = []
+
+/** The filters of the bar, in their order. One that has nothing to choose from stays away, unless something is chosen there. */
+function useFilters(choices: StudioRegistryList['choices'], filters: Filters): { name: FilterName; label: string; options: Option[] }[] {
+  const { t } = useTranslation()
+  return useMemo(() => {
+    const { owners, nobody, models, tools, states, does, kinds, runtimes, projects } = choices
+    const all: { name: FilterName; label: string; options: Option[]; least: number }[] = [
+      { name: 'owner', label: t('studio.registry.column.owner'), least: 0, options: [{ key: 'nobody', label: t('studio.registry.nobody'), count: nobody }, ...owners.map(({ owner, count }) => ({ key: ownerKey(owner), label: ownerWords(t, owner), count }))] },
+      { name: 'model', label: t('studio.registry.filter.model'), least: 1, options: models.map(({ model, count }) => ({ key: model, label: written(model), count })) },
+      { name: 'tool', label: t('studio.registry.filter.tool'), least: 1, options: tools.map(({ kind, id, count }) => ({ key: `${kind}:${id}`, label: t(TOOL_WORDS[kind], { tool: id }), count })) },
+      { name: 'state', label: t('studio.registry.column.state'), least: 0, options: STUDIO_AGENT_STATES.filter((state) => states[state] > 0 || filters.state === state).map((state) => ({ key: state, label: t(state === 'works' ? 'studio.registry.filter.atWork' : STATE_WORDS[state].label), count: states[state] })) },
+      { name: 'kind', label: t('studio.registry.filter.kind'), least: 0, options: STUDIO_REGISTRY_KINDS.map((kind) => ({ key: kind, label: t(KIND_WORDS[kind]), count: kinds[kind] })) },
+      { name: 'does', label: t('studio.registry.column.does'), least: 0, options: STUDIO_AGENT_DOES.map((one) => ({ key: one, label: t(DOES_WORDS[one].label), count: does[one] })) },
+      { name: 'runtime', label: t('studio.registry.filter.runtime'), least: 1, options: runtimes.map(({ id, name, count }) => ({ key: id, label: written(name), count })) },
+      { name: 'project', label: t('studio.registry.filter.project'), least: 2, options: projects.map(({ id, title, count }) => ({ key: id, label: written(title), count })) },
+    ]
+    return all.filter(({ name, options, least }) => options.length >= least || filters[name] !== undefined)
+  }, [t, choices, filters])
+}
+
+/** What nobody answers for, and what nobody uses: said by name, with the way to them. */
+function Named({ said: { named }, filters, orgSlug }: { said: StudioRegistryList; filters: Filters; orgSlug: string }) {
+  const { t } = useTranslation()
+  const { nobody, unused } = named
+  const lines = [
+    nobody > 0 && filters.owner !== 'nobody' && { name: 'nobody', words: t('studio.registry.named.nobody', { count: nobody, number: formatNumber(nobody) }), to: { ...EVERYTHING, owner: 'nobody' } },
+    unused > 0 && filters.unused !== 'yes' && { name: 'unused', words: t('studio.registry.named.unused', { count: unused, number: formatNumber(unused), days: L.unusedDays }), to: { ...EVERYTHING, unused: 'yes' as const } },
+  ].filter((line) => line !== false)
+  if (lines.length === 0) return null
+  return (
+    <ul role="list" className="flex min-w-0 flex-col gap-1 rounded-lg border border-info/40 bg-info-tint px-3 py-2 text-label-sm" data-registry-named="">
+      {lines.map(({ name, words, to }) => <li key={name} className="min-w-0 wrap-anywhere">{words} <ShellLink href={filtersPath(orgSlug, to)} className={`${LINK} inline-flex min-h-6 items-center underline underline-offset-2`} data-named={name}>{t('studio.registry.named.show')}</ShellLink></li>)}
+    </ul>
+  )
+}
+
+export interface RegistryViewProps {
+  client: RegistryClient
+  orgId: string
+  orgSlug: string
+  list: Registry
+  views: readonly StudioRegistryView[]
+  onViews(): void
+  filters: Filters
+  onFilters(next: Filters): void
+  mayEdit: boolean
+  mayDecide: boolean
+  now: number
+}
+
+export function RegistryView({ client, orgId, orgSlug, list, views, onViews, filters, onFilters, mayEdit, mayDecide, now }: RegistryViewProps) {
+  const { t } = useTranslation()
+  const { said, items, error, reading, readingMore, again, more, rest } = list
+  const id = useId()
+  const heading = usePageHeadingFocus()
+  useShellTitle('studio.agents.title')
+  const [words, setWords] = useTypedSearch(filters.search, (search) => onFilters(withFilters(filters, { search })))
+  const csv = useStep(undefined, registryProblem)
+  const [dialog, setDialog] = useState<NoteKind | 'keep' | null>(null)
+  const [done, setDone] = useState<string | null>(null)
+  // Whoever looks for something else has chosen nothing there yet: what cannot be seen is not changed
+  const place = filtersPath('', { ...filters, sort: EVERYTHING.sort })
+  const [choice, setChoice] = useState<{ place: string; keys: ReadonlySet<string> }>({ place, keys: new Set() })
+  const keys = choice.place === place ? choice.keys : new Set<string>()
+  // Whoever may only look at a project notes nothing about its agents
+  const mine = items.filter(({ onlyLooks }) => !onlyLooks)
+  const chosen = mine.filter((item) => keys.has(keyOfItem(item)))
+  const choose = (some: readonly string[], isChosen: boolean) => {
+    setDone(null)
+    setChoice({ place, keys: new Set(isChosen ? [...keys, ...some] : [...keys].filter((key) => !some.includes(key))) })
+  }
+  const isNone = said !== null && said.all === 0 && said.waiting === 0
+  const save = () => void csv.run('csv', async () => {
+    const res = await client.download('studio.registry.csv', { params: { orgId }, query: filters })
+    saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), 'agents.csv'))
+  })
+  const add = mayEdit && (
+    <ShellLink href={studioNewOutsideAgentPath(orgSlug)} className={`${HEADER_ACTION} inline-flex items-center justify-center border border-border bg-background px-4 py-1.5 text-label hover:bg-fill-hover`} data-add-outside=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('studio.registry.newOutside')}</ShellLink>
+  )
+  return (
+    <div className={STUDIO_PAGE} data-studio-registry="" data-ready={said && !reading ? '' : undefined}>
+      <header className="flex min-w-0 flex-col items-start gap-3">
+        <ShellLink href={studioPath(orgSlug)} className={`${PROJECT_BACK} min-h-6`}><ArrowLeft aria-hidden="true" className="size-4 text-accent rtl:rotate-180" />{t('studio.project.back')}</ShellLink>
+        <div className="flex w-full min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
+          <div className="flex min-w-0 max-w-5xl flex-1 flex-col gap-1">
+            <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t('studio.agents.title')}</h1>
+            <p className={PAGE_DESCRIPTION}>{t('studio.registry.intro')}</p>
+          </div>
+          {said && !isNone && (
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {add}
+              <SecondaryButton onClick={save} disabled={csv.busy !== null} aria-busy={csv.busy !== null} className={HEADER_ACTION} data-registry-csv=""><Download aria-hidden="true" className="size-4 shrink-0" />{t(csv.busy ? 'studio.registry.csv.busy' : 'studio.registry.csv.save')}</SecondaryButton>
+            </div>
+          )}
+        </div>
+      </header>
+      <Refused error={csv.error} />
+      {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
+      {!said && error === null && <LoadingRows label={t('studio.agents.loading')} />}
+      {isNone && (
+        <section className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-raised px-4 py-10 text-center shadow-lift-1" data-agents-none="">
+          <span className="grid size-12 place-items-center rounded-2xl border border-accent/15 bg-accent-tint text-accent"><Bot aria-hidden="true" className="size-6" strokeWidth={1.75} /></span>
+          <h2 className="text-label-lg font-semibold">{t('studio.agents.noneTitle')}</h2>
+          <p className="max-w-md text-label text-secondary">{t('studio.registry.noneText')} <ShellLink href={studioStorePath(orgSlug)} className="font-medium text-accent hover:text-foreground">{t('studio.home.toStore')}</ShellLink></p>
+          {add}
+        </section>
+      )}
+      {said && !isNone && (
+        <>
+          <Named said={said} filters={filters} orgSlug={orgSlug} />
+          <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[13rem_minmax(0,1fr)]">
+            <SidePanel client={client} orgId={orgId} orgSlug={orgSlug} said={said} filters={filters} views={views} mayEdit={mayEdit} mayDecide={mayDecide} onRead={again} onViews={onViews} onFilters={onFilters} />
+            <div className="flex min-w-0 flex-col gap-3">
+              <Tools id={id} said={said} filters={filters} words={words} onWords={setWords} onFilters={onFilters} />
+              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm">
+                <p role="status" className="text-secondary" data-found={reading ? undefined : said.total}>
+                  {said.waiting > 0 ? t('studio.agents.waiting', { count: said.waiting, number: formatNumber(said.waiting) })
+                    : isFiltered(filters) ? t('studio.agents.found', { count: said.total, number: formatNumber(said.total), all: formatNumber(said.all) })
+                      : t('studio.agents.count', { count: said.all, number: formatNumber(said.all) })}
+                </p>
+                {isFiltered(filters) && <ShellLink href={filtersPath(orgSlug, { ...EVERYTHING, sort: filters.sort })} className={`${LINK} inline-flex min-h-6 items-center`} data-registry-clear="">{t('studio.registry.filter.clear')}</ShellLink>}
+                {canKeep(filters, views) && <button type="button" onClick={() => setDialog('keep')} className={`${LINK} min-h-6 outline-none`} data-registry-keep="">{t('studio.registry.views.keep')}</button>}
+              </div>
+              {said.isCut && <p className="text-label-sm" data-agents-cut="">{t('studio.agents.cut', { number: formatNumber(STUDIO_AGENTS_LIMITS.looked) })}</p>}
+              {items.length === 0 && !reading && <p className="text-label" data-found-none="">{t('studio.agents.foundNone')}</p>}
+              {items.length > 0 && <Rows items={items} orgSlug={orgSlug} now={now} chosen={mayEdit && mine.length > 0 ? keys : null} onChoose={choose} showsFolder={filters.folder === undefined} />}
+              {said.next !== null && !reading && <MoreButton reading={readingMore} onMore={more} className="self-center" data-agents-more="">{t('studio.agents.showMore')}</MoreButton>}
+              {items.length > 0 && (
+                <ChosenBar
+                  items={items} chosen={chosen} mayEdit={mayEdit && mine.length > 0} now={now} done={done} onNote={setDialog} onNone={() => choose([...keys], false)}
+                  onAll={said.next !== null && chosen.length === mine.length ? async () => { const all = await rest(L.atOnce); if (all) choose(all.map(keyOfItem), true) } : null} total={Math.min(said.total, L.atOnce)} reading={readingMore}
+                />
+              )}
+            </div>
+          </div>
+          {dialog === 'keep' && <KeepDialog client={client} orgId={orgId} filters={filters} onKept={onViews} onClose={() => setDialog(null)} />}
+          {dialog !== null && dialog !== 'keep' && chosen.length > 0 && (
+            <NoteDialog
+              kind={dialog} client={client} orgId={orgId} items={chosen} choices={said.choices} onClose={() => setDialog(null)} onChanged={again}
+              onDone={(count) => setDone(t('studio.registry.note.done', { count, number: formatNumber(count) }))}
+            />
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+function Tools({ id, said, filters, words, onWords, onFilters }: { id: string; said: StudioRegistryList; filters: Filters; words: string; onWords(words: string): void; onFilters(next: Filters): void }) {
+  const { t } = useTranslation()
+  const menus = useFilters(said.choices, filters)
+  return (
+    <div role="search" aria-label={t('studio.agents.find')} className="flex min-w-0 flex-wrap items-center gap-2" data-registry-tools="">
+      <div className="relative flex min-w-0 flex-1 basis-60 items-center">
+        <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 size-4 text-secondary" />
+        <input id={`${id}-words`} type="search" dir="auto" aria-label={t('studio.registry.words')} placeholder={t('studio.registry.words')} maxLength={STUDIO_AGENTS_LIMITS.search} value={words} onChange={(event) => onWords(event.target.value)} className={`${FIELD} h-9 w-full ps-8 text-label-sm max-sm:h-11`} data-find-agent="" />
+      </div>
+      <label className="flex min-w-0 max-w-full items-center gap-2 text-label-sm lg:order-1">
+        <span className="shrink-0 text-secondary">{t('studio.registry.sort.label')}</span>
+        <select value={filters.sort} onChange={(event) => onFilters({ ...filters, sort: event.target.value as StudioRegistrySort })} className={`${FIELD} h-9 min-w-0 text-label-sm max-sm:h-11`} data-registry-sort="">
+          {STUDIO_REGISTRY_SORTS.map((sort) => <option key={sort} value={sort}>{t(SORT_WORDS[sort])}</option>)}
+        </select>
+      </label>
+      <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:order-2">
+        {menus.map(({ name, label, options }) => <FilterMenu key={name} name={name} label={label} options={options} now={filters[name]} onChoose={(key) => onFilters(withFilters(filters, { [name]: key }))} />)}
+        {filters.unused && <button type="button" onClick={() => onFilters(withFilters(filters, { unused: undefined }))} className="inline-flex min-h-8 items-center rounded-full border border-accent bg-accent-tint px-3 py-1 text-label-sm font-medium text-accent outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('studio.registry.filter.takeUnused')} data-filter-unused="">{t('studio.registry.filter.unused', { days: L.unusedDays })} <span aria-hidden="true" className="ms-1.5">×</span></button>}
+      </div>
+    </div>
+  )
+}
+
+const NOTES: readonly { kind: NoteKind; words: string }[] = [
+  { kind: 'folder', words: 'studio.registry.note.folder' }, { kind: 'tags', words: 'studio.registry.note.tag' }, { kind: 'owner', words: 'studio.registry.note.owner' },
+]
+
+interface ChosenBarProps {
+  items: readonly StudioRegistryItem[]
+  chosen: readonly StudioRegistryItem[]
+  mayEdit: boolean
+  now: number
+  done: string | null
+  /** Chooses also those that are not read yet. Null: all are read, or not all of the page are chosen. */
+  onAll: (() => Promise<void>) | null
+  total: number
+  reading: boolean
+  onNote(kind: NoteKind): void
+  onNone(): void
+}
+
+/** Under the list: what to do with those that are chosen, and what "Answers" means. */
+function ChosenBar({ items, chosen, mayEdit, now, done, onAll, total, reading, onNote, onNone }: ChosenBarProps) {
+  const { t } = useTranslation()
+  const asked = items.reduce<string | null>((last, { state, sign }) => (state === 'answers' && sign && (last === null || sign.askedAt > last) ? sign.askedAt : last), null)
+  const count = chosen.length
+  if (!mayEdit && asked === null) return null
+  return (
+    <div className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-sunken px-4 py-3 text-label-sm ${count > 0 ? 'sticky bottom-2 z-10 shadow-lift-1' : ''}`} data-registry-bar={count}>
+      {mayEdit && (count === 0 ? <p className="text-secondary">{t('studio.registry.chosen.none')}</p> : (
+        <div role="group" aria-label={t('studio.registry.chosen.label')} className="flex min-w-0 flex-wrap items-center gap-2">
+          <strong className="font-semibold" data-chosen={count}>{t('studio.registry.chosen.count', { count, number: formatNumber(count) })}</strong>
+          {NOTES.map(({ kind, words }) => <SecondaryButton key={kind} onClick={() => onNote(kind)} className="px-3 text-label-sm max-sm:min-h-11" data-note={kind}>{t(words)}</SecondaryButton>)}
+          {onAll && total > count && <button type="button" aria-disabled={reading} onClick={() => { if (!reading) void onAll() }} className={`${LINK} min-h-8 outline-none`} data-choose-rest="">{t('studio.registry.chosen.all', { count: total, number: formatNumber(total) })}</button>}
+          <button type="button" onClick={onNone} className={`${LINK} min-h-8 outline-none`} data-choose-none="">{t('studio.registry.chosen.clear')}</button>
+        </div>
+      ))}
+      <SaidHere>{done && <p data-note-done="">{done}</p>}</SaidHere>
+      {asked && <p className="text-secondary sm:ms-auto" data-answers-means="">{t('studio.registry.answersMeans', { when: formatRelative(asked, now) })}</p>}
+    </div>
+  )
+}
+
+function OpenRegistry({ client }: { client: RegistryClient }) {
+  const org = useCurrentOrg()
+  const { orgId, slug } = org
+  const filters = filtersOf(useShellSearch())
+  const list = useRegistry(client, orgId, filters)
+  const views = useRead(useCallback((signal: AbortSignal) => client.call('studio.registry.views', { params: { orgId } }, { signal }), [client, orgId]))
+  // While the lists are read again, those of before stay
+  const known = useRef(NO_VIEWS)
+  if (views.value) known.current = views.value.views
+  usePeriodicRefresh(list.refresh, REFRESH_MS)
+  const off = useWhileOn(list.error, orgId)
+  if (off) return off
+  return (
+    <RegistryView
+      client={client} orgId={orgId} orgSlug={slug} list={list} views={known.current} onViews={views.again} filters={filters} onFilters={(next) => navigateShell(filtersPath(slug, next), { replace: true })}
+      mayEdit={memberAllows(org, 'studio.package.edit')} mayDecide={memberAllows(org, 'studio.runtime.manage')} now={list.said ? Date.parse(list.said.at) : 0}
+    />
+  )
+}
+
+/** Another organisation starts anew: nothing of the one before shows. */
+export default function RegistryPage({ client = platform }: { client?: RegistryClient }) {
+  return <OpenRegistry key={useCurrentOrg().orgId} client={client} />
+}

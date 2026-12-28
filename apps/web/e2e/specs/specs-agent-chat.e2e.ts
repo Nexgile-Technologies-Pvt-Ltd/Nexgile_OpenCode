@@ -80,6 +80,7 @@ import { holds } from '../support/waits.ts'
 import { runDocumentAction } from './support/document-actions.ts'
 import { collabStatus, editorContent, editorSpec, openDocument, seedDocument, selectText, SPEC_NAME, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { expectOpenTab } from './support/project-tabs.ts'
 
 const ANA = 'editor@acme.test'
 const BEN = 'member@acme.test'
@@ -389,7 +390,7 @@ test.describe('Ask the agent with runner containers', () => {
 
     // the project's page lists the chat and opens it
     await ana.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/ask`)
-    await expect(ana.locator('[data-project-tab="ask"]')).toHaveAttribute('aria-current', 'page')
+    await expectOpenTab(ana, 'ask')
     await expect(ana.locator('[data-chat-list] [data-chat-item]')).toHaveCount(1)
     await ana.locator(`[data-chat-item="${mine!.id}"]`).click()
     await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done')

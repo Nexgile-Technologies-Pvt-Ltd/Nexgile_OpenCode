@@ -100,6 +100,8 @@ export const ERROR_CODES = {
   // TST-1: tests.
   /** A test case field breaks TST-1's limits (`details.field` such as `body.steps.2.action`, `details.rule`, `details.max`). */
   invalid_test_case: { status: 422, i18nKey: 'specs.tests.errors.invalid' },
+  /** OLD-8: test data that cannot be: the plan, the decisions about columns, a day or a row (`details.field`, `details.rule`, `details.problems`). */
+  invalid_test_data: { status: 422, i18nKey: 'specs.tests.data.errors.invalid' },
   /** TST-3: a test run's field breaks its limits (`details.field`: `body.name` or `body.environment`, `details.rule`, `details.max`). */
   invalid_test_run: { status: 422, i18nKey: 'specs.tests.runs.errors.invalid' },
   /** TST-3: cases a run cannot take: Draft, Deprecated or deleted (`details.cases`: `{ caseId, key, reason }`). */
@@ -352,6 +354,8 @@ export const ERROR_CODES = {
   item_closed: { status: 409, i18nKey: 'specs.cloudRun.errors.itemClosed' },
   /** Items it waits for are not done (`details.keys`); `force: true` starts anyway and the thread's task says so. */
   waits_for_open: { status: 409, i18nKey: 'specs.cloudRun.errors.waitsForOpen' },
+  /** CWK-2: a change was asked for of a run that takes none (`details.reason`: `no_steps`, `no_thread`, `merged` or `rounds`): a new run is the way on. */
+  run_takes_no_change: { status: 409, i18nKey: 'specs.cloudRun.errors.takesNoChange' },
   /** The budget is not above 0 and at most `HND_CLOUD_RUN_MAX_BUDGET_USD` (`details.max`). */
   budget_invalid: { status: 422, i18nKey: 'specs.cloudRun.errors.budgetInvalid' },
   /** `startCloudTask`: the person an automation runs as cannot work in the workspace (owner or editor), or has none that holds the project's repository. */

@@ -4,9 +4,11 @@ import { accessKeyRoutes } from './access-keys.ts'
 import { actionRoutes } from './actions.ts'
 import { agentRoutes } from './agents.ts'
 import { apiFileRoute } from './api-file.ts'
+import { areaAccountRoutes } from './area-accounts.ts'
 import { areaSettingRoutes } from './area-settings.ts'
 import { boxRoutes } from './box.ts'
 import { channelRoutes } from './channels.ts'
+import { connectRoutes } from './connect.ts'
 import { connectionRoutes } from './connections.ts'
 import { conversationRoutes } from './conversations.ts'
 import { decisionRoutes } from './decision.ts'
@@ -22,6 +24,7 @@ import { myConnectionRoutes } from './my-connections.ts'
 import { outsideRoutes } from './outside.ts'
 import { pageRoutes } from './pages.ts'
 import { peopleRoutes } from './people.ts'
+import { programRoutes } from './programs.ts'
 import { recoveryRoutes } from './recovery.ts'
 import { releaseRoutes } from './releases.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
@@ -43,6 +46,8 @@ export const ROUTES: readonly Route[] = [
   ...meRoutes,
   ...connectionRoutes,
   ...myConnectionRoutes,
+  ...areaAccountRoutes,
+  ...connectRoutes,
   ...channelRoutes,
   ...peopleRoutes,
   ...accessKeyRoutes,
@@ -69,6 +74,7 @@ export const ROUTES: readonly Route[] = [
   ...decisionRoutes,
   ...inboxRoutes,
   ...outsideRoutes,
+  ...programRoutes,
   ...telemetryRoutes,
   ...workerRoutes,
   ...doorRoutes,

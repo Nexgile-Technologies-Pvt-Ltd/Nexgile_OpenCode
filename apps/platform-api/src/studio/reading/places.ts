@@ -142,6 +142,7 @@ export function needPlace(): void {
 export const READS_PACKAGES: ReadonlySet<string> = new Set([
   'studio.agents.list',
   'studio.assistant.accept', 'studio.assistant.draft',
+  'studio.judges.ofProject', 'studio.judges.use',
   'studio.map.approve', 'studio.map.checks', 'studio.map.compare', 'studio.map.decide', 'studio.map.drafts', 'studio.map.get', 'studio.map.list', 'studio.map.settings', 'studio.map.source',
   'studio.projects.create',
   'studio.registry.agent', 'studio.registry.csv', 'studio.registry.list',
@@ -150,7 +151,7 @@ export const READS_PACKAGES: ReadonlySet<string> = new Set([
   'studio.store.compare', 'studio.store.putIn', 'studio.store.take', 'studio.store.use',
   'studio.tests.cases', 'studio.tests.createSet', 'studio.tests.decide', 'studio.tests.files', 'studio.tests.get', 'studio.tests.keepPast', 'studio.tests.lookPast', 'studio.tests.make',
   'studio.texts.take',
-  'studio.versions.compare', 'studio.versions.restore', 'studio.versions.save',
+  'studio.versions.compare', 'studio.versions.download', 'studio.versions.restore', 'studio.versions.save',
 ])
 
 /** The handlers, of which those in `READS_PACKAGES` wait for a place before their transaction opens. */

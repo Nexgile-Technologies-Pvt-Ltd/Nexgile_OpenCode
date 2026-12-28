@@ -10,6 +10,53 @@ app's help link. The service is `apps/platform-api/src/feedback/` (SAG-05); when
 Feedback is written by people outside the organisation. Every title, text, name and metadata value is shown as plain
 text, never as a link or markup, and is never run.
 
+## What should happen?
+
+With the [new screens](screen-pieces.md#the-switch), **Feedback** opens on one screen that begins with that question (FDB-2). At the
+left stand the **Themes that grow**, those that most people wrote about this week first, with how many people that are and what asks
+for the theme already (**In work, SHOP-2**, **Requirement exists**, **No requirement**), and under them what is **New, not sorted yet**
+with the symbol of the way it came. At the right stands the theme, or the message, that is open. On a narrow window and on a phone the
+list comes first, and what you open takes its place, with a way back.
+
+The theme begins with the sentence that says [what it is](#what-a-theme-is), and with four answers. The one the agent would take is
+marked. It is never pressed for you, and you need not wait for the agent: while it looks, all answers work.
+
+| Answer | What it does |
+|---|---|
+| **Raise SHOP-2 to urgent** | The work item that covers the theme becomes urgent, a comment on it says why and how many people wrote, and whoever has it is told. It is there while a work item that covers the theme is open. When the item's [ticket](jira.md) sets its priority, nothing changes, and the page says where to raise it. |
+| **Fix it now** | Takes the open work item that covers the theme, or makes one: a bug when the theme or the agent says so. Then [Run in cloud](run-in-cloud.md) opens and shows what it costs. Nothing runs before you start it there. If you may not start Cowork, somebody who may is asked: who has the theme or the item, else the project's Owners and Admins, else another Editor. Where nobody can start it, the item is **Ready** for a person. |
+| **Write a requirement** | Begins a spec from the theme, a bug report for a bug, linked to it. |
+| **Not now** | Asks for the reason, and for the day to look again: a month from today unless you choose another one, at most a year ahead. On that day the question is open again, and who decided it gets a reminder. |
+
+- **A decision is a record**: what, who, when, and the reason. **What was decided** in the menu of the theme lists them all, with what
+  the agent said meanwhile. **Decide again** opens the question once more, and the next answer replaces the last one. Nothing that the
+  first one did is undone.
+- **Two people at once**: the first answer counts. The second person sees what the first decided, and nothing of theirs is changed.
+- Editors, Admins and Owners answer. Everybody else on the project reads the question, the decision and the record.
+
+Under the question stand:
+
+- **What people said**: the words that were [quoted](#quotes) from each message, or how it begins, with where it came from. Text that is
+  longer than a few lines is folded.
+- **How often**: how many people wrote in each of the last 8 weeks. One person who wrote five times is one person. Messages without a
+  name or an address count as one person each, and messages that were declined do not count.
+- **Connected**: the requirements, work items and designs that belong to the theme, with where they stand. **Connections** shows
+  [everything that hangs on it](connections.md) as a map.
+- **More**: the theme's text and status, its [fields](#a-themes-details-fb-2), its [business case](#business-cases) and its links. It is
+  open when something stands in it.
+
+**Sort messages** by dragging one onto a theme, or with its menu: **Move into a theme…** (one that is there, or a new one),
+**Choose several** to move them together, and **Decline it**. In a theme the menu of a message has **Take it out of this theme**: it is New
+again. **Undo** takes each of these back. A message that somebody else changed meanwhile stays as it is, and the page says so.
+
+The list with all filters is under **All feedback** in the menu of the page (`/feedback?view=list`), and the list of themes under **All
+themes**. **Connect** opens the settings of the [feedback form](#the-public-feedback-form) and of
+[your application](#from-your-own-application). Links and filters that you saved before open what they opened then.
+
+In the API: `next` in a theme's own answer (`fix`, `workItem`, `current`, `often`), `people`, `peopleThisWeek`, `cover` and `answered` in
+the themes list, `POST /themes/:themeId/answers` to decide, `GET` there for the record, and `GET /themes/:themeId/reports` for what people
+said ([apps/platform-api/README.md](../../apps/platform-api/README.md)).
+
 ## Who can do what
 
 | | Viewer, Commenter | Editor, Admin, Owner |
@@ -21,6 +68,7 @@ text, never as a link or markup, and is never run.
 | Read quotes on items and themes | yes | yes |
 | Quote words of an item in a theme, remove a quote | no | yes |
 | Make and edit themes, create a work item or spec from a theme | no | yes |
+| Decide [what should happen](#what-should-happen) with a theme | no (they read it) | yes |
 | Set a theme's type, priority, feature, assignee, labels and brief | no (they read them) | yes |
 | Read a theme's business case, its decisions and **Compare cases** | yes | yes |
 | Write a business case, decide it, open it again, say if the value came true (SCP-8) | no | yes |
@@ -36,7 +84,8 @@ role on the project sees nothing of its feedback; its addresses are not found.
 
 ## The inbox
 
-The project's **Feedback** tab (`/o/<organisation>/specs/<KEY>/feedback`) lists every item, newest first, with its key
+The project's **Feedback** tab (`/o/<organisation>/specs/<KEY>/feedback`; with the new screens **All feedback** in the menu of
+[What should happen?](#what-should-happen)) lists every item, newest first, with its key
 (`FB-12`), title, source (**Web form**, **API**, **MCP**, **Member** or **Your application**), status, theme and age, 50 at a time.
 
 - **Filters**: status, theme (or **No theme**), source, when it was **Received** (the last 7, 30 or 90 days; with the new screens, or when the address asks for it), and a search
@@ -300,8 +349,8 @@ Nothing changes until a person applies it. In the chat each change is a proposal
 It is made as the person who presses, with their audit rows, as if they had made it on this page. A proposal whose item
 someone triaged since, or whose theme was archived since, changes nothing and says so, and neither does a new brief, type,
 priority, feature or status of a theme where somebody changed the same field meanwhile; each is applied once. A work
-item is proposed as any other (**Create**). In the automation, each change waits under the
-project's **Needs attention** until the person it runs as, or a project Admin or Owner, approves it
+item is proposed as any other (**Create**). In the automation, each change waits on the
+[project's home](automations.md#calls-waiting-on-the-projects-home) until the person it runs as, or a project Admin or Owner, approves it
 ([Calls that wait for approval](automations.md#calls-that-wait-for-approval)).
 
 - Feedback is written by people outside the team: the agent reads each item's text inside a tag that marks it as data,

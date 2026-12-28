@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { Id, RunNames, runNames, Time } from '../http/fields.ts'
 import type { Runtime } from '../runtime.ts'
 import { packageOf } from '../runs/packages.ts'
+import { FileBehind, filesBehind } from './begun-with.ts'
 import { Fields, fieldsOf, inOrder } from './fields.ts'
 import { mayDecideNow } from './sight.ts'
 import { withTrueValues } from './true-values.ts'
@@ -15,6 +16,7 @@ export const AlikeLine = z.object({
   amount: z.object({ value: z.string(), currency: z.string() }).nullable(),
   input: z.record(z.string(), z.unknown()),
   inputFields: Fields,
+  files: z.array(FileBehind),
   until: Time,
   run: Id,
   ...RunNames,
@@ -43,6 +45,11 @@ export async function alikeOf(runtime: Runtime, area: string, person: PersonInAr
   if (!first?.request.together) return { reason: null, approvals: [] }
   const alike = all.filter(({ row, request }) => row !== first.row && Boolean(request.together) && request.actionId === first.request.actionId && row.amount?.currency === first.row.amount?.currency)
   const shown = [first, ...alike].slice(0, most)
+  const files = await store.inArea(area, async (tx) => {
+    const ofRuns = new Map<string, FileBehind[]>()
+    for (const runId of new Set(shown.map(({ row }) => row.runId))) ofRuns.set(runId, await filesBehind(tx, runId))
+    return ofRuns
+  }, 'inbox.alike')
   // each as its own release has it: a new one can wait beside one of the release before
   const digests = [...new Set(shown.map(({ request }) => request.scope.releaseDigest))]
   const packages = new Map(await Promise.all(digests.map(async (digest) => [digest, await packageOf(runtime, area, digest)] as const)))
@@ -54,7 +61,7 @@ export async function alikeOf(runtime: Runtime, area: string, person: PersonInAr
     reason: first.request.together,
     approvals: await Promise.all(shown.map(async ({ row, request }): Promise<AlikeLine> => {
       const { title, input } = (await withTrueValues(runtime, { area, caseId: row.caseId }, { title: row.title, input: request.input })).view
-      return { id: row.id, title, amount: row.amount, input: inOrder(schemaOf(request), input) as JsonObject, inputFields: fieldsOf(schemaOf(request)), until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, run: row.runId, ...runNames(runs.get(row.runId)) }
+      return { id: row.id, title, amount: row.amount, input: inOrder(schemaOf(request), input) as JsonObject, inputFields: fieldsOf(schemaOf(request)), files: files.get(row.runId) ?? [], until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, run: row.runId, ...runNames(runs.get(row.runId)) }
     })),
   }
 }

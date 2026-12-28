@@ -14,6 +14,7 @@ import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
 import { useKeptOpen } from '../kept-place'
+import { useVersionLocks, VersionLocks, type LocksByVersion } from '../locks/VersionLocks'
 import { comparisonPath, type Pair } from './comparison'
 import { FOCUS, LINK, makerWords, MoreButton, Problem, SCROLLS } from './parts'
 import { usePages, type Pages } from './use-pages'
@@ -22,11 +23,14 @@ const ROW = 'grid min-w-0 grid-cols-1 gap-x-4 gap-y-1.5 border-t border-border p
 const LABEL = 'rounded-full bg-accent-tint px-2 py-0.5 text-label-sm font-medium text-accent'
 
 const MARKS: Readonly<Record<StudioVersionMark, string>> = {
-  release: 'studio.changes.versions.mark.release', tests: 'studio.changes.versions.mark.tests', git: 'studio.changes.versions.mark.git', comparison: 'studio.changes.versions.mark.comparison',
+  release: 'studio.changes.versions.mark.release', tests: 'studio.changes.versions.mark.tests', git: 'studio.changes.versions.mark.git', lock: 'studio.changes.versions.mark.lock',
+  comparison: 'studio.changes.versions.mark.comparison',
 }
 
 interface RowContext {
   newest: number
+  /** What was locked while a version was the newest one. */
+  locks?: LocksByVersion
   pathOf(pair: Pair): string
 }
 
@@ -71,6 +75,7 @@ function VersionRow({ one, marks = [], ...context }: RowContext & { one: StudioV
       {message && <p dir="auto" className="wrap-anywhere">{message}</p>}
       {restoredFrom !== null && <p className="text-label-sm text-secondary">{t('studio.changes.versions.restored', { version: restoredFrom })}</p>}
       {joined && basedOn !== null && <p className="text-label-sm text-secondary">{t('studio.changes.versions.joined', { version: basedOn })}</p>}
+      <VersionLocks locks={context.locks?.get(version)} />
       {standsFor > 1 && <p className="text-label-sm text-secondary" data-stands-for={standsFor}>{t(withOthers ? 'studio.changes.versions.standsForOthers' : 'studio.changes.versions.standsFor', { count: standsFor })}</p>}
       <Ways {...context} of={String(version)} before={previous} last={version} words={{ what: t('studio.changes.versions.whatOf', { version }), since: t('studio.changes.versions.sinceOf', { version }) }}>
         {t('studio.changes.versions.files', { count: changedFiles })}
@@ -99,6 +104,7 @@ function SittingRow({ sitting, openWith, ...context }: RowContext & { sitting: S
       <Head id={`${id}-title`} title={t('studio.changes.versions.range', range)} isNewest={last.version === context.newest} marks={marks} time={formatDateTimeRange(startedAt, last.at)} />
       <Maker version={last} />
       {last.message && <p dir="auto" className="wrap-anywhere">{t('studio.changes.versions.lastMessage', { message: last.message })}</p>}
+      <VersionLocks locks={context.locks?.get(last.version)} />
       <Ways {...context} of={`${first}-${last.version}`} before={before} last={last.version} words={{ what: t('studio.changes.versions.whatOfRange', range), since: t('studio.changes.versions.sinceOf', { version: last.version }) }}>
         {t('studio.changes.versions.sitting', { count: changes })}
       </Ways>
@@ -180,15 +186,17 @@ function EachVersion({ client, orgId, projectId, first, last, ...context }: List
   return <Paged pages={usePages(`versions.${first}`, read, numberOf)}>{(versions) => <VersionRows versions={versions} {...context} />}</Paged>
 }
 
-export function VersionList({ client, orgId, orgSlug, projectId, newest }: ListProps & { orgSlug: string; newest: number }) {
+/** `lockIds`: what is locked now. Null: this organisation has no locks. */
+export function VersionList({ client, orgId, orgSlug, projectId, newest, lockIds = null }: ListProps & { orgSlug: string; newest: number; lockIds?: string | null }) {
   const { t } = useTranslation()
   const list = { client, orgId, projectId }
-  const context: RowContext = { newest, pathOf: (pair) => comparisonPath(orgSlug, projectId, pair) }
-  // Again when somebody saved a newer version
+  const locks = useVersionLocks(client, orgId, projectId, lockIds !== null, `${newest} ${lockIds}`)
+  const context: RowContext = { newest, locks, pathOf: (pair) => comparisonPath(orgSlug, projectId, pair) }
+  // Again when somebody saved a newer version, or locked this one
   const read = useCallback(async (before: number | undefined, signal: AbortSignal) => {
     const { sittings, more } = await client.call('studio.versions.sittings', { params: { orgId, projectId }, query: before === undefined ? {} : { before } }, { signal })
     return { items: sittings, more }
-  }, [client, orgId, projectId, newest]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [client, orgId, projectId, newest, lockIds]) // eslint-disable-line react-hooks/exhaustive-deps
   const pages = usePages('versions', read, firstOf)
   return (
     <div className={SCROLLS} data-keeps-place="page" data-version-list="">

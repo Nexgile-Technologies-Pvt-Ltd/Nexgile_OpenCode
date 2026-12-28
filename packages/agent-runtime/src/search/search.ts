@@ -26,6 +26,7 @@ const NEAREST = 50
 const ENOUGH_WORDS = 0.5
 /** A question that has no vector by then is answered by its words. */
 const QUESTION_WITHIN_MS = 5_000
+const LATE_IS_AWAY = 3
 const QUESTIONS_KEPT = 200
 /** pgvector may come to a database while the program runs, and go. */
 const LOOK_EVERY_MS = 60_000
@@ -59,9 +60,9 @@ export interface FoundPart extends PartKey {
 
 /**
  * Why nothing was compared by meaning: nobody named a model, the vectors of the shelf are still being made, the model does not answer, or not in
- * time, or there is nothing in the question but codes and numbers.
+ * time, the rules of the area keep this question from it, it gave nothing for this question, or the question has nothing but codes and numbers.
  */
-export type WithoutMeaning = 'no_model' | 'not_ready' | 'away' | 'late' | 'only_codes'
+export type WithoutMeaning = 'no_model' | 'not_ready' | 'away' | 'late' | 'kept' | 'no_vector' | 'only_codes'
 
 export interface SearchAnswer {
   /** The best one first. */
@@ -91,6 +92,8 @@ export interface DocumentSearchParts {
   onWithout?(areaId: string, why: WithoutMeaning, details: string): void
   /** Tests: as if pgvector was not there. */
   neverPgvector?: boolean
+  /** Tests: less patience with a model. */
+  questionWithinMs?: number
 }
 
 interface MeaningHit extends PartKey {
@@ -100,6 +103,8 @@ interface MeaningHit extends PartKey {
 export class DocumentSearch {
   private readonly oneByOne = new OneByOne()
   private readonly questions = new Map<string, Float32Array>()
+  /** How often in a row the model of an area came too late. */
+  private readonly late = new Map<string, number>()
   private looked: { at: number; isReady: boolean } | null = null
 
   constructor(private readonly parts: DocumentSearchParts) {}
@@ -165,7 +170,7 @@ export class DocumentSearch {
     return 'not_ready'
   }
 
-  private async vectorOf(areaId: string, model: VectorModel, question: string, signal?: AbortSignal): Promise<{ vector: Float32Array } | { without: 'away' | 'late'; why: string }> {
+  private async vectorOf(areaId: string, model: VectorModel, question: string, signal?: AbortSignal): Promise<{ vector: Float32Array } | { without: 'away' | 'late' | 'kept' | 'no_vector'; why: string }> {
     let text: string | null = question
     try {
       if (!model.isHere) text = await this.parts.forVendor(areaId, question)
@@ -173,7 +178,7 @@ export class DocumentSearch {
       if (!(err instanceof VectorProblem)) throw err
       return { without: 'away', why: err.message }
     }
-    if (text === null) return { without: 'away', why: 'the rules of the area keep this question from the model' }
+    if (text === null) return { without: 'kept', why: '' }
     const key = `${model.name} ${text}`
     const known = this.questions.get(key)
     if (known) {
@@ -181,22 +186,30 @@ export class DocumentSearch {
       this.questions.set(key, known)
       return { vector: known }
     }
+    const { questionWithinMs: within = QUESTION_WITHIN_MS } = this.parts
     const over = new AbortController()
-    const late = pause(this.parts.clock, QUESTION_WITHIN_MS, over.signal).then(() => 'late' as const, () => 'late' as const)
+    const late = pause(this.parts.clock, within, over.signal).then(() => 'late' as const, () => 'late' as const)
     const asked = model.question(text, over.signal).then(
       (vector) => {
         // one that comes too late is there for the next time
         if (vector) this.questions.set(key, vector)
         if (this.questions.size > QUESTIONS_KEPT) this.questions.delete(this.questions.keys().next().value!)
-        return vector ?? 'the model has no vector for this question'
+        return vector ? { vector } : ({ without: 'no_vector', why: '' } as const)
       },
-      (err: unknown) => (err instanceof Error ? err.message : 'the model did not answer'),
+      // a question that it does not take says nothing about the next one
+      (err: unknown) => (err instanceof VectorProblem ? { without: err.code === 'bad_request' ? ('no_vector' as const) : ('away' as const), why: err.message } : { without: 'away' as const, why: 'The model did not answer.' }),
     )
     const stopped = signal ? new Promise<never>((_, reject) => (signal.aborted ? reject(signal.reason as Error) : signal.addEventListener('abort', () => reject(signal.reason as Error), { once: true }))) : null
     try {
       const got = await Promise.race([asked, late, ...(stopped ? [stopped] : [])])
-      if (got === 'late') return { without: 'late', why: `no vector within ${QUESTION_WITHIN_MS / 1000} seconds` }
-      return typeof got === 'string' ? { without: 'away', why: got } : { vector: got }
+      if (got !== 'late') {
+        this.late.delete(areaId)
+        return got
+      }
+      const times = (this.late.get(areaId) ?? 0) + 1
+      this.late.set(areaId, times)
+      // one can be late on a busy machine. One that always is, is not there, and then somebody has to look at it
+      return { without: times < LATE_IS_AWAY ? 'late' : 'away', why: `The model gave no vector within ${within / 1000} seconds.` }
     } finally {
       // a model over the network need not go on for nobody; the one on this machine comes to its end, and its vector is kept
       over.abort()

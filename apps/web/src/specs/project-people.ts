@@ -24,6 +24,8 @@ export interface ProjectPeople {
   people: readonly ProjectPerson[]
   /** Those of `people` who can be given a work item. */
   assignees: readonly ProjectPerson[]
+  /** The lists were read, so an empty one means nobody. */
+  isRead?: true
 }
 
 const NOBODY: ProjectPeople = { people: [], assignees: [] }
@@ -76,7 +78,7 @@ export function useProjectPeople(client: SpecsClient, orgId: string, { id, guest
   useEffect(() => {
     let live = true
     void loadPeopleOfProject(client, orgId, { id, guest }).then((people) => {
-      if (live) setValue(people)
+      if (live) setValue({ ...people, isRead: true })
     })
     return () => {
       live = false

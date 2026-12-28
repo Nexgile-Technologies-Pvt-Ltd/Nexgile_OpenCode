@@ -3,7 +3,8 @@
  *
  * - whether it is folded, for all their projects (`nexgile.specs.menu.<userId>`);
  * - the tools they pinned to it, for each project (`nexgile.specs.pins.<userId>.<orgId>.<projectId>`), three at most;
- * - whether `G` and a letter open a place (`nexgile.specs.letterKeys.<userId>`).
+ * - whether `G` and a letter open a place (`nexgile.specs.letterKeys.<userId>`);
+ * - whether the steps to get started stand beside the pages of a project (`nexgile.specs.firstSteps.<userId>.<orgId>.<projectId>`, HLP-1).
  *
  * Another tab of the browser follows a change, and signing out keeps them. A browser that refuses storage keeps them until the page is
  * loaded again. A pinned tool that the person has no longer is not shown and not forgotten: it is back when they have it again.
@@ -65,6 +66,26 @@ export function useMenuFolded(userId: string | null): [boolean, (folded: boolean
 export function useLetterKeysOn(userId: string | null): [boolean, (on: boolean) => void] {
   const [value, set] = useKept(userId && `nexgile.specs.letterKeys.${userId}`)
   return [value !== 'off', useCallback((on: boolean) => set(on ? 'on' : 'off'), [set])]
+}
+
+/** `finished`: the person saw the sixth step done, and the entry is no longer in the menu. */
+export type StepsChoice = 'open' | 'closed' | 'finished'
+export interface PersonInProject {
+  userId: string | null
+  orgId: string
+  projectId: string | null
+}
+const stepsKey = (at: PersonInProject) => at.userId && at.projectId && `nexgile.specs.firstSteps.${at.userId}.${at.orgId}.${at.projectId}`
+
+/** HLP-1: closed until the person opens them; whoever makes a project finds them open. */
+export function useStepsChoice(at: PersonInProject): [StepsChoice, (choice: StepsChoice) => void] {
+  const [value, set] = useKept(stepsKey(at) || null)
+  return [value === 'open' || value === 'finished' ? value : 'closed', set]
+}
+
+export function keepStepsChoice(at: PersonInProject, choice: StepsChoice): void {
+  const key = stepsKey(at)
+  if (key) keep(key, choice)
 }
 
 const TOOLS: ReadonlySet<PlaceId> = new Set(TOOL_GROUPS.flatMap(group => group.places))

@@ -52,7 +52,8 @@ describe('the archive', () => {
   test.each(examples)('%s: comes back with every byte', async (name) => {
     const files = example(name)
     const unpacked = unpackPackage(pack(files))
-    expect(unpacked.ok && [...unpacked.files].sort()).toEqual([...files].sort())
+    // but the notes of people, which no release has
+    expect(unpacked.ok && [...unpacked.files].sort()).toEqual([...files].filter(([path]) => !path.startsWith('notes/')).sort())
     expect(unpacked.ok && unpacked.release).toBeUndefined()
   })
 

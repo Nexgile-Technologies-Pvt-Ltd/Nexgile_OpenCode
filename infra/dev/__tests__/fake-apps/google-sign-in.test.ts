@@ -4,7 +4,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { DEV_GOOGLE, startFakeApps, type FakeApps } from '../../fake-apps.ts'
 import { readJwt } from '../../fake-apps/oauth.ts'
 import { BACK, googleOf, scopeOf } from './google-help.ts'
-import { ask, bearer, form, sentTo } from './help.ts'
+import { ask, bearer, form, notRefused, sentTo, type Wrong } from './help.ts'
 
 let apps: FakeApps
 let ahead = 0
@@ -206,5 +206,42 @@ describe('the service account', () => {
     await apps.do('google', 'leave', { person: 'eddie' })
     expect((await ask(`${apps.at('openidconnect.googleapis.com')}/v1/userinfo`, 'GET', undefined, bearer(access))).status).toBe(401)
     await expect(asService('editor@acme.test', 'calendar')).rejects.toThrow('Invalid email or User ID')
+  })
+})
+
+describe('what is wrong in a request', () => {
+  it('is named on the page', async () => {
+    const usual = { client_id: clientId, response_type: 'code', redirect_uri: BACK, scope: scopeOf('calendar'), as: 'mia' }
+    const page = (what: string, fields: Record<string, string>, says: string): Wrong => [what, () => ask(`${apps.at('accounts.google.com')}/o/oauth2/v2/auth?${form({ ...usual, ...fields })}`), 400, says]
+    expect(await notRefused([
+      ...['client_id', 'redirect_uri', 'response_type', 'scope'].map(name => page(`without ${name}`, { [name]: '' }, `Missing required parameter: ${name}`)),
+      page('an access that is neither', { access_type: 'always' }, 'Invalid parameter value for access_type'),
+    ])).toEqual([])
+  })
+
+  it('is named for a token', async () => {
+    const app = { client_id: clientId, client_secret: clientSecret }
+    const row = (what: string, fields: Record<string, string>, error: string, says: string): Wrong => [what, () => token(fields), 400, `"error":"${error}","error_description":"${says}"`]
+    const code = { grant_type: 'authorization_code', redirect_uri: BACK, code: 'x' }
+    const later = { grant_type: 'refresh_token', ...app }
+    const service = 'urn:ietf:params:oauth:grant-type:jwt-bearer'
+    const file = await newKey()
+    const held = (await signIn('mia', ['calendar'])).body.refresh_token
+    expect(await notRefused([
+      row('without the app', code, 'invalid_request', 'Could not determine client ID from request.'),
+      row('without its secret', { ...code, client_id: clientId }, 'invalid_request', 'client_secret is missing.'),
+      row('without a code', { ...app, grant_type: 'authorization_code', redirect_uri: BACK }, 'invalid_request', 'Missing required parameter: code'),
+      row('without the address', { ...app, grant_type: 'authorization_code', code: 'x' }, 'invalid_request', 'Missing required parameter: redirect_uri'),
+      row('without the token for later', later, 'invalid_request', 'Missing required parameter: refresh_token'),
+      row('with one that is made up', { ...later, refresh_token: 'made-up' }, 'invalid_grant', 'Bad Request'),
+      row('without a statement', { grant_type: service }, 'invalid_request', 'Missing required parameter: assertion'),
+      row('with a statement that is none', { grant_type: service, assertion: 'made-up' }, 'invalid_grant', 'Bad Request'),
+      row('with a statement without scopes', { grant_type: service, assertion: statement(file, { sub: 'member@acme.test' }) }, 'invalid_scope', 'Invalid OAuth scope or ID token audience provided.'),
+      row('with a statement with an empty scope', { grant_type: service, assertion: statement(file, { scope: ' ', sub: 'member@acme.test' }) }, 'invalid_scope', 'Invalid OAuth scope or ID token audience provided.'),
+    ])).toEqual([])
+    // What the administrator forbids later ends a consent that is there
+    expect((await refresh(held)).status).toBe(200)
+    await apps.do('google', 'policy', { forbidden_scopes: ['calendar'] })
+    expect((await said(refresh(held)))[1]).toBe('admin_policy_enforced')
   })
 })

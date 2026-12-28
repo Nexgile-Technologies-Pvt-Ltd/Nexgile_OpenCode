@@ -73,7 +73,7 @@ test('a flow is written with the keyboard alone, shown, opened large, copied and
   const made = await item('Pay by card')
   await open(page, made)
 
-  await purpose(page).getByRole('button', { name: en('specs.workItems.page.editSection', { section: en('specs.workItems.field.purpose') }) }).click()
+  await purpose(page).locator('[data-item-say="purpose"]').click()
   const box = purpose(page).locator('textarea')
   const list = page.locator('[data-diagram-examples]')
   await expect(box).toHaveAccessibleDescription(en('specs.designDocs.mermaid.slash'))
@@ -321,6 +321,8 @@ test('when the code that draws comes late a line says so, when it does not come 
   await expect(first).toHaveAttribute('data-diagram', 'drawing')
   await expect(first.locator('pre')).toHaveText(FLOW)
   await expect(picture(first)).toContainText('Signed in?', { timeout: 15_000 })
+  // The second one is below the fold of the long text
+  await page.locator('[data-read-on="folded"] [data-read-on-toggle]').click()
   await diagrams(purpose(page)).nth(1).getByRole('button', { name: en('common.retry') }).click()
   await expect(drawn(purpose(page))).toHaveCount(2)
   // Leaving in the middle of it leaves nothing behind

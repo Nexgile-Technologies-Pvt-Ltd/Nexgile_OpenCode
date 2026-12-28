@@ -610,6 +610,11 @@ exports each one to `.nexgile/skills/<name>/SKILL.md` and imports it back
 | `GET /spec-projects/:projectId/skill-proposals?state=waits\|decided&cursor` | `specs.skillProposals.list` (LRN-4) | `specs.document.read` |
 | `GET /spec-projects/:projectId/skill-proposals/:proposalId` | `specs.skillProposals.get` (LRN-4: the change against the skill as it is now, and the places the reader may open) | `specs.document.read` |
 | `POST /spec-projects/:projectId/skill-proposals/:proposalId/reject` `{ reason? }` | `specs.skillProposals.reject` (LRN-4, `Idempotency-Key`) | `specs.document.edit` |
+| `POST /spec-projects/:projectId/skill-proposals/:proposalId/accept` `{ revision? }` | `specs.skillProposals.accept` (LRN-5, `Idempotency-Key`, as the four below; `revision`: the skill as it was shown, needed for a change of one; 409 `stale_revision`, `already_decided`, or `conflict` with `details.reason`) | `specs.document.edit`, and for a new automation the person it is for |
+| `POST /spec-projects/:projectId/skill-proposals/:proposalId/go-back` | `specs.skillProposals.goBack` (LRN-5: 30 days, while what was made is as it was made) | `specs.document.edit` |
+| `POST /spec-projects/:projectId/skill-proposals/:proposalId/recommend` `{ recommend }` | `specs.skillProposals.recommend` (LRN-5) | `specs.document.comment` |
+| `POST /spec-projects/:projectId/skill-proposals/:proposalId/send` | `specs.skillProposals.send` (LRN-5: one notification to the person a new automation is for) | `specs.document.edit` |
+| `GET`, `POST /spec-projects/:projectId/skill-proposals/:proposalId/try` | `specs.skillProposals.tried`, `.try` (LRN-5: what a try asks and costs, and the newest one; POST starts up to ten `skill_try` agent jobs) | `specs.document.edit` |
 
 - **The list** answers each live skill's name, title, front matter fields (`description` cut to 4,096 characters, a
   category it does not know as `general`), `issues` (`description_required`, `description_too_long`,
@@ -1212,6 +1217,26 @@ What people read about it: [docs/specs/business-or-technical.md](../../docs/spec
 - **Events** `specs.code_sort.changed`: ids, counts and codes. Kill switch `specs.code_sorts`. Tests: `code-sorts/__tests__/`,
   `packages/spec-model/src/__tests__/code-kinds.test.ts`, `packages/shared/src/codebase-index/__tests__/code-pieces.test.ts`; how well
   real models do it: `bench/old-systems/`.
+
+**Each rule checked against its code (OLD-3, `src/specs/rule-verdicts/`, migration `0450_rule_verdicts.sql`).** What people read about
+it: [docs/specs/rule-verdicts.md](../../docs/specs/rule-verdicts.md). It is a part of the long recovery runs, whose routes make, start and
+stop a run of the kind `check`, too.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /spec-projects/:projectId/recovery-runs/:runId/rules` | `specs.ruleVerdicts.list` | `specs.document.read` |
+| `POST …/rules/:verdictId/decision` | `specs.ruleVerdicts.decide` | `specs.document.edit` |
+
+- **How a rule goes on** is pure, in `packages/spec-model/src/rule-verdicts.ts`, with the prompts and how an answer is read; `course.ts` puts
+  it into rows. `collect.ts` takes the rules of proposals and of the project, `code.ts` reads what a rule is shown with
+  (`packages/shared/src/codebase-index/code-around.ts`), and `place.ts` brings the outcome into the proposal, a suggestion or an open point.
+- **The work** (`work.ts`) is called by each look at a run (`recovery/work.ts`) and starts agent jobs of the kinds `check_rules` and
+  `rewrite_rules` (`kind.ts`): the rules and their code are in the prompt, no tools, no checkout. They count in the run's budget and in the
+  day of the long runs, not in the day of the agent jobs.
+- **Nothing is read twice:** a rule is known by its words and by a digest of what its lines say (`evidence.ts`). `marks.ts` tells the
+  documents and the pages what was said last.
+- Kill switch `specs.rule_verdicts`. Tests: `rule-verdicts/__tests__/`, `packages/spec-model/src/__tests__/rule-verdicts.test.ts`,
+  `packages/shared/src/codebase-index/__tests__/code-around.test.ts`.
 
 **An old system on one page, with its seven steps (OLD-1, `src/specs/old-system/`, migration `0435_old_systems.sql`).** What people
 read about it: [docs/specs/old-systems.md](../../docs/specs/old-systems.md). All paths are under `/spec-projects/:projectId/old-system`.
@@ -3332,6 +3357,11 @@ per run. How it works for people: [docs/specs/run-in-cloud.md](../../docs/specs/
   is the move to In review, and "finished without a pull request" is commented only by `handoff.resync` with `noPr`,
   `NO_PR_GRACE_MS` (a minute) later, when the run still has none. A pull request whose address names the run's
   repository is linked by its github.com address (`prLinkUrl`).
+- `steps.ts`, `steps-shown.ts`, `changes.ts` (CWK-2, behind `specs.run_steps`): the six steps of a run that builds, round by
+  round. `makeSteps` writes a round's rows when it is asked for; `applyRunSteps` takes the runner's `work_item_thread.steps` and
+  believes them only where the platform cannot look itself (`believed`: a pull request is done when the run's is known);
+  `closeSteps` settles them when the run ends; `shownSteps` is what the API answers. `askForChange` queues the run again
+  with the next round, under the same locks and limits as a new run.
 - `start-cloud-task.ts`: `startCloudTask` for SAG-04's automations, as the person the automation runs as (`runAs`):
   with `workItemId`, `createCloudRun` with `source: 'automation'`; without, `createCloudTaskRun`, a run with no item
   whose thread's task is the prompt (title: its first line; `task_prompt` is set to null once the run is running or
@@ -4266,13 +4296,17 @@ already is on the run's row, written in the transaction of the change.
 
 **The specification in folders (DOC-7; migration `0407_spec_folders.sql`; guide
 [docs/specs/spec-folders.md](../../docs/specs/spec-folders.md); [ADR 0035](../../docs/adr/0035-specification-in-folders.md)).**
-`src/specs/folders/`: `store.ts` (the rows), `service.ts` (the changes and the headings), `routes.ts`. The rules (order, numbers, what a move
-changes) are `@nexgile/spec-model/spec-contents`, which the web app uses too.
+`src/specs/folders/`: `store.ts` (the rows), `service.ts` (the changes and the headings), `routes.ts`; `spec-tree.ts`, `spec-tree-store.ts` and
+`outlines.ts` for the tree beside a document (PGE-4). The rules (order, numbers, what a move changes) are `@nexgile/spec-model/spec-contents`,
+which the web app uses too; `@nexgile/spec-model/document-parts` says which parts a document has and which of them an anchor or the words of a
+comment are in.
 
 | Route below `…/spec-projects/:projectId/contents` | Who | |
 | --- | --- | --- |
 | `GET` | `specs.document.read` | Folders, places, every spec with its work item counts, and the project's product, steering and system design documents; also while the kill switch is off |
 | `GET /headings?documents=` | `specs.document.read` | The headings of up to 60 documents, each with the block its page opens at; one the person does not read is left out |
+| `GET /tree` | `specs.document.read` | Folders, places, specs with their documents, project documents and features, each with its requirements (or headings) and what is open on it (`openFlags`: `open`, and `mine` for the reader). Two questions to the database whatever the size; `counted: false` when the second fails |
+| `GET /tree/search?q=` | `specs.document.read` | The parts of up to 200 documents that have all of the words, in their name or their text |
 | `POST /folders`, `PATCH /folders/:folderId`, `DELETE /folders/:folderId` | `specs.document.edit` | 409 `name_taken` beside a folder of that name; deleting moves up what is in it and deletes nothing else |
 | `POST /move` | `specs.document.edit` | Folders, specs and documents, up to 500 at once; 409 `tree_invalid` (`cycle`, `too_deep`, `not_sibling`) |
 | `POST /arrange` | `specs.document.edit` | A structure of folders with what goes into them and new specs, all or nothing; a folder that is there is used |

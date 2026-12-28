@@ -2,9 +2,9 @@
 import type { MailKind } from '@nexgile/agent-spec/mails'
 import type { ReleaseRefusal, TrustedKey } from '@nexgile/agent-spec/release'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { Clock } from '../contracts/index.ts'
+import type { AccountNeed, Clock } from '../contracts/index.ts'
 import type { AccessNeed } from '../identity/needs.ts'
-import type { AreaActor, ReleaseRow, Store } from '../store/index.ts'
+import type { AreaActor, AreaTx, ReleaseRow, Store } from '../store/index.ts'
 import type { AreaModels, TestsReason } from './tests-of.ts'
 
 /** The bytes of the largest release: a package of 20 MB and a test report of 10 MB, not smaller by the packing, with their names. */
@@ -35,6 +35,8 @@ export interface Missing {
   access: AccessNeed[]
   /** Parts of the Runtime that it uses and that are switched off in the area (`areas.<id>.features`), by their names in the settings. */
   features: string[]
+  /** Accounts at business systems that somebody has to connect first, or that may not do what the release does. Its steps with them fail until then. */
+  accounts: AccountNeed[]
   /** What the area does not allow of the emails in the words of the package and of the people outside whom it asks. Null: nothing. Without it, people of the area are asked, by an email that only says that something waits. */
   asks: AsksNeed | null
 }
@@ -103,6 +105,8 @@ export interface ReleasesOptions {
   dollarsFor?(currency: string): string | null
   /** The parts that are switched on in the area. Without it, nobody looks for those that a package needs, and no area has emails in own words (`flows`). */
   features?(areaId: string): readonly string[]
+  /** What of the accounts at business systems is missing for this package. Without it, nobody looks. */
+  accounts?(tx: AreaTx, pkg: AgentPackage): Promise<AccountNeed[]>
   /** Hears that a release was installed, activated, retired or deleted here. */
   onChange?(areaId: string): void
   /** In an area for tests, a release without a test report is installed and activated too, and nobody looks at one that is there. */

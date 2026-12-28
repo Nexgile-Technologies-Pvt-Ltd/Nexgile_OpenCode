@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse } from 'yaml'
 import { z } from 'zod'
+import { handbookPackage } from '@nexgile/agent-runtime/testing'
+import { startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
 import { main } from '../main.ts'
 
 const TOKEN = 'made-up-token-31Kd'
@@ -105,4 +107,26 @@ test('a wrong secret ends with 1, and a wrong file or argument with 2', async ()
   write('order.yaml', 'id: order')
   expect(await wrong('--read', join(folder, 'order.yaml'))).toContain('is no read of a package')
   expect(await wrong('--read', join(folder, 'order.yaml'), '--for', 'mia@acme.test')).toContain('--for is for databases')
+})
+
+test('the texts and prompts of a server, and one prompt as a package names it, also with a fixed value', async () => {
+  const { url, close } = await startFakeOAuthMcp({ port: 0 })
+  try {
+    write('tools.yaml', `kind: mcp\nsettings: { url: "${url}/servers/handbook/mcp", sign_in: none }\n`)
+    const all = await run()
+    expect(all.out.split('\n').map((line) => line.split('  ')[0])).toEqual(['search_pages', 'docs://handbook/returns', 'docs://handbook/holidays', 'docs://handbook/{topic}', 'answer_in_house_style'])
+    expect(all.err).toContain('3 texts and 1 prompt. With --prompt <name> you see one prompt with its digest.')
+
+    // the example package of the format names it like this
+    const one = await run('--prompt', 'answer_in_house_style', '--input', '{"tone":"friendly"}')
+    expect(parse(one.out)).toMatchObject({ call: { prompt: 'answer_in_house_style', digest: (handbookPackage().reads['house-style']!.call as { digest: string }).digest, values: { tone: 'friendly', language: '${input.language}' } }, text: [{ role: 'user', text: expect.stringContaining('Write in this language: {{language}}. The answer sounds friendly.') }] })
+    expect(parse((await run('--prompt', 'answer_in_house_style')).out).call.values).toEqual({ language: '${input.language}', tone: '${input.tone}' })
+
+    expect(await run('--prompt', 'another')).toEqual({ code: 1, out: '', err: 'The server has no prompt with the name "another".' })
+    expect((await run('--prompt', 'x', '--input', '{"tone":1}')).err).toBe('The values of a prompt are texts: --input \'{"tone":"friendly"}\'')
+    expect((await run('--prompt', 'x', '--tool', 'y')).code).toBe(2)
+  } finally {
+    await close()
+    connection()
+  }
 })

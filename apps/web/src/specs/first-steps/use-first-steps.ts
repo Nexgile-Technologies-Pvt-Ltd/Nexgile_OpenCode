@@ -1,0 +1,155 @@
+/**
+ * HLP-1: the six steps of one project, read once for the entry in the side menu and the drawer, and what the person does with them.
+ *
+ * - They are read when the person goes to another page, when something changes in the project (its live events), and while the drawer
+ *   shows every four seconds, because not everything that ends a step is an event of the project (a file that was read, a run of Cowork
+ *   that is over). A tab that nobody sees reads nothing, and reads at once when the person comes back.
+ * - Whether the drawer is open is kept in this browser (`menu/menu-choices.ts`), so it is the same on every page, after a reload and in
+ *   a second tab. It hides for a while where something else needs its room: the agent's drawer below 1680 px, a side sheet as long as that needs it.
+ * - When all six are done they are finished: at once when the drawer is closed, else when the person closes it or goes to another page.
+ *   From then on nothing is read and the menu has no entry, until the person opens them from Help.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { ProjectFirstStep, ProjectFirstSteps, SpecProjectDetail } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { navigateShell, useShellHash } from '../../shell/router'
+import { useSession } from '../../shell/session'
+import { DRAWER_BESIDE_MIN_PX, DRAWER_WITH_STEPS_MIN_PX, makeRoomForSteps, useAgentDrawer } from '../agent/chat/drawer-state'
+import { useMedia } from '../hooks/use-media'
+import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { useStepsChoice } from '../menu/menu-choices'
+import { atMostEvery } from '../menu/use-menu-counts'
+import { GET_STARTED_HASH } from '../paths'
+import { projectAllows } from '../permissions'
+import { openChatWithSkill } from '../tests/draft-with-agent'
+import { hasFirstSteps, isAllDone, stepPlace } from './first-steps'
+import { focusControl } from './focus-control'
+
+/** The drawer's element id (the entry's `aria-controls`). */
+export const FIRST_STEPS_ID = 'spec-first-steps'
+
+/** Events come close together: the steps are not read more often than this. */
+const EVERY_MS = 1_000
+const SHOWN_MS = 4_000
+const HIDDEN_MS = 60_000
+
+export interface FirstSteps {
+  /** Null before the first answer. */
+  now: ProjectFirstSteps | null
+  /** The last reading failed; `now` is what was known before. */
+  isFailed: boolean
+  /** The side menu has the entry. */
+  hasEntry: boolean
+  isShown: boolean
+  retry(): void
+  /** `from`: what gets the focus back. */
+  open(from?: Element | null): void
+  close(): void
+  goOn(step: ProjectFirstStep, from: Element | null): void
+}
+
+/** Null: the page is not one of a project, or the person could do none of the steps. `page`: another one asks for the answer again. */
+export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail | null, page: string, client: SpecsClient = platform): FirstSteps | null {
+  const { t } = useTranslation()
+  const { session } = useSession()
+  const mine = org && project && hasFirstSteps(project) ? { org, project } : null
+  const orgId = mine?.org.orgId ?? ''
+  const projectId = mine?.project.id ?? null
+  const [choice, choose] = useStepsChoice({ userId: session?.user.id ?? null, orgId, projectId })
+
+  // ── the room ────────────────────────────────────────────────────────────────
+  const drawer = useAgentDrawer()
+  const isAgentShown = drawer.project !== null && drawer.open && !drawer.folded
+  const fitsAgent = useMedia(`(min-width: ${DRAWER_WITH_STEPS_MIN_PX}px)`)
+  const isOpen = mine !== null && choice === 'open' && (fitsAgent || !isAgentShown) && !drawer.sheet
+
+  // ── the answer ──────────────────────────────────────────────────────────────
+  const [answer, setAnswer] = useState<{ projectId: string; now: ProjectFirstSteps | null; isFailed: boolean } | null>(null)
+  const reader = useRef<{ ask(): void } | null>(null)
+  const readsFor = choice === 'finished' ? null : projectId
+  useEffect(() => {
+    if (!readsFor) return
+    let isGone = false
+    const own = atMostEvery(async () => {
+      try {
+        const now = await client.call('specs.projects.firstSteps', { params: { orgId, projectId: readsFor } })
+        // Every four seconds the same: nothing is drawn again
+        if (!isGone) setAnswer((was) => (was && !was.isFailed && was.projectId === readsFor && JSON.stringify(was.now) === JSON.stringify(now) ? was : { projectId: readsFor, now, isFailed: false }))
+      } catch {
+        if (!isGone) setAnswer((was) => ({ projectId: readsFor, now: was?.projectId === readsFor ? was.now : null, isFailed: true }))
+      }
+    }, EVERY_MS)
+    reader.current = own
+    return () => {
+      isGone = true
+      own.stop()
+      reader.current = null
+    }
+  }, [client, orgId, readsFor])
+  const ask = useCallback(() => reader.current?.ask(), [])
+  // also the first time: declared after the effect that makes the reader
+  useEffect(ask, [ask, readsFor, page, isOpen])
+  useProjectEvents(orgId, readsFor, ask)
+  usePeriodicRefresh(ask, isOpen ? SHOWN_MS : HIDDEN_MS)
+  const known = answer !== null && answer.projectId === projectId ? answer : null
+  const now = known?.now ?? null
+  // Their rights changed while the page was open: the server gives them no step any more
+  const hasSteps = now?.steps.length !== 0
+  const isShown = isOpen && hasSteps
+
+  // ── the end ─────────────────────────────────────────────────────────────────
+  const isDone = now !== null && isAllDone(now.steps)
+  /** The page on which the person was told that the sixth step is done. */
+  const toldOn = useRef<string | null>(null)
+  useEffect(() => {
+    if (!isDone || choice === 'finished') {
+      toldOn.current = null
+      return
+    }
+    if (choice === 'closed') return choose('finished')
+    if (!isShown) return
+    toldOn.current ??= page
+    if (toldOn.current !== page) choose('finished')
+  }, [isDone, choice, choose, isShown, page])
+
+  // ── what the person does ────────────────────────────────────────────────────
+  const openedFrom = useRef<HTMLElement | null>(null)
+  const open = useCallback((from: Element | null = null) => {
+    openedFrom.current = from instanceof HTMLElement ? from : null
+    choose('open')
+    if (window.innerWidth < DRAWER_WITH_STEPS_MIN_PX) makeRoomForSteps()
+    // After the menu of a phone is closed, which gives the focus back to its button
+    setTimeout(() => focusSoon(() => document.getElementById(FIRST_STEPS_ID)?.querySelector<HTMLElement>('[data-first-steps-title]')))
+  }, [choose])
+  const close = useCallback(() => {
+    const from = openedFrom.current
+    openedFrom.current = null
+    choose(isDone ? 'finished' : 'closed')
+    focusSoon(() => [from, ...document.querySelectorAll<HTMLElement>('[data-place="getStarted"], [data-project-menu-open], main h1[tabindex]')].find((one) => one?.isConnected && one.getClientRects().length > 0) ?? null)
+  }, [choose, isDone])
+  const goOn = (step: ProjectFirstStep, from: Element | null) => {
+    if (!mine || !now) return
+    const to = stepPlace(step, now.next, { orgSlug: mine.org.slug, projectKey: mine.project.key, mayConnect: projectAllows(mine.project, 'repositories.manage') })
+    if (!to) return
+    // Over the page it would hide what it leads to
+    if (window.innerWidth < DRAWER_BESIDE_MIN_PX) choose('closed')
+    navigateShell(to.href)
+    if (to.ask) void openChatWithSkill({ orgId, projectId: mine.project.id, request: t(to.ask.key, { title: to.ask.title }), source: null, from })
+    else if (to.controls) focusControl(to.controls, to.href)
+  }
+
+  // SHL-1: the address of the steps, which the project's home had
+  const isAskedFor = useShellHash() === GET_STARTED_HASH && mine !== null
+  useEffect(() => {
+    if (!isAskedFor) return
+    navigateShell(`${window.location.pathname}${window.location.search}`, { replace: true })
+    open()
+  }, [isAskedFor, open])
+
+  if (!mine) return null
+  return { now, isFailed: known?.isFailed ?? false, hasEntry: hasSteps && choice !== 'finished' && !(isDone && choice === 'closed'), isShown, retry: ask, open, close, goOn }
+}

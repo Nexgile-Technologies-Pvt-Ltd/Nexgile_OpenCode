@@ -170,7 +170,7 @@ export function ThemeView(props: ThemeViewProps) {
           {canTriage && (
             <section className={SPECS_SECTION} aria-label={t('specs.feedback.theme.actions')} data-theme-actions="">
               <div className="flex flex-wrap items-end gap-2">
-                <PrimaryButton className={`${SPECS_CONTROL} text-label-sm`} onClick={props.onCreateWorkItem} disabled={Boolean(props.busy)} data-theme-create-work-item="">
+                <PrimaryButton className={`${SPECS_CONTROL} text-label-sm`} onClick={props.onCreateWorkItem} disabled={Boolean(props.busy)} data-theme-create-work-item="" data-link-something="">
                   {props.busy === 'work_item' ? t('specs.feedback.theme.creating') : t('specs.feedback.theme.createWorkItem')}
                 </PrimaryButton>
                 <SecondaryButton className={`${SPECS_CONTROL} text-label-sm`} onClick={props.onCreateSpec} disabled={Boolean(props.busy)} data-theme-create-spec="">
@@ -197,12 +197,25 @@ export function ThemeView(props: ThemeViewProps) {
   )
 }
 
-type Load = { status: 'loading' } | { status: 'notFound' } | { status: 'error'; problem: FeedbackProblem } | { status: 'ready'; theme: ThemeDetail }
+export type ThemeLoad = { status: 'loading' } | { status: 'notFound' } | { status: 'error'; problem: FeedbackProblem } | { status: 'ready'; theme: ThemeDetail }
 
-function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; project: SpecProjectDetail; themeKey: string; client: SpecsClient }) {
+export interface ThemeWork {
+  load: ThemeLoad
+  read(): Promise<void>
+  /** The theme as an answer of the server gave it, or as the page knows it to be now. */
+  change(next: (theme: ThemeDetail) => ThemeDetail): void
+  /** What `ThemeView` shows and does; null until the theme is there. */
+  view: ThemeViewProps | null
+}
+
+/**
+ * One theme and everything that can be done with it, for the page of before and for the screen that begins with the question
+ * (FDB-2, `desk/ThemePane.tsx`). `withLists`: its quotes and its items are read too; that screen reads what people said by itself.
+ */
+export function useThemeWork({ org, project, themeKey, client, withLists = true }: { org: CurrentOrg; project: SpecProjectDetail; themeKey: string; client: SpecsClient; withLists?: boolean }): ThemeWork {
   const { t } = useTranslation()
   const canTriage = mayTriage(project)
-  const [load, setLoad] = useState<Load>({ status: 'loading' })
+  const [load, setLoad] = useState<ThemeLoad>({ status: 'loading' })
   const [items, setItems] = useState<readonly FeedbackSummary[] | null>(null)
   const [moreItems, setMoreItems] = useState(false)
   const [quotes, setQuotes] = useState<{ quotes: readonly FeedbackQuote[]; total: number } | null>(null)
@@ -223,6 +236,7 @@ function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; 
       if (!found) return setLoad({ status: 'notFound' })
       const answer = await client.call('specs.themes.get', { params: { orgId: org.orgId, themeId: found.id } })
       setLoad({ status: 'ready', theme: answer.theme })
+      if (!withLists) return
       const [page, quoted] = await Promise.all([
         client.call('specs.feedback.list', { params: { orgId: org.orgId, projectId: project.id }, query: { theme: found.id, limit: THEME_ITEMS_PAGE } }),
         client.call('specs.themeQuotes.list', { params: { orgId: org.orgId, themeId: found.id } }),
@@ -234,7 +248,7 @@ function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; 
       const found = feedbackProblem(error)
       setLoad((current) => (current.status === 'ready' ? current : found.gone || found.notAllowed ? { status: 'notFound' } : { status: 'error', problem: found }))
     }
-  }, [client, org.orgId, project.id, themeKey])
+  }, [client, org.orgId, project.id, themeKey, withLists])
 
   useEffect(() => {
     void read()
@@ -243,14 +257,8 @@ function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; 
   // the agent drawer reads this theme first (AGT-1)
   useAgentContext(load.status === 'ready' ? { context: { kind: 'theme', themeId: load.theme.id }, label: `${load.theme.key} ${load.theme.title}` } : null)
 
-  if (load.status === 'notFound') return <NotFoundPage />
-  if (load.status !== 'ready') {
-    return (
-      <ProjectFrame orgSlug={org.slug} project={project} current="feedback" title={themeKey}>
-        {load.status === 'loading' ? <SkeletonRows rows={3} label={t('specs.feedback.theme.loading')} /> : <FeedbackProblemNotice problem={load.problem} onRetry={() => void read()} />}
-      </ProjectFrame>
-    )
-  }
+  const change = useCallback((next: (theme: ThemeDetail) => ThemeDetail) => setLoad((current) => (current.status === 'ready' ? { status: 'ready', theme: next(current.theme) } : current)), [])
+  if (load.status !== 'ready') return { load, read, change, view: null }
   const theme = load.theme
 
   async function run(what: string, call: () => Promise<void>) {
@@ -275,122 +283,124 @@ function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; 
 
   const withLinks = (links: readonly FeedbackLink[]) => setLoad({ status: 'ready', theme: { ...theme, links: [...links] } })
 
-  return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="feedback" title={theme.title}>
-      <ThemeView
-        orgSlug={org.slug}
-        projectKey={project.key}
-        theme={theme}
-        items={items}
-        moreItems={moreItems}
-        canTriage={canTriage}
-        busy={busy}
-        problem={problem}
-        made={made}
-        quotes={quotes?.quotes ?? null}
-        choices={choices}
-        briefProblem={briefProblem}
-        onFields={(body, then) => {
-          if (busy) return
-          setBusy('fields')
-          setProblem(null)
-          setBriefProblem(null)
-          void client.call('specs.themes.update', { params: { orgId: org.orgId, themeId: theme.id }, body }).then(
+  const view: ThemeViewProps = {
+    orgSlug: org.slug,
+    projectKey: project.key,
+    theme,
+    items,
+    moreItems,
+    canTriage,
+    busy,
+    problem,
+    made,
+    quotes: quotes?.quotes ?? null,
+    choices,
+    briefProblem,
+    onFields: (body, then) => {
+      if (busy) return
+      setBusy('fields')
+      setProblem(null)
+      setBriefProblem(null)
+      void client.call('specs.themes.update', { params: { orgId: org.orgId, themeId: theme.id }, body }).then(
+        (answer) => {
+          setBusy(null)
+          setLoad({ status: 'ready', theme: answer.theme })
+          then?.()
+        },
+        (error: unknown) => {
+          setBusy(null)
+          const found = feedbackProblem(error)
+          // the brief's own refusal goes under its editor; the rest above the page's actions
+          if (body.brief !== undefined && found.field === 'brief') setBriefProblem(found)
+          else setProblem(found)
+          // somebody else changed the theme meanwhile: show it as it is now, with what was typed here kept
+          if (found.conflict) void read()
+          if (found.key === 'specs.feedback.theme.errors.feature' || found.key === 'specs.feedback.theme.errors.assignee') setChoicesRound((n) => n + 1)
+        },
+      )
+    },
+    ...(quotes ? { quoteTotal: quotes.total } : {}),
+    onRemoveQuote: (quoteId) =>
+      void run(quoteId, async () => {
+        try {
+          await client.call('specs.themeQuotes.delete', { params: { orgId: org.orgId, quoteId } })
+        } catch (error) {
+          // removed by someone else meanwhile: gone either way
+          if (!feedbackProblem(error).gone) throw error
+        }
+        setQuotes((current) => (current ? { quotes: current.quotes.filter((q) => q.id !== quoteId), total: Math.max(0, current.total - 1) } : current))
+      }),
+    editing: editing ? (
+      <ThemeForm
+        initial={{ title: theme.title, description: theme.description }}
+        submitLabel={busy === 'edit' ? t('specs.feedback.theme.saving') : t('specs.feedback.theme.save')}
+        busy={busy === 'edit'}
+        problem={editProblem}
+        onCancel={() => setEditing(false)}
+        onSubmit={(values) => {
+          setBusy('edit')
+          setEditProblem(null)
+          void client.call('specs.themes.update', { params: { orgId: org.orgId, themeId: theme.id }, body: values }).then(
             (answer) => {
               setBusy(null)
+              setEditing(false)
               setLoad({ status: 'ready', theme: answer.theme })
-              then?.()
             },
             (error: unknown) => {
               setBusy(null)
-              const found = feedbackProblem(error)
-              // the brief's own refusal goes under its editor; the rest above the page's actions
-              if (body.brief !== undefined && found.field === 'brief') setBriefProblem(found)
-              else setProblem(found)
-              // somebody else changed the theme meanwhile: show it as it is now, with what was typed here kept
-              if (found.conflict) void read()
-              if (found.key === 'specs.feedback.theme.errors.feature' || found.key === 'specs.feedback.theme.errors.assignee') setChoicesRound((n) => n + 1)
+              setEditProblem(feedbackProblem(error))
             },
           )
         }}
-        {...(quotes ? { quoteTotal: quotes.total } : {})}
-        onRemoveQuote={(quoteId) =>
-          void run(quoteId, async () => {
-            try {
-              await client.call('specs.themeQuotes.delete', { params: { orgId: org.orgId, quoteId } })
-            } catch (error) {
-              // removed by someone else meanwhile: gone either way
-              if (!feedbackProblem(error).gone) throw error
-            }
-            setQuotes((current) => (current ? { quotes: current.quotes.filter((q) => q.id !== quoteId), total: Math.max(0, current.total - 1) } : current))
-          })
-        }
-        editing={
-          editing ? (
-            <ThemeForm
-              initial={{ title: theme.title, description: theme.description }}
-              submitLabel={busy === 'edit' ? t('specs.feedback.theme.saving') : t('specs.feedback.theme.save')}
-              busy={busy === 'edit'}
-              problem={editProblem}
-              onCancel={() => setEditing(false)}
-              onSubmit={(values) => {
-                setBusy('edit')
-                setEditProblem(null)
-                void client.call('specs.themes.update', { params: { orgId: org.orgId, themeId: theme.id }, body: values }).then(
-                  (answer) => {
-                    setBusy(null)
-                    setEditing(false)
-                    setLoad({ status: 'ready', theme: answer.theme })
-                  },
-                  (error: unknown) => {
-                    setBusy(null)
-                    setEditProblem(feedbackProblem(error))
-                  },
-                )
-              }}
-            />
-          ) : null
-        }
-        addLink={canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'theme', id: theme.id }} specs={specs.items as readonly Spec[]} onAdded={(link) => withLinks(withLink(theme.links, link))} /> : null}
-        businessCase={
-          <ThemeCaseSection
-            client={client}
-            orgId={org.orgId}
-            projectId={project.id}
-            orgSlug={org.slug}
-            projectKey={project.key}
-            theme={theme}
-            canTriage={canTriage}
-            creating={busy !== null}
-            onCase={(next) => setLoad((current) => (current.status === 'ready' ? { status: 'ready', theme: { ...current.theme, case: next, caseState: next?.state ?? null } } : current))}
-            onReload={() => void read()}
-            onCreateSpec={createSpec}
-          />
-        }
-        mentionedIn={<MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="theme" itemRef={theme.key} client={client} />}
-        onEdit={() => setEditing(true)}
-        onStatus={(status) =>
-          void run('status', async () => {
-            const answer = await client.call('specs.themes.update', { params: { orgId: org.orgId, themeId: theme.id }, body: { status } })
-            setLoad({ status: 'ready', theme: answer.theme })
-          })
-        }
-        onCreateWorkItem={() =>
-          void run('work_item', async () => {
-            const answer = await client.call('specs.themes.createWorkItem', { params: { orgId: org.orgId, themeId: theme.id } }, { idempotencyKey: createIdempotencyKey() })
-            setMade({ kind: 'work_item', key: answer.workItem.key })
-            withLinks([...theme.links, answer.link])
-          })
-        }
-        onCreateSpec={createSpec}
-        onRemoveLink={(linkId) =>
-          void run(linkId, async () => {
-            const found = await removeFeedbackLink(client, org.orgId, linkId)
-            if (found) setProblem(found)
-            else withLinks(theme.links.filter((l) => l.id !== linkId))
-          })
-        }
       />
+    ) : null,
+    addLink: canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'theme', id: theme.id }} specs={specs.items as readonly Spec[]} onAdded={(link) => withLinks(withLink(theme.links, link))} /> : null,
+    businessCase: (
+      <ThemeCaseSection
+        client={client}
+        orgId={org.orgId}
+        projectId={project.id}
+        orgSlug={org.slug}
+        projectKey={project.key}
+        theme={theme}
+        canTriage={canTriage}
+        creating={busy !== null}
+        onCase={(next) => setLoad((current) => (current.status === 'ready' ? { status: 'ready', theme: { ...current.theme, case: next, caseState: next?.state ?? null } } : current))}
+        onReload={() => void read()}
+        onCreateSpec={createSpec}
+      />
+    ),
+    mentionedIn: <MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="theme" itemRef={theme.key} client={client} />,
+    onEdit: () => setEditing(true),
+    onStatus: (status) =>
+      void run('status', async () => {
+        const answer = await client.call('specs.themes.update', { params: { orgId: org.orgId, themeId: theme.id }, body: { status } })
+        setLoad({ status: 'ready', theme: answer.theme })
+      }),
+    onCreateWorkItem: () =>
+      void run('work_item', async () => {
+        const answer = await client.call('specs.themes.createWorkItem', { params: { orgId: org.orgId, themeId: theme.id } }, { idempotencyKey: createIdempotencyKey() })
+        setMade({ kind: 'work_item', key: answer.workItem.key })
+        withLinks([...theme.links, answer.link])
+      }),
+    onCreateSpec: createSpec,
+    onRemoveLink: (linkId) =>
+      void run(linkId, async () => {
+        const found = await removeFeedbackLink(client, org.orgId, linkId)
+        if (found) setProblem(found)
+        else withLinks(theme.links.filter((l) => l.id !== linkId))
+      }),
+  }
+  return { load, read, change, view }
+}
+
+function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; project: SpecProjectDetail; themeKey: string; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const { load, read, view } = useThemeWork({ org, project, themeKey, client })
+  if (load.status === 'notFound') return <NotFoundPage />
+  return (
+    <ProjectFrame orgSlug={org.slug} project={project} current="feedback" title={view?.theme.title ?? themeKey} connections={view ? `theme:${themeKey}` : null}>
+      {view ? <ThemeView {...view} /> : load.status === 'error' ? <FeedbackProblemNotice problem={load.problem} onRetry={() => void read()} /> : <SkeletonRows rows={3} label={t('specs.feedback.theme.loading')} />}
     </ProjectFrame>
   )
 }

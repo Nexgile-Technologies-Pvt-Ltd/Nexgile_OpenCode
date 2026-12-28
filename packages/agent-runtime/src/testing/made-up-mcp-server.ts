@@ -11,6 +11,8 @@ import type { SystemFault } from './connector-tests.ts'
 const NEWER = '2026-07-28'
 const OLDER = '2025-11-25'
 
+const ABOUT = { name: 'made-up', version: '1' }
+
 export interface MadeUpTool extends JsonObject {
   name: string
   inputSchema: Json
@@ -25,16 +27,35 @@ export interface Asked {
   params: JsonObject
 }
 
-export interface ServerOptions {
-  protocol: typeof NEWER | typeof OLDER
+/** What a server offers. `null` from `read` and `ask`: there is none with this address or name. */
+export interface MadeUpContent {
   tools: MadeUpTool[]
-  run(name: string, input: JsonObject): Given
+  /** `answers`: what came back to the questions of `asks`. */
+  run(name: string, input: JsonObject, answers?: JsonObject): Given
+  /** Asked before `run`. Its questions, each under a name (`elicitation/create`), or null. */
+  asks?(name: string, input: JsonObject): Record<string, JsonObject> | null
+  resources?: JsonObject[]
+  templates?: JsonObject[]
+  read?(uri: string): JsonObject[] | null
+  prompts?: JsonObject[]
+  /** What the server says about itself. */
+  instructions?: string
+  /** The messages of a prompt. */
+  ask?(name: string, values: Record<string, string>): JsonObject[] | null
+}
+
+export interface ServerOptions extends MadeUpContent {
+  protocol: typeof NEWER | typeof OLDER
   /** What `Authorization` has to hold. */
   signIn?: string
+  /** Refuses a request by its headers, before anything in it is looked at. */
+  gate?(asked: Asked): { status: number; headers: Record<string, string> } | null
   /** Answers come as a stream of events, with a message about the progress before them. */
   streams?: boolean
-  /** Tools on one page of the list. */
+  /** Tools, texts and prompts on one page of their lists. */
   pageSize?: number
+  /** Only the older version: a question comes on the stream that the client listens on, and not on that of the call. */
+  asksElsewhere?: boolean
 }
 
 export class MadeUpServer {
@@ -49,13 +70,17 @@ export class MadeUpServer {
   /** What a client answered to a question of the server. */
   readonly replies: JsonObject[] = []
   private readonly server
+  private readonly listening = new Set<ServerResponse>()
+  /** The questions that wait for their answer, by their id. */
+  private readonly waiting = new Map<string, (answer: JsonObject) => void>()
+  private lastQuestion = 0
   private port = 0
   private lastSession = 0
 
   constructor(readonly options: ServerOptions) {
     this.tools = options.tools
     this.signIn = options.signIn ?? null
-    this.server = createServer((request, response) => void this.answer(request, response).catch((error) => response.destroy(error as Error)))
+    this.server = createServer((request, response) => void this.handle(request, response))
   }
 
   get url(): string {
@@ -86,6 +111,11 @@ export class MadeUpServer {
     return this.asked.filter((asked) => asked.method === method)
   }
 
+  /** Several of these can share one address: each gets the requests below its own. */
+  handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    return this.answer(request, response).catch((error) => void response.destroy(error as Error))
+  }
+
   private async answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const chunks: Buffer[] = []
     for await (const chunk of request) chunks.push(chunk as Buffer)
@@ -94,16 +124,26 @@ export class MadeUpServer {
       this.asked.push({ method: 'DELETE', headers, params: {} })
       return void response.writeHead(this.sessions.delete(headers['mcp-session-id'] ?? '') ? 200 : 404).end()
     }
+    if (request.method === 'GET' && this.instead?.({ method: 'GET', headers, params: {} }, response, null)) return
+    if (request.method === 'GET' && this.options.asksElsewhere) {
+      this.asked.push({ method: 'GET', headers, params: {} })
+      response.writeHead(200, { 'content-type': 'text/event-stream' }).flushHeaders()
+      this.listening.add(response)
+      return void response.on('close', () => this.listening.delete(response))
+    }
     if (request.method !== 'POST') return void response.writeHead(405).end()
     const message = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { id?: number; method?: string; params?: JsonObject }
     if (message.method === undefined) {
       this.replies.push(message as JsonObject)
+      this.waiting.get(String(message.id))?.(message as JsonObject)
       return void response.writeHead(202).end()
     }
     const { id = null, method, params = {} } = message
     const asked = { method, headers, params }
     this.asked.push(asked)
     if (this.instead?.(asked, response, id)) return
+    const closed = this.options.gate?.(asked)
+    if (closed) return void response.writeHead(closed.status, closed.headers).end()
     if (this.signIn !== null && headers.authorization !== this.signIn) return void response.writeHead(401, { 'www-authenticate': 'Bearer error="invalid_token"' }).end()
 
     const refuse = (status: number, code: number, text: string, data?: Json) => this.send(response, id, { status, error: { code, message: text, ...(data === undefined ? {} : { data }) } })
@@ -116,7 +156,7 @@ export class MadeUpServer {
         const session = `session-${++this.lastSession}`
         this.sessions.set(session, { isReady: false })
         response.setHeader('mcp-session-id', session)
-        return this.send(response, id, { result: { protocolVersion: OLDER, capabilities: { tools: {} }, serverInfo: { name: 'made-up', version: '1' } } })
+        return this.send(response, id, { result: { protocolVersion: OLDER, ...this.offers(), serverInfo: ABOUT } })
       }
       const version = headers['mcp-protocol-version']
       if (version !== undefined && version !== OLDER) return refuse(400, -32000, 'Bad Request: Unsupported protocol version')
@@ -131,16 +171,37 @@ export class MadeUpServer {
       if (!session.isReady) return refuse(400, -32000, 'Bad Request: Not ready')
     }
 
-    if (method === 'tools/list') {
-      const { pageSize = this.tools.length || 1 } = this.options
+    if (method === 'server/discover' && this.options.protocol === NEWER) return this.send(response, id, { result: { supportedVersions: [NEWER], ...this.offers(), _meta: { 'io.modelcontextprotocol/serverInfo': ABOUT } } })
+    const lists: Record<string, [string, JsonObject[] | undefined]> = {
+      'tools/list': ['tools', this.tools],
+      'resources/list': ['resources', this.options.resources],
+      'resources/templates/list': ['resourceTemplates', this.options.templates],
+      'prompts/list': ['prompts', this.options.prompts],
+    }
+    const [part, items] = lists[method] ?? []
+    if (part && items) {
+      const { pageSize = items.length || 1 } = this.options
       const from = params.cursor === undefined ? 0 : Number(params.cursor)
       const next = from + pageSize
-      return this.send(response, id, { result: { tools: this.tools.slice(from, next), ...(next < this.tools.length ? { nextCursor: String(next) } : {}) } })
+      return this.send(response, id, { result: { [part]: items.slice(from, next), ...(next < items.length ? { nextCursor: String(next) } : {}) } })
+    }
+    if (method === 'resources/read' && this.options.read) {
+      const contents = this.options.read(String(params.uri))
+      return contents ? this.send(response, id, { result: { contents } }) : refuse(200, this.options.protocol === NEWER ? -32602 : -32002, `Resource not found: ${String(params.uri)}`)
+    }
+    if (method === 'prompts/get' && this.options.ask) {
+      const messages = this.options.prompts?.some(({ name }) => name === params.name) ? this.options.ask(String(params.name), (params.arguments ?? {}) as Record<string, string>) : null
+      return messages ? this.send(response, id, { result: { messages } }) : refuse(200, -32602, `Unknown prompt: ${String(params.name)}`)
     }
     if (method !== 'tools/call') return refuse(this.options.protocol === NEWER ? 404 : 200, -32601, 'Method not found')
     const tool = this.tools.find(({ name }) => name === params.name)
     if (!tool) return refuse(200, -32602, `Unknown tool: ${String(params.name)}`)
-    const given = this.options.run(tool.name, params.arguments as JsonObject)
+    const input = params.arguments as JsonObject
+    const questions = params.inputResponses === undefined ? (this.options.asks?.(tool.name, input) ?? null) : null
+    if (questions && this.options.protocol === NEWER) return this.send(response, id, { result: { resultType: 'input_required', inputRequests: questions, requestState: stateOf(tool.name, input) } })
+    if (params.inputResponses !== undefined && params.requestState !== stateOf(tool.name, input)) return refuse(200, -32602, 'Unknown requestState')
+    if (questions) return void this.askOnStream(response, questions).then((answers) => this.last(response, id, this.options.run(tool.name, input, answers)))
+    const given = this.options.run(tool.name, input, params.inputResponses as JsonObject | undefined)
     switch (this.fault) {
       case 'lost_answer':
         return void request.socket.destroy()
@@ -155,6 +216,31 @@ export class MadeUpServer {
     }
   }
 
+  private offers(): Record<string, unknown> {
+    const { tools, read, prompts, instructions } = this.options
+    return { capabilities: { ...(tools.length > 0 && { tools: {} }), ...(read && { resources: {} }), ...(prompts && { prompts: {} }) }, ...(instructions !== undefined && { instructions }) }
+  }
+
+  /** The older version asks on a stream, and the call goes on when the answers came. */
+  private async askOnStream(response: ServerResponse, questions: Record<string, JsonObject>): Promise<JsonObject> {
+    response.writeHead(200, { 'content-type': 'text/event-stream' }).flushHeaders()
+    const answers: JsonObject = {}
+    for (const [name, { method, params }] of Object.entries(questions)) {
+      const id = `question-${++this.lastQuestion}`
+      const answered = new Promise<JsonObject>((resolve) => this.waiting.set(id, resolve))
+      const text = `event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n\n`
+      for (const stream of this.options.asksElsewhere ? this.listening : [response]) stream.write(text)
+      const answer = await answered
+      this.waiting.delete(id)
+      answers[name] = answer.result ?? { action: 'cancel' }
+    }
+    return answers
+  }
+
+  private last(response: ServerResponse, id: number | null, given: Given): void {
+    response.end(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id, ...('result' in given ? { result: given.result } : { error: given.error }) })}\n\n`)
+  }
+
   /** What the newer version checks at each request. */
   private newerProblem({ method, headers, params }: Asked): [number, number, string, Json?] | null {
     const meta = (params._meta ?? {}) as JsonObject
@@ -165,8 +251,9 @@ export class MadeUpServer {
     if (version !== NEWER) return [400, -32022, 'Unsupported protocol version', { supported: [NEWER], requested: version }]
     if (typeof meta['io.modelcontextprotocol/clientInfo'] !== 'object' || typeof meta['io.modelcontextprotocol/clientCapabilities'] !== 'object') return [400, -32602, 'Missing _meta']
     if (headers['mcp-method'] !== method) return mismatch('Mcp-Method')
+    const named = { 'tools/call': params.name, 'prompts/get': params.name, 'resources/read': params.uri }[method]
+    if (decoded(headers['mcp-name']) !== named) return mismatch('Mcp-Name')
     if (method !== 'tools/call') return null
-    if (decoded(headers['mcp-name']) !== params.name) return mismatch('Mcp-Name')
     const schema = this.tools.find(({ name }) => name === params.name)?.inputSchema as { properties?: Record<string, JsonObject> } | undefined
     for (const [field, value] of Object.entries(params.arguments as JsonObject)) {
       const mark = schema?.properties?.[field]?.['x-mcp-header']
@@ -191,6 +278,9 @@ export class MadeUpServer {
     setImmediate(() => response.write(bytes.subarray(cut)))
   }
 }
+
+/** What the newer version gives a client to bring back, and nothing that it can read anything from. */
+const stateOf = (tool: string, input: JsonObject): string => Buffer.from(`${tool}:${JSON.stringify(input)}`).toString('base64url')
 
 function decoded(value: string | undefined): string | undefined {
   const base64 = /^=\?base64\?(.*)\?=$/.exec(value ?? '')?.[1]

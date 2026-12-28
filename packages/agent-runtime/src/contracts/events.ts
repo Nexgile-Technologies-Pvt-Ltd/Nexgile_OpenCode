@@ -14,6 +14,7 @@ import type { Problem, ToolRef } from './scope.ts'
  */
 export type RunEvent =
   | RunStarted
+  | RunStartedWithHeaders
   | FileGiven
   | StepStarted
   | StepFinished
@@ -74,6 +75,12 @@ interface RunStarted {
   workflow: string
   startedBy: { kind: 'person' | 'schedule' | 'event' | 'api' | 'workflow'; id: string }
   input: Json
+}
+/** Newer: with the headers of its start that go to the systems which it calls (`pass_on`). */
+interface RunStartedWithHeaders extends Omit<RunStarted, 'v'> {
+  v: 2
+  /** By names in small letters. Mostly there are none. They are personal. */
+  headers: Record<string, string>
 }
 
 /** A file with which the run began (FIL-1), one event for each. An event of its own says when an agent reads one. */
@@ -497,7 +504,10 @@ interface OutsideAsked {
   refused: NotAsked | null
 }
 
-/** An email to them went out. The text is word for word what they got, without the link. */
+/**
+ * An email to them went out. The text is word for word what they got, without the link. `unsure`: a program ended while it sent it, and then
+ * nobody needed it any more, so nobody knows whether it arrived.
+ */
 interface OutsideSent {
   type: 'outside.sent'
   v: 1
@@ -507,6 +517,7 @@ interface OutsideSent {
   address: string
   subject: string
   text: string
+  unsure?: true
 }
 
 /** The code from the email was right, and the page opened. */
@@ -597,7 +608,7 @@ type RunFinished = RunFinished1 | RunFinished2
  * cannot be forgotten by those who go through this list.
  */
 export const RUN_EVENTS = {
-  'run.started': [1],
+  'run.started': [1, 2],
   'file.given': [1],
   'step.started': [1],
   'step.finished': [1, 2],
