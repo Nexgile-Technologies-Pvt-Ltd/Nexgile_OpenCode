@@ -226,6 +226,32 @@ describe('a press', () => {
   })
 })
 
+describe('accepting what waits', () => {
+  test('it names the suggestion that the person saw, also where the finding itself offers nothing; settled, and Undo knows it', async () => {
+    const one = finding({ offer: null, suggestion: suggestion({ id: 's-of-ana', authorUserId: ANA }) })
+    const { desk, store, calls } = world([one], { [one.id]: { suggestionId: 's-of-ana' } })
+    expect(await desk.accept(one, 'Missing, 1 of 1')).toEqual([one.id])
+    expect(calls.map((call) => call.input.body)).toEqual([{ threadIds: [one.id], waiting: ['s-of-ana'], side: 'here', accept: true }])
+    expect(store.get(one.id)).toMatchObject({ status: 'resolved', resolvedBy: BEN, suggestion: { id: 's-of-ana', status: 'accepted', authorUserId: ANA } })
+    expect(desk.step()).toMatchObject({ accepted: 1, undo: ['s-of-ana'] })
+  })
+
+  test('somebody took it back meanwhile: that is said, and the finding is as before', async () => {
+    const one = finding({ suggestion: suggestion() })
+    const { desk, store } = world([one], { [one.id]: { state: 'refused', reason: 'not_waiting', suggestionId: null, documentId: null } })
+    expect(await desk.accept(one, 'x')).toEqual([])
+    expect(desk.step()!.notes.map((note) => t(note.key))).toEqual(['It does not wait any more: somebody took it back or rejected it.'])
+    expect(store.get(one.id)!.status).toBe('open')
+  })
+
+  test('nothing is asked where nothing waits, or where the person cannot see which one', async () => {
+    const all = [finding(), finding({ suggestion: suggestion({ status: 'accepted' }) }), finding({ suggestion: suggestion({ id: null }) }), finding({ suggestion: suggestion({ side: null }) })]
+    const { desk, calls } = world(all)
+    for (const one of all) expect(await desk.accept(one, 'x')).toEqual([])
+    expect(calls).toEqual([])
+  })
+})
+
 describe('the way back', () => {
   test('Undo takes back all of the step in one request, and the findings are open again', async () => {
     const [a, b] = [finding(), finding()]
@@ -345,6 +371,7 @@ function offersFor(extra: Partial<Offers> = {}): Offers {
     isBusy: () => false,
     isOld: () => false,
     onTake: async () => [],
+    onAccept: async () => [],
     onTakeBack: () => {},
     onUndo: () => {},
     onPutAway: () => {},
@@ -410,6 +437,9 @@ describe('the buttons of a finding', () => {
     expect([other.includes('data-offer-accept'), other.includes('data-offer-take-back')]).toEqual([true, false])
     expect(actions(waiting, { userId: BEN, right: 'no' })).toBe('')
     expect(actions(waiting, { right: 'no' })).not.toContain('data-offer-accept')
+    // RVW-5: an answer to its question waits, and the finding itself offers nothing
+    expect(actions(finding({ offer: null, suggestion: suggestion() }))).toContain('data-offer-accept')
+    expect(actions(finding({ suggestion: suggestion({ id: null }) }))).not.toContain('data-offer-accept')
   })
 
   test('a suggestion that was written otherwise, and one of an approved document, are accepted where they stand, not here', () => {

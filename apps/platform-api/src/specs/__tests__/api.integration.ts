@@ -900,6 +900,12 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.ruleWhy.get': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/rules/${s.ruleId}/why`) },
   'specs.ruleWhy.ask': { action: 'document.suggest', ok: 409, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/rules/${s.ruleId}/why`) },
   // RUL-6: a second look at the code of a feature (no repository is connected here, which who may start one is told; the rest: second-look/__tests__/second-look.integration.ts)
+  // RVW-5: without a walk there is nothing to answer, skip or ask about (src/specs/review-walk/__tests__)
+  'specs.reviewWalk.get': { action: 'document.suggest', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/review-walk`) },
+  'specs.reviewWalk.start': { action: 'document.suggest', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/review-walk`, { write: 'none' }) },
+  'specs.reviewWalk.answer': { action: 'document.suggest', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/review-walk/answer`, { threadId: s.threadId ?? s.designId, own: { text: 'One day', change: 'insert' } }) },
+  'specs.reviewWalk.skip': { action: 'document.suggest', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/review-walk/skip`, { threadId: s.threadId ?? s.designId }) },
+  'specs.reviewWalk.ask': { action: 'document.suggest', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/review-walk/ask`, { threadId: s.threadId ?? s.designId, userId: P.owner.userId }) },
   'specs.secondLook.get': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/second-look`) },
   'specs.secondLook.start': { action: 'document.suggest', ok: 409, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/second-look`) },
   'specs.secondLook.take': { action: 'document.suggest', ok: 404, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/second-look/take`, { jobId: crypto.randomUUID(), as: 'suggestion', rules: [0] }) },

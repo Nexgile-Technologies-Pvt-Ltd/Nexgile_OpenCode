@@ -1154,7 +1154,16 @@
   "spec_releases": {
     "optional": true
   },
+  "spec_review_passes": {
+    "optional": true
+  },
+  "spec_review_questions": {
+    "optional": true
+  },
   "spec_review_requests": {
+    "optional": true
+  },
+  "spec_review_walks": {
     "optional": true
   },
   "spec_rule_changes": {

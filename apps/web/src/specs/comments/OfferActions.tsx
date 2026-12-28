@@ -13,7 +13,7 @@ import { focusMenuButton, menuRow } from '../components/SpecMenu'
 import { ShellLink } from '../components/parts'
 import { shownText } from '../editor/shown-text'
 import { FINDING_BUTTON } from './NotAProblem'
-import { changeOn, insteadChange, mainChange, type OfferedChange, type OfferPick } from './offers'
+import { insteadChange, mainChange, type OfferedChange, type OfferPick } from './offers'
 import type { Offers, ShownAt } from './useOffers'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -231,13 +231,12 @@ function WaitingActions({ finding, name, offers }: OfferActionsProps) {
   const suggestion = finding.suggestion!
   const isBusy = offers.isBusy(finding)
   // a change that somebody wrote otherwise is looked at where it is; so is one of an approved document, which accepting opens again
-  const change = suggestion.side && changeOn(finding, suggestion.side)
-  const mayAccept = change !== null && offers.right === 'yes' && !(offers.isApproved && change.side === 'here')
+  const mayAccept = suggestion.id !== null && suggestion.side !== null && offers.right === 'yes' && !(offers.isApproved && suggestion.side === 'here')
   const label = (key: string) => t('specs.comments.kinds.of', { action: t(key), name })
   return (
     <>
       {mayAccept && (
-        <PrimaryButton className={FINDING_BUTTON} disabled={isBusy} aria-busy={isBusy || undefined} aria-label={label('specs.comments.offers.accept')} title={changeWords(change, t)} onClick={() => offers.onTake([{ thread: finding, change, name }], true)} data-offer-accept="">
+        <PrimaryButton className={FINDING_BUTTON} disabled={isBusy} aria-busy={isBusy || undefined} aria-label={label('specs.comments.offers.accept')} onClick={() => offers.onAccept(finding, name)} data-offer-accept="">
           {isBusy && <Working />}
           {t('specs.comments.offers.accept')}
         </PrimaryButton>

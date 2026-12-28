@@ -5395,6 +5395,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.comments.counts': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.offers.take': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { threadIds: [c.threadId], accept: true } })),
   'specs.offers.takeBack': suggestionFixture((s, ctx, documentId) => ({ params: { orgId: A(ctx), documentId }, body: { suggestionIds: [s] } })),
+  // RVW-5: a finding of A's document; B's owner sees no walk, starts none and writes nothing under the finding
+  'specs.reviewWalk.get': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId } })),
+  'specs.reviewWalk.start': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { write: 'none' } })),
+  'specs.reviewWalk.answer': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { threadId: c.threadId, own: { text: 'B was here', change: 'insert' } } })),
+  'specs.reviewWalk.skip': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { threadId: c.threadId } })),
+  'specs.reviewWalk.ask': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { threadId: c.threadId, userId: ctx.members.B.owner.userId } })),
   'specs.comments.markRead': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), threadId: c.threadId } })),
   'specs.events.stream': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   // SPC-08: A's project and a steering document of it; B's owner gets 404 and nothing is made or changed in A

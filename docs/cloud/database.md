@@ -1775,6 +1775,9 @@ The base tables:
   right in a folder. `area_hidden_files_of` keeps its rule and answers at once for who has no part of a project, which every question
   about knowledge files asks: 5 ms less for each. Expand only.
 - `0448_knowledge_pages_in_pages_index.sql` builds the unique index of `page_id` `concurrently`: a note is the page of one folder.
+- `0449_finding_offers.sql` (RVW-4, [comments.md](../specs/comments.md#take-the-offered-change)) adds to `spec_comment_threads` the
+  suggestion that settled a finding (`settled_by`), to `spec_suggestions` what undoes an accepted change (`undo`), and to `users`
+  whether they accept an offered change at once. Expand only.
 - `0450_test_data.sql` (OLD-8, [../specs/test-data.md](../specs/test-data.md)) adds four tables on the tenant convention:
   `test_data_sets` (a set of test data: how it was made, how far it is, its plan and seed, or what its uploaded columns hold and what
   was decided for each), `test_data_files` (the uploads, for as long as they are there), `test_data_tables` (the finished tables: columns,
@@ -1814,6 +1817,12 @@ The base tables:
   convention, with `area_limit` and `private_area`: for each decision of a person on suggestions, the text at the places that it changed
   as it was and as it is, and the sources that waited with them, so that this person can undo it. The hourly job `privacy.retention`
   deletes a row a day after its decision. Expand only.
+- `0462_review_walk.sql` (RVW-5, [comments.md](../specs/comments.md#go-through-them-one-question-at-a-time)) adds three tables on the
+  tenant convention, with `area_limit` and `private_area`. `spec_review_questions`: the question that an agent wrote for a finding, with
+  its answers and the passage they fit, one for each finding. `spec_review_walks`: which findings of a document are gone through, in which
+  order. `spec_review_passes`: what somebody skipped, asked somebody about or answered with a comment. `spec_suggestions` gets
+  `settles_thread_ids`, the other findings that an answer settles. Everything goes with the document; people are set to null, and what
+  somebody skipped goes with them. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

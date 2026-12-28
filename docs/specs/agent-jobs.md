@@ -399,6 +399,10 @@ name the items and themes it was given; anything else in its answer is dropped a
 - Nor is `feature_second_look` (RUL-6): **Read the code again** on the page [Second look](second-look.md) starts it. It reads
   one repository of the project and writes the feature's rules without knowing of those in the document. Its result, the two
   beside each other, is kept with the job for 90 days, and these routes answer its counts only.
+- `review_questions` (RVW-5) is started by **Start** below the findings of a document
+  ([comments.md](comments.md#go-through-them-one-question-at-a-time)). It reads the document, up to 50 of its open findings with what
+  people wrote under them, and with the Specs tools what it needs of the project. It writes a question with two or three answers for each
+  finding, and changes nothing: an answer becomes a suggestion when a person takes it. These routes answer its counts only.
 - `compare_features` (RPO-16) is started on the page of a comparison ([compare-systems.md](compare-systems.md#the-table)). It reads the rules of
   features in two or three projects and nothing else, and has no tools and no repository. It is a job of one project whose
   documents the person may edit, the first of them that has a working AI connection.

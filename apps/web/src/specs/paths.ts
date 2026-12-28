@@ -1115,6 +1115,9 @@ export function requirementsWithoutSourcePath(orgSlug: string, key: string): str
 /** A document's page with a comment thread open (SPC-05's `?thread=`). */
 export const threadHref = (documentHref: string, threadId: string): string => `${documentHref}${documentHref.includes('?') ? '&' : '?'}thread=${encodeURIComponent(threadId)}`
 
+/** A document's page on which its findings are gone through, one question at a time (RVW-5; read back by `isWalkAddress`). */
+export const reviewWalkHref = (documentHref: string): string => `${documentHref}${documentHref.includes('?') ? '&' : '?'}walk=1`
+
 /** A document's page with its Sources tab open at a place (TRC-2). */
 export const placeHref = (documentHref: string, anchor: string): string => `${documentHref}${documentHref.includes('?') ? '&' : '?'}place=${encodeURIComponent(anchor)}`
 

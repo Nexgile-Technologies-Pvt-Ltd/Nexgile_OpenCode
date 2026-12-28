@@ -73,16 +73,18 @@ export const SCANS: readonly Scan[] = [
     tables: ['spec_suggestions'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.suggestions')<ScanRow>`
-      select s.id::text as id, s.id::text as object, s.project_id as "projectId", s.document_id as "documentId", jsonb_build_array(s.before_text, s.after_text, s.note, s.decision_note, s.anchor, s.undo) as text
+      select s.id::text as id, s.id::text as object, s.project_id as "projectId", s.document_id as "documentId", jsonb_build_array(s.before_text, s.after_text, s.note, s.decision_note, s.anchor, s.undo, s.source_ref->'answerTo', s.source_ref->'answer', s.source_ref->'because') as text
       from spec_suggestions s where s.org_id = ${tx.orgId} and s.id > ${after}::uuid order by s.id limit ${limit}`,
   },
   {
     kind: 'comment',
-    tables: ['spec_comment_threads', 'spec_comments'],
+    // RVW-5: and the question that an agent wrote about a finding
+    tables: ['spec_comment_threads', 'spec_comments', 'spec_review_questions'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.comments')<ScanRow>`
       select t.id::text as id, t.id::text as object, t.project_id as "projectId", t.document_id as "documentId",
-        jsonb_build_array(t.anchor, t.offer, t.other, (select jsonb_agg(c.body) from spec_comments c where c.org_id = t.org_id and c.thread_id = t.id)) as text
+        jsonb_build_array(t.anchor, t.offer, t.other, (select jsonb_agg(c.body) from spec_comments c where c.org_id = t.org_id and c.thread_id = t.id),
+          (select jsonb_build_array(q.question, q.why, q.answers, q.anchor, q.other_anchor) from spec_review_questions q where q.org_id = t.org_id and q.thread_id = t.id)) as text
       from spec_comment_threads t where t.org_id = ${tx.orgId} and t.id > ${after}::uuid order by t.id limit ${limit}`,
   },
   {

@@ -5,9 +5,10 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { PROJECT_WAIT_KINDS, type ProjectWait, type ProjectWaitKind, type ProjectWaits } from '@nexgile/platform-client'
+import { isWalkAddress } from '../comments/walk/model'
 import type { RecentEntry } from '../home/recent'
 import { fasterWords, movedOut, stillToGo, type PutOffChanges, type PutOffs } from '../home/use-waits'
-import { ACTION_KEYS, CHIP_KEYS, chipOf, faceOf, KIND_KEYS, waitDetails, waitHref, waitTitle, walkKey } from '../home/waits'
+import { ACTION_KEYS, CHIP_KEYS, chipOf, faceOf, KIND_KEYS, reviewWalksFrom, waitDetails, waitHref, waitTitle, walkKey } from '../home/waits'
 import { WaitRows } from '../home/WaitRows'
 import { WaitsForYou, type WaitsForYouProps } from '../home/WaitsForYou'
 import { askedApprovalPath, asksForApprovals, asksForRulesFirst, matchSpecsRoute, waitsPath } from '../paths'
@@ -164,6 +165,21 @@ describe('the lines', () => {
     const [first, second] = [...html.matchAll(/<a [^>]*data-wait-go="[a-z]+"/g)].map((m) => m[0])
     expect([/bg-accent/.test(first!), /bg-accent(?![-/\w])/.test(second!)]).toEqual([true, false])
     expect(html).toContain('title="Eddie Editor"')
+  })
+
+  test('two or more findings of one page: the first of them leads to all of them, one question at a time (RVW-5)', () => {
+    const on = (n: number, page: number, finding: 'missing' | 'unclear' | null = 'missing') => ({ ...WAITS.comment, ...every('comment', n), kind: 'comment' as const, threadId: ID(n), finding, document: { ...WAITS.comment.document, documentId: ID(page) } })
+    // a comment that is no finding, a page with one finding, a page with three
+    const waits = [on(11, 1, null), on(12, 1), on(13, 2), WAITS.approval, on(14, 3), on(15, 3, 'unclear'), on(16, 3)]
+    const ways = reviewWalksFrom(waits, PLACE)
+    expect([...ways]).toEqual([[waits[4]!.id, '/o/acme/specs/NEX/s/saved-baskets/requirements?walk=1']])
+    expect(isWalkAddress(new URL([...ways.values()][0]!, 'http://x.test').search)).toBe(true)
+    const html = rows(waits)
+    expect(html.match(/data-wait-walk/g)).toHaveLength(1)
+    expect(textOf(html)).toContain('Go through all findings of this page, one question at a time')
+    // not among those that are put off, and a page that is gone leads nowhere
+    expect(rows(waits, { put: 'back' })).not.toContain('data-wait-walk')
+    expect(reviewWalksFrom([], PLACE).size).toBe(0)
   })
 
   test('while one is being put off its button waits, and the others do not', () => {

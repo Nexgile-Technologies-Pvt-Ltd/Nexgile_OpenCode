@@ -223,6 +223,8 @@ export interface SuggestionRow {
   decidedAt: Date | null
   /** SYNC-4: the comment thread it answers (resolved when it is accepted), of the same document or of a finding that contradicts this one; null for most. */
   answersThreadId: string | null
+  /** RVW-5: the other findings that this answer settles. */
+  settlesThreadIds: string[] | null
   /** The thread is of this document: only then is it named to a reader, who may not be able to open the other one. */
   answersHere: boolean
   /** RVW-4: it was accepted, and what it takes to undo it is stored (`takeBackAccepted`). */
@@ -235,7 +237,7 @@ const ROW_COLUMNS = (tx: OrgTx) => tx.fragment`
   s.id, s.project_id as "projectId", s.document_id as "documentId", s.author_user_id as "authorUserId", ua.display_name as "authorName",
   s.source, s.source_ref as "sourceRef", s.source_key as "sourceKey", s.kind, s.anchor, s.before_text as "beforeText", s.after_text as "afterText",
   s.after_sha256 as "afterSha256", s.truncated, s.note, s.decision_note as "decisionNote", s.status, s.marks_seen_at as "marksSeenAt",
-  s.decided_by as "decidedBy", ud.display_name as "decidedByName", s.decided_at as "decidedAt", s.answers_thread_id as "answersThreadId",
+  s.decided_by as "decidedBy", ud.display_name as "decidedByName", s.decided_at as "decidedAt", s.answers_thread_id as "answersThreadId", s.settles_thread_ids as "settlesThreadIds",
   exists (select 1 from spec_comment_threads t where t.org_id = s.org_id and t.id = s.answers_thread_id and t.document_id = s.document_id) as "answersHere",
   s.undo is not null as "canUndo", s.created_at as "createdAt", s.updated_at as "updatedAt"`
 
@@ -709,7 +711,7 @@ async function storeCreated(
   actor: SuggestionActor,
   orgId: string,
   doc: DocumentInfo,
-  made: { id: string; anchor: SpecAnchor; s: SuggestionInDoc; kind: SuggestionKindName; note?: string | undefined; answersThreadId?: string | undefined; quiet?: boolean | undefined; sources: readonly PlacedSource[] },
+  made: { id: string; anchor: SpecAnchor; s: SuggestionInDoc; kind: SuggestionKindName; note?: string | undefined; answersThreadId?: string | undefined; settlesThreadIds?: readonly string[] | undefined; quiet?: boolean | undefined; sources: readonly PlacedSource[] },
 ): Promise<MadeSuggestion> {
   const { id, anchor, s } = made
   const documentId = doc.id
@@ -725,10 +727,10 @@ async function storeCreated(
       const note = withStateNote(made.note ?? null, files.length > 0 ? await stateNote(tx, files, 'rests') : null, SUGGESTION_LIMITS.noteChars)
       await tx.named('specs.suggestions.insert')`
         insert into spec_suggestions (id, org_id, project_id, document_id, author_user_id, source, source_ref, source_key, kind, anchor,
-                                      before_text, after_text, after_sha256, truncated, note, answers_thread_id, marks_seen_at, created_at, updated_at)
+                                      before_text, after_text, after_sha256, truncated, note, answers_thread_id, settles_thread_ids, marks_seen_at, created_at, updated_at)
         values (${id}, ${tx.orgId}, ${doc.projectId}, ${documentId}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${sourceKeyOf(actor)}, ${made.kind},
                 ${anchor as unknown as Record<string, unknown>}::jsonb, ${before.text}, ${after.text}, ${sha256Hex(s.inserted)}, ${before.cut || after.cut}, ${note},
-                ${made.answersThreadId ?? null}::uuid, ${now}, ${now}, ${now})`
+                ${made.answersThreadId ?? null}::uuid, ${made.settlesThreadIds?.length ? uuidArray(made.settlesThreadIds) : null}::uuid[], ${now}, ${now}, ${now})`
       const created = await readRow(tx, id)
       if (!created) throw new Error('spec_suggestions: the insert returned no row')
       // TRC-9: a text that its person let through although it rests on restricted files
@@ -892,7 +894,7 @@ export async function createWrittenSuggestion(
   actor: SuggestionActor,
   orgId: string,
   documentId: string,
-  input: { write: (live: Parameters<CollabDocAdapter['read']>[0], adapter: CollabDocAdapter, kind: SpecDocumentKind) => SuggestionWriter; note?: string; id?: string; answersThreadId?: string | undefined; quiet?: boolean | undefined; sources?: SuggestedSources | undefined; check?: AcceptedTextCheck | undefined },
+  input: { write: (live: Parameters<CollabDocAdapter['read']>[0], adapter: CollabDocAdapter, kind: SpecDocumentKind) => SuggestionWriter; note?: string; id?: string; answersThreadId?: string | undefined; settlesThreadIds?: readonly string[] | undefined; quiet?: boolean | undefined; sources?: SuggestedSources | undefined; check?: AcceptedTextCheck | undefined },
 ): Promise<MadeSuggestion | { skipped: BlockSuggestionSkip }> {
   const doc = await checkCreate(env, actor, orgId, documentId, input.answersThreadId)
   const id = input.id ?? Bun.randomUUIDv7()
@@ -935,7 +937,7 @@ export async function createWrittenSuggestion(
     return { skipped: skipped ?? 'empty' }
   }
   const written = made as unknown as WrittenMarks
-  return storeCreated(env, actor, orgId, doc, { id, ...written, kind: written.s.kind, quiet: input.quiet, ...(input.note !== undefined ? { note: input.note } : {}), ...(input.answersThreadId !== undefined ? { answersThreadId: input.answersThreadId } : {}) })
+  return storeCreated(env, actor, orgId, doc, { id, ...written, kind: written.s.kind, quiet: input.quiet, settlesThreadIds: input.settlesThreadIds, ...(input.note !== undefined ? { note: input.note } : {}), ...(input.answersThreadId !== undefined ? { answersThreadId: input.answersThreadId } : {}) })
 }
 
 /** Writes a text with lines of its own at the place that `newLinesPlace` found for it. */
@@ -1363,12 +1365,18 @@ async function tellAnswered(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionAct
     if (!documentId) hidden.push(r)
     else {
       const about = { threadId: r.answersThreadId!, documentId, note: answeredNote(r, documentId) }
-      if (r.status === 'accepted') await resolveAnsweredThread(comments, tx, actor, { ...about, settledBy: r.id })
-      else await noteInAnsweredThread(comments, tx, actor, about)
+      if (r.status === 'accepted') {
+        await resolveAnsweredThread(comments, tx, actor, { ...about, settledBy: r.id })
+        // RVW-5: the findings that this answer settles too
+        for (const threadId of r.settlesThreadIds ?? []) await resolveAnsweredThread(comments, tx, actor, { threadId, documentId, note: SETTLED_TOO, settledBy: r.id })
+      } else await noteInAnsweredThread(comments, tx, actor, about)
     }
   }
   return hidden
 }
+
+/** What a finding says that the answer of another one settled. */
+const SETTLED_TOO = 'Resolved: the answer to another finding settles this one too.'
 
 async function documentOfThread(tx: OrgTx, threadId: string): Promise<string | null> {
   const rows = await tx.named('specs.suggestions.thread_document')<{ documentId: string }>`select document_id as "documentId" from spec_comment_threads where org_id = ${tx.orgId} and id = ${threadId}`
@@ -1818,7 +1826,9 @@ async function openAgain(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionActor,
     if (!r.answersThreadId) continue
     const documentId = await documentOfThread(tx, r.answersThreadId)
     if (!documentId) hidden.push(r)
-    else await reopenAnsweredThread({ events: env.events, now: env.now }, tx, actor, { threadId: r.answersThreadId, documentId, note: 'Open again: the change that settled this comment was taken back.', settledBy: r.id })
+    else
+      for (const threadId of [r.answersThreadId, ...(r.settlesThreadIds ?? [])])
+        await reopenAnsweredThread({ events: env.events, now: env.now }, tx, actor, { threadId, documentId, note: 'Open again: the change that settled this comment was taken back.', settledBy: r.id })
   }
   return hidden
 }
@@ -1945,10 +1955,11 @@ async function tellWaitsAgain(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionA
   for (const r of rows) {
     if (!r.answersThreadId || (r.status !== 'accepted' && !(r.status === 'rejected' && isSaid))) continue
     const documentId = await documentOfThread(tx, r.answersThreadId)
-    const about = { threadId: r.answersThreadId, documentId: documentId ?? '' }
     if (!documentId) hidden.push(r)
-    else if (r.status === 'accepted') await reopenAnsweredThread(comments, tx, actor, { ...about, note: 'Open again: the change that settled this comment waits for a decision again.', settledBy: r.id })
-    else await noteInAnsweredThread(comments, tx, actor, { ...about, note: 'The suggestion that answers this comment waits for a decision again: its rejection was undone.' })
+    else if (r.status === 'accepted')
+      for (const threadId of [r.answersThreadId, ...(r.settlesThreadIds ?? [])])
+        await reopenAnsweredThread(comments, tx, actor, { threadId, documentId, note: 'Open again: the change that settled this comment waits for a decision again.', settledBy: r.id })
+    else await noteInAnsweredThread(comments, tx, actor, { threadId: r.answersThreadId, documentId, note: 'The suggestion that answers this comment waits for a decision again: its rejection was undone.' })
   }
   return hidden
 }

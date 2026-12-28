@@ -113,13 +113,13 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
     columns: [
       'id', 'org_id', 'project_id', 'document_id', 'author_user_id', 'source', 'source_ref', 'source_key', 'kind', 'anchor', 'before_text', 'after_text',
       'after_sha256', 'truncated', 'note', 'decision_note', 'status', 'marks_seen_at', 'decided_by', 'decided_at', 'created_at', 'updated_at',
-      'answers_thread_id', 'undo',
+      'answers_thread_id', 'undo', 'settles_thread_ids',
     ],
     pageRows: 200,
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_suggestions')<Row>`
         select t.id, t.org_id, t.project_id, t.document_id, t.author_user_id, t.source, t.source_ref, t.source_key, t.kind, t.anchor, t.before_text, t.after_text,
           t.after_sha256, t.truncated, t.note, t.decision_note, t.status, t.marks_seen_at, t.decided_by, t.decided_at, t.created_at, t.updated_at,
-          t.answers_thread_id, t.undo
+          t.answers_thread_id, t.undo, to_json(t.settles_thread_ids) as settles_thread_ids
         from spec_suggestions t
         where t.org_id = ${tx.orgId} and ${ofReadableDocument(tx, tx.fragment`t.document_id`)}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)

@@ -132,6 +132,13 @@ export const SuggestionSourceRef = z.strictObject({
   sharedRequirement: z.string().max(200).optional(),
   /** RVW-4: a person took the change that a finding offered: for its own passage, or for the other place it contradicts. */
   offer: z.enum(OFFER_SIDES).optional(),
+  /**
+   * RVW-5: it answers a question about a finding: the question, the answer that was taken and what spoke for it. Without `answer` the
+   * person said it in their own words.
+   */
+  answerTo: z.string().max(200).optional(),
+  answer: z.string().max(120).optional(),
+  because: z.string().max(120).optional(),
   /** SRC-18: somebody changed the published page there. The person of the record stands in for them, and is not shown. */
   publishedPage: z.boolean().optional(),
 })

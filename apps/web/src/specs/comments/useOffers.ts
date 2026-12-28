@@ -58,6 +58,8 @@ export interface Offers {
   isOld(finding: SpecCommentThread, change: OfferedChange): boolean
   /** Answers the findings that are settled or wait now. */
   onTake(picks: readonly OfferPick[], accept?: boolean): Promise<readonly string[]>
+  /** Accepts the change that waits for the finding. */
+  onAccept(finding: SpecCommentThread, name: string): Promise<readonly string[]>
   onTakeBack(suggestionId: string): void
   onUndo(): void
   onPutAway(): void
@@ -163,6 +165,10 @@ export function useOffers(client: Pick<PlatformClient, 'call'>, ctx: SpecDocumen
       // where the text changes is in view, for whoever pressed one
       if (first && picks.length === 1 && first.change.side === 'here') showThreadText(ctx.editor, store, first.thread.id)
       return goOnAfter(desk.take(picks, accept))
+    },
+    onAccept: (finding, name) => {
+      if (finding.suggestion?.side === 'here') showThreadText(ctx.editor, store, finding.id)
+      return goOnAfter(desk.accept(finding, name))
     },
     onTakeBack: (suggestionId) => void desk.takeBack([suggestionId]),
     onUndo: () => void goBackTo(desk.undo()),

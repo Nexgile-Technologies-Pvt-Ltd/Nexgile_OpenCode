@@ -164,6 +164,7 @@ import { registerSkillTryKind } from './specs/skill-learning/tries.ts'
 import { codeOwnersOn } from './specs/code-owners/files.ts'
 import { readOwnersAfterPush } from './specs/code-owners/pushes.ts'
 import { startCodeOwners } from './specs/code-owners/service.ts'
+import { startReviewWalks } from './specs/review-walk/env.ts'
 import { startSecondLooks } from './specs/second-look/env.ts'
 import { expertInterviewsEnv } from './specs/expert-interviews/env.ts'
 import { startExpertInterviews } from './specs/expert-interviews/service.ts'
@@ -736,6 +737,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // RPO-15: the agent reads what the fork of a customer does differently
     const stopProductForks = startProductForks(deps)
     deps.lifecycle.onShutdown('specs.product_forks', async () => stopProductForks())
+    // RVW-5: the agent writes a question with answers for each finding of a review
+    const stopReviewWalks = startReviewWalks(deps)
+    deps.lifecycle.onShutdown('specs.review_walk', async () => stopReviewWalks())
     // RUL-6: the agent reads the code of a feature again without seeing its rules
     const stopSecondLooks = startSecondLooks(deps)
     deps.lifecycle.onShutdown('specs.second_look', async () => stopSecondLooks())
