@@ -166,8 +166,12 @@ test('0, 1, 2, 3 and 9 things: two cards and "more", and without any the page is
   await page.setViewportSize({ width: 1440, height: 900 })
   await open(page, pages)
   await expect(page.locator('[data-document-alerts]')).toHaveCount(0)
-  // the box of a question is where it was, however many things there are
+  // nothing is open: the box for a question is what the panel begins with, in sight without scrolling, and the ready starts are below it
   const box = askBox(page)
+  await expect(box).toBeInViewport({ ratio: 1 })
+  const [question, starts] = [(await box.boundingBox())!, (await page.locator('[data-agent-drawer] [data-spec-starters]').boundingBox())!]
+  expect(question.y + question.height).toBeLessThanOrEqual(starts.y)
+  // it can be reached however many things there are
   const isThere = async () => {
     await box.scrollIntoViewIfNeeded()
     await expect(box).toBeInViewport()

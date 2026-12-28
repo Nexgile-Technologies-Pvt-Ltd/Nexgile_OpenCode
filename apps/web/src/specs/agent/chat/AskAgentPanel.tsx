@@ -139,8 +139,8 @@ export interface AskAgentViewProps {
   onApplyAll?(messageId: string, proposalIds: readonly string[]): void
   /** DOC-7: sends this request of a button of an answer. */
   onAsk?(text: string): void
-  /** DOC-7: a new chat offers to write, order or update the specification. */
-  starters?: boolean
+  /** DOC-7: a new chat offers to write, order or update the specification; `below` the question box beside a page, where the box comes first. */
+  starters?: boolean | 'below'
   /** GRN-2: the answers to the open Questions card, or its skip. */
   onAnswer?(answers: CardAnswers): void
   /** AGT-2.2: a move or a delete asks first (the dialog is `AskAgent`'s). */
@@ -1179,6 +1179,21 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
   const messages = inChatOrder(summary ? state.messages.filter((m) => !m.summary) : state.messages)
   const goOn = memory && state.chatId !== null && !state.opening ? { chatId: state.chatId, part: memory, busy: state.busy, isAnswering: streaming !== null } : null
   const isFull = goOn !== null && isChatFull(state.messages)
+  const starters = !props.setup && !state.opening && state.chatId === null && state.messages.length === 0 && (
+    <SpecStarters
+      draft={state.draft}
+      onDraft={(text) => {
+        props.onDraft(text)
+        // the box has the request once this press was rendered: the caret goes to its end, where the person goes on
+        requestAnimationFrame(() => {
+          const box = document.getElementById(questionId)
+          if (!(box instanceof HTMLTextAreaElement)) return
+          box.focus()
+          box.setSelectionRange(box.value.length, box.value.length)
+        })
+      }}
+    />
+  )
   return (
     <>
       {props.setup}
@@ -1253,21 +1268,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
           ))}
         </ol>
       )}
-      {props.starters && !props.setup && !state.opening && state.chatId === null && state.messages.length === 0 && (
-        <SpecStarters
-          draft={state.draft}
-          onDraft={(text) => {
-            props.onDraft(text)
-            // the box has the request once this press was rendered: the caret goes to its end, where the person goes on
-            requestAnimationFrame(() => {
-              const box = document.getElementById(questionId)
-              if (!(box instanceof HTMLTextAreaElement)) return
-              box.focus()
-              box.setSelectionRange(box.value.length, box.value.length)
-            })
-          }}
-        />
-      )}
+      {props.starters === true && starters}
       <p className="sr-only" aria-live="polite" data-chat-live="">
         {liveWords(state.messages, t)}
       </p>
@@ -1432,6 +1433,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
           </div>
         </form>
       )}
+      {props.starters === 'below' && starters}
     </>
   )
 }
@@ -1446,7 +1448,7 @@ export interface AskAgentProps {
   /** SGN-7: the person has a role on a part of the project only: its skills and its code are not offered. */
   part?: boolean
   /** DOC-7: a new chat offers to write, order or update the specification (`SpecStarters.tsx`). */
-  starters?: boolean
+  starters?: AskAgentViewProps['starters']
   place: ChatPlace | null
   onCiteHere?: AskAgentViewProps['onCiteHere']
   /** ACC-2: the project whose agent's readiness decides between the question box and the setup card. */
