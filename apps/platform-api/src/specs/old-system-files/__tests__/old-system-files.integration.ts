@@ -50,6 +50,7 @@ import { checkOf } from '../compare.ts'
 import { oldSystemFilesEnv, registerOldSystemFilesJobs, SWEEP_JOB } from '../env.ts'
 import { OLD_SYSTEM_FILES_FLAG } from '../events.ts'
 import { OldSystemData } from '../form.ts'
+import { sweepPublicationFiles } from '../work.ts'
 import { MAKE_JOB, publicationsJson } from '../service.ts'
 import { LOST_AFTER_MS, readPublication } from '../store.ts'
 import type { OldSystemFilesEnv } from '../work.ts'
@@ -553,7 +554,9 @@ describe('who may', () => {
     const s = await system()
     const whole = await published(s, { forms: ['json'] })
     await readByOnly(w.t.admin, { orgId: A, projectId: s.projectId, fileId: s.file, people: [P.editor.userId, P.owner.userId, P.viewer.userId, P.expert.userId] })
+    w.clock.now += 60_000
     const p = await published(s, {}, clerk)
+    expect(p.changes).toBeNull()
     const d = await dataOf(p.id)
     const quoted = Object.values(SAYS).filter((x) => x.about !== null)
     const said = d.differences.filter((x) => x.leftOut).length + d.rules.filter((r) => r.handbookLeftOut).length
@@ -580,6 +583,11 @@ describe('who may', () => {
     // and what the clerk published is no "before" of what the others publish
     const next = await published(s, { forms: ['json'], acceptRestricted: question.body.error.details.sources.mark })
     expect(next.changes).toEqual({ since: whole.createdAt, new: 0, words: 0, state: 0, gone: 0 })
+    // nor of what somebody else publishes who may not open it either: each of them may see less in another place
+    await readByOnly(w.t.admin, { orgId: A, projectId: s.projectId, fileId: s.file, people: [P.editor.userId] })
+    w.clock.now += 60_000
+    expect((await published(s, { forms: ['json'] }, P.viewer)).changes).toBeNull()
+    expect((await published(s, { forms: ['json'] }, clerk)).changes).toMatchObject({ since: p.createdAt })
   })
 
   test('who works on a part of the project finds no old system; and were a file asked for by its row, it would be closed to them', async () => {
@@ -603,6 +611,15 @@ describe('who may', () => {
     const seen = (who: Person) => inOrg(async (tx) => ({ mayDownload: (await publicationsJson(tx, { userId: who.userId, enabled: true, mayName: false, parts: { handbook: true, sample: true } }, [row], now))[0]!.mayDownload, isWhole: (await seesAll(tx, old, false)).isWhole }), who)
     expect(await seen(P.viewer)).toEqual({ mayDownload: true, isWhole: true })
     expect(await seen(partner)).toEqual({ mayDownload: false, isWhole: false })
+  })
+
+  test('are named after the system, or after the project when its name has no letter of a file name', async () => {
+    const day = new Date(w.clock.now).toISOString().slice(0, 10)
+    const nameOf = async (s: System) => (await published(s, { forms: ['json'] })).files[0]!.name
+    expect(await nameOf(await system('Straßen & Öl: Verträge'))).toBe(`strassen-ol-vertrage-${day}.json`)
+    const s = await system('保険')
+    const [{ key }] = (await w.t.admin`select key from spec_projects where id = ${s.projectId}`) as [{ key: string }]
+    expect(await nameOf(s)).toBe(`${key.toLowerCase()}-${day}.json`)
   })
 
   test('names of people only when who manages the project says so', async () => {
@@ -754,6 +771,26 @@ describe('the job', () => {
     expect((await get(s, id)).files).toHaveLength(1)
   })
 
+  test('its system goes while the files are stored: they go too, and nobody is told', async () => {
+    const s = await system()
+    const before = await objects()
+    const { id } = await asked(s, { forms: ['json'] })
+    env = {
+      objects: {
+        read: w.deps.objects.read.bind(w.deps.objects),
+        delete: w.deps.objects.delete.bind(w.deps.objects),
+        putFromServer: async (input) => {
+          const stored = await w.deps.objects.putFromServer(input)
+          await w.t.admin`delete from old_system_publications where id = ${id}`
+          return stored
+        },
+      },
+    }
+    expect(await make()).toEqual([null])
+    expect(await objects()).toBe(before)
+    expect(await told(s)).toEqual([])
+  })
+
   test('one is made at a time: the other waits, and is made after it', async () => {
     const s = await system()
     await asked(s, { forms: ['json'] })
@@ -892,6 +929,24 @@ describe('what goes', () => {
     expect(await objects()).toBe(stored)
     expect(await get(s, p.id)).toMatchObject({ state: 'ready', check: p.check, holds: p.holds!, files: [] })
     expect((await published(s, { forms: ['json'] })).changes).toMatchObject({ since: p.createdAt, new: 0 })
+  })
+
+  test('of every organisation, also when there are more than one look finds', async () => {
+    const s = await system()
+    const { id } = await published(s, { forms: ['json'] })
+    await days(s, 30)
+    const ids = { [A]: Bun.randomUUIDv7(), [B]: Bun.randomUUIDv7() }
+    await w.t.admin.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`
+      await tx`update old_system_publication_files set object_id = ${ids[A]!} where publication_id = ${id}`
+      await tx`
+        insert into old_system_publication_files (id, org_id, project_id, publication_id, form, object_id, name, size_bytes, sha256, expires_at)
+        select gen_random_uuid(), ${B}, project_id, publication_id, form, ${ids[B]!}, name, size_bytes, sha256, expires_at from old_system_publication_files where publication_id = ${id}`
+    })
+    const gone: string[] = []
+    const deletes = { delete: async (_: unknown, __: string, objectId: string) => void gone.push(objectId) } as unknown as Parameters<typeof sweepPublicationFiles>[1]
+    expect(await sweepPublicationFiles(w.t.db, deletes, w.clock.now, 1)).toBe(gone.length)
+    expect(gone).toEqual(expect.arrayContaining(Object.values(ids)))
   })
 
   test('files with the words of a handbook file that is removed', async () => {
