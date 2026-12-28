@@ -65,6 +65,7 @@ import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly, type Refu
 import { longTalk, manyTalks } from './many-talks.ts'
 import { CUSTOMER_AREAS, CustomersDesk } from './customers-desk.ts'
 import { FIGURE_AREAS, FiguresDesk } from './figures-desk.ts'
+import { FAKE_SITE_PASSWORD, FAKE_SITE_USER, type FakeWebsite, helpSite, ODD_ROBOTS, startFakeWebsite } from '../../../../infra/dev/fake-website.ts'
 import { SCORED_AREAS, ScoredLettersDesk } from './scored-letters-desk.ts'
 import { COUNT_AREAS, TALK_AREAS, TalkDesk, TALKS_OUTSIDE, WORK_AREAS } from './talk-desk.ts'
 import { FILES as SHOP_FILES, openShopIn, shopWorkflow } from './worker-shop.ts'
@@ -352,7 +353,17 @@ const appsIn = (area: string): string => {
   ].join('')
 }
 // and those of the knowledge bases (#1995): one without a model for the meaning, one with it, one that is empty, and one that is full of them (KBS-3)
-const BASE_AREAS = ['scriptorium', 'papyrus', 'parchment', 'vellum']
+const BASE_AREAS = ['scriptorium', 'papyrus', 'parchment', 'vellum', 'wellhouse']
+/** Its bases read websites (KBS-6), each test a made-up one of its own on this machine. `members` signs in at the first of them. */
+const SITE_AREA = 'wellhouse'
+const websites = new Map<string, FakeWebsite>()
+const newWebsite = (options: Parameters<typeof startFakeWebsite>[0]): FakeWebsite => {
+  const site = startFakeWebsite(options)
+  websites.set(site.origin, site)
+  return site
+}
+const membersSite = newWebsite({ pages: helpSite({ guides: 2 }) })
+const sitesIn = (area: string): string => (area === SITE_AREA ? `      members: { kind: http, settings: { url: '${membersSite.origin}/members/', sign_in: { basic: { user: ${FAKE_SITE_USER} } } }, secret: { env: MEMBERS_PASSWORD } }\n` : '')
 BOOKING_AREAS.push(...BASE_AREAS)
 const embeddings = startEmbeddingVendors()
 /** The model of `papyrus` makes no vector while a test holds it. The one that writes there takes so long for each text. */
@@ -480,7 +491,7 @@ const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${peopleIn(id)}${[...HTTP_AREAS, ...DATABASE_AREAS, ...FREIGHT_AREAS, ...CONNECTION_AREAS, ...MOVING_AREAS].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${id === TWO_AGREE ? '    twoPeople: [memoryServices]\n' : ''}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${WITH_DESK.includes(id) ? desk.world.origin : REPEAT_AREAS.includes(id) ? repairBooks.origin : bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${customers.connections(id)}${mcpIn(id)}${servicesIn(id)}${databasesIn(id)}${agentsIn(id)}${FIGURE_AREAS.includes(id) ? `      ${figures.world.connection}\n` : ''}${everyKindIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${peopleIn(id)}${[...HTTP_AREAS, ...DATABASE_AREAS, ...FREIGHT_AREAS, ...CONNECTION_AREAS, ...MOVING_AREAS, SITE_AREA].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${id === TWO_AGREE ? '    twoPeople: [memoryServices]\n' : ''}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${WITH_DESK.includes(id) ? desk.world.origin : REPEAT_AREAS.includes(id) ? repairBooks.origin : bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${customers.connections(id)}${mcpIn(id)}${servicesIn(id)}${sitesIn(id)}${databasesIn(id)}${agentsIn(id)}${FIGURE_AREAS.includes(id) ? `      ${figures.world.connection}\n` : ''}${everyKindIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
@@ -617,7 +628,7 @@ Object.assign(installation.env, boxes.env, { CHECK_SECRET: COMPANY_SECRET })
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, ...customers.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key' }, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), callsWith: programAt, channels, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
+  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, ...customers.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key', MEMBERS_PASSWORD: FAKE_SITE_PASSWORD }, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), callsWith: programAt, channels, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
 }
 await start()
 
@@ -811,6 +822,26 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       const { endedAt } = await bases.whenRead(area, BASE_OWNER, id, await bases.change(area, BASE_OWNER, id, { put: put.map(({ changedOn, ...one }) => ({ ...one, ...(changedOn !== undefined && { changedOn: new Date(changedOn) }) })) }), 20_000)
       if (!endedAt) throw new Error('Nobody has read the documents.')
     }
+    return {}
+  },
+  /** A made-up website with so many guides beside its first page, its lists, its prices, its imprint and its contact. `isOdd`: with everything that goes wrong on real ones. */
+  async website({ guides = 2, isOdd = false }: { guides?: number; isOdd?: boolean }) {
+    const site = newWebsite({ pages: helpSite({ guides, isOdd }), robots: isOdd ? ODD_ROBOTS : '' })
+    return { origin: site.origin, members: membersSite.origin }
+  },
+  /** Something else on such a site. `text`: on the page `path`. */
+  async changeWebsite({ origin, path, text, isGone = false, ...site }: { origin: string; path?: string; text?: string; isGone?: boolean; slowMs?: number; isDown?: boolean; robots?: string }) {
+    const one = websites.get(origin)!
+    if (path !== undefined && isGone) one.pages.delete(path)
+    if (path !== undefined && text !== undefined) one.pages.set(path, { ...one.pages.get(path), main: `<h1>${one.pages.get(path)?.title ?? 'New'}</h1><p>${text}</p>` })
+    Object.assign(one, site)
+    return { asked: one.log.map((request) => request.path) }
+  },
+  /** The report of a source as it stands after a reading of so many pages, written at once. */
+  async longReport({ area, source, count }: { area: string; source: string; count: number }) {
+    await installation.owner`insert into knowledge_source_pages (area_id, source_id, address, depth, reading, turn, linked, asked, said, title, result, found_on)
+      select ${area}, ${source}::uuid, 'http://127.0.0.1:1/guides/' || lpad(i::text, 5, '0'), 1, 1, 2, 1, 1, 'page', 'Guide ' || i, case when i % 100 = 0 then 'changed' else 'same' end, 'http://127.0.0.1:1/' from generate_series(1, ${count}::int) i`
+    await installation.owner`analyze knowledge_source_pages`
     return {}
   },
   /** So many knowledge bases, with nothing in them. */
@@ -1835,6 +1866,7 @@ await installation.drop()
 await service.close()
 await holdable.stop(true)
 await embeddings.close()
+await Promise.all([...websites.values()].map((site) => site.stop()))
 await collector.stop(true)
 await bookings.stop()
 await repairBooks.stop()

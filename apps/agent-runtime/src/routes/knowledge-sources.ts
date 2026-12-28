@@ -275,7 +275,7 @@ export const knowledgeSourceRoutes = [
       const { pages, ...found } = await asked(ctx.runtime.sourcesOfBases.report(...ofSource(ctx), { groups: group ?? null, words: search ?? null, isMarked: marked ?? false, after: after ?? null, limit: most }))
       const maker = await makersIn(ctx.runtime, ctx.area, pages.map(({ leftOutBy }) => person(leftOutBy)))
       return {
-        ...found, next: pages.length < most ? null : pages.at(-1)!.address,
+        ...found,
         pages: pages.map(({ group: of, why, leftOutBy, ...page }) => ({ ...page, group: of as (typeof PAGE_GROUPS)[number], why, message: whyOfPage(why), leftOutBy: somebody(leftOutBy, maker) })),
       }
     },

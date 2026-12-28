@@ -15,7 +15,7 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { dayIn } from '../../ui/time.ts'
-import { type AskedDocument, basePath, documentPath } from '../address.ts'
+import { type AskedDocument, basePath, documentPath, sourcePath } from '../address.ts'
 import { desksOf } from '../adding.ts'
 import { type Kept, useKept } from '../kept.ts'
 import { type OneBase, type OneDocument, readerName } from '../words.ts'
@@ -114,7 +114,7 @@ function About({ document, of, area, seesReaders }: { document: OneDocument; of:
   const texts = useTexts()
   const { t, language } = texts
   const { address: here } = useConsole()
-  const { name, title, address, changedOn, inVersion, version, notes, noticed, isInPart, fields, hasFile, readers, people } = document
+  const { name, title, address, changedOn, inVersion, version, notes, noticed, isInPart, fields, hasFile, readers, people, source, marks } = document
   // a document from before there were codes has only the sentences for the agent
   const lacks = noticed === null ? notes.map(visible) : noticedTexts(texts, noticed.filter(isNotInText))
   const others = noticed === null ? [] : noticedTexts(texts, noticed.filter((one) => !isNotInText(one)))
@@ -140,6 +140,19 @@ function About({ document, of, area, seesReaders }: { document: OneDocument; of:
           </>
         )}
       </p>
+      {source && (
+        <p className="wrap-anywhere">
+          {t('bases.document.fromSource')}{' '}
+          {seesReaders ? (
+            <Link to={sourcePath(area, of, source.id, { search: name })} className="underline underline-offset-2">
+              <bdi>{visible(source.title)}</bdi>
+            </Link>
+          ) : (
+            <bdi>{visible(source.title)}</bdi>
+          )}
+        </p>
+      )}
+      {marks.length > 0 && <Notice title={t('bases.document.marked')}>{t('bases.document.marked.more')}</Notice>}
       {isInPart && (
         <Notice title={t(lacks.length > 0 ? 'bases.document.notes' : 'bases.document.inPart')}>
           <Notes notes={lacks} />
@@ -237,7 +250,7 @@ function Compared({ area, base, name, from, document, texts }: { area: string; b
 
 /** What somebody does with it who changes documents. */
 function Ways({ kept, onSaved, ...of }: OfDocument & { kept: Kept<OneDocument>; onSaved(): void }) {
-  const { area, me, base, document: { name, title }, at, refresh } = of
+  const { area, me, base, document: { name, title, source }, at, refresh } = of
   const { t } = useTexts()
   const { client, connection, address } = useConsole()
   const chooser = useRef<HTMLInputElement>(null)
@@ -262,7 +275,8 @@ function Ways({ kept, onSaved, ...of }: OfDocument & { kept: Kept<OneDocument>; 
   }
   return (
     <div className="mb-4 flex flex-wrap gap-2">
-      <Button onClick={() => chooser.current?.click()}>{t('bases.document.replace')}</Button>
+      {/* the next reading of the site would undo it, and the Runtime does not take it */}
+      {source === null && <Button onClick={() => chooser.current?.click()}>{t('bases.document.replace')}</Button>}
       <input
         ref={chooser}
         type="file"
@@ -296,6 +310,7 @@ function Ways({ kept, onSaved, ...of }: OfDocument & { kept: Kept<OneDocument>; 
         onDone={toBase}
       >
         <p className="text-label">{t(waits ? 'bases.takeOut.waits' : 'bases.takeOut.more')}</p>
+        {source !== null && <p className="text-label">{t('bases.takeOut.fromSource')}</p>}
       </ReasonDialog>
       {base.may.set && (
         <ReasonDialog

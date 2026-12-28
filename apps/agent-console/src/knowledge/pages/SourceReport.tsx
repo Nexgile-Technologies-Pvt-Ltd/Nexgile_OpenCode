@@ -1,0 +1,260 @@
+/** What became of each page of a website with the last reading, the last readings, and the way back for a page that somebody has taken out. */
+import { useId, useRef } from 'react'
+import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { Button } from '../../ui/Button.tsx'
+import { FIELD } from '../../ui/field.ts'
+import { Link } from '../../ui/Link.tsx'
+import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
+import { ListPages } from '../../ui/ListPages.tsx'
+import { visible } from '../../ui/outside.ts'
+import { KnownPart } from '../../ui/Page.tsx'
+import { Pill } from '../../ui/Pill.tsx'
+import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
+import { momentIn } from '../../ui/time.ts'
+import { basePath, documentPath, sourcePath } from '../address.ts'
+import { CHANGED, GROUP_TONES, GROUPS, type PageGroup, type Reading, type Report, type ReportedPage, type Source, whyOfPage, whyOfReading } from '../sources.ts'
+import { makerName } from '../words.ts'
+import { useAct } from './act.tsx'
+import { Counts, type OfSource, SourceHead } from './SourceCard.tsx'
+
+const [ON_A_PAGE, READINGS] = [50, 10]
+const isGroup = (word: string): word is PageGroup => (GROUPS as readonly string[]).includes(word)
+
+export function SourceReport(of: OfSource) {
+  const { area, base, source } = of
+  const { t } = useTexts()
+  return (
+    <div className="space-y-6">
+      <div>
+        <Link to={basePath(area.id, base.id, 'sources')} className="mb-2 inline-flex min-h-8 items-center gap-1 text-label underline-offset-2 hover:underline pointer-coarse:min-h-11">
+          <span aria-hidden>←</span> {t('bases.tab.sources')}
+        </Link>
+        <section aria-labelledby={`source-${source.id}`} data-source={source.id} className="space-y-3 rounded-lg border bg-paper px-4 py-4">
+          <SourceHead {...of} level="h2" isOpen />
+          <Counts {...of} isReport />
+        </section>
+      </div>
+      {source.last ? <Pages {...of} /> : <p className="text-label">{t('bases.sources.report.notYet')}</p>}
+      <Readings area={area} base={base} source={source} />
+    </div>
+  )
+}
+
+function Pages({ area, base, source, known: ofSources }: OfSource) {
+  const { t } = useTexts()
+  const { address } = useConsole()
+  usePlace()
+  const id = useId()
+  const asked = address.query()
+  const [search, after] = [asked.get('search') ?? '', asked.get('after') ?? '']
+  const show = asked.get('show') ?? 'all'
+  const groups = show.split(',').filter(isGroup)
+  const query = { limit: ON_A_PAGE, ...(groups.length > 0 && { group: groups.join(',') }), ...(show === 'marked' && { marked: 'true' as const }), ...(search !== '' && { search }), ...(after !== '' && { after }) }
+  const params = { area: area.id, base: base.id, source: source.id }
+  // the next reading has another report
+  const known = useAnswer('knowledge_bases.source_pages', { params, query }, { every: source.open ? 5_000 : 30_000 })
+  const question = JSON.stringify([show, search, after])
+  const before = useRef<{ question: string; known: typeof known } | null>(null)
+  if (known.data) before.current = { question, known }
+  const { data } = known
+  const go = (next: { show?: string; search?: string; after?: string }): void => address.go(sourcePath(area.id, base.id, source.id, { show, search, ...next }))
+  const all = Object.values(data?.groups ?? {}).reduce((sum, count) => sum + count, 0)
+  const isLong = useIsLong(search !== '' || all > 10)
+  const nothing = t('bases.sources.report.found', { count: 0 })
+  const ways: Array<{ show: string; name: string; count: number }> = data
+    ? [
+        { show: 'all', name: t('bases.sources.report.all'), count: all },
+        { show: CHANGED.join(','), name: t('bases.sources.report.changed'), count: CHANGED.reduce((sum, group) => sum + (data.groups[group] ?? 0), 0) },
+        ...GROUPS.map((group) => ({ show: group, name: t(`bases.sources.group.${group}`), count: data.groups[group] ?? 0 })).filter(({ show: one, count }) => count > 0 || one === show),
+        ...(data.marked > 0 || show === 'marked' ? [{ show: 'marked', name: t('bases.sources.report.marked'), count: data.marked }] : []),
+      ]
+    : []
+  return (
+    <section aria-labelledby={id}>
+      <h2 id={id} className="mb-2 text-label-lg font-semibold">
+        {t('bases.sources.report')}
+      </h2>
+      {ways.length > 0 && (
+        <nav aria-label={t('bases.sources.report.ways')} className="mb-3 flex flex-wrap gap-1.5 text-label">
+          {ways.map(({ show: one, name, count }) => (
+            <Link key={one} to={sourcePath(area.id, base.id, source.id, { show: one, search })} {...(one === show && { 'aria-current': 'true' as const })} className="inline-flex min-h-8 items-center gap-1.5 rounded-2xl border px-3 aria-[current]:border-control aria-[current]:bg-accent-tint aria-[current]:font-semibold hover:bg-fill-hover pointer-coarse:min-h-11">
+              {name} <span className="tabular-nums text-secondary">{count}</span>
+            </Link>
+          ))}
+        </nav>
+      )}
+      {isLong && (
+        <ListForm values={{ search }} from={after} found={data ? { count: data.pages.length, hasMore: data.next !== null, nothing } : null} send={t('bases.documents.go')} onSend={(values) => go({ search: values.search ?? '' })}>
+          <ListField label={t('bases.sources.report.search')} className="min-w-0 flex-1 basis-56 sm:max-w-90">
+            <input name="search" type="search" maxLength={200} defaultValue={search} className={FIELD} />
+          </ListField>
+        </ListForm>
+      )}
+      <KnownPart known={known} isSecond>
+        {data && data.pages.length === 0 && <p className="text-label">{show === CHANGED.join(',') && search === '' ? t('bases.sources.report.same') : nothing}</p>}
+        {data && data.pages.length > 0 && (
+          <Table
+            label={t('bases.sources.report')}
+            columns={[{ id: 'page', name: t('bases.sources.column.page') }, { id: 'what', name: t('bases.sources.column.what'), className: 'sm:w-2/5' }, { id: 'version', name: t('bases.version.column'), className: 'sm:w-32' }]}
+          >
+            {data.pages.map((page) => (
+              <PageRow key={page.address} area={area} base={base} source={source} page={page} known={known} refresh={ofSources.refresh} />
+            ))}
+          </Table>
+        )}
+        <ListPages
+          label={t('bases.sources.report.pages')}
+          back={after === '' ? null : { text: t('bases.sources.report.first'), go: () => go({ after: '' }) }}
+          on={data?.next ? { text: t('bases.sources.report.next'), go: () => go({ after: data.next! }) } : null}
+        />
+      </KnownPart>
+    </section>
+  )
+}
+
+const outside = 'underline underline-offset-2 wrap-anywhere'
+const Outside = ({ to }: { to: string }) => (
+  <a href={to} target="_blank" rel="noreferrer" className={outside}>
+    <bdi>{visible(to)}</bdi>
+  </a>
+)
+/** The pages of which the base has a document. */
+const THERE: ReadonlySet<PageGroup> = new Set(['new', 'changed', 'same', 'missing'])
+
+function PageRow({ area, base, source, page, known, refresh }: Pick<OfSource, 'area' | 'base' | 'source'> & { page: ReportedPage; known: Shown<Report>; refresh(): Promise<void> }) {
+  const texts = useTexts()
+  const { t } = texts
+  const { client } = useConsole()
+  const act = useAct(known)
+  const { address, title, group, sameAs, leadsTo, foundOn, status, missed, marks, change, leftOutBy } = page
+  const why = whyOfPage(texts, page.why)
+  const isTakenOut = page.why === 'person'
+  // a version that waits for its owner is not the one that answers, and whoever looks at the report brings documents
+  const to = documentPath(area.id, base.id, { name: address, version: base.latest === base.inUse ? null : base.latest })
+  return (
+    <Row data-page={address}>
+      <RowName className="leading-6">
+        {THERE.has(group) && base.latest > 0 ? (
+          <Link to={to} className="font-medium underline-offset-2 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
+            <bdi>{visible(title ?? address)}</bdi>
+          </Link>
+        ) : (
+          title !== null && (
+            <span className="font-medium">
+              <bdi>{visible(title)}</bdi>
+            </span>
+          )
+        )}
+        <span className="block text-secondary">
+          <Outside to={address} />
+        </span>
+        {foundOn !== null && group !== 'same' && (
+          <span className="block text-secondary">
+            {t('bases.sources.report.foundOn')} <Outside to={foundOn} />
+          </span>
+        )}
+      </RowName>
+      <Cell className="leading-6 max-sm:pt-2">
+        <Pill tone={GROUP_TONES[group]}>{t(`bases.sources.group.${group}`)}</Pill>
+        {why !== null && (
+          <p className="mt-1">
+            {why}
+            {status !== null && status >= 400 && ` (${status})`}
+          </p>
+        )}
+        {group === 'left_out' && why === null && <p className="mt-1">{t('bases.sources.report.comesBack')}</p>}
+        {sameAs !== null && (
+          <p className="mt-1">
+            {t(group === 'moved' ? 'bases.sources.report.movedTo' : 'bases.sources.report.sameAs')} <Outside to={sameAs} />
+          </p>
+        )}
+        {leadsTo !== null && sameAs === null && (
+          <p className="mt-1">
+            {t('bases.sources.report.leadsTo')} <Outside to={leadsTo} />
+          </p>
+        )}
+        {group === 'missing' && <p className="mt-1 text-secondary">{t('bases.sources.report.missed', { count: missed })}</p>}
+        {marks.length > 0 && <p className="mt-1 font-medium text-destructive">{t('bases.sources.report.mark')}</p>}
+        {isTakenOut && (
+          <div className="mt-1 space-y-2">
+            {leftOutBy !== null && <p className="text-secondary">{t('bases.sources.report.leftOutBy', { who: visible(leftOutBy.name ?? leftOutBy.id) })}</p>}
+            <Button
+              disabled={act.isBusy}
+              aria-label={t('bases.sources.report.takeAgain.of', { page: visible(title ?? address) })}
+              onClick={() =>
+                void act.run(() => client('knowledge_bases.take_page_again', { params: { area: area.id, base: base.id, source: source.id }, body: { address } }).then(refresh), {
+                  isDone: ({ pages }) => !pages.some((one) => one.address === address && one.why === 'person'),
+                  said: t('bases.sources.report.takeAgain.said'),
+                })
+              }
+            >
+              {t('bases.sources.report.takeAgain')}
+            </Button>
+            {act.trouble}
+          </div>
+        )}
+      </Cell>
+      <Cell of="version" className={change === null ? 'max-sm:hidden' : 'max-sm:pt-1.5'}>
+        {change !== null && (
+          <>
+            <Link to={basePath(area.id, base.id, 'versions', { from: change - 1, to: change })} className="underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
+              {t('bases.version.short', { version: change })}
+            </Link>
+            {group === 'changed' && change > 1 && (
+              <Link to={documentPath(area.id, base.id, { name: address, version: change, from: change - 1 })} className="mt-1 block underline underline-offset-2 pointer-coarse:min-h-11">
+                {t('bases.sources.report.different')}
+              </Link>
+            )}
+          </>
+        )}
+      </Cell>
+    </Row>
+  )
+}
+
+function Readings({ area, base, source }: Pick<OfSource, 'area' | 'base'> & { source: Source }) {
+  const texts = useTexts()
+  const { t, language } = texts
+  const id = useId()
+  const known = useAnswer('knowledge_bases.source_readings', { params: { area: area.id, base: base.id, source: source.id }, query: { limit: READINGS } }, { every: source.open ? 5_000 : 30_000 })
+  const { readings = [] } = known.data ?? {}
+  const what = ({ state, pages, change }: Reading): string => {
+    if (state === 'open') return t('bases.sources.reading.open')
+    const parts = CHANGED.flatMap((group) => (pages?.[group] ? [t(`bases.sources.count.${group}`, { count: pages[group] })] : []))
+    if (parts.length > 0) return new Intl.ListFormat(language, { type: 'unit' }).format(parts)
+    // pages that the settings do not take any more
+    return state === 'done' ? t(change === null ? 'bases.sources.reading.same' : 'bases.sources.reading.leftOut') : ''
+  }
+  return (
+    <section aria-labelledby={id}>
+      <h2 id={id} className="mb-2 text-label-lg font-semibold">
+        {t('bases.sources.readings')}
+      </h2>
+      <KnownPart known={known} isSecond>
+        {readings.length > 0 && (
+          <Table label={t('bases.sources.readings')} columns={[{ id: 'at', name: t('bases.sources.reading.at') }, { id: 'what', name: t('bases.sources.reading.what') }, { id: 'version', name: t('bases.version.column'), className: 'sm:w-32' }]}>
+            {readings.map((reading) => (
+              <Row key={reading.number} data-reading={String(reading.number)}>
+                <RowName>
+                  <span className="font-medium">{momentIn(language, Date.parse(reading.begunAt), base.timeZone)}</span>
+                  <span className="block text-secondary">{reading.by === null || reading.by.kind === 'system' ? t('bases.sources.reading.itself') : t('bases.sources.reading.by', { who: makerName(texts, reading.by) })}</span>
+                </RowName>
+                <Cell className="max-sm:pt-1.5">
+                  {reading.state !== 'open' && reading.state !== 'done' && <p className={reading.state === 'failed' ? 'font-medium text-destructive' : ''}>{whyOfReading(texts, reading)}</p>}
+                  {what(reading) !== '' && <p>{what(reading)}</p>}
+                </Cell>
+                <Cell of="version" className={reading.change === null ? 'max-sm:hidden' : 'max-sm:pt-1.5'}>
+                  {reading.change !== null && (
+                    <Link to={basePath(area.id, base.id, 'versions', { from: reading.change - 1, to: reading.change })} className="underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
+                      {t('bases.version.short', { version: reading.change })}
+                    </Link>
+                  )}
+                </Cell>
+              </Row>
+            ))}
+          </Table>
+        )}
+      </KnownPart>
+    </section>
+  )
+}

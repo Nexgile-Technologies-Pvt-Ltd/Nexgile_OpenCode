@@ -7,6 +7,7 @@ import { API_ROUTES, type RouteId } from '../../src/api/routes.ts'
 import { BASE_AREA, type GivenBase, type GivenText, handIn, madeBase, rule } from './bases.ts'
 import type { Bench } from './bench.ts'
 import { settled } from './settled.ts'
+import { madeSite, readSite, SITE_AREA, type SiteOfBase } from './sites.ts'
 import { answerOf, invoice, read, summed, talking } from './talk.ts'
 import { atWork } from './work.ts'
 
@@ -165,6 +166,20 @@ const withQuestion = (bench: Bench, context: BrowserContext, path = '/test/quest
     await send('POST', `knowledge-bases/${id}/questions`, { question: 'How much of a late order?', right: [{ document: 'late' }] })
     await first?.(send, id)
   })
+/** The tab "Sources" of a base with a website that is read already (#1999), for an administrator who owns the base. */
+async function withSite(bench: Bench, context: BrowserContext, { path, first }: { path?: (id: string) => string; first?: (site: SiteOfBase) => Promise<unknown> } = {}) {
+  await bench.signInAs(context, unique('Pia'), { [SITE_AREA]: ['administrator', 'support'] })
+  const site = await readSite(bench, context)
+  await first?.(site)
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/${SITE_AREA}/knowledge-bases/${site.base}/sources${path?.(site.id) ?? ''}`)
+  await expect(main(page).getByRole('button', { name: /^Read now/ })).toBeVisible()
+  await settled(page)
+  const button = (name: string) => (): Locator => main(page).getByRole('button', { name, exact: true })
+  const its = async (): Promise<any> => (await site.get('/sources')).sources[0]
+  const readings = async (): Promise<number> => (({ open, last }) => (open ?? last).number)(await its())
+  return { page, site, button, its, readings }
+}
 /** Long enough that a model finds a question in it. */
 const toAsk = (key: string): GivenText => ({ key, title: `Rule for ${key}`, text: `# ${key}\n\nWhoever waits longer than ten days for an order of the kind ${key} gets a fifth of the price back, and the whole price after thirty days.` })
 /** And one with a question that a model has written, before a person has looked at it. */
@@ -2649,6 +2664,79 @@ export const BUTTONS: Record<string, PressedButton> = {
       const written = (): Locator => dialog(page).getByLabel('Last day')
       await written().fill('2030-03-31')
       return { page, written, words: '2030-03-31', button: () => dialog(page).getByRole('button', { name: 'Approve now' }), shows: () => expect(main(page).locator('[data-version="1"]')).toContainText('until 31 Mar 2030'), count: async () => ((await get(`knowledge-bases/${id}/versions`)).versions[0].decision.until === '2030-03-31' ? 1 : 0) }
+    },
+  },
+  'a website that a knowledge base reads': {
+    route: 'knowledge_bases.add_source',
+    hears: /^The website is added and is being read now\./,
+    async open(bench, context) {
+      const site = await madeSite(bench)
+      const { page, button, its } = await ofBase(bench, context, '/sources/new', { area: SITE_AREA })
+      const written = (): Locator => main(page).getByLabel('Address of the website')
+      await written().fill(site.origin)
+      const all = async (): Promise<any[]> => (await its('/sources')).sources
+      return { page, button: button('Add and read it'), written, words: site.origin, shows: () => expect(main(page).locator('[data-source]')).toHaveCount(1), count: async () => (await all()).length }
+    },
+  },
+  'which pages of a website are read': {
+    route: 'knowledge_bases.set_source',
+    hears: /^The source is saved, and the site is being read now\./,
+    async open(bench, context) {
+      const { page, button, readings } = await withSite(bench, context)
+      const written = (): Locator => main(page).getByLabel('Pages to take')
+      await written().fill('/guides/*')
+      return { page, button: button('Save'), written, words: '/guides/*', shows: isGone(button('Save')), count: readings }
+    },
+  },
+  'a website that is read now': {
+    route: 'knowledge_bases.read_source',
+    hears: /^The site is being read\./,
+    async open(bench, context) {
+      const { page, button, site, readings } = await withSite(bench, context)
+      await site.change({ path: '/prices', text: 'A parcel within Germany costs 5.90 euros.' })
+      return { page, button: button('Read now: Help pages'), shows: () => expect(main(page).locator('[data-source]')).toContainText('1 changed', { timeout: 30_000 }), count: readings }
+    },
+  },
+  'a website that is paused': {
+    route: 'knowledge_bases.pause_source',
+    hears: /^The site is not read any more until somebody lets it go on\./,
+    async open(bench, context) {
+      const { page, button, its } = await withSite(bench, context)
+      return { page, button: button('Pause: Help pages'), shows: () => expect(button('Go on: Help pages')()).toBeVisible(), count: async () => ((await its()).pausedAt === null ? 0 : 1) }
+    },
+  },
+  'a website that goes on': {
+    route: 'knowledge_bases.resume_source',
+    hears: /^The site is read by itself again\./,
+    async open(bench, context) {
+      const { page, button, its } = await withSite(bench, context, { first: ({ send, id }) => send('POST', `/sources/${id}/pause`) })
+      return { page, button: button('Go on: Help pages'), shows: () => expect(button('Pause: Help pages')()).toBeVisible(), count: async () => ((await its()).pausedAt === null ? 1 : 0) }
+    },
+  },
+  'a website that is read no more': {
+    route: 'knowledge_bases.delete_source',
+    hears: /^The source is deleted\./,
+    async open(bench, context) {
+      const { page, button, site } = await withSite(bench, context)
+      await main(page).getByText('More settings').click()
+      await button('Delete this source')().click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Delete', exact: true }), shows: () => expect(main(page)).toContainText('This knowledge base reads no website yet'), count: async () => 1 - (await site.get('/sources')).sources.length }
+    },
+  },
+  'a page of a website that comes back': {
+    route: 'knowledge_bases.take_page_again',
+    hears: /^The page comes back with the reading that begins now\./,
+    async open(bench, context) {
+      const { page, site, button, readings } = await withSite(bench, context, {
+        path: (id) => `/${id}?show=left_out`,
+        async first({ send, origin, id, isRead }) {
+          await send('POST', '/changes', { remove: [`${origin}/prices`] })
+          await send('POST', `/sources/${id}/read`)
+          await isRead()
+        },
+      })
+      const again = button(`Take it in again: ${site.origin}/prices`)
+      return { page, button: again, shows: isGone(again), count: readings }
     },
   },
   'an older version of a knowledge base': {

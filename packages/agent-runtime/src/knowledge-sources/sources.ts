@@ -48,6 +48,8 @@ export interface Report {
   marked: number
   /** So many fit what somebody looks for. */
   count: number
+  /** The address after which more of them come. Null: these are the last ones. */
+  next: string | null
 }
 
 export interface SourcesParts {
@@ -206,13 +208,16 @@ export class KnowledgeSources {
   }
 
   /** What the last reading has found, page by page. */
-  report(areaId: string, asker: Asker, base: string, id: string, { after = null, limit, ...filter }: PageFilter & { after?: string | null; limit?: number } = {}): Promise<Report> {
+  report(areaId: string, asker: Asker, base: string, id: string, { after = null, limit = 50, ...filter }: PageFilter & { after?: string | null; limit?: number } = {}): Promise<Report> {
     return this.parts.store.inArea(areaId, async (tx) => {
       await baseFor(tx, asker, base, 'change')
       await sourceOf(tx, base, id)
       const { groups, marked } = await countPages(tx, id)
       const found = await countPages(tx, id, filter)
-      return { pages: await listPages(tx, id, { ...filter, after, ...(limit !== undefined && { limit }) }), groups, marked, count: Object.values(found.groups).reduce((sum, one) => sum + one, 0) }
+      // one more than wanted says whether there are others
+      const pages = await listPages(tx, id, { ...filter, after, limit: limit + 1 })
+      const hasMore = pages.length > limit
+      return { pages: hasMore ? pages.slice(0, limit) : pages, next: hasMore ? pages[limit - 1]!.address : null, groups, marked, count: Object.values(found.groups).reduce((sum, one) => sum + one, 0) }
     }, 'sources.report')
   }
 
