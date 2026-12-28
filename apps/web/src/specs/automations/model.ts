@@ -283,6 +283,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   propose_delete: 'specs.automations.tool.proposeDelete',
   propose_contract: 'specs.automations.tool.proposeContract',
   propose_test_cases: 'specs.automations.tool.proposeTestCases',
+  note_for_next_run: 'specs.automations.tool.noteForNextRun',
 }
 
 /** A tool in words ("Comment on documents"); a tool the app does not know by its name. */

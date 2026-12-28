@@ -42,6 +42,9 @@
  * Viewer sees the entries and the notice with no Add and no Review. The entry no longer offered: the update is refused
  * and the automation keeps working. Axe on each step.
  *
+ * LRN-3 (#1932): with runner containers a finding that the owner calls "not a problem" in a run's chat is noted with its run, and the
+ * next run does not ask again; without them the section Notes on the automation's page, as people use it.
+ *
  * Each run prints `[sag-04]`, `[auto-1]` and `[auto-2]` lines with what it measured (for the issues' closing comments).
  */
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -55,7 +58,7 @@ import { REPO_ROOT } from '../support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { editorSpec, seedDocument, writeFromOutside } from './support/spec-editor.ts'
-import { clientOf, createProject, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 /** A connection key the scripted model accepts; nothing secret about it. */
 const TEST_MODEL_KEY = 'e2e-fake-model-key'
@@ -423,6 +426,66 @@ test.describe('automations with runner containers', () => {
     await expectNoSeriousViolations(page)
 
     console.log(`[auto-1] e2e: the run waited for approval ${waitingMs} ms after the edit (5 quiet minutes included); with Deny, Run now waited ${deniedWaitingMs} ms`)
+  })
+
+  test('LRN-3: run, decide, run again: the owner says in the chat of a run that a finding is not a problem; the note stands on the page with its run, and the next run does not ask again', async ({ browser, specsTeam, scriptedModel }) => {
+    test.setTimeout(900_000)
+    const NOTES_NAME = 'Weekly look at the design'
+    const QUESTION = 'Is it meant that sessions end after a period of inactivity?'
+    const SAID = 'That is not a problem.'
+    const DECIDED = 'The end of idle sessions is not a problem.'
+    const ids = { design: '' }
+    const asked: string[] = []
+    const model = await scriptedModel(body => {
+      if (!JSON.stringify(body?.messages ?? []).includes(NOTES_NAME)) return undefined
+      if (lastMessageRole(body) === 'tool') return { content: 'Done.' }
+      const last = lastUserText(body)
+      if (last.includes(SAID)) {
+        const note = offeredToolName(body, /note_for_next_run$/)
+        return note ? { toolCalls: [{ name: note, arguments: { changes: [{ part: 'decided', text: DECIDED }], requestId: 'lrn3-note-1' } }] } : { content: 'I cannot note it.' }
+      }
+      // a model that asks unless its notes say that it was decided
+      const comment = offeredToolName(body, /comment_on_document$/)
+      if (!comment || !ids.design) return undefined
+      asked.push(last.includes(DECIDED) ? 'knew' : 'asked')
+      return last.includes(DECIDED) ? { content: 'Nothing new.' } : { toolCalls: [{ name: comment, arguments: { document: ids.design, body: QUESTION, requestId: `lrn3-ask-${asked.length}` } }] }
+    }, { reply: 'ok' })
+    const team = await specsTeam(browser, [])
+    await shareConnection(team, model)
+    const target = await editorSpec(team, {}, 'LR')
+    ids.design = target.documents.design!
+    await seedDocument(team, ids.design, DESIGN)
+    const client = clientOf(team)
+    const { automation } = await client.call('specs.automations.create', {
+      params: { orgId: team.orgId, projectId: target.project.id },
+      body: { name: NOTES_NAME, trigger: { type: 'schedule', cron: '0 9 * * 1', timezone: 'UTC' }, action: { type: 'agent_prompt', instructions: 'Say what is unclear in the design.', tools: { comment_on_document: 'allow' } } },
+    })
+    const page = team.owner.page
+    const url = `${automationsPath(team.orgSlug, target.project.key)}/${automation.id}`
+    const runNow = async (count: number) => {
+      await page.goto(url)
+      await page.locator('[data-automation-run-now]').click()
+      await expect(page.locator('[data-automation-run]')).toHaveCount(count)
+      await expect(page.locator('[data-automation-run] [data-run-status]').first()).toHaveAttribute('data-run-status', 'succeeded', { timeout: 300_000 })
+    }
+    await runNow(1)
+    await expect(page.locator('[data-automation-notes-empty]')).toBeVisible()
+    await page.locator('[data-automation-run-link]').first().click()
+    await page.locator('[data-run-conversation-continue]').click()
+    await page.locator('[data-chat-question]').fill(SAID)
+    await page.locator('[data-chat-send]').click()
+    await expect(page.locator('[data-chat-message="agent"]').last()).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+
+    await runNow(2)
+    const note = page.locator('[data-automation-notes-part="decided"] [data-automation-note]')
+    await expect(note).toContainText(DECIDED)
+    await expect(note.locator('[data-automation-note-run]')).toBeVisible()
+    expect(asked).toEqual(['asked', 'knew'])
+    const threads = await client.call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId: ids.design }, query: { status: 'all' } })
+    expect(threads.items.flatMap(x => x.comments).map(c => c.body)).toEqual([QUESTION])
+    await expectNoSeriousViolations(page)
+    await note.locator('[data-automation-note-run]').click()
+    await expect(page.locator('[data-automation-run-page]')).toBeVisible()
   })
 })
 
@@ -1057,4 +1120,125 @@ test('somebody else saves an automation that is not running: Cancel reads their 
   await expect(page.locator('[data-automation-saved]')).toHaveText(en('specs.automations.editor.saved'))
   const { automation: now } = await client.call('specs.automations.get', { params: { orgId: team.orgId, automationId: automation.id } })
   expect([now.name, now.restrictions.maxRunsPerDay]).toEqual(['Renamed by somebody', 7])
+})
+
+test('LRN-3: the notes of an automation: added, changed, removed and undone by people, by keyboard too; a change by somebody else keeps what is typed; versions, the switch, a viewer, and a phone', async ({ browser, specsTeam, consoleGuard }) => {
+  const team = await specsTeam(browser, [{ email: 'editor@acme.test', orgRole: 'editor' }, { email: 'viewer@acme.test', orgRole: 'viewer' }])
+  const project = await createProject(team, { name: 'Notes of runs', key: 'NOT', visibility: 'organisation' })
+  await addProjectMember(team, project.id, 'editor@acme.test', 'editor')
+  const client = clientOf(team)
+  const at = { orgId: team.orgId }
+  const { automation } = await client.call('specs.automations.create', {
+    params: { ...at, projectId: project.id },
+    body: { name: 'Weekly look', trigger: { type: 'schedule', cron: '0 9 * * 1', timezone: 'UTC' }, action: { type: 'agent_prompt', instructions: 'Say what is unclear.' } },
+  })
+  const params = { ...at, automationId: automation.id }
+  const page = team.owner.page
+  const url = `${automationsPath(team.orgSlug, project.key)}/${automation.id}`
+  const section = page.locator('[data-automation-notes]')
+  const notes = section.locator('[data-automation-note]')
+  const done = section.locator('[data-automation-notes-done]')
+  const text = section.locator('[data-automation-note-text]')
+  await page.goto(url)
+  await expect(section.locator('[data-automation-notes-empty]')).toHaveText(en('specs.automations.notes.emptyAdd'))
+  await expectNoSeriousViolations(page)
+
+  // by keyboard: Add a note, the words, Enter; pasted lines become one
+  await section.locator('[data-automation-notes-add]').press('Enter')
+  await expect(text).toBeFocused()
+  await text.fill('Rounding is\nnot a problem.')
+  await text.press('Enter')
+  await expect(notes).toHaveCount(1)
+  await expect(notes).toContainText('Rounding is not a problem.')
+  await expect(done).toBeFocused()
+  await section.locator('[data-automation-notes-add]').click()
+  await section.locator('[data-automation-note-part]').selectOption('names')
+  await text.fill('AC = the shop in Aachen')
+  await expect(section.locator('[data-automation-notes-chars]')).toHaveAttribute('data-automation-notes-chars', '49')
+  await expectNoSeriousViolations(page)
+  await section.locator('[data-automation-note-save]').click()
+  await expect(section.locator('[data-automation-notes-part]')).toHaveCount(2)
+
+  // Escape leaves the note as it is; Change; Remove and Undo
+  await notes.first().locator('[data-automation-note-change]').click()
+  await text.fill('Never mind')
+  await text.press('Escape')
+  await expect(notes.first()).toContainText('Rounding is not a problem.')
+  await notes.first().locator('[data-automation-note-change]').click()
+  await text.fill('Rounding was decided on 27 December.')
+  await section.locator('[data-automation-note-save]').click()
+  await expect(notes.first()).toContainText('Rounding was decided on 27 December.')
+  await notes.last().locator('[data-automation-note-remove]').click()
+  await expect(notes).toHaveCount(1)
+  await expect(done).toContainText(en('specs.automations.notes.removed'))
+  await section.locator('[data-automation-notes-undo]').click()
+  await expect(notes).toHaveCount(2)
+  await expect(section.locator('[data-automation-notes-undo]')).toHaveCount(0)
+
+  // a password is refused with a sentence, and the words stay in the form
+  await section.locator('[data-automation-notes-add]').click()
+  await text.fill('password: hunter2-hunter2-hunter2')
+  consoleGuard.allow(/422|409/)
+  await section.locator('[data-automation-note-save]').click()
+  await expect(section).toContainText(en('specs.automations.notes.errors.secret'))
+  await expect(text).toHaveValue('password: hunter2-hunter2-hunter2')
+  await section.locator('[data-automation-note-cancel]').click()
+
+  // the editor changes the same note first: the owner reads what it says now, keeps what was typed, and may still save it
+  const eddie = clientOf(team, team.people['editor@acme.test']!)
+  await notes.first().locator('[data-automation-note-change]').click()
+  await text.fill('Rounding: half up, by law.')
+  const before = (await client.call('specs.automations.notes', { params })).notes[0]!
+  await eddie.call('specs.automations.changeNotes', { params, body: { changes: [{ op: 'change', no: before.no, was: before.text, text: 'Rounding: ask the tax office.' }] } })
+  await section.locator('[data-automation-note-save]').click()
+  await expect(section).toContainText(en('specs.automations.notes.errors.changed'))
+  await expect(text).toHaveValue('Rounding: half up, by law.')
+  await section.locator('[data-automation-note-save]').click()
+  await expect(notes.first()).toContainText('Rounding: half up, by law.')
+  // and a note that somebody removed meanwhile: what was typed becomes a note of its own
+  await notes.first().locator('[data-automation-note-change]').click()
+  await text.fill('Rounding: half up.')
+  await eddie.call('specs.automations.changeNotes', { params, body: { changes: [{ op: 'remove', no: before.no, was: 'Rounding: half up, by law.' }] } })
+  await section.locator('[data-automation-note-save]').click()
+  await expect(section.locator('[data-automation-note-form="new"] [data-automation-note-text]')).toHaveValue('Rounding: half up.')
+  await section.locator('[data-automation-note-save]').click()
+  await expect(section.locator('[data-automation-notes-part="decided"] [data-automation-note]')).toContainText('Rounding: half up.')
+
+  // earlier versions: who, what came and went; one comes back
+  await section.locator('[data-automation-notes-versions]').click()
+  const versions = section.locator('[data-automation-notes-version]')
+  await expect(versions.first()).toContainText(en('specs.automations.notes.versionNow'))
+  await expectNoSeriousViolations(page)
+  await section.locator('[data-automation-notes-restore="2"]').click()
+  await expect(notes.first()).toContainText('Rounding is not a problem.')
+  await expect(versions.first()).toContainText(en('specs.automations.notes.versionRestored', { n: 2 }))
+
+  // all of them away, asked once; then the switch
+  await section.locator('[data-automation-notes-clear]').click()
+  await expect(section.locator('[data-automation-notes-clear-yes]')).toBeFocused()
+  await section.locator('[data-automation-notes-clear-yes]').click()
+  await expect(notes).toHaveCount(0)
+  await section.locator('[data-automation-notes-undo]').click()
+  await expect(notes).toHaveCount(2)
+  await section.locator('[data-automation-notes-switch]').press('Space')
+  await expect(section.locator('[data-automation-notes-switch]')).toHaveAttribute('aria-checked', 'true')
+  await page.reload()
+  await expect(section.locator('[data-automation-notes-switch]')).toHaveAttribute('aria-checked', 'true')
+  await expect(notes).toHaveCount(2)
+
+  // on a phone nothing runs out of the page
+  await page.setViewportSize({ width: 320, height: 720 })
+  await section.scrollIntoViewIfNeeded()
+  expect(await section.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await expectNoSeriousViolations(page)
+
+  // a viewer reads the same and is offered no change; the server refuses one
+  const victor = team.people['viewer@acme.test']!
+  await victor.page.goto(url)
+  const theirs = victor.page.locator('[data-automation-notes]')
+  await expect(theirs.locator('[data-automation-note]')).toHaveCount(2)
+  await expect(theirs).toContainText(en('specs.automations.notes.offWords'))
+  await expect(theirs.locator('[data-automation-note-change], [data-automation-note-remove], [data-automation-notes-add], [data-automation-notes-clear], [data-automation-notes-switch]')).toHaveCount(0)
+  await expect(clientOf(team, victor).call('specs.automations.changeNotes', { params, body: { changes: [{ op: 'clear' }] } })).rejects.toMatchObject({ status: 403 })
+  await expectNoSeriousViolations(victor.page)
 })

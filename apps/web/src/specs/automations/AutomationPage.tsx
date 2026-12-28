@@ -6,6 +6,7 @@
  * - Turn on or off (Turn on also ends a pause), Run now (the run shows in the history at once) and Delete (asked once more inline: no browser
  *   dialog), for the project's Editors, Admins and Owners;
  * - the editor (`AutomationForm`), checked before it is sent; a problem the server names goes under its field;
+ * - the notes that its runs keep for the next one (LRN-3, `NotesParts`);
  * - the run history, newest first, filtered by status, read again every 5 seconds while a run is going; each run
  *   opens its detail page.
  *
@@ -73,6 +74,7 @@ import {
   type KnowledgeFileOption,
   pendingTakeOver,
 } from './model'
+import { AutomationNotesPanel } from './NotesParts'
 import { PauseBanner, RunReason, RunStatusBadge, StateBadge, TestRunBadge } from './parts'
 import { RecommendedUpdate, type RecommendedEntryState } from './RecommendedParts'
 import { AutomationTest } from './TestParts'
@@ -619,6 +621,17 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
                   setProblem(null)
                   setToolProblem(null)
                 }}
+              />
+            )}
+            {automation && (
+              <AutomationNotesPanel
+                orgId={org.orgId}
+                orgSlug={org.slug}
+                projectKey={project.key}
+                automationId={automation.id}
+                client={client}
+                now={now}
+                runsKey={[automation.updatedAt, ...runs.items.filter((r) => !runIsGoing(r)).map((r) => r.id)].join()}
               />
             )}
             {automation && (

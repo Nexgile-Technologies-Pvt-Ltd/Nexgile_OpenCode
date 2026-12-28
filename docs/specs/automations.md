@@ -275,7 +275,7 @@ runs the agent has one page of notes, in four parts: **What people decided**, **
   and turn **Do not keep notes** on, all without asking anyone: the notes belong to the automation, and nothing in the project
   changes. Turned on, the page stays as it is, and no run reads or writes it.
 - **Earlier versions** has the newest 200 changes, each with who made it (a person, or a run with its link), what was added
-  and what was removed. **Take this version back** puts the page as it was then, as a new version.
+  and what was removed. **Bring back** puts the page as it was then, as a new version.
 
 What to know:
 
