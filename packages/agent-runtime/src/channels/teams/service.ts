@@ -7,6 +7,7 @@
  */
 import type { Fetch } from '../../http/index.ts'
 import { retryAfterOf } from '../../models/failures.ts'
+import { addressOf, answerIn, askFor, bytesOf, hostOf } from '../calls.ts'
 import { ChannelProblem } from '../channel.ts'
 import { assertionOf, readCertificate } from './certificate.ts'
 import { SigningKeys } from './proof.ts'
@@ -15,7 +16,6 @@ const SECOND = 1000
 /** The whole question must be answered within the time that nobody else takes a message, also with a new token and a second try. */
 const WITHIN_MS = 10 * SECOND
 const FILE_WITHIN_MS = 25 * SECOND
-const MOST_BYTES = 1_000_000
 /** A token is asked for anew so long before it ends. */
 const RENEW_BEFORE_S = 5 * 60
 const BOT_SCOPE = 'https://api.botframework.com/.default'
@@ -44,15 +44,6 @@ export interface TeamsDeps {
   now: () => Date
   /** For a made-up service: `<at>/smba.trafficmanager.net/…` stands for `https://smba.trafficmanager.net/…`. */
   at?: string
-}
-
-/** What stands in an address before the path, `https://smba.trafficmanager.net` or its made-up copy. */
-export const addressOf = (host: string, at?: string): string => (at === undefined ? `https://${host}` : `${at}/${host}`)
-/** The host in an address, also behind the one of a made-up service. Null: it is no address that can be asked. */
-export function hostOf(address: string, at?: string): string | null {
-  if (at !== undefined && address.startsWith(`${at}/`)) return address.slice(at.length + 1).split('/')[0]!.toLowerCase()
-  const url = URL.canParse(address) ? new URL(address) : null
-  return url?.protocol === 'https:' ? url.hostname.toLowerCase() : null
 }
 
 export class TeamsService {
@@ -111,7 +102,7 @@ export class TeamsService {
     }
     const body = new URLSearchParams({ grant_type: 'client_credentials', client_id: appId, scope, ...proof })
     const answer = await this.fetch(address, { method: 'POST', headers: { accept: 'application/json' }, body, redirect: 'error', signal: AbortSignal.timeout(WITHIN_MS) })
-    const { access_token: access, expires_in: lasts, error } = objectIn(await textIn(answer))
+    const { access_token: access, expires_in: lasts, error } = await answerIn(answer)
     // it says what is wrong with the login with 400 or 401, such as `invalid_client`
     if (!answer.ok && answer.status !== 429 && answer.status < 500) throw new ChannelProblem('login', typeof error === 'string' && /^[a-z_]{1,60}$/.test(error) ? error : 'token_refused')
     if (!answer.ok || typeof access !== 'string') throw new ChannelProblem('away', 'token_service_away', retryAfterOf(answer.headers, now))
@@ -139,7 +130,7 @@ export class TeamsService {
       this.tokens.delete(`${tenantId} ${BOT_SCOPE}`)
       answer = await ask()
     }
-    const said = objectIn(await textIn(answer))
+    const said = await answerIn(answer)
     if (answer.ok) return said
     throw problemOf(answer.status, codeIn(said), retryAfterOf(answer.headers, this.deps.now()))
   }
@@ -188,12 +179,8 @@ export class TeamsService {
     }
   }
 
-  private async fetch(address: string, init: RequestInit): Promise<Response> {
-    try {
-      return await this.deps.fetch(address, init)
-    } catch (error) {
-      throw new ChannelProblem('away', error instanceof Error && error.name === 'TimeoutError' ? 'no_answer_in_time' : 'no_connection')
-    }
+  private fetch(address: string, init: RequestInit): Promise<Response> {
+    return askFor(this.deps.fetch, address, init)
   }
 }
 
@@ -207,37 +194,8 @@ function problemOf(status: number, code: string, retryAfterMs: number | null): C
   return new ChannelProblem(status === 403 || status === 404 ? 'gone' : 'refused', code)
 }
 
-function objectIn(text: string): Record<string, unknown> {
-  try {
-    const value = JSON.parse(text) as unknown
-    return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
-  } catch {
-    return {}
-  }
-}
-
 /** `BotNotInConversationRoster`. The sentence beside it can hold what somebody has written. */
 function codeIn({ error }: Record<string, unknown>): string {
   const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : error
   return typeof code === 'string' ? code : 'no_reason'
-}
-
-async function textIn(answer: Response): Promise<string> {
-  return new TextDecoder().decode(await bytesOf(answer, MOST_BYTES))
-}
-
-/** At most one byte more than `most`: whoever gets it sees that it is too large. */
-async function bytesOf(answer: Response, most: number): Promise<Uint8Array> {
-  const parts: Uint8Array[] = []
-  let size = 0
-  try {
-    for await (const part of (answer.body ?? []) as AsyncIterable<Uint8Array>) {
-      parts.push(part)
-      size += part.length
-      if (size > most) break
-    }
-  } catch {
-    throw new ChannelProblem('away', 'no_connection')
-  }
-  return new Uint8Array(Buffer.concat(parts).subarray(0, most + 1))
 }

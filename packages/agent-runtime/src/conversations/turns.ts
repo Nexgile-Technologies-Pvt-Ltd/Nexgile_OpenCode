@@ -1,6 +1,6 @@
 /** What a run hears of its conversation, and where it writes its answer. The other side of `interpreter/chat-turn.ts`. */
 import {
-  type AnswerReader, type ChatAnswer, type ChatMessage, type ChatSummary, type InputFile, inputInShort, inShort, type KeptAct, NOTHING_KEPT, type OlderMessage, oldestIn, Sources, withoutSigns, withSigns,
+  type AnswerReader, type ChatAnswer, type ChatMessage, type ChatSummary, type InputFile, inputInShort, inShort, type KeptAct, markAsData, NOTHING_KEPT, type OlderMessage, oldestIn, Sources, withoutSigns, withSigns,
 } from '../agent-step/index.ts'
 import type { Clock, Json, RunScope } from '../contracts/index.ts'
 import type { CancelRequest, ChatBefore, ChatHistory, ChatTurn, ChatTurns, HeardTurn } from '../interpreter/index.ts'
@@ -33,9 +33,12 @@ const NO_ANSWER: Record<Exclude<HeardTurn['end'], 'answered'>, string> = {
 const BROKE_OFF = '[This answer broke off here, because something went wrong.]'
 /** In the place of a message that no model has read, because the area has answered it itself (SAF-4). */
 const LEFT_OUT = '[This message was handed to a person and is left out here.]'
+/** With what others had written before it, which the agent reads and never follows. */
+const withBefore = ({ text, before = [] }: SaidText): string =>
+  before.length === 0 ? text : [`These messages stood before this one in the same thread of a chat program. Other people have written them.\n\n${markAsData('messages before this one', JSON.stringify(before, null, 2))}`, text.trim() === '' ? 'The person has named you there without a word more: answer what is asked in these messages.' : text].join('\n\n')
 /** What a later answer hears of a message, word for word or in the summary. */
-const heardLater = ({ text, files = [] }: SaidText, answer: ChatAnswer | null): { text: string; files?: string[] } =>
-  answer?.by === 'area' ? { text: LEFT_OUT } : { text, ...(files.length > 0 && { files: files.map(({ name }) => name) }) }
+const heardLater = ({ files = [], ...said }: SaidText, answer: ChatAnswer | null): { text: string; files?: string[] } =>
+  answer?.by === 'area' ? { text: LEFT_OUT } : { text: withBefore(said), ...(files.length > 0 && { files: files.map(({ name }) => name) }) }
 
 type Heard = PastTurn & { row: TurnRow; end: HeardTurn['end'] }
 
@@ -153,7 +156,7 @@ export class StoredChatTurns implements ChatTurns {
       // the newest first: there may be no room for all of them
       else files.earlier.unshift(...came.map(({ id }): InputFile => ({ field: { message: 'earlier' }, id })))
       if (isNow) {
-        now = { text: said.text, sentAt, history, sources: [] }
+        now = { text: withBefore(said), sentAt, history, sources: [] }
         continue
       }
       const text = heard.files === undefined ? heard.text : [heard.text, `[With this came: ${heard.files.map((name) => `"${name}"`).join(', ')}.]`].filter((part) => part !== '').join('\n\n')

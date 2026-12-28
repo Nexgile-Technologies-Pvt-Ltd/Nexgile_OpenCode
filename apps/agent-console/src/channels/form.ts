@@ -15,6 +15,10 @@ export interface TextField {
   fits?: { form: RegExp; wrong: TextKey }
   /** `#00857a` is chosen from a picture of all colours too. */
   isColour?: true
+  /** What holds without an entry. */
+  usual?: string
+  /** Several, with a comma, a space or a new line between them. */
+  isList?: true
 }
 export interface YesField {
   name: string
@@ -31,19 +35,32 @@ export interface SecretField {
   isLong?: true
   /** Without it the bot does nothing, or less than people await. The others are asked for only when somebody wants to give them. */
   isNeeded?: true
+  /** Only while this switch stands so. */
+  when?: { yes: string; is: boolean }
 }
 export interface ProgramForm {
   /** What to do there before anything here. */
   steps: readonly TextKey[]
-  /** The field that says which bot it is. With another one, its secrets are deleted. */
-  bot: string
+  /** Its app is made with what is saved here, so its secrets come after that, and the steps stay until they are there. */
+  isSavedFirst?: true
+  /** The field that says which bot it is. With another one, its secrets are deleted. Without such a field, the secrets say it. */
+  bot?: string
+  /** People mostly ask there where others read too, so a new one answers there from the beginning. */
+  isInChannels?: true
   fields: readonly TextField[]
-  /** Behind "More". */
+  /** Behind these words. */
+  moreLabel: TextKey
   more: readonly TextField[]
   yes: readonly YesField[]
   secrets: readonly SecretField[]
+  /** Why the app needs each of its rights. */
+  rights?: Readonly<Record<string, TextKey>>
 }
 
+/** The Runtime opens a line to the chat program, which then needs no address. */
+export const OVER_SOCKET = 'overSocket'
+
+const COLOUR = { name: 'colour', label: 'channels.teams.colour', longest: 7, isColour: true, fits: { form: /^#[0-9a-f]{6}$/i, wrong: 'channels.teams.colour.wrong' } } as const
 const GUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 const FORMS: Readonly<Record<string, ProgramForm>> = {
@@ -55,15 +72,38 @@ const FORMS: Readonly<Record<string, ProgramForm>> = {
       { name: 'tenant', label: 'channels.teams.tenant', hint: 'channels.teams.tenant.hint', longest: 253, isRequired: true, fits: { form: /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*)$/i, wrong: 'channels.teams.tenant.wrong' } },
       { name: 'name', label: 'channels.bot.name', hint: 'channels.bot.name.hint', longest: 30, isRequired: true },
     ],
+    moreLabel: 'channels.more',
     more: [
       { name: 'company', label: 'channels.teams.company', hint: 'channels.teams.company.hint', longest: 32 },
-      { name: 'colour', label: 'channels.teams.colour', hint: 'channels.teams.colour.hint', longest: 7, isColour: true, fits: { form: /^#[0-9a-f]{6}$/i, wrong: 'channels.teams.colour.wrong' } },
+      { ...COLOUR, hint: 'channels.teams.colour.hint' },
     ],
     yes: [{ name: 'knowsPeople', label: 'channels.knowsPeople', hint: 'channels.teams.knowsPeople.hint', needsSameSignIn: true }],
     secrets: [
       { name: 'secret', label: 'channels.secret', hint: 'channels.teams.secret.hint', isNeeded: true },
       { name: 'certificate', label: 'channels.certificate', hint: 'channels.teams.certificate.hint', isLong: true },
     ],
+  },
+  slack: {
+    steps: ['channels.slack.step.here', 'channels.slack.step.app', 'channels.slack.step.install', 'channels.slack.step.secrets'],
+    isSavedFirst: true,
+    isInChannels: true,
+    fields: [{ name: 'name', label: 'channels.bot.name', hint: 'channels.slack.name.hint', longest: 35, isRequired: true }],
+    moreLabel: 'channels.slack.more',
+    more: [
+      { name: 'command', label: 'channels.slack.command', hint: 'channels.slack.command.hint', usual: '/agents', longest: 32, fits: { form: /^\/[\w-]{1,31}$/, wrong: 'channels.slack.command.wrong' } },
+      { name: 'shared', label: 'channels.slack.shared', hint: 'channels.slack.shared.hint', longest: 2_500, isList: true, fits: { form: /^[CG][A-Z0-9]{8,20}(?:[\s,;]+[CG][A-Z0-9]{8,20})*$/, wrong: 'channels.slack.shared.wrong' } },
+      { ...COLOUR, hint: 'channels.slack.colour.hint' },
+    ],
+    yes: [{ name: OVER_SOCKET, label: 'channels.slack.overSocket', hint: 'channels.slack.overSocket.hint' }],
+    secrets: [
+      { name: 'botToken', label: 'channels.slack.botToken', hint: 'channels.slack.botToken.hint', isNeeded: true },
+      { name: 'signingSecret', label: 'channels.slack.signingSecret', hint: 'channels.slack.signingSecret.hint', isNeeded: true, when: { yes: OVER_SOCKET, is: false } },
+      { name: 'appToken', label: 'channels.slack.appToken', hint: 'channels.slack.appToken.hint', isNeeded: true, when: { yes: OVER_SOCKET, is: true } },
+    ],
+    rights: {
+      'app_mentions:read': 'channels.slack.right.mentions', 'channels:history': 'channels.slack.right.threads', 'chat:write': 'channels.slack.right.write', commands: 'channels.slack.right.commands', 'files:read': 'channels.slack.right.filesRead',
+      'files:write': 'channels.slack.right.filesWrite', 'groups:history': 'channels.slack.right.privateThreads', 'im:history': 'channels.slack.right.chats', 'im:write': 'channels.slack.right.openChats', 'users:read': 'channels.slack.right.people',
+    },
   },
 }
 export const formOf = (channel: string): ProgramForm | null => (Object.hasOwn(FORMS, channel) ? FORMS[channel]! : null)
@@ -80,23 +120,27 @@ export const MOST_AGENTS = 50
 
 const textsOf = ({ fields, more }: ProgramForm): readonly TextField[] => [...fields, ...more]
 
+const wordsIn = (list: unknown): string[] => (Array.isArray(list) ? list.filter((one): one is string => typeof one === 'string') : [])
+
 export function draftOf(form: ProgramForm, settings: Held['settings']): Draft {
-  const { agents, ...own } = settings ?? {}
+  const { agents, ...own } = settings ?? { [IN_CHANNELS]: form.isInChannels }
   return {
-    texts: Object.fromEntries(textsOf(form).map(({ name }) => [name, typeof own[name] === 'string' ? own[name] : ''])),
+    texts: Object.fromEntries(textsOf(form).map(({ name, isList }) => [name, isList ? wordsIn(own[name]).join(', ') : typeof own[name] === 'string' ? own[name] : ''])),
     yes: Object.fromEntries([IN_CHANNELS, ...form.yes.map(({ name }) => name)].map((name) => [name, own[name] === true])),
-    agents: Array.isArray(agents) ? agents.filter((one): one is string => typeof one === 'string') : [],
+    agents: wordsIn(agents),
   }
 }
 
 /** As the settings file writes them: without what goes without saying. */
-export const settingsOf = ({ texts, yes, agents }: Draft): Record<string, unknown> => ({
-  ...Object.fromEntries(Object.entries(texts).map(([name, text]) => [name, text.trim()]).filter(([, text]) => text !== '')),
+export const settingsOf = (form: ProgramForm, { texts, yes, agents }: Draft): Record<string, unknown> => ({
+  ...Object.fromEntries(textsOf(form).map(({ name, isList }) => [name, texts[name]!.trim(), isList] as const).filter(([, text]) => text !== '').map(([name, text, isList]) => [name, isList ? [...new Set(text.split(/[\s,;]+/))] : text])),
   ...Object.fromEntries(Object.entries(yes).filter(([, isOn]) => isOn)),
   agents,
 })
 /** Two drafts that the Runtime would read alike are the same. */
-export const isSame = (a: Draft, b: Draft): boolean => written(settingsOf(a)) === written(settingsOf(b))
+export const isSame = (form: ProgramForm, a: Draft, b: Draft): boolean => written(settingsOf(form, a)) === written(settingsOf(form, b))
+/** The secrets that the bot needs as the switches stand, and those that are kept all the same. */
+export const secretsOf = ({ secrets }: ProgramForm, { yes }: Pick<Draft, 'yes'>, isKept: (name: string) => boolean): readonly SecretField[] => secrets.filter(({ name, when }) => !when || yes[when.yes] === when.is || isKept(name))
 const written = (settings: Record<string, unknown>): string => JSON.stringify(Object.entries(settings).sort(([a], [b]) => (a < b ? -1 : 1)))
 
 /** What the page sees by itself, by the name of the field. The Runtime looks at everything once more. */

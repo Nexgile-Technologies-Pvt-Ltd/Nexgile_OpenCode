@@ -1,10 +1,11 @@
 /** People talk with the agents of an area in their chat program (CHN-1): the desk that takes what comes in and gives the answers, and the part that keeps it at work. docs/agents/channels.md is the page. */
-import { ChannelDesk, type ChannelOfArea, ChannelProblem, type Talks } from '@nexgile/agent-runtime/channels'
+import { ChannelDesk, type ChannelOfArea, ChannelProblem, type Talks, type WaitsForPerson } from '@nexgile/agent-runtime/channels'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
-import type { Network } from '@nexgile/agent-runtime/http'
+import type { OpenNetwork } from '@nexgile/agent-runtime/http'
 import { type AreaSecrets, openSecret, referenceOf, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
-import { getChannelSecret, setChannels, type Store } from '@nexgile/agent-runtime/store'
+import { inboxLink, namesOf } from '@nexgile/agent-runtime/people'
+import { countInbox, getChannelSecret, listInbox, type PersonInArea, setChannels, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { type ChannelSettings, placeOf, programOf } from './channel-programs.ts'
 import { hasFeature } from './features.ts'
@@ -17,7 +18,7 @@ export interface ChannelsBase {
   areaSettings: AreaSettingsNow
   store: Store
   secrets: Pick<AreaSecrets, 'readPlace'>
-  network: Pick<Network, 'fetch'>
+  network: Pick<OpenNetwork, 'fetch' | 'socket'>
   /** The conversations to which they lead. */
   talks: Talks
   clock: Clock
@@ -50,7 +51,7 @@ export function channelSecrets({ settings: { encryptionKeys, folder }, store, se
 
 export function createChannels(base: ChannelsBase, { areas: made, talks = base.talks, leaseMs, madeUp }: ChannelsOf = {}): { part: Part; channels: ChannelDesk } {
   const { settings, areaSettings, store, network, clock, machineClock, log } = base
-  const { origin, path } = settings.address
+  const address = `${settings.address.origin}${settings.address.path}`
   const secretIn = channelSecrets(base)
   const known = new Map<string, { settings: string; channel: ChannelOfArea['channel'] }>()
 
@@ -63,6 +64,7 @@ export function createChannels(base: ChannelsBase, { areas: made, talks = base.t
       const channel = before?.settings === text ? before.channel : programOf(kind)!.make(madeUp === undefined ? given : { ...given, madeUp }, {
         mostOfAFile: USUAL_MOST_OF_A_FILE,
         fetch: network.fetch,
+        socket: network.socket,
         now: () => machineClock.now(),
         secretOf: (secret) => secretIn(area, kind, given, secret).catch((err: unknown) => {
           throw err instanceof SecretUnreadable ? new ChannelProblem(err.code === 'away' ? 'away' : 'login', `secret_${err.code}`) : err
@@ -72,8 +74,17 @@ export function createChannels(base: ChannelsBase, { areas: made, talks = base.t
       return { channel, agents, inChannels }
     })
 
+  /** What stands in the inbox of a person, for the page that some chat programs have for each of them. There is no case and no amount in it. */
+  const waitsFor = (area: string, person: PersonInArea, most: number): Promise<WaitsForPerson> => {
+    const asked = { personId: person.id, who: namesOf(person) }
+    return store.inArea(area, async (tx) => {
+      const [entries, count] = [await listInbox(tx, { ...asked, limit: most }), await countInbox(tx, asked)]
+      return { entries: entries.map(({ id, title, until }) => ({ title, until, link: inboxLink(address, area, id) })), more: Math.max(0, count - entries.length), link: inboxLink(address, area) }
+    }, 'channels.waits_for')
+  }
+
   const areas = new Map(settings.areas.filter(({ id }) => hasFeature(settings, id, 'channels')).map(({ id }) => [id, channelsOf(id)]))
-  const channels = new ChannelDesk({ store, clock, log, keys: settings.encryptionKeys, talks, address: `${origin}${path}`, channels: areas, ...(leaseMs !== undefined && { leaseMs }) })
+  const channels = new ChannelDesk({ store, clock, log, keys: settings.encryptionKeys, talks, address, channels: areas, waitsFor, ...(leaseMs !== undefined && { leaseMs }) })
   const forget = areaSettings.onChange(({ areaId, names }) => {
     const kinds = names.flatMap((name) => (name.startsWith('channels.') ? [name.slice('channels.'.length)] : []))
     if (kinds.length === 0 || !areas.has(areaId)) return

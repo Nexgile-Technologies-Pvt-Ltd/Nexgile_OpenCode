@@ -10,6 +10,12 @@ export const TROUBLES = [
   'area.recovering',
   'budget.near',
   'budget.used_up',
+  'channel.file_not_read',
+  'channel.login',
+  'channel.not_answered',
+  'channel.not_sent',
+  'channel.refused',
+  'channel.thread_not_read',
   'check.away',
   'connection.account',
   'connection.certificate_ends',
@@ -80,6 +86,7 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): { part
   if ((code === 'record.wrong' || code === 'content.harm') && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
   if (group === 'release') return about.release ? { parts: ['releases', about.release], text: 'problems.to.release' } : { parts: ['releases'], text: 'problems.to.releases' }
   if (group === 'budget') return { parts: ['cost', 'budgets'], text: 'problems.to.cost' }
+  if (group === 'channel') return { parts: ['channels'], text: 'problems.to.channels' }
   if (group === 'key') return { parts: ['access'], text: 'problems.to.access' }
   if (group === 'map') return { parts: ['sources'], text: 'problems.to.sources' }
   if (group === 'model') return { parts: ['models'], text: 'problems.to.models' }

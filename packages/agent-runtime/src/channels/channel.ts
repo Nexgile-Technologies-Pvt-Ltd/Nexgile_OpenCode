@@ -23,6 +23,10 @@ export interface Place {
   isPrivate: boolean
   /** A channel of a team, that whoever is in the team reads. The settings of the area say whether agents answer there. */
   isChannel?: boolean
+  /** People of another company read here too, and no administrator has allowed that agents answer there. */
+  isShared?: boolean
+  /** Of a thread in the chat with one person: that chat itself. */
+  within?: string
 }
 
 export type Language = 'en' | 'de'
@@ -41,9 +45,9 @@ export interface ChannelEvent {
   key: string
   /**
    * `changed` and `deleted`: a message of before, `about` is its key, and `text` what it says now. `file`: the answer to a file that was offered.
-   * `added` and `removed`: the bot itself, in this place.
+   * `added` and `removed`: the bot itself, in this place. `home`: the person has opened the page that a bot has for each of them.
    */
-  kind: 'message' | 'changed' | 'deleted' | 'file' | 'added' | 'removed'
+  kind: 'message' | 'changed' | 'deleted' | 'file' | 'added' | 'removed' | 'home'
   about?: string
   /** `id` stays the same when the name or the address changes, and is another one for each tenant or workspace. Null: nobody, as when the bot was taken out. */
   person: { id: string; name: string } | null
@@ -55,6 +59,28 @@ export interface ChannelEvent {
   /** Of the kind `file`: which one, as `OutgoingFile.ref` had it, and where the person wants it. `to` is null when they do not. */
   file?: { ref: string; to: string | null }
   language: Language
+  /** What the chat program said and the event does not hold yet. `Channel.complete` reads it, and asks for the rest. */
+  rest?: string
+}
+
+/** What somebody has written before a question, in the thread in which it stands. */
+export interface SaidBefore {
+  by: string
+  /** ISO 8601 */
+  at: string
+  text: string
+}
+
+/** The page that a bot has for each person. */
+export interface HomePage {
+  language: Language
+  /** What a person should know or do first. */
+  text: string
+  /** Those with which this person may talk. */
+  agents: Array<{ title: string; description: string | null }>
+  /** What waits for this person in the Console, the next deadline first, and how many more there are. Null: nobody knows who this is. */
+  waiting: { entries: Array<{ title: string; until: string; link: string }>; more: number; link: string } | null
+  buttons: Button[]
 }
 
 /** What a chat program hears at once. */
@@ -145,7 +171,8 @@ export interface Channel {
   parts(message: Message): Message[]
   /** `key`: the same for the same message, for a chat program that can tell that it has it already. Gives the number of the message there. */
   answer(place: string, message: Message, key: string): Promise<string>
-  change(place: string, id: string, message: Message): Promise<void>
+  /** `key`: as in `answer`. */
+  change(place: string, id: string, message: Message, key: string): Promise<void>
   /** Gives a file. One that asks the person first whether they want it takes no bytes here: `read` gives their answer, and `upload` takes them. */
   sendFile(place: string, file: OutgoingFile, key: string): Promise<string>
   /** Brings the file to where the person said. The result is for `AnswerFile.stands`. */
@@ -156,10 +183,28 @@ export interface Channel {
   readonly files?: 'everywhere' | 'privately'
   /** Where a person opens the chat with the bot alone. */
   readonly chatLink?: string
-  /** Whether a message with this key is there, after a program was stopped while it sent it. Without it, or with `null`, it is sent once more. */
-  find?(place: string, key: string): Promise<string | null>
+  /** Whether a message with this key is there, after a program was stopped while it sent it. Without it, or with `null`, it is sent once more. `since`: it cannot be older. */
+  find?(place: string, key: string, since: Date): Promise<string | null>
   /** Shows that the agent works, such as "is typing". */
   works?(place: string): Promise<void>
+  /** It shows no sign that a bot works. So an answer begins with a sentence that says so, and grows from there. */
+  readonly beginsInWords?: boolean
+  /** It takes the changes of messages only so often, in all places together. Every second without it. */
+  readonly growsEveryMs?: number
+  /** Gives an event that has a `rest` whole: who this is, their language, and where the answer goes. `nobody`: why nobody answers it, in a word for the record. */
+  complete?(event: ChannelEvent): Promise<ChannelEvent | { nobody: string }>
+  /**
+   * What others have written in this thread before the message `key`, the oldest first, and nothing else of the channel. `since`: only after the
+   * message with this key. `without`: numbers of messages of the bot that the conversation has already.
+   */
+  before?(place: string, key: string, known: { since: string | null; without: ReadonlySet<string> }): Promise<SaidBefore[]>
+  /** Shows the page that the bot has for this person. */
+  showHome?(personId: string, page: HomePage): Promise<void>
+  /**
+   * Fetches the events itself, for a Runtime that nobody can reach from outside, until `signal` is aborted. `take` keeps one, and only then the chat
+   * program hears that it has arrived. `changed`: the line stands again, or is gone, and `about` says it.
+   */
+  listen?(hears: { take(read: Read): Promise<AtOnce | null>; changed(): void }, signal: AbortSignal): Promise<void>
   /** Bytes of a file that somebody has sent. */
   file?(ref: string): Promise<Uint8Array>
   /** The name of the bot and of its tenant or workspace. Whoever asks learns whether the login still holds. */

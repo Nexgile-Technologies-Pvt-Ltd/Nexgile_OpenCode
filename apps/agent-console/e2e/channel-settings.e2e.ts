@@ -56,6 +56,11 @@ test('an administrator adds Microsoft Teams, and the bot works at once', async (
   await expect(main(page)).toContainText('the page says step by step what to do')
   await expectAccessible(page)
   await main(page).getByRole('link', { name: 'Add a channel' }).click()
+  const choose = main(page).getByRole('region', { name: 'Which chat program do your people use?' })
+  await expect(choose.getByRole('heading', { level: 2 })).toBeFocused()
+  await expect(choose.getByRole('listitem')).toHaveText([/^Microsoft Teams/, /^Slack/])
+  await expectAccessible(page)
+  await choose.getByRole('link', { name: 'Add Microsoft Teams' }).click()
   const adds = box(page, 'Add Microsoft Teams')
   await expect(adds.getByRole('heading', { level: 2 })).toBeFocused()
   await expect(adds.getByRole('listitem').first()).toContainText('Create an “Azure Bot” in the Azure portal')
@@ -69,13 +74,14 @@ test('an administrator adds Microsoft Teams, and the bot works at once', async (
   await expect(rows(page)).toContainText('Help desk')
   await expect(rows(page)).toContainText('Bot “Finance agents”')
   await expect(box(page)).toContainText(/set on .+ by Adam Admin/)
-  await expect(main(page).getByRole('link', { name: 'Add a channel' })).toHaveCount(0)
+  // there is one left
+  await expect(main(page).getByRole('link', { name: 'Add a channel' })).toHaveAttribute('href', /\?open=slack$/)
   expect(await get()).toMatchObject({ from: 'page', isReady: true, settings: { appId: BOT.appId, name: 'Finance agents', agents: ['help.desk'] } })
   expect(await page.content()).not.toContain(BOT.secret)
   await expectAccessible(page)
 
   // somebody writes to the bot, and it hears them
-  await bench.tell('inMicrosoft', { command: 'say', input: { person: 'mia', text: 'Is INV-1 paid?' } })
+  await bench.tell('inChatProgram', { command: 'say', input: { person: 'mia', text: 'Is INV-1 paid?' } })
   await says(bench, '/channel-link')
 
   // the app file is one that Teams would take
@@ -197,7 +203,7 @@ test('a wrong secret, a better one, another bot, and none at all', async ({ cont
   await dialog(page).getByRole('button', { name: 'Save now' }).click()
   await expect(rows(page)).toContainText('The secret of the bot is missing')
   expect(await get()).toMatchObject({ isReady: false, secrets: [{ state: 'missing' }, { state: 'missing' }] })
-  await bench.tell('inMicrosoft', { command: 'say', input: { person: 'victor', text: 'Hello?' } })
+  await bench.tell('inChatProgram', { command: 'say', input: { person: 'victor', text: 'Hello?' } })
   expect((await bench.tell('teamsSays', { person: 'victor' })).said).toEqual([])
 
   await settled(page)

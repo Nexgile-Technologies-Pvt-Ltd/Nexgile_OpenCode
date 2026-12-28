@@ -1407,6 +1407,8 @@ export interface ApiRoutes {
       reach: "seen" | "open" | "not_encrypted" | "inside" | "unknown"
       canKnowPeople: boolean
       hasAppFile: boolean
+      appLink: string | null
+      rights: Array<string>
       agents: Array<{
         id: string
         title: string
@@ -6930,6 +6932,13 @@ export interface ApiRoutes {
           type: string
           size: number
         } | {
+          kind: "before"
+          messages: Array<{
+            by: string
+            at: string
+            text: string
+          }>
+        } | {
           kind: "source"
           number: number
           title: string
@@ -7020,6 +7029,13 @@ export interface ApiRoutes {
           name: string
           type: string
           size: number
+        } | {
+          kind: "before"
+          messages: Array<{
+            by: string
+            at: string
+            text: string
+          }>
         } | {
           kind: "source"
           number: number
@@ -7415,6 +7431,13 @@ export interface ApiRoutes {
           type: string
           size: number
         } | {
+          kind: "before"
+          messages: Array<{
+            by: string
+            at: string
+            text: string
+          }>
+        } | {
           kind: "source"
           number: number
           title: string
@@ -7505,6 +7528,13 @@ export interface ApiRoutes {
           name: string
           type: string
           size: number
+        } | {
+          kind: "before"
+          messages: Array<{
+            by: string
+            at: string
+            text: string
+          }>
         } | {
           kind: "source"
           number: number
@@ -7706,6 +7736,13 @@ export interface ApiRoutes {
           type: string
           size: number
         } | {
+          kind: "before"
+          messages: Array<{
+            by: string
+            at: string
+            text: string
+          }>
+        } | {
           kind: "source"
           number: number
           title: string
@@ -7796,6 +7833,13 @@ export interface ApiRoutes {
           name: string
           type: string
           size: number
+        } | {
+          kind: "before"
+          messages: Array<{
+            by: string
+            at: string
+            text: string
+          }>
         } | {
           kind: "source"
           number: number

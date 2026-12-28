@@ -15,7 +15,7 @@ import { CHANNEL_KIND, channelProblems, type ChannelSettings, programOf } from '
 import { readValue, type Settings } from '../settings.ts'
 
 /** As the settings file writes it: without what goes without saying. */
-export const writeChannel = (settings: ChannelSettings): JsonObject => Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined && value !== false)) as JsonObject
+export const writeChannel = (settings: ChannelSettings): JsonObject => Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined && value !== false && !(Array.isArray(value) && value.length === 0))) as JsonObject
 
 export function channelsKind({ areas, signIn }: Pick<Settings, 'areas' | 'signIn'>, clock: Pick<Clock, 'now'>): KeyedKind<ChannelSettings> {
   const byId = new Map(areas.map((area) => [area.id, area]))
@@ -42,7 +42,8 @@ export function channelsKind({ areas, signIn }: Pick<Settings, 'areas' | 'signIn
     write: writeChannel,
     async apply(tx, { key: kind, before, after, by, at }) {
       const { bot, secrets } = programOf(kind)!
-      if (before?.[bot] !== after?.[bot]) {
+      const isOther = bot === undefined ? (before === undefined) !== (after === undefined) : before?.[bot] !== after?.[bot]
+      if (isOther) {
         for (const name of Object.keys(secrets)) if (await dropChannelSecret(tx, kind, name)) await addAreaEvent(tx, clock, { type: 'channel.secret_removed', v: 1, actor: { kind: 'person', id: by }, details: { channel: kind, name } })
         await setChannel(tx, kind, after !== undefined, at)
       }

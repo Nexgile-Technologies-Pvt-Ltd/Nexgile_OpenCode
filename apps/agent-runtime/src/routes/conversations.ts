@@ -124,6 +124,8 @@ const Part = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('text'), text: z.string() }),
   /** What the person has sent with the message. `files.content` gives it. `type`: what a look into it has found. */
   z.object({ kind: z.literal('file'), id: Id, name: z.string(), type: z.string(), size: z.int() }),
+  /** What others had written before in the same thread of a chat program. The agent has read it beside the message, as data and not as the words of the person. */
+  z.object({ kind: z.literal('before'), messages: z.array(z.object({ by: z.string(), at: z.iso.datetime(), text: z.string() })) }),
   /**
    * What the sign `[source 2]` in the text stands for. `tool`: the read that has found it. `receipt`: its number in the record. `document`: a
    * page of a source of documents, in the version that was read, and when that was written, if the source says it.

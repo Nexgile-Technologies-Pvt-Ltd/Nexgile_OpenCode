@@ -45,7 +45,7 @@ describe('the start', () => {
       ['sales', 'Sales', 'America/New_York', null],
     ])
     expect(t.lines.map((line) => line.event)).toContain('database_migrated')
-    expect(t.lines.filter((line) => line.event === 'part_started').map((line) => line.part)).toEqual(['telemetry', 'area-settings', 'recovery', 'releases', 'gateway', 'workers', 'door', 'engine', 'keys', 'inbox', 'stops', 'files', 'starts', 'budgets', 'conversations', 'programs', 'channels', 'record', 'tries', 'studio', 'watch', 'quality', 'counting', 'cleaning', 'sign-in'])
+    expect(t.lines.filter((line) => line.event === 'part_started').map((line) => line.part)).toEqual(['telemetry', 'organization-rules', 'area-settings', 'recovery', 'releases', 'gateway', 'workers', 'door', 'engine', 'keys', 'inbox', 'stops', 'files', 'starts', 'budgets', 'conversations', 'programs', 'channels', 'record', 'tries', 'studio', 'watch', 'quality', 'counting', 'cleaning', 'sign-in'])
     expect(t.lines.find((line) => line.event === 'listening')).toMatchObject({ level: 'info', areas: 2 })
     await program.stop()
   })

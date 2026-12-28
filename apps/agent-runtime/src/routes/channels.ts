@@ -5,6 +5,7 @@
 import { ChannelProblem, linkAddress } from '@nexgile/agent-runtime/channels'
 import { listChannels, listWhoIsWho } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
+import { eventsAddress, programOf } from '../channel-programs.ts'
 import { hasFeature } from '../features.ts'
 import { MAX_BODY } from '../http/body.ts'
 import type { PersonCaller } from '../http/caller.ts'
@@ -69,6 +70,9 @@ export const channelRoutes = [
     answer: { own: 'Nothing: the event is written down. Or what the chat program wants to hear at once, such as when its address is set up' },
     errors: ['not_signed_in', 'unavailable'],
     async handle({ runtime, request: { headers }, params: { channel, place }, file: body }) {
+      // what a chat program asks an address before it knows it. Every area answers it alike, also one that has no such channel
+      const greeting = programOf(channel)?.greets?.({ headers, body })
+      if (greeting) return new Response(greeting, { headers: { 'content-type': 'text/plain; charset=utf-8' } })
       const taken = await runtime.channels.take(place, channel, { headers, body }).catch((err: unknown) => {
         // the keys of the chat program, with which it signs, cannot be read now: it sends the event again
         if (err instanceof ChannelProblem) throw new HttpError('unavailable', 'It cannot be checked at the moment who sent this. Send it again.', { headers: { 'retry-after': '30' } })
@@ -114,13 +118,12 @@ export const channelRoutes = [
     }),
     async handle({ runtime, area }) {
       const titles = channelsIn(runtime, area)
-      const { origin, path } = runtime.settings.address
       const { savedChannels, channels, store } = runtime
       const [rows, agents, without] = [await store.inArea(area, listChannels, 'channels.list'), await channels.agentsOf(area), await savedChannels.withoutSecret(area)]
       const order = [...titles.keys()]
       return {
         channels: rows.filter(({ kind }) => titles.has(kind)).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).map(({ kind, state, ...row }) => ({
-          ...row, channel: kind, title: titles.get(kind)!, state: without.has(kind) ? 'no_secret' as const : state, address: `${origin}${path}/api/v1/channels/${kind}/${area}`, agents: agents.get(kind) ?? [],
+          ...row, channel: kind, title: titles.get(kind)!, state: without.has(kind) ? 'no_secret' as const : state, address: eventsAddress(runtime.settings.address, area, kind), agents: agents.get(kind) ?? [],
         })),
         others: hasFeature(runtime.settings, area, 'settings') && hasFeature(runtime.settings, area, 'chat') ? savedChannels.others(area).filter(({ channel }) => !titles.has(channel)) : [],
       }

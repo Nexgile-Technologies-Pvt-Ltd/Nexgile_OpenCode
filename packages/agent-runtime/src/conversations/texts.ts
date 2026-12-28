@@ -11,6 +11,15 @@ export interface SaidText {
   text: string
   /** Those that came with it. Left out: none did. */
   files?: SaidFile[]
+  /** What others have written before it where it was written, such as in the thread of a chat program. Left out: nobody did, or it came from the Console. */
+  before?: SaidBefore[]
+}
+export interface SaidBefore {
+  /** What the writer is called there. */
+  by: string
+  /** ISO 8601 */
+  at: string
+  text: string
 }
 export interface SaidFile {
   id: string

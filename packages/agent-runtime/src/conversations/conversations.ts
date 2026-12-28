@@ -34,7 +34,7 @@ import { problemOfAnswer, STOPPED } from './sentences.ts'
 import { shownOf } from './shown.ts'
 import { mayTryAgain, stateOf } from './states.ts'
 import { NO_STEPS, toolParts } from './steps.ts'
-import { type SaidFile, type SaidText, TalkTexts } from './texts.ts'
+import { type SaidBefore, type SaidFile, type SaidText, TalkTexts } from './texts.ts'
 import { deleteOldMessages, deleteOldSummaries } from './old-messages.ts'
 import { Summaries, TOO_LONG } from './summaries.ts'
 import { refused } from './talking.ts'
@@ -70,6 +70,7 @@ interface Answering {
 interface Checked {
   text: string
   files: SaidFile[]
+  before: SaidBefore[]
   note: ContentNote | null
   hides: boolean
 }
@@ -111,7 +112,7 @@ export class Conversations {
 
   private async tryBegin(request: BeginRequest, names: readonly string[]): Promise<MessageTaken | TalkRefused> {
     const { store, clock, keys, releases } = this.options
-    const { areaId, person, package: name, agent, text } = request
+    const { areaId, person, package: name, agent, text, before } = request
     const handed = await handedIn(this.options.files, request)
     const [begun, active] = await store.inArea(areaId, async (tx) => {
       const id = await findBegun(tx, person.id, names)
@@ -121,7 +122,7 @@ export class Conversations {
     if (begun) return !begun.turn ? NO_SUCH_CONVERSATION : begun.row.package === name && begun.row.agent === agent ? this.sameAgain(begun.row.id, begun.turn, text, handed) : OTHER_MESSAGE
     if (!active || !isOpenTo(active, person)) return NO_SUCH_AGENT
     if (active.releaseState !== 'installed') return RELEASE_REVOKED
-    const wrong = wrongText(text, handed)
+    const wrong = wrongText(text, handed, before)
     if (wrong) return wrong
     const brought = headersOfStart(this.options.passesOn?.(areaId) ?? [], request.headers)
     if ('wrong' in brought) return refused('header_wrong', brought.wrong.message)
@@ -131,7 +132,7 @@ export class Conversations {
 
     const at = clock.now()
     const [conversation, caseId, runId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
-    const checked = await this.check(areaId, caseId, text, { files: saidFiles(handed), by: { person: person.id, agent }, passOn })
+    const checked = await this.check(areaId, caseId, text, { files: saidFiles(handed), before, by: { person: person.id, agent }, passOn })
     // of a conversation that did not come into being, nothing stays
     const forget = async (...parts: Uint8Array[]): Promise<void> => {
       if ('hides' in checked ? checked.hides : checked.found) await store.inArea(areaId, (tx) => forgetHiddenValues(tx, caseId), 'conversations.forget')
@@ -144,7 +145,7 @@ export class Conversations {
     const caseKey = newCaseKey()
     const place = { areaId, runId }
     const said = await this.texts.closeSaid(place, caseKey, saidOf(checked))
-    const title = await this.texts.closeTitle(place, caseKey, titleOf(checked.text) || titleOf(checked.files.map((file) => file.name).join(', ')))
+    const title = await this.texts.closeTitle(place, caseKey, titleOf(checked.text) || titleOf(checked.files.map((file) => file.name).join(', ')) || titleOf(checked.before[0]?.text ?? ''))
     const workflow = chatWorkflowId(agent)
     const input = inputOfTurn({ conversation, turn: 1, first: runId, said: sha256(said), ...filesOf(handed) })
     const forPerson = request.seenBy === 'everyone' ? null : person.id
@@ -173,7 +174,7 @@ export class Conversations {
 
   private async trySend(request: SendRequest, names: readonly string[]): Promise<MessageTaken | TalkRefused> {
     const { store, clock, keys } = this.options
-    const { areaId, person, conversation, text } = request
+    const { areaId, person, conversation, text, before } = request
     const handed = await handedIn(this.options.files, request)
     const found = await store.inArea(areaId, async (tx) => {
       const row = await getConversation(tx, conversation)
@@ -185,7 +186,7 @@ export class Conversations {
     if (same) return this.sameAgain(conversation, same, text, handed)
     if (row.state === 'ended') return ENDED
     if (!active || !isOpenTo(active, person)) return NO_MORE_TALKS
-    const wrong = wrongText(text, handed)
+    const wrong = wrongText(text, handed, before)
     if (wrong) return wrong
     const brought = headersOfStart(this.options.passesOn?.(areaId) ?? [], request.headers)
     if ('wrong' in brought) return refused('header_wrong', brought.wrong.message)
@@ -199,7 +200,7 @@ export class Conversations {
     if (row.turns >= most) return tooMany(most)
 
     const { caseId } = row
-    const checked = await this.check(areaId, caseId, text, { files: saidFiles(handed), by: { person: person.id, agent: row.agent }, passOn })
+    const checked = await this.check(areaId, caseId, text, { files: saidFiles(handed), before, by: { person: person.id, agent: row.agent }, passOn })
     if ('refusal' in checked) return checked.refusal
     const runId = Bun.randomUUIDv7()
     const said = await this.texts.closeSaid({ areaId, runId }, caseKey, saidOf(checked))
@@ -269,9 +270,12 @@ export class Conversations {
   }
 
   /** The names of files are words of the person too. What stands in a file is checked when the agent reads it. `by`: it is a message, and not the name that somebody gives to a conversation. */
-  private async check(areaId: string, caseId: string, said: string, { files = [], by, passOn = {} }: { files?: readonly SaidFile[]; by?: { person: string; agent: string }; passOn?: PassedOn } = {}): Promise<Checked | { refusal: TalkRefused; found: boolean }> {
-    const { value, ...note } = await this.options.content.check({ areaId, caseId, place: 'input', value: files.length === 0 ? said : { text: said, files: files.map(({ name }) => name) }, ...(by && { about: { agent: by.agent } }) })
-    const hides = note.found.length > 0
+  private async check(areaId: string, caseId: string, said: string, { files = [], before = [], isAgain = false, hasHidden = false, by, passOn = {} }: { files?: readonly SaidFile[]; before?: readonly SaidBefore[]; isAgain?: boolean; hasHidden?: boolean; by?: { person: string; agent: string }; passOn?: PassedOn } = {}): Promise<Checked | { refusal: TalkRefused; found: boolean }> {
+    const given = { text: said, files: files.map(({ name }) => name), before: before.map(({ by, at, text }) => ({ by, at, text })) }
+    const { value, ...note } = await this.options.content.check({ areaId, caseId, place: 'input', value: files.length === 0 && before.length === 0 ? said : given, ...(by && { about: { agent: by.agent } }) })
+    const hides = hasHidden || note.found.length > 0
+    // what others wrote there is no reason to refuse the question of this person. Then the agent hears only that something is left out
+    if (before.length > 0 && !isAgain && (note.verdict === 'refuse' || (note.harms ?? []).some(({ rule }) => rule === 'refuse'))) return this.check(areaId, caseId, said, { files, before: [{ ...NOT_LET_IN, at: before[0]!.at }], isAgain: true, hasHidden: hides, by, passOn })
     const harms = (note.harms ?? []).filter(({ rule }) => rule === 'refuse')
     if (harms.length > 0) {
       const { store, clock, harm = harmDesk() } = this.options
@@ -283,8 +287,8 @@ export class Conversations {
     }
     const hidden = await hiddenHeader(this.options.content, { areaId, caseId }, passOn)
     if (hidden) return { found: true, refusal: refused('header_wrong', hidden.message) }
-    const { text, files: names } = typeof value === 'string' ? { text: value, files: [] } : (value as { text: string; files: string[] })
-    return { text, files: files.map((file, index) => ({ ...file, name: names[index]! })), hides, note: saysSomething(note) ? note : null }
+    const { text, files: names, before: read } = typeof value === 'string' ? { text: value, files: [], before: [] } : (value as typeof given)
+    return { text, files: files.map((file, index) => ({ ...file, name: names[index]! })), before: read, hides, note: saysSomething(note) ? note : null }
   }
 
   /** The names under which this message can stand in the database, that of the current key first. Without a name, it is another message each time. */
@@ -534,7 +538,10 @@ export class Conversations {
       const [said, answer, pkg] = [await this.texts.openSaid(place, key, turn.said), turn.answered ? await this.texts.openAnswer(place, key, turn.answered) : await shownOf(this.texts, place, key, turn.shown, came.filter((event) => event.turn === turn.number)), await releases.load(areaId, turn.releaseDigest)]
       const shown = async (text: string): Promise<string> => (isOwn ? this.revealed(areaId, caseId, text) : text)
       const textOf = async (text: string): Promise<MessagePart> => ({ kind: 'text', text: await shown(text) })
-      const partsOf = async ({ text, files = [] }: SaidText): Promise<MessagePart[]> => [...(text === '' && files.length > 0 ? [] : [await textOf(text)]), ...(await Promise.all(files.map(async (file): Promise<MessagePart> => ({ kind: 'file', ...file, name: await shown(file.name) }))))]
+      const partsOf = async ({ text, files = [], before = [] }: SaidText): Promise<MessagePart[]> => [
+        ...(before.length === 0 ? [] : [{ kind: 'before' as const, messages: await Promise.all(before.map(async ({ by, at, text }) => ({ by: await shown(by), at, text: await shown(text) }))) }]),
+        ...(text === '' && files.length + before.length > 0 ? [] : [await textOf(text)]), ...(await Promise.all(files.map(async (file): Promise<MessagePart> => ({ kind: 'file', ...file, name: await shown(file.name) })))),
+      ]
       messages.push({ number: turn.number * 2 - 1, turn: turn.number, role: 'person', at: turn.saidAt, isReadable: said !== null, parts: said ? await partsOf(said) : [] })
       const state = stateOf(turn)
       const written = answer && (turn.answered || answer.text !== '') ? { text: isOwn ? await eyes.read(answer.text) : answer.text, sources: answer.sources } : null
@@ -701,15 +708,18 @@ const NOT_AGAIN = refused('not_failed', 'This answer cannot be tried again. Send
 const NOT_FAILED = refused('not_failed', 'There is nothing to try again: only the last message can be, when its answer has failed.')
 const tooMany = (most: number): TalkRefused => refused('too_many_messages', `A conversation with this agent has at most ${most === 1 ? 'one message' : `${most} messages`}. Begin a new one.`)
 
-function wrongText(text: string, handed: Handed): TalkRefused | null {
+function wrongText(text: string, handed: Handed, before: readonly SaidBefore[] = []): TalkRefused | null {
   if (text.length > MOST_CHARACTERS) return refused('too_long', `A message has at most ${MOST_CHARACTERS.toLocaleString('en')} characters, and this one has ${text.length.toLocaleString('en')}.`)
   if (handed.refusal) return handed.refusal
   // also characters that nobody sees
-  if (handed.ids.length === 0 && !/[^\s\p{Cf}\p{Cc}]/u.test(text)) return refused('empty', 'The message is empty.')
+  if (handed.ids.length === 0 && before.length === 0 && !/[^\s\p{Cf}\p{Cc}]/u.test(text)) return refused('empty', 'The message is empty.')
   return null
 }
 
-const saidOf = ({ text, files }: Checked): SaidText => (files.length === 0 ? { text } : { text, files })
+/** In the place of messages of others that the rules of the area do not let in. */
+const NOT_LET_IN = { by: 'The rules of this area', text: 'The messages before this one are left out here.' }
+
+const saidOf = ({ text, files, before }: Checked): SaidText => ({ text, ...(files.length > 0 && { files }), ...(before.length > 0 && { before }) })
 const filesOf = ({ ids }: Handed): Pick<ChatTurn, 'files'> => (ids.length === 0 ? {} : { files: ids })
 const isOpenTo = ({ openTo }: Pick<ReadyChatAgent, 'openTo'>, { roles }: Talker): boolean => [...roles].some((role) => openTo.includes(role))
 const isOf = ({ personId, state }: Pick<ConversationRow, 'personId' | 'state'>, person: string): boolean => personId === person && state !== 'deleting'

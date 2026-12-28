@@ -5,10 +5,12 @@
  * added to, for ten minutes at most, while an answer here can be taken back at any time by a check of its content or by a person who stops it.
  */
 import { createHash } from 'node:crypto'
+import { addressOf, isObject, type Json, listIn, objectIn, wordIn } from '../calls.ts'
 import { type AnswerFile, type AtOnce, type Channel, ChannelProblem, type ChannelEvent, type Language, type Message, type OutgoingFile, type Place, type Proof, type RawEvent, type Read, type ReceivedFile } from '../channel.ts'
-import { cardOf, namedIn, piecesOf, plainText } from './cards.ts'
+import { namedIn, plainText } from '../markdown.ts'
+import { cardOf, cardTexts } from './cards.ts'
 import { checkMessage, directoryIdOf, whoSignedIn } from './proof.ts'
-import { addressOf, type TeamsDeps, TeamsService, type TeamsSettings } from './service.ts'
+import { type TeamsDeps, TeamsService, type TeamsSettings } from './service.ts'
 
 const CARD = 'application/vnd.microsoft.card.adaptive'
 const SIGN_IN_CARD = 'application/vnd.microsoft.card.oauth'
@@ -33,12 +35,6 @@ export interface TeamsBot extends TeamsSettings {
   /** Larger files are not read. */
   mostOfAFile: number
 }
-
-type Json = Record<string, unknown>
-const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
-const objectIn = (value: unknown): Json => (isObject(value) ? value : {})
-const textIn = (value: unknown): string => (typeof value === 'string' ? value : '')
-const listIn = (value: unknown): Json[] => (Array.isArray(value) ? value.filter(isObject) : [])
 
 const placeOf = (conversation: string, service: string): string => JSON.stringify([conversation, service.replace(/\/+$/, '')])
 function readPlace(place: string): { conversation: string; service: string } {
@@ -67,42 +63,42 @@ export class TeamsChannel implements Channel {
   async check({ headers, body }: RawEvent): Promise<Proof> {
     const said = activityIn(body)
     if (!said) return 'wrong'
-    const proof = await checkMessage({ authorization: headers.get('authorization'), serviceUrl: textIn(said.serviceUrl) }, this.bot.appId.toLowerCase(), this.service.botKeys, this.deps.now())
+    const proof = await checkMessage({ authorization: headers.get('authorization'), serviceUrl: wordIn(said.serviceUrl) }, this.bot.appId.toLowerCase(), this.service.botKeys, this.deps.now())
     if (proof !== 'right') return proof
     // a bot of one tenant hears nobody else, also when somebody has made it one for all
     const { tenantId } = await this.service.tenant()
     const from = [objectIn(said.conversation).tenantId, objectIn(objectIn(said.channelData).tenant).id].filter((one) => one !== undefined)
-    return from.length > 0 && from.every((one) => textIn(one).toLowerCase() === tenantId) ? 'right' : 'wrong'
+    return from.length > 0 && from.every((one) => wordIn(one).toLowerCase() === tenantId) ? 'right' : 'wrong'
   }
 
   read({ body }: RawEvent): Read {
     const said = activityIn(body)!
     const from = objectIn(said.from)
     const conversation = objectIn(said.conversation)
-    const [id, service] = [textIn(conversation.id), textIn(said.serviceUrl)]
-    const kind = textIn(conversation.conversationType)
+    const [id, service] = [wordIn(conversation.id), wordIn(said.serviceUrl)]
+    const kind = wordIn(conversation.conversationType)
     const place: Place = { id: placeOf(id, service), isPrivate: kind === 'personal', ...(kind === 'channel' && { isChannel: true }) }
-    const language: Language = /^de\b/i.test(textIn(said.locale)) ? 'de' : 'en'
+    const language: Language = /^de\b/i.test(wordIn(said.locale)) ? 'de' : 'en'
     const person = personIn(from, conversation)
     const event = (more: Pick<ChannelEvent, 'kind' | 'key'> & Partial<ChannelEvent>): Read => ({ kind: 'event', event: { person, place, text: '', files: [], language, ...more } })
-    if (textIn(said.channelId) !== 'msteams' || id === '') return { kind: 'nothing' }
-    const message = `${id}/${textIn(said.id)}`
-    const change = textIn(objectIn(said.channelData).eventType)
+    if (wordIn(said.channelId) !== 'msteams' || id === '') return { kind: 'nothing' }
+    const message = `${id}/${wordIn(said.id)}`
+    const change = wordIn(objectIn(said.channelData).eventType)
     // a bot that answers another one could go on for ever
-    if (said.type !== 'installationUpdate' && (person === null || textIn(from.id).startsWith('28:') || from.role === 'bot')) return { kind: 'nothing' }
+    if (said.type !== 'installationUpdate' && (person === null || wordIn(from.id).startsWith('28:') || from.role === 'bot')) return { kind: 'nothing' }
     // only this person sees it, and an answer would be read by everybody. The app file says that the bot takes none of these
     if (objectIn(said.recipient).isTargeted === true) return { kind: 'nothing' }
     switch (said.type) {
       case 'message': {
-        const choice = textIn(objectIn(said.value).choice)
+        const choice = wordIn(objectIn(said.value).choice)
         return choice !== '' ? event({ kind: 'message', key: message, choice }) : event({ kind: 'message', key: message, text: textOf(said), files: this.filesIn(said, service) })
       }
       case 'messageUpdate':
-        return change === 'editMessage' ? event({ kind: 'changed', key: `${message}:${textIn(said.timestamp)}`, about: message, text: textOf(said), files: this.filesIn(said, service) }) : { kind: 'nothing' }
+        return change === 'editMessage' ? event({ kind: 'changed', key: `${message}:${wordIn(said.timestamp)}`, about: message, text: textOf(said), files: this.filesIn(said, service) }) : { kind: 'nothing' }
       case 'messageDelete':
-        return change === 'softDeleteMessage' ? event({ kind: 'deleted', key: `${message}:${textIn(said.timestamp)}`, about: message }) : { kind: 'nothing' }
+        return change === 'softDeleteMessage' ? event({ kind: 'deleted', key: `${message}:${wordIn(said.timestamp)}`, about: message }) : { kind: 'nothing' }
       case 'installationUpdate':
-        return event({ kind: textIn(said.action).startsWith('add') ? 'added' : 'removed', key: message, person: null })
+        return event({ kind: wordIn(said.action).startsWith('add') ? 'added' : 'removed', key: message, person: null })
       case 'invoke':
         return this.asked(said, place, person!, language, event)
       default:
@@ -114,16 +110,16 @@ export class TeamsChannel implements Channel {
   private asked(said: Json, place: Place, person: NonNullable<ChannelEvent['person']>, language: Language, event: (more: Pick<ChannelEvent, 'kind' | 'key'> & Partial<ChannelEvent>) => Read): Read {
     const value = objectIn(said.value)
     if (said.name === 'signin/tokenExchange') {
-      const [id, connectionName] = [textIn(value.id), textIn(value.connectionName)]
+      const [id, connectionName] = [wordIn(value.id), wordIn(value.connectionName)]
       return {
-        kind: 'signs_in', person, place, language, directoryId: () => this.whoSignedIn(textIn(value.token), person.id),
+        kind: 'signs_in', person, place, language, directoryId: () => this.whoSignedIn(wordIn(value.token), person.id),
         known: json({ id, connectionName }), unknown: json({ id, connectionName, failureDetail: 'Nobody here is known by this sign-in.' }, 412),
       }
     }
     if (said.name === 'fileConsent/invoke') {
       const [{ ref }, to] = [objectIn(value.context), value.uploadInfo]
       // the same offer is taken once, however often somebody presses
-      return event({ kind: 'file', key: `file:${textIn(said.replyToId) || textIn(said.id)}`, file: { ref: textIn(ref), to: value.action === 'accept' && isObject(to) ? JSON.stringify(to) : null } })
+      return event({ kind: 'file', key: `file:${wordIn(said.replyToId) || wordIn(said.id)}`, file: { ref: wordIn(ref), to: value.action === 'accept' && isObject(to) ? JSON.stringify(to) : null } })
     }
     return { kind: 'answer', ...json({}) }
   }
@@ -141,15 +137,15 @@ export class TeamsChannel implements Channel {
     const files = all.flatMap(({ contentType, contentUrl, name, content }, i): ReceivedFile[] => {
       if (contentType === FILE_SENT) {
         const { downloadUrl, tenantId } = objectIn(content)
-        return [{ name: textIn(name) || `file-${i + 1}`, type: 'application/octet-stream', size: null, ref: JSON.stringify({ file: textIn(downloadUrl), tenant: textIn(tenantId) || null }) }]
+        return [{ name: wordIn(name) || `file-${i + 1}`, type: 'application/octet-stream', size: null, ref: JSON.stringify({ file: wordIn(downloadUrl), tenant: wordIn(tenantId) || null }) }]
       }
-      const type = textIn(contentType)
+      const type = wordIn(contentType)
       // the token of the bot goes to nobody but the service that has sent this
-      if (type.startsWith('image/') && textIn(contentUrl).startsWith(`${service.replace(/\/+$/, '')}/`)) return [{ name: textIn(name) || `picture-${i + 1}`, type: type === 'image/*' ? 'application/octet-stream' : type, size: null, ref: JSON.stringify({ picture: contentUrl }) }]
+      if (type.startsWith('image/') && wordIn(contentUrl).startsWith(`${service.replace(/\/+$/, '')}/`)) return [{ name: wordIn(name) || `picture-${i + 1}`, type: type === 'image/*' ? 'application/octet-stream' : type, size: null, ref: JSON.stringify({ picture: contentUrl }) }]
       return []
     })
     // Teams gives a bot no file that somebody has put into a group or a channel. All that can be seen is the place of it in the text
-    const isLeftOut = files.length === 0 && all.some(({ contentType, content }) => contentType === 'text/html' && PLACE_OF_FILE.test(textIn(content)))
+    const isLeftOut = files.length === 0 && all.some(({ contentType, content }) => contentType === 'text/html' && PLACE_OF_FILE.test(wordIn(content)))
     return isLeftOut ? [{ name: 'file', type: 'application/octet-stream', size: null, ref: JSON.stringify({}) }] : files
   }
 
@@ -165,7 +161,7 @@ export class TeamsChannel implements Channel {
   parts(message: Message): Message[] {
     const { text, agent, sources, buttons, ...rest } = message
     if (agent === undefined) return [message]
-    const pieces = piecesOf(text, sources)
+    const pieces = cardTexts(text, sources)
     if (pieces.length === 1) return [message]
     return pieces.map((piece, i) => ({
       ...rest, text: piece, agent: `${agent} (${i + 1}/${pieces.length})`, ...(sources && namedIn(piece, sources).length > 0 && { sources }), ...(buttons && i === pieces.length - 1 && { buttons }),
@@ -219,12 +215,12 @@ export class TeamsChannel implements Channel {
     const { id } = await this.service.call('POST', `${service}/v3/conversations/${encodeURIComponent(conversation)}/activities`, {
       type: 'message', summary: name, attachments: [{ contentType: FILE_OFFERED, name, content: { description: name, sizeInBytes: size, acceptContext: { ref }, declineContext: { ref } } }],
     })
-    return textIn(id) || 'unknown'
+    return wordIn(id) || 'unknown'
   }
 
   async upload(to: string, { bytes }: OutgoingFile): Promise<string> {
     const { uploadUrl, contentUrl, uniqueId, fileType, tenantId } = JSON.parse(to) as Json
-    await this.service.bring(textIn(uploadUrl), textIn(tenantId) || null, await bytes())
+    await this.service.bring(wordIn(uploadUrl), wordIn(tenantId) || null, await bytes())
     return JSON.stringify({ contentUrl, uniqueId, fileType })
   }
 
@@ -267,14 +263,14 @@ function activityIn(body: Uint8Array): Json | null {
 
 /** By the number in the directory of their own company: somebody who comes from another one has another tenant (`from.tenantId`). */
 function personIn(from: Json, conversation: Json): ChannelEvent['person'] {
-  const [object, tenant] = [textIn(from.aadObjectId), textIn(from.tenantId) || textIn(conversation.tenantId)]
-  return object === '' ? null : { id: directoryIdOf(tenant, object), name: textIn(from.name) || object }
+  const [object, tenant] = [wordIn(from.aadObjectId), wordIn(from.tenantId) || wordIn(conversation.tenantId)]
+  return object === '' ? null : { id: directoryIdOf(tenant, object), name: wordIn(from.name) || object }
 }
 
 /** What somebody has written, without the name of the bot in front. `<at>Ada</at>` is a person whom they have named. */
 function textOf(said: Json): string {
-  const own = textIn(objectIn(said.recipient).id)
-  let text = textIn(said.text)
-  for (const { type, text: name, mentioned } of listIn(said.entities)) if (type === 'mention' && textIn(objectIn(mentioned).id) === own && textIn(name) !== '') text = text.replaceAll(textIn(name), ' ')
+  const own = wordIn(objectIn(said.recipient).id)
+  let text = wordIn(said.text)
+  for (const { type, text: name, mentioned } of listIn(said.entities)) if (type === 'mention' && wordIn(objectIn(mentioned).id) === own && wordIn(name) !== '') text = text.replaceAll(wordIn(name), ' ')
   return text.replace(/<at(?: [^>]*)?>([\s\S]*?)<\/at>/gi, '$1').replaceAll('\u00a0', ' ').replaceAll('\r\n', '\n').trim()
 }

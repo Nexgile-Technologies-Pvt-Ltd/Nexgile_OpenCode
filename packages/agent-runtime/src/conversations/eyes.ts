@@ -67,8 +67,8 @@ export class Eyes {
   }
 }
 
-/** The words of these messages, and the names of the files that came with them. */
+/** The words of these messages, the names of the files that came with them, and what the person has read before them in the chat program. */
 export async function wordsOf(texts: TalkTexts, areaId: string, caseKey: Uint8Array | null, rows: ReadonlyArray<{ runId: string; said: Uint8Array }>): Promise<string[]> {
   const said = await Promise.all(rows.map((row) => texts.openSaid({ areaId, runId: row.runId }, caseKey, row.said)))
-  return said.flatMap((one) => (one ? [one.text, ...(one.files ?? []).map(({ name }) => name)] : []))
+  return said.flatMap((one) => (one ? [one.text, ...(one.files ?? []).map(({ name }) => name), ...(one.before ?? []).flatMap(({ by, text }) => [by, text])] : []))
 }
