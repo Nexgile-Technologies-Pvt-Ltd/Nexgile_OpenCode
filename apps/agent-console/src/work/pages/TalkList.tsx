@@ -70,7 +70,7 @@ export function TalkList({ area, agents, open, chosen, isWide, changes }: TalkLi
   )
   if (!isWide) {
     return (
-      <section aria-labelledby={`${id}-talks`} data-tour-at="talks" className="space-y-3 border-t border-subtle bg-sunken px-4 py-5">
+      <section aria-labelledby={`${id}-talks`} className="space-y-3 border-t border-subtle bg-sunken px-4 py-5">
         <h2 id={`${id}-talks`} className="text-label-lg font-semibold">
           {t('work.talks')}
         </h2>
@@ -79,7 +79,7 @@ export function TalkList({ area, agents, open, chosen, isWide, changes }: TalkLi
     )
   }
   return (
-    <nav aria-label={t('work.talks')} data-tour-at="talks" className="sticky top-14 max-h-[calc(100dvh-3.5rem)] w-72 shrink-0 space-y-3 overflow-y-auto border-e border-subtle bg-sunken p-3 print:hidden">
+    <nav aria-label={t('work.talks')} className="sticky top-14 max-h-[calc(100dvh-3.5rem)] w-72 shrink-0 space-y-3 overflow-y-auto border-e border-subtle bg-sunken p-3 print:hidden">
       <LinkButton look="main" to={workPath(area.id, 'chat')}>
         <Icon name="plus" />
         {t('work.talks.new')}
@@ -128,7 +128,7 @@ function Pages({ area, search, open, changes }: Pick<TalkListProps, 'area' | 'op
   const { t } = useTexts()
   const [count, setCount] = useState(1)
   return (
-    <ul aria-label={t('work.talks')}>
+    <ul aria-label={t('work.talks')} data-tour-at="talks">
       <OnePage area={area} search={search} open={open} changes={changes} before={null} left={count} behind={null} found={0} onMore={() => setCount(count + 1)} />
     </ul>
   )

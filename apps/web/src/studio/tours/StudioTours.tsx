@@ -53,12 +53,7 @@ export default function StudioTours({ client = platform }: { client?: StudioClie
   useEffect(() => guide?.start(), [guide])
   const words = useMemo((): TourWords<TourText> => ({
     text: (key) => t(key),
-    progress: (number, count) => t('studio.tours.progress', { number: formatNumber(number), of: formatNumber(count) }),
-    offer: (count) => t('studio.tours.offer', { count, number: formatNumber(count) }),
-    away: (number) => t('studio.tours.away', { number: formatNumber(number) }),
-    keys: (key) => t('studio.tours.keys', { key }),
-    reading: t('studio.tours.reading'), stuck: t('studio.tours.stuck'), start: t('studio.tours.start'), later: t('studio.tours.later'), back: t('studio.tours.back'), next: t('studio.tours.next'),
-    done: t('studio.tours.done'), goOn: t('studio.tours.goOn'), never: t('studio.tours.never'), close: t('studio.tours.close'),
+    say: (name, { count, number = count, of, key } = {}) => t(`studio.tours.${name}`, { count, key, ...(number !== undefined && { number: formatNumber(number) }), ...(of !== undefined && { of: formatNumber(of) }) }),
   }), [t])
   return (
     <>

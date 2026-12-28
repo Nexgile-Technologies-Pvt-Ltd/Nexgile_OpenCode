@@ -88,7 +88,7 @@ export function WorkFrame({ me, areas, area, page, look, children }: WorkFramePr
 
 /** The content of a page. What stands beside it, such as the list of the conversations, is not in it. */
 export function Main({ className = '', ...rest }: HTMLAttributes<HTMLElement>) {
-  return <main tabIndex={-1} className={`min-w-0 max-w-full flex-1 bg-paper px-4 pt-4 pb-6 sm:px-8 sm:pt-6 ${className}`} {...rest} />
+  return <main tabIndex={-1} data-tour-room="" className={`min-w-0 max-w-full flex-1 bg-paper px-4 pt-4 pb-6 sm:px-8 sm:pt-6 ${className}`} {...rest} />
 }
 
 

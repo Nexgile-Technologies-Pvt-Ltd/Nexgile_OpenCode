@@ -7619,7 +7619,7 @@
   "tour.budgets.new": "Make a budget with this button. You choose whether new runs wait at its end, are refused, or only a warning comes.",
   "tour.budgets.none": "There is no budget yet. One says how much the area, an agent or a person may use in a day, a week or a month.",
   "tour.budgets.spent": "What the models cost here, and what used the money.",
-  "tour.budgets.stop": "If something goes wrong, stop all agents of the area here, at once. You let them go on in the same place.",
+  "tour.budgets.stop": "If something goes wrong, stop all agents of the area here, at once. On the page “Agents” you let them go on.",
   "tour.chat.about": "Ask an agent, and find again what it answered.",
   "tour.chat.aboutMe": "Agents can remember something about you. Here you read it, correct it and delete it.",
   "tour.chat.agents": "Each of these agents helps with something. Choose one, or begin with one of its questions.",

@@ -48,15 +48,7 @@ export function Tours({ area, me, isAtWork }: ToursProps) {
   // which ones can begin depends on the page that is open
   useSyncExternalStore(address.subscribe, address.get, address.get)
 
-  const words = useMemo((): TourWords<TextKey> => ({
-    text: (key) => t(key),
-    progress: (number, of) => t('tour.progress', { number, of }),
-    offer: (count) => t('tour.offer', { count }),
-    away: (number) => t('tour.away', { number }),
-    keys: (key) => t('tour.keys', { key }),
-    reading: t('tour.reading'), stuck: t('tour.stuck'), start: t('tour.start'), later: t('tour.later'), back: t('tour.back'), next: t('tour.next'),
-    done: t('tour.done'), goOn: t('tour.goOn'), never: t('tour.never'), close: t('tour.close'),
-  }), [t])
+  const words: TourWords<TextKey> = { text: t, say: (name, values) => t(`tour.${name}`, values) }
   const from = useRef({})
   const offers = guide.offers()
   return (

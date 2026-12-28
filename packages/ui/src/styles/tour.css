@@ -1,29 +1,24 @@
-/* The mark around the place that a tour shows (components/tour), and the bar in its card. The mark is a line of the place itself: it moves with it and covers nothing. */
+/* The mark around the place that a tour shows (components/tour). The mark is a line of the place itself: it moves with it and covers nothing. */
 [data-tour-place] {
   outline: 2px solid var(--accent-solid) !important;
   outline-offset: 3px !important;
+  scroll-margin: 8px;
+}
+/* A table cuts off what is outside of its lines */
+tr[data-tour-place] {
+  outline-offset: -2px !important;
 }
 
-.tour-progress {
-  appearance: none;
-  overflow: hidden;
-  border: 0;
-  border-radius: 9999px;
-  background: var(--surface-sunken);
+/* What lies at the end of a page can be scrolled out from under the card. `data-tour-room` is a page that is as long as what is on it, and on a phone each one is */
+body:has([data-tour-corner^='bottom']) [data-tour-room]::after {
+  content: '';
+  display: block;
+  height: 14rem;
 }
-.tour-progress::-webkit-progress-bar {
-  background: var(--surface-sunken);
-}
-.tour-progress::-webkit-progress-value {
-  border-radius: 9999px;
-  background: var(--accent-solid);
-}
-.tour-progress::-moz-progress-bar {
-  border-radius: 9999px;
-  background: var(--accent-solid);
-}
-
-/* What lies at the end of a page can be scrolled out from under the card */
-body:has([data-tour-card]) :is(main, [data-tour-room]) {
-  scroll-padding-block-end: 14rem;
+@media (max-width: 40rem) {
+  body:has([data-tour-corner^='bottom']) main::after {
+    content: '';
+    display: block;
+    height: 14rem;
+  }
 }

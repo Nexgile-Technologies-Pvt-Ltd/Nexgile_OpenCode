@@ -109,7 +109,7 @@ export function Frame({ me, area, page, children }: FrameProps) {
             </ul>
           </nav>
         )}
-        <main ref={main} tabIndex={-1} className="min-w-0 max-w-full flex-1 bg-paper px-4 pt-3 pb-4 sm:px-8 sm:pt-6 sm:pb-10">
+        <main ref={main} tabIndex={-1} data-tour-room="" className="min-w-0 max-w-full flex-1 bg-paper px-4 pt-3 pb-4 sm:px-8 sm:pt-6 sm:pb-10">
           {children}
         </main>
       </div>

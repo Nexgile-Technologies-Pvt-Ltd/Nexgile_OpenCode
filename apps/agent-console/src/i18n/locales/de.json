@@ -7619,7 +7619,7 @@
   "tour.budgets.new": "Mit dieser Taste legen Sie ein Budget an. Sie wählen, ob neue Läufe an seinem Ende warten, abgesagt werden oder nur eine Warnung kommt.",
   "tour.budgets.none": "Es gibt noch kein Budget. Es sagt, wie viel der Bereich, ein Agent oder ein Mensch an einem Tag, in einer Woche oder in einem Monat verbrauchen darf.",
   "tour.budgets.spent": "Was die Modelle hier kosten, und wofür das Geld verwendet wurde.",
-  "tour.budgets.stop": "Wenn etwas schiefgeht, halten Sie hier sofort alle Agenten des Bereichs an. An derselben Stelle lassen Sie sie weiterarbeiten.",
+  "tour.budgets.stop": "Wenn etwas schiefgeht, halten Sie hier sofort alle Agenten des Bereichs an. Auf der Seite „Agenten“ lassen Sie sie weiterarbeiten.",
   "tour.chat.about": "Fragen Sie einen Agenten, und finden Sie seine Antwort wieder.",
   "tour.chat.aboutMe": "Agenten können sich etwas über Sie merken. Hier lesen, berichtigen und löschen Sie es.",
   "tour.chat.agents": "Jeder dieser Agenten hilft bei etwas. Wählen Sie einen, oder beginnen Sie mit einer seiner Fragen.",

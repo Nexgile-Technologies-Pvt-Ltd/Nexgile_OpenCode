@@ -23,7 +23,7 @@ import { example, makeProject } from './support/projects.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps } from './support/studio.ts'
 import { REAL_AREA, tryArea, TryRuntime } from './support/tries.ts'
 
-type Press = 'start' | 'later' | 'never' | 'back' | 'next' | 'done' | 'go-on' | 'close'
+type Press = 'start' | 'later' | 'never' | 'back' | 'next' | 'done' | 'goOn' | 'close'
 const card = (page: Page, kind?: 'offer' | 'step' | 'away') => page.locator(kind ? `[data-tour-card="${kind}"]` : '[data-tour-card]')
 const button = (page: Page, name: Press) => card(page).locator(`[data-tour-press="${name}"]`)
 const press = (page: Page, name: Press) => button(page, name).click()

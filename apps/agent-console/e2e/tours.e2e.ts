@@ -3,22 +3,23 @@
  *
  * - Every tour from its offer to its end: each step has its place on the page, and the card hides none of it.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
-import { LOCALES } from '../src/i18n/all.ts'
 import type { TourName } from '../src/tours/tours.ts'
 import { expectAccessible } from './support/axe.ts'
 import { madeBase, rule } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/work.ts'
 
-type Press = 'start' | 'later' | 'never' | 'back' | 'next' | 'done' | 'go-on' | 'close'
+type Press = 'start' | 'later' | 'never' | 'back' | 'next' | 'done' | 'goOn' | 'close'
 const card = (page: Page, kind?: 'offer' | 'step' | 'away') => page.locator(kind ? `[data-tour-card="${kind}"]` : '[data-tour-card]')
 const button = (page: Page, name: Press) => card(page).locator(`[data-tour-press="${name}"]`)
 const press = (page: Page, name: Press) => button(page, name).click()
 const place = (page: Page): Locator => page.locator('[data-tour-place]')
 const help = (page: Page) => page.locator('header details').filter({ hasText: /Help|Hilfe/ })
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
-const en = LOCALES.en as Record<string, string>
+const [en, de] = ['en', 'de'].map((language) => JSON.parse(readFileSync(join(import.meta.dirname, `../src/i18n/locales/${language}.json`), 'utf8')) as Record<string, string>) as [Record<string, string>, Record<string, string>]
 
 /** How much of the place the card lies on, from 0 to 1. */
 const covered = (page: Page): Promise<number> => page.evaluate(() => {
