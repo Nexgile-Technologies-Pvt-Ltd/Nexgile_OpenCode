@@ -103,7 +103,7 @@ export function LineSwitch({ on, busy, locked, labelledBy, describedBy, onPress,
         if (!locked && !busy) onPress(event.currentTarget)
       }}
       data-line-switch={line}
-      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border outline-none transition-colors before:absolute before:-inset-3 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
+      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border outline-none transition-colors before:absolute before:-inset-x-2 before:-inset-y-3.5 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
         on ? 'border-accent-solid bg-accent-solid' : 'border-foreground/45 bg-foreground/15'
       } ${locked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
     >

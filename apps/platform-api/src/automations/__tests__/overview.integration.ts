@@ -613,6 +613,8 @@ describe('from idea to live code', () => {
     }
     expect((await runsOf(P.editor, p, `?month=${monthsAgo(12)}`)).body).toMatchObject({ items: [], month: monthsAgo(12), total: 0 })
     expect((await turn(P.editor, Bun.randomUUIDv7(), 'sort', { on: true })).status).toBe(404)
+    const big = await turn(P.editor, p, 'sort', { on: true, more: 'x'.repeat(3 * 1024 * 1024) })
+    expect([big.status, big.body.error?.code]).toEqual([413, 'payload_too_large'])
     expect(await list(p)).toEqual([])
   })
 

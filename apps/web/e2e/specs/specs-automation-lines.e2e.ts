@@ -234,6 +234,31 @@ test('LRN-1: the six lines: what is missing, two presses, a slow answer, a secon
   await expect(button(owner, 'weekly')).toHaveAttribute('aria-checked', 'true')
   await expect(line(owner, 'weekly').locator('[data-line-cost]')).toHaveText('$0 of $12.50')
 
+  // with a finger, at 390 and 320 pixels: each switch and button answers in 44 by 44 pixels around its middle
+  const phone = await browser.newContext({ storageState: await owner.context().storageState(), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  try {
+    const touched = await phone.newPage()
+    await touched.goto(pageOf(team, 'ORD'))
+    await button(touched, 'decide').tap()
+    await expect(lines(touched).locator('[data-line-ask="decide"]')).toBeVisible()
+    for (const width of [390, 320]) {
+      await touched.setViewportSize({ width, height: 844 })
+      expect(await sideways(touched), `no sideways scroll at ${width} px`).toEqual([])
+      const missed = await lines(touched).locator('[role="switch"], [data-line-ask] button, [data-line-ask] input').evaluateAll((all) =>
+        all.flatMap((el) => {
+          el.scrollIntoView({ block: 'center' })
+          const { left, top, width: w, height: h } = el.getBoundingClientRect()
+          const [x, y] = [left + w / 2, top + h / 2]
+          const hits = ([[0, -21], [0, 21], [-21, 0], [21, 0]] as const).every(([dx, dy]) => el.contains(document.elementFromPoint(x + dx, y + dy)))
+          return hits ? [] : [`${el.getAttribute('data-line-switch') ?? el.textContent} ${Math.round(w)}x${Math.round(h)}`]
+        }),
+      )
+      expect(missed, `what a finger misses at ${width} px`).toEqual([])
+    }
+  } finally {
+    await phone.close()
+  }
+
   // off: what it did stays, and on again is one press on the same automation
   await seedRuns(team, made!.id, monthsAgo(0), [{ status: 'succeeded', cost: 0.12 }, { status: 'succeeded', cost: 0.1 }])
   await button(owner, 'sort').click()
@@ -263,6 +288,25 @@ test('LRN-1: the six lines: what is missing, two presses, a slow answer, a secon
   await button(owner, 'compare').click()
   await expect(button(owner, 'compare')).toHaveAttribute('aria-checked', 'true')
   expect((await list()).filter((a) => a.trigger.type === 'code_push').map((a) => a.id)).toEqual([own])
+
+  // a reload in the middle: with the question open nothing was switched; after the press, before its answer, both tabs show what was stored
+  await button(owner, 'decide').click()
+  await expect(lines(owner).locator('[data-line-ask="decide"]')).toBeVisible()
+  await reloadShown(owner, team, lines(owner))
+  await expect(lines(owner).locator('[data-line-ask]')).toHaveCount(0)
+  await expect(button(owner, 'decide')).toHaveAttribute('aria-checked', 'false')
+  await button(owner, 'weekly').click({ noWaitAfter: true })
+  await reloadShown(owner, team, lines(owner))
+  const second = await owner.context().newPage()
+  await second.goto(pageOf(team, 'ORD'))
+  await expect(async () => {
+    const stored = (await client.call('specs.automations.overview', { params: at })).lines.find((l) => l.id === 'weekly')!.on
+    for (const tab of [owner, second]) {
+      await tab.reload()
+      await expect(button(tab, 'weekly')).toHaveAttribute('aria-checked', String(stored), { timeout: 5_000 })
+    }
+  }).toPass({ timeout: 30_000 })
+  await second.close()
 
   // the connection went while the page was open: the refusal stands at the line, and the line says what is missing
   await openShown(owner, team, pageOf(team, 'ORD'), lines(owner))
