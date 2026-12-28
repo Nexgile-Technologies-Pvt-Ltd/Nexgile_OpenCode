@@ -23,7 +23,8 @@ describe('a sentence whose grammar was read', () => {
   })
 
   test('more than the grammar, or without the new word: a person sees both', () => {
-    for (const right of ['Der neue Vertrag mit {Nummer} endet nie.', 'Der neue Bescheid mit {Nummer} endet.', 'Die neue mit {Nummer} endet.']) expect(said(read(right))).toEqual(['person', null, 'grammar', right, t.after, 'words', 0])
+    // "Vertreter" looks like "Vertrag" with another ending, and is another word
+    for (const right of ['Der neue Vertrag mit {Nummer} endet nie.', 'Der neue Vertreter mit {Nummer} endet.', 'Der neue Bescheid mit {Nummer} endet.', 'Die neue mit {Nummer} endet.']) expect(said(read(right))).toEqual(['person', null, 'grammar', right, t.after, 'words', 0])
   })
 
   test('nothing usable, or a name in braces that went: asked once more, and then a person sees to it', () => {
