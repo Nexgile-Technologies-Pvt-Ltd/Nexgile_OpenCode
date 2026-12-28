@@ -1,5 +1,5 @@
 /** The plan's example: the requirement and the design say 90 days, the code says 60. */
-import type { Difference, DifferencePlace } from '@nexgile/platform-client'
+import type { Difference, DifferenceChanges, DifferencePlace, DifferencePlan } from '@nexgile/platform-client'
 
 const person = (n: number, name: string) => ({ userId: `00000000-0000-4000-8000-00000000000${n}`, name })
 export const OLIVIA = person(1, 'Olivia Owner')
@@ -24,8 +24,29 @@ export const code = (o: Partial<DifferencePlace> = {}): DifferencePlace => ({
   ...o,
 })
 
-export const ALL = { codeWrong: true, textWrong: true, notADifference: true, ask: true, handOver: true, reopen: false }
-export const NOTHING = { codeWrong: false, textWrong: false, notADifference: false, ask: false, handOver: false, reopen: false }
+export const ALL = { codeWrong: true, textWrong: true, notADifference: true, ask: true, handOver: true, reopen: false, again: false, takeTests: false }
+export const NOTHING = { codeWrong: false, textWrong: false, notADifference: false, ask: false, handOver: false, reopen: false, again: false, takeTests: false }
+
+/** What the answers would do for the reader: the bug is Mia's, a test is drafted, and the reader may start Cowork. */
+export const plan = (o: Partial<DifferencePlan> = {}): DifferencePlan => ({ assignee: person(5, 'Mia Member'), test: 'draft', item: null, start: 'may', ask: OLIVIA, ...o })
+export const bug = (status = 'backlog') => ({ id: '00000000-0000-4000-8000-000000000301', key: 'SHOP-41', title: 'Keep a basket for 90 days', status })
+export const S1 = '00000000-0000-4000-8000-000000000401'
+/** What the agent suggested: two documents, three suggestions. */
+export const changes = (o: Partial<DifferenceChanges> = {}): DifferenceChanges => ({
+  status: 'written',
+  problem: null,
+  outdated: false,
+  waiting: 3,
+  accepted: 0,
+  rejected: 0,
+  documents: [
+    { document: requirement().document!, suggestions: 2, waiting: 2, first: S1 },
+    { document: design().document!, suggestions: 1, waiting: 1, first: '00000000-0000-4000-8000-000000000402' },
+  ],
+  left: [],
+  tests: [],
+  ...o,
+})
 
 export const difference = (o: Partial<Difference> = {}): Difference => ({
   id: '00000000-0000-4000-8000-000000000012',
@@ -43,7 +64,11 @@ export const difference = (o: Partial<Difference> = {}): Difference => ({
   asked: null,
   decision: null,
   item: null,
+  test: null,
   suggestions: [],
+  changes: null,
+  plan: plan(),
+  openedAgain: null,
   ended: null,
   findings: [],
   may: ALL,

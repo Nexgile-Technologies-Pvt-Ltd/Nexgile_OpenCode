@@ -73,11 +73,13 @@ function aloneOf(groups: readonly DifferencePlace[][]): DifferencePlace | null {
   return single.length === 1 ? single[0]! : (single.find((p) => p.kind === 'code') ?? null)
 }
 
-export function sidesOf(d: Pick<Difference, 'places'>): SideView[] {
-  const groups = groupsOf(d.places)
+/** The cards, in their order. Once both sides say the same, none of them stands out any more. */
+export function sidesOf(d: Pick<Difference, 'places'> & Partial<Pick<Difference, 'ended'>>): SideView[] {
+  const isSettled = d.ended?.why === 'agree'
+  const groups = isSettled ? [] : groupsOf(d.places)
   const alone = aloneOf(groups)
   const saying = groups.flat().filter((p) => !isSilent(p))
-  const marks = differingWords(d.places.map((p) => ({ kind: p.kind, says: p.gone ? null : p.says, value: p.gone ? null : p.value })))
+  const marks = isSettled ? [] : differingWords(d.places.map((p) => ({ kind: p.kind, says: p.gone ? null : p.says, value: p.gone ? null : p.value })))
   const requirement = saying.find((p) => p.kind === 'requirement')
   return d.places.map((place, i): SideView => {
     const chips: Array<SideView['chips'][number]> = []

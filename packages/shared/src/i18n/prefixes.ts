@@ -483,7 +483,9 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // LIV-4: the cards of an answer's helpers, by their state and by why one did not simply finish.
   'specs.agent.chat.helpers.*': 'apps/web/src/specs/agent/chat/helpers.ts',
   // DFT-3: the names of the sides of a difference in a sentence, what a side says when it says nothing, and why an answer was not kept.
+  'specs.differences.again.*': 'apps/web/src/specs/differences/follows.ts',
   'specs.differences.answers.change.*': 'apps/web/src/specs/differences/DifferenceView.tsx',
+  'specs.differences.changes.part.*': 'apps/web/src/specs/differences/follows.ts',
   'specs.differences.chip.from.*': 'apps/web/src/specs/differences/model.ts',
   'specs.differences.lost.*': 'apps/web/src/specs/differences/DifferenceView.tsx',
   'specs.differences.side.*': 'apps/web/src/specs/differences/model.ts',
