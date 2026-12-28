@@ -34,6 +34,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'budget.used_up': 'studio.runtimes.trouble.budget.used_up',
   'connection.account': 'studio.runtimes.trouble.connection.account',
   'connection.refused': 'studio.runtimes.trouble.connection.refused',
+  'content.harm': 'studio.runtimes.trouble.content.harm',
   'event.refused': 'studio.runtimes.trouble.event.refused',
   'files.scanner_away': 'studio.runtimes.trouble.files.scanner_away',
   'files.virus': 'studio.runtimes.trouble.files.virus',

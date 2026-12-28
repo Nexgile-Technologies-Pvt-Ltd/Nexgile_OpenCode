@@ -39080,6 +39080,7 @@
   "studio.runtimes.trouble.budget.used_up": "A budget is used up",
   "studio.runtimes.trouble.connection.account": "The account of a business system is missing, or may not do enough",
   "studio.runtimes.trouble.connection.refused": "A business system refuses the sign-in of its connection",
+  "studio.runtimes.trouble.content.harm": "A text that can hurt people",
   "studio.runtimes.trouble.event.refused": "An event was refused",
   "studio.runtimes.trouble.files.scanner_away": "Nobody looks for viruses in files at the moment",
   "studio.runtimes.trouble.files.virus": "A virus was found in a file",
