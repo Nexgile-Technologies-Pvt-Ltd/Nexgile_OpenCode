@@ -71,7 +71,8 @@ const SLOW = 'Every parcel is looked at by hand when it comes back, and that tak
 
 const broken = new Set<string>()
 
-export function deskSays({ asked, answers }: Heard): Says {
+export function deskSays({ asked, answers, isSummary }: Heard): Says {
+  if (isSummary) return '- The person has asked when the shop is open (message 1)'
   const said = asked.at(-1) ?? ''
   const once = /Break once: (.+)/.exec(said)?.[1]
   if (once !== undefined && !broken.has(once)) {

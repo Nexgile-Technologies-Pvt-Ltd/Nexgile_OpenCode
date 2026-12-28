@@ -1,6 +1,6 @@
 /** The page of one conversation: its name, how long it is kept, what the person can do with it, and what was said. The same at `/work` and in the Console. */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { addressOf, type Answer } from '../../api/client.ts'
+import { useEffect, useId, useRef, useState, type ReactNode, type MutableRefObject } from 'react'
+import { addressOf, type Answer, ApiError } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { workPath } from '../../state/address.ts'
 import { type Shown, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
@@ -34,6 +34,7 @@ export interface OneTalkProps {
 
 export function OneTalk({ area, me, id, above, isFirst, onChange, onKnown }: OneTalkProps) {
   const { t } = useTexts()
+  const { address, voice } = useConsole()
   const about = useAnswer('conversations.get', { params: { area: area.id, conversation: id } })
   const { talk, state } = useTalk(area.id, id)
   const known = { data: about.data && state.at !== null ? about.data : undefined, at: about.at, error: about.error ?? state.error, refresh: async () => void (await Promise.all([about.refresh(), talk.refresh()])) }
@@ -51,15 +52,34 @@ export function OneTalk({ area, me, id, above, isFirst, onChange, onKnown }: One
     void about.refresh()
     onChange?.()
   }, [news, state.at === null])
+  const gone = (): void => {
+    voice.say(t('chat.delete.done'))
+    address.go(workPath(area.id, 'chat'), { replace: true })
+    onChange?.()
+  }
+  /** The person wants it deleted, and the answer to that got lost. When it is not there any more, it was done. */
+  const isUnsure = useRef(false)
+  const isGone = known.error instanceof ApiError && known.error.code === 'not_found'
+  useEffect(() => {
+    if (isGone && isUnsure.current) gone()
+  }, [isGone])
   const title = about.data?.title ? visible(about.data.title) : t('chat.title')
   return (
-    <Page title={title} known={known} above={above} actions={about.data && !known.error && <Actions area={area.id} about={about.data} shown={about} onChange={onChange} />}>
+    <Page title={title} known={known} above={above} actions={about.data && !known.error && <Actions area={area.id} about={about.data} shown={about} onChange={onChange} isUnsure={isUnsure} onGone={gone} />}>
       {about.data && <TalkView place={{ area, me }} about={about.data} onChange={about.refresh} talk={talk} state={state} isFirst={isFirst} />}
     </Page>
   )
 }
 
-function Actions({ area, about, shown, onChange }: { area: string; about: Conversation; shown: Shown<Conversation>; onChange?(): void }) {
+interface ActionsProps extends Pick<OneTalkProps, 'onChange'> {
+  area: string
+  about: Conversation
+  shown: Shown<Conversation>
+  isUnsure: MutableRefObject<boolean>
+  onGone(): void
+}
+
+function Actions({ area, about, shown, onChange, isUnsure, onGone }: ActionsProps) {
   const { t, language } = useTexts()
   const { client, address } = useConsole()
   const params = { area, conversation: about.id }
@@ -99,7 +119,7 @@ function Actions({ area, about, shown, onChange }: { area: string; about: Conver
         {(about.title ?? '') !== draft.instead && <Notice>{t('chat.rename.other', { title: visible(about.title ?? '') })}</Notice>}
       </ReasonDialog>
       <Export markdown={download('markdown')} json={download('json')} />
-      <Delete area={area} about={about} shown={shown} failed={failed} onChange={onChange} />
+      <Delete area={area} about={about} shown={shown} failed={failed} isUnsure={isUnsure} onGone={onGone} />
     </div>
   )
 }
@@ -151,15 +171,9 @@ function Export({ markdown, json }: { markdown: string; json: string }) {
   )
 }
 
-function Delete({ area, about, shown, failed, onChange }: { area: string; about: Conversation; shown: Shown<Conversation>; failed(failure: Failure): ReactNode; onChange?(): void }) {
+function Delete({ area, about, shown, failed, isUnsure, onGone }: Omit<ActionsProps, 'onChange'> & { failed(failure: Failure): ReactNode }) {
   const { t } = useTexts()
-  const { client, address, voice } = useConsole()
-  const isLost = useRef(false)
-  const gone = (): void => {
-    voice.say(t('chat.delete.done'))
-    address.go(workPath(area, 'chat'), { replace: true })
-    onChange?.()
-  }
+  const { client } = useConsole()
   return (
     <ReasonDialog
       label={t('chat.delete')}
@@ -168,19 +182,19 @@ function Delete({ area, about, shown, failed, onChange }: { area: string; about:
       title={t('chat.delete.title')}
       confirm={t('chat.delete.do')}
       reasonLabel={null}
-      send={async () => {
-        await client('conversations.delete', { params: { area, conversation: about.id } }).catch((error: unknown) => {
+      send={() =>
+        client('conversations.delete', { params: { area, conversation: about.id } }).catch((error: unknown) => {
           // the first request did it, and only its answer was lost
-          if (isLost.current && error instanceof Error && 'code' in error && error.code === 'not_found') return
-          isLost.current = !(error instanceof Error && 'code' in error)
+          if (isUnsure.current && error instanceof ApiError && error.code === 'not_found') return
+          isUnsure.current = !(error instanceof ApiError)
           throw error
         })
-      }}
+      }
       failed={failed}
       refresh={() => void shown.refresh()}
       at={shown.at}
       said={() => null}
-      onDone={gone}
+      onDone={onGone}
     >
       <p className="text-label">{t('chat.delete.what')}</p>
       <p className="text-label text-secondary">{t('chat.delete.stays')}</p>

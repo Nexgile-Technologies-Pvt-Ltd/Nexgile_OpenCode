@@ -95,7 +95,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
         <div className="sticky bottom-0 z-10 max-w-4xl space-y-2 border-t border-subtle bg-paper pt-3 pb-3 print:hidden">
           {summary && (
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-label text-secondary">
-              <p className="min-w-0">{t('chat.summary.first', { count: summary.messages })}</p>
+              <p className="min-w-0">{t('chat.summary.first', { count: summary.messages })}{summary.by === 'person' && ` ${t('chat.summary.yours')}`}</p>
               <Button onClick={() => setSummaryOpen(true)} className="min-h-8 border-transparent bg-transparent px-2 underline underline-offset-2">
                 {t('chat.summary.show')}
               </Button>

@@ -39,8 +39,7 @@ export function SummaryWindow({ area, conversation, mayCorrect, times, onClose, 
   useEffect(() => openDialog(dialog.current), [])
   const isOther = draft !== null && data !== undefined && data.number !== draft.instead
   const done = (): void => {
-    setDraft(null)
-    setState('idle')
+    dialog.current?.close()
     voice.say(t('chat.summary.corrected.said'))
     onChange()
   }

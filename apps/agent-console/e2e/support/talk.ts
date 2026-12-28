@@ -44,6 +44,17 @@ export async function talking(bench: Bench, context: BrowserContext, text: strin
   }
 }
 
+/** They go on writing until the agent hears a summary in the place of the first messages. */
+export async function summed(bench: Bench, context: BrowserContext, { get, conversation, page }: TalkPage, area = 'talk-one'): Promise<void> {
+  for (let turn = 2; (await get(`conversations/${conversation}/messages`)).summary === null; turn += 1) {
+    if (turn > 20) throw new Error('No summary after 20 messages')
+    const sent = await context.request.post(`${bench.address}/api/v1/areas/${area}/conversations/${conversation}/messages`, { headers: { origin: new URL(bench.address).origin }, data: { text: `When do you open on day ${turn}?` } })
+    if (!sent.ok()) throw new Error(`${sent.status()} ${await sent.text()}`)
+    await expect.poll(async () => (await answerOf({ get, conversation }, turn)).state).toBe('answered')
+  }
+  await page.reload()
+}
+
 /** The answer to a message of the person, as the Runtime has it. */
 export async function answerOf({ get, conversation }: Pick<TalkPage, 'get' | 'conversation'>, turn: number): Promise<any> {
   const { messages } = await get(`conversations/${conversation}/messages`)

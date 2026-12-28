@@ -1,5 +1,5 @@
-import { expect, test } from 'bun:test'
-import { contrast, MODES, rolesOf } from '../look.ts'
+import { afterEach, expect, test } from 'bun:test'
+import { contrast, giveColour, isColour, MODES, rolesOf } from '../look.ts'
 
 const tokens = await Bun.file(new URL('../../../../../packages/ui/src/styles/tokens.css', import.meta.url)).text()
 const mix = (top: string, bottom: string, part: number): string =>
@@ -41,4 +41,36 @@ test('the button has the colour itself wherever it is seen', () => {
   expect(rolesOf('#7a0019', 'light')).toMatchObject({ '--accent-solid': '#7a0019', '--on-accent': '#ffffff', '--accent-text': '#7a0019' })
   // white on white is none
   expect(rolesOf('#ffffff', 'light')['--accent-solid']).not.toBe('#ffffff')
+})
+
+class Sheet {
+  text = ''
+  replaceSync(text: string): void {
+    this.text = text
+  }
+}
+const own = { document: globalThis.document, CSSStyleSheet: globalThis.CSSStyleSheet }
+afterEach(() => void Object.assign(globalThis, own))
+
+test('a page has the colour as long as it is there, and gives it back alone', () => {
+  const others = [new Sheet()]
+  const page = { adoptedStyleSheets: others as Sheet[] }
+  Object.assign(globalThis, { document: page, CSSStyleSheet: Sheet })
+  const takeBack = giveColour('#00857a')
+  expect(page.adoptedStyleSheets).toHaveLength(2)
+  expect(page.adoptedStyleSheets[1]!.text).toMatch(/^:root\{--accent:#[0-9a-f]{6};.*\}\.dark\{--accent:#[0-9a-f]{6};.*\}$/)
+  const takeBackPart = giveColour('#7a0019', 'preview')
+  expect(page.adoptedStyleSheets[2]!.text).toMatch(/^\.preview\{.*\}\.dark \.preview\{.*\}$/)
+  takeBack()
+  expect(page.adoptedStyleSheets).toHaveLength(2)
+  takeBackPart()
+  expect(page.adoptedStyleSheets).toEqual(others)
+})
+
+test('what is no colour changes nothing, whatever stands in it', () => {
+  // without a document, anything else than nothing would throw
+  for (const colour of ['', 'teal', '#123', '#00857a}body{display:none', ' #00857a', '#00857a\n']) {
+    expect([colour, isColour(colour)]).toEqual([colour, false])
+    giveColour(colour)()
+  }
 })

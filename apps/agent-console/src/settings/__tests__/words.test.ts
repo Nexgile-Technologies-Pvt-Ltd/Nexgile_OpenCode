@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { makeTexts } from '../../i18n/index.ts'
 import { LOCALES } from '../../i18n/all.ts'
-import { listChanges, readValue, settingName, shortValue, writtenValue } from '../words.ts'
+import { listChanges, readableValue, readValue, settingName, shortValue, writtenValue } from '../words.ts'
 
 const en = makeTexts('en', LOCALES.en)
 const de = makeTexts('de', LOCALES.de)
@@ -24,6 +24,14 @@ describe('a value', () => {
     // only its JSON says these
     for (const value of [{ places: {} }, [{ name: 'x' }]]) expect(shortValue(en, 'content', value)).toBeNull()
     expect([shortValue(en, 'models.main', { model: 1 }), shortValue(en, 'connections.tools', {}), shortValue(en, 'connections.tools', { settings: {} }), shortValue(en, 'channels.teams', {})]).toEqual([null, null, null, null])
+  })
+  test('how the pages for employees look, and a picture without its thousands of letters', () => {
+    const sign = `data:image/png;base64,${'A'.repeat(4000)}`
+    expect([shortValue(en, 'work', { name: 'Acme\u202E', colour: '#00857a', sign }), shortValue(en, 'work', { colour: '#00857a' }), shortValue(en, 'work', {}), shortValue(en, 'work', { sign })]).toEqual(['Acme[U+202E], #00857a', '#00857a', en.t('changes.value.look.nothing'), null])
+    for (const texts of [en, de]) expect(shortValue(texts, 'work', sign)).toMatch(/3(\.0)? (kB|KB)/)
+    expect(readableValue({ name: 'Acme', sign })).toBe('{\n  "name": "Acme",\n  "sign": "data:image/png;base64,…"\n}')
+    // whoever changes it gets all of it
+    expect(readValue(en, writtenValue({ sign }), false)).toEqual({ ok: true, value: { sign } })
   })
   test('what went out of a list and what came in', () => {
     expect(listChanges({ before: ['a', 'b'], after: ['b', 'c'] })).toEqual({ added: ['c'], removed: ['a'] })
