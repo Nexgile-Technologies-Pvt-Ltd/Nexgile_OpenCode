@@ -38,6 +38,11 @@ export interface NotificationTypeSpec<P extends z.ZodType = z.ZodType> {
   batch?: true
   /** May be sent to an email address that has no account yet (`{ email }` recipients). */
   allowExternalRecipient?: true
+  /**
+   * FDB-3: it goes to somebody outside who has no account and no switch, so its footer has a link of its own to say no more,
+   * and an address that wanted no more emails at all gets it neither. Only with `allowExternalRecipient`.
+   */
+  ownStopLink?: true
   /** The email's data is encrypted in the outbox (step 4): it carries a link with a secret. */
   sensitive?: true
   /** Still sent when the organisation is deleted (OPS-07's `org.deletion_scheduled`, which says how to restore it). */
@@ -109,6 +114,12 @@ export const ThemeCasePayload = z.strictObject({
 })
 /** FDB-2: a theme for which somebody wants Cowork to build a work item, and who. */
 export const ThemeAnswerAskedPayload = ThemeCasePayload.extend({ itemKey: z.string().regex(WORK_ITEM_KEY_PATTERN), actorName: Display.nullable() })
+/** FDB-3: a theme that is live: how many people wait to hear it, and whether they are told without a person who presses Send. */
+export const ThemeLiveReadyPayload = ThemeCasePayload.extend({ people: z.number().int().min(0), byItself: z.boolean() })
+/** FDB-3: a theme that came back: the version somebody reported it on, and the one it was fixed in (null: nobody said). */
+export const ThemeLiveBackPayload = ThemeCasePayload.extend({ version: Display.nullable(), fixedIn: Display.nullable() })
+/** FDB-3: to a member who wrote about it: the subject of the message that a person of the team sent. */
+export const FeedbackLivePayload = ThemeCasePayload.extend({ subject: Display })
 /**
  * SRC-5: a connected document source, by its name, and where it is: a project, or (both null) the organisation's own
  * knowledge. Never the name of a file.
@@ -825,6 +836,41 @@ export const NOTIFICATION_TYPES = {
     payload: ThemeCasePayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // FDB-3: a theme that is live. `ready`: a message to the people who wrote waits for the person who looks after the theme, or
+  // goes out by itself; `back`: it is reported again on a version that has the fix, once.
+  'specs.theme_live.ready': {
+    category: 'specs',
+    owner: 'FDB-3',
+    payload: ThemeLiveReadyPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.theme_live.back': {
+    category: 'specs',
+    owner: 'FDB-3',
+    payload: ThemeLiveBackPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // To a member who wrote about it: in Nexgile, and by email only when they want it.
+  'specs.feedback.live': {
+    category: 'specs',
+    owner: 'FDB-3',
+    payload: FeedbackLivePayload,
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // To somebody outside who wrote and said that the team may write back: one email for a theme, in the words of the person who
+  // sent it (feedback/tell.ts). `toldId` is the message's row, asked again before it goes out.
+  'feedback.live': {
+    category: 'specs',
+    owner: 'FDB-3',
+    payload: z.strictObject({ toldId: Id, subject: z.string().min(1).max(200), words: z.string().min(1).max(8_000), wroteAt: z.iso.datetime() }),
+    defaults: { inApp: false, email: true },
+    mandatory: true,
+    allowExternalRecipient: true,
+    ownStopLink: true,
   },
   // SRC-5: a connected document source. `failing`: three syncs in a row failed, once until one ends well, to the
   // organisation's Owners and Admins; `withdrawal`: a sync stopped because it would have marked many files as withdrawn,

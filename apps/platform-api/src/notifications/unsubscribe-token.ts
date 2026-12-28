@@ -5,7 +5,9 @@
  *
  * - scope `type`: email of that type in that organisation;
  * - scope `digest`: email of every batched type in that organisation (the List-Unsubscribe of a digest);
- * - scope `all`: email of every type that has a switch in that organisation.
+ * - scope `all`: email of every type that has a switch in that organisation;
+ * - scope `feedback` (FDB-3): the message to somebody outside who wrote feedback. They have no account, so the second place
+ *   holds the id of the message, and the token deletes what the organisation knows of who wrote it.
  *
  * Signed with `PLATFORM_UNSUBSCRIBE_KEY`; a token signed with a key of `PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS` still
  * verifies (rotation). Compared in constant time. A token is valid 90 days.
@@ -18,13 +20,14 @@ const VERSION = '1'
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const MAX_TOKEN = 600
 
-export type UnsubscribeScope = 'type' | 'digest' | 'all'
+export type UnsubscribeScope = 'type' | 'digest' | 'all' | 'feedback'
 
 export interface UnsubscribeClaims {
+  /** The person; for `feedback`, the message. */
   userId: string
   orgId: string
   scope: UnsubscribeScope
-  /** The type of a `type` token; null for `digest` and `all`. */
+  /** The type of a `type` token; null for the others. */
   type: NotificationType | null
   /** Expiry, Unix seconds. */
   exp: number
@@ -63,7 +66,7 @@ export function verifyUnsubscribeToken(keys: readonly Uint8Array[], token: unkno
   if (!signed) return { ok: false }
   const [version, userId, orgId, scope, type, exp, ...rest] = text.split('|')
   if (version !== VERSION || rest.length > 0 || !userId || !orgId || !ID.test(userId) || !ID.test(orgId)) return { ok: false }
-  if (scope !== 'type' && scope !== 'digest' && scope !== 'all') return { ok: false }
+  if (scope !== 'type' && scope !== 'digest' && scope !== 'all' && scope !== 'feedback') return { ok: false }
   if (!exp || !/^\d{1,12}$/.test(exp)) return { ok: false }
   let named: NotificationType | null = null
   if (scope === 'type') {

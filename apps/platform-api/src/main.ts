@@ -201,6 +201,8 @@ import { createFeedbackAttachmentMetrics, registerFeedbackAttachmentJobs } from 
 import { registerGroupFeedbackKind } from './feedback/group-feedback-kind.ts'
 import { alarmLookEnvOf, registerAlarmLookJob } from './feedback/alarms/look.ts'
 import { registerThemeVerdictJob, startThemeVerdicts, verdictEnvOf } from './feedback/verdict-work.ts'
+import { registerTellByItselfJob, TOLD_FLAG } from './feedback/live.ts'
+import { registerForgetEmailsJob } from './feedback/told.ts'
 import { extractUnisolated } from './knowledge/config.ts'
 import { registerEmbedJob } from './knowledge/embed/fill.ts'
 import { extractorFor } from './knowledge/extractor.ts'
@@ -821,6 +823,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerThemeCasesJob(registry, () => caseRemindersEnv(deps))
     // FDB-1: what a theme is, some seconds after a change
     registerThemeVerdictJob(registry, () => verdictEnvOf(deps))
+    // FDB-3: the message to the people who wrote, where the project lets it go out by itself, and the copies of a deleted address
+    registerTellByItselfJob(registry, () => verdictEnvOf(deps))
+    registerForgetEmailsJob(registry)
     // BTN-4: what was merged before an alarm began, some seconds after it came
     registerAlarmLookJob(registry, () => alarmLookEnvOf(deps))
     // REG-1: the people whose open point is due in two days, hourly
@@ -1140,6 +1145,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       publicUrl: config.publicUrl,
       maxPerMinute: config.email.maxPerMinute,
       unsubscribeKey: config.notifications.unsubscribeKey,
+      tellsPeople: (orgId) => deps.flags.isEnabled(TOLD_FLAG, { orgId }),
     })
     deps.lifecycle.onShutdown('email.provider', async () => deps.emailProvider.close?.())
     // OPS-14: the emails of the subprocessor-change list, and the daily deletion of entries left unconfirmed

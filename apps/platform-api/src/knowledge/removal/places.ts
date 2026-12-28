@@ -265,14 +265,15 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'feedback_theme',
-    tables: ['feedback_themes', 'feedback_theme_cases', 'feedback_theme_decisions', 'feedback_theme_verdicts', 'feedback_theme_answers'],
+    tables: ['feedback_themes', 'feedback_theme_cases', 'feedback_theme_decisions', 'feedback_theme_verdicts', 'feedback_theme_answers', 'feedback_theme_lives'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.themes')<ScanRow>`
       select h.id::text as id, h.id::text as object, h.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(h.title, h.description, h.brief,
         (select jsonb_agg(jsonb_build_array(c.problem, c.audience, c.value, c.measure, c.risks, c.do_nothing, c.result_note)) from feedback_theme_cases c where c.org_id = h.org_id and c.theme_id = h.id),
         (select jsonb_agg(d.reason) from feedback_theme_decisions d where d.org_id = h.org_id and d.theme_id = h.id),
         (select jsonb_agg(a.reason) from feedback_theme_answers a where a.org_id = h.org_id and a.theme_id = h.id),
-        (select jsonb_agg(jsonb_build_array(v.sentence, v.question)) from feedback_theme_verdicts v where v.org_id = h.org_id and v.theme_id = h.id)) as text
+        (select jsonb_agg(jsonb_build_array(v.sentence, v.question)) from feedback_theme_verdicts v where v.org_id = h.org_id and v.theme_id = h.id),
+        (select jsonb_agg(jsonb_build_array(l.subject, l.words)) from feedback_theme_lives l where l.org_id = h.org_id and l.theme_id = h.id)) as text
       from feedback_themes h where h.org_id = ${tx.orgId} and h.id > ${after}::uuid order by h.id limit ${limit}`,
   },
   {

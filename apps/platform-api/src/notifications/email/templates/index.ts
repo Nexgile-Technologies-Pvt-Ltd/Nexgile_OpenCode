@@ -654,6 +654,10 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.theme_case.value_check': (data, ctx) => themeCaseEmail('value_check', data, ctx),
   'specs.theme_answer.asked': themeAnswerAskedEmail,
   'specs.theme_answer.returned': themeAnswerReturnedEmail,
+  'specs.theme_live.ready': themeLiveReadyEmail,
+  'specs.theme_live.back': themeLiveBackEmail,
+  'specs.feedback.live': feedbackLiveEmail,
+  'feedback.live': toldEmail,
   'specs.knowledge_source.failing': (data, ctx) => knowledgeSourceEmail('failing', data, ctx),
   'specs.knowledge_source.withdrawal': (data, ctx) => knowledgeSourceEmail('withdrawal', data, ctx),
   'specs.knowledge_source.asked': knowledgeSourceAskedEmail,
@@ -1038,6 +1042,65 @@ function themeAnswerReturnedEmail(data: NotificationPayload<'specs.theme_answer.
     paragraphs: [{ key: `${P}.specs.theme_answer.returned.body`, params }],
     action: { label: { key: `${P}.specs.theme_answer.action` }, href: feedbackThemePath(ctx, data) },
     reason: reason(ctx),
+  }
+}
+
+/** FDB-3: what people wrote about is live, and a message to them waits for a look, or goes out by itself. */
+function themeLiveReadyEmail(data: NotificationPayload<'specs.theme_live.ready'>, ctx: RenderContext): EmailBody {
+  const params = { themeKey: data.themeKey, count: data.people }
+  // nobody of them can be told here: they wrote through tickets, and a person answers there
+  const onlyTickets = data.people === 0
+  const subject: Msg = { key: `${P}.specs.theme_live.ready.subject${onlyTickets ? '_tickets' : ''}`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.theme_live.ready.body${onlyTickets ? '_tickets' : data.byItself ? '_by_itself' : ''}`, params }],
+    action: { label: { key: `${P}.specs.theme_live.${onlyTickets || data.byItself ? 'action' : 'action_send'}` }, href: feedbackThemePath(ctx, data) },
+    reason: reason(ctx),
+  }
+}
+
+/** FDB-3: a theme that was live is reported again. The versions only where an email may hold the words of a project. */
+function themeLiveBackEmail(data: NotificationPayload<'specs.theme_live.back'>, ctx: RenderContext): EmailBody {
+  const isFull = ctx.detail === 'full'
+  const params = { themeKey: data.themeKey, version: isFull ? (data.version ?? '') : '', fixedIn: isFull ? (data.fixedIn ?? '') : '' }
+  const subject: Msg = { key: `${P}.specs.theme_live.back.subject`, params }
+  const body = params.version && params.fixedIn ? 'body_versions' : params.version ? 'body_version' : 'body'
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.theme_live.back.${body}`, params }],
+    action: { label: { key: `${P}.specs.theme_live.action` }, href: feedbackThemePath(ctx, data) },
+    reason: reason(ctx),
+  }
+}
+
+/** FDB-3: to a member who wrote about it. What the person who sent it said is on the theme's page. */
+function feedbackLiveEmail(data: NotificationPayload<'specs.feedback.live'>, ctx: RenderContext): EmailBody {
+  const params = { themeKey: data.themeKey, subject: ctx.detail === 'full' ? data.subject : '' }
+  const subject: Msg = { key: `${P}.specs.feedback.live.subject${params.subject ? '' : '_minimal'}`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.feedback.live.body`, params }],
+    action: { label: { key: `${P}.specs.theme_live.action` }, href: feedbackThemePath(ctx, data) },
+    reason: reason(ctx),
+  }
+}
+
+/** FDB-3: to somebody outside who wrote and agreed that the team may write back: the words of the person who sent it, and one way to be forgotten. */
+function toldEmail(data: NotificationPayload<'feedback.live'>, ctx: RenderContext): EmailBody {
+  const subject: Msg = { key: `${P}.feedback.live.subject`, params: { subject: data.subject } }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: data.words
+      .split(/\n+/)
+      .filter((p) => p.trim() !== '')
+      .map((text) => ({ key: `${P}.feedback.live.paragraph`, params: { text: text.trim() } })),
+    action: null,
+    reason: { key: `${P}.feedback.live.reason`, params: { orgName: ctx.orgName, date: plainDate(data.wroteAt.slice(0, 10)) } },
+    stop: { key: `${P}.feedback.live.stop` },
   }
 }
 

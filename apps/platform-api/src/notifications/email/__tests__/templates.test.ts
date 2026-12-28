@@ -92,6 +92,10 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   // FDB-2: a reason only where an email may hold the words of a project
   for (const type of ['specs.work_item.raised', 'specs.work_item.start_asked', 'specs.theme_answer.asked'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
   one('specs.work_item.raised', SAMPLE_PAYLOADS['specs.work_item.raised'], { ...ctx, detail: 'minimal' })
+  // FDB-3: a message that goes out by itself, people who can only be answered in their tickets, and the versions of one that came back
+  for (const data of [{ people: 1, byItself: true }, { people: 6, byItself: true }, { people: 0, byItself: false }]) one('specs.theme_live.ready', { ...SAMPLE_PAYLOADS['specs.theme_live.ready'], ...data }, ctx)
+  one('specs.theme_live.back', { ...SAMPLE_PAYLOADS['specs.theme_live.back'], fixedIn: null }, ctx)
+  for (const type of ['specs.theme_live.back', 'specs.feedback.live'] as const) one(type, SAMPLE_PAYLOADS[type], { ...ctx, detail: 'minimal' })
   // TST-1: a test case's notices without the actor's name
   one('specs.source.changed', { ...SAMPLE_PAYLOADS['specs.source.changed'], withdrawn: true }, ctx)
   for (const period of ['ending', 'ended'] as const) one('specs.source.changed', { ...SAMPLE_PAYLOADS['specs.source.changed'], period }, ctx)
@@ -523,6 +527,35 @@ describe('organisation detail', () => {
     const start = renderEmail('specs.work_item.start_asked', SAMPLE_PAYLOADS['specs.work_item.start_asked'], ctxRecording().ctx)
     expect([start.subject, start.text.includes('/items/NEX-3?runInCloud=1')]).toEqual(['Ben Editor asks you to let Cowork build NEX-3', true])
     expect(renderEmail('specs.theme_answer.returned', SAMPLE_PAYLOADS['specs.theme_answer.returned'], ctxRecording().ctx).text).toMatch(/\/feedback\/themes\/THM-\d+\b/)
+  })
+
+  test('FDB-3: the message to somebody outside holds the words that were sent, why it came, and one link: to be forgotten', () => {
+    const data = { ...SAMPLE_PAYLOADS['feedback.live'], subject: 'Fixed: <b>the basket</b> & more', words: 'Hello,\n\nit is <i>fixed</i>.\nThank you.\n' }
+    const { ctx } = ctxRecording({ unsubscribeUrl: `${SAMPLE_PUBLIC_URL}/unsubscribe#t=forget`, unsubscribeAllUrl: null, preferencesPath: null })
+    const mail = renderEmail('feedback.live', data, ctx)
+    expect(mail.subject).toBe('Fixed: <b>the basket</b> & more')
+    // each line is a paragraph, and nothing of it is markup
+    expect(mail.html).toContain('it is &lt;i&gt;fixed&lt;/i&gt;.</p>')
+    expect(mail.html).not.toMatch(/<i>|<b>/)
+    expect(mail.text).toContain(`Hello,\n\nit is <i>fixed</i>.\n\nThank you.\n\n-- \nYou get this one email because you wrote to ${SAMPLE_ORG.name} on 2 December 2026 and agreed that they may write back.`)
+    expect(mail.text).toContain(`Do not write to me again, and delete my address: ${SAMPLE_PUBLIC_URL}/unsubscribe#t=forget`)
+    expect(mail.html.match(/href="[^"]*"/g)).toEqual([`href="${SAMPLE_PUBLIC_URL}/unsubscribe#t=forget"`])
+    // in a personal space it names no organisation
+    const own = renderEmail('feedback.live', data, { ...ctx, personal: true })
+    expect(own.text).toContain('because you wrote to us on 2 December 2026')
+    expect(own.text).not.toContain(SAMPLE_ORG.name)
+  })
+
+  test('FDB-3: the versions of a theme that came back, and the subject of a message, only in an email that may hold the words of a project', () => {
+    const back = SAMPLE_PAYLOADS['specs.theme_live.back']
+    const full = renderEmail('specs.theme_live.back', back, ctxRecording().ctx)
+    expect(full.text).toContain('It was live with version 4.12, and somebody reports it again on version 4.13.')
+    expect(full.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX/feedback/themes/${back.themeKey}`)
+    const minimal = renderEmail('specs.theme_live.back', back, ctxRecording({ detail: 'minimal' }).ctx)
+    expect(minimal.text).not.toMatch(/4\.1[23]/)
+    const told = SAMPLE_PAYLOADS['specs.feedback.live']
+    expect(renderEmail('specs.feedback.live', told, ctxRecording().ctx).subject).toBe(`What you wrote about is live: ${told.subject}`)
+    expect(renderEmail('specs.feedback.live', told, ctxRecording({ detail: 'minimal' }).ctx).html).not.toContain(told.subject)
   })
 
   test("SPC-10: Blocked says the setter's reason with full detail and leaves it out with minimal; the link opens the item", () => {

@@ -1992,6 +1992,18 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
   organisation), then `set specs.feedback_alarms --enabled true`; the addresses take alarms again at once.
   Runbook: [specs-feedback.md](specs-feedback.md#alarms-from-customers-monitoring).
 
+### specs.feedback_told
+
+- **When**: messages to the people who wrote feedback (FDB-3) go to the wrong people, go out twice, say something wrong, or are used to
+  send mail to people who never wrote.
+- **What people see**: **Send** on a theme answers 403 `feature_disabled`; no message goes out by itself; emails that wait in the outbox stay
+  there and are looked at again each hour (after seven days the outbox gives them up). **Keeps working**: a theme becomes live and comes back
+  as before, and the link in an email that was sent still deletes the person's address.
+- **Command and back on**: `kill specs.feedback_told` (or `set specs.feedback_told --deny-org <slug>` for one organisation), then
+  `set specs.feedback_told --enabled true`; emails that waited go out within the hour. A message that should have gone out by itself meanwhile
+  waits for a person.
+  Runbook: [specs-feedback.md](specs-feedback.md#messages-to-the-people-who-wrote).
+
 ### specs.feedback_agent
 
 - **When**: the project agent's feedback changes (FB-3) do harm: triage that puts items in the wrong themes at scale,

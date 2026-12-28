@@ -666,6 +666,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.feedback.addAttachment` (POST /api/v1/orgs/:orgId/feedback/:itemId/attachments) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.alarm` (POST /api/v1/feedback/alarms/:secret) | IP address | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-4 |
 | `specs.feedback.completeAttachment` (POST /api/v1/orgs/:orgId/feedback/:itemId/attachments/:attachmentId/complete) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
+| `specs.feedback.forgetSender` (DELETE /api/v1/orgs/:orgId/feedback/:itemId/sender) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | FDB-3 |
 | `specs.feedback.form` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-form) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.get` (GET /api/v1/orgs/:orgId/feedback/:itemId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/feedback) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
@@ -1413,7 +1414,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.themes.createSpec` (POST /api/v1/orgs/:orgId/themes/:themeId/specs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themes.createWorkItem` (POST /api/v1/orgs/:orgId/themes/:themeId/work-items) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themes.get` (GET /api/v1/orgs/:orgId/themes/:themeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
+| `specs.themes.holdMessage` (DELETE /api/v1/orgs/:orgId/themes/:themeId/live/message) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | FDB-3 |
 | `specs.themes.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/themes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
+| `specs.themes.live` (POST /api/v1/orgs/:orgId/themes/:themeId/live) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | FDB-3 |
+| `specs.themes.notLive` (DELETE /api/v1/orgs/:orgId/themes/:themeId/live) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | FDB-3 |
+| `specs.themes.tell` (POST /api/v1/orgs/:orgId/themes/:themeId/live/message) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | FDB-3 |
 | `specs.themes.update` (PATCH /api/v1/orgs/:orgId/themes/:themeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.topics.exclude` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/topics/:topic/excluded) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.topics.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/topics) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -2670,6 +2675,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Files of the messages of one sender together | sender | 500 MiB | 1 day (UTC) | the message is stored and gets no address for the file; the item says that it did not arrive | BTN-1 |
 | Different alarms of a monitoring tool that get a feedback item of their own | spec project | 50 | 1 hour | they stand together in one item, "Many alarms at once", which lists 200 of them and says how many more there are; the same alarm again within 7 days is the same item | BTN-4 |
 | An outsider's name and email on a feedback item, and the id a customer's own application gave them | item | 365 days (`FEEDBACK_SUBMITTER_RETENTION_DAYS`) | — | the daily `feedback.retention` job removes them; the item stays | SAG-05 |
+| The email address of somebody who was told that what they wrote about is live | message | 90 days | — | the daily `feedback.retention` job deletes it; the person can do it at once with the link in the message | FDB-3 |
+| The message that something is live: its subject and its words | message | 120 and 2,000 characters | — | 400 `validation_failed` | FDB-3 |
+| People that one press of Send tells | theme | 1,000 | — | the page says how many are left; the next press tells them | FDB-3 |
+| Emails to people outside who wrote feedback, that what they wrote about is live | organisation; address | 300 an hour and 1,000 a day; 3 a day | 1 hour, 24 hours | the rest wait, and the page says how many are on their way | FDB-3 |
 | A theme's business case: problem, value, risks and if we do nothing; who has it and how it is measured; a unit; where a number comes from | theme | 4,000; 1,000; 40; 120 characters | — | 400 `validation_failed` | SCP-8 |
 | The reason of a decision, and the note on what came of it | decision | 2,000 characters | — | 400 `validation_failed` | SCP-8 |
 | Decisions about one business case | theme | 199 | — | 422 `limit_reached` (`details.limit: decisions_per_theme_case`) | SCP-8 |

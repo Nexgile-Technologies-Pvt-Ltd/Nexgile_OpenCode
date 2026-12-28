@@ -124,6 +124,7 @@ import {
   TEST_CASE_FIELDS,
   TEST_DATA_USED_BY,
   TEST_DATA_WAYS,
+  THEME_LIVE_SOURCES,
   THEME_VERDICT_SOURCES,
   THEME_VERDICT_ANSWERS,
   THEME_VERDICTS,
@@ -4501,6 +4502,31 @@ export const AUDIT_ACTIONS = {
     description: "The day of a theme's Not now came (FDB-2; actor system): the question what should happen is open again.",
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', themeId: '01a2273d-97a2-7000-9e62-918f72541c91', number: 3 },
   },
+  'specs.feedback.theme_live': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ projectId: Uuid, themeId: Uuid, number: Count, by: z.enum(THEME_LIVE_SOURCES) }),
+    description: 'What a feedback theme is about is live (FDB-3): a release has all of its work (`release`; actor system), or a person says so (`person`).',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', themeId: '01a2273d-97a2-7000-9e62-918f72541c91', number: 3, by: 'release' },
+  },
+  'specs.feedback.theme_not_live': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ projectId: Uuid, themeId: Uuid, number: Count, how: z.enum(['taken_back', 'undone']) }),
+    description: 'A feedback theme is not live after all (FDB-3): a person took it back (`taken_back`), or its work was opened again or its release deleted (`undone`; actor system). Emails that had not gone out do not go out.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', themeId: '01a2273d-97a2-7000-9e62-918f72541c91', number: 3, how: 'taken_back' },
+  },
+  'specs.feedback.theme_back': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ projectId: Uuid, themeId: Uuid, number: Count, itemId: Uuid, reports: Count }),
+    description: 'A feedback theme that was live is reported again on a version that has the fix (FDB-3; actor system): the first report that says so, and how many do.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', themeId: '01a2273d-97a2-7000-9e62-918f72541c91', number: 3, itemId: '01a2273d-97a2-7000-9e62-918f72541c92', reports: 1 },
+  },
+  'specs.feedback.people_told': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ projectId: Uuid, themeId: Uuid, number: Count, emails: Count, members: Count, byItself: z.boolean() }),
+    description:
+      'The people who wrote about a feedback theme are told that it is live (FDB-3): how many by email and how many in Nexgile, and whether it went out by itself (actor system) or a person sent it. Never who they are, their address or the words.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', themeId: '01a2273d-97a2-7000-9e62-918f72541c91', number: 3, emails: 4, members: 2, byItself: false },
+  },
   'feedback.item_created': {
     targetType: 'feedback_item',
     details: z.strictObject({ project_id: Uuid, number: Count, source: z.enum(FEEDBACK_SOURCES) }),
@@ -4614,9 +4640,9 @@ export const AUDIT_ACTIONS = {
   },
   'feedback.form_changed': {
     targetType: 'spec_project',
-    details: z.strictObject({ project_id: Uuid, enabled: z.boolean(), allowAnonymous: z.boolean(), introChanged: z.boolean() }),
-    description: "A project's public feedback form was changed: whether it is on and takes anonymous posts after the change, and whether its intro text changed (never the text).",
-    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', enabled: true, allowAnonymous: true, introChanged: false },
+    details: z.strictObject({ project_id: Uuid, enabled: z.boolean(), allowAnonymous: z.boolean(), introChanged: z.boolean(), tellByItself: z.boolean().optional() }),
+    description: "A project's public feedback form was changed: whether it is on and takes anonymous posts after the change, whether its intro text changed (never the text), and whether messages that something is live go out by themselves (`tellByItself`, FDB-3).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', enabled: true, allowAnonymous: true, introChanged: false, tellByItself: false },
   },
   'feedback.form_rotated': {
     targetType: 'spec_project',
@@ -4677,6 +4703,13 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid }),
     description: 'A feedback sender was deleted (BTN-1): its key ended, its messages stay.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'feedback.sender_forgotten': {
+    targetType: null,
+    details: z.strictObject({ project_id: Uuid.nullable(), items: Count, by: z.enum(['person', 'link']) }),
+    description:
+      'The name and email address of somebody who wrote feedback were deleted at once because they asked for it (FDB-3): by a person of the team, for one project (`person`), or by themselves with the link in our email, for the whole organisation (`link`; actor anonymous). `items`: how many they stood on; never whose.',
+    sample: { project_id: null, items: 3, by: 'link' },
   },
   'feedback.submitter_erased': {
     targetType: null,

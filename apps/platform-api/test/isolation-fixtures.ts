@@ -2294,7 +2294,7 @@ function agentChatAttachmentFixture(): IsolationFixture {
  * SAG-05: feedback of A's project: an item from an outsider (with a name and an email of A's), a theme linked to a work
  * item, and the project's form, on.
  */
-async function aFeedback(ctx: TwoOrgContext): Promise<{ projectId: string; itemId: string; themeId: string; linkId: string; workItemId: string; quoteId: string; senderId: string; senderKey: string; ids: string[] }> {
+async function aFeedback(ctx: TwoOrgContext): Promise<{ projectId: string; itemId: string; themeId: string; linkId: string; workItemId: string; quoteId: string; senderId: string; senderKey: string; liveId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
   const owner = ctx.members.A.owner.userId
   const env: FeedbackEnv = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now }
@@ -2302,7 +2302,7 @@ async function aFeedback(ctx: TwoOrgContext): Promise<{ projectId: string; itemI
   return ctx.world.t.db.withOrg(
     ctx.orgA.id,
     async (tx) => {
-      const intake = formIntake(null, { name: 'A secret submitter', email: 'a-secret-submitter@a.test' })
+      const intake = formIntake(null, { name: 'A secret submitter', email: 'a-secret-submitter@a.test', agreed: true }, ctx.world.clock.now)
       const item = await createFeedbackItem(tx, env, intake, p.projectId, { title: 'A secret feedback', body: 'A secret feedback body' })
       const theme = await createTheme(tx, env, { userId: owner }, p.projectId, { title: 'A secret theme', description: 'A secret theme description' })
       const made = await createWorkItem(tx, wctx, { userId: owner, source: 'person' }, p.projectId, { title: 'A secret themed item' })
@@ -2321,6 +2321,15 @@ async function aFeedback(ctx: TwoOrgContext): Promise<{ projectId: string; itemI
       await tx.named('test.theme_answer')`
         insert into feedback_theme_answers (id, org_id, project_id, theme_id, answer, reason, look_again_on, decided_by)
         values (${answerId}, ${tx.orgId}, ${p.projectId}, ${theme.id}, 'not_now', 'A secret reason to wait', '2099-01-01', ${owner})`
+      // FDB-3: A's theme is live, and the outsider was told
+      const [liveId, toldId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      await tx.named('test.theme_life')`
+        insert into feedback_theme_lives (id, org_id, project_id, theme_id, live_at, source, version, marked_by, subject, words, told_by, told_at)
+        values (${liveId}, ${tx.orgId}, ${p.projectId}, ${theme.id}, now(), 'person', 'a-secret-version 1', ${owner}, 'A secret subject', 'A secret message', ${owner}, now())`
+      await tx.named('test.told')`
+        insert into feedback_told (id, org_id, project_id, live_id, channel, state) values (${toldId}, ${tx.orgId}, ${p.projectId}, ${liveId}, 'email', 'sent')`
+      await tx.named('test.told_item')`
+        insert into feedback_told_items (told_id, item_id, org_id, project_id, theme_id, whole) values (${toldId}, ${item.id}, ${tx.orgId}, ${p.projectId}, ${theme.id}, true)`
       // BTN-1: a sender with its public and its secret key
       const sender = await createSender(tx, env, { userId: owner }, p.projectId, { name: 'A secret sender', addresses: ['https://a-secret-shop.example'] })
       await makeSenderSecret(tx, { ...env, encryptForOrg: (t, c, v) => ctx.world.deps.keys.encryptForOrg(t, c, v) }, { userId: owner }, sender.id, null)
@@ -2333,9 +2342,10 @@ async function aFeedback(ctx: TwoOrgContext): Promise<{ projectId: string; itemI
         sender.id, sender.publicKey, 'A secret sender', 'https://a-secret-shop.example',
         ...p.ids, item.id, theme.id, link.id, made.id, quote.id, verdictId, form.token, 'A secret feedback', 'A secret submitter', 'a-secret-submitter@a.test', 'A secret theme', 'A secret intro',
         answerId, 'A secret reason to wait',
+        liveId, toldId, 'a-secret-version', 'A secret subject', 'A secret message',
         'A secret verdict sentence',
       ]
-      return { projectId: p.projectId, itemId: item.id, themeId: theme.id, linkId: link.id, workItemId: made.id, quoteId: quote.id, senderId: sender.id, senderKey: sender.publicKey, ids }
+      return { projectId: p.projectId, itemId: item.id, themeId: theme.id, linkId: link.id, workItemId: made.id, quoteId: quote.id, senderId: sender.id, senderKey: sender.publicKey, liveId, ids }
     },
     { userId: owner },
   )
@@ -6267,6 +6277,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.feedback.list': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { limit: '20' } })),
   'specs.feedback.get': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), itemId: f.itemId } })),
   'specs.feedback.update': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), itemId: f.itemId }, body: { status: 'declined', updatedAt: new Date(ctx.world.clock.now).toISOString() } })),
+  'specs.feedback.forgetSender': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), itemId: f.itemId } })),
   'specs.feedback.form': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.feedback.updateForm': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { enabled: false } })),
   'specs.feedback.rotateForm': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
@@ -6292,6 +6303,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.themes.create': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { title: 'Made by B' } })),
   'specs.themes.get': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId } })),
   'specs.themes.update': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId }, body: { status: 'archived' } })),
+  'specs.themes.live': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId }, body: { version: null } })),
+  'specs.themes.notLive': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId } })),
+  'specs.themes.tell': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId }, body: { live: f.liveId, toldAt: null, subject: 'Told by B', words: 'Told by B' } })),
+  'specs.themes.holdMessage': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId } })),
   'specs.themes.createWorkItem': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId } })),
   'specs.themes.createSpec': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId }, body: { type: 'feature' } })),
   'specs.feedbackLinks.create': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx) }, body: { fromKind: 'item', fromId: f.itemId, toKind: 'work_item', toId: f.workItemId } })),

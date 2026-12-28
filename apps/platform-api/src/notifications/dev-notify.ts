@@ -188,6 +188,15 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     case 'specs.theme_case.value_check':
     case 'specs.theme_answer.returned':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', themeKey: 'THM-1' }
+    case 'specs.theme_live.ready':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', themeKey: 'THM-1', people: 6, byItself: false }
+    case 'specs.theme_live.back':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', themeKey: 'THM-1', version: '4.13', fixedIn: '4.12' }
+    case 'specs.feedback.live':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', themeKey: 'THM-1', subject: 'The basket no longer goes empty' }
+    // the email itself needs the row of a message that was sent (feedback/told.ts)
+    case 'feedback.live':
+      return { toldId: crypto.randomUUID(), subject: 'The basket no longer goes empty', words: 'You told us that your basket was empty. It is fixed since today.', wroteAt: '2026-12-02T09:30:00.000Z' }
     // a spec project whose tests the person may read is needed for them to get these: pass its id with --data '{"projectId":"…"}'
     case 'specs.test_case.assigned':
     case 'specs.test_case.mentioned':

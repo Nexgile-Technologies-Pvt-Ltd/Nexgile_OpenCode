@@ -427,7 +427,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     workspace_repositories: ['workspace_id', 'org_id', 'repository_id', 'position'],
     // audit-log.jsonl (PLT-10's export of the sealed rows)
     [AUDIT_EXPORT_COLUMNS.table]: AUDIT_EXPORT_COLUMNS.columns,
-    // specs/<project key>/feedback.json, themes.json, feedback-links.json, feedback-quotes.json, theme-cases.json, theme-verdicts.json and theme-answers.json (SAG-05's part, FB-1's quotes, SCP-8's cases, FDB-1's verdicts, feedback/privacy.ts)
+    // specs/<project key>/feedback.json, themes.json, feedback-links.json, feedback-quotes.json, theme-cases.json, theme-verdicts.json, theme-answers.json and theme-lives.json (SAG-05's part, FB-1's quotes, SCP-8's cases, FDB-1's verdicts, feedback/privacy.ts)
     feedback_items: ['id', 'org_id', 'project_id', 'number', 'source', 'status', 'created_at', 'updated_at', 'title', 'body', 'metadata', 'submitter', 'theme_id', 'duplicate_of', 'kind', 'errors', 'times', 'last_at'],
     // BTN-4: what an alarm has besides, in feedback.json too
     feedback_alarms: ['tool', 'state', 'service', 'environment', 'severity', 'latest_text', 'link', 'began_at', 'resolved_at', 'follows', 'others', 'merges'],
@@ -447,6 +447,13 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
       'id', 'org_id', 'project_id', 'theme_id', 'verdict', 'against', 'sentence', 'question', 'answer', 'back_days', 'back_version', 'rests_on', 'read', 'source', 'asked_by',
       'made_at', 'checked_at',
     ],
+    // FDB-3: when a theme was live, what was sent to the people who wrote, and what became of each message, without who they are
+    feedback_theme_lives: [
+      'id', 'org_id', 'project_id', 'theme_id', 'live_at', 'source', 'release_id', 'version', 'marked_by', 'made_at', 'goes_out_at', 'subject', 'words', 'told_by', 'told_at', 'by_itself',
+      'ended_at', 'ended', 'back_item_id', 'back_at', 'back_version',
+    ],
+    feedback_told: ['live_id', 'channel', 'state', 'problem', 'asked_at', 'changed_at'],
+    feedback_told_items: ['told_id', 'item_id'],
     // specs/<project key>/automations.json (SAG-04's part, automations/privacy.ts)
     automations: [
       'id',
@@ -531,6 +538,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     spec_attachments: ['id', 'org_id', 'project_id', 'target_type', 'target_id', 'document_id', 'name', 'content_type', 'size_bytes', 'sha256', 'width', 'height', 'created_by', 'created_at', 'deleted_at'],
     // feedback.json (SAG-05's part, feedback/privacy.ts): the feedback items the person sent
     feedback_items: ['id', 'org_id', 'project_id', 'number', 'source', 'status', 'created_at', 'updated_at', 'title', 'body', 'metadata', 'submitter'],
+    // feedback-told.json (FDB-3, feedback/privacy.ts): that they were told in Nexgile that something they wrote about is live, with the words
+    feedback_told: ['org_id', 'project_id', 'asked_at'],
+    feedback_theme_lives: ['theme_id', 'subject', 'words'],
     // agent-chats.json (SAG-09's part, specs/agent-chat/privacy.ts): the person's chats that are not deleted, with their messages
     spec_agent_chats: ['id', 'org_id', 'project_id', 'user_id', 'title', 'context', 'created_at', 'updated_at'],
     spec_agent_chat_messages: ['id', 'org_id', 'chat_id', 'role', 'text', 'status', 'error_code', 'citations', 'proposals', 'tools_unreachable', 'cost_usd', 'model', 'context', 'refs', 'questions', 'answers', 'attachments', 'skill_ids', 'delivery', 'steered_into', 'queued_at', 'todo', 'step_count', 'created_at', 'finished_at'],

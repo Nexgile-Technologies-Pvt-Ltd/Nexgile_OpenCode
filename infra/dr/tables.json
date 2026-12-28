@@ -343,7 +343,16 @@
   "feedback_theme_labels": {
     "optional": true
   },
+  "feedback_theme_lives": {
+    "optional": true
+  },
   "feedback_theme_verdicts": {
+    "optional": true
+  },
+  "feedback_told": {
+    "optional": true
+  },
+  "feedback_told_items": {
     "optional": true
   },
   "feedback_themes": {

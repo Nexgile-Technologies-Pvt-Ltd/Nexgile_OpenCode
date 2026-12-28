@@ -62,6 +62,8 @@ export interface NotifierOptions {
 }
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}$/
+/** Whether an email can be sent to it (`{ email }` recipients; anything else is a programming mistake there). */
+export const isEmailAddress = (address: string): boolean => EMAIL.test(address)
 
 export function createNotifier(options: NotifierOptions): Notifier {
   const now = options.now ?? Date.now
@@ -80,7 +82,7 @@ export function createNotifier(options: NotifierOptions): Notifier {
       if ('email' in input.recipients) {
         if (!spec.allowExternalRecipient) throw new TypeError(`notify(${input.type}): this type is not sent to an email address`)
         const address = input.recipients.email.trim().toLowerCase()
-        if (!EMAIL.test(address)) throw new TypeError(`notify(${input.type}): not an email address`)
+        if (!isEmailAddress(address)) throw new TypeError(`notify(${input.type}): not an email address`)
         if (await queueEmail(tx, { type: input.type, userId: null, address, payload, notificationIds: [], sendAfter, digest: spec.batch === true, dedupeKey: input.dedupeKey, sensitive: spec.sensitive === true })) {
           result.queuedEmails++
         }

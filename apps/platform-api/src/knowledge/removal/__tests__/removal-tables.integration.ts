@@ -97,7 +97,7 @@ const HOLDS_NONE: Record<string, string> = {
   'keys and secrets, encrypted': `connected_system_people connected_system_sign_ins tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
   'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events abuse_signals subprocessor_notices`,
   'what happened, by ids and codes': `activity_events spec_agent_chat_steps audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events
-    schema_migrations design_standard_checks drift_checks drift_difference_findings spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters test_counters spec_exports knowledge_removals knowledge_removal_places
+    schema_migrations design_standard_checks drift_checks drift_difference_findings spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters feedback_told test_counters spec_exports knowledge_removals knowledge_removal_places
     knowledge_never_copied feature_place_changes parity_runs parity_run_sums parity_run_rows control_states recovery_runs spec_impact_approvals lost_program_sessions`,
   'code and repositories': `studio_git_commits code_sort_repositories code_sort_files code_sort_pieces code_sort_jobs rule_verdict_jobs code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code open_point_code spec_design_files spec_project_repositories
     spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories release_branches workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
@@ -395,6 +395,8 @@ describe('what the report reads', () => {
     feedback_theme_cases: 'state figures result',
     feedback_theme_decisions: 'decision',
     feedback_theme_answers: 'answer suggested',
+    // names of versions; the message to the people who wrote is looked through
+    feedback_theme_lives: 'source version ended back_version',
     feedback_theme_verdicts: 'verdict answer back_version rests_on read facts links rests source',
     tracker_items: 'key type_id status_id type status category parent_key left_out digest state comments_out',
     tracker_comments: 'author',

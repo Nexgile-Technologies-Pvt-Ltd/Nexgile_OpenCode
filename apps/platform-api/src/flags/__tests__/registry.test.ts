@@ -281,6 +281,8 @@ describe('the registry', () => {
       'specs.feedback.sendFile': 'specs.feedback_button',
       // BTN-4: the alarms of a monitoring tool
       'specs.feedback.alarm': 'specs.feedback_alarms',
+      // FDB-3: the message to the people who wrote
+      'specs.themes.tell': 'specs.feedback_told',
       'specs.feedback.addAttachment': 'cloud.uploads',
       // AGT-4.2: a file attached to an Ask the agent question (its own switch specs.agent_chat_attachments is checked in the route)
       'specs.agentChats.createAttachment': 'cloud.uploads',

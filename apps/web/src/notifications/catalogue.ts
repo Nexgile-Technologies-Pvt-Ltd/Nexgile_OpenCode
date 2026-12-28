@@ -54,7 +54,7 @@ export function descriptionKeyOf(type: string): string {
 }
 
 /** Payload fields that name what a notification is about, in the order they are tried. */
-const SUBJECT_FIELDS = ['title', 'workspaceName', 'memberName', 'name', 'label', 'planName', 'sourceName', 'automationName', 'providerName', 'programme', 'domain'] as const
+const SUBJECT_FIELDS = ['title', 'workspaceName', 'memberName', 'name', 'label', 'planName', 'sourceName', 'automationName', 'providerName', 'programme', 'subject', 'domain'] as const
 /** Payload fields with the key of one thing of a project, such as PAY-12. */
 const THING_FIELDS = ['itemKey', 'pointKey', 'caseKey', 'bugKey', 'requestKey', 'themeKey'] as const
 const MAX_SUBJECT = 200
@@ -254,6 +254,16 @@ const studioLockDetail = (what: 'asked' | 'ended', payload: Record<string, unkno
 /** A step of the setup that can be handed over (`SETUP_HANDOVER_STEPS`). */
 const isStep = (step: unknown): step is string => step === 'sign_in' || step === 'git' || step === 'limits'
 
+/** FDB-3: that a message to the people who wrote about a theme waits, or goes out by itself; nobody of them can be told: nothing. */
+const themeLiveDetail = ({ people, byItself }: Record<string, unknown>): NotificationDetail | null =>
+  typeof people === 'number' && people > 0 ? { key: byItself === true ? 'web.notifications.inbox.themeLive.byItself' : 'web.notifications.inbox.themeLive.waits', values: { count: people } } : null
+/** FDB-3: the version that a theme was reported again on, and the one it was fixed in. */
+const themeBackDetail = (payload: Record<string, unknown>): NotificationDetail | null => {
+  const [version, fixedIn] = [textOf(payload, 'version'), textOf(payload, 'fixedIn')]
+  if (!version) return null
+  return fixedIn ? { key: 'web.notifications.inbox.themeBack.versions', values: { version, fixedIn } } : { key: 'web.notifications.inbox.themeBack.version', values: { version } }
+}
+
 /** Items whose payload has a number or a person and neither a name nor a key: their title alone does not say what happened. */
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
   // The last notice names the time when running workspaces stop: whoever reads it here may never open the email
@@ -324,6 +334,8 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'specs.standards.exception_requested': exceptionDetail('web.notifications.email.specs.standards.exception_requested.subject'),
   'specs.standards.exception_decided': (payload, words) => exceptionDetail(payload.decision === 'approved' ? 'web.notifications.email.specs.standards.exception_approved.subject' : 'web.notifications.email.specs.standards.exception_rejected.subject')(payload, words),
   'specs.standards.exception_ending': exceptionDetail('web.notifications.email.specs.standards.exception_ending.subject'),
+  'specs.theme_live.ready': themeLiveDetail,
+  'specs.theme_live.back': themeBackDetail,
   'specs.new_code.weekly': counting('web.notifications.email.specs.new_code.weekly.subject', 'fresh'),
   'specs.new_code.waiting': counting('web.notifications.email.specs.new_code.waiting.subject', 'folders'),
 }

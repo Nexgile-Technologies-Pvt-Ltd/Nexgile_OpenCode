@@ -2163,6 +2163,17 @@ export const FLAGS = [
     gates: { routes: ['specs.feedback.alarm'] },
   },
   {
+    key: 'specs.feedback_told',
+    description:
+      "Messages to the people who wrote feedback when it is live (FDB-3): while off, Send answers 403 feature_disabled, nothing goes out by itself, and emails that wait stay waiting. That a theme is live and that it came back is still worked out and shown, and the link in an email that was sent still deletes the person's address.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.themes.tell'] },
+    enforcedIn: 'feedback/live.ts (the message that goes out by itself, and the word to the person who looks after the theme) and notifications/email/sender.ts (each email that waits)',
+  },
+  {
     key: 'specs.feedback_agent',
     description:
       "The project agent's feedback changes (FB-3): while off, triage_feedback, update_feedback_theme and merge_feedback_themes are not listed and a call answers feature_disabled, an Ask the agent chat's feedback proposal is not applied (feature_disabled), and the Recommended automation Triage feedback is not listed, added (404) or updated, its runs skipped feature_disabled. The agent is not asked what a theme is (FDB-1: `specs.themeVerdicts.ask` answers feature_disabled unless the dates decide it); what the dates and the links say is still worked out. Reading feedback (get_feedback_item, get_feedback_theme) and people's own triage keep working.",

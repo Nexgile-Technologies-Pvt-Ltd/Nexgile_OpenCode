@@ -182,7 +182,7 @@ async function newItems(projectId: string, texts: Array<{ title: string; body: s
     async (tx) => {
       const out: MadeItem[] = []
       for (const [n, t] of texts.entries()) {
-        const intake = t.from === 'member' ? memberIntake(owner.userId) : formIntake(null, { name: `Zelda Quartermain ${n}`, email: `zelda.q${n}@example.org` })
+        const intake = t.from === 'member' ? memberIntake(owner.userId) : formIntake(null, { name: `Zelda Quartermain ${n}`, email: `zelda.q${n}@example.org` }, w.clock.now)
         const row = await createFeedbackItem(tx, fenv, intake, projectId, { title: t.title, body: t.body, metadata: { plan: 'enterprise-tier-x' } })
         out.push({ id: row.id, key: `FB-${row.number}` })
       }

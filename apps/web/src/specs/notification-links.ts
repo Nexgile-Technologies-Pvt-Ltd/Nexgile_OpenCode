@@ -31,7 +31,7 @@
  *   the project's findings without a usable id;
  * - business case types (SCP-8, `specs.theme_case.*`): the theme's Business case, `/o/<slug>/specs/<KEY>/feedback/themes/
  *   <THM-n>#case`, or the project's themes without a usable key;
- * - feedback themes (FDB-2): one whose Not now is over opens the theme, `/o/<slug>/specs/<KEY>/feedback/themes/<THM-n>`;
+ * - feedback themes (FDB-2, FDB-3): one whose Not now is over, is live or came back opens the theme, `/o/<slug>/specs/<KEY>/feedback/themes/<THM-n>`;
  *   somebody asked to start Cowork (`specs.theme_answer.asked`, DFT-4's `specs.work_item.start_asked`) the work item with what that costs, `/o/<slug>/specs/<KEY>/
  *   items/<KEY-n>?runInCloud=1`;
  * - exceptions from the standards (DSI-2): one asked for opens the organisation's Standards page, where the rule's owner
@@ -113,8 +113,8 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     const isToStart = item.type === 'specs.theme_answer.asked' || item.type === 'specs.work_item.start_asked'
     return `${workItemPath(org.slug, key, itemKey)}${isToStart ? '?runInCloud=1' : ''}`
   }
-  // FDB-2: a theme whose Not now is over
-  if (item.type === 'specs.theme_answer.returned') {
+  // FDB-2: a theme whose Not now is over; FDB-3: one that is live, or came back
+  if (item.type === 'specs.theme_answer.returned' || item.type === 'specs.feedback.live' || item.type.startsWith('specs.theme_live.')) {
     const themeKey = payloadString(item, 'themeKey')
     return themeKey && isThemeKey(themeKey) ? themePath(org.slug, key, themeKey) : themesPath(org.slug, key)
   }

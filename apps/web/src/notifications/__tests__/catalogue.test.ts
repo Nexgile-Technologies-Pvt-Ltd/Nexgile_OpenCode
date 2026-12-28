@@ -39,8 +39,8 @@ describe('the catalogue and its words', () => {
     }
   })
 
-  test('invitation.received, setup.step_received and setup.step_ending (a step of the setup handed over), guest.invitation_received (SGN-2), guest.questions (SCP-6) and org.deletion_scheduled (OPS-07) are the email-only types; mandatory types are read from the catalogue', () => {
-    expect(NOTIFICATION_TYPES_PUBLIC.filter(isEmailOnly).map(info => info.type)).toEqual(['invitation.received', 'setup.step_received', 'setup.step_ending', 'guest.invitation_received', 'guest.questions', 'org.deletion_scheduled'])
+  test('invitation.received, setup.step_received and setup.step_ending (a step of the setup handed over), guest.invitation_received (SGN-2), guest.questions (SCP-6), org.deletion_scheduled (OPS-07) and feedback.live (FDB-3) are the email-only types; mandatory types are read from the catalogue', () => {
+    expect(NOTIFICATION_TYPES_PUBLIC.filter(isEmailOnly).map(info => info.type)).toEqual(['invitation.received', 'setup.step_received', 'setup.step_ending', 'guest.invitation_received', 'guest.questions', 'org.deletion_scheduled', 'feedback.live'])
     expect(notificationTypeInfo('api_token.expiring')?.mandatory).toBe(true)
     expect(notificationTypeInfo('nope')).toBeUndefined()
   })
@@ -164,6 +164,17 @@ describe('linesOf', () => {
     expect(said('member.access_ending', { memberName: 'Eli', endsOn: '2027-01-15' })).toEqual(['Eli', 'inbox.lastDay', { date: 'Jan 15, 2027' }])
     expect(said('specs.programme.joined', { projectId: 'p1', projectKey: 'PAY', programmeId: 'g1', programme: 'Tax 2027' })).toEqual(['Tax 2027', 'email.specs.programme.joined.subject', { projectKey: 'PAY' }])
     expect(said('specs.standards.exception_decided', { projectKey: 'PAY', ruleNumber: '2.1', until: '2027-01-15', decision: 'approved' })).toEqual([null, 'email.specs.standards.exception_approved.subject', { ruleNumber: '2.1', projectKey: 'PAY', until: 'Jan 15, 2027' }])
+  })
+
+  test('FDB-3: a theme that is live says to how many people a message waits; one that came back says both versions', () => {
+    const theme = { projectId: 'p', projectKey: 'PAY', themeKey: 'THM-3' }
+    expect(said('specs.theme_live.ready', { ...theme, people: 6, byItself: false })).toEqual(['PAY · THM-3', 'inbox.themeLive.waits', { count: 6 }])
+    expect(said('specs.theme_live.ready', { ...theme, people: 6, byItself: true })).toEqual(['PAY · THM-3', 'inbox.themeLive.byItself', { count: 6 }])
+    expect(said('specs.theme_live.ready', { ...theme, people: 0, byItself: false })).toEqual(['PAY · THM-3', null, null])
+    expect(said('specs.theme_live.back', { ...theme, version: '4.13', fixedIn: '4.12' })).toEqual(['PAY · THM-3', 'inbox.themeBack.versions', { version: '4.13', fixedIn: '4.12' }])
+    expect(said('specs.theme_live.back', { ...theme, version: '4.13', fixedIn: null })).toEqual(['PAY · THM-3', 'inbox.themeBack.version', { version: '4.13' }])
+    expect(said('specs.theme_live.back', { ...theme, version: null, fixedIn: '4.12' })).toEqual(['PAY · THM-3', null, null])
+    expect(said('specs.feedback.live', { ...theme, subject: 'Fixed: the basket is empty' })).toEqual(['Fixed: the basket is empty', null, null])
   })
 
   test('a Git connection says at which host it is, and when its sign-in ends', () => {

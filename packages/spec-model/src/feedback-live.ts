@@ -1,0 +1,82 @@
+/**
+ * FDB-3: the message to the people who wrote about a feedback theme, once it is live (docs/specs/feedback.md#when-it-is-live).
+ *
+ * `liveDraft` is what the page puts into the message for the person who sends it. It is made from the theme's title and the
+ * date by a rule, without a model, and a person reads it before it goes out, so it may name the theme. `plainLiveDraft` is
+ * what goes out by itself where a project allows that: nobody reads it before, so it names nothing that is the team's own (no
+ * title, no name of a release, only a version's number). Neither ever repeats what somebody wrote: the address on a message
+ * was typed by its sender, and nobody checked that it is theirs. Pure and browser-safe.
+ */
+import { withoutContactData } from './contact-data.ts';
+
+export const LIVE_MESSAGE_LIMITS = { subjectChars: 120, wordsChars: 2_000 } as const;
+
+export interface LiveDraft {
+  subject: string;
+  words: string;
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** `12 January`, with the year when it is not this one: a message may be read weeks later, so it never says "today". */
+export function liveDay(at: number, now: number): string {
+  const d = new Date(at);
+  const day = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+  return d.getUTCFullYear() === new Date(now).getUTCFullYear() ? day : `${day} ${d.getUTCFullYear()}`;
+}
+
+/** What a mail program makes a link of: an address of a page or of a mailbox. */
+const WEB_ADDRESS = /[a-z][a-z0-9+.-]{1,20}:\/\/|\bwww\.|[\p{L}\p{N}._%+'-]@[\p{L}\p{N}-]|(?<![\p{L}\p{N}@._-])(?:[\p{L}\p{N}][\p{L}\p{N}-]{0,62}\.)+(?:[a-z]{2,24}\/|(?:com|net|org|info|biz|io|co|app|dev|xyz|top|site|shop|store|online|link|click|live|me|cc|ly|tk|ru|cn|test|example)(?![\p{L}\p{N}_-]))/iu;
+/** `shop.de`, in small letters only: a sentence that lost its space (`fixed.It is`) is none. */
+const COUNTRY_ADDRESS = /(?<![\p{L}\p{N}@._-])(?:[\p{L}\p{N}][\p{L}\p{N}-]{0,62}\.)+(?:au|br|ca|ch|cz|de|dk|es|eu|fi|fr|ie|it|jp|kr|nl|nz|pl|pt|se|uk|us)(?![\p{L}\p{N}_-])/u;
+
+/** Whether the text holds a web address or an email address. A message to people outside with one is easily taken for a fraud, and easily is one. */
+export const hasWebAddress = (text: string): boolean => WEB_ADDRESS.test(text) || COUNTRY_ADDRESS.test(text);
+
+/** The number of a version, from the name of a release, when there is nothing else to it: `v4.12`, `Release 4.12` → `4.12`; `Falcon (4.12)` → null. */
+export function publicVersion(name: string | null | undefined): string | null {
+  return /^\s*(?:version|release|v)?\s*(\d{1,6}(?:\.\d{1,6}){1,4})\s*$/i.exec(name ?? '')?.[1] ?? null;
+}
+
+const CONTROL = /[\p{Cc}\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]+/gu;
+const cut = (text: string, max: number): string => {
+  const chars = [...text];
+  return chars.length <= max ? text : `${chars.slice(0, max - 1).join('').trimEnd()}…`;
+};
+
+/** The theme's title as the message may hold it; null when it names an address or a person's data, or nothing is left. */
+function sayable(title: string): string | null {
+  const text = title.replace(CONTROL, ' ').replace(/\s+/g, ' ').trim().replace(/[.…]+$/, '');
+  return text === '' || hasWebAddress(text) || withoutContactData(text) !== text ? null : cut(text, 200);
+}
+
+export interface LiveMessageAbout {
+  /** The theme's title. */
+  title: string;
+  /** Something that was broken, and not something that was missing. */
+  isBug: boolean;
+  since: number;
+  /** The name of the release, or the version somebody named. */
+  version: string | null;
+  now: number;
+}
+
+/** What the page puts into the message. */
+export function liveDraft(m: LiveMessageAbout): LiveDraft {
+  const title = sayable(m.title);
+  if (title === null) return plainLiveDraft(m);
+  const version = publicVersion(m.version);
+  const since = `since ${liveDay(m.since, m.now)}${version ? `, with version ${version}` : ''}`;
+  return m.isBug
+    ? { subject: cut(`Fixed: ${title}`, LIVE_MESSAGE_LIMITS.subjectChars), words: `You told us about this: ${title}.\n\nIt is fixed ${since}. Thank you for telling us.` }
+    : { subject: cut(`It is there: ${title}`, LIVE_MESSAGE_LIMITS.subjectChars), words: `You asked us for this: ${title}.\n\nIt is there ${since}. Thank you for telling us.` };
+}
+
+/** What goes out by itself: nothing in it was read by a person first. */
+export function plainLiveDraft(m: Pick<LiveMessageAbout, 'isBug' | 'since' | 'version' | 'now'>): LiveDraft {
+  const version = publicVersion(m.version);
+  const since = `since ${liveDay(m.since, m.now)}${version ? `, with version ${version}` : ''}`;
+  return m.isBug
+    ? { subject: 'What you told us about is fixed', words: `You wrote to us that something did not work. It is fixed ${since}. Thank you for telling us.` }
+    : { subject: 'What you asked us for is there', words: `You wrote to us what you would like to have. It is there ${since}. Thank you for telling us.` };
+}

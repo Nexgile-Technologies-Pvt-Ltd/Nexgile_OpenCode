@@ -166,6 +166,7 @@ import {
   TEST_RUN_LIMITS,
   THEME_ANSWER_LIMITS,
   THEME_CASE_LIMITS,
+  THEME_LIVE_LIMITS,
   GUEST_LIMITS,
   PRODUCT_MERGE_LIMITS,
   PROGRAMME_LIMITS,
@@ -291,6 +292,8 @@ import { SEARCH_RANKED_PASSAGES } from '../../apps/platform-api/src/knowledge/re
 import { SOURCE_FILES_PER_HOUR } from '../../apps/platform-api/src/knowledge/sources.ts'
 import { ASKED_AT_ONCE, ASKED_FILES, ASKED_MS } from '../../apps/platform-api/src/knowledge/withdrawals/ask-source.ts'
 import { FORM_ITEMS_PER_DAY } from '../../apps/platform-api/src/feedback/limits.ts'
+import { TOLD_ADDRESS_DAYS } from '../../apps/platform-api/src/feedback/told.ts'
+import { EMAIL_LIMITS } from '../../apps/platform-api/src/notifications/email/sender.ts'
 import { GITHUB_WAKE_WINDOW_SECONDS } from '../../apps/platform-api/src/modules/runners/watches.ts'
 import { OBJECT_CLASSES } from '../../apps/platform-api/src/modules/storage/classes.ts'
 import { PERIOD_LIMITS, type LimitKey } from '../../apps/platform-api/src/modules/usage/limits.ts'
@@ -582,6 +585,11 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.feedback.sendFile', 'BTN-1'],
   ['specs.feedbackSenders.*', 'BTN-1'],
   ['specs.feedback.alarm', 'BTN-4'],
+  ['specs.feedback.forgetSender', 'FDB-3'],
+  ['specs.themes.live', 'FDB-3'],
+  ['specs.themes.notLive', 'FDB-3'],
+  ['specs.themes.tell', 'FDB-3'],
+  ['specs.themes.holdMessage', 'FDB-3'],
   ['specs.feedbackAlarms.*', 'BTN-4'],
   ['specs.feedback.*', 'SAG-05'],
   ['specs.themes.*', 'SAG-05'],
@@ -2088,6 +2096,31 @@ function feedbackRows(c: PlatformConfig): Limit[] {
       over: 'the daily `feedback.retention` job removes them; the item stays',
       owner: 'SAG-05',
       variables: ['FEEDBACK_SUBMITTER_RETENTION_DAYS'],
+    },
+    {
+      what: 'The email address of somebody who was told that what they wrote about is live',
+      key: 'message',
+      limit: `${num(TOLD_ADDRESS_DAYS)} days`,
+      window: '—',
+      over: 'the daily `feedback.retention` job deletes it; the person can do it at once with the link in the message',
+      owner: 'FDB-3',
+    },
+    {
+      what: 'The message that something is live: its subject and its words',
+      key: 'message',
+      limit: `${num(THEME_LIVE_LIMITS.subjectChars)} and ${num(THEME_LIVE_LIMITS.wordsChars)} characters`,
+      window: '—',
+      over: '400 `validation_failed`',
+      owner: 'FDB-3',
+    },
+    { what: 'People that one press of Send tells', key: 'theme', limit: num(THEME_LIVE_LIMITS.peopleAtOnce), window: '—', over: 'the page says how many are left; the next press tells them', owner: 'FDB-3' },
+    {
+      what: 'Emails to people outside who wrote feedback, that what they wrote about is live',
+      key: 'organisation; address',
+      limit: `${num(EMAIL_LIMITS.toldPerOrgPerHour)} an hour and ${num(EMAIL_LIMITS.toldPerOrgPerDay)} a day; ${num(EMAIL_LIMITS.toldPerAddressPerDay)} a day`,
+      window: '1 hour, 24 hours',
+      over: 'the rest wait, and the page says how many are on their way',
+      owner: 'FDB-3',
     },
     {
       what: "A theme's business case: problem, value, risks and if we do nothing; who has it and how it is measured; a unit; where a number comes from",

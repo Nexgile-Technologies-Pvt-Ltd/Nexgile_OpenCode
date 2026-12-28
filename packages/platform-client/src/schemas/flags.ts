@@ -193,6 +193,7 @@ export const FLAG_KEYS = [
   'specs.feedback_form',
   'specs.feedback_button',
   'specs.feedback_alarms',
+  'specs.feedback_told',
   'specs.feedback_agent',
   'specs.skill_learning',
   'specs.skills_library',

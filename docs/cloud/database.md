@@ -1851,6 +1851,12 @@ The base tables:
   change). `spec_comments` gets `verdict` (`right`, `not_right` or `cannot_tell`: the comment is such an answer), `read_places` (the
   documents, files and code it rests on, at most 6) and `might_know` (the person who might know). People are set to null. Two checks,
   added `not valid` and then validated. Expand only.
+- `0474_theme_lives.sql` (FDB-3, [../specs/feedback.md](../specs/feedback.md#when-it-is-live)) adds three tables on the tenant convention, with
+  `area_limit`. `feedback_theme_lives`: each time a feedback theme was live, since when, what says so, the version, what was sent to the people
+  who wrote, and how it ended; one row at most has no end. `feedback_told`: each person who was told, by email or in Nexgile, and what became
+  of it, without a name or an address. `feedback_told_items`: the reports that this answered; two unique indexes keep a report answered once
+  for a theme, and as a whole only once. `feedback_forms.tell_by_itself` lets the message go out without a person, and an answer of
+  `feedback_theme_answers` other than Not now may be `returned` too. Rows go with the theme, the item and the project. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

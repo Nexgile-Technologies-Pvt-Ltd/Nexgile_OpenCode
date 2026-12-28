@@ -242,7 +242,7 @@ async function theme(p: Project, title: string, description?: string): Promise<{
 
 /** A report in the theme, sent by somebody outside, with their name and address and what their application said. */
 async function report(p: Project, themeId: string | null, title: string, body: string, metadata: Record<string, string> = {}): Promise<{ id: string; key: string }> {
-  const row = await inOrg((tx) => createFeedbackItem(tx, fenv, formIntake(null, { name: kept('Zelda Quartermain'), email: kept('zelda.q@shop.test') }), p.id, { title, body, metadata }))
+  const row = await inOrg((tx) => createFeedbackItem(tx, fenv, formIntake(null, { name: kept('Zelda Quartermain'), email: kept('zelda.q@shop.test') }, w.clock.now), p.id, { title, body, metadata }))
   if (themeId) await triage(row.id, { themeId })
   return { id: row.id, key: `FB-${row.number}` }
 }

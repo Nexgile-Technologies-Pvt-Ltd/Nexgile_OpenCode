@@ -2269,6 +2269,31 @@ stays one item of source `alarm`.
   `feedback_form_request_seconds{route="alarm"}`; `feedback.alarm_rejected`, `feedback.alarms_looked_at`, `feedback.alarm_look_failed`. Audit:
   `feedback.alarm_address_*`, and `feedback.item_created` with the actor `webhook`. Kill switch `specs.feedback_alarms`.
 
+**When it is live (FDB-3, #1925; migration `0474_theme_lives.sql`, `src/feedback/live.ts`, `lives.ts`, `tell.ts`, `told.ts`; guide
+[docs/specs/feedback.md](../../docs/specs/feedback.md#when-it-is-live))**: a theme is live, comes back, and the people who wrote are told once.
+
+| Route | Id | Who |
+|---|---|---|
+| `POST /themes/:themeId/live` `{ on?, version? }` | `specs.themes.live` (200 with the theme, also when it was live already) | `feedback.triage` |
+| `DELETE /themes/:themeId/live` | `specs.themes.notLive` | `feedback.triage` |
+| `POST /themes/:themeId/live/message` `{ live, toldAt, subject, words }` | `specs.themes.tell` (409 `conflict` with the reason `not_live`, `told_already` or `nobody`) | `feedback.triage` |
+| `DELETE /themes/:themeId/live/message` | `specs.themes.holdMessage` (it does not go out by itself) | `feedback.triage` |
+| `DELETE /feedback/:itemId/sender` | `specs.feedback.forgetSender` (the name and address, from every item of the project they stand on) | `feedback.triage` |
+
+- **What a page shows** is `live` of a theme's own answer: `now`, `back`, `told` and `tell` (null for who may not send), and `liveSince` in the list.
+  None of it says who wrote or what their address is.
+- **When it is live** (`settleLive`, inside `lookAtTheme`, ten seconds after a change): every work item of the theme is Done and in a release that is
+  out. A merged pull request alone never says it. A person says it with the route, or with the status `shipped`.
+- **Who is told** (`audienceOf`): who wrote before it was live, or on an older version than the fix. Outsiders only with `submitter.agreedAt`; members in Nexgile
+  (`specs.feedback.live`); reports through a ticket are listed, for a person to answer there.
+- **Once**: `feedback_told_items` has a unique key for a report and a theme, and one for a report as a whole. All of it runs under the theme's row lock.
+- **The email** `feedback.live` goes through the outbox. The sender asks `mayStillTell` before it and writes what became of it with `noteTold`, in the
+  transaction of its own row. Its link (`UnsubscribeScope` `feedback`) deletes the address; the copies in the outbox go with the job `feedback.forget_emails`.
+- **By itself** (`feedback_forms.tell_by_itself`, only after a person sent one in the project): the job `feedback.tell_by_itself`, ten minutes after it is live,
+  with words that name nothing of the team's. A theme that a person marked as live always waits for a person.
+- **Activity, audit and logs**: `specs.feedback.theme_live`, `.theme_not_live`, `.theme_back`, `.people_told`, `feedback.sender_forgotten`: numbers only. Kill switch
+  `specs.feedback_told`.
+
 **Suggest themes (SAG-05, `src/feedback/group-feedback-kind.ts`, `proposals.ts`, `theme-proposal-routes.ts`)**: the
 kind `group_feedback`, created only by `POST /spec-projects/:projectId/feedback/suggest-themes`
 (`specs.feedback.suggestThemes`, `feedback.triage`, 202 `{ job }`, 10 an hour per person; 422 `invalid_target` with

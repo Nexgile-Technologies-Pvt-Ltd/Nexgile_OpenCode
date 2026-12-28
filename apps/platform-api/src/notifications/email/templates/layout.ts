@@ -58,6 +58,8 @@ export interface EmailBody {
   action: { label: Msg; href: string } | null
   /** Why this email was sent (the footer's first line). */
   reason: Msg
+  /** What the footer's stop link says, where it does something else than turn a kind of email off. */
+  stop?: Msg
 }
 
 export interface RenderedEmail {
@@ -127,10 +129,11 @@ export function renderBody(body: EmailBody, ctx: RenderContext): RenderedEmail {
   const unsubscribe = ctx.unsubscribeUrl === null ? null : link(ctx.publicUrl, ctx.unsubscribeUrl)
   const unsubscribeAll = ctx.unsubscribeAllUrl === null ? null : link(ctx.publicUrl, ctx.unsubscribeAllUrl)
   const subject = subjectLine(String(ctx.t(body.subject.key, body.subject.params ?? {})))
+  const stop = body.stop ?? UNSUBSCRIBE
 
   const footerLinks = [
     preferences ? html`<a href="${preferences}" style="${STYLE.footerLink}">${htmlOf(ctx, PREFERENCES)}</a>` : null,
-    unsubscribe ? html`<a href="${unsubscribe}" style="${STYLE.footerLink}">${htmlOf(ctx, UNSUBSCRIBE)}</a>` : null,
+    unsubscribe ? html`<a href="${unsubscribe}" style="${STYLE.footerLink}">${htmlOf(ctx, stop)}</a>` : null,
     unsubscribeAll ? html`<a href="${unsubscribeAll}" style="${STYLE.footerLink}">${htmlOf(ctx, UNSUBSCRIBE_ALL)}</a>` : null,
   ].filter((x): x is SafeHtml => x !== null)
 
@@ -164,7 +167,7 @@ ${footerLinks.length > 0 ? html`<p style="margin:0;">${footerLinks.flatMap((l, i
     '-- ',
     textOf(ctx, body.reason),
     ...(preferences ? [`${textOf(ctx, PREFERENCES)}: ${preferences}`] : []),
-    ...(unsubscribe ? [`${textOf(ctx, UNSUBSCRIBE)}: ${unsubscribe}`] : []),
+    ...(unsubscribe ? [`${textOf(ctx, stop)}: ${unsubscribe}`] : []),
     ...(unsubscribeAll ? [`${textOf(ctx, UNSUBSCRIBE_ALL)}: ${unsubscribeAll}`] : []),
     '',
   ].join('\n')

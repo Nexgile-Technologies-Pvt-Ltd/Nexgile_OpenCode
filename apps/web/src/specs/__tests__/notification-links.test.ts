@@ -265,6 +265,15 @@ describe('specsNotificationLink', () => {
     expect(link('specs.theme_answer.asked', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
   })
 
+  test('FDB-3: a theme that is live or came back, and the word to a member who wrote about it, open the theme', () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', themeKey: 'THM-12' }
+    for (const type of ['specs.theme_live.ready', 'specs.theme_live.back', 'specs.feedback.live']) {
+      expect(link(type, payload)).toBe('/o/acme-dev/specs/NEX/feedback/themes/THM-12')
+      expect(link(type, { ...payload, themeKey: 'THM-1/../x' })).toBe('/o/acme-dev/specs/NEX/feedback/themes')
+      expect(link(type, { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+    }
+  })
+
   test("SCP-8: a business case's notice opens it on its theme's page, or the project's themes without a usable key; never a URL of the payload", () => {
     const payload = { projectId: 'p', projectKey: 'NEX', themeKey: 'THM-12' }
     for (const type of ['specs.theme_case.returned', 'specs.theme_case.value_check']) {
