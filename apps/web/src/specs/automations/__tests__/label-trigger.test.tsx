@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { AUTOMATION_LABEL_STARTER_ROLES, AUTOMATION_LIMITS, DEFAULT_AUTOMATION_RESTRICTIONS, type Automation, type AutomationTrigger } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { AutomationForm, type AutomationFormProps } from '../AutomationForm'
-import { bodyOf, draftBuildsLabeledItems, draftOf, fieldOfPath, hasTriggerWorkItem, triggerDraftOf, triggerWords, type AutomationDraft } from '../model'
+import { bodyOf, draftBuildsLabeledItems, draftOf, fieldOfPath, hasTriggerWorkItem, stillWrong, triggerDraftOf, triggerWords, type AutomationDraft } from '../model'
 
 const ANN = '00000000-0000-4000-8000-0000000000b1'
 const BOB = '00000000-0000-4000-8000-0000000000b2'
@@ -185,5 +185,31 @@ describe('the trigger in words', () => {
     expect(words({ type: 'work_item_labeled', labels: ['build it', 'small fix'] })).toBe('A work item gets one of the labels “build it”, “small fix”')
     expect(words({ type: 'work_item_labeled', labels: ['build it'], itemTypes: ['bug', 'chore'] })).toBe('A work item gets the label “build it” (Bug, Chore)')
     expect(hasTriggerWorkItem('work_item_labeled')).toBe(true)
+  })
+})
+
+describe('the marks of a form that could not be saved', () => {
+  const wrong = build({ labels: 'agent works', starterRoles: [], hoursOn: true, hoursFrom: '08:00', hoursTo: '08:00' })
+  const marked = sent(wrong)
+
+  test('a field that is right again loses its mark at once, the others keep theirs', () => {
+    expect(marked).toEqual(['labels', 'starterRoles', 'hoursTo'])
+    if (!Array.isArray(marked)) return
+    const labels = { ...wrong, labels: 'build it' }
+    expect(stillWrong(marked, wrong, labels)).toEqual(['starterRoles', 'hoursTo'])
+    // wrong in another way is still wrong
+    expect(stillWrong(marked, wrong, { ...wrong, labels: '' })).toEqual(marked)
+    const hours = { ...labels, hoursTo: '18:00' }
+    expect(stillWrong(['starterRoles', 'hoursTo'], labels, hours)).toEqual(['starterRoles'])
+    expect(stillWrong(['starterRoles'], hours, { ...hours, starterPeople: [ANN] })).toEqual([])
+    // the hours switched off: there is nothing to repair any more
+    expect(stillWrong(['hoursTo'], labels, { ...labels, hoursOn: false })).toEqual([])
+  })
+
+  test('what only the server found keeps its mark until the next save, and nothing new is marked while a person writes', () => {
+    const right = build()
+    expect(stillWrong(['name'], right, { ...right, prompt: 'Build it well.' })).toEqual(['name'])
+    expect(stillWrong([], right, wrong)).toEqual([])
+    expect(stillWrong(['name'], right, wrong)).toEqual(['name'])
   })
 })
