@@ -35,6 +35,8 @@ chat:
 
 `packages/agent-spec/fixtures/v1/helpdesk` is a whole package with such an agent and no workflow.
 
+**Before a release:** [talk with the draft](try-a-draft.md#talk-with-an-agent) in Studio, with two models side by side, and keep a good conversation as a [test](tests.md#talk-with-an-agent).
+
 ## Switch it on
 
 Conversations are off until the settings name `chat` in [`features`](runtime.md#new-parts-of-an-area) of an area. Where they are off, each of their routes answers 404 to the people of the area, and what was said before is still deleted after its time. Switch them on when every program of this Runtime has this version: an older one that takes over an answer cannot give it, and the person reads that there is none.

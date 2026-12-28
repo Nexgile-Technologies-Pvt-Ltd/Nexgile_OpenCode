@@ -1354,6 +1354,26 @@ People can talk with an agent whose memory, or that of a helper, is about a fiel
 - **The check says:** People can talk with the agent "orders", and its memory is about "customerId". Nobody gives an input in a conversation, so nobody could say whose memory it is.
 - **Repair:** Take "chat" out in line 11 of agents/orders.yaml, or "about" out of the memory in "agents/orders.yaml": then all cases of the area share one memory. Or make a second agent for conversations, without this memory.
 
+### TEST_WITHOUT_CHAT
+
+A test talks with an agent, and that conversation cannot be as the test says: nobody can talk with this agent, its person may not, or it cannot use a source that an answer has to have. The test could never pass, whatever the agent says. A release would wait for something that has nothing to do with the work of the agent.
+
+`agents/orders.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ tools: [read:find-orders]
++chat:
++  open_to: [role:employee]
++  time_zone: Europe/Berlin
++  keep: 30d
++  max_turns: 50
++  budget: { money: { amount: "5.00", currency: USD } }
+ input:
+```
+
+- **The check says:** The test talks with the agent "orders", and nobody can: its file has no "chat".
+- **Repair:** Write "chat" into agents/orders.yaml: who may talk with it and how long a conversation is kept. Or take "chat" out in line 4 of tests/asks-about-an-order.yaml, and give the agent an "input".
+
 <!-- end -->
 
 ## Files that people give

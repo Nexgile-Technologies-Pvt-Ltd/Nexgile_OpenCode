@@ -174,6 +174,19 @@ const large = testCase('large-refund-refused', {
   answers: [{ step: 'action', by: role('finance-lead'), answer: 'no', reason: 'The delay was agreed.' }],
   expect: { state: 'failed', actions: [{ action: bookLargeRefund, times: 0 }] },
 })
+const talk = testCase('a-talk-about-a-refund', {
+  title: 'Somebody asks for the rules, hands in a note, and then wants the money back',
+  agent: refunds,
+  person: { account: 'mia', roles: [EMPLOYEE] },
+  start: invoices('INV-1', '480.00'),
+  chat: [
+    { says: 'What are the rules when a customer sends something back?', answer: { has: ['30 days'], sources: [findRules] } },
+    { says: 'Here is the note of the customer.', files: [{ name: 'note.txt', text: 'The chair of the invoice INV-1 is damaged. I sent it back.' }] },
+    { says: 'Please refund it.', answer: { hasNot: ['cannot', '500'], sources: [getInvoice], judge: ['Does the answer say how much was booked?'] } },
+  ],
+  answers: [{ step: 'answer', by: EMPLOYEE, answer: 'yes' }],
+  expect: { state: 'done', actions: [{ action: bookRefund, times: 1 }] },
+})
 
 export default agentPackage({
   name: 'helpdesk',
@@ -183,5 +196,5 @@ export default agentPackage({
   owner: HEAD,
   connections: { ledgerly: { kind: 'http', title: 'Ledgerly, the finance system', access: 'itself' }, handbook: { kind: 'documents', title: 'The handbook of the shop', access: 'itself' } },
   models: { main: { description: 'Talks with people, and looks up what they ask for.', reserve: 'reserve' }, reserve: { description: 'Used when the main model cannot be reached.' } },
-  contents: [refunds, helpdesk, returns, alone, small, large],
+  contents: [refunds, helpdesk, returns, alone, small, large, talk],
 })

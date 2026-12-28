@@ -46,7 +46,7 @@ export async function createStudioRules({ settings, store, clock, log }: { setti
 export function createStudio({ settings, areaSettings, store, network, releases, runners, code, contentRules, caseTests, clock, log, health }: { settings: Settings; contentRules: StudioLinkOptions['contentRules'] & {}; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; code: Pick<CodeDesk, 'whyOff'>; caseTests: Pick<CaseTestDesk, 'sendAll'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
   if (!settings.studio) return null
   return new StudioLink({
-    store, clock, health, runners, contentRules, keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map((area) => ({ id: area.id, forTests: area.forTests, files: hasFeature(settings, area.id, 'files'), databases: testDatabases(area), get models() { return modelsIn(areaSettings, area.id) } })), takes: settings.studio.orders,
+    store, clock, health, runners, contentRules, keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map((area) => ({ id: area.id, forTests: area.forTests, files: hasFeature(settings, area.id, 'files'), chat: hasFeature(settings, area.id, 'chat'), databases: testDatabases(area), get models() { return modelsIn(areaSettings, area.id) } })), takes: settings.studio.orders,
     async codeOf(area) {
       const off = await code.whyOff(area)
       return off === null ? 'on' : off.code === 'not_allowed' ? 'off' : 'not_here'

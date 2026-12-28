@@ -199,6 +199,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['workflow.decides_about', { as: v.decidesAbout }],
   // tests
   ['test.answers', { as: v.answers }],
+  ['test.chat', { as: v.saidInTest }],
   ['test.expect.actions', { as: v.expectedAction }],
   ['test.expect.judges', { as: v.judged }],
   ['test.expect.other_changes', { as: v.otherChange, reason: true }],

@@ -64,6 +64,7 @@ __all__ = [
     "person",
     "recorded",
     "remembered",
+    "said",
     "shows",
 ]
 
@@ -345,6 +346,33 @@ def remembered(agent: Agent | str, text: str, *, about: str | None = None) -> Re
     return Remembered(written(agent=used.id(agent), about=about, text=text), tuple(used.parts))
 
 
+@dataclass(frozen=True, slots=True)
+class Said:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...]
+
+
+def said(
+    says: str,
+    *,
+    files: Sequence[Mapping[str, str]] | None = None,
+    has: Sequence[str] | None = None,
+    has_not: Sequence[str] | None = None,
+    sources: Sequence[Read | str] | None = None,
+    judge: Sequence[str] | None = None,
+) -> Said:
+    """One message of a person to an agent, and what its answer has to hold: ``testing.said("How many days?", has=["30"], sources=[find_rules])``.
+
+    ``files`` come with it, each with its name and its text. ``has`` and ``has_not`` are words of the answer, large and small letters
+    are the same. ``sources`` says on which reads it rests, and ``judge`` asks a model about this answer alone. Without them, any answer
+    will do.
+    """
+    used = Used()
+    reads = None if sources is None else [f"read:{used.id(source)}" for source in sources]
+    answer = written(has=has, has_not=has_not, sources=reads, judge=judge)
+    return Said(written(says=says, files=files, answer=answer or None), tuple(used.parts))
+
+
 class PackageTest(Part):
     __slots__ = ()
     kind: ClassVar[str] = "test"
@@ -364,7 +392,8 @@ def package_test(
     start: Mapping[str, Value] | None = None,
     memory: Sequence[Remembered] | None = None,
     kept: Sequence[KeptThen] | None = None,
-    input: Values,
+    chat: Sequence[Said] | None = None,
+    input: Values | None = None,
     answers: Sequence[Answer] | None = None,
     faults: Sequence[Fault] | None = None,
     recorded: Sequence[Recorded] | None = None,
@@ -377,18 +406,25 @@ def package_test(
     ``start`` says what each business system holds at the start, by the name of its connection, ``at`` what time it is, and ``person``
     for whom the run works. Without one, the agents work as themselves. ``memory`` is what agents remember at the start, and ``kept``
     what the workflow has kept from earlier runs. Without it, this is the first run.
+    ``input`` is needed, unless a person talks with an agent: then ``chat`` holds their messages, one after the other, and the agent gets
+    no input. Without ``person``, somebody with the first role of ``open_to`` writes.
     With ``recorded``, what the systems answered in a real case, the test reaches no system at all, and ``start`` holds documents alone.
     """
+    if input is None and chat is None:
+        raise WrongPackage(f'The test "{id}" has no "input": what does the {of.kind} "{of.id}" get?')
     value = written(
         id=checked_id(id, "a test"), title=title_from(id, title), description=description, **{of.kind: of.id},
         made_from=None if made_from is None else {"entry": f"{of.kind}:{of.id}", "digest": made_from.digest, "test": made_from.test}, must=must,
         at=None if at is None else moment_text(at), person=None if person is None else person.value, start=start,
         memory=None if memory is None else [one.value for one in memory],
-        kept=None if kept is None else [one.value for one in kept], input=input,
+        kept=None if kept is None else [one.value for one in kept],
+        chat=None if chat is None else [one.value for one in chat], input=input or {},
         answers=None if answers is None else [one.value for one in answers],
         faults=None if faults is None else [one.value for one in faults],
         recorded=None if recorded is None else [one.value for one in recorded], expect=expect.value,
     )  # fmt: skip
-    groups: tuple[Sequence[Fault | Remembered | KeptThen | Recorded], ...] = (faults or (), memory or (), kept or (), recorded or ())
+    groups: tuple[Sequence[Fault | Remembered | KeptThen | Recorded | Said], ...] = (
+        faults or (), memory or (), kept or (), recorded or (), chat or (),
+    )  # fmt: skip
     uses = (of, *(part for group in groups for one in group for part in one.uses), *expect.uses)
     return PackageTest(id, value, place_of_caller(), uses)

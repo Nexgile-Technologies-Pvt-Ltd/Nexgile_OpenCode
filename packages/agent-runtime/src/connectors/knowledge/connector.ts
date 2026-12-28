@@ -18,7 +18,8 @@ import type { Drafts } from '../../knowledge-bases/drafts.ts'
 import { isOpenTo, NO_READER, readerOf, rightsOf } from '../../knowledge-bases/rights.ts'
 import { dayOf } from '../../ledger/index.ts'
 import type { DocumentSearch, FoundPart, SearchAnswer } from '../../search/index.ts'
-import { type BaseRow, type FoundDocumentRow, getArea, getBase, getBaseDocument, getPersonInArea, readDocumentParts, startOfWork, type Store, versionAt, type VersionRow } from '../../store/index.ts'
+import { personIn } from '../../people/testers.ts'
+import { type BaseRow, type FoundDocumentRow, getArea, getBase, getBaseDocument, readDocumentParts, startOfWork, type Store, versionAt, type VersionRow } from '../../store/index.ts'
 import { CallFailure, outcomeOf } from '../failure.ts'
 import { foundOf, type ReadDocument } from '../found-documents.ts'
 import { type AboutRow, fromIndex, notesOf } from '../from-index.ts'
@@ -55,7 +56,7 @@ export function createKnowledgeConnector({ store, clock, search, drafts, address
       const id = baseOfAccount(connection)
       const base = id === null ? null : await getBase(tx, id)
       const work = from ? await startOfWork(tx, from.runId) : null
-      const person = forPerson === null ? null : await getPersonInArea(tx, forPerson)
+      const person = forPerson === null ? null : await personIn(tx, forPerson)
       const asker = person?.active ? { kind: 'person' as const, id: person.id, roles: new Set(person.roles) } : null
       if (!base || !work || !isOpenTo(base, work.package) || (forPerson !== null && !(asker && rightsOf(base, asker).search))) {
         throw new CallFailure('refused', 'no_base', `There is no knowledge base "${id ?? connection}" in this area in which this work may search.`)

@@ -222,6 +222,50 @@ expect:                      # what would have been right
 
 The [check of the package](checks.md) warns with `RECORDED_DOES_NOT_FIT` when a read or an action has changed so much that a recorded answer is never asked for, or would be refused.
 
+## Talk with an agent
+
+An agent with [`chat`](conversations.md) can be tested as people use it: somebody writes, reads the answer and writes again. Name the agent, and
+write the messages of the person into `chat`, one after the other. `input` stays empty, because nobody gives one in a conversation.
+
+```yaml
+id: a-talk-about-a-refund
+title: Somebody asks for the rules, and then wants the money back
+agent: refunds
+person: { account: mia, roles: [role:employee] }   # who writes. Without it, somebody with the first role of "open_to"
+start:
+  ledgerly: { invoices: [{ invoiceId: inv-1, customerId: cus-1, amount: "480.00", status: paid }] }
+chat:
+  - says: What are the rules when a customer sends something back?
+    answer:
+      has: [30 days]                    # words that stand in the answer
+      sources: [read:find-rules]        # it names as its source what this read gave
+  - says: Here is the note of the customer.
+    files: [{ name: note.txt, text: The chair of the invoice inv-1 is damaged. }]
+  - says: Please refund it.
+    answer:
+      has_not: [cannot, "500"]          # words that must not stand in it. A number needs quotation marks
+      judge: [Does the answer say how much was booked?]
+input: {}
+answers:
+  - { step: answer, by: role:employee, answer: "yes" }
+expect:
+  actions: [{ action: book-refund, times: 1 }]
+```
+
+- **Each message is sent when the answer to the one before is there**, in one conversation. So the agent knows what was said, as it does for people.
+- **`answer` says what one answer has to hold.** Without it, any answer will do. Large and small letters are the same in `has` and `has_not`, and the
+  words are looked for in the answer as a person reads it: `**30** days` holds "30 days", and the mark of a source is no word.
+- **`sources`** compares what the answer names as its source with the reads of the package. An answer that is right by chance, without having looked, fails here.
+- **`judge`** asks a model about this answer alone, with everything that was said before it. Its answer has to be yes. Take words where words are enough: a
+  judge costs money and can be wrong.
+- **`answers`** has the step `answer`, whichever message the question comes from: the answer of the agent is the only step of a conversation.
+- **`expect` looks at the end**, after the last answer: what is booked, how the last answer ended, and `output` with `${output.last.text}` and
+  `len(output.answers)`. What an action did in the first message counts too.
+- When an answer fails or waits for ever, the messages behind it are not sent, and the result says at which one it ended.
+
+[Talk with the draft](try-a-draft.md#talk-with-an-agent) in Studio, and **Make a test** writes such a file out of the conversation, with [`recorded`](#from-a-real-case) in place of `start`. The check
+of the package refuses a talk that nobody could have: with an agent without `chat`, or a person who is not in its `open_to` ([`TEST_WITHOUT_CHAT`](checks.md#test_without_chat)).
+
 ## For a person
 
 Some packages work for one person, and the business system sees this person with their own rights ([`access: person`](person-access.md)). A test says who it is:

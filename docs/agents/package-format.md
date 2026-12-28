@@ -1994,6 +1994,16 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `kept[].key` |  | text | Which one, when each key has a value of its own. |
 | `kept[].is` |  | any value | The value. |
 | `kept[].has` |  | list: whole number or text | What is in the list. |
+| `chat` |  | list: fields | A person talks with the agent: their messages, one after the other. The next one is sent when the answer to the one before is there. Only with "agent", and "input" is then empty. Without "person", somebody with the first role of "open_to" writes. |
+| `chat[].says` | yes | text | What the person writes. Empty when only a file comes. |
+| `chat[].files` |  | list: fields | The files that come with it, each with its name and its text. |
+| `chat[].files[].name` | yes | text | Its name. The ending says what kind of file it is: "letter.pdf", "damage.jpg". |
+| `chat[].files[].text` |  | text | Its text, as an agent reads it. Of a photo or a scan it is what a program recognises. Without this field nobody can read anything in it. |
+| `chat[].answer` |  | fields | What the answer has to hold. Without it, any answer will do. |
+| `chat[].answer.has` |  | list: text | Words that stand in the answer. Large and small letters are the same. |
+| `chat[].answer.has_not` |  | list: text | Words that must not stand in it. |
+| `chat[].answer.sources` |  | list: text | What the answer rests on: it names as its source what one of these reads has given. "read:get-invoice". |
+| `chat[].answer.judge` |  | list: text | Questions for a model about this answer alone, each to be answered with yes. |
 | `input` | yes | by name: any value | The input of what is tested. For a file that a person gave, its name and its text, as in an answer. |
 | `answers` |  | list: fields | What people answer. |
 | `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. |

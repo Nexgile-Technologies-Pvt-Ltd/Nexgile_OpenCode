@@ -63,7 +63,7 @@ function others(value: unknown): unknown[] {
 const MORE: Record<string, unknown[]> = {
   team: [{ helpers: [{ agent: 'x' }], tools: ['action:y'], at_once: 2 }, { helpers: [{ agent: 'x' }], tools: ['read:y'] }], hands_over: [['x'], ['x', 'z']], budget: [{ money: { amount: '1.00', currency: 'EUR' }, tokens: 9 }],
   mail: [{ texts: { en: { subject: 'Please look', text: 'It waits.' } } }], outside: [{ people: [{ email: 'audit@auditor.test' }] }], allow: [['person'], ['amount', 'text']], page: ['More to read.'],
-  chat: [{ open_to: ['role:employee'], time_zone: 'UTC', keep: '30d', max_turns: 9, budget: { money: { amount: '1.00', currency: 'EUR' } } }],
+  chat: [[{ says: 'And a broken one?', files: [{ name: 'note.txt', text: 'It is broken.' }], answer: { has: ['30 days'], has_not: ['never'], sources: ['read:r'], judge: ['Is it kind?'] } }], [{ says: '', files: [{ name: 'photo.jpg' }] }], { open_to: ['role:employee'], time_zone: 'UTC', keep: '30d', max_turns: 9, budget: { money: { amount: '1.00', currency: 'EUR' } } }],
   history: [{ last: 3, older: 'left_out' }, { model: 'second' }, {}], last: [7], older: ['summary', 'left_out'],
   description: ['More words.'], when: ['true'], title: ['Another title'], limit: [{ at_once: 3, per_hour: 9 }, { max: 'none', reason: 'Because.' }, [{ count_of: 'actions', max: 3, per: 'day', for: 'agent' }, { count_of: 'actions', max: 9, per: 'month', for: 'area' }]],
   approval: [{ when: 'never', reason: 'Because.' }, { when: 'always', by: 'role:a', deadline: '1h', stand_in: 'role:b', people: 2, own: { reason: 'Few people.' }, together: { max_amount: { amount: '5.00', currency: 'EUR' }, reason: 'Many.' }, give_up: '9h' }],

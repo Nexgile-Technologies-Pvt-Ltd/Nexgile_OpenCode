@@ -575,6 +575,11 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
     repair: [employees('find-orders')],
   },
   {
+    code: 'TEST_WITHOUT_CHAT', name: 'nobody-can-talk-with-it', base: 'credit', at: { file: 'tests/asks-about-an-order.yaml', path: 'chat' },
+    changes: [write('tests/asks-about-an-order.yaml', `id: asks-about-an-order\ntitle: Somebody asks what a customer ordered\nagent: orders\nchat:\n  - says: What did the customer cus-1 order last?\n    answer: { sources: [read:find-orders] }\ninput: {}\nexpect: { state: done }\n`)],
+    repair: [swap('agents/orders.yaml', 'input:\n', `${TALKS}input:\n`), employees('find-orders')],
+  },
+  {
     code: 'TEAM_GIVES_TOO_MUCH', name: 'a-reader-gets-the-right-to-write', base: 'credit', at: { file: LEAD, path: 'team.helpers[0].hands_over[0]' },
     changes: [swap(LEAD, '{ agent: payments }', '{ agent: payments, hands_over: [customer] }')],
   },

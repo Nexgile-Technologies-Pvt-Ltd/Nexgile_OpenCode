@@ -10,7 +10,7 @@ import type {
   HarmFinding,
   Json,
   JsonObject,
-  ModelClient,
+  ModelClient, ModelRequest,
   ModelFailure,
   ModelMessage,
   Questions,
@@ -198,6 +198,8 @@ export interface AgentStepRequest {
   isWatched?: boolean
   /** Reads the answer in a conversation while the model writes it, and hears of the tools, also of those of a helper. Left out: nobody does. */
   reader?: AnswerReader
+  /** Hears what the model gets for the next part of its work, after the content checks, and which call of this step it is. Left out: nobody looks at it. */
+  onAsked?(given: { request: ModelRequest; call: number }): Promise<void>
   /** The budgets that this agent shares with others, beside its own limits. */
   budgets?: readonly SharedBudget[]
   /** The agent that asked, when this one works as its helper. */

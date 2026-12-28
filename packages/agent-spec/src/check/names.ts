@@ -1,4 +1,5 @@
 /** Names that one file uses and another one has to have, and calls that fit the kind of their connection. */
+import { CHAT_STEP } from '../chats/index.ts'
 import { closest } from '../expr/problem.ts'
 import { PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, type PackageTest, type PartName, type ProblemPath, type ReadCall, type ScriptLanguage, type Step, testedBy, workflowsOf } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
@@ -186,6 +187,7 @@ export function checkNames(known: Known, add: Add): void {
     test.kept?.forEach(({ workflow }, index) => { if (workflow !== undefined) file(from, ['kept', index, 'workflow'], 'workflows', workflow) })
     test.expect.kept?.forEach(({ workflow }, index) => { if (workflow !== undefined) file(from, ['expect', 'kept', index, 'workflow'], 'workflows', workflow) })
     if (test.action !== undefined) file(from, ['action'], 'actions', test.action)
+    test.chat?.forEach(({ answer }, index) => answer?.sources?.forEach((source, at) => file(from, ['chat', index, 'answer', 'sources', at], 'reads', source.slice('read:'.length), 'read:')))
     const { systems, actions, output, kept, judge, judges, result, state } = test.expect
     systems?.forEach(({ read }, index) => file(from, ['expect', 'systems', index, 'read'], 'reads', read))
     actions?.forEach(({ action }, index) => file(from, ['expect', 'actions', index, 'action'], 'actions', action))
@@ -211,7 +213,8 @@ export function checkNames(known: Known, add: Add): void {
     }
     // a program among the judges says the same every time
     const isModel = judge !== undefined || judges?.every(({ check, judge: name }) => check === undefined && pkg.judges[name ?? '']?.check === undefined)
-    if (isModel && !systems && !actions && !output && !kept && result === undefined && state === undefined) {
+    const isRead = test.chat?.some(({ answer }) => answer?.has || answer?.has_not || answer?.sources)
+    if (isModel && !isRead && !systems && !actions && !output && !kept && result === undefined && state === undefined) {
       add({ code: 'TEST_ONLY_JUDGED', file: from, path: ['expect'], message: 'Only a model decides whether this test has passed.', fix: `Add to "expect" in ${from} what a business system shows at the end ("systems"), or which actions happened ("actions").` })
     }
   }
@@ -225,9 +228,10 @@ function checkAnswers(known: Known, from: string, test: PackageTest, add: Add): 
     const { kind, id: part } = testedBy(test)
     if (known.is(PARTS_ALONE[kind], part) === 'absent') return
     const asks = kind !== 'rule' || canDecide(known, part)
+    const only = test.chat ? CHAT_STEP : kind
     test.answers.forEach(({ step }, index) => {
       if (!asks) say(index, `The rule "${part}" decides by itself and asks nobody.`, 'Take "answers" out.')
-      else if (step !== kind) say(index, `The test is about the ${kind} "${part}" alone. It has one step, with the name "${kind}", and no step "${step}".`, `Write "${kind}" ${HERE}.`)
+      else if (step !== only) say(index, test.chat ? `Each answer of a conversation is one step, with the name "${only}", and there is no step "${step}".` : `The test is about the ${kind} "${part}" alone. It has one step, with the name "${only}", and no step "${step}".`, `Write "${only}" ${HERE}.`)
     })
     return
   }

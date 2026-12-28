@@ -362,6 +362,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addTryCase: { call: (tx, ids) => store.addTryCase(tx, { package: 'refunds', workflow: 'refund', key: `case of ${ids.runId}`, caseId: 'mine', runId: 'mine', until: at, at }), answer: true },
   isTryCase: { call: (tx) => store.isTryCase(tx, 'try-of-sales'), answer: false },
   keepTries: { call: (tx, ids) => store.keepTries(tx, [ids.runId], at), answer: undefined },
+  goOnInTry: { call: (tx, ids) => store.goOnInTry(tx, { caseId: ids.caseId, runId: ids.runId, until: at }), answer: undefined },
   listLeftTries: { call: (tx) => store.listLeftTries(tx, new Date('2100-01-01')), answer: [] },
   listOldTries: { call: (tx) => store.listOldTries(tx, new Date('2100-01-01')), answer: [] },
   addRun: {
@@ -1774,7 +1775,7 @@ describe('no function reaches a row of another area', () => {
       expect([await store.listRepeatsOf(tx, ids.runId), await store.listSameWork(tx, ids.runId), await store.listSameWork(tx, REPEAT), await store.listBelow(tx, [REPEAT]), await store.repeatsOfRuns(tx, [ids.runId])]).toEqual([
         [REPEAT], [ids.runId, REPEAT], [REPEAT, ids.runId], [REPEAT, ids.runId], new Map([[ids.runId, REPEAT]]),
       ])
-      expect([(await store.listStarters(tx, REPEAT)).map(({ runId }) => runId), await store.startOfRun(tx, ids.runId), (await store.listRestsOfSteps(tx, ids.runId)).rests.size]).toEqual([[REPEAT, ids.runId], { triggerId: 'form', forPerson: null }, 0])
+      expect([(await store.listStarters(tx, REPEAT)).map(({ runId }) => runId), await store.startOfRun(tx, ids.runId), (await store.listRestsOfSteps(tx, ids.runId)).rests.size]).toEqual([[REPEAT, ids.runId], { triggerId: 'form', forPerson: null, content: null }, 0])
       expect((await store.listRunsByCase(tx, { caseId: ids.caseId })).map(({ runId }) => runId)).toEqual([ids.runId, REPEAT])
       expect([await store.countRuns(tx), new Set((await store.listHeldValues(tx, ids.runId)).map((one) => one.in)), (await store.listHeldEvents(tx)).length, (await store.listHeldNotes(tx)).length]).toEqual([6, new Set(['action', 'answer', 'approval', 'file', 'question', 'read', 'run', 'step', 'tag', 'wait']), 1, 1])
       const talk = { id: TALK.id, personId: PERSON, turns: 2 }

@@ -21,7 +21,8 @@ export interface ToolCall {
   tool: string
   input: JsonObject
 }
-export type ScriptAnswer = ToolCall | { calls: ToolCall[] } | { says: JsonObject }
+/** `words`: what an agent says to the person that it talks with. */
+export type ScriptAnswer = ToolCall | { calls: ToolCall[] } | { says: JsonObject } | { words: string }
 /** One that promises its answer lets the caller wait. */
 export type Script = (asked: Asked) => ScriptAnswer | Promise<ScriptAnswer>
 
@@ -76,14 +77,15 @@ export function startScriptedModel(): ScriptedModelServer {
       const system = messages.filter(({ role }) => role === 'system' || role === 'developer').map(textOf).join('\n')
       const asked = messages.filter(({ role }) => role === 'user').map(textOf)
       const answer = await model.script({ system, tools: tools.map((tool) => tool.function.name), get input() { return dataIn(asked[0]!) }, asked, answers: messages.filter(({ role }) => role === 'tool').map(textOf) })
-      const calls = 'says' in answer ? [] : 'calls' in answer ? answer.calls : [answer]
-      const delta = 'says' in answer ? { content: JSON.stringify(answer.says) } : { tool_calls: calls.map(({ tool, input }, index) => ({ index, id: `call_${number}_${index}`, type: 'function', function: { name: tool, arguments: JSON.stringify(input) } })) }
+      const says = 'says' in answer ? JSON.stringify(answer.says) : 'words' in answer ? answer.words : null
+      const calls = 'says' in answer || 'words' in answer ? [] : 'calls' in answer ? answer.calls : [answer]
+      const delta = says !== null ? { content: says } : { tool_calls: calls.map(({ tool, input }, index) => ({ index, id: `call_${number}_${index}`, type: 'function', function: { name: tool, arguments: JSON.stringify(input) } })) }
       const heard = Math.ceil(text.length / 4)
       model.heard += heard
       const piece = (value: object) => `data: ${JSON.stringify({ id: `c${number}`, object: 'chat.completion.chunk', model: name, ...value })}\n\n`
       return new Response(
         piece({ choices: [{ index: 0, delta: { role: 'assistant', ...delta }, finish_reason: null }] }) +
-          piece({ choices: [{ index: 0, delta: {}, finish_reason: 'says' in answer ? 'stop' : 'tool_calls' }] }) +
+          piece({ choices: [{ index: 0, delta: {}, finish_reason: says !== null ? 'stop' : 'tool_calls' }] }) +
           piece({ choices: [], usage: { prompt_tokens: heard, completion_tokens: 50, total_tokens: heard + 50 } }) +
           'data: [DONE]\n\n',
         { headers: { 'content-type': 'text/event-stream' } },

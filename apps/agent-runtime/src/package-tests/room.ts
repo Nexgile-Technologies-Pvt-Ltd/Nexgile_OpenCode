@@ -1,12 +1,16 @@
 /** One area of a running program for one test: it starts what the test names, says when nothing is at work, and reads what happened. */
 import type { ActionResult, Json, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { type Evidence, evidenceOf, type GivenFiles, type Look, type OpenAsk, type RecordedSystems, type Room, type RunFacts, type SeenRun, type TestSystem } from '@nexgile/agent-runtime/evals'
+import { type Evidence, evidenceOf, type GivenFiles, type Look, type OpenAsk, type RecordedSystems, type Room, type RunFacts, type SeenRun, type TalkRoom, type TestSystem } from '@nexgile/agent-runtime/evals'
+import { type KeptAnswer, TalkTexts } from '@nexgile/agent-runtime/conversations'
+import { readCaseKey } from '@nexgile/agent-runtime/record'
 import { sum } from '@nexgile/agent-runtime/models'
 import { bytesTold } from '@nexgile/agent-runtime/files'
 import type { InboxClockwork } from '@nexgile/agent-runtime/people'
 import { type AskedKept, type KeptAtTheEnd, keptAtTheEnd } from '@nexgile/agent-runtime/kept-values'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
-import { type ApprovalRow, type AreaTx, FINAL_RUN_STATES, getApproval, getQuestion, getRun, type Kept, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
+import { type ApprovalRow, type AreaTx, FINAL_RUN_STATES, getApproval, getPersonInArea, getQuestion, getRun, getTurnOfRun, type Kept, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
+import { CHAT_STEP, chatAgentOf } from '@nexgile/agent-spec/chats'
+import { withoutSigns } from '@nexgile/agent-runtime/agent-step'
 import { type AgentPackage, mediaTypeOf, readPart, TestFileSchema, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
 import type { SharedTime } from './clock.ts'
@@ -71,6 +75,8 @@ export class ProgramRoom implements Room {
   /** What stands before the steps of a run that a step has started: `one-letter/3>`. */
   private readonly before = new Map<string, string>()
   private runId: string | null = null
+  /** That of a test with `chat`, from its first message on. */
+  private conversation: string | null = null
 
   constructor(private readonly parts: RoomParts) {
     this.areaId = parts.areaId
@@ -89,6 +95,47 @@ export class ProgramRoom implements Room {
     if (started.kind === 'refused') throw new Error(`The run did not start: ${started.message}${(started.fields ?? []).map(({ field, message }) => ` ${field}: ${message}`).join('')}`)
     this.parts.recorded?.begin()
     return (this.runId = started.runId)
+  }
+
+  /** The person of the test talks with the agent, by the same way as an employee on their page. */
+  readonly talk: TalkRoom = {
+    say: async ({ agent, chat }, message) => {
+      const { runtime: { store, conversations, files }, areaId, pkg, starter } = this.parts
+      if (message === 0) await this.parts.writes.begin()
+      const { says: text, files: given = [] } = chat![message]!
+      const ids: string[] = []
+      for (const file of given) {
+        const told = await files.tell(areaId, { kind: 'person', id: starter }, file)
+        if (told.kind === 'refused') return { kind: 'refused', message: `The file "${file.name}" cannot come with it. ${told.message}` }
+        ids.push(told.file.id)
+      }
+      const roles = (await store.inArea(areaId, (tx) => getPersonInArea(tx, starter), 'tests.talker'))!.roles
+      const said = { areaId, person: { id: starter, roles }, text, files: ids }
+      const taken = this.conversation === null ? await conversations.begin({ ...said, package: pkg.manifest.name, agent: agent! }) : await conversations.send({ ...said, conversation: this.conversation })
+      if (taken.kind === 'refused') return taken
+      if (message === 0) this.parts.recorded?.begin()
+      this.conversation = taken.conversation
+      return { kind: 'taken', runId: (this.runId = taken.runId) }
+    },
+    answerOf: async (runId) => {
+      const answer = (await this.saidIn(runId))?.answer
+      if (!answer) return null
+      const text = await this.reveal(runId, answer.text)
+      return { text: text as string, shown: answer.text, sources: answer.sources.map(({ tool }) => tool) }
+    },
+  }
+
+  /** What a person wrote and an agent answered in this run. Null: it is none of a conversation. */
+  private async saidIn(runId: string): Promise<{ message: string; answer: KeptAnswer | null } | null> {
+    const { runtime: { store, settings }, areaId } = this.parts
+    const found = await store.inArea(areaId, async (tx) => {
+      const turn = await getTurnOfRun(tx, runId)
+      return turn && { turn, caseKey: await readCaseKey(settings.encryptionKeys, tx, { areaId, caseId: (await getRun(tx, runId))!.caseId }) }
+    }, 'tests.said')
+    if (!found) return null
+    const texts = new TalkTexts(store.objects)
+    const { turn: { said, answered }, caseKey } = found
+    return { message: (await texts.openSaid({ areaId, runId }, caseKey, said))?.text ?? '', answer: answered && (await texts.openAnswer({ areaId, runId }, caseKey, answered)) }
   }
 
   async look(runId: string): Promise<Look> {
@@ -311,8 +358,13 @@ export class ProgramRoom implements Room {
       const last = new Map(steps.map((step) => [step.key, step]))
       const agents = new Map<string, string>()
       if (Object.hasOwn(pkg.workflows, workflow)) walkSteps(pkg.workflows[workflow]!, (step) => void (step.kind === 'agent' && agents.set(step.id, step.agent)))
+      // what an agent of a conversation gets and gives stands with the conversation, and its step says neither
+      const said = chatAgentOf(workflow) === null ? null : await this.saidIn(id)
       runs.push({
-        steps: await Promise.all([...last.values()].map(async ({ key, step, kind, state, input, output }) => ({ key, agent: kind === 'agent' ? (agents.get(step) ?? agentAlone ?? step) : null, isDone: state === 'done', input: await load(input), output: await load(output) }))),
+        steps: await Promise.all([...last.values()].map(async ({ key, step, kind, state, input, output }) => ({
+          key, agent: kind === 'agent' ? (agents.get(step) ?? agentAlone ?? step) : null, isDone: state === 'done',
+          ...(said && step === CHAT_STEP ? { input: { message: said.message }, output: said.answer && { answer: withoutSigns(said.answer.text) } } : { input: await load(input), output: await load(output) }),
+        }))),
         events,
       })
     }

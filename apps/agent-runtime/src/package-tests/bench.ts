@@ -13,7 +13,7 @@ import type { FollowTimes } from '@nexgile/agent-runtime/connectors/a2a'
 import { type Bench, CannotTest, givenKept, type GivenFiles, type Judge, type JudgingPrices, modelJudge, RECORDED_AS, recordedConnections, RecordedSystems, type ReleaseBench, type Room } from '@nexgile/agent-runtime/evals'
 import { connectionsIn, pricesFor, reportValuesOf } from '@nexgile/agent-runtime/models'
 import type { Functions } from '@nexgile/agent-runtime/interpreter'
-import { InboxClockwork, OPERATOR_ROLE } from '@nexgile/agent-runtime/people'
+import { InboxClockwork, OPERATOR_ROLE, whoOf } from '@nexgile/agent-runtime/people'
 import { giveRole, putApprovedPage, putConnection, putPerson, usedBy } from '@nexgile/agent-runtime/store'
 import { functionsOf, withSystem } from '@nexgile/agent-runtime/workers'
 import { type AgentPackage, durationMs, type PackageTest, pathText, readPart, TestDocumentsSchema } from '@nexgile/agent-spec/schema'
@@ -235,6 +235,8 @@ export class ProgramBench implements Bench {
         const writes = new Writes(systems.systems, systems.nameOf)
         this.writes.set(areaId, writes)
         const { person } = test
+        // without a word about who writes, it is somebody who may
+        const talker = test.chat && peopleWith(whoOf(pkg.agents[test.agent!]!.chat?.open_to[0] ?? NO_ROLE))[0]
         await this.furnish(runtime, areaId, { roles: rolesFor(pkg, test.start), person, people, urls: systems.urls, shelves, pkg, bases, answered })
         await fillMemory({ ...runtime, keys: runtime.settings.encryptionKeys }, areaId, memoryOf(pkg, test))
         await fillKept({ ...runtime, keys: runtime.settings.encryptionKeys }, areaId, givenKept(pkg, test))
@@ -253,7 +255,7 @@ export class ProgramBench implements Bench {
         const workers = functions.length === 0 ? null : new RoomWorkers(this.options.workers!, { areaId, exchange: runtime.workers, needs: functions, now: () => clock.now(), inArea: (work) => store.inArea(areaId, work, 'tests.worker'), madeBy: STARTER })
         return new ProgramRoom({
           areaId, runtime, time, pkg, workflow, outputOf, agentAlone: test.agent ?? null, systems, recorded, writes, workers, files,
-          inbox, starter: person?.account ?? STARTER, isForStarter: person !== undefined,
+          inbox, starter: person?.account ?? talker ?? STARTER, isForStarter: person !== undefined || talker !== undefined,
           peopleOf: (role) => peopleWith(role),
           close: async () => {
             this.over.add(areaId)
@@ -361,8 +363,8 @@ export class ProgramBench implements Bench {
     const [judgeArea, ...free] = areas as [string, ...string[]]
     const clock = new TestClock(at ?? undefined)
     await assertDatabaseForTests(settings)
-    // a test can begin with a file, and says what stands in a knowledge base, whatever the area itself has. A script fails by itself where there is no box
-    const features = [...new Set([...area.features, 'files' as const, 'knowledge' as const, 'sealed_box' as const])]
+    // a test can talk with an agent and begin with a file, and says what stands in a knowledge base, whatever the area itself has. A script fails by itself where there is no box
+    const features = [...new Set([...area.features, 'chat' as const, 'files' as const, 'knowledge' as const, 'sealed_box' as const])]
     const own: Settings = {
       ...settings,
       listen: { host: '127.0.0.1', port: 0 },

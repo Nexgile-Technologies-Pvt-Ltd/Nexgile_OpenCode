@@ -1,0 +1,179 @@
+/**
+ * A test out of a conversation (CHT-6, docs/agents/tests.md): the same messages, what the business systems answered as `recorded`, what the person said yes and
+ * no to, and what each answer has to hold. It reaches no system, so it runs with every version from the moment when it is saved.
+ */
+import { holdsWords, plainWords, readOut } from '@nexgile/agent-spec/answer-text'
+import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
+import { writeFile, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
+import { SaidByOthers } from '@nexgile/agent-spec/make-tests'
+import { byPlace, DOCUMENT_KINDS, filePath, type AgentPackage, type Json, type PackageTest, type Recorded, type SaidInTest } from '@nexgile/agent-spec/schema'
+import type { TryTool } from '@nexgile/agent-spec/studio-link'
+import type { StudioTryMessageFile } from '@nexgile/platform-client'
+import { answersOf, idFrom, type KeptAsMadeUp } from '../as-test'
+import type { SeenTry } from '../try-store'
+import { answerIn, roleOf, type Answer, type SeenChat, type TurnOfModel } from './talk'
+
+type JsonObject = { [name: string]: Json }
+const isGroup = (value: unknown): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** What an answer has to hold. A line is one thing. */
+export interface Wanted {
+  has: string
+  hasNot: string
+  /** `read:get-invoice` */
+  sources: readonly string[]
+}
+
+/** A message with an answer that is whole. Nobody can say of another one what it has to hold. */
+export interface TestedTurn extends Omit<TurnOfModel, 'answer'> {
+  seen: SeenTry
+  answer: Answer
+}
+export const testedTurns = (turns: readonly TurnOfModel[]): TestedTurn[] =>
+  turns.flatMap(({ answer: { try: one, seen }, ...turn }) => (one.state === 'done' && seen ? [{ ...turn, seen, answer: answerIn(seen) }] : []))
+
+// ── What each answer has to hold, as a first word ────────────────────────────
+
+export const linesOf = (text: string): string[] => [...new Set(text.split('\n').map((line) => line.trim()).filter((line) => line !== ''))]
+
+function textsIn(value: unknown): string[] {
+  if (typeof value === 'string') return [value]
+  if (typeof value === 'number') return [String(value)]
+  return typeof value === 'object' && value !== null ? Object.values(value).flatMap(textsIn) : []
+}
+
+const MOST_FACTS = 3
+/** Numbers of the answer that stand in what was read for it, with the word behind them when it stands there too: "480.00", "30 days", "inv-1001". */
+export function factsOf(text: string, tools: readonly TryTool[]): string[] {
+  const read = plainWords(tools.flatMap(({ kind, output }) => (kind === 'read' && output && 'value' in output ? textsIn(output.value) : [])).join('\n'))
+  const words = readOut(text).split(/\s+/).map((word) => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+  const facts = words.flatMap((word, index) => {
+    if (!/\p{N}/u.test(word) || !read.includes(plainWords(word))) return []
+    const pair = `${word} ${words[index + 1] ?? ''}`
+    return [/\p{L}$/u.test(pair) && read.includes(plainWords(pair)) && holdsWords(text, pair) ? pair : word]
+  })
+  return [...new Set(facts)].slice(0, MOST_FACTS)
+}
+
+export const readsNamed = ({ sources }: Pick<Answer, 'sources'>): string[] => [...new Set(sources.map(({ tool }) => tool).filter((tool) => tool.startsWith('read:')))]
+export const proposedFor = ({ answer }: Pick<TestedTurn, 'answer'>): Wanted => ({ has: factsOf(answer.text, answer.tools).join('\n'), hasNot: '', sources: readsNamed(answer) })
+
+const asExpected = ({ has, hasNot, sources }: Wanted): SaidInTest['answer'] => {
+  const [words, not] = [linesOf(has), linesOf(hasNot)]
+  return words.length + not.length + sources.length === 0 ? undefined : { ...(words.length > 0 && { has: words }), ...(not.length > 0 && { has_not: not }), ...(sources.length > 0 && { sources: [...sources] }) }
+}
+
+// ── What the systems answered ────────────────────────────────────────────────
+
+interface Systems {
+  recorded: Recorded[]
+  /** Documents that were found somewhere else than in the package, by their connection. */
+  start: Record<string, Json>
+  expected: NonNullable<PackageTest['expect']['actions']>
+  /** The titles of what gave more than the page knows of it. */
+  tooLong: string[]
+}
+
+function systemsOf(model: PackageModel, turns: readonly TestedTurn[]): Systems {
+  const others = new SaidByOthers()
+  const recorded: Recorded[] = []
+  const found = new Map<string, Map<string, { title: string; text: string; changed_at?: string }>>()
+  const actions = new Map<string, { action: string; with: JsonObject; times: number }>()
+  const wanted = new Set<string>()
+  const tooLong = new Set<string>()
+  for (const { text, files, seen, answer } of turns) {
+    others.add(text)
+    for (const file of files) if (file.text) others.add(file.text)
+    for (const { what } of seen.said) others.add(what as unknown as Json)
+    for (const { kind, id, state, input, output, problem } of answer.tools) {
+      const one = kind === 'read' ? own(model.reads, id) : own(model.actions, id)
+      if (!one) continue
+      const asked = 'value' in input && isGroup(input.value) ? others.sameAgain(input.value) : {}
+      if (kind === 'action') {
+        wanted.add(id)
+        if (state === 'done') {
+          const key = JSON.stringify([id, asked])
+          actions.set(key, { action: id, with: asked, times: (actions.get(key)?.times ?? 0) + 1 })
+        }
+      }
+      const connection = own(model.connections?.connections ?? {}, one.connection)
+      if (connection && DOCUMENT_KINDS.has(connection.kind)) {
+        if (connection.kind !== 'documents' && state === 'done' && output && 'value' in output) addDocuments(found, one.connection, output.value)
+        if (output && 'value' in output) others.add(output.value as Json)
+        continue
+      }
+      const isWith = Object.keys(asked).length > 0 && { with: asked }
+      if (state === 'failed' && problem) recorded.push({ [kind]: id, ...isWith, refused: { code: problem.code.slice(0, 200), message: problem.message.slice(0, 2_000) || problem.code } } as Recorded)
+      if (state !== 'done') continue
+      if (output && 'cut' in output) {
+        tooLong.add(one.title)
+        continue
+      }
+      const gave = output === null ? undefined : (output.value as Json)
+      if (gave !== undefined) others.add(gave)
+      const entry = { [kind]: id, ...isWith, ...((kind === 'read' || (gave !== undefined && gave !== null)) && { gave: gave ?? null }) } as Recorded
+      // what was asked twice and gave the same stands there once, unless something was done in between
+      const isAsBefore = kind === 'read' && recorded.slice(recorded.findLastIndex(({ action }) => action !== undefined) + 1).some((other) => JSON.stringify(other) === JSON.stringify(entry))
+      if (!isAsBefore) recorded.push(entry)
+    }
+  }
+  const done = [...actions.values()].map(({ with: asked, ...one }) => ({ ...one, ...(Object.keys(asked).length > 0 && { with: asked }) }))
+  return {
+    recorded, start: Object.fromEntries([...found].map(([connection, documents]) => [connection, [...documents.values()]])), tooLong: [...tooLong],
+    // what it wanted to do, and nobody let it
+    expected: [...done, ...[...wanted].filter((id) => !done.some(({ action }) => action === id)).map((action) => ({ action, times: 0 }))],
+  }
+}
+const own = <T,>(entries: Readonly<Record<string, T>>, id: string): T | undefined => (Object.hasOwn(entries, id) ? entries[id] : undefined)
+
+/** Each document with the parts of it that the agent has read: a test searches them as in real work. */
+function addDocuments(found: Map<string, Map<string, { title: string; text: string; changed_at?: string }>>, connection: string, given: unknown): void {
+  const of = found.get(connection) ?? new Map<string, { title: string; text: string; changed_at?: string }>()
+  for (const one of Array.isArray(given) ? given : []) {
+    if (!isGroup(one) || typeof one.title !== 'string' || typeof one.text !== 'string' || one.is_read === false) continue
+    const text = typeof one.place === 'string' && one.place !== '' ? `# ${one.place.split(' > ').at(-1)}\n${one.text}` : one.text
+    const known = of.get(one.title)
+    if (!known) of.set(one.title, { title: one.title, text, ...(typeof one.changed_at === 'string' && { changed_at: one.changed_at }) })
+    else if (!known.text.includes(one.text)) known.text = `${known.text}\n\n${text}`
+  }
+  if (of.size > 0) found.set(connection, of)
+}
+
+// ── The file ─────────────────────────────────────────────────────────────────
+
+export interface MadeChatTest {
+  path: string
+  /** The file, or why there can be none: a sentence of the package. */
+  text: { ok: true; text: string } | { ok: false; problem: string }
+  tooLong: readonly string[]
+}
+
+const NOTE = `# Made from a conversation in Studio. It reaches no business system: "recorded" holds what they answered then.
+# "answer" says what each answer has to hold. When you change the agent on purpose, change it here too.
+`
+
+const fileOf = ({ name, text, file }: StudioTryMessageFile, kept: KeptAsMadeUp) => (file === undefined ? { name, ...(text !== undefined && { text }) } : kept(file))
+
+/** `wanted`: by the group of the message. */
+export function chatTestOf({ model, files }: { model: PackageModel; files: PackageFiles }, chat: Pick<SeenChat, 'agent' | 'roles'>, turns: readonly TestedTurn[], wanted: ReadonlyMap<string, Wanted>, title: string, kept: KeptAsMadeUp): MadeChatTest {
+  const id = idFrom(title, (name) => files.has(filePath('tests', name)))
+  const { recorded, start, expected, tooLong } = systemsOf(model, turns)
+  const compare = byPlace(withChats(model as unknown as AgentPackage).workflows, chatWorkflowId(chat.agent))
+  const answers = turns.flatMap(({ seen }) => answersOf(seen.steps, seen, compare, kept).answers)
+  const usual = own(model.agents, chat.agent)?.chat?.open_to[0]
+  const isUsual = chat.roles.length === 1 && usual !== undefined && roleOf(usual) === chat.roles[0]
+  const test: PackageTest = {
+    id, title, agent: chat.agent, at: turns[0]!.seen.try.startedAt.replace(/\.\d+Z$/, 'Z'),
+    ...(!isUsual && { person: { account: 'somebody', roles: chat.roles.map((role) => `role:${role}`) } }),
+    ...(Object.keys(start).length > 0 && { start }),
+    chat: turns.map(({ group, text, files: given }): SaidInTest => {
+      const taken = given.flatMap((file) => fileOf(file, kept) ?? [])
+      const answer = asExpected(wanted.get(group) ?? { has: '', hasNot: '', sources: [] })
+      return { says: text, ...(taken.length > 0 && { files: taken }), ...(answer && { answer }) }
+    }),
+    input: {}, ...(answers.length > 0 && { answers }), ...(recorded.length > 0 && { recorded }),
+    expect: { state: 'done', ...(expected.length > 0 && { actions: expected }) },
+  }
+  const made = writeFile('tests', id, test)
+  return { path: filePath('tests', id), text: made.ok ? { ok: true, text: NOTE + made.text } : { ok: false, problem: made.problems[0]!.message }, tooLong }
+}

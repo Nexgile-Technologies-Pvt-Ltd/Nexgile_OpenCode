@@ -35,6 +35,8 @@ export interface TryStoreDeps {
   client: StudioClient
   params: { orgId: string; projectId: string }
   now?: () => number
+  /** The pause between two questions while somebody looks. An answer that is written word by word needs a shorter one. */
+  everyMs?: number
   /** Ends after `ms`, or when `signal` is aborted. */
   pause?(ms: number, signal: AbortSignal): Promise<void>
   isHidden?(): boolean
@@ -109,7 +111,7 @@ export class TryStore {
   }
 
   private async ask(signal: AbortSignal): Promise<void> {
-    const { client, params, now = Date.now, isHidden = () => document.visibilityState === 'hidden' } = this.deps
+    const { client, params, now = Date.now, everyMs = EVERY_MS, isHidden = () => document.visibilityState === 'hidden' } = this.deps
     let failures = 0
     while (!signal.aborted) {
       let wait: number
@@ -125,7 +127,7 @@ export class TryStore {
         this.set({ seen: { ...rest, steps, said: said as unknown as SaidToTry[], result: result as unknown as TryResult | null, isWhole: !more, seenAt: now() }, error: null })
         if (more) continue
         if (look.try.endedAt !== null) break
-        wait = isHidden() ? HIDDEN_MS : EVERY_MS
+        wait = isHidden() ? HIDDEN_MS : everyMs
       } catch (error) {
         if (signal.aborted) return
         this.set({ ...this.snapshot, error })

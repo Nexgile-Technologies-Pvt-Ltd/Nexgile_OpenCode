@@ -83,7 +83,8 @@ afterAll(async () => {
 
 describe('who may do what', () => {
   type Call = { method: string; rest: (id: string) => string; body?: (id: string) => unknown; ok: number; edits?: true }
-  const CALLS: Record<keyof typeof STUDIO_TRIES_ROUTES, Call> = {
+  // those of a conversation are in try-chats.integration.ts
+  const CALLS: Record<Exclude<keyof typeof STUDIO_TRIES_ROUTES, 'studio.tries.chats' | 'studio.tries.chat'>, Call> = {
     'studio.tries.list': { method: 'GET', rest: () => '', ok: 200 },
     'studio.tries.start': { method: 'POST', rest: () => '', body: () => body(), ok: 201, edits: true },
     'studio.tries.look': { method: 'GET', rest: (id) => `/${id}`, ok: 200 },

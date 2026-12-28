@@ -12,6 +12,30 @@ export function checkChats(known: Known, add: Add): void {
   }
 }
 
+/** Tests in which somebody talks with an agent (`chat`). */
+export function checkTalks(known: Known, add: Add): void {
+  for (const [id, { agent: name, chat, person }] of Object.entries(known.pkg.tests)) {
+    const agent = chat && name !== undefined ? known.agent(name) : undefined
+    if (!chat || !agent) continue
+    const [file, of] = [filePath('tests', id), filePath('agents', agent.id)]
+    if (!agent.chat) {
+      add({ code: 'TEST_WITHOUT_CHAT', file, path: ['chat'], message: `The test talks with the agent "${agent.id}", and nobody can: its file has no "chat".`, fix: `Write "chat" into ${of}: who may talk with it and how long a conversation is kept. Or take "chat" out ${HERE}, and give the agent an "input".` })
+      continue
+    }
+    const open = agent.chat.open_to
+    if (person && !person.roles?.some((role) => open.includes(role))) {
+      add({ code: 'TEST_WITHOUT_CHAT', file, path: ['person', ...(person.roles ? ['roles'] : [])], message: `The person of the test may not talk with the agent "${agent.id}": it is open to ${listed(open)}.`, fix: `Give the person one of these roles ${HERE}, or add the role to "open_to" in ${of}.` })
+    }
+    const reads = new Set(known.teamOf(agent).flatMap((member) => member.tools))
+    chat.forEach(({ answer }, index) => answer?.sources?.forEach((source, at) => {
+      const read = source.slice('read:'.length)
+      // another part of the check says that there is no such read
+      if (reads.has(source) || known.is('reads', read) !== 'there') return
+      add({ code: 'TEST_WITHOUT_CHAT', file, path: ['chat', index, 'answer', 'sources', at], message: `The agent "${agent.id}" cannot use "${source}", so no answer of it can rest on it.`, fix: `Take a read that stands in "tools" of ${of}, or add this one there.` })
+    }))
+  }
+}
+
 function checkActions(known: Known, agent: Agent, add: Add): void {
   const said = new Set<string>()
   for (const member of known.teamOf(agent)) {

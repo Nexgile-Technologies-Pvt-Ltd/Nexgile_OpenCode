@@ -221,7 +221,8 @@ export function changedBy(attempts: readonly AttemptFact[]): ActionChanges[] {
 }
 
 /** What the person who writes the test should know. */
-export function notesOn({ id, expect }: PackageTest): string[] {
+export function notesOn({ id, expect, chat = [] }: PackageTest): string[] {
   const { other_changes: _, ...expected } = expect
-  return Object.keys(expected).length === 1 && expected.judge ? [`${filePath('tests', id)}: a model alone judges this test. Add what a system shows ("systems") or what the ledger holds ("actions").`] : []
+  const isRead = chat.some(({ answer = {} }) => Object.keys(answer).some((one) => one !== 'judge'))
+  return Object.keys(expected).length === 1 && expected.judge && !isRead ? [`${filePath('tests', id)}: a model alone judges this test. Add what a system shows ("systems") or what the ledger holds ("actions").`] : []
 }

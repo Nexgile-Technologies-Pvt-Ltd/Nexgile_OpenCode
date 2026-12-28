@@ -1990,6 +1990,10 @@ The base tables:
   convention, with `project_access`: what every test report of a project comes down to, and which tests began to fail or to pass with it. The rows
   stay when `studio_test_reports` lets go of the report, so nothing refers to it. Studio fills in the reports of before when somebody looks at the
   trend. Expand only.
+- `0511_studio_try_chats.sql` (CHT-6, [try a draft](../agents/try-a-draft.md#talk-with-an-agent)) adds to `studio_tries` which conversation a message
+  to an agent belongs to (`chat_id`, the id of the first try of its first message), the number of the message in it (`chat_turn`) and the first
+  words for the list (`chat_title_encrypted`, with the organisation's key). Empty for every other try. Expand only.
+- `0512_studio_try_chats_index.sql` adds the index `studio_tries_chat_idx` for them, built while the table is in use.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
