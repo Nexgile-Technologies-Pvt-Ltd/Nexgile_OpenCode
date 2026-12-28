@@ -135,7 +135,7 @@ export function verdictKind(step: VerdictStep, envOf: () => RuleVerdictsEnv): Ag
       const kept = await env.db.withOrg(
         orgId,
         async (tx) => {
-          if (!(await readRun(tx, asked.runId, { lock: true }))) return false
+          await readRun(tx, asked.runId, { lock: true })
           const mine = await verdictJobOf(tx, job.id)
           if (!mine) return false
           const at = new Date(env.now())
