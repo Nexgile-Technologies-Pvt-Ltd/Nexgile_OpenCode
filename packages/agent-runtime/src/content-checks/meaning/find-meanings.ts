@@ -98,8 +98,10 @@ const WINDOW = 20_000
 /** The names of the windows before. */
 interface Seen {
   words: Set<string>
-  /** Those of several words, each once. */
-  wholes: Map<string, string[]>
+  /** Those of several words: `petra maria klein`. */
+  wholes: Set<string>
+  /** How many words those have that begin with these two: `petra maria` 3. */
+  lengths: Map<string, Set<number>>
 }
 
 export function findMeanings(text: string, weights: Weights): FoundMeaning[] {
@@ -108,7 +110,7 @@ export function findMeanings(text: string, weights: Weights): FoundMeaning[] {
 
 /** The same with a rest after each window, so that a short text does not wait for a long one. */
 export function* findInWindows(text: string, weights: Weights): Generator<void, FoundMeaning[]> {
-  const seen: Seen = { words: new Set(), wholes: new Map() }
+  const seen: Seen = { words: new Set(), wholes: new Set(), lengths: new Map() }
   // the head of a table can stand far above its lines
   const labels = [...labelledIn(text)]
   if (text.length <= WINDOW) return findIn(text, weights, labels, seen)
@@ -254,24 +256,30 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
   }
 
   // a name that was found is one everywhere in the text
-  const { words: known, wholes } = seen
+  const { words: known, wholes, lengths } = seen
   for (const { first, last } of names) {
     const parts = words.slice(first, last).map(({ text }) => text)
-    if (parts.length > 1) wholes.set(plainOf(parts.join(' ')), parts)
+    if (parts.length > 1) {
+      wholes.add(plainOf(parts.join(' ')))
+      const begin = plainOf(`${parts[0]!} ${parts[1]!}`)
+      const same = lengths.get(begin)
+      if (same) same.add(parts.length)
+      else lengths.set(begin, new Set([parts.length]))
+    }
     for (let i = first; i < last; i++) if (isLarge(words[i]) && words[i]!.text.length > 2) known.add(plainOf(words[i]!.text))
   }
   // a value alone, such as `Winter`: a noun that people are called too is nobody without a word beside it
   if (names.length === 1 && words.length === 1 && isNoun(0)) names.length = 0
   const taken = new Uint8Array(words.length)
   for (const { first, last } of names) taken.fill(1, first, last)
-  const wholesBy = Map.groupBy(wholes.values(), (parts) => plainOf(parts[0]!))
   for (let i = 0; i < words.length; i++) {
     const plain = plainOf(words[i]!.text)
-    for (const parts of wholesBy.get(plain) ?? []) {
-      if (parts.every((part, k) => plainOf(words[i + k]?.text ?? '') === plainOf(part)) && !taken.subarray(i, i + parts.length).every((one) => one === 1)) {
-        names.push({ first: i, last: i + parts.length })
-        taken.fill(1, i, i + parts.length)
-      }
+    for (const length of lengths.get(`${plain} ${plainOf(words[i + 1]?.text ?? '')}`) ?? []) {
+      const last = i + length
+      if (last > words.length || taken.subarray(i, last).every((one) => one === 1)) continue
+      if (!wholes.has(plainOf(words.slice(i, last).map(({ text }) => text).join(' ')))) continue
+      names.push({ first: i, last })
+      taken.fill(1, i, last)
     }
     // `Herr Rose mag eine Rose`
     if (taken[i] || !known.has(plain) || !isLarge(words[i]) || (i > 0 && ARTICLES.has(plainOf(words[i - 1]!.text)))) continue
@@ -338,7 +346,8 @@ function joined(names: Span[], words: readonly Word[], text: string): Span[] {
 
 // ── addresses ───────────────────────────────────────────────────────────────
 
-const LARGE_WORD = String.raw`(?:(?:[dlDLO]|[dD]ell)['’])?\p{Lu}[\p{L}\p{M}'’.-]*`
+// no word of an address has more than 60 letters: without an end, a "word" of 20,000 signs is read again from each of them
+const LARGE_WORD = String.raw`(?:(?:[dlDLO]|[dD]ell)['’])?\p{Lu}[\p{L}\p{M}'’.-]{0,59}`
 /** The first letter small or large: `calle`, `Calle`. */
 const either = (words: string) => words.split('|').map((word) => (/^\p{Ll}/u.test(word) ? `[${word[0]}${word[0]!.toUpperCase()}]${word.slice(1)}` : word)).join('|')
 const NO = String.raw`\d{1,4}(?:\s?[-–/]\s?\d{1,4})?(?:\s?[a-zA-Z](?![\p{L}\p{N}]))?`
@@ -347,7 +356,7 @@ const SMALL_ES = '(?:(?:de|del|la|las|los|el|dei|della|degli|di|san|santa|y)[^\\
 const SMALL_FR = "(?:(?:de|du|des|la|le|les|et|aux?|en|sur|sous)[^\\S\\n]+|[ldLD]['’]){0,3}"
 const STREET = [
   // Lindenstraße 5a, Kaiser-Friedrich-Str. 12, An der Alten Mühlengasse 7
-  String.raw`(?:(?:Am|An|Auf|Im|In|Zum|Zur|Unter|Hinter|Vor|Bei|Alte[rnm]?|Neue[rnm]?|Große[rnm]?|Kleine[rnm]?|Lange|Obere[rn]?|Untere[rn]?|Hohe[rn]?|Sankt|St\.|Van)[^\S\n]+(?:(?:den|der|dem|de)[^\S\n]+)?){0,3}\p{L}[\p{L}\p{M}'’.-]*(?:${either(String.raw`stra(?:ß|ss)en?|str\.|weg|gasse|platz|allee|ring|damm|ufer|promenade|chaussee|steig|stieg|pfad|markt|hof|höfe|graben|zeile|wall|park|laan|straat|plein|gracht|kade`)})[^\S\n]+${NO}`,
+  String.raw`(?:(?:Am|An|Auf|Im|In|Zum|Zur|Unter|Hinter|Vor|Bei|Alte[rnm]?|Neue[rnm]?|Große[rnm]?|Kleine[rnm]?|Lange|Obere[rn]?|Untere[rn]?|Hohe[rn]?|Sankt|St\.|Van)[^\S\n]+(?:(?:den|der|dem|de)[^\S\n]+)?){0,3}\p{L}[\p{L}\p{M}'’.-]{0,59}(?:${either(String.raw`stra(?:ß|ss)en?|str\.|weg|gasse|platz|allee|ring|damm|ufer|promenade|chaussee|steig|stieg|pfad|markt|hof|höfe|graben|zeile|wall|park|laan|straat|plein|gracht|kade`)})[^\S\n]+${NO}`,
   String.raw`(?:Straße|Strasse|Platz|Allee|Weg|Markt)[^\S\n]+(?:(?:de[rsm]|zu[mr]?|am|an)[^\S\n]+(?:\p{L}+[^\S\n]+){1,3})?${NO}`,
   // Hinter den Höfen 64: any noun, so the postal code has to follow
   String.raw`(?:Am|An|Auf|Im|In|Zum|Zur|Unter|Hinter|Vor|Bei)[^\S\n]+(?:(?:den|der|dem)[^\S\n]+)?(?:${LARGE_WORD}[^\S\n]+){1,2}${NO}(?=\s*[,\n]\s*(?:[A-Z]{1,2}-)?\d{4,5}[^\S\n]+\p{Lu})`,
@@ -359,7 +368,7 @@ const STREET = [
   String.raw`(?:${either(String.raw`calle|c/|cl\.|avenida|avda?\.?|plaza|pza\.?|paseo|pº|travesía|ronda|camino|carretera|ctra\.?|glorieta|pasaje|callejón|cuesta|rambla|carrer|rúa|vía|via|viale|piazza|corso|vicolo|largo|ul\.|ulica|al\.|aleja|pl\.|rua`)})[^\S\n]*${SMALL_ES}${LARGE_WORD}(?:[^\S\n]+${SMALL_ES}${LARGE_WORD}){0,4}[^\S\n]*,?[^\S\n]*(?:n(?:úm)?\.?\s?º?\s?)?${NO}`,
   String.raw`(?:Postfach|P\.?\s?O\.?\s?Box|Boîte postale|B\.P\.|BP|Apartado(?: de [Cc]orreos)?|Casella postale|Postbus|Skrytka pocztowa)[^\S\n]+\d(?:[\d ]{0,8}\d)?`,
 ].map((source) => `(?:${source})`).join('|')
-const TOWN_WORD = String.raw`(?:(?:St|Ste|Sta|Bad|Gr|Kl|Hl)\.[ ]?|[LldD]['’])?\p{Lu}[\p{L}\p{M}'’-]*`
+const TOWN_WORD = String.raw`(?:(?:St|Ste|Sta|Bad|Gr|Kl|Hl)\.[ ]?|[LldD]['’])?\p{Lu}[\p{L}\p{M}'’-]{0,59}`
 const TOWN = String.raw`(?!(?:Herrn?|Frau|Mr|Mrs|Tel|Telefon|Phone|Fax|Email|E-Mail)(?!\p{L}))${TOWN_WORD}(?:[ ](?:(?:am|an|der|den|ob|im|in|bei|sur|sous|lès|en|de|del|la|le|les|el|upon|on|of|du)[ ]){0,3}${TOWN_WORD}){0,3}(?:[ ]\(\p{Lu}[\p{L}. ]{1,24}\))?`
 const POSTCODE = [
   // Portland, OR 97205
@@ -372,7 +381,7 @@ const POSTCODE = [
 const COUNTRY = String.raw`Deutschland|Germany|Allemagne|Alemania|Österreich|Austria|Autriche|Schweiz|Switzerland|Suisse|Suiza|France|Frankreich|Francia|Italia|Italy|Italien|Italie|España|Spain|Spanien|Espagne|Nederland|Netherlands|Niederlande|Polska|Poland|Polen|United Kingdom|UK|England|Scotland|Wales|Ireland|Irland|India|Indien|USA|U\.S\.A\.|United States`
 const BETWEEN = String.raw`(?:\s*[,;·|/]\s*|[^\S\n]*\n[^\S\n]*|[^\S\n]+(?:in|à|en|at)?[^\S\n]*|\s+[–-]\s+)`
 const TAIL = String.raw`${FLAT}(?:${BETWEEN}(?:${POSTCODE}))?(?:${BETWEEN}(?:${COUNTRY})(?![\p{L}]))?`
-const WHOLE = new RegExp(`(?<![\\p{L}\\p{N}.-])(?:${STREET})(?![\\p{L}\\p{N}])${TAIL}`, 'gu')
+const WHOLE = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}.-])(?:${STREET})(?![\\p{L}\\p{N}])${TAIL}`, 'gu')
 const TAIL_HERE = new RegExp(TAIL, 'uy')
 const NO_BEHIND = new RegExp(String.raw`[,\s]{0,2}${NO}(?![\p{L}\p{N}])`, 'uy')
 

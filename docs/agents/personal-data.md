@@ -165,4 +165,7 @@ person that their name is never read.
 - Who somebody is without a name: "the mayor of Hallstatt", "my neighbour with the red boat".
 - Text in pictures and scans.
 - A number of a country that the table does not name, and one without its word.
+- The reason that a colleague writes for a stop, a release or a setting, and their note beside a page: it is kept as written, because a stop has to work also while
+  nothing can be looked at. A model that hears of a stop gets the reason through the checks like every text, but everybody who may see the stop reads it, so write
+  "this customer", not a name.
 - Everything that an area has put on `let_through`, which is each of these kinds until somebody changes it.
