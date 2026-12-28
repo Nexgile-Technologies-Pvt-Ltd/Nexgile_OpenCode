@@ -160,7 +160,7 @@ describe('policy', () => {
   })
 
   test('a policy never saved has version 0 and no updatedAt; a stale write names the current version', () => {
-    const fresh = { allowedModels: null, allowedMcpServers: null, defaultPermissionMode: null, allowWorkspaceConnections: true, defaultConnectionSlug: null, version: 0, updatedAt: null }
+    const fresh = { allowedModels: null, allowedMcpServers: null, defaultPermissionMode: null, allowBypassPermissions: true, allowWorkspaceConnections: true, defaultConnectionSlug: null, version: 0, updatedAt: null }
     expect(AiPolicy.parse(fresh)).toEqual(fresh)
     expect(AiVersionConflictDetails.parse({ reason: 'version_conflict', currentVersion: 3 })).toEqual({ reason: 'version_conflict', currentVersion: 3 })
   })
