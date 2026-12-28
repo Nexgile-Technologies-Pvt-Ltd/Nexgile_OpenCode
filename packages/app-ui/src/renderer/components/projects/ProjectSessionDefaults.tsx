@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { SettingsMenuSelect } from '@/components/settings'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
+import { useAvailablePermissionModes, usePermittedPermissionMode } from '@/hooks/useAvailablePermissionModes'
 import { getModelShortName } from '@config/models'
 import { connectionModelChoices } from '@/lib/connection-models'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
@@ -34,6 +34,7 @@ export function ProjectSessionDefaultsSetting({ workspaceId, project }: { worksp
   const { t } = useTranslation()
   const { llmConnections } = useAppShellContext()
   const modes = useAvailablePermissionModes()
+  const permitted = usePermittedPermissionMode()
   const labelId = useId()
   const [value, setValue] = React.useState<ProjectSessionDefaults>(project.config.sessionDefaults ?? {})
 
@@ -76,8 +77,7 @@ export function ProjectSessionDefaultsSetting({ workspaceId, project }: { worksp
   ]
   const permissionModes = [
     { value: '', label: t('projectSettings.sessionDefaults.workspaceDefault') },
-    ...(value.permissionMode && !modes.includes(value.permissionMode) ? [...modes, value.permissionMode] : modes)
-      .map(mode => ({ value: mode, label: t(MODE_LABEL_KEYS[mode]) })),
+    ...modes.map(mode => ({ value: mode, label: t(MODE_LABEL_KEYS[mode]) })),
   ]
 
   return (
@@ -113,7 +113,7 @@ export function ProjectSessionDefaultsSetting({ workspaceId, project }: { worksp
         <Choice label={t('projectSettings.sessionDefaults.permissions')}>
           <SettingsMenuSelect
             aria-label={t('projectSettings.sessionDefaults.permissions')}
-            value={value.permissionMode ?? ''}
+            value={value.permissionMode ? permitted(value.permissionMode) : ''}
             options={permissionModes}
             onValueChange={(mode) => void save({ permissionMode: (mode || undefined) as PermissionMode | undefined })}
           />

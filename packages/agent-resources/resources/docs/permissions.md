@@ -14,7 +14,7 @@ This guide explains the permission levels and how to configure custom permission
 | **Auto** (default for new chats) | `guarded` | Reads and edits inside the chat's folders run. Every other action is checked by a reviewer model first, which blocks what it judges unsafe or outside your request, and the agent is told why. After 3 blocks in a row or 20 in a chat, Auto goes back to asking until you approve an action. With no answer from the reviewer the action asks; in a session nobody is watching it is refused. |
 | **Bypass permissions** | `allow-all` | Everything runs without asking, except permanently deleting files, which always asks. |
 
-The names in the second column are what configuration files, automations and `spawn_session` use. Earlier versions of the app called the levels Ask to Edit (`ask`), Explore (`safe`), Guarded (`guarded`) and Execute (`allow-all`); chats and files from then load unchanged.
+The names in the second column are what configuration files, automations and `spawn_session` use. An organisation can forbid Bypass permissions (`allowBypassPermissions` in the [managed settings](./managed-settings.md), or its AI policies in the web app): the level is then not offered, and a chat, a project, an automation or a task that asks for it runs with Auto. Earlier versions of the app called the levels Ask to Edit (`ask`), Explore (`safe`), Guarded (`guarded`) and Execute (`allow-all`); chats and files from then load unchanged.
 
 The reviewer of Auto is set under **Settings → Permissions → Auto mode**: its connection and model, and notes on the hosts and repositories you trust. It sees your messages and the agent's tool calls, never what a tool returned.
 

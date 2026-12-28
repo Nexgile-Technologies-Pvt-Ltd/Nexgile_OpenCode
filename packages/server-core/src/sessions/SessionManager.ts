@@ -162,6 +162,8 @@ export class SessionManager implements ISessionManager {
   configWatchers: Map<string, ConfigWatcher> = new Map()
   // Automation systems for workspace event automations - one per workspace (includes scheduler, diffing, and handlers)
   automationSystems: Map<string, AutomationSystem> = new Map()
+  /** Ends following the organization's policy on permission levels (set by `initialize`). */
+  stopWatchingPolicy?: () => void
   // File hooks (E7-3): File Create / Save / Delete hook files, per watched project root
   fileHookWatchers = new FileHookWatchers({
     startAgent: async (target, request) => {
@@ -1703,6 +1705,9 @@ export class SessionManager implements ISessionManager {
   cleanup(): void {
     sessionLog.info('Cleaning up resources...')
     this.quitting = true
+
+    this.stopWatchingPolicy?.()
+    this.stopWatchingPolicy = undefined
 
     // Stop the file hook watchers (E7-3)
     this.fileHookWatchers?.dispose()

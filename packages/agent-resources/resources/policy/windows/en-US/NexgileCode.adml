@@ -15,6 +15,11 @@ Users can still switch the mode inside a chat. The workspace default mode is loc
       <string id="Mode_Ask">Ask to Edit</string>
       <string id="Mode_Execute">Execute</string>
 
+      <string id="AllowBypassPermissions">Allow Bypass permissions</string>
+      <string id="AllowBypassPermissions_Explain">Whether anything may run with Bypass permissions, the level at which the agent never asks (called Execute in earlier versions).
+
+Disabled: the level is not offered, and a chat, project, automation or task that asks for it runs with Auto, where a reviewer model checks each action that reaches outside the chat's folders. Enabled or not configured: everybody can choose it.</string>
+
       <string id="AllowedModels">Allowed models</string>
       <string id="AllowedModels_Explain">The models users may chat with, one model ID per line. * matches any run of characters and ? one character, ignoring case (for example claude-sonnet-* or deepseek-chat).
 
@@ -37,6 +42,10 @@ Team steering is read-only in the app and wins over a workspace or global steeri
       <string id="UpdateChannel_Explain">Which releases Nexgile Code updates to. Stable gets tested releases; Beta gets new features first. The update channel setting is locked to this value.</string>
       <string id="Channel_Stable">Stable</string>
       <string id="Channel_Beta">Beta</string>
+      <string id="AppUpdates">Updates of the app</string>
+      <string id="AppUpdates_Explain">Who installs new versions of Nexgile Code. Off: your organization does, for example with Intune or Configuration Manager. The app then never looks for, downloads or installs a version, also not when the user asks. Automatic: the app updates itself, as it does without this policy. With Off, security fixes also arrive only when you install them.</string>
+      <string id="AppUpdates_Off">Off, the organization installs new versions</string>
+      <string id="AppUpdates_Automatic">Automatic</string>
     </stringTable>
     <presentationTable>
       <presentation id="DefaultPermissionMode">
@@ -56,6 +65,9 @@ Team steering is read-only in the app and wins over a workspace or global steeri
       </presentation>
       <presentation id="UpdateChannel">
         <dropdownList refId="UpdateChannel" noSort="true" defaultItem="0">Channel:</dropdownList>
+      </presentation>
+      <presentation id="AppUpdates">
+        <dropdownList refId="AppUpdates" noSort="true" defaultItem="0">Updates:</dropdownList>
       </presentation>
     </presentationTable>
   </resources>

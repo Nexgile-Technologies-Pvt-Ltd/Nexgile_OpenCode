@@ -35,6 +35,7 @@ import { SkillSelectorPopover } from '@/components/ui/SkillSelectorPopover'
 import { WorkingDirectorySelector } from '../input/WorkingDirectorySelector'
 import type { LoadedSource, LoadedSkill } from '../../../../shared/types'
 import { useAllowedModels } from '@/hooks/useManagedSettings'
+import { usePermittedPermissionMode } from '@/hooks/useAvailablePermissionModes'
 import { permissionLevelLabelKey } from '@/lib/permission-labels'
 
 // Client-side fallback for async generate, for a result push that never arrives. The server
@@ -578,6 +579,8 @@ export function TaskEditor({
   // behavior is unchanged; edit mode prefills from the spec. Persisted to defaults.permissionMode so
   // subtask autonomy is explicit + visible, never a hidden runner default.
   const [permissionMode, setPermissionMode] = React.useState<TaskPermissionMode>('allow-all')
+  // The autonomous choice is Auto, by name too, where the organization forbids Bypass permissions
+  const permittedMode = usePermittedPermissionMode()
   // The task's project binding at load (edit mode). Floor for buildSpec so leaving the picker on
   // "No Project" can't silently drop a binding, and the gate for whether "No Project" is offered.
   const [boundProjectId, setBoundProjectId] = React.useState('')
@@ -1151,13 +1154,13 @@ export function TaskEditor({
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <SelectButton style={{ width: 168 }}>
-                    <span className="truncate">{t(permissionLevelLabelKey(permissionMode))}</span>
+                    <span className="truncate">{t(permissionLevelLabelKey(permittedMode(permissionMode)))}</span>
                   </SelectButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="min-w-[160px]">
                   {(['allow-all', 'ask', 'safe'] as const).map((m) => (
                     <DropdownMenuItem key={m} onSelect={() => setPermissionMode(m)}>
-                      <span className="truncate">{t(permissionLevelLabelKey(m))}</span>
+                      <span className="truncate">{t(permissionLevelLabelKey(permittedMode(m)))}</span>
                       {permissionMode === m && <Check className="ml-auto shrink-0" strokeWidth={2} />}
                     </DropdownMenuItem>
                   ))}

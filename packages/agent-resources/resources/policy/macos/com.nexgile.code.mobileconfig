@@ -25,6 +25,10 @@
       <key>DefaultPermissionMode</key>
       <string>ask</string>
 
+      <!-- false: nothing runs with "Bypass permissions"; whatever asks for it gets Auto -->
+      <key>AllowBypassPermissions</key>
+      <false/>
+
       <key>AllowedModels</key>
       <array>
         <string>claude-sonnet-*</string>
@@ -53,6 +57,10 @@ Never commit secrets. Use the company secret store for credentials.</string>
 
       <key>UpdateChannel</key>
       <string>stable</string>
+
+      <!-- "off" where your organization installs each version itself (Jamf, Intune); "automatic": the app updates itself -->
+      <key>AppUpdates</key>
+      <string>automatic</string>
     </dict>
   </array>
   <key>PayloadDisplayName</key>

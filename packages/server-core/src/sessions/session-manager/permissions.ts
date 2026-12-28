@@ -14,6 +14,7 @@ import {
   resumeAutoMode,
   type PermissionMode,
 } from '@nexgile/shared/agent'
+import { getManagedSettings, isPermissionModeAllowed, permittedPermissionMode } from '@nexgile/shared/managed-settings'
 import { sourceExists } from '@nexgile/shared/sources'
 import { lastPersonMessageId } from './prompt-suggestions'
 import { sessionLog } from './runtime'
@@ -186,9 +187,23 @@ export function forgetAllowedCalls(this: SessionManager, workspaceId: string): v
 }
 
 /**
- * Set the permission mode for a session ('safe', 'ask', 'guarded', 'allow-all')
+ * The organization's policy on Bypass permissions changed: the sessions that run at a level it forbids go on in Auto,
+ * and their windows show it. (A running turn's next check already follows the policy, see the mode manager.)
  */
-export function setSessionPermissionMode(this: SessionManager, sessionId: string, mode: PermissionMode): void {
+export function applyPermissionPolicy(this: SessionManager): void {
+  for (const managed of this.sessions.values()) {
+    if (managed.permissionMode && !isPermissionModeAllowed(getManagedSettings(), managed.permissionMode)) {
+      this.setSessionPermissionMode(managed.id, managed.permissionMode)
+    }
+  }
+}
+
+/**
+ * Set the permission mode for a session ('safe', 'ask', 'guarded', 'allow-all'). A level the
+ * organization forbids becomes the one it leaves.
+ */
+export function setSessionPermissionMode(this: SessionManager, sessionId: string, requested: PermissionMode): void {
+  const mode = permittedPermissionMode(getManagedSettings(), requested)
   const managed = this.sessions.get(sessionId)
   if (managed) {
     const previousManagedMode = managed.permissionMode ?? 'ask'

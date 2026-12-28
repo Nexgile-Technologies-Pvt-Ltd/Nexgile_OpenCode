@@ -29,6 +29,7 @@ const MAY_SAY_IT: Readonly<Record<string, string>> = {
   "onboarding.providerForm.groupLocal": "models that run on the person's computer",
   "projectSettings.keepAwake.unavailable": "a setting of the desktop app",
   "settings.ai.decisions.": "a local model",
+  "settings.about.updatesOffDesc": "the updates of the desktop app",
   "settings.background.": "a settings page of the desktop app",
   "settings.browser.": "the browsers installed beside the desktop app",
   "settings.extensions.vscode.": "the VS Code installed beside the desktop app",

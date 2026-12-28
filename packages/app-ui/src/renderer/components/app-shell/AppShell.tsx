@@ -148,6 +148,7 @@ import { CrashReportingConsentPrompt } from "@/components/CrashReportingConsent"
 import { skillsAtom } from "@/atoms/skills"
 import { panelStackAtom, panelCountAtom, focusedPanelIdAtom, focusedSessionIdAtom, focusNextPanelAtom, focusPrevPanelAtom, movePanelAtom, parseSessionIdFromRoute } from "@/atoms/panel-stack"
 import { type SessionStatusId, type SessionStatus, statusConfigsToSessionStatuses } from "@/config/session-status-config"
+import { useAvailablePermissionModes } from "@/hooks/useAvailablePermissionModes"
 import { useStatuses } from "@/hooks/useStatuses"
 import { useLabels } from "@/hooks/useLabels"
 import { useViews } from "@/hooks/useViews"
@@ -1135,13 +1136,15 @@ function AppShellContent({
     dispatchFocusInputEvent({ sessionId: targetSessionId })
   }, [])
 
+  const permittedModes = useAvailablePermissionModes()
   useAction('chat.cyclePermissionMode', () => {
     if (effectiveSessionId) {
       const currentOptions = contextValue.sessionOptions.get(effectiveSessionId)
       const currentMode = currentOptions?.permissionMode ?? 'ask'
       // Cycle in Claude Code's order (Manual → Edit automatically → Plan → Auto) through the
-      // workspace's enabled modes
-      const modes = permissionModeCycle(enabledModes.length >= 2 ? enabledModes : DEFAULT_PERMISSION_MODES)
+      // workspace's enabled modes, without the one the organization may forbid
+      const cycled = enabledModes.filter(mode => permittedModes.includes(mode))
+      const modes = permissionModeCycle(cycled.length >= 2 ? cycled : DEFAULT_PERMISSION_MODES)
       const currentIndex = modes.indexOf(currentMode)
       // If current mode not in enabled list, jump to first enabled mode
       const nextIndex = currentIndex === -1 ? 0 : (currentIndex + 1) % modes.length

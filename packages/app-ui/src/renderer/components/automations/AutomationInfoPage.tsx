@@ -28,6 +28,7 @@ import { AutomationActionRow } from './AutomationActionRow'
 import { AutomationTestPanel } from './AutomationTestPanel'
 import { AutomationEventTimeline } from './AutomationEventTimeline'
 import { PhaseBadge } from './PhaseBadge'
+import { usePermittedPermissionMode } from '@/hooks/useAvailablePermissionModes'
 import { getEventDisplayName, getPermissionDisplayName, flattenConditions, type AutomationListItem, type ExecutionEntry, type TestResult } from './types'
 import { describeCron, editedAutomationNote, upcomingRuns } from './utils'
 
@@ -60,6 +61,7 @@ export function AutomationInfoPage({
 }: AutomationInfoPageProps) {
   const { t } = useTranslation()
   const workspace = useActiveWorkspace()
+  const permittedMode = usePermittedPermissionMode()
   const projects = useAtomValue(projectsAtom)
   const project = automation.projectId ? projects.find(p => p.config.id === automation.projectId) : undefined
   const runAt = automation.runAt && !Number.isNaN(Date.parse(automation.runAt)) ? new Date(automation.runAt) : null
@@ -238,7 +240,7 @@ export function AutomationInfoPage({
                 )}
               </Info_Table.Row>
             )}
-            <Info_Table.Row label={t('automations.labelAccessLevel')} value={getPermissionDisplayName(automation.permissionMode)} />
+            <Info_Table.Row label={t('automations.labelAccessLevel')} value={getPermissionDisplayName(automation.permissionMode && permittedMode(automation.permissionMode))} />
             <Info_Table.Row label={t('automations.labelStatus')}>
               {/* Enabled is not the same as running: a skipped entry is enabled but never fires */}
               <Info_Badge color={!automation.enabled ? 'default' : automation.issues ? 'destructive' : 'success'} dot>

@@ -7,6 +7,7 @@ import { anyoneDrafts, getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { perf } from '@nexgile/shared/utils'
 import { isValidThinkingLevel, THINKING_LEVEL_IDS } from '@nexgile/shared/agent/thinking-levels'
 import { isPermissionMode, PERMISSION_MODE_ORDER } from '@nexgile/shared/agent/modes'
+import { getManagedSettings, permissionModeNotAllowedMessage } from '@nexgile/shared/managed-settings'
 
 const VALID_THINKING_LEVELS_LIST = THINKING_LEVEL_IDS.map(id => `'${id}'`).join(', ')
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
@@ -547,12 +548,16 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         // Track which session each window is viewing (for unread state machine)
         if (command.viewing === false) return sessionManager.endActiveViewing(ctx.clientId, sessionId)
         return sessionManager.setActiveViewingSession(sessionId, ctx.clientId)
-      case 'setPermissionMode':
+      case 'setPermissionMode': {
         // An unknown mode would fall through to Explore's checks in shouldAllowToolInMode.
         if (!isPermissionMode(command.mode)) {
           throw new Error(`Invalid permission mode: ${String(command.mode)}. Valid values: ${PERMISSION_MODE_ORDER.join(', ')}`)
         }
+        // The app does not offer a level the organization forbids; asked for anyway, it is refused in words
+        const forbidden = permissionModeNotAllowedMessage(getManagedSettings(), command.mode)
+        if (forbidden) throw new Error(forbidden)
         return sessionManager.setSessionPermissionMode(sessionId, command.mode)
+      }
       case 'setThinkingLevel':
         // Validate thinking level before passing to session manager
         if (!isValidThinkingLevel(command.level)) {

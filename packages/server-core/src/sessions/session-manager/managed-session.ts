@@ -5,6 +5,7 @@
  */
 
 import { normalizeSessionModeSlug } from '@nexgile/shared/modes'
+import { getManagedSettings, permittedPermissionMode } from '@nexgile/shared/managed-settings'
 import { basename } from 'path'
 import type { PermissionMode, AuthRequest } from '@nexgile/shared/agent'
 import type { AgentBackend } from '@nexgile/shared/agent/backend'
@@ -545,6 +546,9 @@ export function createManagedSession(
     // Caller overrides (permissionMode defaults, thinkingLevel, messagesLoaded, etc.)
     ...overrides,
   } as ManagedSession
+
+  // A chat that was saved with a level the organization forbids since, a task or an automation runs at the one it leaves
+  if (managed.permissionMode) managed.permissionMode = permittedPermissionMode(getManagedSettings(), managed.permissionMode)
 
   if (managed.branchFromMessageId && !managed.branchContextStrategy) {
     managed.branchContextStrategy = managed.branchFromSdkSessionId

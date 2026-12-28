@@ -76,6 +76,18 @@ describe('parseManagedSettings', () => {
     expect(parseManagedSettings({ defaultPermissionMode: 'guarded' }, 't').settings.defaultPermissionMode).toBe('guarded');
   });
 
+  it('reads who installs new versions as words or as a switch (JSON, plist boolean, REG_DWORD)', () => {
+    const read = (value: unknown) => parseManagedSettings({ AppUpdates: value }, 't').settings.appUpdates;
+    for (const off of ['off', 'Off ', false, 0, '0', 'false']) expect(read(off)).toBe('off');
+    for (const on of ['automatic', 'Automatic', 'on', true, 1, '1', 'true']) expect(read(on)).toBe('automatic');
+    // What says neither is named and leaves the app as it was
+    for (const neither of ['never', 2, null, [], {}]) {
+      const { settings, problems } = parseManagedSettings({ appUpdates: neither }, 't');
+      expect(settings).toEqual({});
+      expect(problems).toMatchObject([{ key: 'appUpdates', message: expect.stringContaining('use automatic or off') }]);
+    }
+  });
+
   it('reports bad values and keeps the good ones', () => {
     const { settings, problems } = parseManagedSettings({
       defaultPermissionMode: 'yolo',

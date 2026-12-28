@@ -16,6 +16,9 @@ import type { ManagedArtifactsPolicy } from '../artifacts/policy.ts';
 export type UpdateChannel = 'stable' | 'beta';
 export const UPDATE_CHANNELS: readonly UpdateChannel[] = ['stable', 'beta'] as const;
 
+/** Who puts new versions on the computer: the app itself, or the organization's own software distribution (`off`). */
+export type AppUpdates = 'automatic' | 'off';
+
 /** One team steering file pushed by the organization. */
 export interface ManagedSteeringDocument {
   /** Steering name (`#name`); front matter `name` wins over it. */
@@ -28,6 +31,11 @@ export interface ManagedSteeringDocument {
 export interface ManagedSettings {
   /** Permission mode new sessions start in (overrides workspace and app defaults). */
   defaultPermissionMode?: PermissionMode;
+  /**
+   * `false`: nothing runs with Bypass permissions. A chat, a task, an automation or an agent that asks for it
+   * runs in Auto, where a reviewer checks each action that leaves the chat's folders.
+   */
+  allowBypassPermissions?: boolean;
   /** Model ids (globs, `*` = any characters) the app may use. Empty list = no model. */
   allowedModels?: string[];
   /**
@@ -42,6 +50,11 @@ export interface ManagedSettings {
   teamSteeringPaths?: string[];
   /** Update channel the app follows. */
   updateChannel?: UpdateChannel;
+  /**
+   * `off`: the app never looks for, downloads or installs a version, also not when asked, because the
+   * organization installs each version itself (Intune, Configuration Manager, Jamf, a package repository).
+   */
+  appUpdates?: AppUpdates;
   /**
    * The organisation's skills policy (SKL-04): the Coding Agent's
    * `skills-policy.json` object. A value that cannot be used fails closed.
@@ -59,11 +72,13 @@ export type ManagedSettingKey = keyof ManagedSettings;
 
 export const MANAGED_SETTING_KEYS: readonly ManagedSettingKey[] = [
   'defaultPermissionMode',
+  'allowBypassPermissions',
   'allowedModels',
   'allowedMcpServers',
   'teamSteering',
   'teamSteeringPaths',
   'updateChannel',
+  'appUpdates',
   'skillsPolicy',
   'artifacts',
 ] as const;

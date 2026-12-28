@@ -32,6 +32,12 @@
         </enum>
       </elements>
     </policy>
+    <policy name="AllowBypassPermissions" class="Both" displayName="$(string.AllowBypassPermissions)" explainText="$(string.AllowBypassPermissions_Explain)" key="SOFTWARE\Policies\Nexgile\NexgileCode" valueName="AllowBypassPermissions">
+      <parentCategory ref="NexgileCode" />
+      <supportedOn ref="SUPPORTED_NexgileCode_1" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
     <policy name="AllowedModels" class="Both" displayName="$(string.AllowedModels)" explainText="$(string.AllowedModels_Explain)" presentation="$(presentation.AllowedModels)" key="SOFTWARE\Policies\Nexgile\NexgileCode">
       <parentCategory ref="NexgileCode" />
       <supportedOn ref="SUPPORTED_NexgileCode_1" />
@@ -67,6 +73,16 @@
         <enum id="UpdateChannel" valueName="UpdateChannel" required="true">
           <item displayName="$(string.Channel_Stable)"><value><string>stable</string></value></item>
           <item displayName="$(string.Channel_Beta)"><value><string>beta</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="AppUpdates" class="Both" displayName="$(string.AppUpdates)" explainText="$(string.AppUpdates_Explain)" presentation="$(presentation.AppUpdates)" key="SOFTWARE\Policies\Nexgile\NexgileCode">
+      <parentCategory ref="NexgileCode" />
+      <supportedOn ref="SUPPORTED_NexgileCode_1" />
+      <elements>
+        <enum id="AppUpdates" valueName="AppUpdates" required="true">
+          <item displayName="$(string.AppUpdates_Off)"><value><string>off</string></value></item>
+          <item displayName="$(string.AppUpdates_Automatic)"><value><string>automatic</string></value></item>
         </enum>
       </elements>
     </policy>

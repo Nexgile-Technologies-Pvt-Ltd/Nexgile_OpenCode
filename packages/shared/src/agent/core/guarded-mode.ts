@@ -31,6 +31,8 @@ import { lstatSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { resolveConfigDir } from '../../config/paths.ts';
+import { isPermissionModeAllowed } from '../../managed-settings/match.ts';
+import { getRuntimeManagedSettings } from '../../managed-settings/runtime.ts';
 import { getPermissionModeDiagnostics, isReadOnlyBashCommandWithConfig, shouldAllowToolInMode } from '../mode-manager.ts';
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
 import { evaluateApiEndpointPolicy } from '../source-policy.ts';
@@ -450,7 +452,7 @@ export async function applyGuardedModeCheck(
       return {
         type: 'block',
         reason: `Auto mode did not run this action (${note}): ${call!.description}. `
-          + 'Nobody is watching this session to approve it. Run it from an attended session, or switch this one to Bypass permissions.',
+          + `Nobody is watching this session to approve it. Run it from an attended session${isPermissionModeAllowed(getRuntimeManagedSettings(), 'allow-all') ? ', or switch this one to Bypass permissions' : ''}.`,
       };
     }
     return {

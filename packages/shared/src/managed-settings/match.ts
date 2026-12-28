@@ -1,10 +1,11 @@
 /**
- * Allow-list matching for managed settings. Browser-safe and pure.
+ * Allow-list matching for managed settings, and the permission levels they leave. Browser-safe and pure.
  *
  * Patterns are globs matched against the whole value, ignoring case:
  * `*` is any run of characters (including `/`), `?` is one character.
  */
 
+import type { PermissionMode } from '../agent/mode-types.ts';
 import type { ManagedSettings } from './types.ts';
 
 /** The Auto model sentinel (agent/model-router.ts); it resolves to an allowed model each turn. */
@@ -126,4 +127,22 @@ export function mcpServerNotAllowedMessage(settings: Pick<ManagedSettings, 'allo
   if (isMcpServerAllowed(settings, server)) return null;
   const label = server.name ?? server.slug ?? server.url ?? [server.command, ...(server.args ?? [])].filter(Boolean).join(' ');
   return `Your organisation does not allow the MCP server "${label || 'unknown'}" (managed settings: allowedMcpServers).`;
+}
+
+/** Whether the organization lets anything run at this permission level. Only Bypass permissions can be forbidden. */
+export function isPermissionModeAllowed(settings: Pick<ManagedSettings, 'allowBypassPermissions'>, mode: PermissionMode): boolean {
+  return mode !== 'allow-all' || settings.allowBypassPermissions !== false;
+}
+
+/**
+ * The level something runs at that asks for `mode`: the level itself, or Auto where the organization forbids Bypass
+ * permissions. Auto also works where nobody can answer (tasks, automations): what its reviewer refuses is refused.
+ */
+export function permittedPermissionMode(settings: Pick<ManagedSettings, 'allowBypassPermissions'>, mode: PermissionMode): PermissionMode {
+  return isPermissionModeAllowed(settings, mode) ? mode : 'guarded';
+}
+
+/** What a person hears who chooses a level the organization forbids, or null when it is allowed. */
+export function permissionModeNotAllowedMessage(settings: Pick<ManagedSettings, 'allowBypassPermissions'>, mode: PermissionMode): string | null {
+  return isPermissionModeAllowed(settings, mode) ? null : 'Your organisation does not allow Bypass permissions. Choose Auto or a stricter level.';
 }

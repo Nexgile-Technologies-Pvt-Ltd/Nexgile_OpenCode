@@ -33,7 +33,7 @@ import { getPiTurnAnchor, copyPiTurnAnchorsForBranch, isClaudeMessageUuid, getCl
 import { createManagedSession, managedToSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
-import { getManagedSettings, isModelAllowed, modelNotAllowedMessage } from '@nexgile/shared/managed-settings'
+import { getManagedSettings, isModelAllowed, modelNotAllowedMessage, permittedPermissionMode } from '@nexgile/shared/managed-settings'
 import { isAutoModel } from '@nexgile/shared/agent/model-router'
 import { rememberedEffortFor } from '@nexgile/shared/agent/thinking-levels'
 import { getAllowedConnectionModel as getUtilityModelFallback } from '@nexgile/shared/config'
@@ -119,11 +119,12 @@ export async function createSession(
     throw new Error(`Invalid permission mode: ${String(options.permissionMode)}. Valid values: explore, ask, guarded, execute`)
   }
   // An organization's managed default (issue #79) takes precedence over the workspace and app defaults.
-  const defaultPermissionMode = requestedPermissionMode
+  // Whoever asks for Bypass permissions gets Auto where the organization forbids it.
+  const defaultPermissionMode = permittedPermissionMode(getManagedSettings(), requestedPermissionMode
     ?? getManagedSettings().defaultPermissionMode
     ?? projectDefaults?.permissionMode
     ?? wsConfig?.defaults?.permissionMode
-    ?? globalDefaults.workspaceDefaults.permissionMode
+    ?? globalDefaults.workspaceDefaults.permissionMode)
 
   const userDefaultWorkingDir = wsConfig?.defaults?.workingDirectory || undefined
   // Resolve thinking level with caller-first precedence, matching permissionMode above:
@@ -574,7 +575,7 @@ export async function createSession(
   // A project's thread or coordinator keeps the mode its project chose (never a branch of one)
   if (options?.modeLocked && !validatedBranch) managed.modeLocked = true
   if (customAgent) {
-    if (customAgent.permissions?.mode && !options?.permissionMode) managed.permissionMode = customAgent.permissions.mode
+    if (customAgent.permissions?.mode && !options?.permissionMode) managed.permissionMode = permittedPermissionMode(getManagedSettings(), customAgent.permissions.mode)
     if (customAgent.model && !options?.model) managed.model = customAgent.model
     if (!options?.enabledSourceSlugs) managed.enabledSourceSlugs = withAgentSources(managed.enabledSourceSlugs, customAgent)
     sessionLog.info(`Session ${storedSession.id}: custom agent "${customAgent.id}" (${customAgent.scope})`)

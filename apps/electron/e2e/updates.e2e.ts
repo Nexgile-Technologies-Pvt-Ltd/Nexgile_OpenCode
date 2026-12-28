@@ -20,6 +20,9 @@
  * unpackaged app). An update whose list names another hash, whose signature is another
  * key's, or whose folder serves an older release's file with that release's own signed list
  * (`replay`), is downloaded but never installed; a non-HTTPS update host is ignored.
+ *
+ * The managed setting `appUpdates: off` (an organization that installs each version itself): nothing is asked of the
+ * release area, offered or installed, and an update that was ready before the policy arrived is taken back.
  */
 import { createHash, generateKeyPairSync, type KeyObject } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -31,7 +34,7 @@ import { expect, test } from './support/fixtures'
 import { createProfile, launchApp, REPO_ROOT, type AppProfile, type RunningApp } from './support/app'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
-import { openSettingsPage } from './support/settings-dialog'
+import { openSettingsPage, switchSettingsPage } from './support/settings-dialog'
 import { signUpdateSums, updateKeyId } from '../../../packages/shared/src/version/update-signature'
 
 const CURRENT_VERSION = (JSON.parse(readFileSync(join(REPO_ROOT, 'apps', 'electron', 'package.json'), 'utf-8')) as { version: string }).version
@@ -726,4 +729,85 @@ test('a non-HTTPS update host is ignored and named in main.log; http://127.0.0.1
     expect(log).toContain(`Update feed: ${releases.url}/releases/latest`)
     expect(log).not.toContain('is ignored')
   }
+})
+
+/** The organization's policy file, as NEXGILE_MANAGED_SETTINGS_FILE names it. */
+function policyFile(profile: AppProfile, settings: Record<string, unknown>): string {
+  const file = join(profile.home, 'managed-settings.json')
+  writeFileSync(file, JSON.stringify(settings))
+  return file
+}
+
+test('an organization that installs the versions itself: the app asks for nothing, offers nothing and installs nothing', async ({ launch, profile }, testInfo) => {
+  const { releases, appImage, marker, env } = await prepare(profile, ['99.0.0', CURRENT_VERSION])
+  releases.setLatest('99.0.0')
+  const installed = readFileSync(appImage, 'utf-8')
+  const running = await launch({
+    env: { ...env, NEXGILE_MANAGED_SETTINGS_FILE: policyFile(profile, { appUpdates: 'off' }) },
+  })
+  const { app, window, pageErrors } = running
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openSettingsPage(window, 'App')
+
+  // About says who installs new versions, in place of the controls
+  const about = aboutCard(window)
+  await expect(about.getByTestId('updates-off')).toHaveText('Set by your organisation')
+  await expect(about.getByText('Your organisation installs new versions of Nexgile Code on this computer.')).toBeVisible()
+  await expect(about.getByText(CURRENT_VERSION, { exact: true })).toBeVisible()
+  await expect(about.getByRole('button', { name: 'Install guide' })).toBeVisible()
+  for (const gone of ['Check Now', 'Choose version', 'Update channel', 'Download page']) {
+    await expect(about.getByRole('button', { name: gone })).toHaveCount(0)
+  }
+  await about.getByTestId('updates-off').scrollIntoViewIfNeeded()
+  await window.screenshot({ path: testInfo.outputPath('updates-off.png') })
+
+  // Asked directly, the main process refuses
+  const answers = await window.evaluate(async () => {
+    const api = (globalThis as unknown as { electronAPI: {
+      checkForUpdates(): Promise<unknown>
+      listUpdateVersions(): Promise<unknown>
+      installUpdateVersion(version: string): Promise<unknown>
+      installUpdate(): Promise<unknown>
+    } }).electronAPI
+    const answer = (asked: Promise<unknown>) => asked.then(() => 'accepted', (error: unknown) => (error instanceof Error ? error.message : String(error)))
+    return Promise.all([answer(api.checkForUpdates()), answer(api.listUpdateVersions()), answer(api.installUpdateVersion('99.0.0')), answer(api.installUpdate())])
+  })
+  for (const answer of answers) expect(answer).toContain('Your organisation installs new versions of Nexgile Code')
+
+  // Nothing was asked of the release area since the start, and quitting installs nothing
+  expect(await updaterLog(running)).toContain('managed setting appUpdates')
+  expect(pageErrors).toEqual([])
+  await app.close()
+  expect(releases.requests).toEqual([])
+  expect(readFileSync(appImage, 'utf-8')).toBe(installed)
+  expect(existsSync(marker)).toBe(false)
+})
+
+test('an update that was ready is taken back when the organization takes over the versions', async ({ launch, profile }) => {
+  const { releases, appImage, marker, env } = await prepare(profile, ['99.0.0', CURRENT_VERSION])
+  const file = policyFile(profile, { updateChannel: 'stable' })
+  const running = await launch({ env: { ...env, NEXGILE_MANAGED_SETTINGS_FILE: file } })
+  const { app, window, pageErrors } = running
+  const installed = readFileSync(appImage, 'utf-8')
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openSettingsPage(window, 'App')
+  releases.setLatest('99.0.0')
+  await checkNow(window)
+  await expect(window.getByRole('button', { name: 'Restart to Update to v99.0.0' })).toBeVisible({ timeout: 60_000 })
+  expect(await pendingDownloads(running)).not.toEqual([])
+
+  // The policy arrives; Check again reads it at once, as the app does by itself every 15 minutes
+  policyFile(profile, { updateChannel: 'stable', appUpdates: 'off' })
+  await switchSettingsPage(window, 'Enterprise')
+  await window.getByRole('button', { name: 'Check again' }).click()
+  await expect(window.getByTestId('managed-setting-appUpdates')).toHaveText('Off, your organisation installs new versions')
+  await switchSettingsPage(window, 'App')
+  await expect(aboutCard(window).getByTestId('updates-off')).toBeVisible()
+  await expect(window.getByRole('button', { name: /^Restart to Update/ })).toHaveCount(0)
+  await expect.poll(() => pendingDownloads(running)).toEqual([])
+
+  expect(pageErrors).toEqual([])
+  await app.close()
+  expect(readFileSync(appImage, 'utf-8')).toBe(installed)
+  expect(existsSync(marker)).toBe(false)
 })

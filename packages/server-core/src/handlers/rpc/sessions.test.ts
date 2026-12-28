@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { deleteSessionDraft, setSessionDraft } from '@nexgile/shared/config'
+import { setManagedSettingsStateForTests } from '@nexgile/shared/managed-settings'
+import { EMPTY_MANAGED_SETTINGS_STATE } from '@nexgile/shared/managed-settings/types'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { HandlerFn, RequestContext, RpcServer } from '../../transport/types'
 import type { HandlerDeps } from '../handler-deps'
@@ -29,6 +31,7 @@ function harness() {
       return { id: 'new-session', workspaceId, messages: [] }
     },
     notifySessionCreated: record('notifySessionCreated'),
+    setSessionPermissionMode: record('setSessionPermissionMode'),
     async editCheckpointMessage(...args: unknown[]) {
       record('editCheckpointMessage')(...args)
       return { ok: true }
@@ -148,6 +151,24 @@ describe('sessions:command', () => {
     await command({ type: 'revertLatestTurn', messageId: 'm9' })
     expect(calls.map(c => c.method)).toEqual(['restoreCheckpoint', 'editCheckpointMessage', 'revertLatestTurn'])
     expect(calls.at(-1)?.args).toEqual(['talked-in', { includeLater: false, messageId: 'm9' }])
+  })
+
+  it('refuses Bypass permissions in words where the organization forbids it, and only that level', async () => {
+    const { call, calls } = harness()
+    const choose = (mode: string) => call(RPC_CHANNELS.sessions.COMMAND, {}, 'known', { type: 'setPermissionMode', mode })
+    try {
+      setManagedSettingsStateForTests({ ...EMPTY_MANAGED_SETTINGS_STATE, active: true, settings: { allowBypassPermissions: false } })
+      await expect(choose('allow-all')).rejects.toThrow('Your organisation does not allow Bypass permissions')
+      await choose('guarded')
+      setManagedSettingsStateForTests({ ...EMPTY_MANAGED_SETTINGS_STATE })
+      await choose('allow-all')
+    } finally {
+      setManagedSettingsStateForTests(null)
+    }
+    expect(calls).toEqual([
+      { method: 'setSessionPermissionMode', args: ['known', 'guarded'] },
+      { method: 'setSessionPermissionMode', args: ['known', 'allow-all'] },
+    ])
   })
 })
 

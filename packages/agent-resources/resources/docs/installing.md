@@ -116,6 +116,7 @@ The app updates itself from Nexgile's release server, `https://code.nexgile.com/
 
 - **Update channel.** **Stable** gets tested releases; **Beta** gets new features first, including release candidates. Change it in **Settings > App > About > Update channel**. An organisation can set the channel for everyone ([Managed settings](./managed-settings.md), `updateChannel`); the setting then shows it and cannot be changed.
 - **Install a different version.** **Settings > App > About > Install a different version** lists every published release, so you can go back to an earlier one.
+- **Your organisation installs the versions.** An organisation that rolls out each version itself can switch the app's own updates off ([Managed settings](./managed-settings.md#rolling-out-versions-yourself), `appUpdates`). The app then looks for nothing, and **Settings > App > About** says who installs new versions.
 - **New releases may arrive over a few days.** A release may reach everyone gradually rather than at once, so a colleague can be offered it before you.
 
 Updates keep the format you installed: the AppImage replaces itself, a `.deb`, `.rpm` or `.pacman` install downloads the new package and installs it with your package manager, asking for your password, and Windows updates keep the "only for me" or "all users" choice.

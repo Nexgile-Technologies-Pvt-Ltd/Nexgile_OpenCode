@@ -609,8 +609,8 @@ export interface ElectronAPI {
   /** Download a specific published release (e.g. an earlier one); then installUpdate() restarts into it */
   installUpdateVersion(version: string): Promise<UpdateInfo>
   /** Update channel and whether the organization's managed settings set it (issue #79) */
-  getUpdateChannel(): Promise<{ channel: 'stable' | 'beta'; managed: boolean }>
-  setUpdateChannel(channel: 'stable' | 'beta'): Promise<{ channel: 'stable' | 'beta'; managed: boolean }>
+  getUpdateChannel(): Promise<{ channel: 'stable' | 'beta'; managed: boolean; updatesOff?: boolean }>
+  setUpdateChannel(channel: 'stable' | 'beta'): Promise<{ channel: 'stable' | 'beta'; managed: boolean; updatesOff?: boolean }>
   onUpdateAvailable(callback: (info: UpdateInfo) => void): () => void
   onUpdateDownloadProgress(callback: (progress: number) => void): () => void
 

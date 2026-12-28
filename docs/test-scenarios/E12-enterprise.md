@@ -9,7 +9,7 @@ Test scenarios for issues #79 to #82. See [README.md](README.md) for how to run 
 **Acceptance criteria**
 
 - Managed settings can be set by MDM on macOS and by Group Policy on Windows (CW-71).
-- Supported keys: default permission mode, model allow-list, MCP allow-list, team steering (KR-95) and update channel.
+- Supported keys: default permission mode, model allow-list, MCP allow-list, team steering (KR-95) and update channel. Added since: whether the app updates itself, and whether Bypass permissions may be used.
 - Managed settings take precedence over user settings (KR-133: enterprise managed settings and model allow-lists).
 - Every checklist row listed above (CW-71, KR-95, KR-133) shows ✅ in an end-to-end test on macOS, Windows and Linux (report section 8, "Done when").
 - Tests added for the new behaviour; `bun run typecheck:all` and the existing test suite pass.
@@ -23,6 +23,9 @@ Test scenarios for issues #79 to #82. See [README.md](README.md) for how to run 
 | 79.3 | Corner: no policy | Nothing managed | e2e managed-settings › without a policy nothing is managed |
 | 79.4 | MCP server outside the allow-list | Marked blocked, never started | e2e managed-settings › a server outside the allow-list… |
 | 79.5 | Real MDM profile (macOS) and Group Policy (Windows) | Applied | Manual: reading of plist/registry is unit-tested with fakes (managed-settings.test.ts); a real profile is a Sweety TODO |
+| 79.6 | The organization installs new versions itself (`appUpdates: off`) | The app asks for no version, offers none, downloads none and installs none, also when asked; About says who installs them | e2e updates › an organization that installs the versions itself… |
+| 79.7 | Corner: that policy arrives after an update was downloaded | The update is taken back | e2e updates › an update that was ready is taken back… |
+| 79.8 | Bypass permissions are forbidden (`allowBypassPermissions: false`) | No picker has the level, an open or saved chat goes on in Auto, asking for it directly is refused; in the cloud the same from the organisation's AI page | e2e managed-settings › Bypass permissions can be forbidden…; web e2e org-ai-settings |
 
 **End-to-end tests (real app)**
 
@@ -30,10 +33,15 @@ Test scenarios for issues #79 to #82. See [README.md](README.md) for how to run 
 - a broken policy value is reported and the rest still applies (`e2e/managed-settings.e2e.ts`)
 - without a policy nothing is managed (`e2e/managed-settings.e2e.ts`)
 - a server outside the allow-list is marked blocked and never started (`e2e/managed-settings.e2e.ts`)
+- Bypass permissions can be forbidden: a chat that ran with it goes on in Auto, and nobody can choose it (`e2e/managed-settings.e2e.ts`)
+- an organization that installs the versions itself: the app asks for nothing, offers nothing and installs nothing (`e2e/updates.e2e.ts`)
+- an update that was ready is taken back when the organization takes over the versions (`e2e/updates.e2e.ts`)
 
 **Unit and integration tests**
 
 - `packages/shared/src/managed-settings/__tests__/managed-settings.test.ts` (18 tests): reads every supported key, in any case; maps canonical and legacy permission mode names; reports bad values and keeps the good ones; accepts a JSON array written as a string (MDM tools with string fields only); names team steering from objects, registry value names or defaults; rejects a policy that is not an object; matches model globs without regard to case, with and without the pi/ prefix; treats regex characters in patterns literally; matches MCP servers by name, URL or command; parses strings, escapes, wrapped hex(7) and list subkeys; keeps non-ASCII text (reg export writes UTF-16); reads HKLM before HKCU through reg.exe, and treats a missing key as no policy; reports a registry read failure; reads the device and user plists with plutil; device wins key by key; reports a plist plutil cannot convert; reads /etc/nexgile/managed-settings.json; the extra file only fills unset keys; reports invalid JSON and a missing extra file; is inactive with no policy anywhere
+- `packages/shared/src/managed-settings/__tests__/permission-policy.test.ts` (7 tests), `packages/server-core/src/sessions/permission-policy.test.ts` (3 tests): Bypass permissions forbidden gives Auto to whoever asks for it, and moves the open chats that run with it
+- `apps/electron/src/main/__tests__/update-policy.isolated.ts` (6 tests): with `appUpdates` off no check, download, install or offer of a version
 - `packages/shared/src/managed-settings/__tests__/enforcement.test.ts` (16 tests): uses the mini model, else the default, with no allow-list; never returns a model the organization does not allow; falls back to the session model when only that one is allowed; picks the default model when allowed, else the first allowed one; routes only between allowed models; uses an allowed model when the default is not allowed; routes nowhere when nothing is allowed; builds the identity from the source config; skips MCP servers outside the allow-list and reports them; builds every MCP server without an allow-list; loads inline documents and folders, first name wins; lists team files first and overrides workspace and global files with the same name; finds a team file by scope and refuses to change it; expands ~, $VAR and %VAR% in configured paths; uses latest/ on stable and beta/ on beta; locks the channel to the managed value
 
 ## #80 [E12-2] OpenTelemetry export of agent activity

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { AnimatedCollapsibleContent, Spinner } from '@nexgile/ui'
 import { toast } from 'sonner'
 import { WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/AppShellContext'
-import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
+import { useAvailablePermissionModes, usePermittedPermissionMode } from '@/hooks/useAvailablePermissionModes'
 import { useManagedSettings } from '@/hooks/useManagedSettings'
 import { SettingsCard, SettingsMenuSelectRow, SettingsSection, SettingsToggle } from '@/components/settings'
 import { DEFAULT_NEW_SESSION_PERMISSION_MODE, DEFAULT_PERMISSION_MODES, PERMISSION_MODE_ORDER } from '@nexgile/shared/agent/mode-types'
@@ -17,10 +17,12 @@ export function WorkspacePermissionSettings({ workspaceId }: { workspaceId: stri
   const [loadError, setLoadError] = useState(false)
   const [saving, setSaving] = useState(false)
   const [cyclingError, setCyclingError] = useState<string | null>(null)
-  const managedDefaultMode = useManagedSettings().settings.defaultPermissionMode
-  const permissionMode = settings?.permissionMode ?? DEFAULT_NEW_SESSION_PERMISSION_MODE
+  const managed = useManagedSettings().settings
+  const permitted = usePermittedPermissionMode()
+  const managedDefaultMode = managed.defaultPermissionMode && permitted(managed.defaultPermissionMode)
+  const permissionMode = permitted(settings?.permissionMode ?? DEFAULT_NEW_SESSION_PERMISSION_MODE)
   const modes = useAvailablePermissionModes(permissionMode)
-  const storedModes = settings?.cyclablePermissionModes
+  const storedModes = settings?.cyclablePermissionModes?.filter(mode => modes.includes(mode))
   const enabledModes = storedModes && storedModes.length >= 2 ? storedModes : DEFAULT_PERMISSION_MODES
 
   useEffect(() => {
@@ -84,6 +86,9 @@ export function WorkspacePermissionSettings({ workspaceId }: { workspaceId: stri
           />
         </SettingsCard>
       </SettingsSection>
+      {managed.allowBypassPermissions === false && (
+        <p role="note" data-testid="bypass-forbidden" className="text-label-sm text-secondary">{t('settings.permissions.bypassForbidden')}</p>
+      )}
       <SettingsSection title={t('settings.workspace.modeCycling')} description={t('settings.workspace.modeCyclingDesc')}>
         <SettingsCard>
           {modes.map(mode => (

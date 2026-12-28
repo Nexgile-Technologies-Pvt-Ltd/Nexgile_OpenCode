@@ -1,5 +1,6 @@
 {
   "defaultPermissionMode": "ask",
+  "allowBypassPermissions": false,
   "allowedModels": ["claude-sonnet-*", "claude-haiku-*"],
   "allowedMcpServers": ["github", "url:https://mcp.example.com/*"],
   "teamSteering": [
@@ -9,5 +10,6 @@
     }
   ],
   "teamSteeringPaths": ["/etc/nexgile/steering"],
-  "updateChannel": "stable"
+  "updateChannel": "stable",
+  "appUpdates": "automatic"
 }

@@ -250,7 +250,14 @@ describe('update channel feed', () => {
 
   it('locks the channel to the managed value', () => {
     managed = { updateChannel: 'beta' };
-    expect(getUpdateChannelState()).toEqual({ channel: 'beta', managed: true });
+    expect(getUpdateChannelState()).toEqual({ channel: 'beta', managed: true, updatesOff: false });
     expect(() => setUpdateChannel('stable')).toThrow('managed by your organisation');
+  });
+
+  it('says when the organization installs the versions itself', () => {
+    managed = { appUpdates: 'off' };
+    expect(getUpdateChannelState()).toMatchObject({ managed: false, updatesOff: true });
+    managed = { appUpdates: 'automatic', updateChannel: 'stable' };
+    expect(getUpdateChannelState()).toEqual({ channel: 'stable', managed: true, updatesOff: false });
   });
 });

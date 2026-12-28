@@ -27,6 +27,10 @@
  * (autoInstallOnAppQuit stays off until then); on macOS and Windows the OS's own signing check
  * protects the install and a failed check also turns install-on-quit off. A download that fails
  * the check is deleted, reported (stage `verify`) and shown in Settings > App > About.
+ *
+ * An organization that installs each version itself switches all of this off with the managed setting
+ * `appUpdates: off`: the app then asks the release area for nothing, downloads nothing and installs nothing, also not
+ * when asked. It is read before each step, and a policy that arrives later takes back what was downloaded.
  */
 
 import { autoUpdater } from 'electron-updater'
@@ -53,7 +57,7 @@ import {
 } from '@nexgile/shared/config'
 import type { UpdateChannel } from '@nexgile/shared/managed-settings/types'
 // Registers the managed settings loader, so the update channel an organization sets applies (issue #79)
-import '@nexgile/shared/managed-settings'
+import { onManagedSettingsChanged } from '@nexgile/shared/managed-settings'
 import { readJsonFileSync } from '@nexgile/shared/utils/files'
 import { reportUpdateError, reportUpdateVerifyFailure, updateErrorStage, type UpdateErrorReporter } from './update-error-report'
 import { verifyDownloadedUpdate, type VerifyResult } from './update-verify'
@@ -82,6 +86,17 @@ export class UpdateNotVerifiedError extends Error {
   constructor() {
     super(UPDATE_NOT_VERIFIED_TEXT)
     this.name = 'UpdateNotVerifiedError'
+  }
+}
+
+/** What a caller hears that asks for a version although the organization installs them; the app's own controls are gone then. */
+export const UPDATES_OFF_TEXT = 'Your organisation installs new versions of Nexgile Code on this computer, so the app does not update itself.'
+
+/** Thrown by everything that would look for, download or install a version while the organization does that itself. */
+export class UpdatesOffError extends Error {
+  constructor() {
+    super(UPDATES_OFF_TEXT)
+    this.name = 'UpdatesOffError'
   }
 }
 
@@ -299,6 +314,50 @@ export function setUpdateChannelPreference(channel: UpdateChannel): UpdateChanne
 
 applyLatestReleaseFeed()
 
+/** Whether the organization installs the versions itself (managed setting `appUpdates: off`). */
+function updatesOff(): boolean {
+  return getUpdateChannelState().updatesOff
+}
+
+/** Every way to a version stops here while the organization installs them. */
+function refuseWhenUpdatesOff(): void {
+  if (updatesOff()) throw new UpdatesOffError()
+}
+
+/**
+ * Follow the policy in force. Off: quitting installs nothing, and a version found or downloaded before the policy
+ * arrived is no longer offered. On again: as at launch. (On macOS a download that finished before the policy arrived is
+ * already with the system's installer, which puts it in place at the next quit; nothing after it is fetched.)
+ */
+async function applyUpdatePolicy(): Promise<void> {
+  const off = updatesOff()
+  autoUpdater.autoInstallOnAppQuit = !off && (!IS_LINUX || isVerifiedDownload(updateInfo.latestVersion))
+  if (off && (updateInfo.available || updateInfo.downloadState !== 'idle')) {
+    autoUpdateLog.info('The organisation installs the versions of this app: the update found before is taken back')
+    verifyGeneration++
+    const file = verifiedUpdate?.file
+    verifiedUpdate = null
+    updateInfo = { available: false, currentVersion: updateInfo.currentVersion, latestVersion: null, downloadState: 'idle', downloadProgress: 0 }
+    broadcastUpdateInfo()
+    await discardDownloadedUpdate(file)
+  }
+  // macOS: the app menu offers "Check for Updates" or not
+  const { rebuildMenu } = await import('./menu')
+  await rebuildMenu()
+}
+
+{
+  let wasOff = updatesOff()
+  if (wasOff) autoUpdateLog.info('The organisation installs the versions of this app (managed setting appUpdates): it does not update itself')
+  if (wasOff) autoUpdater.autoInstallOnAppQuit = false
+  onManagedSettingsChanged(() => {
+    const off = updatesOff()
+    if (off === wasOff) return
+    wasOff = off
+    applyUpdatePolicy().catch(error => autoUpdateLog.error('Applying the update policy failed', error))
+  })
+}
+
 // Which host updates come from, and any override the app ignored (DSK-15): an override must be https:,
 // or http: to this computer (tests). Names only: a value may hold a query string.
 {
@@ -465,6 +524,8 @@ autoUpdater.on('checking-for-update', () => {
 })
 
 autoUpdater.on('update-available', (info) => {
+  // The policy arrived during this check: the version is not offered, and its download is not kept (update-downloaded)
+  if (updatesOff()) return
   autoUpdateLog.info(`Update available: ${updateInfo.currentVersion} → ${info.version}`)
   fetchingVersion = info.version
   // A check still running is about an earlier download (DSK-15). Until this version's download passed the
@@ -534,6 +595,13 @@ autoUpdater.on('download-progress', (progress) => {
 })
 
 autoUpdater.on('update-downloaded', async (info) => {
+  // The policy arrived while this was coming in: it is not kept
+  if (updatesOff()) {
+    autoUpdater.autoInstallOnAppQuit = false
+    autoUpdateLog.info(`Update ${info.version} is not kept: the organisation installs the versions of this app`)
+    await discardDownloadedUpdate(info.downloadedFile)
+    return
+  }
   // Until the check passes, quitting installs nothing on Linux (DSK-15)
   if (IS_LINUX) autoUpdater.autoInstallOnAppQuit = false
   autoUpdateLog.info(`Update downloaded: v${info.version}`)
@@ -665,6 +733,7 @@ function checkForExistingDownload(): { exists: boolean; version?: string } {
 export async function checkForUpdates(options: CheckOptions = {}): Promise<UpdateInfo> {
   const { autoDownload = true, manual = false } = options
 
+  refuseWhenUpdatesOff()
   if (manual) clearUpdateHoldVersion()
   applyLatestReleaseFeed()
 
@@ -731,6 +800,7 @@ export async function checkForUpdates(options: CheckOptions = {}): Promise<Updat
  * Then relaunches the app automatically.
  */
 export async function installUpdate(): Promise<void> {
+  refuseWhenUpdatesOff()
   if (updateInfo.downloadState !== 'ready') {
     throw new Error('No update ready to install')
   }
@@ -817,8 +887,10 @@ export interface UpdateOnLaunchResult {
  * - Checks immediately (no delay)
  * - Respects dismissed version (skips notification but allows manual check)
  * - Auto-downloads if update available
+ * - Does nothing where the organization installs the versions itself
  */
 export async function checkForUpdatesOnLaunch(): Promise<UpdateOnLaunchResult> {
+  if (updatesOff()) return { action: 'skipped', reason: 'managed' }
   autoUpdateLog.info('Checking for updates on launch...')
 
   // After the user installed an earlier version, don't update straight back to the
@@ -866,6 +938,7 @@ export interface AvailableVersions {
 
 /** Every published Nexgile release (from /releases/versions.json), newest first. */
 export async function listAvailableVersions(): Promise<AvailableVersions> {
+  refuseWhenUpdatesOff()
   // Beta releases are offered only on the beta channel (issue #79)
   const channel = getUpdateChannel()
   const versions = (await listPublishedVersions()).filter(v => channel === 'beta' || v.channel !== 'beta')

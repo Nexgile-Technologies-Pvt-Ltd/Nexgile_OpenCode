@@ -9,11 +9,13 @@ Organizations can set some Nexgile Code settings centrally, with an MDM configur
 | Key | Value | Effect |
 |---|---|---|
 | `defaultPermissionMode` | `ask` (Manual), `accept-edits` (Edit automatically), `safe` (Plan), `guarded` (Auto) or `allow-all` (Bypass permissions) | The permission level new chats start in. The workspace default is locked to it. Users can still change the level inside a chat. |
+| `allowBypassPermissions` | `true` or `false` | `false`: nothing runs with **Bypass permissions** ([Permissions](./permissions.md)). The level is gone from every picker and from Shift+Tab, and what asks for it (a saved chat, a project, an automation, a task, an agent, `defaultPermissionMode` itself) gets **Auto**, where a reviewer model checks each action that reaches outside the chat's folders. Chats that run with it when the policy arrives change to Auto at once. Without the key, or with `true`, everybody can choose the level. |
 | `allowedModels` | List of model IDs or patterns | Only these models can be used. Others are hidden from the model pickers and refused for chats, titles, summaries, subagents, the LLM tool and Auto routing. An empty list allows no model. |
 | `allowedMcpServers` | List of entries | Only these MCP servers are started or connected. Others show **Blocked by your organisation** and never run. An empty list allows no MCP server. |
 | `teamSteering` | Markdown text, a list of texts, or a list of `{ "name", "content" }` | Team steering files the agent follows in every workspace. |
 | `teamSteeringPaths` | List of folders or `.md` files | More team steering, read from disk (a network share works). Every `.md` file in a folder is used. `~`, `%VAR%` and `$VAR` are expanded. |
 | `updateChannel` | `stable` or `beta` | Which releases the app updates to. The update channel setting is locked to it. |
+| `appUpdates` | `automatic` or `off` | `off`: the app never updates itself. It does not look for a new version, downloads none and installs none, and **Settings > App > About** says that your organisation installs new versions. Set it where you roll out each version yourself, with Intune, Configuration Manager, Jamf or a package repository ([Rolling out versions yourself](#rolling-out-versions-yourself)). `automatic` is how the app works without the key. |
 | `artifacts` | An object of artifact settings (see [Artifacts](#artifacts)) | Whether the agent makes artifacts, which types, which export formats, how long unlinked ones are kept, and more. |
 
 A key that is not set leaves the user's own setting in force. Key names ignore case, so `AllowedModels` (plist and registry style) and `allowedModels` (JSON) are the same key.
@@ -52,6 +54,14 @@ Team steering works like the steering files in a project's `.nexgile/steering/` 
 
 `export` can be nested (`"export": { "formats": ["pdf"] }`) or written flat (`"export.formats"`). Plist and registry style names (`Enabled`, `RetentionDays`) work too. A value that cannot be used is left out and named under **Problems**; the other keys apply.
 
+### Rolling out versions yourself
+
+Without a policy the app looks for a new version when it starts, downloads it in the background and installs it when the user restarts or quits. With `appUpdates` set to `off` it stays on the version you installed until you install another one over it.
+
+- Install a new version with the installer of the platform (see [Installing Nexgile Code](./installing.md)). It replaces the app and leaves settings, chats and policies as they are.
+- Updates then also arrive only when you install them, security fixes included. Follow the release notes, and keep the time between a release and your own rollout short.
+- A policy that arrives while the app runs takes effect within 15 minutes: a version that was already downloaded is deleted and no longer offered. On macOS, a version whose download had finished before that is still put in place at the next quit.
+
 ## macOS (MDM)
 
 Deploy a configuration profile with a `com.nexgile.code` payload. macOS writes it to `/Library/Managed Preferences/com.nexgile.code.plist` (device) or `/Library/Managed Preferences/<user>/com.nexgile.code.plist` (user). Device settings win over user settings, key by key.
@@ -67,6 +77,8 @@ Policies are stored under `HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Nexgile\NexgileC
 | Value | Type |
 |---|---|
 | `DefaultPermissionMode`, `UpdateChannel` | `REG_SZ` |
+| `AllowBypassPermissions` | `REG_DWORD` (0 or 1), or `REG_SZ` (`true` or `false`) |
+| `AppUpdates` | `REG_SZ` (`automatic` or `off`), or `REG_DWORD` (1 or 0) |
 | `AllowedModels`, `AllowedMcpServers`, `TeamSteeringPaths` | a subkey of that name with values `1`, `2`, ... (`REG_SZ` or `REG_EXPAND_SZ`), or a `REG_MULTI_SZ` value |
 | `TeamSteering` | a subkey whose value names are the steering names and whose values are the Markdown text, or a `REG_SZ` / `REG_MULTI_SZ` value |
 | `Artifacts` | a subkey whose values are the [artifact keys](#artifacts) (`Enabled` and `ExportEnabled` as `REG_DWORD` 0 or 1, `RetentionDays` as `REG_DWORD`, lists as a `REG_SZ` with commas or a JSON array), or values named `artifacts.<key>` beside the others |

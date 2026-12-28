@@ -169,14 +169,18 @@ export default function AppSettingsPage() {
   // Update channel: stable or beta; locked when the organization's managed settings set it (issue #79)
   const [updateChannel, setUpdateChannelState] = useState<{ channel: 'stable' | 'beta'; managed: boolean } | null>(null)
   const managedSettings = useManagedSettings()
+  // The organization installs the versions itself: the app has nothing to check, choose or download then
+  const updatesOff = managedSettings.settings.appUpdates === 'off'
+  const selfUpdates = appUpdates && !updatesOff
+  const showsDownloadPage = NEXGILE_EDITION === 'standard' && !updatesOff
   useEffect(() => {
-    if (!appUpdates) return
+    if (!selfUpdates) return
     let cancelled = false
     window.electronAPI.getUpdateChannel()
       .then(state => { if (!cancelled) setUpdateChannelState(state) })
       .catch(() => { /* older main process */ })
     return () => { cancelled = true }
-  }, [appUpdates, managedSettings.settings.updateChannel])
+  }, [selfUpdates, managedSettings.settings.updateChannel])
 
   const handleUpdateChannelChange = useCallback(async (channel: string) => {
     if (channel !== 'stable' && channel !== 'beta') return
@@ -196,7 +200,7 @@ export default function AppSettingsPage() {
   const [isInstallingVersion, setIsInstallingVersion] = useState(false)
 
   useEffect(() => {
-    if (!appUpdates) return
+    if (!selfUpdates) return
     let cancelled = false
     window.electronAPI.listUpdateVersions()
       .then(({ currentVersion, versions }) => {
@@ -207,7 +211,7 @@ export default function AppSettingsPage() {
         if (!cancelled) setVersionsError(error instanceof Error ? error.message : String(error))
       })
     return () => { cancelled = true }
-  }, [appUpdates])
+  }, [selfUpdates])
 
   const handleInstallVersion = useCallback(async () => {
     if (!selectedVersion) return
@@ -474,7 +478,7 @@ export default function AppSettingsPage() {
               <span className="text-label text-secondary tabular-nums">
                 {updateChecker.updateInfo?.currentVersion ?? t("common.loading")}
               </span>
-              {appUpdates && updateChecker.isDownloading && updateChecker.updateInfo?.latestVersion && (
+              {selfUpdates && updateChecker.isDownloading && updateChecker.updateInfo?.latestVersion && (
                 <div className="flex items-center gap-2 text-label-sm text-tertiary">
                   <Spinner />
                   <span>{t("settings.about.downloading", { version: updateChecker.updateInfo.latestVersion, percent: updateChecker.downloadProgress })}</span>
@@ -482,7 +486,7 @@ export default function AppSettingsPage() {
               )}
             </div>
           </SettingsRow>
-          {appUpdates && updateChecker.updateInfo?.downloadState === 'error' && (
+          {selfUpdates && updateChecker.updateInfo?.downloadState === 'error' && (
             <SettingsCardContent>
               <p role="alert" className="text-label-sm text-destructive whitespace-normal break-words">
                 {updateChecker.updateInfo.errorCode === 'not-verified'
@@ -491,7 +495,12 @@ export default function AppSettingsPage() {
               </p>
             </SettingsCardContent>
           )}
-          {appUpdates && (
+          {appUpdates && updatesOff && (
+            <SettingsRow label={t("settings.about.updates")} description={t("settings.about.updatesOffDesc")}>
+              <span data-testid="updates-off" className="text-label text-secondary">{t("settings.about.updatesOff")}</span>
+            </SettingsRow>
+          )}
+          {selfUpdates && (
             <SettingsRow label={t("settings.about.checkForUpdates")}>
               <Button
                 variant="secondary"
@@ -510,7 +519,7 @@ export default function AppSettingsPage() {
               </Button>
             </SettingsRow>
           )}
-          {appUpdates && updateChannel && (
+          {selfUpdates && updateChannel && (
             <SettingsRow
               label={t("settings.about.updateChannel")}
               description={updateChannel.managed ? t("settings.about.updateChannelManaged") : t("settings.about.updateChannelDesc")}
@@ -529,7 +538,7 @@ export default function AppSettingsPage() {
               </div>
             </SettingsRow>
           )}
-          {appUpdates && (
+          {selfUpdates && (
             <SettingsRow
               label={t("settings.about.installVersion")}
               description={versionsError ? `${t("settings.about.versionsUnavailable")}: ${versionsError}` : t("settings.about.installVersionDesc")}
@@ -558,7 +567,7 @@ export default function AppSettingsPage() {
               </div>
             </SettingsRow>
           )}
-          {appUpdates && updateChecker.isReadyToInstall && updateChecker.updateInfo?.latestVersion && (
+          {selfUpdates && updateChecker.isReadyToInstall && updateChecker.updateInfo?.latestVersion && (
             <SettingsRow label={t("settings.about.updateReady")}>
               <Button
                 variant="primary"
@@ -570,8 +579,12 @@ export default function AppSettingsPage() {
             </SettingsRow>
           )}
           {/* The install guide (opens the bundled page) and the download page (DSK-09). The download page lists the
-              standard edition's installers, so a TAA build does not link it. */}
-          <SettingsRow label={t("settings.about.installAndDownload")} description={t("settings.about.installAndDownloadDesc")}>
+              standard edition's installers, so a TAA build does not link it; nor does an app whose versions the
+              organization installs. */}
+          <SettingsRow
+            label={showsDownloadPage ? t("settings.about.installAndDownload") : t("settings.about.installGuide")}
+            description={showsDownloadPage ? t("settings.about.installAndDownloadDesc") : t("settings.about.installGuideDesc")}
+          >
             <div className="flex items-center gap-2">
               <Button
                 variant="secondary"
@@ -584,7 +597,7 @@ export default function AppSettingsPage() {
               >
                 {t("settings.about.installGuide")}
               </Button>
-              {NEXGILE_EDITION === 'standard' && (
+              {showsDownloadPage && (
                 <Button variant="secondary" size="md" onClick={() => { void window.electronAPI.openUrl(getNexgileDownloadUrl()) }}>
                   {t("settings.about.downloadPage")}
                 </Button>

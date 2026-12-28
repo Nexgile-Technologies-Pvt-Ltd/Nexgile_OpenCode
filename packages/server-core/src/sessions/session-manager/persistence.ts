@@ -33,6 +33,8 @@ import { askHookProfile } from './mini-completion'
 import { listLabels } from '@nexgile/shared/labels/storage'
 import { canonicalizeSessionLabels, type LabelConfig } from '@nexgile/shared/labels'
 import type { BranchParent } from '../turn-usage'
+import { onManagedSettingsChanged } from '@nexgile/shared/managed-settings'
+import { applyPermissionPolicy } from './permissions'
 import { sessionLog } from './runtime'
 import { METADATA_WRITE_GUARD_MS, DEFAULT_TOKEN_USAGE } from './constants'
 import { type ManagedSession, createManagedSession } from './managed-session'
@@ -47,6 +49,8 @@ export async function initialize(this: SessionManager): Promise<void> {
   setLargeResultFilter(buildLargeResultFilter({ log: (line) => sessionLog.info(line) }))
   // Prompt and verifier hooks that ask a profile other than the session's (MSH-17, Settings → Hooks)
   setHookProfileAsker(askHookProfile)
+  // A policy that arrives while the app runs (read every 15 minutes) also holds for the chats that are open
+  this.stopWatchingPolicy ??= onManagedSettingsChanged(() => applyPermissionPolicy.call(this))
 
   try {
     // Backfill missing `models` arrays on existing LLM connections

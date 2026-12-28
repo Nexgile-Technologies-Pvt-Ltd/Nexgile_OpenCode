@@ -7,6 +7,11 @@ export async function openSettingsPage(window: Page, pageName: string): Promise<
   await window.getByRole('dialog').getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: pageName, exact: true }).click()
 }
 
+/** Switch pages inside the open Settings dialog. */
+export async function switchSettingsPage(window: Page, pageName: string): Promise<void> {
+  await window.getByRole('dialog').getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: pageName, exact: true }).click()
+}
+
 /**
  * Settings → AI: unfolds its Advanced sections (Chat Starters, Profile per mode, Performance,
  * Terminal commands, Decision model). The fold starts closed on each visit and its button toggles,

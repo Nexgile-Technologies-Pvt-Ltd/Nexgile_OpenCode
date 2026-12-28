@@ -12,6 +12,7 @@ import { parsePermissionMode } from '../agent/mode-types.ts';
 import { parseSkillsPolicy } from '../skills/skills-policy.ts';
 import { isManagedArtifactsPolicySet, parseManagedArtifactsPolicy } from '../artifacts/policy.ts';
 import type {
+  AppUpdates,
   ManagedSettingKey,
   ManagedSettings,
   ManagedSettingsProblem,
@@ -104,6 +105,21 @@ function updateChannel(value: unknown): UpdateChannel | null {
   return (UPDATE_CHANNELS as readonly string[]).includes(v) ? v as UpdateChannel : null;
 }
 
+/** A switch: a JSON or plist boolean, a registry REG_DWORD (0 or 1), or the same as text. */
+function onOff(value: unknown): boolean | null {
+  const v = typeof value === 'string' ? value.trim().toLowerCase() : value;
+  if (v === false || v === 0 || v === 'false' || v === '0' || v === 'off') return false;
+  if (v === true || v === 1 || v === 'true' || v === '1' || v === 'on') return true;
+  return null;
+}
+
+/** `automatic` or `off`; a switch is understood too. */
+function appUpdates(value: unknown): AppUpdates | null {
+  if (typeof value === 'string' && value.trim().toLowerCase() === 'automatic') return 'automatic';
+  const on = onOff(value);
+  return on === null ? null : on ? 'automatic' : 'off';
+}
+
 /** Canonical key for a raw key name (case-insensitive, `_`/`-` ignored), or null. */
 export function canonicalManagedKey(raw: string): ManagedSettingKey | null {
   const flat = raw.replace(/[_\-\s]/g, '').toLowerCase();
@@ -162,6 +178,12 @@ export function parseManagedSettings(raw: unknown, location: string): ParsedMana
         else problem(rawKey, `"${String(value)}" is not a permission mode (use explore, ask, guarded or execute).`);
         break;
       }
+      case 'allowBypassPermissions': {
+        const allowed = onOff(value);
+        if (allowed !== null) settings.allowBypassPermissions = allowed;
+        else problem(rawKey, `"${String(value)}" is neither true nor false.`);
+        break;
+      }
       case 'allowedModels':
       case 'allowedMcpServers':
       case 'teamSteeringPaths': {
@@ -180,6 +202,12 @@ export function parseManagedSettings(raw: unknown, location: string): ParsedMana
         const channel = updateChannel(value);
         if (channel) settings.updateChannel = channel;
         else problem(rawKey, `"${String(value)}" is not an update channel (use stable or beta).`);
+        break;
+      }
+      case 'appUpdates': {
+        const updates = appUpdates(value);
+        if (updates) settings.appUpdates = updates;
+        else problem(rawKey, `"${String(value)}" does not say whether the app updates itself (use automatic or off).`);
         break;
       }
       case 'skillsPolicy': {

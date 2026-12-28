@@ -96,11 +96,11 @@ export async function rebuildMenu(): Promise<void> {
   }
 
   // Get current update state
-  const { getUpdateInfo, installUpdate, checkForUpdates } = await import('./auto-update')
+  const { getUpdateInfo, getUpdateChannelInfo, installUpdate, checkForUpdates } = await import('./auto-update')
   const updateInfo = getUpdateInfo()
   const updateReady = updateInfo.available && updateInfo.downloadState === 'ready'
 
-  // Build the update menu item based on state
+  // Build the update menu item based on state; none where the organization installs the versions itself
   const updateMenuItem: Electron.MenuItemConstructorOptions = updateReady
     ? {
         label: i18n.t("menu.installUpdateVersion", { version: updateInfo.latestVersion }),
@@ -121,7 +121,7 @@ export async function rebuildMenu(): Promise<void> {
       label: 'Nexgile Code',
       submenu: [
         { role: 'about' as const, label: i18n.t('menu.aboutCraftAgents') },
-        updateMenuItem,
+        ...(getUpdateChannelInfo().updatesOff ? [] : [updateMenuItem]),
         { type: 'separator' as const },
         {
           label: i18n.t("menu.settings"),

@@ -121,14 +121,17 @@ export interface UpdateChannelState {
   channel: UpdateChannel;
   /** True when the organization's managed settings set it (the user cannot change it). */
   managed: boolean;
+  /** True when the organization installs the versions itself: the app follows no channel (`appUpdates: off`). */
+  updatesOff: boolean;
 }
 
 /** The update channel in force: the managed setting, else the user's choice, else stable. */
 export function getUpdateChannelState(): UpdateChannelState {
-  const managed = getRuntimeManagedSettings().updateChannel;
-  if (managed) return { channel: managed, managed: true };
+  const { updateChannel: managed, appUpdates } = getRuntimeManagedSettings();
+  const updatesOff = appUpdates === 'off';
+  if (managed) return { channel: managed, managed: true, updatesOff };
   const stored = loadStoredConfig()?.updateChannel;
-  return { channel: stored === 'beta' ? 'beta' : 'stable', managed: false };
+  return { channel: stored === 'beta' ? 'beta' : 'stable', managed: false, updatesOff };
 }
 
 export function getUpdateChannel(): UpdateChannel {

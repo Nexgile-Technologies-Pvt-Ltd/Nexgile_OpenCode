@@ -2,8 +2,9 @@
  * Managed settings (issue #79): an organization's policy (here the policy file
  * named by NEXGILE_MANAGED_SETTINGS_FILE, which the app reads like the macOS MDM
  * profile, Windows Group Policy and /etc/nexgile/managed-settings.json) sets the
- * default permission mode, the model and MCP server allow-lists, team steering
- * and the update channel, and wins over the user's settings.
+ * default permission mode, whether Bypass permissions may be used, the model and
+ * MCP server allow-lists, team steering and the update channel, and wins over the
+ * user's settings.
  *
  * Each test first sets the app up without a policy (as a user would before IT
  * deploys one), then relaunches it with the policy in place.
@@ -14,7 +15,7 @@ import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
 import { agentTurnRequests, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { sendMessage, setUpCustomEndpoint, visible } from './support/custom-endpoint'
-import { closeSettings, openSettingsPage } from './support/settings-dialog'
+import { closeSettings, openSettingsPage, switchSettingsPage } from './support/settings-dialog'
 import { openCustomizeEntry, transcriptMessage } from './support/setup'
 import { startToolCallLlmServer, type ToolCallLlmServer } from './support/tool-call-llm-server'
 import { writeEnvReportMcpServer } from './support/env-report-mcp-server'
@@ -39,11 +40,6 @@ function writePolicy(policy: Record<string, unknown>): Record<string, string> {
   const file = join(folder, 'managed-settings.json')
   writeFileSync(file, JSON.stringify(policy, null, 2))
   return { NEXGILE_MANAGED_SETTINGS_FILE: file }
-}
-
-/** Switch pages inside the open Settings dialog. */
-async function switchSettingsPage(window: import('@playwright/test').Page, pageName: string): Promise<void> {
-  await window.getByRole('dialog').getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: pageName, exact: true }).click()
 }
 
 function workspaceRoot(configDir: string): string {
@@ -151,6 +147,63 @@ test.describe('models, permission mode, team steering and update channel', () =>
     await expect(window.getByRole('button', { name: 'Delete steering file' })).toHaveCount(0)
     await expect(window.getByRole('button', { name: 'Save steering file' })).toHaveCount(0)
 
+    expect(pageErrors).toEqual([])
+  })
+
+  test('Bypass permissions can be forbidden: a chat that ran with it goes on in Auto, and nobody can choose it', async ({ launch }, testInfo) => {
+    test.setTimeout(240_000)
+    const permissions = (window: import('@playwright/test').Page, level: string) => window.getByRole('button', { name: `Permissions: ${level}`, exact: true })
+    const option = (window: import('@playwright/test').Page, level: string) => window.getByRole('option', { name: new RegExp(`^${level}(?![a-z])`) })
+
+    // Without a policy: a chat that runs with it
+    const first = await launch()
+    await setUpCustomEndpoint(first.window, llm.baseUrl, `${ALLOWED}, ${ALLOWED_MINI}`)
+    await first.window.getByRole('button', { name: /^Permissions:/ }).click()
+    await option(first.window, 'Bypass permissions').click()
+    await expect(permissions(first.window, 'Bypass permissions')).toBeVisible()
+    await sendMessage(first.window, 'Hello before the policy')
+    await expect(transcriptMessage(first.window, REPLY)).toBeVisible({ timeout: 90_000 })
+    await first.app.close()
+
+    const { window, pageErrors } = await launch({ env: writePolicy({ allowBypassPermissions: false }) })
+    // The app opens on the chat of before, now in Auto
+    await expect(transcriptMessage(window, REPLY)).toBeVisible({ timeout: 60_000 })
+    await expect(permissions(window, 'Auto')).toBeVisible()
+
+    // Its picker has the other levels only, and so has a new chat's
+    for (const chat of ['saved', 'new']) {
+      if (chat === 'new') await window.locator('[data-tutorial="new-chat-button"]').first().click()
+      await window.getByRole('button', { name: /^Permissions:/ }).click()
+      for (const level of ['Manual', 'Edit automatically', 'Plan', 'Auto']) await expect(option(window, level)).toBeVisible()
+      await expect(option(window, 'Bypass permissions')).toHaveCount(0)
+      if (chat === 'new') await window.screenshot({ path: testInfo.outputPath('bypass-picker.png') })
+      await option(window, 'Manual').click()
+      await expect(permissions(window, 'Manual')).toBeVisible()
+    }
+
+    // The main process refuses it even when asked directly
+    const refusal = await window.evaluate(async () => {
+      const api = (globalThis as unknown as { electronAPI: {
+        getSessions(): Promise<Array<{ id: string }>>
+        sessionCommand(id: string, command: { type: 'setPermissionMode'; mode: string }): Promise<void>
+      } }).electronAPI
+      const [session] = await api.getSessions()
+      try {
+        await api.sessionCommand(session!.id, { type: 'setPermissionMode', mode: 'allow-all' })
+        return 'accepted'
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error)
+      }
+    })
+    expect(refusal).toContain('Your organisation does not allow Bypass permissions')
+
+    // Settings say so
+    await openSettingsPage(window, 'Enterprise')
+    await expect(window.getByTestId('managed-setting-allowBypassPermissions')).toHaveText('Not allowed, Auto at most')
+    await switchSettingsPage(window, 'Permissions')
+    await expect(window.getByTestId('bypass-forbidden')).toBeVisible()
+    await window.screenshot({ path: testInfo.outputPath('bypass-settings.png') })
+    await closeSettings(window)
     expect(pageErrors).toEqual([])
   })
 

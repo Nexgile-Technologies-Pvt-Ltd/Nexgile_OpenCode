@@ -40,6 +40,8 @@ import {
   type PowerShellValidationReason,
 } from './powershell-validator.ts';
 import { sanitizePromptLine } from '../prompts/prompt-sanitize.ts';
+import { isPermissionModeAllowed, permittedPermissionMode } from '../managed-settings/match.ts';
+import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import {
   type PermissionMode,
   type ModeConfig,
@@ -290,26 +292,42 @@ class ModeManager {
         lastChangedBy: 'system',
       };
       this.states.set(sessionId, state);
+    } else if (!isPermissionModeAllowed(getRuntimeManagedSettings(), state.permissionMode)) {
+      // The organization forbade this level while the session ran at it: the next check already uses Auto
+      state = this.applyMode(sessionId, state, permittedPermissionMode(getRuntimeManagedSettings(), state.permissionMode), { changedBy: 'system' });
     }
     return state;
   }
 
   /**
-   * Set permission mode for a session.
+   * Set permission mode for a session. A level the organization forbids becomes the one it leaves
+   * (managed setting `allowBypassPermissions`), whoever asks: a person, a stored chat, a task or an agent.
    * @returns true when state changed, false when mode was unchanged
    */
   setPermissionMode(
     sessionId: string,
-    mode: PermissionMode,
+    requested: PermissionMode,
     metadata?: { changedBy?: PermissionModeChangedBy; changedAt?: string }
   ): boolean {
     const existing = this.getState(sessionId);
+    const mode = permittedPermissionMode(getRuntimeManagedSettings(), requested);
 
     // No-op when mode is unchanged (prevents duplicate logs/events)
     if (existing.permissionMode === mode) {
       return false;
     }
 
+    this.applyMode(sessionId, existing, mode, metadata);
+    return true;
+  }
+
+  /** Store the new level and tell the session's agent and views. */
+  private applyMode(
+    sessionId: string,
+    existing: ModeState,
+    mode: PermissionMode,
+    metadata?: { changedBy?: PermissionModeChangedBy; changedAt?: string }
+  ): ModeState {
     const changedAt = metadata?.changedAt ?? new Date().toISOString();
     const changedBy = metadata?.changedBy ?? 'unknown';
 
@@ -335,7 +353,7 @@ class ModeManager {
 
     // Notify React subscribers (for useSyncExternalStore)
     this.subscribers.get(sessionId)?.forEach(cb => cb());
-    return true;
+    return newState;
   }
 
   /**
@@ -443,8 +461,9 @@ export function cyclePermissionMode(
   enabledModes?: PermissionMode[]
 ): PermissionMode {
   const currentMode = getPermissionMode(sessionId);
-  // The workspace's cycle in Claude Code's order (Manual → Edit automatically → Plan → Auto)
-  const modes = permissionModeCycle(enabledModes);
+  // The workspace's cycle in Claude Code's order (Manual → Edit automatically → Plan → Auto),
+  // without the level the organization may forbid
+  const modes = permissionModeCycle(enabledModes?.filter(mode => isPermissionModeAllowed(getRuntimeManagedSettings(), mode)));
   const currentIndex = modes.indexOf(currentMode);
 
   // If current mode not in enabled list, jump to first enabled mode

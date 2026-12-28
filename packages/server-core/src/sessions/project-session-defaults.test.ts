@@ -10,6 +10,8 @@ import { join } from 'path'
 import { CONFIG_DIR, ensureConfigDir, type LlmConnection } from '@nexgile/shared/config'
 import { createProject, loadProject, updateProject } from '@nexgile/shared/projects'
 import { normalizeProjectSessionDefaults } from '@nexgile/shared/projects/session-defaults'
+import { setManagedSettingsStateForTests } from '@nexgile/shared/managed-settings'
+import { EMPTY_MANAGED_SETTINGS_STATE } from '@nexgile/shared/managed-settings/types'
 import { SessionManager } from './SessionManager.ts'
 
 const configPath = join(CONFIG_DIR, 'config.json')
@@ -104,6 +106,25 @@ describe('PRJ-09 per-project model defaults', () => {
     expect(stored.model).toBe('claude-haiku-5-5')
     expect(stored.thinkingLevel).toBe('high')
     expect(stored.permissionMode).toBe('guarded')
+  })
+
+  it('starts a chat in Auto where the organization forbids Bypass permissions, whoever asked for it', async () => {
+    const project = createProject(workspaceRoot, { name: 'Bypass' })
+    updateProject(workspaceRoot, project.slug, { sessionDefaults: { permissionMode: 'allow-all' } })
+    const modes = async (options: Parameters<SessionManager['createSession']>[1]) => (await sm.createSession(WS, options)).permissionMode
+    try {
+      setManagedSettingsStateForTests({ ...EMPTY_MANAGED_SETTINGS_STATE, active: true, settings: { allowBypassPermissions: false } })
+      // The caller, the project, and a level that is allowed
+      expect(await modes({ permissionMode: 'allow-all' })).toBe('guarded')
+      expect(await modes({ projectId: project.id })).toBe('guarded')
+      expect(await modes({ projectId: project.id, permissionMode: 'accept-edits' })).toBe('accept-edits')
+      // Two keys that contradict each other: the one that forbids wins
+      setManagedSettingsStateForTests({ ...EMPTY_MANAGED_SETTINGS_STATE, active: true, settings: { allowBypassPermissions: false, defaultPermissionMode: 'allow-all' } })
+      expect(await modes({})).toBe('guarded')
+    } finally {
+      setManagedSettingsStateForTests(null)
+    }
+    expect(await modes({ projectId: project.id })).toBe('allow-all')
   })
 
   it('leaves out a connection that no longer exists, with its model, and hidden sessions take none', async () => {
