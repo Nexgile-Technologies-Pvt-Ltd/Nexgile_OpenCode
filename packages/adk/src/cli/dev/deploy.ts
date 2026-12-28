@@ -14,6 +14,7 @@ import { MEMORY, type Finding, type Hidden } from '../findings.ts'
 import { checkFolder, openPackage } from '../folder.ts'
 import type { Surroundings } from '../command.ts'
 import { listed, type Release } from '../releases.ts'
+import { furnishBases } from './bases.ts'
 import type { Person } from './people.ts'
 import type { Place } from './place.ts'
 
@@ -57,6 +58,8 @@ export async function readSource(folder: string, around: Surroundings): Promise<
 export interface Deployed {
   release: string
   version: string
+  /** What was done beside it, for people. */
+  notes: string[]
 }
 
 /** What stands in the way beside the findings, one line each. */
@@ -69,6 +72,7 @@ export class NotDeployed extends Error {
 interface Missing {
   missingConnections: string[]
   missingModels: string[]
+  missingFeatures?: string[]
 }
 
 export class Deployer {
@@ -80,6 +84,7 @@ export class Deployer {
     private readonly people: readonly [Person, ...Person[]],
     /** The name of the file in which connections stand. */
     private readonly settingsFile: string,
+    private readonly isReplay = false,
     private readonly now = () => new Date(),
   ) {}
 
@@ -109,8 +114,8 @@ export class Deployer {
     // the check above finds everything that this refuses, but for a version that is too long now
     if (!signed.ok) throw new NotDeployed(signed.problems.map(({ file, message }) => `${file}: ${message}`))
 
-    const { release, missingConnections, missingModels } = await this.asked(() => this.developer.call<{ release: Release } & Missing>('/api/v1/areas/:area/releases', { method: 'POST', body: signed.archive }))
-    if (missingConnections.length > 0 || missingModels.length > 0) {
+    const { release, missingConnections, missingModels, missingFeatures = [] } = await this.asked(() => this.developer.call<{ release: Release } & Missing>('/api/v1/areas/:area/releases', { method: 'POST', body: signed.archive }))
+    if (missingConnections.length > 0 || missingModels.length > 0 || missingFeatures.length > 0) {
       await this.remove(release.id)
       throw new NotDeployed([
         ...(missingModels.length === 0 ? [] : [`There is no model for ${listed(missingModels, 'role')}. Set ANTHROPIC_API_KEY or OPENAI_API_KEY and start again, or name one with --model and --model-service.`]),
@@ -118,16 +123,18 @@ export class Deployer {
           `The package uses ${listed(missingConnections, 'connection')}. Say in ${this.settingsFile} where to find ${missingConnections.length === 1 ? 'it' : 'them'}, for example:`,
           'connections:',
           ...missingConnections.map((name) => `  ${name}: ${exampleFor(pkg.connections?.connections[name])}`),
-          ...(missingConnections.some((name) => pkg.connections?.connections[name]?.kind === 'app') ? ['features: [connections]'] : []),
+          ...(missingFeatures.length === 0 && missingConnections.some((name) => pkg.connections?.connections[name]?.kind === 'app') ? ['features: [connections]'] : []),
         ]),
+        ...(missingFeatures.length === 0 ? [] : [`The package uses ${listed(missingFeatures, 'part')} of the Runtime, and ${missingFeatures.length === 1 ? 'that is' : 'those are'} switched off here. Write in ${this.settingsFile}:`, `features: [${missingFeatures.join(', ')}]`]),
       ])
     }
     await this.letIn(pkg)
+    const notes = await this.asked(() => furnishBases(this.place, this.developer, pkg, this.isReplay))
     const { before } = await this.asked(() => this.developer.call<{ before: Release | null }>('/api/v1/areas/:area/releases/:release/activate', { method: 'POST', params: { release: release.id }, body: { reason } }))
     this.place.keep({ ...this.place.state, active: { digest: source.digest, release: release.id, version } })
     // one that no run has used is in nobody's way later
     if (before && before.id !== release.id) await this.remove(before.id)
-    return { release: release.id, version }
+    return { release: release.id, version, notes }
   }
 
   /** The Runtime names every place that it does not take. */

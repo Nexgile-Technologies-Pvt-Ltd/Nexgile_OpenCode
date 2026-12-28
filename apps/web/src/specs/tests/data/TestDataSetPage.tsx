@@ -39,7 +39,7 @@ import { TestsNav } from '../parts'
 import { ColumnsForm, SmallGroups } from './ColumnsForm'
 import { EditSetDialog, UseInCaseDialog } from './dialogs'
 import { dataProblem, FAILURE_KEYS, isMoving, isReal, moreLike, nextLook, STATE_KEYS, STATE_TONES } from './model'
-import { RealDataNote, WayCards } from './parts'
+import { RealDataNote, THUMB, WayCards } from './parts'
 import { idColumn, RowsOfSet } from './RowsOfSet'
 import { DeleteSetDialog } from './TestDataPage'
 
@@ -174,8 +174,8 @@ export function SetView({ org, project, client, set, real, isOn, onSet, onAgain 
           <p className="max-w-3xl text-label-sm text-secondary">{t('specs.tests.data.checked.law')}</p>
           {mayEdit && (
             <div className="flex flex-wrap gap-2">
-              <PrimaryButton disabled={busy} aria-disabled={busy} onClick={keep} data-keep="">{t(doing === 'keep' ? 'specs.tests.data.keep.busy' : 'specs.tests.data.keep.checked')}</PrimaryButton>
-              {!set.filesDeletedAt && <SecondaryButton disabled={busy} onClick={() => setIsChanging(true)} data-change-columns="">{t('specs.tests.data.columns.change')}</SecondaryButton>}
+              <PrimaryButton className={THUMB} disabled={busy} aria-disabled={busy} onClick={keep} data-keep="">{t(doing === 'keep' ? 'specs.tests.data.keep.busy' : 'specs.tests.data.keep.checked')}</PrimaryButton>
+              {!set.filesDeletedAt && <SecondaryButton className={THUMB} disabled={busy} onClick={() => setIsChanging(true)} data-change-columns="">{t('specs.tests.data.columns.change')}</SecondaryButton>}
             </div>
           )}
         </section>
@@ -212,9 +212,9 @@ export function SetView({ org, project, client, set, real, isOn, onSet, onAgain 
         >
           {mayEdit && (isDraft || set.state === 'ready') && (
             <div className="flex min-w-0 flex-wrap items-center gap-2 pt-1">
-              {isDraft && <PrimaryButton disabled={busy} aria-disabled={busy} onClick={keep} data-keep="">{doing === 'keep' ? t('specs.tests.data.keep.busy') : t(set.tables.length > 1 ? 'specs.tests.data.keep.all' : 'specs.tests.data.keep.button', { count: set.rows, rows: formatNumber(set.rows) })}</PrimaryButton>}
-              {likeId && <SecondaryButton disabled={busy} aria-disabled={busy} onClick={more} data-more-like={likeId}>{doing === 'more' ? t('specs.tests.data.more.busy') : t('specs.tests.data.more.button', { row: likeId })}</SecondaryButton>}
-              <SecondaryButton disabled={busy || !mayUse} onClick={() => setUsing(true)} data-use-in-case="">{chosen.size > 0 ? t('specs.tests.data.use.buttonChosen', { count: chosen.size }) : t('specs.tests.data.use.button')}</SecondaryButton>
+              {isDraft && <PrimaryButton className={THUMB} disabled={busy} aria-disabled={busy} onClick={keep} data-keep="">{doing === 'keep' ? t('specs.tests.data.keep.busy') : t(set.tables.length > 1 ? 'specs.tests.data.keep.all' : 'specs.tests.data.keep.button', { count: set.rows, rows: formatNumber(set.rows) })}</PrimaryButton>}
+              {likeId && <SecondaryButton className={THUMB} disabled={busy} aria-disabled={busy} onClick={more} data-more-like={likeId}>{doing === 'more' ? t('specs.tests.data.more.busy') : t('specs.tests.data.more.button', { row: likeId })}</SecondaryButton>}
+              <SecondaryButton className={THUMB} disabled={busy || !mayUse} onClick={() => setUsing(true)} data-use-in-case="">{chosen.size > 0 ? t('specs.tests.data.use.buttonChosen', { count: chosen.size }) : t('specs.tests.data.use.button')}</SecondaryButton>
             </div>
           )}
         </RowsOfSet>

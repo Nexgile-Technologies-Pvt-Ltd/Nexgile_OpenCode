@@ -19,13 +19,14 @@ export type FindingCode =
   | 'one_answer'
   | 'other_decision'
   | 'other_rule'
+  | 'other_answer'
 
 /** Something about the data that a person should know, also when the check passed. */
 export interface Finding {
   code: FindingCode
-  /** Fields of the object, of the object on the side "from" of a link, or of the output of a rule. */
+  /** Fields of the object, of the object on the side "from" of a link, or of the output of a rule. Of a number, the field that is wrong. */
   fields: string[]
-  /** How many rows, of how many. For a rule, past cases. */
+  /** How many rows, of how many. For a rule, past cases, and for a number, answers. */
   count: number
   of: number
   text: string

@@ -120,7 +120,7 @@ The log has `agent_does_not_answer` and `agent_answers_again` once for each chan
 ```yaml
 studio:
   address: https://app.example.com
-  orders: [releases, try, tests]
+  orders: [releases, try, tests, tables]
   testDatabase:
     url: { env: AGENTS_TEST_DATABASE_URL }
     ownerUrl: { env: AGENTS_TEST_DATABASE_OWNER_URL }
@@ -134,7 +134,7 @@ areas:
 | Setting | What it means |
 | --- | --- |
 | `studio.address` | The one address that the Runtime calls. It follows no redirect to another one. Without it the program calls no Studio |
-| `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. With `try` or `tests` it also takes [answers for a judge](judges.md#does-it-judge-as-people-do), which only ask a model of an area for tests. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
+| `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. With `try` or `tests` it also takes [answers for a judge](judges.md#does-it-judge-as-people-do), which only ask a model of an area for tests. `tables`: [look at the tables of a database for tests](#the-tables-of-a-database). Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
 | `areas.<id>.forTests` | Drafts run only in such an area. A draft is not signed and nobody approved it. So a [try](try-a-draft.md#what-a-try-can-reach) reaches only the connections that have `test: true`. Give the area no connection to a system with real work all the same: its releases may use every one |
 | `studio.testDatabase` | A PostgreSQL server for the [tests of a draft](#the-tests-of-a-draft). `tests` needs it |
 
@@ -158,7 +158,7 @@ has nothing of the real work:
   area has a connection to one for tests, the page says so: run these tests with `nexgile-agents test`, and add the report by hand.
 - **The models of the area,** with the roles `reserve` and `judge` when it has them. They cost as in the real work: each case runs three times,
   as often with the release before and with the reserve, and [one agent alone](teams.md) runs them too in the place of a team.
-  Nothing in the Runtime limits the money of a day, so give the area a key of its own, with a limit at the provider.
+  Give the area a [budget](budgets.md) for the day, and a key of its own with a limit at the provider.
 - **One run after the other** in each program of the Runtime, and each needs as much memory as a second Runtime: with the tests of the example
   `refund`, a Runtime that had little else to do needed 512 MiB. The Helm chart allows 1 GiB for a pod (`resources`). Give it more when the real
   work needs most of that, because a pod that needs more than it may have is killed, with its real work.
@@ -168,6 +168,26 @@ has nothing of the real work:
 
 What goes wrong is said on the page. The log of the Runtime has the errors of the process with the tests too, with the id of the order, and
 one line `studio_tests_ended` for each run. To see more, run it by hand: `test --settings <file> --area <id> --package <archive> --release`.
+
+### The tables of a database
+
+With `tables` in `studio.orders`, somebody who builds agents lets the page [Rules](questions.md#in-studio) of Studio draft what the tables of a
+database mean, and compares the map with it. Studio has no way to a database, so the Runtime does three things for it:
+
+| Order | What it does | What goes to Studio |
+| --- | --- | --- |
+| list | asks the catalogue of the database | the names of its tables, how many columns each has, and about how many rows |
+| draft | reads the catalogue for up to 200 chosen tables, looks for links, and lets a model of the area propose meanings | drafts of [objects, links and numbers](questions.md#draft-from-the-database), with their names, kinds and comments, and what the model cost |
+| check | runs the [checks of the map](map-checks.md) for up to 2,000 entries | what each check said, in a sentence. The known answer of a number and what came out are in it |
+
+- **Only a database for tests:** a connection of the kind `sql` with `test: true`, in an area with `forTests`. The account of the connection may
+  only read, as for every [read of a database](databases.md), and everything it does stands in the log of that database.
+- **No row goes to Studio.** Of a column that looks like a list of choices, at most 20 short values such as `DE` are looked at. A column whose
+  name or values look like personal data is never looked at. What the [content checks](content-checks.md) of the area hide in a request to a
+  model is hidden here too, before anything leaves the Runtime.
+- **The model** is one of the area, with the price and the limits that it has there. Without one, the draft has what the database itself says.
+- Nothing is kept in the Runtime. An order that is given a second time is done again. When the database stops answering in the middle, what was
+  read until then comes back, and the page says which tables are missing.
 
 **The way out.** The firewall has to let HTTPS out to the host of `studio.address`, port 443, and nothing in. The company's proxy and its own
 certificate authority are those of [`network`](models.md#proxy-and-certificates). Some proxies cut requests that stay open for 25 seconds. The
@@ -213,7 +233,7 @@ run `studio leave` in the copy.
 - **The Runtime's side** is `packages/agent-runtime/src/studio-link`: `client.ts` signs and sends, `link.ts` asks, tells and holds the orders,
   `days.ts` counts. `src/signs` asks the agents. `studio-link/testing` has a Studio for tests. Whoever adds a kind of order gives `StudioLink` a runner for it
   (`orders.ts`); without one, the Runtime does not say that it takes the kind. The tests of a draft are `studio-tests.ts` of
-  `apps/agent-runtime`, which starts its own program with the command `test --area`.
+  `apps/agent-runtime`, which starts its own program with the command `test --area`; the tables are its `studio-tables.ts`.
 - **The numbers** come from the events of the record, each counted once in the transaction that deletes its note, like those for the
   customer's own [collector](telemetry.md#numbers). They are counted from the first start with `studio.address` on, also before the Runtime is
   paired. Runs for tests are not in them. A run that a run started counts with its costs alone. A run that a person lets go on after it
@@ -233,7 +253,7 @@ run `studio leave` in the copy.
   newest first. A release that has no room is still in Studio, and its file can be installed by hand.
 - **Old Runtimes.** A field that one side does not know is left out and is no error. What changes the meaning of an order gets a new
   `STUDIO_LINK_VERSION`, and Studio gives no order to a Runtime that is too old for it. `messages-1.json` beside the tests holds the messages
-  of the first programs, and `messages-2.json` the order for a judge. The schemas have to read them for ever.
+  of the first programs, `messages-2.json` the order for a judge, and `messages-3.json` those about the tables of a database. The schemas have to read them for ever.
 
 - **Tests.** `runtimes.integration.ts` has a made-up Runtime and every refusal. `real-runtime.integration.ts` starts real programs behind the
   proxy of a made-up company, lets them work a day with Studio and a day without it, and searches every byte that arrived for the words of

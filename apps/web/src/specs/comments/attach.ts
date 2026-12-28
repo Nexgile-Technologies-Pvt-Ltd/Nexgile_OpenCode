@@ -14,6 +14,7 @@ import { installCommentHighlights, selectionAnchor } from './CommentHighlights'
 import { onSearchJump } from '../search/jump'
 import { threadOfSearch, type Translate } from './model'
 import { commentStoreFor, type CommentStore, type NewThreadDraft } from './store'
+import { walkStoreFor } from './walk/useWalk'
 
 export const COMMENTS_PANEL_ID = 'comments'
 
@@ -87,6 +88,8 @@ export function attachComments(editor: Editor, options: AttachCommentsOptions): 
     ...(canComment ? { onNewComment: (draft: NewThreadDraft | 'tooLong') => startComment(store, draft) } : {}),
   })
   const stopWatching = store.watch(options.projectId)
+  // RVW-5: `?walk=1` leads into the questions, one for each finding
+  if (options.kinds && options.projectId !== null && options.allowed.includes('document.suggest') && walkStoreFor(options.client, store).openByAddress(search)) showSpecSidePanel(COMMENTS_PANEL_ID, { isByLink: true })
   // `?thread=`: once the threads are read, open it and go to its text (once per page)
   const linked = threadOfSearch(search)
   let pending = linked

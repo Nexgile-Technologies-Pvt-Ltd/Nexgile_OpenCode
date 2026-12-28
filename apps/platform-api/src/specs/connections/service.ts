@@ -69,7 +69,7 @@ export async function connectionsOf(deps: Pick<AppDeps, 'db' | 'flags' | 'git'>,
   return answerOf(walk, i)
 }
 
-export function connectionHandlers(deps: AppDeps): Handlers<typeof SPECS_CONNECTION_ROUTES> {
+export function connectionHandlers(deps: AppDeps): Handlers<Pick<typeof SPECS_CONNECTION_ROUTES, 'specs.connections.get'>> {
   return {
     'specs.connections.get': {
       authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },

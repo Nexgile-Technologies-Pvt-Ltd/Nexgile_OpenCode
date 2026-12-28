@@ -1,0 +1,42 @@
+/** Who connected an account to a connection, took it back or gave another secret, as the record of the area says it. */
+import { useState } from 'react'
+import { useAnswer, useTexts } from '../../state/console.tsx'
+import { ListPages } from '../../ui/ListPages.tsx'
+import { visible } from '../../ui/outside.ts'
+import { KnownPart } from '../../ui/Page.tsx'
+import { momentIn } from '../../ui/time.ts'
+
+export function History({ area, connection }: { area: string; connection: string }) {
+  const { t, language } = useTexts()
+  const [before, setBefore] = useState<number | null>(null)
+  const known = useAnswer('connections.changes', { params: { area, connection }, query: before === null ? {} : { before } })
+  const changes = known.data?.changes ?? []
+  return (
+    <section aria-labelledby="history">
+      <h2 id="history" className="sr-only">
+        {t('connections.tab.changes')}
+      </h2>
+      <KnownPart known={known} isSecond>
+        {changes.length === 0 ? (
+          <p>{t('connections.history.none')}</p>
+        ) : (
+          <ol className="max-w-3xl divide-y divide-subtle rounded-lg border bg-paper">
+            {changes.map(({ number, what, by, at }) => (
+              <li key={number} className="flex flex-wrap justify-between gap-x-4 px-4 py-3 text-label">
+                <span className="min-w-0 break-words">{t(`connections.history.${what}`, { name: by?.name ? visible(by.name) : t('connections.history.somebody') })}</span>
+                <time dateTime={at} className="text-secondary">
+                  {momentIn(language, Date.parse(at))}
+                </time>
+              </li>
+            ))}
+          </ol>
+        )}
+        <ListPages
+          label={t('connections.history.pages')}
+          back={before === null ? null : { text: t('connections.history.newest'), go: () => setBefore(null) }}
+          on={known.data?.more ? { text: t('connections.history.older'), go: () => setBefore(changes.at(-1)!.number) } : null}
+        />
+      </KnownPart>
+    </section>
+  )
+}

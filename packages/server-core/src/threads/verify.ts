@@ -79,7 +79,7 @@ export function repeatsItself(text: string): boolean {
  * verdict, or why it reached none ("reached no verdict", "timed out after 180 s", …).
  */
 export async function lookThenAnswer<T>({
-  ask, system, question, tools, accept, timeoutMs = CHECK_TIMEOUT_MS,
+  ask, system, question, tools, accept, timeoutMs = CHECK_TIMEOUT_MS, signal, mustAnswer, mayAsk,
 }: {
   ask: ThreadCheckAsk
   system: string
@@ -88,9 +88,18 @@ export async function lookThenAnswer<T>({
   /** The verdict's value, or undefined when it is not one. */
   accept: (value: Record<string, unknown>) => T | undefined
   timeoutMs?: number
+  /** Ends the check: nobody waits for it any more. */
+  signal?: AbortSignal
+  /** It may look at nothing more: the next turn is one of its last (what it may cost is nearly used up). */
+  mustAnswer?: () => boolean
+  /** False: no further request is made. */
+  mayAsk?: () => boolean
 }): Promise<{ ok: true; value: T } | { ok: false; why: string }> {
   const started = Date.now()
   const controller = new AbortController()
+  const end = () => controller.abort()
+  if (signal?.aborted) return { ok: false, why: 'was stopped' }
+  signal?.addEventListener('abort', end, { once: true })
   let ends = started + timeoutMs
   let timer = setTimeout(() => controller.abort(), timeoutMs)
   // An answer may never end: DeepSeek wrote the same call again and again for more than five minutes, and the check had no
@@ -145,9 +154,9 @@ export async function lookThenAnswer<T>({
   let spent = 0
   let lastTurns = 0
   try {
-    for (let turn = 1; lastTurns < 2; turn++) {
+    for (let turn = 1; lastTurns < 2 && (mayAsk?.() ?? true); turn++) {
       // After a last turn without a verdict there is one more
-      const last = turn >= CHECK_MAX_TURNS || spent >= VERIFIER_RUN_MAX_CHARS || ends - Date.now() < timeoutMs * (1 - CHECK_LOOK_SHARE)
+      const last = turn >= CHECK_MAX_TURNS || spent >= VERIFIER_RUN_MAX_CHARS || ends - Date.now() < timeoutMs * (1 - CHECK_LOOK_SHARE) || mustAnswer?.() === true
       if (last) lastTurns++
       const prompt = [
         question,
@@ -184,10 +193,12 @@ export async function lookThenAnswer<T>({
     }
     return { ok: false, why: 'reached no verdict' }
   } catch (error) {
+    if (signal?.aborted) return { ok: false, why: 'was stopped' }
     if (controller.signal.aborted) return { ok: false, why: `timed out after ${Math.round((Date.now() - started) / 1000)} s` }
     return { ok: false, why: `could not ask the model: ${error instanceof Error ? error.message : String(error)}` }
   } finally {
     clearTimeout(timer)
+    signal?.removeEventListener('abort', end)
   }
 }
 

@@ -117,7 +117,7 @@ export interface AboutAttempt {
 }
 
 /** One document, for whoever reads it as a whole or wants to know whether it is still the same. */
-export interface DocumentCall extends Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs'> {
+export interface DocumentCall extends Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs' | 'from'> {
   /** `FoundDocument.page`. */
   page: string
   /** False: only its name and its version. */
@@ -178,6 +178,18 @@ export interface ToolConnector {
    * - Cancel: does not concern it.
    */
   isSameRecord?(read: Pick<ToolCall, 'operation' | 'input'>, write: Pick<ToolCall, 'operation' | 'input'>): boolean
+
+  /**
+   * Why an administrator of the area does not let this operation be used, for a connection that says what of a system is open: words for a person,
+   * or null. The gateway asks before it asks anybody for an approval; a call of it is refused as well. A connector without this method has no such list.
+   *
+   * It only compares and asks no system.
+   *
+   * - Repeat: the same answer.
+   * - Restart: call again.
+   * - Cancel: does not concern it.
+   */
+  notAllowed?(operation: ToolCall['operation']): string | null
 
   /**
    * Looks for what a write has done, by the number of the attempt (`attemptId`) that the connector left beside the record. It gets the same

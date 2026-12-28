@@ -258,7 +258,9 @@ const ROWS: Record<Extract<FoundPlace, { in: 'row' }>['what'], string> = {
   run: 'what the run was given or gave', step: 'the step', action: 'the action', approval: 'the approval', question: 'the question', answer: 'the answer of a person', file: 'the name of the file', read: 'the question of the read', wait: 'what this step waits for',
   tag: 'the tag that a person gave, number',
   sender: 'the event or request that a sender named so', note: 'a note about two sources, for',
-  title: 'the title of the conversation', message: 'the message of the person, number', reply: 'the answer of the agent to the message', summary: 'the summary of older messages, number',
+  title: 'the title of the conversation', message: 'the message of the person, number', reply: 'the answer of the agent to the message',
+  scan: 'the text that was read from a picture, in the file',
+  summary: 'the summary of older messages, number',
 }
 
 function placesOf(places: readonly FoundPlace[]): string[] {

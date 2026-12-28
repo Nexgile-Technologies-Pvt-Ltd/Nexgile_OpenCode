@@ -74,7 +74,7 @@ import { projectAllows, seesLess } from '../permissions'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { specsProblem } from '../specs-errors'
 import { openChatWithSkill } from '../tests/draft-with-agent'
-import { NewSpecInFolders, SpecsSection, type Creating } from './SpecsSection'
+import { SpecsSection, type Creating } from './SpecsSection'
 
 /** How often an open project home reads its lists again when no event came (and on focus). */
 export const PROJECT_REFRESH_MS = 60_000
@@ -107,7 +107,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   const { view: getStarted, refresh: refreshGetStarted } = useWorkflowView(client, org.orgId, project.id, !part)
   // SHL-3: what waits for the person, as one list; the answer has it only while the new screens are on
   const waits = newScreens ? (home.status === 'ready' ? (home.home.waits ?? null) : null) : undefined
-  const puts = usePutOffs({ client, orgId: org.orgId, projectId: project.id }, refreshHome)
+  const puts = usePutOffs({ client, orgId: org.orgId, projectId: project.id }, 'waiting', waits?.items ?? null, refreshHome)
   const homeError = home.status === 'loading' ? null : home.error
   const showsWaits = waits !== undefined && (waits !== null || home.status !== 'ready')
   const userId = session?.user.id ?? null
@@ -265,7 +265,6 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         onLoadMore={() => void activityList.loadMore()}
         onRetry={() => void (activity.status === 'error' ? activityList.load() : activityList.loadMore())}
       />
-      {newScreens && creating && <NewSpecInFolders org={org} project={project} client={client} onClose={() => setCreating(null)} />}
     </ProjectFrame>
   )
 }

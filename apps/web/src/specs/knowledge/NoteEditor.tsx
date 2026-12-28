@@ -1,0 +1,41 @@
+/** KB-3: a knowledge note in the editor of the documents, for its own page (`KnowledgeNotePage.tsx`) and beside the tree of its project (KNW-1). */
+import { useTranslation } from 'react-i18next'
+import type { KnowledgeNoteDocument } from '@nexgile/platform-client'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { useSession } from '../../shell/session'
+import type { DocumentBar } from '../editor/DocumentPageBar'
+import { SpecDocumentEditor } from '../editor/SpecDocumentEditor'
+// every tab, button and bar of a document
+import '../editor/document-parts'
+
+/** The note's file name for the editor's Download and its fallback link: the name, with `.md` when it has none. */
+export function noteFileName(name: string): string {
+  return /\.(md|markdown)$/i.test(name) ? name : `${name}.md`
+}
+
+/** The note in the editor. `bar`: what the page of a document says of it (KNW-1); without it the page has a header of its own. */
+export default function NoteEditor({ note, documentId, onRightsChanged, bar }: { note: KnowledgeNoteDocument; documentId: string; onRightsChanged(): void; bar?: DocumentBar }) {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const { session } = useSession()
+  if (!session) return null
+  const { document, file, project, allowed } = note
+  return (
+    <SpecDocumentEditor
+      key={document.id}
+      statusHint={file.status === 'ready' ? t('specs.knowledge.notePage.intro') : undefined}
+      orgId={org.orgId}
+      projectId={document.projectId}
+      allowed={allowed}
+      specId={null}
+      document={{ id: document.id, kind: 'knowledge', lock: document.lock, title: document.title, fileName: noteFileName(file.name) }}
+      approvedAt={null}
+      user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
+      onRightsChanged={onRightsChanged}
+      shared
+      projectEvents
+      mentionPeople={project ? { projectId: project.id, documentId } : { org: true }}
+      {...(bar ? { bar } : {})}
+    />
+  )
+}

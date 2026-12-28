@@ -4,7 +4,7 @@ import type { OldSystem, OldSystemNext } from '@nexgile/platform-client'
 import { ALLOWED, project, render, textOf } from '../../__tests__/fixtures'
 import { FirstSystem } from '../OldSystemPage'
 import { CheckedRules, SecondLooks } from '../CheckStep'
-import { NextStep } from '../NextStep'
+import { inCard, NextStep } from '../NextStep'
 import { DecideButtons, Looks, PieceKind } from '../Pieces'
 import { StepCards } from '../StepCards'
 import { AT, checked, OLIVIA, piece, POLICY, step, steps, STEPS, system, uid } from './fixtures'
@@ -21,7 +21,7 @@ describe('the cards', () => {
       'Read : done . 2,140 programs and jobs',
       'Sort : done . 61% is business, the rest is technical',
       'Write : done . 8,420 rules in plain words',
-      'Check : done . 8,102 agree with the code, 318 written again',
+      'Check : done . 8,102 in line with the code, 318 written again',
       'Compare : done . 266 differ from the handbook',
       'Experts : going on . 148 of 400 asked rules are confirmed',
       'Publish : coming . coming pages, Excel, JSON',
@@ -51,6 +51,18 @@ describe('what is next', () => {
   test('one that stopped says why and goes on where it was, with what it cost', () => {
     const html = show({ next: next({ money: { budgetUsd: 1, spentUsd: 0.98, estimate: { lowUsd: 0.2, highUsd: 0.4, measured: true } } }), steps: steps(step('sort', 'needs_you', {}, 'budget')) })
     expect(textOf(html)).toBe('Question: Next: sort the code It paused, because the amount for it is spent. It costs about $0.20 to $0.40. $0.98 is spent already. Go on')
+  })
+  test('what does not fit in the card stands whole under it, and nothing is cut', () => {
+    const write = steps(step('write', 'not_begun', {}, 'planned'))
+    const html = show({ next: next({ step: 'write' }), steps: write })
+    expect(textOf(html)).toBe('Question: Next: write the rules An agent reads one area of the code after the other and writes its rules in plain words. It costs about $0.11 to $1.07. Show it Somebody who manages this project says first what it may cost.')
+    expect(html).toContain('data-old-next-more')
+    // a card without more has no empty line
+    expect(show({ next: next(), steps: begun })).not.toContain('data-old-next-more')
+    const long = `${'x'.repeat(150)}.`
+    expect(inCard([long, 'Short.', 'More.'])).toEqual({ text: `${long} Short.`, below: 'More.' })
+    expect(inCard([long, 'It is longer.', 'S.'])).toEqual({ text: long, below: 'It is longer. S.' })
+    expect(inCard([long])).toEqual({ text: long, below: '' })
   })
   test('without the right to see costs there is no amount, and without the right to start no button', () => {
     expect(textOf(show({ next: next({ money: null }), steps: begun }))).not.toContain('$')

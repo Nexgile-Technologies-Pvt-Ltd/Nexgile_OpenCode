@@ -32,7 +32,7 @@ function gaps(schema: Schema, shape: Shape, where: string, seen = new Set<string
       const form = formName(option, forms, shape)
       found.add(form)
       const own = forms.shapes[form]
-      return own ? compare(shapeOf(option), { ...known, ...own.fields }, `${where}(${form})`, seen) : [`${where}: the table does not know the form "${form}"`]
+      return own ? compare(shapeOf(option), { ...Object.fromEntries(Object.entries(known).filter(([, field]) => (field as { types?: readonly string[] }).types?.includes(form) ?? true)), ...own.fields }, `${where}(${form})`, seen) : [`${where}: the table does not know the form "${form}"`]
     })
     if (options.length > 1) for (const form of Object.keys(forms.shapes)) if (!found.has(form)) lines.push(`${where}: the format has no form "${form}"`)
     return lines

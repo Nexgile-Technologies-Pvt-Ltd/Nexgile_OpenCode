@@ -2,6 +2,7 @@
  * A workflow of a release, ready to run: every expression is checked once, and found by its step. Nothing here is kept over a restart,
  * because it follows from the release alone.
  */
+import { orderOfResults } from '@nexgile/agent-spec/data-step'
 import type { CheckedExpression } from '@nexgile/agent-spec/expr'
 import type { CheckedPlace } from '@nexgile/agent-spec/places'
 import { checkPlace, placesOfWorkflow } from '@nexgile/agent-spec/places'
@@ -41,6 +42,8 @@ export class CheckedWorkflow {
     readonly workflow: Workflow,
   ) {
     const file = `workflows/${workflow.id}.yaml`
+    /** The steps `data` by their places: their results use each other through the output of their own step. */
+    const calculating = new Map<string, string>()
     this.deadlineMs = lengthOf(workflow.deadline)
     this.order(workflow.steps, file)
     if (workflow.on_failure) this.order(workflow.on_failure.steps, file)
@@ -48,6 +51,7 @@ export class CheckedWorkflow {
       if (this.paths.has(step)) throw new CannotRun(`${file}: the step "${step.id}" stands at two places.`)
       this.paths.set(step, keyOf(path))
       this.named(step, `${file}, ${keyOf(path)}`)
+      if (step.kind === 'data') calculating.set(keyOf(path), step.id)
       const isAnswered = this.answered.has(step) || (step.kind !== 'end' && step.on_failure !== undefined && step.on_failure !== 'stop')
       if (isAnswered) this.answered.add(step)
       // a failure in what a step does after its own is the failure of that step
@@ -65,7 +69,8 @@ export class CheckedWorkflow {
         continue
       }
       if (!checked) throw new CannotRun(`${file}, ${keyOf(place.path)}: ${errors[0]?.message ?? 'this cannot be read'}`)
-      const steps = references.flatMap(({ reference }) => (reference.root === 'steps' ? [reference.step] : []))
+      const own = place.path.includes('results') ? calculating.get(keyOf(place.path.slice(0, place.path.indexOf('results')))) : undefined
+      const steps = references.flatMap(({ reference }) => (reference.root === 'steps' && reference.step !== own ? [reference.step] : []))
       this.parts.set(keyOf(place.path), { ...checked, steps: [...new Set(steps)], item: references.some(({ reference }) => reference.root === 'item'), input: references.some(({ reference }) => reference.root === 'input') })
     }
   }
@@ -226,6 +231,10 @@ export class CheckedWorkflow {
     }
     else if (step.kind === 'workflow') missing('workflow', this.pkg.workflows, step.workflow)
     else if (step.kind === 'rule') this.rule(step.rule)
+    else if (step.kind === 'data') {
+      const { circle } = orderOfResults(step)
+      if (circle) throw new CannotRun(`${place}: the results ${circle.map(name => `"${name}"`).join(' → ')} need each other.`)
+    }
   }
 
   private part<Form extends CheckedPlace['form']>(form: Form, path: Path): Part<Form> | null {

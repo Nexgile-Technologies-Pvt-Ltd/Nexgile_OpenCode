@@ -50,7 +50,7 @@ export function stateWords(t: TFunction, { state, sign, heardAt }: Pick<StudioRe
 const REASONS: Readonly<Record<string, string>> = {
   timeout: 'studio.registry.why.timeout', too_late: 'studio.registry.why.tooLate', not_reached: 'studio.registry.why.notReached', no_connection: 'studio.registry.why.noConnection', not_allowed: 'studio.registry.why.notAllowed',
   sign_in: 'studio.registry.why.signIn', not_found: 'studio.registry.why.notFound', no_card: 'studio.registry.why.noCard', too_large: 'studio.registry.why.tooLarge', rate_limited: 'studio.registry.why.rateLimited',
-  server_error: 'studio.registry.why.serverError', model_gone: 'studio.registry.why.modelGone', filtered: 'studio.registry.why.filtered', not_set_up: 'studio.registry.why.notSetUp', price_unknown: 'studio.registry.why.priceUnknown',
+  server_error: 'studio.registry.why.serverError', model_gone: 'studio.registry.why.modelGone', filtered: 'studio.registry.why.filtered', not_set_up: 'studio.registry.why.notSetUp', not_for_agent: 'studio.registry.why.notForAgent', price_unknown: 'studio.registry.why.priceUnknown',
   broken_answer: 'studio.registry.why.brokenAnswer', too_dear: 'studio.registry.why.tooDear', content_held: 'studio.registry.why.contentHeld',
 }
 /** `isOutside`: of another platform, where the same word can mean something else. */

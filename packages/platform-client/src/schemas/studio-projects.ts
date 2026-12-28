@@ -183,6 +183,8 @@ export const StudioProject = z.strictObject({
   may: z.enum(STUDIO_PROJECT_RIGHTS).optional(),
   /** What is locked in it (ORG-4). Only the answer about one project has it, and only while something is locked. */
   locks: z.array(StudioLock).max(STUDIO_LOCK_LIMITS.open).optional(),
+  /** Notes on its pictures that nobody has closed (FLW-8). Only the list of projects says it, and only when there is one. */
+  openNotes: Count.optional(),
 })
 export type StudioProject = z.infer<typeof StudioProject>
 
@@ -342,9 +344,16 @@ export const StudioFileProblem = z.strictObject({
 })
 export type StudioFileProblem = z.infer<typeof StudioFileProblem>
 
-/** `?deleted=true`: the deleted ones that can still be brought back. */
-export const StudioProjectsQuery = z.strictObject({ deleted: z.enum(['true', 'false']).default('false') })
-export const StudioProjectList = z.strictObject({ projects: z.array(StudioProject).max(L.projects), limit: Count })
+export const StudioProjectsQuery = z.strictObject({
+  /** `true`: the deleted ones that can still be brought back. */
+  deleted: z.enum(['true', 'false']).default('false'),
+  /** The projects of one page: all of them when it is left out. */
+  limit: z.coerce.number().int().min(1).max(L.projects).default(L.projects),
+  /** `nextCursor` of the page before. */
+  cursor: z.string().max(200).optional(),
+})
+/** The last changed ones first. `limit`: how many an organisation can have. `nextCursor`: null on the last page. */
+export const StudioProjectList = z.strictObject({ projects: z.array(StudioProject).max(L.projects), limit: Count, nextCursor: z.string().nullable().default(null) })
 export type StudioProjectList = z.infer<typeof StudioProjectList>
 
 export const StudioVersionsQuery = z.strictObject({

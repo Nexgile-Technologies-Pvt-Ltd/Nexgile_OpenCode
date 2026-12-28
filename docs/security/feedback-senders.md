@@ -33,6 +33,41 @@ Copying the key is the normal case, since it stands in the page. This is what it
 - **Its words are data.** They are shown as plain text, and an agent reads them inside a tag that says they are data
   ([T3 and T20](threat-model.md)).
 
+## The button's script and its picture (BTN-2)
+
+The script runs in the customer's page with that page's rights, so it is built to be worth little to an attacker and to be easy to check:
+
+- **It is one exact file.** The customer's page names the version and its hash (`integrity`), and that file names the hashes of the files it
+  loads. Somebody who changes them on our servers changes nothing on the page: the browser refuses them. A released file is never
+  changed (`packages/feedback-button/released/`; a test and the build of the web app both check it).
+- **It sends nothing before the person presses Send**, sets no cookie, stores nothing in the browser, and sends its requests without cookies. "See
+  it" shows the very text that is sent; a browser test compares the two byte for byte.
+- **It has no dependency**, uses no `eval` and no `innerHTML`, and works under a strict content policy with Trusted Types.
+- **The picture is covered before it is made**, never afterwards on our side: passwords, card numbers, frames, `data-private` and what the
+  customer lists ([the guide](../specs/feedback.md#what-a-picture-does-not-show)). When the finding cannot be trusted (a selector of the
+  customer that is none, or a page that replaced `querySelectorAll`, `getClientRects` or `matches`), there is no picture. A picture
+  that the browser takes is used only when it proves to be one of this very tab.
+- **What it cannot know:** a number inside an image or a canvas, a name in a list, a web component with a closed shadow root and content of the
+  page inside. The customer marks these with `data-private`, and the person sees the picture and can cover more or leave it out.
+- **The page itself can always read what is typed into the window** if it wants to, as with every script on a page: it is the customer's own page,
+  and it could ask the same question with its own form.
+
+## The address for alarms (BTN-4)
+
+A monitoring tool posts alarms to `/api/v1/feedback/alarms/nfa_…` ([the guide](../specs/feedback.md#alarms-from-production)). The secret stands in the
+address, because that is the one thing all these tools can be given. Unlike the button's public key **it is a secret**:
+
+- **What somebody can do with a copied one**: send alarms to that one project, 600 calls a minute, at most 50 new items an hour. They cannot read,
+  close or change anything a person worked on, and learn nothing: a wrong address, one that was replaced and one that is switched off are
+  answered alike (404), and a right one only with how many alarms were in the message.
+- **Where it is**: shown once to the Editor who makes it. We keep its SHA-256 and the last four characters. It never stands in a log line, an
+  audit entry or an error report: paths are cut there, and a text that holds one is hidden like every other key.
+- **What to do when it was copied**: make a new address and put it into the tool. The old one ends at once, nothing is cached.
+- **What an alarm says is data** of somebody else, as every feedback: shown as plain text, and read by an agent inside a tag. Keys, addresses of
+  servers and email addresses are hidden before it is stored. Its link is shown only when it is a plain `https` address of a public name.
+- **No signature is asked for**: of the five tools only some sign, each in its own way, and it would be a setting for each. Who can read the
+  address in the tool can send with it.
+
 ## What the owner sees
 
 - The sender's card says when the last message came and from which address of the application. An address that is not yours, or
@@ -66,5 +101,6 @@ Copying the key is the normal case, since it stands in the page. This is what it
   also from an allowed address.
 - The order: size (413), key (404), address or signature (403), the organisation's switch (403), the limits (429), the hidden
   field (an answer like any other, nothing stored), the words (422), and only then the store.
+- The address for alarms: `alarms/address.ts` and `alarms/receive.ts`, with `alarms/__tests__/alarms.integration.ts`.
 - Tests: `apps/platform-api/src/feedback/__tests__/send.integration.ts`, with the attack list, one case each, and with every other
   route of the service tried with both keys.

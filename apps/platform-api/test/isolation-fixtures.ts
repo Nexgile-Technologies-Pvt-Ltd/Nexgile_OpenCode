@@ -96,6 +96,9 @@ import { insertTracker } from '../src/trackers/store.ts'
 import { createSource as createKnowledgeSource, pushFiles as pushKnowledgeFiles } from '../src/knowledge/sources.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type FeedbackEnv } from '../src/feedback/service.ts'
+import { makeAlarmAddress } from '../src/feedback/alarms/address.ts'
+import { countAlarms } from '../src/feedback/alarms/count.ts'
+import { readAlarms } from '../src/feedback/alarms/read.ts'
 import { createSender, makeSenderSecret } from '../src/feedback/senders.ts'
 import { insertLink } from '../src/feedback/store.ts'
 import { addTestCaseComment, createTestCase, type TestsEnv } from '../src/testing/service.ts'
@@ -120,6 +123,7 @@ import { anEntry, anImpactReport } from './helpers/impact.ts'
 import { anOverlap } from './helpers/overlaps.ts'
 import { anUrgentFix } from './helpers/urgent-fixes.ts'
 import { guestInvitationRows, guestRows } from './helpers/guests.ts'
+import { packageForm, SMALL_PACKAGE } from './helpers/package-form.ts'
 import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
 import { publishVersion, type LibraryEnv } from '../src/skills-library/service.ts'
 
@@ -2320,7 +2324,12 @@ async function aFeedback(ctx: TwoOrgContext): Promise<{ projectId: string; itemI
       // BTN-1: a sender with its public and its secret key
       const sender = await createSender(tx, env, { userId: owner }, p.projectId, { name: 'A secret sender', addresses: ['https://a-secret-shop.example'] })
       await makeSenderSecret(tx, { ...env, encryptForOrg: (t, c, v) => ctx.world.deps.keys.encryptForOrg(t, c, v) }, { userId: owner }, sender.id, null)
+      // BTN-4: an address for alarms, and an alarm that came through it
+      const { secret } = await makeAlarmAddress(tx, env, { userId: owner }, p.projectId, null)
+      const alarm = readAlarms({ name: 'A secret alarm', service: 'a-secret-service', text: 'A secret text of an alarm' })
+      if (alarm.ok) await countAlarms(tx, env, p.projectId, [{ tool: alarm.tool, alarm: alarm.alarms[0]! }], ctx.world.clock.now)
       const ids = [
+        secret, 'A secret alarm', 'a-secret-service',
         sender.id, sender.publicKey, 'A secret sender', 'https://a-secret-shop.example',
         ...p.ids, item.id, theme.id, link.id, made.id, quote.id, verdictId, form.token, 'A secret feedback', 'A secret submitter', 'a-secret-submitter@a.test', 'A secret theme', 'A secret intro',
         answerId, 'A secret reason to wait',
@@ -2757,6 +2766,7 @@ function themeProposalFixture(make: (r: { jobId: string; proposalId: string }, c
 }
 
 const PUBLIC_FEEDBACK_FORM = 'public form, found by an unguessable token; the token must belong to :orgId or the route answers 404 (feedback.integration.ts)'
+const PUBLIC_FEEDBACK_ALARMS = "BTN-4: public, opened by the secret in a project's address for alarms, which holds its organisation's id and can only send; a wrong one and another organisation's are in src/feedback/alarms/__tests__/alarms.integration.ts"
 const PUBLIC_FEEDBACK_SENDER = "BTN-1: public, opened by a sender's key, which holds its organisation's id, stands in a page and can only send; a wrong key, another address and another organisation are in src/feedback/__tests__/send.integration.ts"
 
 /** SAG-06: a drift check of A's project whose GitHub writes failed (`stale`, so Retry would act), on A's connected repository. */
@@ -2915,8 +2925,10 @@ async function aCloudRun(ctx: TwoOrgContext): Promise<{ id: string; key: string;
   const did = `a-secret-summary-${n}`
   await ctx.world.t.admin`update work_item_runs set round = 2 where id = ${id}`
   await ctx.world.t.admin`insert into work_item_run_steps (org_id, run_id, round, step, state, summary) values (${ctx.orgA.id}, ${id}, 1, 'build', 'done', ${did}), (${ctx.orgA.id}, ${id}, 2, 'build', 'running', null)`
+  const saw = `a-secret-sentence-${n}`
+  await ctx.world.t.admin`insert into work_item_run_tries (org_id, run_id, round, time, state, kind, lines, tried_at) values (${ctx.orgA.id}, ${id}, 1, 1, 'tried', 'web', ${[{ line: 1, text: 'It works', result: 'holds', sentence: saw }]}::jsonb, ${now})`
   await ctx.world.t.admin`insert into work_item_run_changes (org_id, run_id, round, text, asked_by, created_at) values (${ctx.orgA.id}, ${id}, 2, ${asked}, ${ctx.members.A.owner.userId}, ${now})`
-  return { id, key: i.key, workspaceId: ws.id, repoId: ws.repoId, ids: [...i.ids, id, ws.id, ws.name, ws.fullName, threadId, asked, did] }
+  return { id, key: i.key, workspaceId: ws.id, repoId: ws.repoId, ids: [...i.ids, id, ws.id, ws.name, ws.fullName, threadId, asked, did, saw] }
 }
 
 /** A fixture of a route that names A's cloud run (or its item) in its path. */
@@ -4082,6 +4094,28 @@ function studioTestRunFixture(request: { stop?: true } = {}): IsolationFixture {
         values (${run}, ${A(ctx)}, ${runtimeId}, 'tests', 1, 'try-out', ${p.projectId}, 2, 'a sealed order', ${ctx.members.A.owner.userId}, now(), now() + interval '15 minutes')`
       const make = (orgId: string): FixtureRequest => (request.stop ? { params: { orgId, projectId: p.projectId, testRunId: run } } : { params: { orgId, projectId: p.projectId }, body: { version: 2, runtimeId, area: 'try-out' } })
       return { input: make(A(ctx)), ids: [...p.ids, run, runtimeId, name], mixed: make(B(ctx)) }
+    },
+  }
+}
+
+/** DAT-4: a fixture of a route that asks a test database of a connected Runtime of A for a project of A, with a list that is asked for now. */
+function studioTablesFixture(request: { ofWork?: true; body?: true } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [workId, runtimeId, name, connection] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `a-secret-database-runtime-${++n}`, `secret-warehouse-${n}`]
+      const db = ctx.world.t.admin
+      const said = { takes: ['tables'], areas: [{ id: 'try-out', isTest: true, open: 0, active: [], databases: [connection] }] }
+      await db`insert into studio_runtimes (id, org_id, name, public_key, paired_at, version, link, said, last_seen_at) values (${runtimeId}, ${A(ctx)}, ${name}, ${'A'.repeat(43)}, now(), '1.0.0', 3, ${said}, now())`
+      const order = JSON.stringify({ do: 'tables', id: workId, link: 3, area: 'try-out', connection, work: { do: 'list' } })
+      const sealed = await ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label: 'studio-order', id: workId }, order)))
+      await db`
+        insert into studio_runtime_orders (id, org_id, runtime_id, kind, link, area, project_id, project_version, order_encrypted, created_by, created_at, expires_at)
+        values (${workId}, ${A(ctx)}, ${runtimeId}, 'tables', 3, 'try-out', ${p.projectId}, 2, ${sealed}, ${ctx.members.A.owner.userId}, now(), now() + interval '15 minutes')`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, projectId: p.projectId, ...(request.ofWork && { workId }) }, ...(request.body && { body: { do: 'list', runtimeId, area: 'try-out', connection } }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, workId, runtimeId, name, connection], mixed: make(B(ctx)) }
     },
   }
 }
@@ -5296,6 +5330,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.suggestions.accept': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s }, body: {} })),
   'specs.suggestions.reject': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s }, body: {} })),
   'specs.suggestions.decide': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { decision: 'reject' } })),
+  'specs.suggestions.undo': suggestionFixture((s, ctx, documentId) => ({ params: { orgId: A(ctx), documentId }, body: { ids: [s] } })),
   'specs.suggestions.withdraw': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s } })),
   // TRC-1: a source of A's document, and the version that lists it
   'specs.sources.list': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId }, query: { state: 'all' } })),
@@ -5393,6 +5428,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.comments.counts': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.offers.take': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { threadIds: [c.threadId], accept: true } })),
   'specs.offers.takeBack': suggestionFixture((s, ctx, documentId) => ({ params: { orgId: A(ctx), documentId }, body: { suggestionIds: [s] } })),
+  // RVW-5: a finding of A's document; B's owner sees no walk, starts none and writes nothing under the finding
+  'specs.reviewWalk.get': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId } })),
+  'specs.reviewWalk.start': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { write: 'none' } })),
+  'specs.reviewWalk.answer': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { threadId: c.threadId, own: { text: 'B was here', change: 'insert' } } })),
+  'specs.reviewWalk.skip': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { threadId: c.threadId } })),
+  'specs.reviewWalk.ask': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { threadId: c.threadId, userId: ctx.members.B.owner.userId } })),
   'specs.comments.markRead': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), threadId: c.threadId } })),
   'specs.events.stream': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   // SPC-08: A's project and a steering document of it; B's owner gets 404 and nothing is made or changed in A
@@ -5435,7 +5476,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.features.connected': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id } })),
   'specs.designMap.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.designMap.fromCode': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
+  'specs.designMap.change': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { what: 'box', name: 'Isolation service', kind: 'service' } })),
   'specs.connections.get': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { of: `feature:${f.id}` } })),
+  'specs.connections.evidence': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { of: `feature:${f.id}` } })),
+  'specs.connections.checkEvidence': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { sha256: 'a'.repeat(64) } })),
   'specs.features.move': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id }, body: { parentId: null } })),
   // IMP-3: the rules of A's feature and what A's spec does to them
   'specs.ruleWhy.get': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId, ruleId: c.ruleId } })),
@@ -5595,6 +5639,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.differences.decide': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, number: f.number }, body: { answer: 'not_a_difference', reason: 'Said by B' } })),
   'specs.differences.handOver': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, number: f.number }, body: { userId: null } })),
   'specs.differences.reopen': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, number: f.number } }), 'code_wrong'),
+  'specs.differences.work': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, number: f.number } }), 'code_wrong'),
+  'specs.differences.takeTest': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, number: f.number, testId: f.documentId } }), 'code_wrong'),
   // IMP-5: another organisation's urgent fixes answer not_found, on every route
   'specs.urgentFixes.list': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.urgentFixes.create': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { text: 'Recorded by B' } })),
@@ -5826,6 +5872,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.workItems.removeDependency': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.otherKey, otherKey: i.key } })),
   'specs.workItems.addLink': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { kind: 'thread', workspaceId: crypto.randomUUID(), threadId: crypto.randomUUID() } })),
   'specs.workItems.removeLink': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key, linkId: i.linkId } })),
+  'specs.workItems.tick': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { line: { criterion: null, text: 'Ticked by B' }, ticked: true } })),
   'specs.workItems.events': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, query: { limit: '20' } })),
   // WI-3: the Context of A's item, a link to A's document, and the picker's targets of A's project
   'specs.workItems.context': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key } })),
@@ -6123,6 +6170,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testCaseRules.link': testCaseRuleFixture((l, ctx) => ({ params: { orgId: A(ctx), caseId: l.caseId, ruleId: l.ruleId } })),
   'specs.testCaseRules.unlink': testCaseRuleFixture((l, ctx) => ({ params: { orgId: A(ctx), caseId: l.caseId, ruleId: l.ruleId } })),
   'specs.testCases.criteria': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, query: { specId: c.specId } })),
+  // WRK-3: the tests at the lines of an item of A's project, and one of A's cases linked to a line
+  'specs.lineTests.list': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId }, query: { item: i.key } })),
+  'specs.lineTests.change': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId }, body: { item: i.key, line: { criterion: null, text: 'Linked by B' }, add: ['TC-1'] } })),
   'specs.testCases.get': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
   'specs.testCases.update': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId }, body: { version: 1, title: 'Renamed by B' } })),
   'specs.testCases.delete': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
@@ -6227,6 +6277,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.feedbackSenders.changeKey': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), senderId: f.senderId }, body: { key: f.senderKey } })),
   'specs.feedbackSenders.makeSecret': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), senderId: f.senderId }, body: { secretMadeAt: null } })),
   'specs.feedbackSenders.removeSecret': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), senderId: f.senderId } })),
+  // BTN-4: A's address for alarms by B's members, and the route of the address, which only sends
+  'specs.feedback.alarm': { exempt: PUBLIC_FEEDBACK_ALARMS },
+  'specs.feedbackAlarms.read': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.feedbackAlarms.make': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { madeAt: null } })),
+  'specs.feedbackAlarms.update': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { enabled: false } })),
+  'specs.feedbackAlarms.remove': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.themes.list': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.themes.create': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { title: 'Made by B' } })),
   'specs.themes.get': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId } })),
@@ -6625,6 +6681,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx) } }, ids: p.ids }
     },
   },
+  'studio.pipeline.send': studioProjectFixture({ body: packageForm(SMALL_PACKAGE, { base: 'newest' }) }),
+  'studio.pipeline.check': studioProjectFixture({ body: packageForm(SMALL_PACKAGE) }),
+  'studio.pipeline.tests': studioTestRunFixture({ stop: true }),
+  'studio.pipeline.release': studioReleaseFixture({ ofRelease: true }),
   'studio.projects.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { title: 'Made by B' } }, ids: [] }) },
   'studio.projects.get': studioProjectFixture(),
   'studio.projects.update': studioProjectFixture({ body: { title: 'Renamed by B' } }),
@@ -6660,6 +6720,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.versions.files': studioProjectFixture({ params: { version: '1' } }),
   'studio.versions.file': studioProjectFixture({ params: { version: '1' }, query: { path: 'agents/secret-of-a.yaml' } }),
   'studio.versions.package': studioProjectFixture({ params: { version: '1' } }),
+  'studio.notes.people': studioProjectFixture({ query: { q: 'a' } }),
   'studio.versions.download': studioProjectFixture({ params: { version: '1' }, query: { as: 'zip' } }),
   'studio.versions.restore': studioProjectFixture({ params: { version: '1' }, body: { base: 2 } }),
   'studio.versions.compare': studioProjectFixture({ query: { from: '1', to: '2' } }),
@@ -6727,6 +6788,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.judges.use': studioJudgeFixture({ of: 'project', body: (name) => ({ name, on: true, base: 1 }) }),
   'studio.judges.measure': studioJudgeFixture({ of: 'measure', body: () => ({ version: 1, runtimeId: Bun.randomUUIDv7(), area: 'finance' }) }),
   'studio.judges.stop': studioJudgeFixture({ of: 'measurement' }),
+  'studio.tables.asked': studioMapFixture(),
+  'studio.tables.places': studioTablesFixture(),
+  'studio.tables.ask': studioTablesFixture({ body: true }),
+  'studio.tables.work': studioTablesFixture({ ofWork: true }),
+  'studio.tables.stop': studioTablesFixture({ ofWork: true }),
   'studio.texts.list': {
     setup: async (ctx) => {
       const { ids } = await studioTextFixture().setup!(ctx)

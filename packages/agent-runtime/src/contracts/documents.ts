@@ -35,6 +35,8 @@ export interface FoundDocument {
   why: LeftOut | null
   /** What of it fits the question best. Only in a read for a decision; otherwise empty. */
   parts: DocumentPart[]
+  /** Its own system says that its owner has approved it for decisions, such as a knowledge base whose versions need that. Then no approval of a page counts for it. */
+  approved?: Pick<DocumentApproval, 'owner' | 'until'>
 }
 
 /** The version of a document that its owner has approved. */

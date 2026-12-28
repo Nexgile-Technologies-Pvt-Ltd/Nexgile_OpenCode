@@ -155,6 +155,20 @@ export function resolveAutoModelTiers(connection: RoutableConnection, options: {
   return { fast, balanced, strong }
 }
 
+/**
+ * CWK-3: a model of the connection for whoever checks the work of `builder`: another one, because a model tends to miss again what it
+ * missed when it wrote it, and never a small one. The strong one first, then the mid-sized one, then the newest other of at least that
+ * size. Undefined when there is none: the builder's own is asked.
+ */
+export function modelBeside(connection: RoutableConnection, builder: string | undefined): string | undefined {
+  const tiers = resolveAutoModelTiers(connection)
+  if (!tiers) return undefined
+  const models = filterAllowedModels(getRuntimeManagedSettings(), connection.models ?? [])
+  const rank = (id: string) => modelCapabilityRank(models.find(model => toId(model) === id) ?? id)
+  const others = [tiers.strong, tiers.balanced, ...models.map(toId).filter(id => (rank(id) ?? 0) >= 2).sort((a, b) => (rank(b)! - rank(a)!) || compareVersions(versionOf(b), versionOf(a)))]
+  return others.find((id): id is string => !!id && id !== builder && id !== tiers.fast)
+}
+
 /** The tier for a rated turn: trivial → fast, routine → balanced, substantial or hard → strong. */
 export function tierForDemand(demand: TurnDemand): TurnModelTier {
   return demand <= 0 ? 'fast' : demand === 1 ? 'balanced' : 'strong'

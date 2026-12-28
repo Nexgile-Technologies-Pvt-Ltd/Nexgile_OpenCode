@@ -1,0 +1,25 @@
+{
+  "name": "@nexgile/text-recognition",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Reads the text of scans and photos, each word with its place and with how sure it is: for Specs and for the agent Runtime. Imports nothing of ours.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test src",
+    "lint": "eslint src/"
+  },
+  "dependencies": {
+    "@tesseract.js-data/deu": "1.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/osd": "1.0.0",
+    "heic-decode": "2.1.0",
+    "tesseract.js-core": "7.0.0"
+  }
+}

@@ -292,7 +292,7 @@ function FindingCard({ finding, name, isGone, hintId, choice, active, placeAt, p
 }
 
 /** "and Saved basket": what the finding contradicts, as a link that opens it beside the text. */
-function OtherPlace({ finding, hasSheet }: { finding: Finding; hasSheet: boolean }) {
+export function OtherPlace({ finding, hasSheet }: { finding: Finding; hasSheet: boolean }) {
   const { t } = useTranslation()
   const { other } = finding
   if (!other) return null

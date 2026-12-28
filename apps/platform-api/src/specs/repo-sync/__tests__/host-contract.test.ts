@@ -307,7 +307,7 @@ for (const start of [githubUnderTest, gitlabUnderTest, azureUnderTest, bitbucket
       await h.host.updatePullRequestBody(h.ref, opened.number, 'Second')
       expect((await h.pullRequest(opened.number)).body).toBe('Second')
       // STU-11: how far it is; null for one that is not there
-      expect(await h.host.readPullRequest!(h.ref, opened.number)).toEqual({ state: 'open', branch: name, headSha: sha, mergeCommitSha: null })
+      expect(await h.host.readPullRequest!(h.ref, opened.number)).toEqual({ state: 'open', branch: name, headSha: sha, mergeCommitSha: null, body: 'Second' })
       const next = h.git.write(name, { 'spec.md': 'another spec\n' })!
       expect(await h.host.readPullRequest!(h.ref, opened.number)).toMatchObject({ headSha: next })
       expect(await h.host.readPullRequest!(h.ref, 99_999)).toBeNull()

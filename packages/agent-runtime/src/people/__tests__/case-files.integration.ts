@@ -1,11 +1,13 @@
 /** The text of a file that a person gave with an answer, for an agent of the same case (#1656). With the real store and the real reader, in its own process. */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mediaTypeOf, READABLE_ENDINGS, type TestFile } from '@nexgile/agent-spec/schema'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { mediaTypeOf, PICTURE_ENDINGS, READABLE_ENDINGS, type TestFile } from '@nexgile/agent-spec/schema'
+import { madeUpPicture } from '@nexgile/text-recognition/testing'
 import { addTryCase, sha256 } from '../../store/index.ts'
 import { formOf } from '../../documents/index.ts'
 import { bytesTold } from '../../files/index.ts'
 import { docxFile, heading, lockedDocx, oldWord, paragraph, pdfFile } from '../../testing/made-up-documents.ts'
-import { StoredCaseFiles } from '../index.ts'
+import type { PageOfFile } from '../../recognition/index.ts'
+import { MOST_PICTURES, StoredCaseFiles } from '../index.ts'
 import { peopleWorld, reasonQuestion, type PeopleWorld } from './world.ts'
 
 let w: PeopleWorld
@@ -117,4 +119,86 @@ test('a try that went on from another one reads its files, and nobody else does'
   const other = await after(await after())
   const reads = async (caseId: string) => (await files.read({ areaId: 'finance', caseId }, id))?.kind ?? null
   expect([await reads(first), await reads(second), await reads(third), await reads(other)]).toEqual(['text', 'text', 'text', null])
+})
+
+describe('pictures, where the area has them read (FIL-2)', () => {
+  const asked: Array<{ form: string; pages: readonly number[] }> = []
+  const page = (number: number, words: string): PageOfFile => {
+    const lines = [[words.split(' ').map((text) => ({ text, x: 1, y: 1, w: 1, h: 1, certainty: 95, isSure: true }))]]
+    return { page: number, state: 'read', why: null, words: words.split(' ').length, unsure: 0, certainty: 95, content: { width: 9, height: 9, angle: 0, certainty: 95, lines } }
+  }
+  let answer: (number: number) => PageOfFile = (number) => page(number, `Words of page ${number}`)
+  let isOn = true
+  const withPictures = () => new StoredCaseFiles({
+    store: w.t.store, keys: { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) },
+    pictures: { isOn: () => isOn, pages: { async read(_owner, { form }, pages) { asked.push({ form, pages }); return pages.map((number) => answer(number)) } } },
+  })
+  beforeEach(() => {
+    asked.length = 0
+    isOn = true
+    answer = (number) => page(number, `Words of page ${number}`)
+  })
+  const readPicture = async (...file: Parameters<typeof given>) => {
+    const { id, scope } = await given(...file)
+    return withPictures().read(scope, id)
+  }
+  const failed = (number: number, why: 'too_much' | 'broken'): PageOfFile => ({ page: number, state: 'failed', why, words: 0, unsure: 0, certainty: 0, content: null })
+
+  test('a photo that a person gave with an answer has a text without a page, and a fax has its pages', async () => {
+    expect(await readPicture('IMG 1.jpg', new Uint8Array([0xff, 0xd8, 0xff]), 'image/jpeg')).toEqual({ name: 'IMG 1.jpg', kind: 'text', parts: [{ place: '', text: 'Words of page 1' }], notes: ['This is a picture, and a program has read the text in it: 4 words, all of them sure.'], recognised: { pages: 1, words: 4, unsure: 0, unread: 0 } })
+    expect(await readPicture('fax.tif', await madeUpPicture('two-pages.tif').bytes(), 'image/tiff')).toMatchObject({ parts: [{ place: 'Page 1' }, { place: 'Page 2', text: 'Words of page 2' }], recognised: { pages: 2, words: 8 } })
+    expect(asked).toEqual([{ form: 'picture', pages: [1] }, { form: 'picture', pages: [1, 2] }])
+  })
+
+  test('a PDF of both kinds keeps its order, and a stamp on a scanned page is not told twice', async () => {
+    const scan = pdfFile([{ isScan: true, lines: ['Received 4 May'] }, { lines: ['A written page'] }, { isScan: true }])
+    expect(await readPicture('both.pdf', scan)).toMatchObject({ parts: [{ place: 'Page 1', text: 'Words of page 1' }, { place: 'Page 2', text: 'A written page' }, { place: 'Page 3', text: 'Words of page 3' }], notes: ['The pages 1, 3 are pictures, and a program has read the text in them: 8 words, all of them sure.'] })
+    // when the page cannot be read, the stamp is all that is known of it
+    answer = (number) => failed(number, 'too_much')
+    expect(await readPicture('both.pdf', scan)).toMatchObject({ parts: [{ text: 'Received 4 May' }, { text: 'A written page' }], notes: [expect.stringContaining('The pages 1, 3 are pictures and were not read')], recognised: { pages: 0, words: 0, unsure: 0, unread: 2 } })
+    expect(asked).toEqual([{ form: 'pdf', pages: [1, 3] }, { form: 'pdf', pages: [1, 3] }])
+  })
+
+  test(`of a long scan ${MOST_PICTURES} pages are read, and the agent hears of the others`, async () => {
+    const read = await readPicture('long.pdf', pdfFile(Array.from({ length: MOST_PICTURES + 2 }, () => ({ isScan: true }))))
+    expect(asked[0]!.pages).toEqual(Array.from({ length: MOST_PICTURES }, (_, index) => index + 1))
+    expect(read).toMatchObject({ notes: [expect.any(String), 'The pages 31, 32 of 32 are pictures too, and nobody has read them: of one file, 30 such pages are read. What stands there is not known.'], recognised: { pages: 30, unread: 2 } })
+  })
+
+  test('a file in which nobody could read anything says why', async () => {
+    const why = async (one: (number: number) => PageOfFile, name = 'x.png', bytes: Uint8Array = new Uint8Array([1])) => {
+      answer = one
+      return readPicture(name, bytes, 'image/png')
+    }
+    expect(await why((number) => ({ ...failed(number, 'broken'), state: 'blank', why: null }))).toEqual({ name: 'x.png', kind: 'no_text', why: 'empty', recognised: { pages: 0, words: 0, unsure: 0, unread: 0 } })
+    expect(await why((number) => failed(number, 'broken'))).toMatchObject({ why: 'damaged', recognised: { unread: 1 } })
+    expect(await why((number) => failed(number, 'too_much'))).toMatchObject({ why: 'too_much' })
+    expect(await why((number) => ({ ...page(number, 'ab cd ef'), unsure: 3 }))).toMatchObject({ why: 'unclear', recognised: { pages: 0, words: 0, unread: 1 } })
+    expect(await why((number) => failed(number, 'broken'), 'scan.pdf', pdfFile([{ isScan: true }, { isScan: true }]))).toMatchObject({ why: 'damaged' })
+    // a list of pages that leads nowhere
+    expect(await readPicture('x.tif', new TextEncoder().encode('II*\0\0\0\0\0\0\0\0'), 'image/tiff')).toEqual({ name: 'x.tif', kind: 'no_text', why: 'damaged' })
+    expect(await readPicture('drawing.svg', '<svg/>', 'image/svg+xml')).toEqual({ name: 'drawing.svg', kind: 'no_text', why: 'other_kind' })
+  })
+
+  test('where the area does not have it, everything is as before', async () => {
+    isOn = false
+    expect(await readPicture('IMG 1.jpg', new Uint8Array([0xff, 0xd8, 0xff]), 'image/jpeg')).toEqual({ name: 'IMG 1.jpg', kind: 'no_text', why: 'other_kind' })
+    expect(await readPicture('scan.pdf', pdfFile([{ isScan: true }]))).toEqual({ name: 'scan.pdf', kind: 'no_text', why: 'scan' })
+    expect(await readPicture('both.pdf', pdfFile([{ lines: ['written'] }, { isScan: true }]))).toEqual({ name: 'both.pdf', kind: 'text', parts: [{ place: 'Page 1', text: 'written' }], notes: ['Page 2 of 2 is a picture without a text. What stands there is not known.'] })
+    expect(asked).toEqual([])
+  })
+
+  test('a made-up picture of a test has the text that the test says, or none that anybody can read', async () => {
+    const told = async (file: TestFile) => {
+      const runId = await w.newRun()
+      const { questionId } = await w.questions.ask(reasonQuestion(w, runId))
+      const added = await w.questions.addFile({ areaId: 'finance', questionId, person: 'sam', field: 'photo', name: file.name, type: mediaTypeOf(file.name), ...bytesTold(file) })
+      if (added.kind !== 'taken') throw new Error(`The file was not taken: ${JSON.stringify(added)}`)
+      const [run] = await w.sql<Array<{ case_id: string }>>`select case_id from runs where id = ${runId}`
+      return withPictures().read({ areaId: 'finance', caseId: run!.case_id }, added.file.id)
+    }
+    for (const ending of PICTURE_ENDINGS) expect([ending, await told({ name: `note.${ending}`, text: 'Pump | 3' })]).toEqual([ending, { name: `note.${ending}`, kind: 'text', parts: [{ place: '', text: 'Pump | 3' }], notes: [] }])
+    expect(await told({ name: 'damage.jpg' })).toEqual({ name: 'damage.jpg', kind: 'no_text', why: 'unclear' })
+    expect(asked).toEqual([])
+  })
 })

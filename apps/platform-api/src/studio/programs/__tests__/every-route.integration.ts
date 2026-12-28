@@ -26,7 +26,7 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
   signing_key: 'signing.setKey signing.update',
   members: `
     access.get access.open access.find access.add access.change access.remove access.settings access.updateSettings access.shut access.letIn
-    groups.list groups.create groups.get groups.find groups.update groups.delete groups.add groups.remove`,
+    groups.list groups.create groups.get groups.find groups.update groups.delete groups.add groups.remove notes.people`,
   unlock: 'locks.lock locks.unlock tests.updateSet tests.deleteSet tests.decide tests.lock',
   marks: 'judges.mark',
   store: 'store.delete store.withdraw store.bringBack store.decide',
@@ -37,7 +37,7 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
   settings: 'registry.settings',
 }
 /** What a program asks for with `studio:release`, and nothing else of Studio. */
-const RELEASE = ['studio.releases.ask', 'studio.releases.withdraw']
+const RELEASE = ['studio.pipeline.release', 'studio.releases.ask', 'studio.releases.withdraw']
 
 let s: AccessWorld
 let eddie: Person

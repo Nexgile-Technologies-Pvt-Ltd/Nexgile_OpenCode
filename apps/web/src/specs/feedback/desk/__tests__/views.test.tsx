@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { ReactElement } from 'react'
 import { DndContext } from '@dnd-kit/core'
-import type { ThemeReport } from '@nexgile/platform-client'
+import type { FeedbackSummary, ThemeReport } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../../__tests__/fixtures'
 import { often, summary, T0, theme, uuid } from '../../__tests__/fixtures'
 import { ConnectedView } from '../Connected'
@@ -138,6 +138,18 @@ describe('What people said', () => {
     expect(markup).toContain('x'.repeat(3_000))
   })
 
+  test('BTN-4: an alarm nobody said: its title without quotation marks, how often and when last; a part of it that somebody quoted stands below', () => {
+    const alarm = (o: Partial<ThemeReport> = {}) => report(9, { source: 'alarm', title: 'Payment service: 38 timeouts', words: ['alarm: PaymentTimeouts'], times: 38, lastAt: '2026-12-02T11:58:00.000Z', ...o })
+    const markup = said([alarm()])
+    expect(textOf(markup).replace(/\s+/g, ' ')).toContain('Payment service: 38 timeouts Alarm from production · FB-9 · 38 times, last 2 minutes ago')
+    expect(markup).toContain('lucide-siren')
+    expect(markup).not.toContain('alarm: PaymentTimeouts')
+    expect(markup).not.toContain('data-desk-words')
+    expect(textOf(said([alarm({ quoted: true, quoteIds: ['q'] })]))).toContain('“alarm: PaymentTimeouts”')
+    expect(said([alarm({ title: SCRIPT })])).not.toContain('<script>')
+    expect(said([report(1)])).not.toContain('data-desk-alarm')
+  })
+
   test('only what stands in this theme can be moved or chosen; who only reads has nothing to change', () => {
     expect(said([report(1)])).toContain('data-desk-choose="FB-1"')
     expect(said([report(1, { inTheme: false, quoted: true, quoteIds: ['q'] })])).not.toContain('data-desk-choose')
@@ -199,6 +211,28 @@ describe('the list at the left', () => {
     expect(markup).toContain('aria-current="page"')
     expect(markup).not.toContain('<script>')
     expect(markup).toContain('data-desk-news-more')
+  })
+
+  test('BTN-4: an alarm has a siren, how often it came and when last, and the line of the last hour; one that is over says so', () => {
+    const lastHour = [0, 0, 0, 0, 0, 0, 0, 0, 0, 20, 12, 6]
+    const alarm = (n: number, o: Partial<FeedbackSummary>) => summary(n, { source: 'alarm', title: 'Payment service: 38 timeouts in 10 minutes', alarm: { state: 'firing', lastHour }, times: 38, lastAt: '2026-12-02T11:58:00.000Z', ...o })
+    const row = (o: Partial<FeedbackSummary>) => {
+      const markup = list({ news: { status: 'ready', items: [alarm(1, o)], error: null, hasMore: false, loadingMore: false } })
+      return { markup, text: textOf(/data-desk-way="alarm".*?<\/span>/s.exec(markup)![0].replace(/^[^>]*>/, '')).replace(/\s+/g, ' ').trim() }
+    }
+    const first = row({})
+    expect(first.markup).toContain('lucide-siren')
+    expect(textOf(first.markup)).toContain('Payment service: 38 timeouts in 10 minutes')
+    expect(first.text).toBe('Alarm from production, 38 times, last 2 minutes ago')
+    expect(first.markup).toMatch(/<svg[^>]*role="img"[^>]*aria-label="38 times in the last hour"[^>]*data-alarm-hour="38"/)
+    // the numbers are not told twice
+    expect(first.markup).not.toContain('38 times</')
+    expect(row({ times: 1, alarm: { state: 'firing', lastHour: [...lastHour.slice(0, 9), 1, 0, 0] }, lastAt: '2026-12-02T11:48:00.000Z' }).text).toBe('Alarm from production, 12 minutes ago')
+    expect(row({ lastAt: '2026-12-02T11:59:50.000Z' }).text).toBe('Alarm from production, 38 times, last just now')
+    const over = row({ times: 1_200, alarm: { state: 'resolved', lastHour: Array(12).fill(0) }, lastAt: '2026-12-01T10:00:00.000Z' })
+    expect(over.text).toBe('Alarm from production, over, 1,200 times, last yesterday')
+    expect(over.markup).not.toContain('data-alarm-hour')
+    expect(row({ title: SCRIPT }).markup).not.toContain('<script>')
   })
 
   test('the first themes, and the open one is never hidden', () => {

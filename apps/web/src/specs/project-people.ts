@@ -47,6 +47,12 @@ export function withOrgAdmins(known: readonly ProjectPerson[], people: ReadonlyA
   return [...known, ...admins.map(named)].sort(byName)
 }
 
+/** Whoever manages the project: its Owners and Admins, then those of the organisation, each once. */
+export function managersOf(members: readonly SpecProjectMember[], people: ReadonlyArray<Pick<Member, 'userId' | 'displayName' | 'role'>>): ProjectPerson[] {
+  const admins = members.filter((m) => ['owner', 'admin'].includes(roleThatCounts(m))).map(named).sort(byName)
+  return [...admins, ...withOrgAdmins([], people).filter((one) => !admins.some((other) => other.userId === one.userId))]
+}
+
 /** Without those who only have a role on a part of the project: what is chosen for all of its items cannot name them. */
 export const ofWholeProject = (people: readonly ProjectPerson[]): ProjectPerson[] => people.filter((p) => !p.onPart)
 
@@ -71,6 +77,23 @@ export async function loadPeopleOfProject(client: Pick<SpecsClient, 'call'>, org
   }
   const all = await orgPeople
   return { people: withOrgAdmins(people, all), assignees: withOrgAdmins(editors, all) }
+}
+
+/** Their names, for somebody who has to ask one of them; none while they are not read. */
+export function useManagerNames(client: SpecsClient, orgId: string, { id: projectId, guest }: OfProject): readonly string[] {
+  const [names, setNames] = useState<readonly string[]>([])
+  useEffect(() => {
+    let live = true
+    const members = client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100 } }).then((answer) => answer.items, () => [])
+    const people = guest ? Promise.resolve([]) : loadOrgPeople(client, orgId).then((answer) => answer.people, () => [])
+    void Promise.all([members, people]).then(([inProject, inOrg]) => {
+      if (live) setNames(managersOf(inProject, inOrg).flatMap((one) => one.displayName ?? []))
+    })
+    return () => {
+      live = false
+    }
+  }, [client, orgId, projectId, guest])
+  return names
 }
 
 export function useProjectPeople(client: SpecsClient, orgId: string, { id, guest }: OfProject): ProjectPeople {

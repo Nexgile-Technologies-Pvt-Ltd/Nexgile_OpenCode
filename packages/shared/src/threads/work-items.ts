@@ -518,6 +518,8 @@ export interface StartWorkItemThreadRequest {
   enabledSourceSlugs?: readonly string[]
   /** CWK-2: the run has steps: the thread is told to go through them, and reports each (`run-steps.ts`). */
   steps?: boolean
+  /** CWK-3, with `steps`: a second agent, which is not told how it was built, checks the change (`run-check.ts`). */
+  check?: boolean
   /** CWK-2: what a person asked to be changed after the run ended. The run's thread gets the words and goes on; nothing is started anew. */
   change?: WorkItemThreadAsk
 }

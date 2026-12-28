@@ -43,7 +43,13 @@ export async function uploadTestData(
   deps: DataUploadDeps,
   to: { orgId: string; projectId: string },
   values: UploadValues,
-  options: { idempotencyKey: string; onProgress?: (progress: DataUploadProgress) => void; signal?: AbortSignal },
+  options: {
+    idempotencyKey: string
+    onProgress?: (progress: DataUploadProgress) => void
+    /** The set is deleted: its key would only answer it once more, so another try needs a new one. */
+    onDeleted?: () => void
+    signal?: AbortSignal
+  },
 ): Promise<TestDataSetDetail> {
   const { signal } = options
   const hash = deps.hash ?? ((f: UploadFile, s?: AbortSignal) => hashInWorker(f, { signal: s }))
@@ -66,7 +72,8 @@ export async function uploadTestData(
     }
     return set
   } catch (error) {
-    await deps.client.call('specs.testData.delete', { params: { orgId: to.orgId, setId: set.id } }).catch(() => undefined)
+    // still there when even this does not go through: the same try goes on with it, or the platform deletes it after its hours
+    await deps.client.call('specs.testData.delete', { params: { orgId: to.orgId, setId: set.id } }).then(() => options.onDeleted?.(), () => undefined)
     throw error
   }
 }

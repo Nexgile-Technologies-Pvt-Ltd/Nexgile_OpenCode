@@ -91,6 +91,10 @@ const connect = (...of: Parameters<AccountsWorld['connect']>) => world.connect(.
 const ask = (...of: Parameters<AccountsWorld['ask']>) => world.ask(...of)
 const titleOf = ({ text }: Visit) => /<h1>(.*?)<\/h1>/.exec(text)?.[1]
 const readyOf = async (browser: TestBrowser, name = 'to-dos') => (await ask(browser, 'GET', LIST)).body.connections.find((one: { name: string }) => one.name === name).ready
+const usesOf = async (browser: TestBrowser, name: string) => (await ask(browser, 'GET', `${LIST}/${name}/uses`)).body.packages
+const changesOf = async (browser: TestBrowser, name: string, before?: number) => (await ask(browser, 'GET', `${LIST}/${name}/changes${before === undefined ? '' : `?before=${before}`}`)).body
+/** Of a connection that nobody has used, whose settings allow everything. */
+const ALL = { allows: { actions: null, starts: null, only: {} }, people: null, usedAt: null, fields: {}, isMadeUp: true }
 const testOf = (browser: TestBrowser, name = 'to-dos') => ask(browser, 'POST', `${LIST}/${name}/test`)
 const troubles = async (browser: TestBrowser) => (await ask(browser, 'GET', `${AREA}/troubles`)).body.troubles.filter(({ code }: { code: string }) => code === 'connection.account')
 const written = (title: string) => (apps.state('todoist').tasks as Array<{ content: string }>).filter(({ content }) => content === title).length
@@ -110,14 +114,16 @@ test('from a release that says what is missing, over the pages, to a run that wo
   expect(titleOf(visit)).toBe('Connect an account for the area “Finance”')
   expect(visit.text).toContain('take an account that belongs to this work, and not your own')
   const { id: oliviaId } = (await ask(olivia, 'GET', '/api/v1/me')).body
-  expect(await readyOf(olivia)).toEqual({ app: 'todoist', system: 'Todoist', way: 'area', account: { state: 'none', agreedBy: null, connectedAt: null }, look: null, lacks: null })
+  expect(await readyOf(olivia)).toEqual({ app: 'todoist', system: 'Todoist', way: 'area', account: { state: 'none', agreedBy: null, connectedAt: null }, look: null, lacks: null, ...ALL })
+  expect(await usesOf(olivia, 'to-dos')).toMatchObject([{ package: 'orders', isActive: true, who: [{ kind: 'workflow', id: 'note', hasAccess: false }], calls: [{ part: 'actions', id: 'add-task', calls: { action: 'make-task', version: '1' }, asks: 'never' }, { part: 'reads', id: 'open-tasks', calls: { action: 'find-tasks', version: '1' } }], starts: [] }])
+  expect(await changesOf(olivia, 'to-dos')).toEqual({ changes: [], more: false })
 
   const end = await connect(olivia, visit, 'nora')
   expect([end.status, titleOf(end), end.url.startsWith(`${address}/connect/callback?`)]).toEqual([200, 'The account is connected', true])
   expect(end.text).not.toContain('lacks rights')
   expect(await readyOf(olivia)).toEqual({
     app: 'todoist', system: 'Todoist', way: 'area', account: { state: 'ready', agreedBy: { id: oliviaId, name: 'Olivia' }, connectedAt: expect.stringMatching(/Z$/) },
-    look: { at: expect.stringMatching(/Z$/), account: { id: expect.any(String), name: 'Nora Nobody' }, problem: null }, lacks: null,
+    look: { at: expect.stringMatching(/Z$/), account: { id: expect.any(String), name: 'Nora Nobody' }, problem: null }, lacks: null, ...ALL,
   })
   expect(await missing()).toBeUndefined()
   expect((await olivia.open(`${address}${pageOf()}`)).text).toContain('An account is connected since')
@@ -134,6 +140,9 @@ test('from a release that says what is missing, over the pages, to a run that wo
   }
   await start('Order the chairs', 'done')
   expect(written('Order the chairs')).toBe(1)
+  await until('the use of it is noted', async () => (await readyOf(olivia)).usedAt !== null)
+  expect(await usesOf(otto, 'to-dos')).toMatchObject([{ who: [{ id: 'note', hasAccess: true }] }])
+  expect(await usesOf(otto, 'with-key')).toEqual([])
 
   // taken back: nothing leaves any more, the operators read it at once, and the release says it too
   expect((await ask(olivia, 'DELETE', `${LIST}/to-dos/account`)).status).toBe(204)
@@ -144,6 +153,11 @@ test('from a release that says what is missing, over the pages, to a run that wo
   expect(written('Nobody writes this down')).toBe(0)
   await connect(olivia, await olivia.open(`${address}${pageOf()}`), 'nora')
   expect([await troubles(otto), await missing()]).toEqual([[], undefined])
+
+  // who did it, the newest first, with the name and not only the number
+  const { changes, more } = await changesOf(otto, 'to-dos')
+  expect(changes.map(({ what, by }: any) => [what, by])).toEqual(['account_connected', 'account_taken_back', 'account_connected'].map((what) => [what, { id: oliviaId, name: 'Olivia' }]))
+  expect([more, (await changesOf(otto, 'to-dos', changes[1].number)).changes.map(({ what }: any) => what)]).toEqual([false, ['account_connected']])
 
   // no token, no code and no secret of the client is in the log, and the record of the area has who did it
   const log = JSON.stringify(t.lines)
@@ -160,11 +174,11 @@ test('only an administrator of the area comes in, and nobody of another area hea
   expect((await ask(otto, 'DELETE', `${LIST}/to-dos/account`)).status).toBe(403)
   const { visit: stranger, browser: mia } = await openAs('mia')
   expect(stranger.status).toBe(404)
-  for (const [method, path] of [['GET', LIST], ['POST', `${LIST}/to-dos/connect`], ['POST', `${LIST}/to-dos/test`], ['DELETE', `${LIST}/to-dos/account`]] as const) {
+  for (const [method, path] of [['GET', LIST], ['POST', `${LIST}/to-dos/connect`], ['POST', `${LIST}/to-dos/test`], ['DELETE', `${LIST}/to-dos/account`], ['GET', `${LIST}/to-dos/uses`], ['GET', `${LIST}/to-dos/changes`]] as const) {
     expect([path, (await ask(mia, method, path)).status, (await call(program, sales, method, path)).status]).toEqual([path, 404, 404])
   }
   // her own area has the part switched off: there is nothing at these addresses, and its list says nothing of it
-  for (const [method, path] of [['POST', 'to-dos/connect'], ['POST', 'to-dos/test'], ['DELETE', 'to-dos/account']] as const) expect((await call(program, sales, method, `/api/v1/areas/sales/connections/${path}`)).status).toBe(404)
+  for (const [method, path] of [['POST', 'to-dos/connect'], ['POST', 'to-dos/test'], ['DELETE', 'to-dos/account'], ['GET', 'to-dos/uses'], ['GET', 'to-dos/changes']] as const) expect((await call(program, sales, method, `/api/v1/areas/sales/connections/${path}`)).status).toBe(404)
   // each kind of account has a page of its own
   const { browser: olivia } = await openAs('olivia', '/sign-in')
   for (const page of [pageOf('own-tasks'), pageOf('with-key'), pageOf('<b>x</b>'), pageOf('to-dos', {})]) {
@@ -172,6 +186,7 @@ test('only an administrator of the area comes in, and nobody of another area hea
     expect([page, visit.status, visit.text.includes('<b>x')]).toEqual([page, 404, false])
   }
   expect(titleOf(await olivia.open(`${address}${pageOf('own-tasks', {})}`))).toBe('Connect your account')
+  for (const page of ['uses', 'changes']) expect((await ask(olivia, 'GET', `${LIST}/nothing/${page}`)).status).toBe(404)
   for (const name of ['own-tasks', 'with-key', 'nothing']) expect((await ask(olivia, 'POST', `${LIST}/${name}/connect`)).status).toBe(404)
   expect((await ask(olivia, 'GET', `${AREA}/my-connections`)).body.connections.map(({ connection }: { connection: string }) => connection)).toEqual(['own-tasks'])
 })

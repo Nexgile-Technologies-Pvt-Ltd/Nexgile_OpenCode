@@ -9,6 +9,7 @@
  *   scripted model    infra/dev/fake-llm.ts on 4152: OpenAI-compatible, no key
  *   sign-in           the development sign-in on 4153: a page that lists the test people, no password
  *   outside services  infra/dev/fake-apps.ts on 4154: made-up chat platforms, sign-ins for apps, mail, calendars, files and an agent of another company
+ *   MCP servers       infra/dev/fake-oauth-mcp.ts on 4156: made-up servers with tools, texts and prompts, one for each way to sign in
  *   the console       apps/agent-console on 5182
  *   sealed boxes      with --boxes only, on 4155: the service that runs programs in boxes. It alone needs Docker
  *
@@ -38,7 +39,7 @@ import { devModelDir, EMBEDDING_MODEL, hasModelFiles } from '../packages/text-ve
 import { STACK_PORTS } from './cloud-dev/ports.ts'
 
 export const AGENTS_DEV_USAGE = `Usage:
-  bun run agents:dev [--detach]   start PostgreSQL with the made-up database Stockly, the made-up business systems, the made-up outside services, the scripted model, the sign-in, the Runtime and the console
+  bun run agents:dev [--detach]   start PostgreSQL with the made-up database Stockly, the made-up business systems, the made-up outside services, the made-up MCP servers, the scripted model, the sign-in, the Runtime and the console
   bun run agents:dev --telemetry  the same, and the Runtime sends traces, numbers and its log to the Grafana of this machine (docs/agents/telemetry.md)
   bun run agents:dev --features=files,sealed_box  the same, with these new parts on in the area finance (docs/agents/runtime.md)
   bun run agents:dev status       what answers now
@@ -100,13 +101,14 @@ export const AGENTS_PORTS = {
   signIn: 'NEXGILE_DEV_AGENTS_SIGN_IN_PORT',
   apps: 'NEXGILE_DEV_APPS_PORT',
   boxes: 'NEXGILE_DEV_AGENTS_BOXES_PORT',
+  mcp: 'NEXGILE_DEV_AGENTS_MCP_PORT',
   console: 'NEXGILE_DEV_AGENT_CONSOLE_PORT',
   postgres: 'NEXGILE_DEV_AGENTS_PG_PORT',
 } as const
 export type PortName = keyof typeof AGENTS_PORTS
 export type AgentsPorts = Record<PortName, number>
 
-const PORT_LABEL: Record<PortName, string> = { runtime: 'the Runtime', business: 'the made-up business systems', model: 'the scripted model', signIn: 'the development sign-in', apps: 'the made-up outside services', boxes: 'the service of the sealed boxes', console: 'the console', postgres: 'the PostgreSQL of agents:dev' }
+const PORT_LABEL: Record<PortName, string> = { runtime: 'the Runtime', business: 'the made-up business systems', model: 'the scripted model', signIn: 'the development sign-in', apps: 'the made-up outside services', boxes: 'the service of the sealed boxes', mcp: 'the made-up MCP servers', console: 'the console', postgres: 'the PostgreSQL of agents:dev' }
 
 /** Names another folder for the cluster, for a machine where the user `postgres` cannot reach the repository. */
 export const PG_DIR_VARIABLE = 'NEXGILE_DEV_AGENTS_PG_DIR'
@@ -302,7 +304,9 @@ areas:
     releasesFolder: ./${RELEASES_FOLDER}/finance
     # so that a package can be tried without a test report
     forTests: true${features.length === 0 ? '' : `
-    features: [${features.join(', ')}]`}
+    features: [${features.join(', ')}]`}${features.includes('mcp') ? `
+    # an administrator may add the made-up MCP servers of this machine on the page Connections
+    mcpServers: { hosts: [127.0.0.1] }` : ''}
     # The made-up systems that agents:dev starts. Only this area reaches them
     connections:
       ledgerly:
@@ -435,7 +439,7 @@ async function answers(url: string, holds: (body: string) => boolean = () => tru
 }
 
 interface Part {
-  name: 'runtime' | 'business' | 'apps' | 'model' | 'signin' | 'boxes' | 'console'
+  name: 'runtime' | 'business' | 'apps' | 'mcp' | 'model' | 'signin' | 'boxes' | 'console'
   label: string
   port: PortName
   /** Shown beside the part once it is up. */
@@ -471,6 +475,17 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       health: local(ports.apps, '/healthz'),
       isOurs: body => body.includes('"fake-apps"'),
       cmd: [BUN, '--no-env-file', 'infra/dev/fake-apps.ts', '--port', String(ports.apps)],
+      cwd: repoRoot,
+      env: {},
+    },
+    {
+      name: 'mcp',
+      label: 'MCP servers',
+      port: 'mcp',
+      where: `${local(ports.mcp, '/servers')}   (made-up servers with tools, texts and prompts: their addresses, and what each one wants to be signed in with)`,
+      health: local(ports.mcp, '/servers'),
+      isOurs: body => body.includes('"handbook"'),
+      cmd: [BUN, '--no-env-file', 'infra/dev/fake-oauth-mcp.ts', '--port', String(ports.mcp)],
       cwd: repoRoot,
       env: {},
     },

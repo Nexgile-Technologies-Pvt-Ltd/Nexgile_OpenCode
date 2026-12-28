@@ -82,7 +82,7 @@ const FROM_REPORTED = [
 ]
 
 /** Names and answers that go by themselves within days (removed-files.md names them). */
-const SHORT_LIVED = ['approval_signing_requests', 'idempotency_keys', 'jobs', 'notifications', 'email_outbox', 'webhook_deliveries', 'runner_events', 'automation_runs', 'relay_orders', 'relay_parts', 'studio_runtime_orders', 'studio_tries', 'studio_try_steps', 'studio_try_said']
+const SHORT_LIVED = ['approval_signing_requests', 'idempotency_keys', 'jobs', 'notifications', 'email_outbox', 'webhook_deliveries', 'runner_events', 'automation_runs', 'relay_orders', 'relay_parts', 'studio_runtime_orders', 'studio_tries', 'studio_try_steps', 'studio_try_said', 'spec_decision_undos']
 
 /** Tables that hold no sentence of a file, by what they hold instead. */
 const HOLDS_NONE: Record<string, string> = {
@@ -91,9 +91,9 @@ const HOLDS_NONE: Record<string, string> = {
     user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_project_area_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
     spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists org_groups studio_project_people studio_access_settings`,
   'settings and names that people choose': `knowledge_labels knowledge_label_settings spec_project_variants approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
-    org_slugs org_word_templates old_spec_plans code_sorts old_systems organizations plans platform_settings design_standard_settings feedback_forms feedback_senders repository_templates spec_project_phases spec_work_item_statuses work_item_labels spec_saved_views parity_records
+    org_slugs org_word_templates old_spec_plans code_sorts old_systems organizations plans platform_settings design_standard_settings feedback_forms feedback_senders feedback_alarm_addresses repository_templates spec_project_phases spec_work_item_statuses work_item_labels spec_saved_views parity_records
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links plan_tickets plan_ticket_runs code_imports demand_lists workspaces spec_document_files
-    spec_folders spec_folder_items spec_put_offs project_places feature_place_states project_topic_checks knowledge_connection_tools publish_targets publish_projects spec_publications spec_code_owner_people`,
+    spec_folders spec_folder_items spec_put_offs spec_review_walks spec_review_passes project_places feature_place_states project_topic_checks knowledge_connection_tools publish_targets publish_projects spec_publications spec_code_owner_people`,
   'keys and secrets, encrypted': `connected_system_people connected_system_sign_ins tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
   'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events abuse_signals subprocessor_notices`,
   'what happened, by ids and codes': `activity_events spec_agent_chat_steps audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events
@@ -103,7 +103,7 @@ const HOLDS_NONE: Record<string, string> = {
     spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories release_branches workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
     feature_rechecks project_forks fork_comparisons feature_code_commits feature_vectors feature_looks feature_look_pairs spec_code_owner_files`,
   'which program got words of which file, by ids': `program_given_files`,
-  'links between things, by ids and names': `studio_project_origins feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria ai_target_cases rule_sightings work_item_dependencies work_item_links contract_scope_marks source_questions
+  'links between things, by ids and names': `studio_project_origins feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria test_case_item_lines work_item_ticks ai_target_cases rule_sightings work_item_dependencies work_item_links contract_scope_marks source_questions
     recovery_documents recovery_jobs product_merge_sides feature_comparison_cells published_page_edits`,
   'files that people attached themselves, which the report does not open': `feedback_attachments spec_attachments file_transfers library_skill_versions`,
   'frames of a design in Figma, a source of its own that is no knowledge file': `figma_files figma_frames figma_frame_versions requirement_source_frames`,
@@ -336,6 +336,7 @@ describe('what the report reads', () => {
     spec_suggestions: 'source source_ref source_key kind after_sha256 status',
     spec_comment_threads: 'status agent_rating rated_skill_ids kind not_a_problem_of',
     spec_comments: 'source source_ref mentions',
+    spec_review_questions: 'model',
     specs: 'slug type workflow approval_policy approval_steps',
     spec_phase_approvals: 'phase source step_id step_name contracts guest_domain signed_name',
     spec_phase_reopens: 'phase source cause phases step_name',
@@ -352,6 +353,7 @@ describe('what the report reads', () => {
     work_item_events: 'source field source_ref',
     work_item_runs: 'base_branch source mode forced_waits story_id waits_for held_by status status_sync thread_id runner_project_id branch pr_url thread_state sync_key error_code error_message enabled_source_slugs',
     work_item_run_steps: 'step state reason numbers',
+    work_item_run_tries: 'state kind refused told_key',
     work_item_run_changes: '',
     work_item_status_proposals: 'proposed_status verdict base_commit state',
     work_item_context_links: 'kind heading',
@@ -377,7 +379,7 @@ describe('what the report reads', () => {
     open_points: 'kind state source source_ref rule_ref rule_key evidence_keys verdict',
     open_point_sides: 'kind url label heading_path quote_sha256 passage_keys',
     // the pull request's title and author are the Git host's; the names and shapes of code are no sentences
-    drift_differences: 'state sides pr_title pr_author responsible_why opinion_side ended_why ended_commit',
+    drift_differences: 'state sides pr_title pr_author responsible_why opinion_side ended_why ended_commit changes_problem reopened_by',
     drift_difference_places: 'kind anchor commit_sha path names shapes by_name',
     open_point_events: 'event source',
     question_sets: 'state',
@@ -387,6 +389,8 @@ describe('what the report reads', () => {
     // `kind` is one of three words, and `message_ids` are ids of letters and digits that an application makes (BTN-1)
     feedback_items: 'source submitter status kind message_ids',
     feedback_quotes: '',
+    // names of a service, an environment and a tool's own word for how bad it is; the texts beside them are looked through
+    feedback_alarms: 'tool fingerprint state service environment severity link message_ids',
     feedback_themes: 'status type priority',
     feedback_theme_cases: 'state figures result',
     feedback_theme_decisions: 'decision',

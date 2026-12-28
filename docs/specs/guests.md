@@ -92,7 +92,8 @@ and the last day, which has to be named here.
   organisation allows it. A skill opens from the search and from the project's home. What is read from the code and the
   database (coverage, components, uploads, configuration tables), the phases of the roadmap, test runs by the agent and
   deleting are for members. Beside a requirement that rests on code, and in a [difference between code and a
-  document](drift-checks.md), they see that there is a place in the code, not which.
+  document](drift-checks.md), they see that there is a place in the code, not which. The bug of such a difference holds the code only while
+  the project has no guest: look through the open bugs before you invite the first one.
 - They read the [API contracts](api-contracts.md) of a spec, and an Editor writes in them. Adding, renaming, replacing and deleting one, its
   file in a repository, **Changes** and **Callers** are for members.
 - They can be [asked questions](question-sets.md), like every guest, and answer them on the page **Shared with you** leads to.

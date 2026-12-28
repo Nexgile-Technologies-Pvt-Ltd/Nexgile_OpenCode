@@ -19,8 +19,8 @@
  * the command names below are this app's names for them. Pure: no Node, no browser.
  */
 
-/** Built-in modes that test an app (Coding Agent `BROWSER_TESTING_MODES`). */
-export const BROWSER_TESTING_MODES: ReadonlySet<string> = new Set(['tester', 'testgen', 'api-tester']);
+/** Built-in modes that test an app (Coding Agent `BROWSER_TESTING_MODES`, and the agent that tries a cloud run's change out). */
+export const BROWSER_TESTING_MODES: ReadonlySet<string> = new Set(['tester', 'testgen', 'api-tester', 'try-out']);
 
 /** Built-in modes that get no browser (Coding Agent `BROWSERLESS_MODES`, verbatim). */
 export const BROWSERLESS_MODES: ReadonlySet<string> = new Set([
@@ -78,9 +78,9 @@ export function modeAllowsBrowserVision(slug: string): boolean {
   return BROWSER_TESTING_MODES.has(slug);
 }
 
-/** Whether a mode may mock requests (Coding Agent `modeAllowsBrowserMockTools`): never in a thread. */
+/** Whether a mode may mock requests (Coding Agent `modeAllowsBrowserMockTools`): never in a thread, nor where a change is tried out as it is. */
 export function modeAllowsBrowserMocks(slug: string, isThread = false): boolean {
-  return BROWSER_TESTING_MODES.has(slug) && !isThread;
+  return BROWSER_TESTING_MODES.has(slug) && slug !== 'try-out' && !isThread;
 }
 
 /**

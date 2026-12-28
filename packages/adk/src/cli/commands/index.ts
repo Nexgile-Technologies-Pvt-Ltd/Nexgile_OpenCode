@@ -5,6 +5,7 @@ import { build } from './build.ts'
 import { check } from './check.ts'
 import { dev } from './dev.ts'
 import { diff } from './diff.ts'
+import { documentsMove } from './documents-move.ts'
 import { init } from './init.ts'
 import { install } from './install.ts'
 import { keygen } from './keygen.ts'
@@ -23,4 +24,4 @@ import { testsMake } from './tests-make.ts'
 import { verify } from './verify.ts'
 import { version } from './version.ts'
 
-export const COMMANDS: readonly Command[] = [init, dev, check, build, diff, mapDraft, mapCheck, mapApprove, mapApprovals, mapTypes, test, testsMake, keygen, sign, verify, install, activate, releases, runs, stop, stops, stopsLift, version]
+export const COMMANDS: readonly Command[] = [init, dev, check, build, diff, mapDraft, mapCheck, mapApprove, mapApprovals, mapTypes, test, testsMake, documentsMove, keygen, sign, verify, install, activate, releases, runs, stop, stops, stopsLift, version]

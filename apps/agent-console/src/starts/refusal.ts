@@ -2,7 +2,7 @@
 import type { ApiError } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
 
-export type Refusal = Pick<ApiError, 'code' | 'reason' | 'message' | 'fields' | 'requestId'>
+export type Refusal = Pick<ApiError, 'code' | 'reason' | 'message' | 'fields' | 'requestId' | 'say'>
 
 const WORDS: Readonly<Record<string, TextKey>> = {
   content_refused: 'starts.refused.content',

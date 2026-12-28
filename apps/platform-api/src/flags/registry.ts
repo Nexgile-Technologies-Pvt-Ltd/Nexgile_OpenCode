@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_GAPS_GROUPS, STUDIO_REGISTRY_ROUTES, STUDIO_TRY_FILE_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
+import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_GAPS_GROUPS, STUDIO_NOTE_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TRY_FILE_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -63,6 +63,8 @@ const STUDIO_ORG_ROUTE_IDS: readonly string[] = STUDIO_ROUTE_IDS.filter((id) => 
 /** The routes of Studio that a program reaches with an API token (OPN-1). */
 const STUDIO_TOKEN_ROUTE_IDS: readonly string[] = STUDIO_ROUTE_IDS.filter((id) => (ROUTES as RouteTable)[id]!.auth === 'session_or_token')
 
+const COMPARED = 'studio/ontology/routes.ts (studio.map.compare is for drafts of a service and of a database: it answers while one of the two groups is on)'
+
 /**
  * The new parts of Studio, a switch for each group (BAS-1; docs/agents/new-parts.md). A route that a group adds stands in `routes` here:
  * while the group is off, the platform refuses it. Work that begins in another place asks `flags.isEnabled('studio.gaps.<group>', …)`.
@@ -71,8 +73,8 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
   cht: { about: 'Talk with an agent: a chat beside the cases: writing to an agent on the canvas, and what a package says about a chat.', routes: [] },
   chn: { about: 'Where people already are: agents that answer in Teams, Slack and Telegram, as far as Studio sets them up.', routes: [] },
   kbs: { about: 'Knowledge bases: collections of documents that agents search, and the pages that show what a search finds.', routes: [] },
-  dat: { about: 'Ask databases: questions to the databases of a company in plain words, and what is set up for them.', routes: [] },
-  cnx: { about: 'Connect systems: the catalogue of systems, their pages, MCP and OpenAPI. A service is taken into the business map on a page, from a file, an address or a pasted command.', routes: ['studio.map.serviceFile', 'studio.map.source', 'studio.map.compare'] },
+  dat: { about: 'Ask databases: questions to the databases of a company in plain words, and what is set up for them. While it is off, Studio asks no Runtime what is in a database.', enforcedIn: COMPARED, routes: Object.keys(STUDIO_TABLES_ROUTES) },
+  cnx: { about: 'Connect systems: the catalogue of systems, their pages, MCP and OpenAPI. A service is taken into the business map on a page, from a file, an address or a pasted command.', routes: ['studio.map.serviceFile', 'studio.map.source'], enforcedIn: COMPARED },
   fil: {
     about: 'Files in and out: files that agents read and write. While it is off, no try of a draft begins with a file, and none answers a question of it.',
     routes: Object.keys(STUDIO_TRY_FILE_ROUTES),
@@ -96,11 +98,11 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
   },
   opn: {
     about: 'Open for others: interfaces for programs, pipelines and agents of other makers. While it is off, no API token reaches Studio, and none is made with a right for it.',
-    routes: [],
+    routes: Object.keys(STUDIO_PIPELINE_ROUTES),
     tokenRoutes: STUDIO_TOKEN_ROUTE_IDS,
     enforcedIn: 'modules/api-tokens/handlers.ts (a new token with a right for Studio)',
   },
-  flw: { about: 'Flows: new steps, new starts and new ways to repair a flow, a project as a file, and notes on the picture.', routes: ['studio.versions.download'] },
+  flw: { about: 'Flows: new steps, new starts and new ways to repair a flow, a project as a file, and notes on the picture.', routes: ['studio.versions.download', ...Object.keys(STUDIO_NOTE_ROUTES)] },
   sbx: { about: 'Sealed box: code and a computer in a closed place.', routes: [] },
   lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects. The list of all agents says who answers for each one, with folders, tags, kept views, how each one does in the Runtimes, and the agents of other platforms.', routes: Object.keys(STUDIO_REGISTRY_ROUTES) },
   mem: { about: 'Memory: what agents remember, and the pages that show it.', routes: [] },
@@ -1554,7 +1556,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-28',
-    gates: { routes: ['specs.differences.list', 'specs.differences.counts', 'specs.differences.get', 'specs.differences.decide', 'specs.differences.handOver', 'specs.differences.reopen'] },
+    gates: { routes: ['specs.differences.list', 'specs.differences.counts', 'specs.differences.get', 'specs.differences.decide', 'specs.differences.handOver', 'specs.differences.reopen', 'specs.differences.work', 'specs.differences.takeTest'] },
     enforcedIn: 'also drift/differences/ (what checks write down, the pushes and the notice), per organisation',
   },
   {
@@ -2151,6 +2153,16 @@ export const FLAGS = [
     gates: { routes: ['specs.feedback.send', 'specs.feedback.sendFile'] },
   },
   {
+    key: 'specs.feedback_alarms',
+    description:
+      "Alarms from production as feedback (BTN-4): while off, an alarm that a monitoring tool posts to a project's address answers 403 feature_disabled and nothing is stored, and no repository is read for what was merged before one. Making, changing and removing an address, and the feedback that came before, keep working.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.feedback.alarm'] },
+  },
+  {
     key: 'specs.feedback_agent',
     description:
       "The project agent's feedback changes (FB-3): while off, triage_feedback, update_feedback_theme and merge_feedback_themes are not listed and a call answers feature_disabled, an Ask the agent chat's feedback proposal is not applied (feature_disabled), and the Recommended automation Triage feedback is not listed, added (404) or updated, its runs skipped feature_disabled. The agent is not asked what a theme is (FDB-1: `specs.themeVerdicts.ask` answers feature_disabled unless the dates decide it); what the dates and the links say is still worked out. Reading feedback (get_feedback_item, get_feedback_theme) and people's own triage keep working.",
@@ -2247,7 +2259,7 @@ export const FLAGS = [
   {
     key: 'specs.tests',
     description:
-      "The Tests module (TST-1): while off, the project's Tests tab is hidden, every test case, test run and bug route answers 403 feature_disabled, the MCP tools list_test_cases, get_test_case and file_bug refuse with feature_disabled, files cannot be attached to a test case, an execution of a run or a bug, and a work item done while it is off does not resolve its bugs. Test cases, runs, results, bugs and their evidence stay in the database and come back as they were when it is on again.",
+      "The Tests module (TST-1): while off, the project's Tests tab is hidden, every test case, test run and bug route answers 403 feature_disabled, the lines of a work item show no tests and its brief names none, the MCP tools list_test_cases, get_test_case and file_bug refuse with feature_disabled, files cannot be attached to a test case, an execution of a run or a bug, and a work item done while it is off does not resolve its bugs. Test cases, runs, results, bugs and their evidence stay in the database and come back as they were when it is on again.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -2258,6 +2270,8 @@ export const FLAGS = [
         'specs.testCases.create',
         'specs.testCases.bulk',
         'specs.testCases.criteria',
+        'specs.lineTests.list',
+        'specs.lineTests.change',
         'specs.testCases.import',
         'specs.testCases.importTools',
         'specs.testCaseRules.list',
@@ -2606,12 +2620,22 @@ export const FLAGS = [
     description:
       'The six steps of a cloud run that builds a work item (CWK-2): plan with two agents that only read, build, a second agent checks, tests, tries it out, pull request; and Ask for a change, which gives a run that ended another round. Off: new runs work as before and have no steps, no run shows any, and a change is refused (feature_disabled); runs that work go on.',
     owner: OWNER,
-    killSwitch: false,
-    defaultOn: false,
+    killSwitch: true,
+    defaultOn: true,
     created: '2026-12-28',
-    expires: '2027-06-25',
     gates: { routes: ['specs.cloudRuns.askForChange'] },
     enforcedIn: 'handoff/ (createCloudRun, which makes the steps of a new run, changes.ts, and the answers of the cloud run routes)',
+  },
+  {
+    key: 'specs.run_check',
+    description:
+      'A second agent checks the change of a cloud run that builds a work item, without seeing how it was built (CWK-3): what stops the change goes back to the builder, three checks at most, and what is left stands in the pull request. Off: new runs and changes that people ask for have no such step, and work as before it; runs that work go on.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: {},
+    enforcedIn: 'handoff/steps.ts (makeSteps, for each round of a run); the workspace is told with the start request',
   },
   {
     key: 'specs.new_screens',

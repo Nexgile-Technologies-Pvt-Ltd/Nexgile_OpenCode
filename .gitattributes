@@ -16,3 +16,5 @@ packages/agent-resources/resources/docs/** text eol=lf
 infra/runner/security/** text eol=lf
 # The packed code graph engine: bun.lock checks its bytes
 packages/code-graph/vendor/*.tgz binary
+# The released files of the feedback button (BTN-2): customers' pages check them by their hash
+packages/feedback-button/released/** -text linguist-generated

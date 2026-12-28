@@ -30,10 +30,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Browser } from '@playwright/test'
-import { setFlag } from '../support/admin.ts'
 import { loadUntilShown } from '../support/load.ts'
 import { controlsAbove, firstTextLine, openStill, overflow, pressesToEach, rowsShown } from './support/measure.ts'
-import { expect, specsPaths, test } from './support/specs-fixtures.ts'
+import { expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
 import type { BigProject } from './support/big-project.ts'
 import { isNew, pagesOfRun, problemsOf, SIZES, TARGET, type Measured, type Row, type Size } from './support/screen-rows.ts'
 
@@ -67,11 +66,11 @@ const PAGES: Record<string, Row> = {
   'history': { path: '/history', content: '[data-history-day]', today: { wide: [441, 27], laptop: [441, 27], phone: [711, 17] }, presses: { today: 2, target: 2 } },
   'settings': { path: '/settings/general', content: '[data-project-settings] form', today: { wide: [342, 21], laptop: [342, 21], phone: [528, 11] }, presses: { today: 2, target: 1 } },
   // The kinds of documents
-  'spec': { path: spec('requirements'), content: PAPER, reached: ['first'], today: { wide: [728, 75], laptop: [743, 74], phone: [1135, 45] }, live: '[data-presence="2"]' },
+  'spec': { path: spec('requirements'), content: PAPER, reached: ['first', 'controls'], today: { wide: [728, 75], laptop: [743, 74], phone: [1135, 45] }, live: '[data-presence="2"]' },
   // The panel brings its own controls: its tabs, a new chat, the older ones, close. On a phone it covers the page
-  'spec beside the agent': { path: spec('requirements'), content: PAPER, reached: ['first'], today: { wide: [825, 69], laptop: [880, 57] }, target: [160, 20], agent: true, live: '[data-presence="2"]' },
-  'design of a spec': { path: spec('design'), content: PAPER, reached: ['first'], today: { wide: [615, 63], laptop: [630, 62], phone: [956, 38] } },
-  'tasks of a spec': { path: spec('tasks'), content: PAPER, reached: ['first'], today: { wide: [615, 65], laptop: [630, 64], phone: [956, 37] } },
+  'spec beside the agent': { path: spec('requirements'), content: PAPER, reached: ['first', 'controls'], today: { wide: [825, 69], laptop: [880, 57] }, target: [160, 20], agent: true, live: '[data-presence="2"]' },
+  'design of a spec': { path: spec('design'), content: PAPER, reached: ['first', 'controls'], today: { wide: [615, 63], laptop: [630, 62], phone: [956, 38] } },
+  'tasks of a spec': { path: spec('tasks'), content: PAPER, reached: ['first', 'controls'], today: { wide: [615, 65], laptop: [630, 64], phone: [956, 37] } },
   'feature': { path: '/features/saved-basket', content: DOCUMENT, today: { wide: [538, 67], laptop: [570, 67], phone: [818, 36] } },
   'design document': { path: '/design/checkout-service', content: DOCUMENT, today: { wide: [397, 37], laptop: [444, 37], phone: [668, 23] } },
   'product document': { path: '/product/who-buys-here', content: DOCUMENT, today: { wide: [514, 48], laptop: [512, 47], phone: [800, 28] } },
@@ -177,8 +176,10 @@ test('every page of a project keeps to its numbers', async ({ browser, page, bro
     const counts = await pressesToEach(page, home, asked.map(addressOf))
     for (const name of asked) presses[name] = counts.get(addressOf(name))!
   }
+  // The pages that are not rebuilt yet are measured as they are today, also in a run that has the new screens on
+  await setNewScreens(shop.team, false)
   const measured = await measureAll(browser, shop, names.filter(name => !isNew(PAGES[name]!)))
-  await setFlag('specs.new_screens', '--enabled', 'true', '--allow-org', shop.team.orgSlug)
+  await setNewScreens(shop.team, true)
   // The presses are counted in the side menu of the new screens (SHL-1)
   const [rebuilt] = await Promise.all([measureAll(browser, shop, names.filter(name => isNew(PAGES[name]!))), readPresses()])
   measured.push(...rebuilt)

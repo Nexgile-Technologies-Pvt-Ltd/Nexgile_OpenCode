@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: region
+version: "1.0.0"
+title: Letters of a region
+description: Two agents that say which models may answer for them, and how different the answers may be.
+owner: role:service-lead

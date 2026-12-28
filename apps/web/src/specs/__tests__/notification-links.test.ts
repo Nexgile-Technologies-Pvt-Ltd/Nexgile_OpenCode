@@ -259,6 +259,7 @@ describe('specsNotificationLink', () => {
     expect(link('specs.theme_answer.returned', payload)).toBe('/o/acme-dev/specs/NEX/feedback/themes/THM-12')
     expect(link('specs.theme_answer.returned', { ...payload, themeKey: 'THM-1/../x' })).toBe('/o/acme-dev/specs/NEX/feedback/themes')
     expect(link('specs.theme_answer.asked', payload)).toBe(`${link('specs.work_item.raised', payload)}?runInCloud=1`)
+    expect(link('specs.work_item.start_asked', payload)).toBe(link('specs.theme_answer.asked', payload))
     expect(link('specs.work_item.raised', payload)).toBe(link('specs.work_item.assigned', payload))
     for (const itemKey of ['OTHER-1', 'NEX-1/../x', 12, undefined]) expect(link('specs.theme_answer.asked', { ...payload, itemKey })).toBe('/o/acme-dev/specs/NEX')
     expect(link('specs.theme_answer.asked', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')

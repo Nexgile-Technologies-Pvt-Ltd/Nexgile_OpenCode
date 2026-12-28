@@ -1,0 +1,41 @@
+{
+  "receiver": "nexgile",
+  "status": "firing",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "Queue too long",
+        "team": "billing",
+        "job": "invoices"
+      },
+      "annotations": {},
+      "startsAt": "2026-12-28T09:00:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "values": {
+        "A": 18234.5
+      },
+      "generatorURL": "https://grafana.shop.example/alerting/grafana/be7k2/view?orgId=1",
+      "fingerprint": "c0ffee12ab34cd56",
+      "silenceURL": "https://grafana.shop.example/alerting/silence/new?alertmanager=grafana&matcher=alertname%3DQueue too long&orgId=1",
+      "dashboardURL": "https://grafana.shop.example/d/orders?orgId=1",
+      "panelURL": "https://grafana.shop.example/d/orders?orgId=1&viewPanel=4",
+      "valueString": "[ var='A' labels={} value=18234.5 ]"
+    }
+  ],
+  "groupLabels": {
+    "alertname": "Queue too long"
+  },
+  "commonLabels": {
+    "alertname": "Queue too long"
+  },
+  "commonAnnotations": {},
+  "externalURL": "https://grafana.shop.example/",
+  "version": "1",
+  "groupKey": "{}:{alertname=\"Queue too long\"}",
+  "truncatedAlerts": 0,
+  "orgId": 1,
+  "title": "[FIRING:1] Queue too long (invoices billing)",
+  "state": "alerting",
+  "message": "**Firing**\n\nValue: A=18234.5"
+}

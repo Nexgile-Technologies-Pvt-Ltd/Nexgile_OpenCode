@@ -1,6 +1,6 @@
 import type { BoxLanguage, BoxLimit, BoxLimits, BoxTimes, BoxWay, CodeRefusal } from './boxes.ts'
 import type { ApprovalDecision } from './approvals.ts'
-import type { ContentFinding, ContentGap, ContentMark, ContentPlace } from './content.ts'
+import type { ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding } from './content.ts'
 import type { LeftOut, SourceDocument } from './documents.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelName, ModelUsage } from './model.ts'
@@ -16,6 +16,9 @@ export type RunEvent =
   | RunStarted
   | RunStartedWithHeaders
   | FileGiven
+  | FileRead
+  | FileCorrected
+  | FileShown
   | StepStarted
   | StepFinished
   | StepRetried
@@ -101,6 +104,45 @@ interface FileGiven {
   lookedBy: string | null
 }
 
+/** The text of the pictures in a file was recognised, so that an agent can read it (FIL-2), once for each file. The words themselves lie with the file. */
+interface FileRead {
+  type: 'file.read'
+  v: 1
+  file: string
+  /** Pages of which an agent gets the text, and the words on them. */
+  pages: number
+  words: number
+  /** The words that are not sure. An agent hears which ones they are. */
+  unsure: number
+  /** Pages on which something stands that nobody could read. */
+  unread: number
+}
+
+/** A person has looked at a word that was recognised in a picture (FIL-2). Agents read it as it is `now` from then on. `was` and `now` are the same when it was read rightly, and `now` is empty when no word stands there. */
+interface FileCorrected {
+  type: 'file.corrected'
+  v: 1
+  file: string
+  page: number
+  /** The place of the word on its page, in the order in which a person reads. The first one is 1. */
+  word: number
+  was: string
+  now: string
+}
+
+/** The model of an agent has got pages of a file as pictures (FIL-2). Once for each file and step, and once more when something about it has changed. */
+interface FileShown {
+  type: 'file.shown'
+  v: 1
+  step: string
+  file: string
+  pages: number[]
+  /** Those of them on which no program could read everything that stands there. */
+  unread: number[]
+  /** So many words were covered in black. */
+  covered: number
+}
+
 interface StepStarted {
   type: 'step.started'
   v: 1
@@ -180,7 +222,7 @@ interface MemoryUsed {
   /** The entries that the model got or wrote: `3.1` is the first version of the third one. */
   entries: string[]
   /** Why nothing was kept, or null. `known`: the same text stood there already. */
-  refused: 'known' | 'not_there' | 'full' | 'hidden' | 'marked' | 'of_a_person' | 'changed' | null
+  refused: 'known' | 'not_there' | 'full' | 'hidden' | 'harmful' | 'marked' | 'of_a_person' | 'changed' | null
   input: JsonObject
   /** `texts`: what the model got. */
   output: JsonObject
@@ -271,7 +313,9 @@ interface CodeEnded {
   files: CodeFile[]
 }
 
-interface ModelCalled {
+type ModelCalled = ModelCalled1 | ModelCalled2
+
+interface ModelCalled1 {
   type: 'model.called'
   v: 1
   step: string
@@ -282,6 +326,13 @@ interface ModelCalled {
   costUsd: Decimal | null
   /** The code of the failure, or null for an answer. */
   failure: string | null
+}
+
+/** A role with a list of models (MDL-2), and not the first one of them answered. */
+interface ModelCalled2 extends Omit<ModelCalled1, 'v'> {
+  v: 2
+  /** The ones before it in the list, in their order, each with why it did not answer, and since when when it is away. */
+  passedOver: Array<{ connection: string; model: string; reason: string; since: Time | null }>
 }
 
 /** An agent or a step asked the gateway. Each one is followed by exactly one of done, refused, failed or unknown. */
@@ -563,6 +614,8 @@ interface ContentChecked {
   verdict: 'pass' | 'ask' | 'refuse'
   /** Kinds, numbers and places, never a value. */
   found: ContentFinding[]
+  /** What can hurt people, by subject, with its worst level. Never a word of it. */
+  harms?: HarmFinding[]
   marks: ContentMark[]
   gaps: ContentGap[]
   /** From here on, an action of the run that changes something waits for a person. */
@@ -638,6 +691,9 @@ type RunFinished = RunFinished1 | RunFinished2
 export const RUN_EVENTS = {
   'run.started': [1, 2],
   'file.given': [1],
+  'file.read': [1],
+  'file.corrected': [1],
+  'file.shown': [1],
   'step.started': [1],
   'step.finished': [1, 2],
   'step.retried': [1],
@@ -647,7 +703,7 @@ export const RUN_EVENTS = {
   'sources.compared': [1],
   'code.asked': [1],
   'code.ended': [1],
-  'model.called': [1],
+  'model.called': [1, 2],
   'action.asked': [1],
   'action.done': [1, 2, 3],
   'action.refused': [1, 2],

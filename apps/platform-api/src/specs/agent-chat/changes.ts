@@ -7,7 +7,8 @@
  * `0092_spec_agent_chat_changes_indexes.sql`).
  *
  * - `readChatChanges` (`specs.agentChats.changes`): per document, the chat's suggestions by status and its comments,
- *   the first changed first, at most `AGENT_CHAT_LIMITS.changedDocuments`. Deleted documents and specs are left out.
+ *   the first changed first, at most `AGENT_CHAT_LIMITS.changedDocuments`. Deleted documents and specs are left out. The
+ *   pending ones are also counted by what they do to the text (LIV-5: `adds` and `takes`, the box's "+3 −1").
  * - `decideChatChanges` (`specs.agentChats.decideChanges`): for each document with pending suggestions of the chat (or
  *   each one named), in that order: the person's own `specs.suggestion.decide` there (else `refused`, `forbidden`), then
  *   SPC-04's bulk decision of the chat's pending suggestions in it (`decideSuggestions` with `agentChatId`): one server
@@ -53,14 +54,17 @@ interface ChangedRow {
   rejected: number
   withdrawn: number
   outdated: number
+  adds: number
   comments: number
   firstChangeAt: Date
   lastChangeAt: Date
 }
 
+type Count = 'pending' | 'accepted' | 'rejected' | 'withdrawn' | 'outdated' | 'adds' | 'comments'
+
 /** The documents `chat` changed, the first changed first (one more than the limit, to tell that there are more). */
 async function changedDocuments(tx: OrgTx, chat: Pick<AgentChatRow, 'id' | 'projectId'>): Promise<ChangedRow[]> {
-  const rows = await tx.named('specs.agent_chat.changes')<Omit<ChangedRow, 'pending' | 'accepted' | 'rejected' | 'withdrawn' | 'outdated' | 'comments'> & Record<'pending' | 'accepted' | 'rejected' | 'withdrawn' | 'outdated' | 'comments', string | number>>`
+  const rows = await tx.named('specs.agent_chat.changes')<Omit<ChangedRow, Count> & Record<Count, string | number>>`
     with sug as (
       select s.document_id,
              count(*) filter (where s.status = 'pending') as pending,
@@ -68,6 +72,7 @@ async function changedDocuments(tx: OrgTx, chat: Pick<AgentChatRow, 'id' | 'proj
              count(*) filter (where s.status = 'rejected') as rejected,
              count(*) filter (where s.status = 'withdrawn') as withdrawn,
              count(*) filter (where s.status = 'outdated') as outdated,
+             count(*) filter (where s.status = 'pending' and s.kind = 'insert') as adds,
              min(s.created_at) as first_at, max(greatest(s.created_at, s.updated_at)) as last_at
       from spec_suggestions s
       where s.org_id = ${tx.orgId} and s.source = 'agent' and s.source_ref->>'agentChatId' = ${chat.id}
@@ -80,7 +85,7 @@ async function changedDocuments(tx: OrgTx, chat: Pick<AgentChatRow, 'id' | 'proj
     )
     select d.id as "documentId", d.spec_id as "specId", sp.slug as "specSlug", sp.title as "specName", d.kind, d.name, d.title, d.lock,
            coalesce(sug.pending, 0) as pending, coalesce(sug.accepted, 0) as accepted, coalesce(sug.rejected, 0) as rejected,
-           coalesce(sug.withdrawn, 0) as withdrawn, coalesce(sug.outdated, 0) as outdated, coalesce(com.comments, 0) as comments,
+           coalesce(sug.withdrawn, 0) as withdrawn, coalesce(sug.outdated, 0) as outdated, coalesce(sug.adds, 0) as adds, coalesce(com.comments, 0) as comments,
            least(sug.first_at, com.first_at) as "firstChangeAt", greatest(sug.last_at, com.last_at) as "lastChangeAt"
     from (select document_id from sug union select document_id from com) changed
     join spec_documents d on d.id = changed.document_id and d.org_id = ${tx.orgId}
@@ -97,6 +102,7 @@ async function changedDocuments(tx: OrgTx, chat: Pick<AgentChatRow, 'id' | 'proj
     rejected: Number(r.rejected),
     withdrawn: Number(r.withdrawn),
     outdated: Number(r.outdated),
+    adds: Number(r.adds),
     comments: Number(r.comments),
   }))
 }
@@ -180,6 +186,8 @@ function documentJson(r: ChangedRow): AgentChatChangedDocument {
     title: r.title,
     locked: r.lock === 'approved',
     suggestions: { pending: r.pending, accepted: r.accepted, rejected: r.rejected, withdrawn: r.withdrawn, outdated: r.outdated },
+    adds: r.adds,
+    takes: r.pending - r.adds,
     comments: r.comments,
     firstChangeAt: r.firstChangeAt.toISOString(),
     lastChangeAt: r.lastChangeAt.toISOString(),
@@ -258,7 +266,7 @@ export async function decideChatChanges(env: ChatChangesEnv, input: DecideChatCh
       continue
     }
     try {
-      const result = await decideSuggestions(env.suggestions, actor, orgId, documentId, { decision: input.decision, agentChatId: chat.id })
+      const result = await decideSuggestions(env.suggestions, actor, orgId, documentId, { decision: input.decision, agentChatId: chat.id }, { canUndo: true })
       documents.push({ documentId, outcome: 'decided', code: null, decided: result.decided.map((r) => r.id), skipped: result.skipped })
     } catch (err) {
       const code = err instanceof ApiError ? err.code : null

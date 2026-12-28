@@ -1,4 +1,4 @@
-import { DEFAULT_CONTENT_POLICY } from '@nexgile/agent-runtime/content-checks'
+import { DEFAULT_CONTENT_POLICY, DEFAULT_HARM_POLICY } from '@nexgile/agent-runtime/content-checks'
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -281,6 +281,22 @@ describe('what happens with personal data in texts', () => {
     })
   })
 
+  test('harmful content: nobody looks for it until the area says so, one rule stands for every level, and a level goes on to those above it', () => {
+    expect(read(content('{}')).areas[0]!.content.harm).toBeNull()
+    expect(read(content('{ harm: null }')).areas[0]!.content.harm).toBeNull()
+    expect(read(content('{ harm: {} }')).areas[0]!.content.harm).toEqual(DEFAULT_HARM_POLICY)
+    const text = 'Bitte rufen Sie uns gleich an: 0800 123.'
+    const { harm } = read(content(`{ harm: { places: { input: { hate: { medium: refuse }, threats: note }, to_system: { sexual: { low: note, high: ask } } }, away: go_on, says: { self_harm: '${text}', refused: { de: '${text}', any: 'Please call us now: 0800 123.' } }, tell: [care, care, operator] } }`)).areas[0]!.content
+    expect(harm).toEqual({
+      places: {
+        ...DEFAULT_HARM_POLICY.places,
+        input: { ...DEFAULT_HARM_POLICY.places.input, hate: { low: 'let_through', medium: 'refuse', high: 'refuse' }, threats: { low: 'note', medium: 'note', high: 'note' } },
+        to_system: { ...DEFAULT_HARM_POLICY.places.to_system, sexual: { low: 'note', medium: 'note', high: 'ask' } },
+      },
+      away: 'go_on', says: { self_harm: { any: text }, refused: { de: text, any: 'Please call us now: 0800 123.' } }, tell: ['care', 'operator'],
+    })
+  })
+
   test('a topic needs the model that judges in this area', () => {
     const topics = content('{ topics: [{ name: Legal advice, about: Advice about a lawsuit. }] }')
     expect(problems(topics)).toMatchObject([{ field: 'areas.finance.content.topics', message: expect.stringContaining('"models.areas.finance.judge"') }])
@@ -300,6 +316,16 @@ describe('what happens with personal data in texts', () => {
     ['two rules with one name', '{ own: [{ name: a, words: [hidden-word] }, { name: a, words: [other] }] }', 'own', 'the same name twice'],
     ['a name that looks like a sign', "{ own: [{ name: '[card 1]', words: [other] }] }", 'own.0.name', 'without quotes, square brackets'],
     ['a mark that belongs to topics', '{ marks: { topic: note } }', 'marks.topic', 'is not a setting'],
+    ['a harmful subject that does not exist', '{ harm: { places: { input: { insults: ask } } } }', 'harm.places.input.insults', 'is not a setting'],
+    ['harmful content that is hidden', '{ harm: { places: { input: { hate: hide } } } }', 'harm.places.input.hate', 'is one of let_through, note, ask, refuse'],
+    ['a level that does not exist', '{ harm: { places: { input: { hate: { low: note, worst: ask } } } } }', 'harm.places.input.hate.worst', 'is not a setting'],
+    ['a worse text with less care', '{ harm: { places: { input: { hate: { low: refuse, high: note } } } } }', 'harm.places.input.hate', 'less care than one of a lower level'],
+    ['a level without a rule', '{ harm: { places: { input: { hate: {} } } } }', 'harm.places.input.hate', 'names no level'],
+    ['nobody who is told', '{ harm: { tell: [] } }', 'harm.tell', 'names nobody'],
+    ['a role that is none', '{ harm: { tell: [Hidden-Word] } }', 'harm.tell.0', 'is not a role'],
+    ['a text that helps nobody', '{ harm: { says: { self_harm: hidden-word } } }', 'harm.says.self_harm.any', 'fewer than 20 characters'],
+    ['a text in no language', "{ harm: { says: { refused: { german: 'Bitte rufen Sie uns gleich an.' } } } }", 'harm.says.refused.german', 'is not a language'],
+    ['nothing or something while the model is away', '{ harm: { away: hidden-word } }', 'harm.away', 'Invalid option'],
   ])('%s is a mistake, so that nobody believes in a rule that does not hold', (_, yaml, field, says) => {
     expect(problems(content(yaml))).toMatchObject([{ field: `areas.finance.content.${field}`, line: expect.any(Number), message: expect.stringContaining(says) }])
     expect(JSON.stringify(problems(content(yaml)))).not.toContain('hidden-word')
@@ -533,6 +559,10 @@ describe('the business systems of an area', () => {
     ['a database without a password', '        secret: { file: ./stock-password }\n', '', `${field}.stock.secret`, 'is missing'],
     ['a key service that the settings do not know', '{ env: LEDGER_KEY }', '{ vault: secret/data/finance/ledger#key }', `${field}.ledger.secret.vault`, 'needs "secrets.vault"'],
     ['the address of an API in place of the instance', 'https://acme.service-now.com', 'https://acme.service-now.com/api/now', `${field}.desk.settings.url`, 'Write only the address of the instance'],
+    // only the command line of a developer starts one, and gives the Runtime an address for it
+    ['a server that is a program', '        settings: { url: https://tools.example.com/mcp, sign_in: none }\n', '        program: { command: [npx, a-server] }\n        settings: { url: https://tools.example.com/mcp, sign_in: none }\n', `${field}.search.program`, 'is not a setting'],
+    ['a program among the settings of a server', 'url: https://tools.example.com/mcp, ', 'url: https://tools.example.com/mcp, command: npx, ', `${field}.search.settings.command`, 'is not a setting'],
+    ['a server at its standard input', 'https://tools.example.com/mcp', 'stdio://a-server', `${field}.search.settings.url`, 'https'],
     ['a secret that nobody sends', 'sign_in: none }\n', 'sign_in: none }\n        secret: { env: LEDGER_KEY }\n', `${field}.search.secret`, 'is never sent'],
   ])('%s', (_, from, to, at, says) => {
     expect(wrong(from, to)).toMatchObject([{ field: at, line: expect.any(Number), message: expect.stringContaining(says) }])
@@ -693,6 +723,35 @@ describe('the secrets of events', () => {
   ])('%s', (_, from, to, at, says) => {
     expect(EVENTS).toContain(from)
     expect(problems(withThem((text) => text.replace(from, to)))).toMatchObject([{ field: at, line: expect.any(Number), message: expect.stringContaining(says) }])
+  })
+})
+
+describe('the hash keys', () => {
+  const KEYS = `    hashKeys:
+      partner: { env: PARTNER_KEY }
+      addresses-2027: { file: ./addresses-key }
+`
+  const withThem = (change: (text: string) => string = (text) => text) => but('  sales:\n', `${change(KEYS)}  sales:\n`)
+
+  test('are read with their places, and may be left out', () => {
+    expect(read(withThem()).areas.map(({ hashKeys }) => hashKeys)).toEqual([[{ name: 'partner', place: { env: 'PARTNER_KEY' } }, { name: 'addresses-2027', place: { file: './addresses-key' } }], []])
+    expect(read(withThem(() => '    hashKeys:\n')).areas[0]!.hashKeys).toEqual([])
+  })
+
+  const field = 'areas.finance.hashKeys'
+  test.each<[string, string, string, string, string]>([
+    ['the key itself', '{ env: PARTNER_KEY }', 'hidden-word', `${field}.partner`, 'is a secret, so it does not stand in this file: write { env: NAME }'],
+    ['a key in the Runtime', '{ env: PARTNER_KEY }', 'stored', `${field}.partner`, 'cannot be stored in the Runtime: write { env: NAME }'],
+    ['a key service that the settings do not know', '{ env: PARTNER_KEY }', '{ vault: "secret/data/keys#partner" }', `${field}.partner.vault`, 'needs "secrets.vault"'],
+    ['a name with a capital letter', 'partner:', 'Partner:', `${field}.Partner`, 'is not the name of a hash key: small letters, digits and "-", at most 64'],
+    ['a name that is too long', 'partner:', `${'p'.repeat(65)}:`, `${field}.${'p'.repeat(65)}`, 'is not the name of a hash key'],
+    ['two places', '{ env: PARTNER_KEY }', '{ env: PARTNER_KEY, file: ./key }', `${field}.partner`, 'write { env: NAME }'],
+    ['too many', KEYS, `    hashKeys:\n${Array.from({ length: 101 }, (_, at) => `      key-${at}: { env: PARTNER_KEY }\n`).join('')}`, field, 'has more than 100 keys'],
+  ])('%s', (_, from, to, at, says) => {
+    expect(KEYS).toContain(from)
+    const found = problems(withThem((text) => text.replace(from, to)))
+    expect(found).toMatchObject([{ field: at, line: expect.any(Number), message: expect.stringContaining(says) }])
+    expect(JSON.stringify(found)).not.toContain('hidden-word')
   })
 })
 

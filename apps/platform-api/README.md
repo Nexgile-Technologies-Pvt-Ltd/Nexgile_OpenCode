@@ -362,6 +362,7 @@ automation, the MCP client and version, the token's id and name) come from the a
 | `GET /suggestions/:suggestionId` | `specs.suggestions.get` | `specs.document.read` |
 | `POST /suggestions/:suggestionId/accept`, `…/reject` `{ note? }` | `specs.suggestions.accept`, `.reject` | `specs.suggestion.decide` |
 | `POST /documents/:documentId/suggestions/decide` `{ decision, ids?, authorUserId?, source? }` | `specs.suggestions.decide` | `specs.suggestion.decide` |
+| `POST /documents/:documentId/suggestions/undo` `{ ids }` (LIV-5) | `specs.suggestions.undo` | `specs.suggestion.decide` (the caller's own decisions of the last day) |
 | `POST /suggestions/:suggestionId/withdraw` | `specs.suggestions.withdraw` | the author |
 | `GET /spec-projects/:projectId/pending-suggestions?author=&source=&chat=&drift=&after=&limit=` | `specs.suggestions.pendingDocuments` | `specs.project.view` |
 
@@ -1842,6 +1843,7 @@ all under `/api/v1/orgs/:orgId`):
 | `POST /documents/:documentId/links/check` | `specs.designDocs.check` (202: a check queued now, with the last one; 6 a minute per person) | `specs.document.read` |
 | `GET /spec-projects/:projectId/design-map?level=system\|<part>` | `specs.designMap.get` (MAP-1: the boxes, arrows, decisions and "do not touch" marks of the system or of one part, made from the design documents; `src/specs/design-map/`) | `specs.document.read` |
 | `POST /spec-projects/:projectId/design-map/from-code` | `specs.designMap.fromCode` (MAP-1: suggests the parts and arrows that the repositories show and the map does not have; 6 a minute per person, `Idempotency-Key`) | `specs.document.suggest` |
+| `POST /spec-projects/:projectId/design-map/changes` | `specs.designMap.change` (MAP-2: what a form of the map says is written into the document it belongs to: a new part or piece, another name or line, an arrow; `result` is `changed` for whoever may edit the document, else `suggested`; 409 with a `reason` when the map does not take it, `Idempotency-Key`) | `specs.document.suggest` |
 | `PUT /documents/:documentId/release` | `specs.designDocs.setRelease` (RPO-10: the release a project document describes, or none; queues a check) | `specs.document.edit` |
 | `GET /spec-projects/:projectId/repositories/:repositoryId/paths?q=` | `specs.designDocs.paths` (the path picker: the 50 best files and folders; 60 a minute per person) | `specs.project.view` |
 | `GET /spec-projects/:projectId/code-coverage` | `specs.designDocs.coverage` (BRN-2: per connected repository, the files the documents' code links cover, two levels of folders and the uncovered ones, and what is not counted by reason (CIX-1); 30 a minute per person) | `specs.project.view` |
@@ -2243,6 +2245,29 @@ stands in a page and can only send, a list of addresses (origins) and an optiona
   `feedback_form_request_seconds{route="send"|"file"}`; `feedback.application_rejected` (reason, status),
   `feedback.application_file_no_room`. Audit: `feedback.sender_*`, and `feedback.item_created` with the actor `anonymous`. Kill switch
   `specs.feedback_button`.
+
+**Alarms from production (BTN-4, #1929; migration `0466_feedback_alarms.sql`, `src/feedback/alarms/`; guide
+[docs/specs/feedback.md](../../docs/specs/feedback.md#alarms-from-production))**: a monitoring tool posts to a project's address, and the same alarm
+stays one item of source `alarm`.
+
+| Route | Id | Who |
+|---|---|---|
+| `GET /spec-projects/:projectId/feedback-alarms` | `specs.feedbackAlarms.read` (`{ address }`, null for none; never the secret) | `feedback.read` |
+| `POST /spec-projects/:projectId/feedback-alarms` `{ madeAt }` | `specs.feedbackAlarms.make` (201 with the address this once; `madeAt` is when the one that ends was made, else 409 `stale`) | `feedback.triage` |
+| `PATCH …` `{ enabled }`, `DELETE …` | `specs.feedbackAlarms.update`, `.remove` | `feedback.triage` |
+| `POST /api/v1/feedback/alarms/:secret` | `specs.feedback.alarm` (200 `{ received, alarms }`) | public: the secret |
+
+- **Reading** (`read.ts`): each form is known by its fields; the stored examples are in `__tests__/examples`. `hide.ts` takes out keys, servers and
+  addresses of people before anything is stored. `same.ts` makes the mark (SHA-256) before that, so that two servers stay two.
+- **Counting** (`count.ts`): one transaction at a time for an address, under its row lock. Calls that wait are stored together (`batches`,
+  receive.ts, at most 50), so 600 calls in a second are a dozen transactions. Counting changes neither `updated_at` nor the activity.
+- **What was merged before** (`look.ts`, `merges.ts`): the job `feedback.alarm_look`, 15 seconds after an alarm began or came back, every five
+  minutes for a project at most.
+- **What the agent is told** (`view.ts` `alarmFactsOf`): in the prompts of a theme's verdict and of Suggest themes, and as `alarm` of the MCP tool
+  `get_feedback_item`. An alarm that goes on, or comes and goes, asks for no new verdict; one that began after a merge does.
+- **Metrics and logs**: `feedback_alarms_total{tool,outcome}`, `feedback_alarm_rejected_total{reason}`,
+  `feedback_form_request_seconds{route="alarm"}`; `feedback.alarm_rejected`, `feedback.alarms_looked_at`, `feedback.alarm_look_failed`. Audit:
+  `feedback.alarm_address_*`, and `feedback.item_created` with the actor `webhook`. Kill switch `specs.feedback_alarms`.
 
 **Suggest themes (SAG-05, `src/feedback/group-feedback-kind.ts`, `proposals.ts`, `theme-proposal-routes.ts`)**: the
 kind `group_feedback`, created only by `POST /spec-projects/:projectId/feedback/suggest-themes`
@@ -3044,6 +3069,7 @@ The routes take a key or an id wherever they say `:key`; the `spec_work_item` re
 | `GET /work-items/:key/context` (WI-3) | `specs.workItems.context` → `{ links, total }` | `specs.project.view` |
 | `POST /work-items/:key/context` `{ kind: 'document' \| 'knowledge_file' \| 'feedback_item' \| 'theme', targetId, heading? }`, `DELETE …/context/:linkId` | `specs.workItems.addContext` (201, or 200 with the same link already there; `Idempotency-Key`; 422 `limit_reached` `context_links_per_item`; 403 `feature_disabled` for a knowledge file while `specs.knowledge` is off), `.removeContext` (204) | `specs.workItem.write` |
 | `GET /spec-projects/:projectId/context-targets?kind=&q=` or `?id=` | `specs.workItems.contextTargets` → `{ items }` (at most 20 a kind; one document by id comes with its headings) | `specs.project.view` |
+| `PUT /work-items/:key/ticks` `{ line, ticked }` (WRK-3) | `specs.workItems.tick` (session only) | `specs.workItem.write` |
 | `GET /work-items/:key/events` | `specs.workItems.events` | `specs.project.view` |
 | `GET /spec-projects/:projectId/work-item-statuses` (WI-4) | `specs.workItemStatuses.list` → `{ projectId, custom, revision, items }` | `specs.project.view` |
 | `PUT /spec-projects/:projectId/work-item-statuses` `{ revision?, statuses: [{ id?, name, category, isDefault?, builtin? }] }`, `DELETE …` (back to the built-in ones) | `specs.workItemStatuses.replace`, `.reset` (both answer the list) | `specs.project.manage` |
@@ -3362,6 +3388,11 @@ per run. How it works for people: [docs/specs/run-in-cloud.md](../../docs/specs/
   believes them only where the platform cannot look itself (`believed`: a pull request is done when the run's is known);
   `closeSteps` settles them when the run ends; `shownSteps` is what the API answers. `askForChange` queues the run again
   with the next round, under the same locks and limits as a new run.
+- `tries.ts`, `asked.ts`, `pull-requests.ts` (CWK-4): how a run's change was tried out in the running application. `applyRunTry` keeps the
+  runner's `work_item_thread.tried`, the last one of each round (`work_item_run_tries`). Once the step "Tries it out" ended, the job
+  `handoff.tried` stores the results as a test run of the branch, for the lines that a test case checks (`recordTry`), and writes the first
+  lines of the pull request at whichever Git host it is (`tellPullRequest`), each once. `askedOf` is the one place that says which
+  lines a run was asked for, and what each of them is of.
 - `start-cloud-task.ts`: `startCloudTask` for SAG-04's automations, as the person the automation runs as (`runAs`):
   with `workItemId`, `createCloudRun` with `source: 'automation'`; without, `createCloudTaskRun`, a run with no item
   whose thread's task is the prompt (title: its first line; `task_prompt` is set to null once the run is running or
@@ -6418,6 +6449,8 @@ and `test_comments` (migration `0096_specs_tests.sql`); the shapes and limits (`
 | `GET /test-cases/:caseId/comments` | `specs.testCases.comments` | `tests.read` |
 | `POST /test-cases/:caseId/comments` | `specs.testCases.comment` (201, `Idempotency-Key`) | `tests.comment` |
 | `GET /test-cases/:caseId/attachments` | `specs.testCases.attachments` | `tests.read` |
+| `GET /spec-projects/:projectId/line-tests?item=` (up to 50 items) | `specs.lineTests.list` (WRK-3) | `tests.read` |
+| `POST /spec-projects/:projectId/line-tests` `{ item, line, add?, remove? }` | `specs.lineTests.change` | `tests.write` |
 
 Anyone without a role on the project, and anyone of another organisation, gets 404; signed out, 401. Limits: 5,000
 live cases a project, 50 steps a case (4,000 characters each text), 20 labels, 50 work items, 100 criteria; reads 600
@@ -6427,6 +6460,13 @@ and writes 120 a minute per person, comments 30 a minute. 422 `invalid_test_case
 acting, `specs.test_case.mentioned` to each person mentioned. A member removed from the project, or whose new role may
 not write test cases, is cleared as default assignee (`specs/members.ts`). OPS-16's `specs.tests` off is 403
 `feature_disabled` on every route, `feature_disabled` from the two MCP tools, and no test case in search.
+
+**The lines of a work item** (WRK-3, `line-tests.ts`, `line-tests-routes.ts`, `specs/work-items/lines.ts` and `ticks.ts`; tables
+`test_case_item_lines` and `work_item_ticks`, migration `0459_line_tests.sql`). A line of an item's Done when is a criterion of its spec,
+linked to a case in `test_case_criteria`, or one of the item's own, which has no id: it is known by the hash of its words
+(`wordingKey`), and `carryLineTests` takes its cases along when an edit words it anew. `specs.lineTests.list` answers the state of each line, the
+worst first, from the last result of each case on the product itself. A tick is a person's: `specs.workItems.tick` takes the words that were
+ticked and answers 409 `conflict` (`reason: reworded`) when the line says something else by now, and no result, run or program sets one.
 
 A case's files are SPC-17 attachments with target `test_case` (Attachments above): 20 a case, uploaded with
 `specs.attachments.create` by someone with `tests.write`, listed with `specs.testCases.attachments`; a deleted case's

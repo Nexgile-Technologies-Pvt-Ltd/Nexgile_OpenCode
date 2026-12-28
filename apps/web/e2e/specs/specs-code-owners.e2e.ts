@@ -17,6 +17,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { pressStep } from './support/document-actions.ts'
 import { clientOf, createProject, addProjectMember, createSpec, expect, openShown, openSpec, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
 import { seedDocument, untilStored, writeFromOutside } from './support/spec-editor.ts'
 
@@ -212,7 +213,7 @@ test('RPO-12: owners in the settings, on a recovery run and where review is aske
     const review = page.locator('[data-settings-dialog="request-review"]')
     const person = review.locator('[data-review-person]')
     const ask = async () => {
-      await page.locator('[data-workflow-phase="requirements"] [data-step-action="requestReview"]').click()
+      await pressStep(page, 'requirements', 'requestReview')
       await expect(person.first()).toBeVisible()
     }
     await openSpec(page, team, KEY, spec.slug, 'requirements')

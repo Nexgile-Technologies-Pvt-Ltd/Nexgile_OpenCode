@@ -23,6 +23,14 @@ describe('three sides', () => {
     ])
   })
 
+  test('once both sides say the same none stands out: no orange, no marked words; who agreed is still there', () => {
+    const places = [requirement({ agreed: { by: OLIVIA, at: '2026-12-04T10:00:00.000Z', others: 0 } }), design(), code({ value: '90 days', says: 'const KEEP_DAYS = 90' })]
+    const ended = { why: 'agree', at: '2026-12-05T10:00:00.000Z', commit: null, commitUrl: null, document: null, revision: null, sameAs: null } as const
+    expect(sidesOf({ places, ended }).map((s) => [s.isAlone, s.chips.map((c) => c.key), s.marks])).toEqual([[false, ['specs.differences.chip.agreedBy'], []], [false, [], []], [false, [], []]])
+    // one that is the same as another, or whose pull request was not merged, differs still
+    expect(sidesOf({ places: [requirement(), design(), code()], ended: { ...ended, why: 'not_merged' } }).map((s) => s.isAlone)).toEqual([false, false, true])
+  })
+
   test('the design is the odd one, or the requirement: then that one is orange, and the other two are one answer', () => {
     const oddDesign = [requirement(), design({ value: '30 days', says: 'It removes baskets after 30 days.' }), code({ value: '90 days', says: 'const KEEP_DAYS = 90' })]
     expect([alone(oddDesign), chips(oddDesign)]).toEqual([[false, true, false], [[], ['fromBoth'], ['follows']]])

@@ -22,7 +22,7 @@ import { AuthzRefusal } from '../../authz/authorize.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import { allowsInProject, type ProjectStanding } from '../../authz/studio-project.ts'
 import { ApiError } from '../../http/errors.ts'
-import { approvedHere } from '../ontology/catch-up.ts'
+import { approvedHere, knownAnswersHere } from '../ontology/catch-up.ts'
 import { callerOf, nameInPackage } from '../ontology/view.ts'
 import { refuseLocked } from '../locks/check.ts'
 import { holdProject, openProject, tokenIdOf, type StudioActor, type StudioEnv } from '../projects/service.ts'
@@ -42,7 +42,7 @@ import {
   setReviewed, setTakenBack, setWithdrawn, statementOf, type NewReport, type Published, type ReleaseRow, type ReportRow,
 } from './store.ts'
 import type { Looked, ShownReport, Texts } from './tasks.ts'
-import { lastRun, placesOf, workPlacesOf } from './test-runs-view.ts'
+import { lastRun, placesOf, reportIdOf, workPlacesOf } from './test-runs-view.ts'
 import { runRelease } from './run.ts'
 
 /** Somebody who is signed in, with their role in the organisation and their right on the project. */
@@ -154,12 +154,13 @@ async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, approvedR
   const { personal } = await releaseApprovalOf(tx)
   const others = personal ? [] : await othersOf(tx, project.id, editors.ids)
   const named = looked.package
+  const map = await approvedHere(tx, project)
   return {
     project, digest, files, looked, editors, others,
     report: newest && { row: newest, shown: looked.report && reportJson(newest, looked.report, reasonsWith(looked, days), days), reasons },
     facts: {
       digest, package: named, errors: looked.errors, findings: looked.findings, warnings: looked.warnings, warned: looked.warned, notApproved: looked.notApproved,
-      map: await approvedHere(tx, project), reasons: newest ? reasons : null, numbers: named ? await numbersOf(tx, named.name, project.id) : [],
+      map, known: env.asksKnownAnswers(tx.orgId) ? await knownAnswersHere(tx, project.id) : null, reasons: newest ? reasons : null, numbers: named ? await numbersOf(tx, named.name, project.id) : [],
       owners: await ownersIn(env, tx, project.id, files), isPersonal: personal, others: others.length, isOfSome: project.access === 'people', isApproved: approvedReport !== null, hasKey: (await activeKey(tx)) !== null,
     },
   }
@@ -214,6 +215,29 @@ async function knownRelease(tx: OrgTx, projectId: string, id: string): Promise<R
   const row = await findRelease(tx, projectId, id)
   if (!row) throw new ApiError('not_found', 'This project has no such release.')
   return row
+}
+
+/** One release as the list shows it, for whoever only wants to know how far it is (OPN-1). */
+export async function releaseOf(tx: OrgTx, projectId: string, id: string): Promise<StudioRelease> {
+  const project = await openProject(tx, projectId)
+  return releaseJson(await knownRelease(tx, projectId, id), await digestOf(tx, project))
+}
+
+/**
+ * The report that a run of the tests brought (OPN-1), with what it proves about the version that ran, by the limits and the locked cases of
+ * now. Null: it brought none, or the project keeps newer ones now.
+ */
+export async function reportOfRun(env: ReleaseEnv, tx: OrgTx, projectId: string, runId: string): Promise<StudioTestReport | null> {
+  const project = await openProject(tx, projectId)
+  const id = await reportIdOf(env, tx, projectId, runId)
+  const row = id === null ? null : await findReport(tx, projectId, id)
+  if (!row) return null
+  const tested = { id: projectId, version: row.projectVersion ?? project.version }
+  const looked = await runRelease({
+    task: 'look', files: await textsOf(tx, tested), digest: await digestOf(tx, tested), report: row.report, locked: (await casesAsTests(tx, project)).locked, now: env.now(),
+  })
+  const days = await reportDays(tx)
+  return looked.report && reportJson(row, looked.report, reasonsWith(looked, days), days)
 }
 
 export async function detailsOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string, id: string): Promise<StudioReleaseDetails> {

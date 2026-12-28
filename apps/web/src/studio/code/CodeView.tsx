@@ -20,11 +20,13 @@ import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { useEnoughRoom } from '../canvas/use-enough-room'
 import { FOCUS, LINK } from '../changes/parts'
+import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { useLockEnd } from '../locks/SaveCopy'
 import { studioProjectPath } from '../paths'
 import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
+import { useSystems } from '../ready/systems'
 import { lockedOf } from '../studio-errors'
 import { CodeStore, textNow, textOf, type CodeSnapshot } from './code-store'
 import { DecideFile, DecidePlaces, ToDecideNote } from './Decide'
@@ -199,7 +201,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
     return read === undefined ? null : { text: read, found: checked.findings.filter(({ file }) => file === path) }
   }, [checked, path])
 
-  const hints = useHints(code.files, path ?? '')
+  const hints = useHints(code.files, path ?? '', useSystems(code.files, useGap('cnx', org.orgId)))
 
   const lineOfAddress = Number(query.get('line'))
   useEffect(() => {

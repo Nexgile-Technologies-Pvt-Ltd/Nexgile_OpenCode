@@ -2,6 +2,7 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import type { ModelWatch } from '../../contracts/index.ts'
 import { startVendors, type VendorPlan } from '../../testing/vendors.ts'
+import { statesInMemory } from '../index.ts'
 import { type Kind, KINDS, makeClient, PRICES, REFUND_TOOL, request, settingsOf } from './setup.ts'
 
 const vendors = await startVendors()
@@ -135,4 +136,87 @@ test('half of an emoji in one piece and half in the next is one emoji in the end
   const answer = await clientOf('chat').call(request(), undefined, reader)
   expect(reader.pieces.join('')).toBe('Done 😀.')
   expect(answer).toMatchObject({ message: { text: 'Done 😀.' } })
+})
+
+describe('a list of models (MDL-2)', () => {
+  const list = (kind: Kind = 'chat', other: Kind = 'chat', slowAfter?: number) =>
+    settingsOf(vendors, {
+      main: { connection: kind, model: 'first', prices: PRICES, next: [{ connection: other, model: 'second', prices: PRICES }], ...(slowAfter !== undefined && { slowAfter }) },
+      judge: { connection: other, model: 'other', prices: PRICES },
+    })
+  const made = (settings = list()) => makeClient(vendors, settings, { reserveTested: async () => true, states: statesInMemory(() => true) })
+  const SECOND: VendorPlan = { kind: 'text', text: ['The second ', 'one writes.'] }
+
+  test('the first one gives no word: only the words of the second one come', async () => {
+    vendors.plan({ kind: 'error', status: 503 }, { kind: 'hang_up' }, SECOND)
+    const reader = new Reader()
+    expect(await made().client.call(request(), undefined, reader)).toMatchObject({ ended: 'finished', model: { model: 'second' }, passedOver: [{ model: 'first', reason: 'away' }] })
+    expect(reader.pieces).toEqual(['The second ', 'one writes.'])
+  })
+
+  test('the first one is too slow: only the words of the second one come', async () => {
+    vendors.plan({ kind: 'silent', afterHeaders: true }, SECOND)
+    const reader = new Reader()
+    expect(await made(list('chat', 'chat', 1)).client.call(request(), undefined, reader)).toMatchObject({ model: { model: 'second' }, passedOver: [{ model: 'first', reason: 'slow' }] })
+    expect(reader.pieces.join('')).toBe('The second one writes.')
+  })
+
+  test.each([...KINDS])('%s breaks off behind its first words: nobody begins it anew, and the next call begins with the second one', async (kind) => {
+    vendors.plan({ kind: 'broken' }, SECOND)
+    const { client } = made(list(kind))
+    const reader = new Reader()
+    const answer = await client.call(request(), undefined, reader)
+    expect(answer).toMatchObject({ kind: 'failed', code: 'broken_answer', model: { model: 'first' }, passedOver: [{ model: 'first', reason: 'away' }], tries: [{ failure: 'broken_answer' }] })
+    expect(answer.usage).not.toBeNull()
+    expect(reader.pieces.length).toBeGreaterThan(0)
+    const next = new Reader()
+    expect(await client.call(request(), undefined, next)).toMatchObject({ kind: 'answer', model: { model: 'second' } })
+    expect(next.pieces.join('')).toBe('The second one writes.')
+  })
+
+  test('it breaks off before a word was written: the second one answers, and what the first one did is a part of the cost', async () => {
+    vendors.plan({ kind: 'said', text: [], calls: [{ id: 'call_1', name: 'get-invoice', input: '{"invoiceId":"7"}' }], ended: 'tools', spoil: (frames) => [...frames.slice(0, 2), 'data: {"error":{"message":"overloaded","code":"overloaded_error"}}\n\n'] }, SECOND)
+    const reader = new Reader()
+    const answer = await made().client.call(request({ tools: [REFUND_TOOL] }), undefined, reader)
+    expect(answer).toMatchObject({ kind: 'answer', model: { model: 'second' }, left: { failure: 'broken_answer' } })
+    expect(reader.pieces.join('')).toBe('The second one writes.')
+  })
+
+  test('enough between two models: the second one is not asked', async () => {
+    const reader = new Reader()
+    const { client, clock } = made()
+    vendors.plan(() => {
+      setTimeout(reader.stop, 5)
+      return { kind: 'error', status: 503 }
+    })
+    clock.waitUntil = (_time, signal) => new Promise((_resolve, reject) => signal!.addEventListener('abort', () => reject(signal!.reason as Error), { once: true }))
+    expect(await client.call(request(), undefined, reader)).toMatchObject({ kind: 'answer', ended: 'enough', message: { text: '' }, tries: [{ failure: 'server_error' }] })
+    expect(vendors.seen).toHaveLength(1)
+  })
+
+  test('a cancel in that wait still rejects', async () => {
+    const [reader, cancel] = [new Reader(), new AbortController()]
+    const { client, clock } = made()
+    vendors.plan(() => {
+      setTimeout(() => cancel.abort(new Error('canceled')), 5)
+      return { kind: 'error', status: 503 }
+    })
+    clock.waitUntil = (_time, signal) => new Promise((_resolve, reject) => signal!.addEventListener('abort', () => reject(signal!.reason as Error), { once: true }))
+    expect(client.call(request(), cancel.signal, reader)).rejects.toThrow('canceled')
+  })
+
+  test('enough before the first word of a model that is tried again: it stays away for the others', async () => {
+    const { client, clock } = made()
+    vendors.plan({ kind: 'error', status: 503 }, { kind: 'error', status: 503 }, SECOND)
+    await client.call(request())
+    await clock.waitUntil(new Date(clock.now().getTime() + 10_000))
+    const reader = new Reader()
+    vendors.plan(() => {
+      setTimeout(reader.stop, 20)
+      return { kind: 'silent', afterHeaders: true }
+    })
+    expect(await client.call(request(), undefined, reader)).toMatchObject({ ended: 'enough', message: { text: '' }, model: { model: 'first' } })
+    vendors.plan(SECOND)
+    expect(await client.call(request())).toMatchObject({ kind: 'answer', model: { model: 'second' }, passedOver: [{ model: 'first', reason: 'away' }] })
+  })
 })

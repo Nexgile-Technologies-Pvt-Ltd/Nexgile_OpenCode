@@ -1,6 +1,6 @@
 import type { Command } from '../command.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
-import { accessNote, accountNote, findRelease, nameOf, reserveNote, type MissingAccess, type MissingAccount, type Release } from '../releases.ts'
+import { accessNote, accountNote, baseNote, findRelease, nameOf, reserveNote, type MissingAccess, type MissingAccount, type MissingBase, type Release } from '../releases.ts'
 import { connect, REASON, RUNTIME_EXITS, RUNTIME_OPTIONS } from '../runtime.ts'
 import { count, time } from '../text.ts'
 
@@ -37,7 +37,7 @@ export const activate: Command = {
       const answer = await around.ask(`Activate ${is}? Type yes: `, before)
       if (answer.trim().toLowerCase() !== 'yes') throw new CommandError(EXIT.problem, 'not_wanted', 'Nothing was changed.')
     }
-    const done = await runtime.call<{ release: Release; before: Release | null; missingReserves: string[]; /** These are not there in a Runtime of an older version. */ warnings?: Array<{ code: string; message: string }>; missingAccess?: MissingAccess[]; missingAccounts?: MissingAccount[] }>('/api/v1/areas/:area/releases/:release/activate', { method: 'POST', params: { release: release.id }, body: { reason, instead: active?.id ?? null } })
+    const done = await runtime.call<{ release: Release; before: Release | null; missingReserves: string[]; /** These are not there in a Runtime of an older version. */ warnings?: Array<{ code: string; message: string }>; missingAccess?: MissingAccess[]; missingAccounts?: MissingAccount[]; missingBases?: MissingBase[] }>('/api/v1/areas/:area/releases/:release/activate', { method: 'POST', params: { release: release.id }, body: { reason, instead: active?.id ?? null } })
     return {
       exit: EXIT.ok,
       json: { area, ...done },
@@ -47,6 +47,7 @@ export const activate: Command = {
         ...reserveNote(done.missingReserves, name),
         ...accessNote(done.missingAccess, name),
         ...accountNote(done.missingAccounts, name),
+        ...baseNote(done.missingBases, done.release.package, name),
         ...(done.before ? [`To step back: nexgile-agents activate ${nameOf(done.before)} --reason <why>`] : []),
       ],
     }

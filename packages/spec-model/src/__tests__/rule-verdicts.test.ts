@@ -126,7 +126,8 @@ describe('what a reader answered', () => {
   });
 
   test('left out: another rule, a word that is none of the four, no word about the code, a fault without a reason', () => {
-    expect([...read([entry({ rule: 'R3' }), entry({ rule: 3 }), entry({ verdict: 'fine' }), entry({ verdict: null }), entry({ code_says: ' ' }), entry({ code_says: undefined }), entry({ why: '' }), entry({ verdict: 'not_whole', why: '\n' }), null, 'R1'])!]).toEqual([]);
+    // each by itself: two that contradict each other would leave the rule out as well
+    for (const one of [entry({ rule: 'R3' }), entry({ rule: 3 }), entry({ verdict: 'fine' }), entry({ verdict: null }), entry({ code_says: ' ' }), entry({ code_says: undefined }), entry({ why: '' }), entry({ verdict: 'not_whole', why: '\n' }), null, 'R1']) expect([one, [...read([one])!]]).toEqual([one, []]);
     // with "agrees" and "cannot tell" there may be no reason
     expect(read([entry({ verdict: 'agrees', why: undefined }), entry({ rule: 'R2', verdict: 'cannot_tell', why: null })])!.size).toBe(2);
   });

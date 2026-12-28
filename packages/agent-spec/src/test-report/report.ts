@@ -103,10 +103,24 @@ const DecisionSchema = z.strictObject({
 export type Decision = z.infer<typeof DecisionSchema>
 export type RuleResult = Decision['rules'][number]
 
+const Temperature = z.number().min(0).max(2)
+const TopP = z.number().min(0).max(1)
+export const ModelValuesSchema = z.strictObject({
+  thinking: z.enum(['off', 'low', 'medium', 'high']),
+  temperature: Temperature.describe('Left out: the one that the vendor takes by itself.').optional(),
+  top_p: TopP.describe('Left out: the one that the vendor takes by itself.').optional(),
+  agents_may_set: z
+    .strictObject({ temperature: z.strictObject({ from: Temperature, to: Temperature }).optional(), top_p: z.strictObject({ from: TopP, to: TopP }).optional() })
+    .describe('What an agent may ask for in its file in place of the two.')
+    .optional(),
+})
+/** With which values a model did its work (MDL-2). */
+export type ReportValues = z.infer<typeof ModelValuesSchema>
+
 const PartSchema = z.strictObject({
-  reserve_for: IdSchema.nullable().describe('The role whose model could not be reached in this part, so that its reserve did the work. Null: every model was there.'),
+  reserve_for: IdSchema.nullable().describe('The role whose model could not be reached in this part, so that another one did the work: its reserve, or one of the models that step in. Null: every model was there.'),
   models: z
-    .record(IdSchema, z.strictObject({ name: words(2_048).describe('The exact name of the model.'), version: words(200).nullable().describe('The version that the vendor named, or null.') }))
+    .record(IdSchema, z.strictObject({ name: words(2_048).describe('The exact name of the model.'), version: words(200).nullable().describe('The version that the vendor named, or null.'), values: ModelValuesSchema.describe('With which values it worked. Left out where the area has no such values, and in older reports.').optional() }))
     .describe('The model that did the work of each role.'),
   first_run_at: z.iso.datetime(),
   last_run_at: z.iso.datetime(),
@@ -144,7 +158,7 @@ export const ReportSchema = z
     seeds: z.strictObject({ comparison: z.int() }),
     rules: GateRulesSchema,
     exceptions: z.array(ExceptionSchema).max(1_000),
-    parts: z.array(PartSchema).min(1).max(100),
+    parts: z.array(PartSchema).min(1).max(1_000),
     one_agent: OneAgentSchema.describe('One agent alone on the same cases. Only for a package in which several agents work on a case.').optional(),
   })
   .superRefine((report, ctx) => {

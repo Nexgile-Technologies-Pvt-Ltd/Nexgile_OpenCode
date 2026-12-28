@@ -53,6 +53,7 @@ export const report = (n: number, o: Partial<ThemeReport> = {}): ThemeReport => 
   cut: false,
   from: { sender: null, page: null, device: null, version: null },
   times: 1,
+  lastAt: T0,
   inTheme: true,
   createdAt: T0,
   updatedAt: T0,

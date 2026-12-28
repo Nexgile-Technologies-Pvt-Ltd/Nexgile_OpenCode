@@ -83,6 +83,15 @@ const valueText = (value: unknown): string => cut(JSON.stringify(value) ?? 'noth
 const roleText = (role: unknown): string => String(role).replace(/^role:/, '')
 const isNothing = (value: unknown): boolean => value === null || value === undefined || (typeof value === 'object' && Object.keys(value).length === 0)
 /** "0.00210000" is 0.0021 USD, and a model on this machine costs nothing. */
+/** Why the models before this one in the list of the role did not answer. */
+const WHY_NOT: Record<string, string> = {
+  away: 'did not answer', slow: 'was too slow', limit: 'has used up its limit', stopped: 'is stopped', not_allowed: 'refused the key', not_set_up: 'has a key that cannot be read', model_gone: 'does not exist any more',
+  bad_request: 'refused the question', too_long: 'has no room for the text', not_tested: 'has no good test', not_for_agent: 'lacks a label that the agent needs', price_unknown: 'has no price',
+}
+const placesTaken = (passedOver: unknown): string => {
+  const all = (passedOver ?? []) as Array<{ model: string; reason: string }>
+  return all.length === 0 ? '' : `, because ${all.map(({ model, reason }) => `${model} ${WHY_NOT[reason] ?? `did not answer (${reason})`}`).join(', and ')}`
+}
 const costText = (costUsd: unknown): string => (typeof costUsd !== 'string' || Number(costUsd) === 0 ? '' : `, ${costUsd.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')} USD`)
 const pause = (ms: number, signal: AbortSignal): Promise<void> =>
   new Promise((resolve) => {
@@ -264,7 +273,8 @@ export class Runs {
       case 'model.called': {
         const { input = 0, cacheRead = 0, cacheWrite = 0, output: out = 0 } = (event.usage ?? {}) as Record<string, number>
         const model = event.model?.model ?? `the model for ${event.role}`
-        return event.failure ? `${model} gave no answer (${event.failure})` : `${model} answered, ${(input + cacheRead + cacheWrite).toLocaleString('en-US')} tokens in and ${out.toLocaleString('en-US')} out${costText(event.costUsd)}`
+        const inPlace = placesTaken(event.passedOver)
+        return event.failure ? `${model} gave no answer (${event.failure})${inPlace}` : `${model} answered${inPlace}, ${(input + cacheRead + cacheWrite).toLocaleString('en-US')} tokens in and ${out.toLocaleString('en-US')} out${costText(event.costUsd)}`
       }
       case 'helper.asked':
         return `${event.helper} is asked with ${valueText(event.input)}`

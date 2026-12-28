@@ -12,6 +12,8 @@ export interface OutsideCheckRequest {
   place: ContentPlace
   /** All texts of one value, in their order. */
   texts: readonly string[]
+  /** The labels that a model needs to look at them. */
+  modelLabels: readonly string[]
   /** Fires when the time is over or the run was stopped. */
   signal: AbortSignal
 }

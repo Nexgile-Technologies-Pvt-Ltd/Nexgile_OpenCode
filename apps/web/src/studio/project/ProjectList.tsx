@@ -1,7 +1,7 @@
 /** The projects of the organisation on Studio's start page (STU-4, with the routes of STU-2), and the search in them (#1663). */
 import { useDeferredValue, useId, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, ChevronRight, Lock } from 'lucide-react'
+import { Bot, ChevronRight, Lock, StickyNote } from 'lucide-react'
 import type { StudioProject } from '@nexgile/platform-client'
 import { formatNumber, formatRelative } from '../../format'
 import { holdsWords } from '../../shell/find-words'
@@ -41,7 +41,7 @@ export function ProjectList({ projects, orgSlug, search, onSearch }: ProjectList
       )}
       {isSearching && found.length === 0 && <p className="py-4 text-label" data-found-none="">{t('studio.projects.foundNone')}</p>}
       <ul role="list" className="flex flex-col divide-y divide-border rounded-lg border border-border empty:hidden" data-studio-projects={found.length}>
-        {found.map(({ id, title, description, updatedAt, updatedBy, access }) => (
+        {found.map(({ id, title, description, updatedAt, updatedBy, access, openNotes }) => (
           <li key={id} className="group relative flex min-w-0 items-center gap-3 px-3 py-3 first:rounded-t-lg last:rounded-b-lg focus-within:bg-accent-tint hover:bg-sunken sm:px-4" data-studio-project-row={id}>
             <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent"><Bot aria-hidden="true" className="size-5" /></span>
             <div className="min-w-0 flex-1 space-y-0.5">
@@ -49,6 +49,7 @@ export function ProjectList({ projects, orgSlug, search, onSearch }: ProjectList
               <ShellLink href={studioProjectPath(orgSlug, id)} dir="auto" className="block text-label font-semibold wrap-anywhere after:absolute after:inset-0 group-hover:text-accent">{title}</ShellLink>
               {description && <p dir="auto" className="line-clamp-2 text-label-sm text-secondary wrap-anywhere">{description}</p>}
               <p className="text-label-sm text-secondary wrap-anywhere">{updatedBy?.name ? t('studio.projects.changedBy', { when: formatRelative(updatedAt), name: updatedBy.name }) : t('studio.projects.changed', { when: formatRelative(updatedAt) })}</p>
+              {openNotes !== undefined && <p className="flex items-center gap-1.5 text-label-sm text-secondary" data-project-notes={openNotes}><StickyNote aria-hidden="true" className="size-3.5 shrink-0 text-accent" />{t('studio.notes.open', { count: openNotes, number: formatNumber(openNotes) })}</p>}
               {access === 'people' && <p className="flex items-center gap-1.5 text-label-sm text-secondary" data-project-shut=""><Lock aria-hidden="true" className="size-3.5 shrink-0 text-accent" />{t('studio.access.badge')}</p>}
             </div>
             <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-secondary group-hover:text-accent rtl:rotate-180" />

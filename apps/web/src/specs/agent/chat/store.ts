@@ -62,7 +62,7 @@
  * - LIV-4: the answer's helpers come the same way, `helper` `{ messageId, seq, helper }` with one as it is now. What one told the
  *   agent is read when its card is opened (`readHelper`), once; `stopHelper` ends one alone. Both are kept in `helperNotes`.
  */
-import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatHelperEvent, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type AgentChatStep, type AgentChatStepEvent, type AgentChatTask, type AgentChatTodoEvent, type KnowledgeReadingNote, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatHelperEvent, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type AgentChatStep, type AgentChatStepEvent, type AgentChatTask, type AgentChatTodoEvent, type ApplyAgentChatProposalBody, type KnowledgeReadingNote, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
 import { writtenSince } from '@nexgile/ui/after-sending'
 import { hashInWorker } from '../../../host/files/hash'
 import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/large-files'
@@ -239,8 +239,8 @@ export interface ChatStore {
   chooseModel(choice: AgentChatModelChoice | null): Promise<HistoryOutcome>
   /** AGT-9: `delivery` while an answer streams: wait for it (`queue`) or go into it (`steer`, text only). */
   send(opts?: SendOptions, delivery?: AgentChatDelivery): Promise<boolean>
-  /** TRC-9: asks the open chat something of its own (to write again without a source): what is in the box stays there. Waits for an answer that streams. */
-  ask(text: string): Promise<boolean>
+  /** TRC-9: asks the open chat something of its own (to write again without a source): what is in the box stays there. Waits for an answer that streams. `about`: HLP-2, what it is for and which page. */
+  ask(text: string, about?: { task: AgentChatTask; context: AgentChatMessageContext }): Promise<boolean>
   /** GRN-7: the **Plan first** switch of the open chat (or of the new chat). */
   setPlanFirst(on: boolean): void
   /** AGT-9: takes back a message that waits for the answer, or one that could not start; false when refused. */
@@ -249,8 +249,8 @@ export interface ChatStore {
   answer(answers: CardAnswers): Promise<boolean>
   cancel(): Promise<void>
   remove(chatId: string): Promise<boolean>
-  /** AGT-2.2: `confirm` once the person confirmed a move or a delete in its dialog. */
-  apply(messageId: string, proposalId: string, confirm?: boolean): Promise<AgentChatProposal | null>
+  /** AGT-2.2: `confirm` once the person confirmed a move or a delete in its dialog. HLP-2: `change`, the card of a new change as the person changed it. */
+  apply(messageId: string, proposalId: string, confirm?: boolean, change?: ApplyAgentChatProposalBody['change']): Promise<AgentChatProposal | null>
   showProblem(problem: AgentProblem | null): void
   /** AGT-4.3: adds chips (each once); answers how many were added, and says in `notices` why others were not. */
   addReferences(refs: readonly DraftReference[]): number
@@ -1173,13 +1173,13 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       }
     },
 
-    async ask(text) {
+    async ask(text, about) {
       const chatId = state.chatId
       if (!chatId || state.busy || stopped) return false
       const waits = streamingAnswer(state.messages) !== null
       set({ busy: true, problem: null })
       try {
-        const sent = await o.client.call('specs.agentChats.send', { params: { orgId: o.orgId, chatId }, body: { text, ...(waits ? { delivery: 'queue' as const } : {}) } }, { idempotencyKey: newKey() })
+        const sent = await o.client.call('specs.agentChats.send', { params: { orgId: o.orgId, chatId }, body: { text, ...about, ...(waits ? { delivery: 'queue' as const } : {}) } }, { idempotencyKey: newKey() })
         if (stopped || state.chatId !== chatId) return false
         added(chatId, sent, chatTitleOf(sent.question.text))
         return true
@@ -1280,12 +1280,12 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       }
     },
 
-    async apply(messageId, proposalId, confirm) {
+    async apply(messageId, proposalId, confirm, change) {
       const chatId = state.chatId
       if (!chatId || state.busy || stopped) return null
       set({ busy: true, problem: null })
       try {
-        const body = confirm === true ? { proposalId, confirm: true as const } : { proposalId }
+        const body = { proposalId, ...(confirm === true ? { confirm: true as const } : {}), ...(change ? { change } : {}) }
         const out = await o.client.call('specs.agentChats.apply', { params: { orgId: o.orgId, chatId, messageId }, body }, { idempotencyKey: newKey() })
         if (stopped) return null
         set({ busy: false })
@@ -1513,6 +1513,14 @@ export function subscribeToChatStores(listener: () => void): () => void {
 export function isAgentAnswering(orgId: string, projectId: string): boolean {
   const store = stores.get(`${orgId}:${projectId}:`)
   return store !== undefined && streamingAnswer(store.snapshot().messages) !== null
+}
+
+/** HLP-2: the project's open chat made this document from its card, and the agent writes the first draft of it or asks something for it. */
+export function isDraftedInChat(orgId: string, projectId: string, documentId: string): boolean {
+  const { messages, busy } = stores.get(`${orgId}:${projectId}:`)?.snapshot() ?? { messages: [], busy: false }
+  if (!messages.some((one) => one.proposals.some((proposal) => proposal.applied?.created?.id === documentId))) return false
+  const last = messages.at(-1)
+  return busy || streamingAnswer(messages) !== null || (last?.role === 'agent' && last.status === 'done' && last.questions !== undefined)
 }
 
 /** The page's store of a project's chats, or of one document's (the editor's panel); read once when made. */

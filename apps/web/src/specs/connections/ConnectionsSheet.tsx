@@ -14,13 +14,14 @@ import { serverNow } from '../../server-clock'
 import { SpecsProblemNotice } from '../components/parts'
 import { SideSheet, type SheetContent } from '../components/SideSheet'
 import { backInSheet, cameFromInside, closeSheet, openSheet, passTo, useSheet, type SheetRef } from '../components/sheet-address'
-import type { SpecsClient } from '../hooks/useSpecsProject'
 import { openChatWithSkill, requestTitle } from '../tests/draft-with-agent'
 import { boxHash, connectionsPlace, connectionsSheet, documentOfRef, refOfPlace, type ConnectionsPlace, type ConnectionsView } from './connections-address'
 import { pageTitle, PART_KEYS, placeKey, shownConnections, wholeTitle, type WordsAt } from './connections-model'
 import { BackRow, canBeAsked, ConnectionDetail } from './ConnectionDetail'
 import { ConnectionsList } from './ConnectionsList'
 import { ConnectionsMap, useWords } from './ConnectionsMap'
+import { canBeEvidence } from './evidence'
+import { EvidenceBar, type ConnectionsClient } from './EvidenceBar'
 import { BOX_WIDTH, MAP_MARGIN } from './map-layout'
 import { linkSomething, subscribeText, usePressedPlace } from './pressed-place'
 import { useConnections } from './use-connections'
@@ -53,7 +54,7 @@ const measureShown = () => {
 export interface ConnectionsSheetProps {
   org: CurrentOrg
   project: SpecProjectDetail
-  client: SpecsClient
+  client: ConnectionsClient
   /** The agent may be asked here. */
   mayAsk: boolean
 }
@@ -187,6 +188,7 @@ function Opened({ org, project, client, mayAsk, sheet, place }: ConnectionsSheet
               )}
               {gaps.problem && <div className="px-4 pb-4"><SpecsProblemNotice problem={gaps.problem} /></div>}
               {inText?.hasRequirements && only === null && <p className="px-4 py-3 text-muted-foreground" data-connections-hint="" data-print-hide="">{t('specs.connections.of.hint')}</p>}
+              {canBeEvidence(answer) && <EvidenceBar key={answer.of} orgId={org.orgId} projectId={project.id} client={client} answer={answer} locale={i18n.language || 'en'} />}
             </>
           )}
         </div>

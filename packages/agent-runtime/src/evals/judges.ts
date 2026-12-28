@@ -5,7 +5,7 @@
 import { type Judgement, judgementsOf, judgeOf, type JudgeResult, needsAnswer, runCheck, titleOfCheck } from '@nexgile/agent-spec/judges'
 import { evaluate, type ExprValues } from '@nexgile/agent-spec/expr'
 import { checkPlace, judgedPlace } from '@nexgile/agent-spec/places'
-import { type AgentPackage, type PackageTest, rangeOfScale } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, modelLabelsOf, type PackageTest, rangeOfScale } from '@nexgile/agent-spec/schema'
 import { shorten } from '../agent-step/data-text.ts'
 import type { Json, Problem } from '../contracts/index.ts'
 import { sum } from '../models/decimal.ts'
@@ -96,6 +96,7 @@ class RunToJudge {
       {
         judge: { ...how, goodFrom }, answer: this.withTexts(look!.value === undefined ? null : look!.shown), input: this.withTexts(this.facts.shown.input),
         told: how.sees.includes('instructions') ? toldTo(this.pkg, this.evidence.agents.map(({ agent }) => agent)) : null, read: how.sees.includes('sources') ? this.read() : null, known, writers: this.evidence.models,
+        labels: modelLabelsOf(Object.values(this.pkg.agents)),
       },
       signal,
     )

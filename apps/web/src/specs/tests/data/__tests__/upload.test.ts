@@ -17,7 +17,7 @@ const VALUES: UploadValues = {
   reason: 'not sent',
 }
 
-function world({ failsAt = null as null | { put: number } | { complete: number }, stopAt = null as number | null } = {}) {
+function world({ failsAt = null as null | { put: number } | { complete: number }, isLost = false, stopAt = null as number | null } = {}) {
   const calls: string[] = []
   const progress: DataUploadProgress[] = []
   const stop = new AbortController()
@@ -28,6 +28,7 @@ function world({ failsAt = null as null | { put: number } | { complete: number }
       calls.push(route === 'objects.complete' ? `complete ${input.params!.objectId}` : route === 'specs.testData.create' ? `create ${options?.idempotencyKey}` : `${route.split('.').at(-1)} ${input.params!.setId}`)
       if (route === 'objects.complete' && failsAt && 'complete' in failsAt && completed++ === failsAt.complete) throw new Error('storage says no')
       if (route === 'specs.testData.create') return { set: { id: 'set-1' }, uploads: [{ objectId: 'o1', url: 'https://storage.test/1', headers: { a: '1' } }, { objectId: 'o2', url: 'https://storage.test/2', headers: {} }] }
+      if (route === 'specs.testData.delete' && isLost) throw new Error('connection lost')
       return {}
     },
   }
@@ -42,7 +43,7 @@ function world({ failsAt = null as null | { put: number } | { complete: number }
       options.signal?.throwIfAborted()
     },
   }
-  const run = () => uploadTestData(deps as never, { orgId: 'org', projectId: 'p' }, VALUES, { idempotencyKey: 'key-1', signal: stop.signal, onProgress: (p) => progress.push(p) })
+  const run = () => uploadTestData(deps as never, { orgId: 'org', projectId: 'p' }, VALUES, { idempotencyKey: 'key-1', signal: stop.signal, onProgress: (p) => progress.push(p), onDeleted: () => calls.push('told') })
   return { calls, progress, run, stop }
 }
 
@@ -79,27 +80,28 @@ describe('on its way', () => {
   })
   test('a file that cannot be sent takes the set with it', async () => {
     const w = world({ failsAt: { put: 1 } })
-    expect(w.run()).rejects.toThrow('connection lost')
-    await Bun.sleep(5)
-    expect(w.calls.at(-1)).toBe('delete set-1')
+    await expect(w.run()).rejects.toThrow('connection lost')
+    expect(w.calls.slice(-2)).toEqual(['delete set-1', 'told'])
   })
   test('so does one that the storage does not take', async () => {
     const w = world({ failsAt: { complete: 0 } })
-    expect(w.run()).rejects.toThrow('storage says no')
-    await Bun.sleep(5)
-    expect(w.calls).toEqual(['create key-1', 'put 1', 'complete o1', 'delete set-1'])
+    await expect(w.run()).rejects.toThrow('storage says no')
+    expect(w.calls).toEqual(['create key-1', 'put 1', 'complete o1', 'delete set-1', 'told'])
   })
   test('stopped by the person: no other file is sent, and the set is deleted', async () => {
     const w = world({ stopAt: 0 })
-    expect(w.run()).rejects.toThrow('stopped')
-    await Bun.sleep(5)
-    expect(w.calls).toEqual(['create key-1', 'put 1', 'delete set-1'])
+    await expect(w.run()).rejects.toThrow('stopped')
+    expect(w.calls).toEqual(['create key-1', 'put 1', 'delete set-1', 'told'])
   })
   test('stopped before the platform answered: nothing is sent, and what it made is deleted', async () => {
     const w = world()
     w.stop.abort(new DOMException('stopped', 'AbortError'))
-    expect(w.run()).rejects.toThrow('stopped')
-    await Bun.sleep(5)
-    expect(w.calls).toEqual(['create key-1', 'delete set-1'])
+    await expect(w.run()).rejects.toThrow('stopped')
+    expect(w.calls).toEqual(['create key-1', 'delete set-1', 'told'])
+  })
+  test('whoever tries again is told only when the set is really gone', async () => {
+    const w = world({ failsAt: { put: 0 }, isLost: true })
+    await expect(w.run()).rejects.toThrow('connection lost')
+    expect(w.calls.at(-1)).toBe('delete set-1')
   })
 })

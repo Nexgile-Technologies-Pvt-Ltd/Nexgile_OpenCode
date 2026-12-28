@@ -1981,6 +1981,17 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
   organisation), then `set specs.feedback_button --enabled true`; senders that are on take messages again at once.
   Runbook: [specs-feedback.md](specs-feedback.md#messages-from-customers-applications).
 
+### specs.feedback_alarms
+
+- **When**: alarms of customers' monitoring (BTN-4) come as a wave that their own limits do not hold, are joined wrongly, or the reading of
+  what was merged before them is in the way of a Git host.
+- **What people see**: `POST /api/v1/feedback/alarms/:secret` answers 403 `feature_disabled` and stores nothing; the tools show a failed
+  webhook, and most of them send again later. No repository is read for an alarm. **Keeps working**: the inbox with every alarm that
+  came before, everything else of feedback, and making, switching and removing an address.
+- **Command and back on**: `kill specs.feedback_alarms` (or `set specs.feedback_alarms --deny-org <slug>` for one
+  organisation), then `set specs.feedback_alarms --enabled true`; the addresses take alarms again at once.
+  Runbook: [specs-feedback.md](specs-feedback.md#alarms-from-customers-monitoring).
+
 ### specs.feedback_agent
 
 - **When**: the project agent's feedback changes (FB-3) do harm: triage that puts items in the wrong themes at scale,
@@ -2705,13 +2716,27 @@ platform's key (`PLATFORM_HOSTED_MODEL_API_KEY`); without the key the flag chang
 
 ### specs.run_steps
 
-Not a kill switch yet: the six steps of a cloud run and **Ask for a change** (CWK-2), off by default until the screens that show them
-are there.
+The six steps of a cloud run that builds a work item, and **Ask for a change** (CWK-2,
+[run-in-cloud.md](../specs/run-in-cloud.md#the-six-steps)).
 
-- **While it is off**: a new run works as before and has no steps, no run shows any, and a change is refused (403
-  `feature_disabled`). Runs that work go on, with their steps kept. Runbook of the runs: [handoff-cloud-runs.md](handoff-cloud-runs.md).
-- **To look at them**: for one organisation, `set specs.run_steps --enabled true --allow-org <slug>`; for everyone,
-  `set specs.run_steps --enabled true --percent 100`.
+- **When**: the plan of two agents costs too much, steps say "done" and are not, or changes go wrong. When runs themselves are the
+  trouble, turn `specs.run_in_cloud` off instead.
+- **What people see**: a new run works as before the steps: one agent, no plan, no steps. No run shows any, so the item has the panel
+  of before, and a change is refused (403 `feature_disabled`, "Run in cloud is turned off for now."). Runs that work go on, and their
+  steps are kept: they are there again when the switch is back on.
+- **Command and back on**: `kill specs.run_steps` (or `set specs.run_steps --deny-org <slug>` for one organisation), then
+  `set specs.run_steps --enabled true --percent 100`. Runbook of the runs: [handoff-cloud-runs.md](handoff-cloud-runs.md).
+
+### specs.run_check
+
+The second agent that checks the change of a cloud run (CWK-3, [run-in-cloud.md](../specs/run-in-cloud.md#the-second-agent-checks)).
+
+- **When**: the checks cost too much or take too long, or they send good work back again and again. When all steps are the trouble, turn
+  `specs.run_steps` off instead.
+- **What people see**: a new run, and a change that somebody asks for, has five steps: "Second agent checks" is not among them, and
+  nothing is sent back to the builder before the tests. Runs that work go on with it, and what was checked stays on their pages.
+- **Command and back on**: `kill specs.run_check` (or `set specs.run_check --deny-org <slug>` for one organisation), then
+  `set specs.run_check --enabled true --percent 100`.
 
 ### specs.new_screens
 
@@ -2766,11 +2791,17 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   package that uses it can still be opened, checked, released and run: what a Runtime does is switched in that Runtime
   (`areas.<id>.features`).
 - **Back on**: `set studio.gaps.cht --enabled true` (with the earlier `--percent` or allow-list).
-- **`studio.gaps.cnx`** (epic CNX, #1966) gates the routes `studio.map.serviceFile`, `studio.map.source` and
-  `studio.map.compare`, and the web app shows "Take in a service" in the business map only while it is on. Take it away when
+- **`studio.gaps.cnx`** (epic CNX, #1966) gates the routes `studio.map.serviceFile` and `studio.map.source`, and
+  `studio.map.compare` as long as `studio.gaps.dat` is off too, and the web app shows "Take in a service" in the business map only while it is on. Take it away when
   Studio asks hosts at addresses that people type and that harms somebody, or when the page takes in what it should not. An
   open page of it then says "This feature is turned off for now." **Keeps working**: every entry that was taken in, its
   review and its approval, and the commands `draft-map` and `nexgile-adk map draft` with "A file for the map".
+- **`studio.gaps.dat`** (epic DAT, #1965) gates every route whose id begins with `studio.tables.`
+  ([questions about data](../agents/questions.md#in-studio)). While it is off, the business map has no "Tables and numbers", no "Draft from the
+  database" and no "Compare with the database now", and no release asks whether the known answers of numbers are still right. Take it away when
+  Runtimes are asked too much of their databases, or when drafts of databases show what they should not. **Keeps working**: every table and
+  number that is in the map or in a package, its review and its approval, the command `map draft --from-sql`, and what a Runtime
+  was asked already: its answer is kept and goes after 30 days.
 - **`studio.gaps.fil`** (epic FIL, #1967) gates every route whose id begins with `studio.tryFiles.`
   ([files to try a draft with](../agents/try-a-draft.md#files)), and a try or an answer to one that has a file. Take it away when the files
   that people hand in fill the storage or harm somebody. The page then has a field for text in the place of a file, as before. **Keeps working**: a

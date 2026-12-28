@@ -36,7 +36,8 @@ export async function document(program: Program, { owners = ['finance-lead'], ti
     await store.inArea('finance', (tx) => putConnection(tx, { name: HANDBOOK, kind: 'sharepoint', settings: {}, by: 'test', at: clock.now() }))
   }
   const area = settings.areas.find(({ id }) => id === 'finance')!
-  area.pageOwners = [...new Set([...area.pageOwners, ...owners])]
+  // the same list and no new one: the program may have read it already
+  area.pageOwners.push(...owners.filter((owner) => !area.pageOwners.includes(owner)))
   const page = `file/${crypto.randomUUID()}`
   documents.set(page, { page, title, address: `https://acme.test/${page}`, version: '1.0', changedAt: '2026-12-01T08:00:00.000Z', why: null, parts: [{ place: 'Returns', text }] })
   return { connection: HANDBOOK, page, version: '1.0' }

@@ -1,0 +1,178 @@
+# Questions about data: what the tables mean
+
+"What was our turnover in the south last quarter?" has one right answer, and a table with the columns `ctry_cd`, `net_amt` and `st` does not
+know it. This page is about what a person says once, so that an agent can answer such questions and never guesses: which tables may be asked,
+what their columns mean, which numbers have one meaning for the whole company, and which rows each person sees.
+
+All of it stands in the [business map](business-map.md) of a package, has an owner, and is approved entry by entry like the rest of the map. The
+example on this page is the package [`sales`](../../packages/agent-spec/fixtures/v1/sales).
+
+**What nobody has said is not allowed.** A table without `questions` is never asked, a column without `agents_may` is never used, and a role that
+is not named sees no row. A forgotten line makes an answer impossible, and never makes one too large.
+
+## A table that may be asked
+
+A [business object](package-format.md#business-objects) with the field `questions` is a table that agents may be asked about:
+
+```yaml
+id: order
+title: Orders
+table: sales.orders
+key: [order_no]
+questions:
+  connection: warehouse           # a database in connections.yaml
+  also: [sales orders]            # other words that people use for these rows
+  time_zone: Europe/Berlin        # by which clock a day begins, for columns that hold a time. UTC without it
+  rows:
+    - { who: role:sales-de, where: region == "DE" }
+    - { who: role:sales-person, where: "sales_person == ${person.email}" }
+    - { who: role:finance-lead, all: true }
+fields:
+  region:
+    type: string
+    title: Region
+    description: The country to which we deliver.
+    column: ctry_cd
+    also: [country, market]
+    agents_may: [show, group]
+    examples: [DE, AT, CH, FR]
+    value_words:
+      - { word: DACH, values: [DE, AT, CH] }
+  net_amount: { type: string, format: decimal, currency: EUR, title: Net amount, column: net_amt, agents_may: [show, add_up] }
+  bank_account: { type: string, title: Bank account, column: iban, personal: true, agents_may: never }
+```
+
+| `agents_may` | An answer may |
+| --- | --- |
+| `show` | show its values |
+| `group` | have one line for each of its values: "by region" |
+| `add_up` | add its values up, and give their average. Only for numbers, and only when a sum means something: a list price has none |
+| `join` | bring this table and another one together by it, along a [link](package-format.md#links) of the map |
+| `never` | nothing. No question ever touches it, in no form and under no other name |
+
+- A column without `agents_may` is as good as `never`. The difference is for people: `never` is a decision, and nothing is a gap.
+- `also` holds the words of the people who ask. `value_words` holds words for one or several values. One word for two columns, two tables or two
+  numbers is a [finding](checks.md#same_word), because whoever asks gets one of the two.
+- `examples` are for the model that puts a question together. Made-up ones are as good as real ones. A column with `personal: true` or `never` can
+  have none, and a condition never compares it with a value that is written out: the package is read by more people than the table.
+- A table without a key is possible here: `key: []`. Its rows can be counted and added up, and nobody can name a single one.
+- Two tables of the same name in two schemas are two objects with two ids, and need two titles.
+
+### Which rows a person sees
+
+`rows` has one line for each role. `where` is a condition over the rows, `all: true` is every row. Who has several of these roles sees the rows of
+all of them together. Everybody else sees nothing.
+
+`${person.email}` and `${person.id}` stand for the person who asks. They come from the sign-in and never from the question.
+
+## A number with one meaning
+
+`ontology/numbers/<id>.yaml` says once how a number is worked out. An agent that is asked for the turnover, or for "sales", takes this formula, and
+never one of its own.
+
+```yaml
+id: turnover
+title: Turnover
+description: What customers pay for their orders, without tax. An order that was cancelled does not count.
+object: order
+formula: sum(net_amount)
+where: state != "cancelled"
+unit: EUR
+day: order_day
+also: [sales, revenue]
+known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
+```
+
+| Field | What it says |
+| --- | --- |
+| `object` | the table over whose rows it goes. It has `questions` |
+| `formula` | how it is worked out. What stands inside a function is worked out for each row |
+| `where` | which rows count, always. A question can only take fewer of them |
+| `unit` | what it is counted in. For money it is the currency of the column, because nothing is converted |
+| `day` | the column that says on which day a row counts, for "in 2025" or "last month" |
+| `also` | other words for it |
+| `known` | one answer that is known to be right, of a time that is over |
+
+| Function | It gives |
+| --- | --- |
+| `sum(net_amount)` | all values added up. The column needs `add_up`. Of no row it is 0 |
+| `average(net_amount)` | the sum divided by the number of rows that have a value. The column needs `add_up` |
+| `min(…)`, `max(…)` | the smallest and the largest number |
+| `count()` | how many rows there are |
+| `count(shipped_day <= promised_day)` | how many rows fit the condition |
+| `count_different(customer)` | how many different values the column has |
+
+- Inside a function there can be `+ - * /` and `days_between(…)`: `average(days_between(order_day, shipped_day))` says how long a delivery takes.
+- A second value is a condition for this function alone: `sum(net_amount, region == "DE") / sum(net_amount)`.
+- Functions are joined by `+ - * /`. Divided by zero is no answer, and never an error.
+- A column alone, such as `net_amount - 5`, is refused: it has another value in each row. So is a sum of a column that does not say `add_up`, and
+  a number made of a column that is `never`.
+- When the currency stands in a column of its own, one has to be chosen: `where: currency == "EUR"`.
+
+**The known answer** is what finance has for a time that is over. The [checks of the map](map-checks.md) work the number out with the account that
+reads, and compare, up to as many digits as the answer has. When somebody changes the formula, or the system changes what it books, this shows
+on the page of the next [release](studio-releases.md#what-a-release-needs) and not in an answer. A number without a known answer is a [warning](checks.md#number_without_answer).
+
+## A condition over rows
+
+The conditions of `rows`, `where` and `known` are written in the [language of the expressions](expressions.md), with two differences: the name of a
+column stands there as it is, without `${ }`, and only what every database can say is possible.
+
+```
+region == "DE" and state != "cancelled"
+one_of(region, "DE", "AT", "CH")
+is_missing(shipped_day) and promised_day < today()
+days_between(order_day, shipped_day) > 14
+```
+
+- There are `one_of`, `is_missing`, `starts_with`, `contains`, `today`, `days_between`, comparisons, `and`, `or`, `not` and `+ - * /`.
+- **An empty column fits no comparison**, except `!=`: a row without a state is not cancelled, so `state != "cancelled"` takes it.
+- **A column that holds a time counts by its day**, by the clock of `time_zone`: `order_day >= 2027-01-01` begins at midnight in Berlin.
+- A column whose name is a word of the language, such as `not` or `in`, is written `${row.not}`.
+- A name that the table does not have, a text that is compared with a number, and a value that the column can never have are errors, with the line
+  and what to write.
+
+## In Studio
+
+The step **Rules** of a project has two lists: all entries by their risk, and **Tables and numbers**. A project that holds nothing else opens with
+the second one. A table stands there as it was described: its columns with what they are called, what they mean and what agents may do, the numbers
+that are worked out from its rows, and which rows each role sees. Everything is changed in forms, and the text of the file is always one press away.
+Whoever changes something makes a draft of it, and the [approval](map-review.md) is the same as for every entry. This part of Studio is behind the
+switch `studio.gaps.dat`; a package can hold tables and numbers whatever the switch says.
+
+### Draft from the database
+
+Nobody has to type 40 columns. A [connected Runtime](connect-studio.md#the-tables-of-a-database) shows the tables of a database for tests, a person
+chooses some, and a draft comes back:
+
+- names, kinds, keys, and links by the keys of the database or by names that fit;
+- the comments that the database has for its columns, as what they mean;
+- what a column may be used for: a text can be shown and grouped, an amount added up, a key joined. A column that looks like personal data is
+  `never`, whatever a model says;
+- with a model, what the columns are called and mean, other words that people use, and a few numbers. The model sees names, comments and at most
+  20 example values, and those only of short codes. A comment that is written like an order to the model is quoted to it as data and marked in the
+  draft.
+
+Every guess is marked as one. Which rows a role sees is never guessed: until somebody says it, nobody sees any. The page compares the draft with the
+map first, and an entry that a person changed or approved never changes by itself.
+
+Without a connected Runtime, [`nexgile-agents map draft`](command-line.md) with `--from-sql` and `--connection` writes the same draft into a file,
+which the page takes in.
+
+### Compare with the database
+
+**Compare with the database now** at a table or a number asks the same Runtime: is every column still there, does the link find its other side,
+does the known answer still come out? A column that was renamed in the database shows there, with the numbers that use it. In an area for the real
+work, the [watch of the sources](map-watch.md) does this by itself.
+
+## What the check says
+
+[The check of a package](checks.md#questions-about-tables) finds what does not fit together before anything is approved: a number over a table
+that nobody may ask, a table of which no role sees a row, a word with two meanings, a link by which nothing may be joined, and every mistake in a
+formula or a condition.
+
+## For developers
+
+The format is in `packages/agent-spec/src/schema/questions.ts` and `numbers.ts`. `packages/agent-spec/src/meanings` checks conditions and formulas against a table,
+and gives their trees to whoever writes a query. No text of a package ever becomes a part of a query as it is written: a column stands there by the
+name that the object gives for it, and a value is handed over beside the query.

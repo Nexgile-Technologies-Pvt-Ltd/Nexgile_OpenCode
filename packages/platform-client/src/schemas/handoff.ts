@@ -24,6 +24,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { isGitBranchName } from '../git-branch.ts'
 import { AskForChangeBody, CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEPS, CloudRunChange, CloudRunStep } from './cloud-run-steps.ts'
+import { CloudRunTry } from './cloud-run-try.ts'
 import { Id, Timestamp } from './common.ts'
 import { WorkItemRef } from './specs-work-items.ts'
 import { WORKSPACE_STATES } from './workspaces.ts'
@@ -193,6 +194,8 @@ export const CloudRun = z.strictObject({
   round: z.int().min(1).max(CLOUD_RUN_STEP_LIMITS.rounds),
   /** Its steps, round by round, each round in the order of `CLOUD_RUN_STEPS`; none for a run without steps (a cloud task, one that only reads, an old one). */
   steps: z.array(CloudRunStep).max(CLOUD_RUN_STEPS.length * CLOUD_RUN_STEP_LIMITS.rounds),
+  /** CWK-4: how it was tried out in the running application, the last time of each round; none for a round that was not. */
+  tries: z.array(CloudRunTry).max(CLOUD_RUN_STEP_LIMITS.rounds),
   /** What people asked to be changed, the first one first. */
   changes: z.array(CloudRunChange).max(CLOUD_RUN_STEP_LIMITS.rounds),
   /** You can ask for a change now (`askForChange`). */

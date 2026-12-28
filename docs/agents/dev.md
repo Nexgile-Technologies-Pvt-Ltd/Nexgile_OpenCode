@@ -122,6 +122,8 @@ connections:
   ledger: { kind: http, settings: { url: "http://127.0.0.1:8080", sign_in: bearer }, secret: { env: LEDGER_KEY } }
   # your own functions come by themselves, with a key: workers.md
   prices: { kind: worker }
+  # an MCP server that is a program of your machine: below
+  files: { kind: mcp, program: { command: [npx, -y, "@modelcontextprotocol/server-filesystem", ./papers] } }
   # a system of the catalogue: ready-connections.md
   to-do: { kind: app, settings: { app: todoist, sign_in: key }, secret: { env: TODOIST_KEY } }
 models:
@@ -136,15 +138,42 @@ features: [connections]
 events:
   # which package, workflow and start, and the secret of the system that signs: starts.md
   refunds.refund.order-returned: { secret: { env: SHOP_EVENTS } }
+hashKeys:
+  # with which a step signs a text: reshape-data.md. Without it, the key of "partner" is the text test:partner
+  partner: { env: PARTNER_KEY }
 testWorkers:
   prices: { command: [bun, ../prices/worker.ts] }
 ```
 
-`connections`, `content`, `events`, `features`, `timeZone` and `models.roles` mean what they mean for an area in the [settings of a Runtime](runtime.md), and `network`, `secrets`, `models.connections` and `models.exchangeRates` what they mean at its top. `testWorkers` is for [`nexgile-agents test`](tests.md#your-own-functions), which starts your worker with this command. `dev` does not look at it. A path begins at this file. **Write no key into it:** `{ env: NAME }` names a variable, `{ file: ./key.txt }` a file.
+`connections`, `content`, `events`, `features`, `hashKeys`, `timeZone` and `models.roles` mean what they mean for an area in the [settings of a Runtime](runtime.md), and `network`, `secrets`, `models.connections` and `models.exchangeRates` what they mean at its top. `testWorkers` is for [`nexgile-agents test`](tests.md#your-own-functions), which starts your worker with this command. `dev` does not look at it. A path begins at this file. **Write no key into it:** `{ env: NAME }` names a variable, `{ file: ./key.txt }` a file.
+
+A package that searches in [knowledge bases](knowledge-bases.md#on-your-machine) of an area needs `features: [knowledge]`. `dev` makes the bases itself, from the documents that the package names for its tests.
 
 The area is called `development`. So the start `order-returned` in the example takes its [signed events](starts.md#with-a-signature) at `http://127.0.0.1:4170/api/v1/events/development.refunds.refund.order-returned`.
 
 When you save this file, the Runtime starts again, which takes about two seconds. With a mistake in it, the Runtime goes on with the settings of before.
+
+### An MCP server on your machine
+
+Many [MCP servers](mcp.md) are programs without an address: whoever uses one starts it, and speaks to it over its standard input and output (stdio). For your machine, write the command in place of an address:
+
+```yaml
+connections:
+  tickets:
+    kind: mcp
+    program:
+      command: [uvx, tickets-mcp, --project, demo]
+      env: [TICKETS_TOKEN]            # names of variables, never their values
+    settings: { allow: { tools: [find_ticket] } }   # if you want: what of it may be used
+```
+
+- **`dev` starts it** in the folder of this file, and ends it with Ctrl+C. When it ends by itself, `dev` says why, and starts it again when a run needs it. Whatever it writes beside its answers is in `.nexgile/dev/mcp-<name>.log`.
+- **It runs with your rights on your machine**, outside of the container of the Runtime. Start only a program that you trust, and name its version, such as `tickets-mcp@1.4.2`: without one, `npx` and `uvx` may take another one tomorrow.
+- **It gets** the variables that every program needs, such as `PATH` and `HOME`, those for a proxy, and those that `env` names. It does not get the key of your model.
+- **Both versions of the protocol work.** `dev` finds out which one it is. An older server gets a process of its own for each session.
+- **Digests and lines for the package**: with `features: [mcp, settings]`, open **Connections** in the Console, then the server, then [**For a package**](mcp.md#add-a-server-on-the-page).
+- **On Windows**, `npx` is a script of the command prompt: write `[cmd, /c, npx, -y, …]`.
+- **Only `nexgile-agents dev` does this.** `nexgile-agents test` refuses such a connection, and the Runtime itself cannot start a program: for it, `dev` has an address on this machine. Where people work, use the address that the maker of the server offers, or [put the program behind one](mcp.md#a-server-that-is-a-program).
 
 ## The Runtime
 
@@ -203,5 +232,7 @@ A folder that you move keeps its runs. A folder that you copy begins with none.
 | The disk … is full | Make room. `docker system df` shows what Docker keeps |
 | There is no model for the role … | Set a key, or name a model, and start again |
 | The Console is not built | Run `bun run build` in `apps/agent-console` of the repository, and start again. The terminal works without it |
+| The program of … cannot be started, or has ended by itself | The reason stands beside it, and all that it wrote in `.nexgile/dev/mcp-<name>.log`. Start the same command by hand in the folder of `.nexgile-dev.yaml` |
+| The program of … runs and gives no answer | It is no MCP server over its standard input and output, or needs another argument for that. Often this is `stdio` |
 | The recording does not fit | [The package or the input is another one](#when-a-recording-does-not-fit). Record it again |
 | The Runtime ended by itself | The reason stands beside it, and all of its log in `.nexgile/dev/runtime.log` |

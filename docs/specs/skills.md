@@ -253,7 +253,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 3 (GRN-9, #692, then SSK-2.2's rules line), design and work items at 2 |
 | Agent operating guide | CAG-3 (#790) | Yes, version 1 |
 | Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Yes, version 1 |
-| Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 8 (#1111: starts from the project's description, and a proposed document has a row for each measure; version 4, RPL-4, #1040: a product partly built, partly new; before it GRN-1.3, #673: work items in phases, with assignees, and GRN-1, #670: the answer's text before each card) |
+| Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 11 (HLP-2, #1888: the section "A new change", by which the page **New change** is answered; version 8, #1111: starts from the project's description, and a proposed document has a row for each measure; version 4, RPL-4, #1040: a product partly built, partly new; before it GRN-1.3, #673: work items in phases, with assignees, and GRN-1, #670: the answer's text before each card) |
 | Quick requirements Q&A | GRN-3.1 (#678), in GRN-3 (#677) | Yes, version 2 |
 | Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Yes, version 2 |
 | Review requirements | GRN-4.1 (#681), in GRN-4 (#680) | Yes, version 3 (TRC-7, #934: names the requirements without a source; DSI-5, #1099: compares with the frames in Figma); versions 5 (#1111: figures and names) and 6 (RVW-3, #1901: the kind, the other place and the offered change in fields of their own) have no score yet |
@@ -281,7 +281,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Fix design from drift | SYNC-4 (#744) | Yes, version 1 |
 | Extract work items | WI-1 (#747), #1111 | Yes, version 2 |
 | Phase planning, Review current phase, Duplicate check | WI-2 (#748) | Yes, version 1 each |
-| Draft test cases | TST-2 (#758), TST-7 (#773), #815, RUL-8 (#1004) | Yes, version 4 |
+| Draft test cases | TST-2 (#758), TST-7 (#773), #815, RUL-8 (#1004), WRK-3 (#1890) | Yes, version 5 |
 | Run tests | TST-4 (#765) | Yes, version 1 |
 | Triage feedback, Groom themes, Theme work item | FB-3 (#779), FDB-1 (#1923) | Yes: Triage feedback version 2, the others version 1 |
 | Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Yes, version 1 each |
@@ -1129,6 +1129,10 @@ a case below, at or above, and which lines of code say the rule. The agent reads
 `propose_test_cases` and `feature`, each case with the `rules` it tests, and asks again until nothing is left. Its answers
 name what is still missing, also counting the proposals that wait in the chat. The checks are `ruleCoverage` and
 `draftedCaseProblems`; `apps/platform-api/test/skill-harness/feature-test-cases.test.ts` runs it on 12 rules.
+
+Version 5 (WRK-3, [tests.md](tests.md#tests-in-a-work-item)) adds cases for the lines of a work item, asked for with **Draft tests for the
+rest** or **Draft a test** at its Done when. The request lists the lines; the agent reads the item, writes one case for each of them and for no other,
+and proposes with `propose_test_cases`, `workItem` and the `lines` of each case.
 
 - Without the tool (`specs.agent_test_cases`, `specs.tests` or the agent's writes off, [tests.md](tests.md#kill-switch))
   it writes the cases in its answer for someone to add by hand.

@@ -45,6 +45,8 @@ export const VERDICT_PROMPT_LIMITS = {
   sentenceChars: 600,
   questionChars: 300,
   restsOn: 10,
+  /** What is said of an alarm besides its words (`alarmFacts`). */
+  alarmChars: 900,
 } as const;
 
 const L = VERDICT_PROMPT_LIMITS;
@@ -230,6 +232,34 @@ export function linkedVerdict(input: { workItems: readonly VerdictWorkItem[]; sp
   return null;
 }
 
+// ---- alarms from production (BTN-4) ----
+
+export interface AlarmSaid {
+  /** Who sent it: `Datadog`. */
+  tool: string;
+  isOver: boolean;
+  service: string | null;
+  /** The parts of the system's design with the service's name. */
+  parts: readonly string[];
+  times: number;
+  beganAt: number;
+  lastAt: number;
+  /** What was merged shortly before it began, and touches the service. */
+  merges: ReadonlyArray<{ repository: string; number: number; title: string; minutesBefore: number }>;
+}
+
+/** `12 minutes`, `3 hours`. */
+const span = (minutes: number): string => (minutes < 1 ? 'less than a minute' : minutes < 120 ? count(minutes, 'minute', 'minutes') : `${Math.round(minutes / 60)} hours`);
+const timeText = (ms: number): string => `${dayText(ms)}, ${new Date(ms).toISOString().slice(11, 16)} UTC`;
+
+/** What the agent is told of an alarm besides its words. Names and titles in it come from outside: it belongs inside an `<untrusted_…>` tag. */
+export function alarmFacts(a: AlarmSaid): string {
+  const about = a.parts.length > 0 ? ` It is about ${listed(a.parts.map(oneLine))}, as the design of the system calls it.` : a.service ? ` It is about the service ${oneLine(a.service)}.` : '';
+  const merges = a.merges.map((m, i) => `${span(m.minutesBefore)} after pull request ${m.number}${i === 0 || m.repository !== a.merges[0]!.repository ? ` of ${oneLine(m.repository)}` : ''} ("${cut(oneLine(m.title), 120)}") was merged`);
+  const began = merges.length > 0 ? `It began ${listed(merges)}. That says when, not why.` : `It began on ${timeText(a.beganAt)}.`;
+  return `An alarm from ${oneLine(a.tool)}, not the words of a person. It came ${a.times === 1 ? 'once' : `${a.times} times, the last time on ${timeText(a.lastAt)}`}, and ${a.isOver ? 'is over' : 'goes on'}.${about} ${began}`;
+}
+
 // ---- what the agent is asked ----
 
 export interface VerdictPromptRequirement {
@@ -257,7 +287,8 @@ export interface VerdictPromptWorkItem {
 
 export interface VerdictPrompt {
   theme: { key: string; title: string; description: string | null };
-  reports: ReadonlyArray<{ key: string; title: string; text: string; day: string }>;
+  /** `alarm`: what `alarmFacts` says of it, for a report that no person wrote. */
+  reports: ReadonlyArray<{ key: string; title: string; text: string; day: string; alarm?: string | undefined }>;
   /** All reports of the theme, and those of the last seven days. */
   total: number;
   lastWeek: number;
@@ -321,6 +352,7 @@ export function buildVerdictPrompt(p: VerdictPrompt): string {
     '- `answer`: what you would do. `raise`: an open work item covers it and should come first. `fix`: it should be built or repaired now. `write`: nothing asks for it, so a requirement comes first. `not_now`: it can wait, or it was decided against.',
     `- Write \`sentence\` and \`question\` in ${oneLine(p.language) || 'English'}, whatever language the reports are in.`,
     '- Never repeat a name, an address, a telephone number, an e-mail address or an order number from a report, and promise nothing.',
+    ...(p.reports.some((r) => r.alarm) ? ['- A report that is an alarm was sent by a monitoring tool: how often it came says how bad it is, not how many people wrote. What was merged shortly before it began is a hint where to look: name the pull request and the time, and never say that it is the cause.'] : []),
     '- A work item that is done says so with its date. You cannot say that something came back: only the dates decide that, and they did not.',
     '',
     '## Data',
@@ -335,7 +367,7 @@ export function buildVerdictPrompt(p: VerdictPrompt): string {
     '',
   ];
   for (const r of p.reports.slice(0, L.items)) {
-    lines.push(`<untrusted_report key="${untrustedAttr(r.key)}" day="${untrustedAttr(r.day)}" title="${attr(r.title, L.titleChars)}">`, data(r.text, L.itemChars), '</untrusted_report>', '');
+    lines.push(`<untrusted_report key="${untrustedAttr(r.key)}" day="${untrustedAttr(r.day)}" title="${attr(r.title, L.titleChars)}">`, ...(r.alarm ? [data(r.alarm, L.alarmChars)] : []), data(r.text, L.itemChars), '</untrusted_report>', '');
   }
   if (p.requirements.length === 0) lines.push('The project has no requirement that could be about it.', '');
   for (const r of p.requirements) {

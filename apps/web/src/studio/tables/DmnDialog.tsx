@@ -64,7 +64,8 @@ export function DmnDialog({ files, version, day, onOpen, onClose }: { files: Pac
   )
 }
 
-export function DmnFound({ found, onOpen }: { found: DmnRead; onOpen(table: DmnTable): void }) {
+/** `onOpen`: each table opens by itself. Without it, whoever shows them has one button for all. */
+export function DmnFound({ found, onOpen }: { found: DmnRead; onOpen?(table: DmnTable): void }) {
   const { t } = useTranslation()
   if (!found.ok) return <p role="alert" className="text-destructive wrap-anywhere" data-dmn-refused={found.why}>{t(`studio.tables.dmn.refused.${found.why}`, { line: formatNumber(found.line ?? 1), max: formatBytes(MOST_DMN_BYTES) })}</p>
   const { tables, left } = found
@@ -84,7 +85,7 @@ export function DmnFound({ found, onOpen }: { found: DmnRead; onOpen(table: DmnT
                     <h3 dir="auto" className="font-semibold wrap-anywhere">{table.title}</h3>
                     <p className="text-label-sm text-secondary">{t('studio.tables.dmn.size', { rows: t('studio.tables.rows', { count: table.draft.rows.length }), columns: t('studio.tables.dmn.columns', { count: columns }) })}</p>
                   </div>
-                  <PrimaryButton onClick={() => onOpen(table)} aria-label={t('studio.tables.dmn.openOne', { title: table.title })}>{t('studio.tables.dmn.open')}</PrimaryButton>
+                  {onOpen && <PrimaryButton onClick={() => onOpen(table)} aria-label={t('studio.tables.dmn.openOne', { title: table.title })}>{t('studio.tables.dmn.open')}</PrimaryButton>}
                 </div>
                 {table.notes.length === 0 && <p className="text-label-sm">{t('studio.tables.dmn.whole')}</p>}
                 {others.length > 0 && <ul className="flex list-disc flex-col gap-1 ps-5 text-label-sm">{others.map((note, index) => <li key={index} dir="auto" className="wrap-anywhere" data-dmn-note={note.about}>{noteWords(t, note)}</li>)}</ul>}

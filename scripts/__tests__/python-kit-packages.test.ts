@@ -6,7 +6,7 @@
  * It needs `uv` (https://docs.astral.sh/uv/). Without it nothing is tested, and the test says so.
  */
 import { expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describeChanges } from '@nexgile/agent-spec/changes'
@@ -55,12 +55,20 @@ test.skipIf(!uv).each([
   ['helpdesk', 'tests/packages/helpdesk.py'],
   // judges of every kind, and every check by a program
   ['judges', 'tests/packages/judges.py'],
+  // which models may answer for an agent, and how different the answers may be
+  ['region', 'tests/packages/region.py'],
   // a tool, the texts and a prompt of an MCP server
   ['servers', 'tests/packages/servers.py'],
+  // knowledge bases of the area
+  ['knowledge', 'tests/packages/knowledge.py'],
   // a system of the catalogue of ready connections
   ['tasks', 'tests/packages/tasks.py'],
   // people outside the company who answer, and emails in the words of the package
   ['offer', 'tests/packages/offer.py'],
+  // a step that puts lists together and reshapes them
+  ['orders', 'tests/packages/orders.py'],
+  // what tables mean, whose rows a role sees, and numbers that have one meaning
+  ['sales', 'tests/packages/sales.py'],
 ])('the package %s in Python says the same as the one in YAML, with the bytes that TypeScript writes', async (name, source) => {
   const folder = mkdtempSync(join(tmpdir(), 'nexgile-python-'))
   try {
@@ -74,8 +82,8 @@ test.skipIf(!uv).each([
 
     // the connections and the models stand in the order of their names, whatever the order of the code
     const byName = <T>(group: Record<string, T>) => Object.fromEntries(Object.entries(group).sort(([a], [b]) => (a < b ? -1 : 1)))
-    const { connections, models, ...rest } = ours.package.model as Required<Pick<PackageModel, 'connections'>> & PackageModel
-    const written = writePackage({ ...rest, connections: { connections: byName(connections.connections) }, ...(models && { models: { models: byName(models.models) } }) })
+    const { connections, models, ...rest } = ours.package.model as PackageModel
+    const written = writePackage({ ...rest, ...(connections && { connections: { connections: byName(connections.connections) } }), ...(models && { models: { models: byName(models.models) } }) })
     if (!written.ok) throw new Error(JSON.stringify(written.problems, null, 2))
     const texts = (files: Map<string, Uint8Array>) => Object.fromEntries([...files].map(([path, bytes]) => [path, new TextDecoder().decode(bytes)]))
     expect(texts(ours.files)).toEqual(texts(written.files))
@@ -84,4 +92,10 @@ test.skipIf(!uv).each([
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }
+})
+
+test('the step on the page about reshaping data is the one of the package "orders"', () => {
+  const read = (path: string) => readFileSync(resolve(import.meta.dir, '../..', path), 'utf8').replaceAll('\r\n', '\n')
+  const step = /```python\n([\s\S]*?)```/.exec(read('docs/agents/reshape-data.md'))![1]!
+  expect(read('sdks/python/tests/packages/orders.py')).toContain(step.trimEnd().split('\n').map((line) => `    ${line}`).join('\n'))
 })

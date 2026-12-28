@@ -16,8 +16,9 @@ import type { Clock, JsonObject, ToolConnector } from '@nexgile/agent-runtime/co
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
 import { AreaSecrets, keyServices, localSecrets, outerPlace, referenceOf, SECRET_PLACES, secretPlace, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
-import { deleteConnection, deleteSecret, getSecretRow, listConnectionRows, listConnections, listSecrets, putConnection, putSecret, type AreaTx, type SetConnection, type SetConnections, type Store } from '@nexgile/agent-runtime/store'
+import { deleteConnection, deleteSecret, getSecretRow, holdSettings, listConnectionRows, listConnections, listSecrets, putConnection, putSecret, type AreaTx, type SetConnection, type SetConnections, type SetPlace, type Store } from '@nexgile/agent-runtime/store'
 import { WORKER_SECRET, workerSecretName, WorkerSettingsSchema } from '@nexgile/agent-runtime/workers'
+import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { type ConnectionEvents, connectionEventsSchema } from './event-secrets.ts'
 import { type AreaFeature, hasFeature } from './features.ts'
 import type { Log } from './log.ts'
@@ -25,7 +26,7 @@ import type { Environment } from './models-part.ts'
 import type { Settings } from './settings.ts'
 
 /** The name that a package has in its `connections.yaml`. */
-const NAME = /^[a-z][a-z0-9-]{0,62}$/
+export const CONNECTION_NAME = /^[a-z][a-z0-9-]{0,62}$/
 const LONGEST_NAME = 63
 const secret = secretPlace.optional()
 
@@ -45,7 +46,7 @@ const testOrWorlds = z.union([forTests, worlds], { error: 'is true for a system 
 
 export const connectionsSchema = z
   .record(
-    z.string().regex(NAME),
+    z.string().regex(CONNECTION_NAME),
     z
       .discriminatedUnion(
         'kind',
@@ -120,8 +121,9 @@ export function checkSwitches({ connections, features }: { connections: readonly
 }
 
 /** Where the settings of an MCP server say something that a Runtime without the switch does not do, or null. */
-function newInMcp({ sign_in: signIn, pass_on }: JsonObject): string[] | null {
+function newInMcp({ sign_in: signIn, pass_on, allow }: JsonObject): string[] | null {
   if (pass_on !== undefined) return ['pass_on']
+  if (allow !== undefined) return ['allow']
   if (typeof signIn !== 'object' || signIn === null || Array.isArray(signIn)) return null
   if ('oauth' in signIn) return ['sign_in', 'oauth']
   const person = signIn.person as JsonObject | undefined
@@ -164,31 +166,83 @@ export interface ConnectionSettings {
   functionSecrets?: Array<{ name: string; field: string; place: Exclude<SecretPlace, 'stored'> }>
 }
 
-/** The headers that the MCP servers of an area get from the start of a run: `pass_on` of their settings. */
-export function headersPassedOn({ areas }: Pick<Settings, 'areas'>): (areaId: string) => readonly string[] {
-  const names = new Map(areas.map(({ id, connections }) => [id, [...new Set(connections.flatMap(({ kind, settings }) => (kind === 'mcp' ? ((settings.pass_on as string[] | undefined) ?? []) : [])).map((name) => name.toLowerCase()))]]))
-  return (areaId) => names.get(areaId) ?? []
-}
-
-/** Whoever changed a row in another way keeps it: only what came from the settings goes with them. */
+/** Whoever changed a row in another way keeps it: only what came from the settings file goes with it. */
 const BY = 'settings'
 
-const setConnection = ({ name, kind, settings, forTests, secret }: Pick<ConnectionSettings, 'name' | 'kind' | 'settings' | 'forTests' | 'secret'>): SetConnection => ({ kind, settings, forTests, secret: secret && name })
+export const setConnection = ({ name, kind, settings, forTests, secret }: Pick<ConnectionSettings, 'name' | 'kind' | 'settings' | 'forTests' | 'secret'>): SetConnection => ({ kind, settings, forTests, secret: secret && name })
+
+/** What an area has now, in the forms in which it is asked for. */
+interface OfArea {
+  all: readonly ConnectionSettings[]
+  connections: ReadonlyMap<string, SetConnection>
+  places: ReadonlyMap<string, SetPlace>
+  passOn: readonly string[]
+}
+
+/**
+ * The connections that hold now: those of the settings file, and those that administrators have saved on a page beside them (`connections.<name>`,
+ * CNX-11). Every part of the program asks here at each call, so a saved one holds without a restart.
+ */
+export class ConnectionsNow {
+  private saved: Pick<AreaSettingsNow, 'look' | 'numberOf' | 'of' | 'stored'> | null = null
+  private readonly file: ReadonlyMap<string, Readonly<Record<string, ConnectionSettings>>>
+  private readonly forms = new WeakMap<object, OfArea>()
+
+  constructor(private readonly settings: Pick<Settings, 'areas' | 'folder'>) {
+    this.file = new Map(settings.areas.map(({ id, connections }) => [id, Object.fromEntries(connections.map((one) => [one.name, one]))]))
+  }
+
+  /** The database is open before the settings in it can be read. Until then only the file counts. */
+  andSaved(saved: NonNullable<ConnectionsNow['saved']>): void {
+    this.saved = saved
+  }
+
+  of(areaId: string): OfArea {
+    const all = this.saved?.of(areaId, 'connections') ?? this.file.get(areaId) ?? NONE
+    const known = this.forms.get(all)
+    if (known) return known
+    const forms = this.inForms(Object.values(all))
+    this.forms.set(all, forms)
+    return forms
+  }
+
+  /** The number of the newest change that is known here. */
+  numberOf = (areaId: string): number => this.saved?.numberOf(areaId) ?? 0
+  look = async (): Promise<void> => this.saved?.look()
+  /** Who has saved it. Null: it stands in the file. */
+  savedBy(areaId: string, name: string): string | null {
+    const change = this.saved?.stored(areaId).get(`connections.${name}`)
+    return change && change.not === null && change.row.value !== null ? (change.row.approvedBy ?? change.row.by) : null
+  }
+
+  private inForms(all: readonly ConnectionSettings[]): OfArea {
+    const { folder } = this.settings
+    return {
+      all,
+      connections: new Map(all.map((one) => [one.name, setConnection(one)])),
+      places: new Map(all.flatMap(({ name, secret, functionSecrets = [] }) => [
+        ...(secret ? [[name, secret === 'stored' ? { source: secret } : referenceOf(secret, folder)] as const] : []),
+        ...functionSecrets.map((one) => [one.name, referenceOf(one.place, folder)] as const),
+      ])),
+      passOn: [...new Set(all.flatMap(({ kind, settings }) => (kind === 'mcp' ? ((settings.pass_on as string[] | undefined) ?? []) : [])).map((name) => name.toLowerCase()))],
+    }
+  }
+}
+const NONE: Readonly<Record<string, ConnectionSettings>> = {}
+
+/** The headers that the MCP servers of an area get from the start of a run: `pass_on` of their settings. */
+export const headersPassedOn = (now: ConnectionsNow) => (areaId: string): readonly string[] => now.of(areaId).passOn
 
 /**
  * What the program believes about its connections: what its own settings say, and not what the database says. Whoever may write into the
- * database could else lead a connection to another address, or name another place for a secret, and get what the Runtime signs in with.
+ * database could else lead a connection to another address, or name another place for a secret, and get what the Runtime signs in with. What a
+ * page saved is a setting too: each row of those has a seal, and without it nobody believes it.
  */
-export function setConnections({ areas, folder }: Pick<Settings, 'areas' | 'folder'>, log: Log): SetConnections {
-  const connections = new Map(areas.map(({ id, connections }) => [id, new Map(connections.map((one) => [one.name, setConnection(one)]))]))
-  const places = new Map(areas.map(({ id, connections }) => [id, new Map(connections.flatMap(({ name, secret, functionSecrets = [] }) => [
-    ...(secret ? [[name, secret === 'stored' ? { source: secret } : referenceOf(secret, folder)] as const] : []),
-    ...functionSecrets.map((one) => [one.name, referenceOf(one.place, folder)] as const),
-  ]))]))
+export function setConnections(now: ConnectionsNow, log: Log): SetConnections {
   const told = new Set<string>()
   return {
-    connection: (area, name) => connections.get(area)?.get(name) ?? null,
-    secret: (area, name) => places.get(area)?.get(name) ?? null,
+    connection: (area, name) => now.of(area).connections.get(name) ?? null,
+    secret: (area, name) => now.of(area).places.get(name) ?? null,
     onOther({ area, what, name, changedAt }) {
       const key = JSON.stringify([area, what, name, changedAt])
       if (told.has(key)) return
@@ -198,37 +252,49 @@ export function setConnections({ areas, folder }: Pick<Settings, 'areas' | 'fold
   }
 }
 
+/** While others save connections, the program looks so often again before it writes what it knows. */
+const MOST_LOOKS = 5
+
 /** Brings the connections of every area to what the settings say. A row that says the same already stays as it is. */
-export async function putConnections({ areas, folder }: Pick<Settings, 'areas' | 'folder'>, store: Store, log: Log, at: Date): Promise<void> {
-  for (const { id, connections } of areas) {
-    const gone = await store.inArea(
-      id,
-      async (tx) => {
-        const known = await listConnectionRows(tx)
-        const rows = await listSecrets(tx)
-        for (const { name, kind, settings, forTests, secret: place, functionSecrets = [] } of connections) {
-          for (const one of functionSecrets) await keepPlace(tx, one.name, one.place, folder, at)
-          const row = known.find((one) => one.name === name)
-          const wanted = setConnection({ name, kind, settings, forTests, secret: place })
-          if (place && place !== 'stored') await keepPlace(tx, name, place, folder, at)
-          else if (row?.secret === name && rows.some((one) => one.name === name && one.changedBy === BY)) {
-            // what an administrator gives comes later, and until then the place of before holds no more
-            await putConnection(tx, { name, ...wanted, secret: null, by: BY, at })
-            await deleteSecret(tx, name)
-            row.secret = null
-          }
-          if (!row || !Bun.deepEquals({ kind: row.kind, settings: row.settings, forTests: row.forTests, secret: row.secret }, wanted, true)) await putConnection(tx, { name, ...wanted, by: BY, at })
-        }
-        const old = known.filter(({ name, changedBy }) => changedBy === BY && !connections.some((one) => one.name === name))
-        for (const { name } of old) await deleteConnection(tx, name)
-        const used = new Set(connections.flatMap(({ name, secret: place, functionSecrets = [] }) => [...(place ? [name] : []), ...functionSecrets.map((one) => one.name)]))
-        for (const { name, changedBy } of await listSecrets(tx)) if (changedBy === BY && !used.has(name)) await deleteSecret(tx, name)
-        return old.map(({ name }) => name)
-      },
-      'connections.settings',
-    )
+export async function putConnections(now: ConnectionsNow, { areas, folder }: Pick<Settings, 'areas' | 'folder'>, store: Store, log: Log, at: Date): Promise<void> {
+  for (const { id } of areas) {
+    let gone: string[] | null = null
+    for (let look = 1; gone === null; look++) {
+      gone = await store.inArea(id, (tx) => putAll(tx, now, { area: id, folder, at, isLast: look === MOST_LOOKS }), 'connections.settings')
+      if (gone === null) await now.look()
+    }
     if (gone.length > 0) log.warn('connections_removed', { area: id, connections: gone.join(', ') })
   }
+}
+
+/** The names of those that are gone. Null: somebody has saved one that is not known here yet. */
+async function putAll(tx: AreaTx, now: ConnectionsNow, { area, folder, at, isLast }: { area: string; folder: string; at: Date; isLast: boolean }): Promise<string[] | null> {
+  // whoever saves one waits until this is done
+  const place = await holdSettings(tx)
+  if (place && place.next - 1 !== now.numberOf(area) && !isLast) return null
+  const connections = now.of(area).all
+  const known = await listConnectionRows(tx)
+  const rows = await listSecrets(tx)
+  for (const { name, kind, settings, forTests, secret: where, functionSecrets = [] } of connections) {
+    const by = now.savedBy(area, name) ?? BY
+    for (const one of functionSecrets) await keepPlace(tx, one.name, one.place, folder, at)
+    const row = known.find((one) => one.name === name)
+    const wanted = setConnection({ name, kind, settings, forTests, secret: where })
+    if (where && where !== 'stored') await keepPlace(tx, name, where, folder, at)
+    else if (row?.secret === name && rows.some((one) => one.name === name && one.changedBy === BY)) {
+      // what an administrator gives comes later, and until then the place of before holds no more
+      await putConnection(tx, { name, ...wanted, secret: null, by, at })
+      await deleteSecret(tx, name)
+      row.secret = null
+    }
+    const isSame = row && (row.changedBy === BY) === (by === BY) && Bun.deepEquals({ kind: row.kind, settings: row.settings, forTests: row.forTests, secret: row.secret }, wanted, true)
+    if (!isSame) await putConnection(tx, { name, ...wanted, by, at })
+  }
+  const old = known.filter(({ name, changedBy }) => changedBy === BY && !connections.some((one) => one.name === name))
+  for (const { name } of old) await deleteConnection(tx, name)
+  const used = new Set(connections.flatMap(({ name, secret: where, functionSecrets = [] }) => [...(where ? [name] : []), ...functionSecrets.map((one) => one.name)]))
+  for (const { name, changedBy } of await listSecrets(tx)) if (changedBy === BY && !used.has(name)) await deleteSecret(tx, name)
+  return old.map(({ name }) => name)
 }
 
 /** Only where it is. The value never comes into the database. */
@@ -293,13 +359,13 @@ export function createPersonAccess({ questions, ...base }: Parameters<typeof con
   return new PersonAccess({ ...consentIn(base), questions, linkTo: (area, connection) => `${origin}${path}${CONNECT_PATH}?${new URLSearchParams({ area, connection })}` })
 }
 
-type ConnectorsBase = Pick<Base, 'settings' | 'store' | 'network' | 'log'> & { secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'accounts' | 'toolChanged' | 'documentsFetch'> & { clock: Pick<Clock, 'now'> }
+type ConnectorsBase = { now: ConnectionsNow } & Pick<Base, 'settings' | 'store' | 'network' | 'log'> & { secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'accounts' | 'basesOf' | 'toolChanged' | 'documentsFetch'> & { clock: Pick<Clock, 'now'> }
 
 /** One for the whole program: the limits of a system and its access tokens hold for all runs together. */
-export async function createConnectors({ settings, store, network, secrets, worker, people, accounts, log, toolChanged, documentsFetch, clock }: ConnectorsBase): Promise<Connectors> {
+export async function createConnectors({ now, settings, store, network, secrets, worker, people, accounts, basesOf, log, toolChanged, documentsFetch, clock }: ConnectorsBase): Promise<Connectors> {
   // like the key of a model, a secret that is not there stops one connection and not the program. A key service is not asked: it may be slow
-  for (const { id, connections } of settings.areas) {
-    const all = connections.flatMap(({ name, secret: place, functionSecrets = [] }) => [{ row: name, place, field: `${name}.secret` }, ...functionSecrets.map((one) => ({ row: one.name, place: one.place, field: `${name}.secrets.${one.field}` }))])
+  for (const { id } of settings.areas) {
+    const all = now.of(id).all.flatMap(({ name, secret: place, functionSecrets = [] }) => [{ row: name, place, field: `${name}.secret` }, ...functionSecrets.map((one) => ({ row: one.name, place: one.place, field: `${name}.secrets.${one.field}` }))])
     for (const { row, place, field } of all) {
       if (!place || (place !== 'stored' && !('env' in place) && !('file' in place))) continue
       try {
@@ -310,7 +376,7 @@ export async function createConnectors({ settings, store, network, secrets, work
       }
     }
   }
-  return connectorsOf({ store, people, accounts, toolChanged, ...ofMcp({ settings, clock }), fetch: network.fetch, documentsFetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.read(areaId, name), others: { worker } })
+  return connectorsOf({ store, people, accounts, toolChanged, basesOf, ...ofMcp({ settings, clock }), fetch: network.fetch, documentsFetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.read(areaId, name), others: { worker } })
 }
 
 /** What the new parts of MCP need in every place that calls a server (CNX-11, #2019). */

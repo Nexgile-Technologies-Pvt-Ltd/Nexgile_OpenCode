@@ -300,6 +300,14 @@ export interface TreeRow {
   item?: TreeItem
 }
 
+/** What `TreeRows.tsx` and the keyboard need of a row; the tree of the knowledge files has rows of its own (KNW-1). */
+export interface TreeLine extends Pick<TreeRow, 'key' | 'level' | 'parentKey' | 'posinset' | 'setsize' | 'hasChildren' | 'expanded'> {
+  /** `isButton`: a row without a page that does something when it is pressed, such as reading the next files. */
+  node: Pick<NodeBase, 'title' | 'href' | 'onTheWay'> & { kind: string; isButton?: boolean }
+  /** How far it stands in, where that is not its level: what a heading holds stands below it, not to its right. */
+  indent?: number
+}
+
 /** The rows that show, from the top. */
 export function treeRows(nodes: readonly TreeNode[], isOpen: (node: TreeNode) => boolean): TreeRow[] {
   const rows: TreeRow[] = []
@@ -352,24 +360,24 @@ export function isOpenIn({ closed, toggled, closedHere }: TreeOpen, open: OpenPl
 // ---- the keyboard ----
 
 export type TreeArrow = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight'
-export type TreeKeyDoes = { type: 'focus'; key: string } | { type: 'toggle'; row: TreeRow; open: boolean } | { type: 'open'; row: TreeRow } | { type: 'move'; row: TreeRow; arrow: TreeArrow }
+export type TreeKeyDoes<R extends TreeLine = TreeRow> = { type: 'focus'; key: string } | { type: 'toggle'; row: R; open: boolean } | { type: 'open'; row: R } | { type: 'move'; row: R; arrow: TreeArrow }
 
 const ARROWS: readonly TreeArrow[] = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']
 /** Whether a row can stand somewhere else: a folder, a spec, a document or a feature. */
-export const isMovable = ({ node }: Pick<TreeRow, 'node'>): boolean => node.kind === 'folder' || node.kind === 'item' || node.kind === 'feature'
+export const isMovable = ({ node }: Pick<TreeLine, 'node'>): boolean => node.kind === 'folder' || node.kind === 'item' || node.kind === 'feature'
 
 /**
  * What a key does on a row (ARIA's tree): up and down, Home and End; right opens a row and then goes to the first one in it, left
  * closes it and then goes to the one above; Enter opens the document, or a folder; Alt with an arrow moves it; a letter goes to the
  * next row that begins with it.
  */
-export function treeKey(rows: readonly TreeRow[], focusKey: string, input: { key: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): TreeKeyDoes | null {
+export function treeKey<R extends TreeLine>(rows: readonly R[], focusKey: string, input: { key: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): TreeKeyDoes<R> | null {
   const at = rows.findIndex((r) => r.key === focusKey)
   const row = rows[at]
   if (!row || input.ctrlKey || input.metaKey) return null
   const arrow = ARROWS.find((a) => a === input.key)
   if (input.altKey) return arrow && !input.shiftKey && isMovable(row) ? { type: 'move', row, arrow } : null
-  const go = (to: TreeRow | undefined): TreeKeyDoes | null => (to && to !== row ? { type: 'focus', key: to.key } : null)
+  const go = (to: R | undefined): TreeKeyDoes<R> | null => (to && to !== row ? { type: 'focus', key: to.key } : null)
   if (input.key.length === 1 && input.key.trim() !== '') {
     const letter = searchWords(input.key)
     return letter === '' ? null : go([...rows.slice(at + 1), ...rows.slice(0, at)].find((r) => searchWords(r.node.title).startsWith(letter)))
@@ -377,7 +385,7 @@ export function treeKey(rows: readonly TreeRow[], focusKey: string, input: { key
   if (input.shiftKey) return null
   if (input.key === 'Home') return go(rows[0])
   if (input.key === 'End') return go(rows.at(-1))
-  if (input.key === 'Enter' || input.key === ' ') return row.node.href !== null ? { type: 'open', row } : row.hasChildren ? { type: 'toggle', row, open: !row.expanded } : null
+  if (input.key === 'Enter' || input.key === ' ') return row.node.href !== null || row.node.isButton ? { type: 'open', row } : row.hasChildren ? { type: 'toggle', row, open: !row.expanded } : null
   switch (arrow) {
     case 'ArrowDown':
       return go(rows[at + 1])

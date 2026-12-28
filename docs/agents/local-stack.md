@@ -19,6 +19,7 @@ With `--telemetry` the Runtime also sends its traces, numbers and log to a Grafa
 | Scripted model | http://127.0.0.1:4152/v1 | `infra/dev/fake-llm.ts`: speaks like the API of OpenAI, takes no key, plays the agents of two examples, and answers what a test tells it |
 | Sign-in | http://127.0.0.1:4153 | The development sign-in of the cloud stack (`apps/platform-api/scripts/dev-oidc.ts`): a page that lists the test people, without a password |
 | Made-up outside services | http://127.0.0.1:4154 | `infra/dev/fake-apps.ts`: chat platforms, sign-ins for apps, mail, calendars, files and an agent of another company, all made up ([made-up-apps.md](made-up-apps.md)). `/_dev` is a page |
+| Made-up MCP servers | http://127.0.0.1:4156/servers | `infra/dev/fake-oauth-mcp.ts`: servers with tools, texts and prompts, one for each way to sign in. The address lists them, with what to enter. With `--features=mcp,settings` an administrator of `finance` adds them on the page **Connections** ([mcp.md](mcp.md#add-a-server-on-the-page)) |
 | Console | http://127.0.0.1:5182 | `apps/agent-console` in Vite's development mode: sign in here ([console.md](console.md)). It passes `/api`, `/sign-in` and `/sign-out` on to the Runtime |
 | Sealed boxes | http://127.0.0.1:4155 | With `--boxes` only: `apps/agent-runtime/src/main.ts boxes serve`, which has Docker make a box for each program. An administrator of the area allows code on the page **Sealed box** |
 | PostgreSQL | 127.0.0.1:5443 | A cluster of its own in `infra/.data/agents-pg`, with the Runtime's database `agent_runtime` and the made-up database `stockly` ([below](#stockly-a-made-up-database)) |
@@ -306,13 +307,14 @@ const reader = stocklyUrl('postgres://postgres@127.0.0.1:5433/my_stockly', 'read
 | 4153 | `NEXGILE_DEV_AGENTS_SIGN_IN_PORT` |
 | 4154 | `NEXGILE_DEV_APPS_PORT` |
 | 4155 | `NEXGILE_DEV_AGENTS_BOXES_PORT` |
+| 4156 | `NEXGILE_DEV_AGENTS_MCP_PORT` |
 | 5182 | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | `NEXGILE_DEV_AGENTS_PG_PORT` |
 
 The shell comes first, then `infra/.env.local`, then the port of the table. When a port is taken, the command says which one and prints the settings for a second clone, ready to copy:
 
 ```sh
-NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
+NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
 ```
 
 `stop` and `status` know the ports of the start that they belong to: they need the variables only for a new start. Each clone stops only what it started itself.

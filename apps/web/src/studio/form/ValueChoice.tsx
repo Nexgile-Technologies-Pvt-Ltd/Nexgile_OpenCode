@@ -5,6 +5,7 @@
 import { useMemo } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
+import type { KnownSystems } from '@nexgile/agent-spec/apps'
 import { referencesFor, type FormField, type Reference } from '@nexgile/agent-spec/forms'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { partOfPath } from '@nexgile/agent-spec/schema'
@@ -12,6 +13,8 @@ import { CONTROL } from './inputs'
 
 export interface ValueChoiceProps {
   files: PackageFiles
+  /** What is known of the ready connections. */
+  systems?: KnownSystems
   file: string
   field: FormField
   label: string
@@ -42,11 +45,11 @@ export function withValue({ value, takes }: Pick<FormField, 'value' | 'takes'>, 
   return isReplaced ? chosen : `${text} ${chosen}`
 }
 
-export function ValueChoice({ files, file, field, label, titles, onChoose }: ValueChoiceProps) {
+export function ValueChoice({ files, systems, file, field, label, titles, onChoose }: ValueChoiceProps) {
   const { t } = useTranslation()
   const place = field.path.join('.')
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the path is a new list each time
-  const references = useMemo(() => referencesFor(files, file, field.path), [files, file, place])
+  const references = useMemo(() => referencesFor(files, file, field.path, systems), [files, file, place, systems])
   if (references.length === 0) return null
   const isWorkflow = partOfPath(file)?.part === 'workflows'
   const groups = new Map<string, { text: string; words: string }[]>()

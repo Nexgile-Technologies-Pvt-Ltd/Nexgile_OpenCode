@@ -1,7 +1,7 @@
 /** The settings and connection files in docs/agents are copied by administrators: the program has to read each of them as it stands there. */
 import { generateKeyPairSync } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse, stringify } from 'yaml'
@@ -14,9 +14,11 @@ const isGroup = (value: unknown): value is Group => typeof value === 'object' &&
 const PAGES = join(import.meta.dir, '../../../../docs/agents')
 const SETTINGS = ['address', 'listen', 'database', 'objects', 'encryptionKeys', 'signIn', 'mail', 'studio', 'areas', 'network', 'models', 'releases', 'telemetry', 'record', 'secrets', 'development']
 
+/** Pages whose YAML is for something else: a package, and the build server of a company. */
+const OTHERS = ['package-format.md', 'build-server.md']
 /** Each YAML block of the pages with its place. "..." stands for what a page leaves out. */
 const blocks = readdirSync(PAGES)
-  .filter((name) => name.endsWith('.md') && name !== 'package-format.md')
+  .filter((name) => name.endsWith('.md') && !OTHERS.includes(name))
   .flatMap((name) => {
     const page = readFileSync(join(PAGES, name), 'utf8')
     return [...page.matchAll(/^( *)```yaml\n([\s\S]*?)^ *```/gm)].map((found) => ({ at: `${name}:${page.slice(0, found.index).split('\n').length}`, text: found[2]!.replace(/^ *\.\.\.$/m, '') }))
@@ -34,6 +36,9 @@ const groups = blocks.map(({ at, text }) => ({ at, value: read(text) })).filter(
 let folder = ''
 beforeAll(() => {
   folder = mkdtempSync(join(tmpdir(), 'settings-in-pages-'))
+  // the language of files.md that does not come with the program
+  mkdirSync(join(folder, 'languages'))
+  writeFileSync(join(folder, 'languages/fra.traineddata'), 'made up')
 })
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 

@@ -64,6 +64,13 @@ describe('the step', () => {
     expect(bar(approvals({ phases: [phase('requirements'), phase('design'), phase('tasks')] }))).not.toContain('contract')
   })
 
+  test('beside a document with one bar the step leads to each contract, and the last step to the plan', () => {
+    const html = render(<WorkflowBar approvals={approvals()} hrefOf={(p) => `/${p}`} contractHref={(id) => `/c/${id}`} plan={{ href: '/plan', current: false }} formatDate={(d) => d} onAction={() => undefined} isInMenu />)
+    const links = [...html.matchAll(/<a[^>]*href="([^"]+)"/g)].map((match) => match[1])
+    expect(links).toEqual([...CONTRACTS.map(({ documentId }) => `/c/${documentId}`), '/plan'])
+    for (const { name } of CONTRACTS) expect(html).toContain(`data-contract-tab="${name}"`)
+  })
+
   test('a reopen names the contracts that can be edited again: with Design, or with a phase before it', () => {
     const steps = stepsOf(approvals({ currentPhase: 'tasks', phases: [phase('requirements', { state: 'approved', approvedAt: AT }), phase('design', { state: 'approved', approvedAt: AT, contracts: CONTRACTS }), phase('tasks', { state: 'current' })] }), WORDS)
     expect(steps.map((step) => contractsReopened(steps, step))).toEqual([2, 2, 0])

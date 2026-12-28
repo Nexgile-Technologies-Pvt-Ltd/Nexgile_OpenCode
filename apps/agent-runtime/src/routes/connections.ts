@@ -4,6 +4,8 @@
  */
 import type { Standing } from '@nexgile/agent-runtime/connectors/area'
 import { TEST_QUESTIONS } from '@nexgile/agent-runtime/connectors/sql'
+import { usesOfConnection } from '@nexgile/agent-runtime/identity'
+import { listConnectionEvents, listConnections, listIdentities } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import { actorOf } from '../http/caller.ts'
@@ -34,12 +36,28 @@ const Ready = z.object({
   look: z.object({ at: Time, account: z.object({ id: z.string(), name: z.string() }).nullable(), problem: z.object({ code: z.string(), message: z.string() }).nullable() }).nullable(),
   /** What the connection allows and its account may not do, with the page where an administrator of the system gives it. Null: nothing is missing, or the system does not say. */
   lacks: z.object({ rights: z.array(Right), page: z.string() }).nullable(),
+  /** What the settings of the area allow, by the ids of the catalogue. Null: everything that the system has. `only`: which values a field may have. */
+  allows: z.object({ actions: z.array(z.string()).nullable(), starts: z.array(z.string()).nullable(), only: z.record(z.string(), z.record(z.string(), z.array(z.string()).readonly())) }),
+  /** How many people have connected an account of their own. Null: nobody does here. */
+  people: z.number().nullable(),
+  /** When an agent or a workflow worked with it the last time, to the minute. Null: nobody has yet. */
+  usedAt: Time.nullable(),
+  /** What the settings say about the place of the system, such as the name of the site. */
+  fields: z.record(z.string(), z.string()),
+  /** It leads to a made-up copy of the system, for tests. */
+  isMadeUp: z.boolean(),
 })
 const readyOf = ({ account, connection: _, ...one }: Standing, names: ReadonlyMap<string, string>): z.input<typeof Ready> => ({
   ...one,
   account: account && { ...account, agreedBy: account.agreedBy === null ? null : { id: account.agreedBy, name: names.get(account.agreedBy) ?? null } },
 })
 const agreedBy = (standing: readonly Standing[]): string[] => standing.flatMap(({ account }) => account?.agreedBy ?? [])
+
+const Named = z.object({ id: z.string(), title: z.string() })
+/** What the record of the area says about a connection: `connection.<one of these>`. */
+const CONNECTION_CHANGES = ['account_connected', 'account_taken_back', 'secret_stored', 'secret_removed'] as const
+const CHANGES = 50
+const notThere = (): HttpError => new HttpError('not_found', 'The area has no such connection.')
 
 export const connectionRoutes = [
   route({
@@ -108,12 +126,68 @@ export const connectionRoutes = [
     }),
     async handle({ runtime, area, caller, params: { connection } }) {
       const row = (await runtime.keptSecrets.list(area)).connections.find(({ name }) => name === connection)
-      if (!row) throw new HttpError('not_found', 'The area has no such connection.')
+      if (!row) throw notThere()
       if (row.kind === 'app') return testReady(runtime, area, connection, actorOf(caller).id)
       if (row.kind !== 'sql') throw new HttpError('conflict', 'Only a connection to a database or to a system of the catalogue can be tested so far.', { reason: 'no_database' })
       const result = await runtime.connectors.testDatabase(area, connection)
       runtime.log.info('connection_tested', { area, connection, by: actorOf(caller).id, ok: result.ok })
       return result
+    },
+  }),
+  route({
+    id: 'connections.uses',
+    method: 'GET',
+    path: '/api/v1/areas/:area/connections/:connection/uses',
+    who: { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+    feature: 'connections',
+    summary: 'What works with a connection: the agents and workflows of every package in use, the reads and actions with which they do it, whether a person is asked before, and what begins when something happens there.',
+    params,
+    answer: z.object({
+      packages: z.array(
+        Named.omit({ id: true }).extend({
+          package: z.string(),
+          version: z.string(),
+          /** False: only runs that began before another version was activated. */
+          isActive: z.boolean(),
+          /** `hasAccess: false`: they need the connection, and nobody has given it to them yet. */
+          who: z.array(Named.extend({ kind: z.enum(['agent', 'workflow']), hasAccess: z.boolean() })),
+          /** `calls`: what it is in the catalogue. `asks`: whether a person has to say yes before. `undoes`: nobody calls it by itself, it takes back the action with this title. */
+          calls: z.array(Named.extend({ part: z.enum(['reads', 'actions']), calls: z.object({ action: z.string(), version: z.string() }).nullable(), asks: z.enum(['never', 'sometimes', 'always']), undoes: z.string().nullable() })),
+          starts: z.array(Named.extend({ workflow: z.string(), start: z.string(), version: z.string() })),
+        }),
+      ),
+    }),
+    async handle({ runtime, area, params: { connection } }) {
+      const { settings, store, releases } = runtime
+      const identities = await store.inArea(area, async (tx) => ((await listConnections(tx)).some(({ name }) => name === connection) ? listIdentities(tx) : null), 'connections.uses')
+      if (!identities) throw notThere()
+      const open = settings.areas.some(({ id, forTests }) => id === area && forTests)
+      return { packages: usesOfConnection(await releases.inUseWithState(area), identities, { connection, open }) }
+    },
+  }),
+  route({
+    id: 'connections.changes',
+    method: 'GET',
+    path: '/api/v1/areas/:area/connections/:connection/changes',
+    who: { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+    feature: 'connections',
+    summary: 'Who connected or took back the account of a connection, and who gave it another secret or took it away, the newest first. It is what the record of the area says.',
+    params,
+    query: z.object({ before: z.coerce.number().int().min(1).optional() }),
+    answer: z.object({
+      changes: z.array(z.object({ number: z.number(), what: z.enum(CONNECTION_CHANGES), by: ChangedBy.nullable(), at: Time })),
+      /** There are older ones: ask with `before` and the number of the last one here. */
+      more: z.boolean(),
+    }),
+    async handle({ runtime, area, params: { connection }, query: { before } }) {
+      const rows = await runtime.store.inArea(area, async (tx) => ((await listConnections(tx)).some(({ name }) => name === connection) ? listConnectionEvents(tx, connection, { before, limit: CHANGES + 1 }) : null), 'connections.changes')
+      if (!rows) throw notThere()
+      const names = await namesIn(runtime, area, rows.flatMap(({ actor }) => (actor.kind === 'person' ? [actor.id] : [])))
+      const shown = rows.slice(0, CHANGES).flatMap(({ number, type, actor, at }) => {
+        const what = CONNECTION_CHANGES.find((one) => type === `connection.${one}`)
+        return what ? [{ number, what, at, by: actor.kind === 'person' ? { id: actor.id, name: names.get(actor.id) ?? null } : null }] : []
+      })
+      return { changes: shown, more: rows.length > CHANGES }
     },
   }),
   route({

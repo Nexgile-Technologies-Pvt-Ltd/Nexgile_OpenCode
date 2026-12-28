@@ -109,6 +109,16 @@ describe('what was done with the notes', () => {
     expect(newlyNamed(withNotes({ a: said('') }), withNotes({ a: said(answer) }))).toMatchObject([{ note: 'a', by: 'Eddie Editor', people: [EDDIE] }])
     expect(newlyNamed(refund, withNotes({ a: said(answer) })).map(({ people }) => people)).toEqual([[OLIVIA], [EDDIE]])
   })
+
+  test('a text that is new is told from one that somebody only changed', () => {
+    const olivia = `@[Olivia Owner](user:${OLIVIA})`
+    const [plain, named] = [note('a'), note('a').replace('**Olivia:**', olivia)]
+    const answered = (text: string) => `${plain}answers:\n  - { text: "${text}", by: Mia, on: 2026-12-29 }\n`
+    expect(newlyNamed(refund, withNotes({ a: named })).map(({ isNew }) => isNew)).toEqual([true])
+    expect(newlyNamed(withNotes({ a: plain }), withNotes({ a: named })).map(({ isNew }) => isNew)).toEqual([false])
+    expect(newlyNamed(withNotes({ a: plain }), withNotes({ a: answered(olivia) }))).toMatchObject([{ by: 'Mia', isNew: true }])
+    expect(newlyNamed(withNotes({ a: answered('Later.') }), withNotes({ a: answered(olivia) }))).toMatchObject([{ by: 'Mia', isNew: false }])
+  })
 })
 
 describe('a note goes with its step', () => {

@@ -13,12 +13,16 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import refund from '../../../examples/refund/src/index.ts'
 import credit from './packages/credit.ts'
 import eachKind from './packages/each-kind.ts'
+import orders from './packages/orders.ts'
 import eachValue from './packages/each-value.ts'
 import everything from './packages/everything.ts'
 import helpdesk from './packages/helpdesk.ts'
 import judges from './packages/judges.ts'
 import offer from './packages/offer.ts'
+import region from './packages/region.ts'
+import sales from './packages/sales.ts'
 import servers from './packages/servers.ts'
+import knowledge from './packages/knowledge.ts'
 import tasks from './packages/tasks.ts'
 
 type Schema = { [word: string]: any }
@@ -185,14 +189,14 @@ function open(schemas: Schemas, models: Record<string, any>[]): string[] {
 }
 
 const isField = (place: string) => /\/properties\/[^/]+$/.test(place)
-const PACKAGES = [everything, credit, eachKind, eachValue, helpdesk, judges, offer, refund, servers, tasks]
+const PACKAGES = [everything, credit, eachKind, eachValue, helpdesk, judges, offer, orders, refund, region, sales, knowledge, servers, tasks]
 
 describe('the kit and the schema of the format', () => {
   const schemas = published()
   const models = modelsOf(PACKAGES)
 
-  test('the schema is the one of the format: fifteen files, hundreds of fields', () => {
-    expect([...schemas.keys()]).toEqual(['actions', 'agents', 'connections', 'documents', 'facts', 'judges', 'links', 'manifest', 'models', 'objects', 'reads', 'rules', 'skills', 'tests', 'workflows'])
+  test('the schema is the one of the format: sixteen files, hundreds of fields', () => {
+    expect([...schemas.keys()]).toEqual(['actions', 'agents', 'connections', 'documents', 'facts', 'judges', 'links', 'manifest', 'models', 'numbers', 'objects', 'reads', 'rules', 'skills', 'tests', 'workflows'])
     const shared = sharedBy(schemas)
     const fields = new Set([...schemas].flatMap(([part, root]) => [...placesOf(part, root)].map(shared)).filter(isField))
     expect(fields.size).toBeGreaterThan(600)

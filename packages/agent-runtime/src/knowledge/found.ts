@@ -27,10 +27,14 @@ export const usableOf = (approvals: readonly PageApproval[], at: NowAndHere): Ap
 
 const said = ({ owner, until, holdsFor }: PageApproval): DocumentApproval => ({ owner, until, holdsFor })
 
+/** What the system of these documents says itself about their approval, such as a knowledge base of which its owner has approved a version. */
+export const approvalsIn = (documents: readonly FoundDocument[]): PageApproval[] =>
+  documents.flatMap(({ page, version, approved }) => (approved ? [{ page, version, ...approved, from: '0001-01-01', holdsFor: {}, newerVersion: null }] : []))
+
 /** With what the owner of each document has said. In `explain`, only what holds is told: another version is not the one that was approved. */
 export function sourcesOf(documents: readonly FoundDocument[], approvals: readonly PageApproval[], use: 'explain' | 'decide', at: NowAndHere): SourceDocument[] {
   const byPage = new Map(approvals.map((one) => [one.page, one]))
-  return documents.map((document) => {
+  return documents.map(({ approved: _, ...document }) => {
     const approval = byPage.get(document.page)
     if (!approval) return { ...document, approval: null }
     const why = whyNot(approval, at) ?? (approval.version === document.version ? null : 'other_version')

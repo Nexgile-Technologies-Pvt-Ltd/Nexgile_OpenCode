@@ -4,7 +4,7 @@
  */
 import { LoadingStatus } from '../../shell/LoadingState'
 import { SPECS_LINK } from '../components/specs-styles'
-import { useId, useState, type DragEvent } from 'react'
+import { useId, useState, type DragEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown } from 'lucide-react'
 import { isChatKind, isKnowledgeRecordingType, KNOWLEDGE_DESCRIPTION_MAX_CHARS, knowledgePasswordAsked, type KnowledgeFile, type KnowledgeFileReaders, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeLanguage, type KnowledgeMarkWithdrawnBody, type KnowledgeValidityBody, type KnowledgeStateBody, type KnowledgeTrustLevel, type KnowledgeVersion } from '@nexgile/platform-client'
@@ -218,8 +218,29 @@ export function FileSaid(p: FileRowProps) {
   )
 }
 
-/** What stands in the way of the file, with what a person can do about it: another file counts instead, it could not be read, it wants a password or a decision, or its text is not all of it. */
-export function FileTrouble(p: FileRowProps) {
+/** DRD-14: the recording behind the file: who agreed, whether it is still here, and the names of the speakers. */
+export function RecordingOf(p: Pick<FileRowProps, 'file' | 'orgId' | 'canManage' | 'busy' | 'locale' | 'person' | 'onNameSpeakers' | 'onDeleteRecording'>) {
+  const { t } = useTranslation()
+  if (!p.file.recording) return null
+  return (
+    <FileRecording
+      orgId={p.orgId}
+      file={p.file}
+      canManage={p.canManage}
+      busy={p.busy}
+      locale={p.locale}
+      person={p.person ?? (() => t('specs.knowledge.someone'))}
+      {...(p.onNameSpeakers ? { onName: p.onNameSpeakers } : {})}
+      {...(p.onDeleteRecording ? { onDelete: p.onDeleteRecording } : {})}
+    />
+  )
+}
+
+/**
+ * What stands in the way of the file, with what a person can do about it: another file counts instead, it could not be read, it wants a
+ * password or a decision, or its text is not all of it. `children` stand below the reason.
+ */
+export function FileTrouble({ children, ...p }: FileRowProps & { children?: ReactNode }) {
   const { t } = useTranslation()
   const reason = reasonWords(p.file)
   return (
@@ -231,18 +252,7 @@ export function FileTrouble(p: FileRowProps) {
           {t(reason.key, reason.values)}
         </p>
       )}
-      {p.file.recording && (
-        <FileRecording
-          orgId={p.orgId}
-          file={p.file}
-          canManage={p.canManage}
-          busy={p.busy}
-          locale={p.locale}
-          person={p.person ?? (() => t('specs.knowledge.someone'))}
-          {...(p.onNameSpeakers ? { onName: p.onNameSpeakers } : {})}
-          {...(p.onDeleteRecording ? { onDelete: p.onDeleteRecording } : {})}
-        />
-      )}
+      {children}
       {p.canManage && p.onPassword && knowledgePasswordAsked(p.file) && <FilePassword file={p.file} busy={p.busy} onSend={p.onPassword} />}
       <PersonalDataLine file={p.file} canManage={p.canManage} locale={p.locale} busy={p.busy} {...(p.onDecide ? { onDecide: p.onDecide } : {})} />
       <ReadingNotes name={p.file.name} report={p.file.readingReport} />
@@ -355,7 +365,9 @@ export function FileRow(p: FileRowProps) {
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-5 gap-y-2 empty:hidden" data-knowledge-said="">
         <FileSaid {...p} />
       </div>
-      <FileTrouble {...p} />
+      <FileTrouble {...p}>
+        <RecordingOf {...p} />
+      </FileTrouble>
       {p.file.status === 'ready' && <FileLanguage file={p.file} locale={p.locale} busy={p.busy} {...(p.canManage && p.onLanguage ? { onChange: p.onLanguage } : {})} />}
       {image && !p.describing && p.file.description && (
         <p className="whitespace-pre-line break-words text-label-sm" data-knowledge-description="">

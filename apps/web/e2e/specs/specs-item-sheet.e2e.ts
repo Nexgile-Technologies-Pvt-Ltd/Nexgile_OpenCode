@@ -106,6 +106,8 @@ test.describe('a work item beside its list', () => {
       if (i === 3 || i === 6) {
         // The groups are by priority: a change of the state leaves the row where it is, but not in the filter
         await give(page, 'status', i === 3 ? 'in_progress' : 'done')
+        // Its line has no test: Done is asked first (WRK-3)
+        if (i === 6) await page.getByRole('button', { name: en('specs.workItems.doneWaits.confirm') }).click()
         await expect(cell(page, was, 'status').locator('select')).toHaveValue(i === 3 ? 'in_progress' : 'done')
         await expect(page.locator('[data-item-stray="filter"]')).toBeVisible()
         await expect(row(page, was)).toBeVisible()
@@ -332,6 +334,7 @@ test.describe('a work item beside its list', () => {
     await expect(page.locator('[data-item-stray]')).toHaveCount(0)
     // Done is folded: the card is not to be seen any more, the item stays open, and the next one is the one that was next
     await give(page, 'status', 'done')
+    await page.getByRole('button', { name: en('specs.workItems.doneWaits.confirm') }).click()
     await expect(card(page, 'SHOP-4')).toHaveCount(0)
     await expect(ready(page, 'SHOP-4')).toBeVisible()
     await expect(field(page, 'status')).toHaveValue('done')
@@ -579,6 +582,7 @@ test.describe('a work item beside its list', () => {
     await expect(ready(page, second)).toBeVisible()
     // Its story is folded: it is passed over
     await give(page, 'status', 'done')
+    await page.getByRole('button', { name: en('specs.workItems.doneWaits.confirm') }).click()
     await expect(task('2.1').locator('[data-plan-status]')).toHaveText(en('specs.workItems.status.done'))
     await expect(epic.locator('.plan-epic [data-plan-progress]')).toHaveText(en('specs.plan.doneOf_other', { done: 1, count: 3 }))
     // Its button lies under the sheet

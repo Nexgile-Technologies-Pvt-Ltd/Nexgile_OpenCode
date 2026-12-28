@@ -6,6 +6,7 @@
  * - What the area hides is never kept, and nothing out of a case that holds what looks like a hidden order.
  */
 import { sameValueKey } from '../content-checks/find.ts'
+import { heldHarms } from '../content-checks/harm/held.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import { createSealer, type Sealer } from '../content-checks/seal.ts'
 import type { Clock, ContentChecks, RunScope } from '../contracts/index.ts'
@@ -67,7 +68,7 @@ export type Remembered =
   | { kind: 'known'; memory: string; number: number; version: number }
   /** Somebody else was faster. */
   | { kind: 'changed'; memory: string; now: MemoryEntry }
-  | { kind: 'refused'; why: 'not_there' | 'full' | 'hidden' | 'marked' | 'of_a_person' }
+  | { kind: 'refused'; why: 'not_there' | 'full' | 'hidden' | 'harmful' | 'marked' | 'of_a_person' }
 
 /** What an agent step needs. */
 export interface AgentMemory {
@@ -142,6 +143,7 @@ export class StoredAgentMemory implements AgentMemory {
     if (signsIn(text).length > 0) return { kind: 'refused', why: 'hidden' }
     // a value that nobody has seen yet, such as one that the model has put together: its sign would hold only in this case
     const checked = await content.check({ areaId, caseId, place: 'input', value: text })
+    if (heldHarms(checked).length > 0) return { kind: 'refused', why: 'harmful' }
     if (checked.raisesApproval) return { kind: 'refused', why: 'marked' }
     if (checked.verdict !== 'pass' || checked.value !== text) return { kind: 'refused', why: 'hidden' }
     const subject = await this.subjectOf(place)

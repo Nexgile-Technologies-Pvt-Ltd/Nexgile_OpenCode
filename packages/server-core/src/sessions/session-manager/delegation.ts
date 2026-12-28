@@ -15,7 +15,7 @@
  * - Pure rules and texts: `@nexgile/shared/modes` (`modes/delegation.ts`).
  */
 
-import { clampPermissionMode, getPermissionMode, getThreadBranches, isThreadSession, setDelegatedCompletionCallbacks, setDelegatedTurnCap } from '@nexgile/shared/agent'
+import { clampPermissionMode, getPermissionMode, getThreadBranches, isThreadSession, setDelegatedCompletionCallbacks, setDelegatedTurnCap, setSessionKeptApart, setSessionUnwatched, setSessionVerbatim, setTryOutCallbacks } from '@nexgile/shared/agent'
 import type { ThreadOwnBranches } from '@nexgile/shared/threads/approvals'
 import {
   ATTEMPT_COMPLETION_ACK,
@@ -46,8 +46,10 @@ import {
   TEAM_NOT_FORMED_NOTES,
   type BackgroundDelivery,
   type DelegatedOutcome,
+  getModeBySlug,
   type ModeConfig,
 } from '@nexgile/shared/modes'
+import { TRY_OUT_MODE_SLUG } from '@nexgile/shared/threads/try-out'
 import {
   blockersOf,
   formatEarlierResultKept,
@@ -68,7 +70,8 @@ import { hasTeamMail, hookDenied, installTeamMail, onTeamMail, holdTeamMail, run
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
 import type { DelegationTaskInput, DelegationToolResult, TeamPlanInput } from '@nexgile/session-tools-core'
 import { spawnedSessionOptions } from '../spawn-options'
-import type { SessionSubtask } from '../../handlers/session-manager-interface'
+import type { SessionSubtask, TryOutChildInput, TryOutChildResult } from '../../handlers/session-manager-interface'
+import { keepBrowserStorageToSession } from '../../browser/own-storage'
 import { isAttendedSession, type ManagedSession } from './managed-session'
 import { applyDelegatedModeSettings } from './mode-profiles'
 import { sessionLog } from './runtime'
@@ -473,7 +476,7 @@ function runOnce(
         }
         if (evt.reason === 'interrupted') return pending.settle({ status: 'stopped' })
         if (evt.reason === 'error' || evt.reason === 'timeout') {
-          return pending.settle({ status: 'failed', error: evt.finalText?.trim() || `the turn ended with ${evt.reason}` })
+          return pending.settle({ status: 'failed', error: evt.errorText?.trim() || evt.finalText?.trim() || `the turn ended with ${evt.reason}` })
         }
         if (!pending.nudged) {
           pending.nudged = true
@@ -866,6 +869,63 @@ export async function delegateMessageTask(
     return { ok: false, error }
   }
   return { ok: true, text: formatSubtaskResult(childId, mode.slug, outcome) }
+}
+
+/**
+ * CWK-4: the agent that tries a change out (`threads/try-out.ts`), as a sub-task of the thread's chat: it counts for what the thread
+ * costs, a person can open it, and Stop stops it. It knows nothing of its parent's work: no memory, no source, no file (its folder is
+ * its own), no other chat of the workspace. Nobody watches it, and no message to it is anybody's words.
+ */
+export async function tryOutInChild(this: SessionManager, parentId: string, input: TryOutChildInput): Promise<TryOutChildResult> {
+  const parent = this.sessions.get(parentId)
+  const mode = getModeBySlug(TRY_OUT_MODE_SLUG)
+  if (!parent || !mode) throw new Error('Session not found.')
+  // A try can begin after the parent's turn too, when a Stop of an earlier turn may still be written down
+  const working = parent.isProcessing
+  const { id: childId } = await this.createSession(parent.workspace.id, {
+    ...spawnedSessionOptions({ name: input.name, modeSlug: mode.slug, enabledSourceSlugs: [], workingDirectory: 'none', codingMode: false }, parent),
+    memoryEnabled: false,
+    permissionMode: 'safe',
+    unattended: true,
+  }, { worksFor: worksForOf(parent) })
+  childRecords.set(childId, { parentId, modeSlug: mode.slug, mode, task: input.name, background: false, status: 'running' })
+  setTryOutCallbacks(childId, input.tools)
+  setSessionUnwatched(childId, true)
+  setSessionKeptApart(childId, true)
+  setSessionVerbatim(childId, true)
+  // Nobody is signed in when it begins, and no basket of the last try is there
+  keepBrowserStorageToSession(childId, true)
+  let cut: 'timeout' | 'stopped' | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const end = (why: 'timeout' | 'stopped') => {
+    cut ??= why
+    for (const pending of pendingByParent.get(parentId) ?? []) if (pending.childId === childId) pending.settle({ status: 'stopped' })
+    void this.cancelProcessing(childId, true).catch(error => sessionLog.warn(`Delegation: could not stop ${childId}, which tries a change out:`, error))
+  }
+  const stop = () => end('stopped')
+  try {
+    const message = await input.opened(childId)
+    sessionLog.info(`Session ${parentId}: its change is tried out in ${childId}`)
+    // Asked for before the wait, so that a Stop that came while the browser opened ends it too
+    if (input.signal?.aborted || (working && parent.stopRequested)) return { sessionId: childId, ended: 'stopped', text: '' }
+    const run = runOnce(this, parentId, childId, mode, message)
+    timer = setTimeout(() => end('timeout'), input.timeoutMs)
+    input.signal?.addEventListener('abort', stop, { once: true })
+    const outcome = await run
+    return {
+      sessionId: childId,
+      ended: cut ?? outcome.status,
+      text: outcome.status === 'completed' ? outcome.result : outcome.status === 'failed' ? outcome.error : '',
+    }
+  } finally {
+    if (timer) clearTimeout(timer)
+    input.signal?.removeEventListener('abort', stop)
+    const record = childRecords.get(childId)
+    if (record?.status === 'running') record.status = 'stopped'
+    setTryOutCallbacks(childId, undefined)
+    await input.closed(childId).catch(error => sessionLog.warn(`Delegation: what ${childId} used was not put away:`, error))
+    keepBrowserStorageToSession(childId, false)
+  }
 }
 
 /** The sessions that `parentId`'s chat started as its sub-tasks, oldest first. */

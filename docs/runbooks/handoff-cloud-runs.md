@@ -68,6 +68,8 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   `duplicate`, `unknown_run`, `wrong_workspace`, `resynced`).
 - Steps applied and ignored: `sum by (result) (increase(handoff_step_events_total[1h]))` (`applied`, `duplicate`, also for an
   earlier round, `unknown_run`, `wrong_workspace`, `no_steps`).
+- Changes that were tried out in the running application: `sum by (result) (increase(handoff_tries_total[1h]))` (`applied`, `duplicate`, also
+  for an earlier round or a run that was stopped, `unknown_run`, `wrong_workspace`, `no_steps`).
 - Requests refused at a limit: `sum by (limit) (increase(handoff_budget_refusals_total[1h]))` (`person_rate`,
   `active_runs`, `daily_budget`).
 - Runners: PLT-07's workspace and runner dashboards (`RunnersNearCapacity`, runner starts and failures) and PLT-15's
@@ -88,7 +90,10 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
     whether the item was told the run finished without a pull request);
   - CWK-2: `handoff.steps_ignored` (`reason`, as the metric's results), `handoff.change_requested` (`round`, `held_by`),
     `handoff.change_not_taken` (the workspace answered with another round: its image is older than rounds), `handoff.plan_refused`
-    (`code`: the plan was not put on the item).
+    (`code`: the plan was not put on the item);
+  - CWK-4: `handoff.try_ignored` (`reason`, as the metric's results), `handoff.try_recorded` (`test_run_id`, `cases`), `handoff.try_refused` (`code`:
+    the rules of the tests did not take the results; they are not tried again), `handoff.try_not_told` (`why`: `not_found`, `closed`,
+    `merged`, `another_branch` or what the Git host refused; the pull request stays as it is). Never a line, a sentence or an address.
 - Audit: `work_item.cloud_run_requested`, `_started`, `_finished`, `_stopped`, `_change_requested` and `_taken_over` on the item, with
   the run id, the key, the status, the codes and the amounts.
 
@@ -143,9 +148,19 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   reports none). Nothing is wrong with the run; a workspace gets the new image when it starts again.
 - `handoff.change_not_taken`: the same for **Ask for a change**. The run ends `failed` / `start_failed` ("The workspace did not take the
   change."), its pull request and branch stay. Restart the workspace, then ask again.
-- Steps that say "done" and are not: turn the steps off, `set specs.run_steps --enabled false`
+- Steps that say "done" and are not: turn the steps off, `kill specs.run_steps`
   ([kill-switches.md](kill-switches.md#specsrun_steps)); the runs themselves go on. The rules of what is believed are `believed` in
   `apps/platform-api/src/handoff/steps.ts`.
+- "Tries it out" says that the workspace cannot do it: its image is older than that. It gets the new one when it starts again.
+
+### The pull request does not say how the change was tried out
+
+- The job `handoff.tried` writes it once the step "Tries it out" ended and the pull request is known: look for a job of this kind that
+  failed (`select status, attempts, last_error from jobs where kind = 'handoff.tried' order by created_at desc limit 20`), then for
+  `handoff.try_not_told` with the run's id. `access` and `scope`: the connection may not write pull requests (GitHub: the app's
+  permission "Pull requests: write").
+- A person who edits the description keeps their words: only what stands between `<!-- nexgile:tried-out -->` and
+  `<!-- /nexgile:tried-out -->` is written again, and only when it was tried out again.
 
 ### The budget refusal
 

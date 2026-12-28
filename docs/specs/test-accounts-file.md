@@ -45,6 +45,7 @@ The file is JSON: it takes no comments and no comma after the last entry, and ea
   letters, digits, `-` and `_`. A file can have several.
 - **`kind`** is one of `dev`, `staging` or `preview` for a test system. The agent never opens an environment of the kind
   `production`. `local` is the machine of a developer, which a test run in the cloud does not reach.
+  A cloud run that starts your application itself, to try its own change out, uses the accounts of `local`.
 - **`url`** is the address of the application. The accounts are used on the pages of this address only.
 - **Each account** has a name of your choice, here `customer` and `admin`, with the same letters as the name of an environment. Write
   the words that your test cases use: the agent finds the right account by its name. When your test cases are not in English, take the

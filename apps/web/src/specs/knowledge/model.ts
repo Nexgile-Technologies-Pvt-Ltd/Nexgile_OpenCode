@@ -259,6 +259,11 @@ const CONFLICT_REASONS: Readonly<Record<string, string>> = {
   // DRD-13: somebody else replaced the file, or entered the password
   newer_version: 'specs.knowledge.errors.newerVersion',
   no_password_needed: 'specs.knowledge.errors.noPasswordNeeded',
+  // KNW-1: a move in the tree
+  connected: 'specs.knowledge.errors.moveConnected',
+  neighbour_moved: 'specs.knowledge.errors.neighbourMoved',
+  not_a_page: 'specs.knowledge.errors.notAPage',
+  too_many: 'specs.knowledge.errors.tooManyBeside',
   // REG-2: near-copies
   not_found_by_search: 'specs.knowledge.copies.errors.notFound',
   other_place: 'specs.knowledge.copies.errors.otherPlace',

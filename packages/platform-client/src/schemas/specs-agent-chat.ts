@@ -112,7 +112,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { ExternalUrl, Id, Page, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, ExternalUrl, Id, noBidiControls, Page, Timestamp } from './common.ts'
 import { AiConnectionSlug, AiModelId } from './ai-settings.ts'
 import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText, repairedText } from './specs-agent-jobs.ts'
@@ -134,7 +134,7 @@ import { RULE_TEST_LIMITS, TEST_LIMIT_SIDES } from './specs-rule-tests.ts'
 import { TEST_RULE_LIMITS } from './specs-test-rules.ts'
 import { TEST_LIMITS } from './specs-tests.ts'
 import { RequirementId, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES, WorkItemRef, type WorkItemStatus } from './specs-work-items.ts'
-import { SPEC_DOCUMENT_NAME_CHARS, SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
+import { SPEC_DOCUMENT_NAME_CHARS, SPEC_MARKDOWN_MEDIA_TYPE, SPEC_STARTER_TEMPLATES, SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
 
 /** Step 7's limits that are not settings (the cost, time and daily turns are `SPECS_AGENT_CHAT_*`, PLT-11 may override). */
 export const AGENT_CHAT_LIMITS = {
@@ -161,6 +161,8 @@ export const AGENT_CHAT_LIMITS = {
   testCasesPerProposal: 20,
   /** RUL-8: the characters a drafted case keeps of each rule it tests. */
   testCaseRuleChars: 500,
+  /** WRK-3: the lines of a work item's own that one proposed test case checks. */
+  testCaseLines: 20,
   /**
    * WI-2: items one Propose work item changes changes (a plan of the project's open items fits; the bulk edit takes
    * 200), and the characters of the reason given for each change.
@@ -209,6 +211,8 @@ export const AGENT_CHAT_LIMITS = {
   ruleStatesPerDocument: 200,
   /** AGT-2: characters of the label naming what a rename, move or delete is about (a title, an item's key and title). */
   targetLabelChars: 300,
+  /** HLP-2: characters of why the agent chose the name, place, kind and template of a new change. */
+  changeWhyChars: 400,
   /** AGT-4: items one question points the agent at (the @ picker's chips and Add to chat). */
   referencesPerMessage: 30,
   /** AGT-4: UTF-8 bytes of the passages one question adds, in all (SPC-04's suggestion text limit, `SUGGESTION_LIMITS.textBytes`). */
@@ -282,8 +286,11 @@ export type AgentChatDelivery = (typeof AGENT_CHAT_DELIVERIES)[number]
 /**
  * What a button of the Specs pages asks the agent for ("Have the agent fill the list"), by the tool that hands it in:
  * each goes through the documents of a whole project, so its turn has a workflow's time and cost from the start.
+ *
+ * HLP-2: `new_change` is no such tool: **Draft it with me** sends what a person wants to build, the agent answers with one card
+ * (`change` of a proposed spec), and once they agreed it asks and writes the first draft. It has a turn's own time and cost.
  */
-export const AGENT_CHAT_TASKS = ['propose_closing', 'propose_cutover', 'propose_difference_reasons', 'check_platform_upgrade', 'propose_merge'] as const
+export const AGENT_CHAT_TASKS = ['propose_closing', 'propose_cutover', 'propose_difference_reasons', 'check_platform_upgrade', 'propose_merge', 'new_change'] as const
 export type AgentChatTask = (typeof AGENT_CHAT_TASKS)[number]
 
 /** AGT-9: what a send did: started a turn, waits for the answer that streams, or went into it. */
@@ -445,6 +452,8 @@ export const AgentChatProposedTestCase = z.strictObject({
     .min(1)
     .max(TEST_LIMITS.stepsPerCase),
   criteria: z.array(z.string().min(1).max(TEST_LIMITS.criterionIdChars)).max(TEST_LIMITS.criteriaPerCase),
+  /** WRK-3: the lines of the proposal's work item that it checks, in the item's words: those of its own, which have no id. */
+  lines: z.array(z.string().min(1).max(4000)).max(AGENT_CHAT_LIMITS.testCaseLines).optional(),
   /** RUL-8: the rules of the proposal's feature that it tests, as they were when it was drafted, each with the limit it is on a side of. */
   rules: z
     .array(
@@ -504,6 +513,17 @@ export const AgentChatTarget = z.strictObject({
   label: z.string().max(AGENT_CHAT_LIMITS.targetLabelChars),
 })
 export type AgentChatTarget = z.infer<typeof AgentChatTarget>
+
+/** HLP-2: what the card of a new change says beside the name, the kind and the folder, which every new spec has. */
+export const AgentChatNewChange = z.strictObject({
+  /** What the agent chose, and which of the person's words made it do so. */
+  why: z.string().max(AGENT_CHAT_LIMITS.changeWhyChars),
+  /** What the documents start from; null: the usual templates. */
+  template: z.enum(SPEC_STARTER_TEMPLATES).nullable(),
+  /** The spec that is about it already: the agent would change that one, and no second one is made. */
+  existing: z.strictObject({ specId: Id, slug: z.string().max(100) }).nullable(),
+})
+export type AgentChatNewChange = z.infer<typeof AgentChatNewChange>
 
 /** What happened when the person pressed the proposal's button (each proposal is applied at most once). */
 export const AgentChatApplied = z.strictObject({
@@ -690,6 +710,11 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
      * there, as a structure does. Absent: in no folder. A spec, a product, steering or system design document only.
      */
     folder: z.array(z.string().max(SPEC_CONTENTS_LIMITS.nameChars)).min(1).max(SPEC_CONTENTS_LIMITS.depth).optional(),
+    /**
+     * HLP-2: a spec only: the card of a new change, which comes before anything is written (`markdown` is empty): the agent writes once
+     * the person agreed.
+     */
+    change: AgentChatNewChange.optional(),
     /** The agent's text: a spec's first document or the document's sections, as suggestions; a note's whole text. */
     markdown: z.string().max(AGENT_CHAT_LIMITS.documentMarkdownChars),
     /** TRC-1: how many sources the agent named for its text; they go with the suggestions that **Create** makes. */
@@ -748,6 +773,8 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     specTitle: z.string().max(300).nullable(),
     /** RUL-8: the feature document whose rules the cases test, with its title when the agent proposed. */
     feature: z.strictObject({ id: Id, title: z.string().max(300) }).optional(),
+    /** WRK-3: the work item whose own lines of Done when the cases check, as it was when the agent proposed. */
+    item: z.strictObject({ id: Id, key: z.string().regex(WORK_ITEM_KEY_PATTERN), title: z.string().max(300) }).optional(),
     cases: z.array(AgentChatProposedTestCase).min(1).max(AGENT_CHAT_LIMITS.testCasesPerProposal),
     /**
      * TST-7: an update of a case that covers it already, instead of a new one: the one case of `cases` is its new title,
@@ -1323,6 +1350,10 @@ export const CanceledAgentChatTurn = z.strictObject({
   message: AgentChatMessage.nullable(),
 })
 
+/** A name that a person gives on the card of a new change: one line, and nothing that turns the direction of the text around it. */
+const agreedName = (max: number) =>
+  z.string().trim().min(1).max(max).refine((v) => !/\p{Cc}/u.test(v), { message: 'must not contain control characters' }).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
+
 export const ApplyAgentChatProposalBody = z.strictObject({
   proposalId: ProposalId,
   /** AGT-2: the person confirmed a `move` or `delete` in the dialog naming the item (409 `confirmation_required` without it). */
@@ -1334,6 +1365,18 @@ export const ApplyAgentChatProposalBody = z.strictObject({
   acceptRestricted: AcceptRestricted,
   /** or Leave out: the card is not carried out, and the agent of the chat does not get these files any more. */
   leaveOutRestricted: z.literal(true).optional(),
+  /** HLP-2: what the person changed on the card of a new change before they agreed; the card then says it (422 on any other card). */
+  change: z
+    .strictObject({
+      title: agreedName(200),
+      specType: SpecTypeSchema,
+      /** Of a feature; a bug report has its own. */
+      flow: SpecFlowSchema.nullable(),
+      /** Names from the top; null: in no folder. */
+      folder: z.array(agreedName(SPEC_CONTENTS_LIMITS.nameChars)).min(1).max(SPEC_CONTENTS_LIMITS.depth).nullable(),
+      template: z.enum(SPEC_STARTER_TEMPLATES).nullable(),
+    })
+    .optional(),
 })
 export type ApplyAgentChatProposalBody = z.infer<typeof ApplyAgentChatProposalBody>
 
@@ -1375,6 +1418,12 @@ export const AgentChatChangedDocument = z.strictObject({
     withdrawn: z.number().int().min(0),
     outdated: z.number().int().min(0),
   }),
+  /**
+   * LIV-5: the pending ones by what they do to the text: `adds` only bring something new ("+3"), `takes` delete or replace what is
+   * there ("−1"). Together they are the pending ones.
+   */
+  adds: z.number().int().min(0),
+  takes: z.number().int().min(0),
   /** The comments the chat's agent wrote in the document (deleted ones not counted). */
   comments: z.number().int().min(0),
   firstChangeAt: Timestamp,

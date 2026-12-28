@@ -26,6 +26,12 @@ export interface DownloadLinkProps {
   [data: `data-${string}`]: string
 }
 
+/** Gets the file through the tab's client, and saves it. */
+export async function saveDownload(get: DownloadLinkProps['get'], fallback: string, client: DownloadClient = platform, save: (blob: Blob, fileName: string) => void = saveBlobAs): Promise<void> {
+  const res = await get(client)
+  save(await res.blob(), fileNameOf(res.headers.get('content-disposition'), fallback))
+}
+
 export function DownloadLink({ href, get, fallback, className, children, client = platform, save = saveBlobAs, ...data }: DownloadLinkProps) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -46,8 +52,7 @@ export function DownloadLink({ href, get, fallback, className, children, client 
     setBusy(true)
     setProblem(null)
     try {
-      const res = await get(client)
-      save(await res.blob(), fileNameOf(res.headers.get('content-disposition'), fallback))
+      await saveDownload(get, fallback, client, save)
     } catch (error) {
       if (mounted.current) setProblem(specsProblem(error))
     } finally {

@@ -11,6 +11,8 @@ export interface Fact {
   values: Array<{ name: string; value: string }>
   /** Said when there are more values than these. */
   more?: string
+  /** Pages of the Console about them, by their addresses below that of the Runtime. */
+  pages?: Array<{ name: string; to: string }>
 }
 
 const MAX_VALUES = 8

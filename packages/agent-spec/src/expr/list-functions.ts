@@ -82,6 +82,9 @@ function cellsOf(name: string, args: readonly CheckedArg[], at: number, complain
 function withField(item: ExprType, [name, ...rest]: readonly string[], is: string | null): ExprType {
   if (item.kind !== 'object' || name === undefined) return item
   const fields = { ...item.fields, [name]: { type: withField(item.fields[name]!.type, rest, is) } }
+  const { type } = fields[name]!
+  // an amount is only there with its currency: without it the field cannot be read
+  if (rest.length === 0 && type.kind === 'money' && type.currencyField !== undefined && Object.hasOwn(fields, type.currencyField)) fields[type.currencyField] = { type: fields[type.currencyField]!.type }
   if (rest.length === 0 && is !== null) {
     for (const [other, field] of Object.entries(fields)) if (field.type.kind === 'money' && field.type.currencyField === name) fields[other] = { ...field, type: { kind: 'money', currency: is } }
   }
@@ -160,8 +163,9 @@ export function keyOf(value: Value): string {
   }
 }
 
-export const noValue = (what: string, { optional }: ExprField, field: string | null): string | null =>
-  !optional ? null
+export const noValue = (what: string, { type, optional }: ExprField, field: string | null): string | null =>
+  type.kind === 'money' && type.lost !== undefined ? `${field === null ? 'An item of this list' : `"${field}"`} is an amount without its currency, and then this stops the run. The step that gives this list has to hand on ${type.lost} in a field beside it.`
+  : !optional ? null
   : field === null ? `An item of this list may be null, and then this stops the run. Take "nullable" out of its items where the list comes from.`
   : `"${field}" may be missing in an item, and then this stops the run. Take only the items that have it: ${what}(where(…, "${field}"), "${field}").`
 
@@ -327,7 +331,7 @@ export const LIST_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
       const cells = cellsOf('sum', args, 1, () => {})
       if (!cells) return null
       const { cell } = cells
-      if (mayBeEmpty && cell.type.kind === 'money' && cell.type.currency === null) return 'This list may be empty, and then nobody knows the currency of its sum and this stops the run. Ask with len(…) > 0 first.'
+      if (mayBeEmpty && cell.type.kind === 'money' && cell.type.lost === undefined && cell.type.currency === null) return 'This list may be empty, and then nobody knows the currency of its sum and this stops the run. Ask with len(…) > 0 first.'
       return noValue('sum', cell, quoted(args[1]))
     },
     run: ([from, field], tools) => {

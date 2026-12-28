@@ -113,7 +113,7 @@ function compareField(out: Sink, at: At, key: string, name: string, field: Field
     case 'text':
       return noteValue(out, here, key, field.risk ?? neutral, b, a)
     case 'expression':
-      if (typeof b === 'string' && typeof a === 'string' && sameExpression(b, a)) return
+      if (typeof b === 'string' && typeof a === 'string' && sameExpression(b, a, field)) return
       return noteValue(out, here, key, field.risk, b, a)
     case 'group':
       if (b === undefined || a === undefined) return noteValue(out, here, key, field.risk ?? neutral, b, a)
@@ -166,7 +166,7 @@ function compareItems(out: Sink, at: At, key: string, field: Extract<Field, { as
   const same = pairBy(numbered(before), numbered(after), ({ value }) => canonical(value))
   // one condition that is written in two ways is no change. An item without one is only like itself
   const { expression } = field
-  const says = ({ value, index }: (typeof same.added)[number], side: string) => (expression !== undefined && typeof value[expression] === 'string' ? `${canonical(value, expression)} ${meaningOf(value[expression])}` : `${side} ${index}`)
+  const says = ({ value, index }: (typeof same.added)[number], side: string) => (expression !== undefined && typeof value[expression] === 'string' ? `${canonical(value, expression)} ${meaningOf(value[expression], field)}` : `${side} ${index}`)
   const written = pairBy(same.removed.map((item) => ({ ...item, says: says(item, 'before') })), same.added.map((item) => ({ ...item, says: says(item, 'after') })), (item) => item.says)
   const { pairs, removed, added } = pairBy(written.removed, written.added, ({ value }) => field.like(value))
   for (const [b, a] of pairs) noteValue(out, under(at, [b.index], [a.index]), key, field.one, b.value, a.value)

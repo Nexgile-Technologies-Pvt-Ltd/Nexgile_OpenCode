@@ -28,7 +28,8 @@
  * - a cloud task's run (`startCloudTask`, no item) takes the run's changes only; a finish without a pull request keeps
  *   the summary as its `error_message`, with no comment to wait for.
  * - CWK-2: a change of an earlier round than the run is in says nothing any more. A pull request finishes the step that waited for
- *   it, and the runner's reports of the steps (`work_item_thread.steps`) go to steps.ts.
+ *   it, and the runner's reports of the steps (`work_item_thread.steps`) go to steps.ts, those of a try in the running application
+ *   (`work_item_thread.tried`) to tries.ts.
  * Text from the thread (the summary, a blocked reason, a comment, the run's message) is masked and cut to 2,000
  * characters (`workItemSyncText`). A refusal of SPC-10 (a comment that looks like a secret, an item assigned to someone
  * else meanwhile) is logged and leaves the rest of the change applied.
@@ -43,8 +44,9 @@ import { readItem } from '../specs/work-items/records.ts'
 import { uuidArray } from '../specs/work-items/rules.ts'
 import { addComment, addLink, updateWorkItem } from '../specs/work-items/service.ts'
 import { configuredHandoffEnv, finishRun, IN_TX, observeFinished, RESYNC_EVERY_MS, RESYNC_JOB, roomFreed, runText, type FinishInput, type HandoffEnv } from './service.ts'
-import { applyRunSteps, noPullRequestCame, pullRequestCame, type RunStepsInput } from './steps.ts'
+import { noPullRequestCame, pullRequestCame, type RunStepsInput } from './steps.ts'
 import { activeRunOfItem, isFinal, isUuid, itemIdsOf, itemKeyOf, readRun, roundStartedAt, runActor, type RunRow } from './store.ts'
+import { applyRunTry, applyStepsReport, tryEnded, type RunTryInput } from './tries.ts'
 
 /** A thread's change as the event (or a re-read) gives it. */
 export interface ThreadChangeInput {
@@ -318,6 +320,7 @@ export async function applyThreadChange(env: HandoffEnv, tx: OrgTx, workspaceId:
     current = ended
   }
   await applyToItems(env, tx, current, sync)
+  if (pr) await tryEnded(tx, current)
   return { result: 'applied', run: current, ended }
 }
 
@@ -342,15 +345,17 @@ export async function commentFinishedWithoutPr(env: HandoffEnv, tx: OrgTx, runId
 }
 
 /**
- * Registers the sinks of `work_item_thread.changed` and of `work_item_thread.steps` (main.ts, once per process). Without a
+ * Registers the sinks of `work_item_thread.changed`, `.steps` and `.tried` (main.ts, once per process). Without a
  * configured environment (an app built without main.ts) the events are only stored.
  */
 export function registerHandoffEventSink(): () => void {
   const removeChanges = registerThreadChangeSink()
   const removeSteps = registerRunStepsSink()
+  const removeTries = registerRunTrySink()
   return () => {
     removeChanges()
     removeSteps()
+    removeTries()
   }
 }
 
@@ -381,11 +386,31 @@ function registerRunStepsSink(): () => void {
     const env = configuredHandoffEnv()
     if (!env) return
     const data = event.data as unknown as RunStepsInput
-    const { result, run } = await applyRunSteps(env, ctx.tx, ctx.workspaceId, data)
+    const { result, run } = await applyStepsReport(env, ctx.tx, ctx.workspaceId, data)
     env.metrics.stepEvents.inc({ result })
     if (result === 'applied') return
     env.logger.info('Cloud run steps ignored', {
       event: 'handoff.steps_ignored',
+      reason: result,
+      event_id: event.id,
+      org_id: ctx.orgId,
+      workspace_id: ctx.workspaceId,
+      run_id: isUuid(String(data.runId ?? '')) ? data.runId : null,
+      ...(run ? { item: itemKeyOf(run) } : {}),
+    })
+  })
+}
+
+function registerRunTrySink(): () => void {
+  return registerRunnerEventSink(['work_item_thread.tried'], async (event, ctx) => {
+    const env = configuredHandoffEnv()
+    if (!env) return
+    const data = event.data as unknown as RunTryInput
+    const { result, run } = await applyRunTry(env, ctx.tx, ctx.workspaceId, data)
+    env.metrics.tries.inc({ result: result === 'applied' ? data.state : result })
+    if (result === 'applied') return
+    env.logger.info('Cloud run try ignored', {
+      event: 'handoff.try_ignored',
       reason: result,
       event_id: event.id,
       org_id: ctx.orgId,

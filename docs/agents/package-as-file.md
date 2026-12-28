@@ -3,8 +3,6 @@
 A project can go to a colleague, to another organisation or into a drawer without Git: you save it as one file, and somebody else takes that
 file in. Nothing gets lost on the way. **What is taken in again is the same, byte for byte.**
 
-> The route for a program is there. The pages that this guide describes are being built (FLW-8, #2069).
-
 This page is for the people who build. It needs the switch `studio.gaps.flw`. The other ways are a [copy inside one organisation](projects.md),
 [Git](git.md), and a [release](release.md), which is signed, runs in a Runtime and has no notes in it.
 
@@ -96,5 +94,5 @@ The other way round, pack the folder with whatever you have: `zip -r refund.zip 
 
 `GET /api/v1/orgs/{orgId}/studio/projects/{projectId}/versions/{version}/download?as=zip` gives the file. It needs the right to see the project
 and the switch. Without a right the answer is 404, as if the project did not exist; with a key in the project it is 409 with `reason: secret`
-and the places. There is no route that takes a whole file: a program sends the files themselves to `studio.projects.create` or
-`studio.versions.save`, which check them as they check those of a person.
+and the places. A program sends a whole package as a file with `POST …/projects/{projectId}/package`, which checks it and
+starts its tests: [From a build server to Studio](build-server.md).

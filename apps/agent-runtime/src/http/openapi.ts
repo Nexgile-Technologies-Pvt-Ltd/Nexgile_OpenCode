@@ -1,6 +1,7 @@
 /** The description of the API in OpenAPI 3.1, made from the table of routes. `docs/agents/runtime-openapi.json` is this text. */
 import { z } from 'zod'
 import { HTTP_ERRORS, type HttpErrorCode } from './errors.ts'
+import { BudgetStop } from './fields.ts'
 import type { Route, Who } from './routes.ts'
 
 type JsonSchema = Record<string, unknown>
@@ -11,7 +12,11 @@ const ErrorBody = z.object({
     message: z.string(),
     /** Says more than the code, for some routes: `unknown_key`. */
     reason: z.string().optional(),
+    /** For whoever wrote a text that did not get in because it can hurt people: where help is, or that a person looks at it. Show it to them. */
+    say: z.string().optional(),
     fields: z.array(z.object({ field: z.string(), message: z.string(), code: z.string().optional() })).optional(),
+    /** With the reason `budget_over`: which budget of the area holds it back. */
+    budget: BudgetStop.optional(),
     requestId: z.string(),
   }),
 })
@@ -23,7 +28,7 @@ const RpcErrorBody = z.object({
   error: z.object({
     code: z.int().min(400).max(599),
     message: z.string(),
-    data: ErrorBody.shape.error.omit({ message: true }),
+    data: ErrorBody.shape.error.omit({ message: true, say: true }),
   }),
 })
 

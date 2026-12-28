@@ -15,7 +15,8 @@ import type { Locator, Page } from '@playwright/test'
 import { DEFAULT_APPROVAL_POLICY, type ApprovalStep, type NotificationItem, type SpecApprovals } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { clientOf, createSpec, expect, guardOf, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { approvedNotice, focusInDocumentMenu, focusStep, inDocumentMenu, pressStep, stepAction, stepsOffered } from './support/document-actions.ts'
+import { clientOf, createSpec, expect, guardOf, inPanel, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -101,7 +102,7 @@ test('SGN-1.2: Legal, Security and Business set up with the keyboard; each appro
 
   // the Owner sets the steps up without a mouse
   await openDocument(owner, team, target, 'requirements')
-  await tabTo(owner, owner.locator('[data-approval-policy-open]'))
+  await focusInDocumentMenu(owner, '[data-approval-policy-open]', tabTo)
   await owner.keyboard.press('Enter')
   const settings = settingsDialog(owner, 'approval-policy')
   await expect(settings).toBeVisible()
@@ -163,12 +164,12 @@ test('SGN-1.2: Legal, Security and Business set up with the keyboard; each appro
   await expect(settings).toBeHidden()
   await expect.poll(() => groupStates(owner)).toEqual(['Legal: 0 of 1 [open]', 'Security: waiting [waiting]', 'Business: waiting [waiting]'])
   await expect(phase(owner, 'requirements').locator('[data-step-waits]')).toHaveText(en('specs.approvals.step.yourTurnLater', { steps: 'Legal, Security' }))
-  await expect(phase(owner, 'requirements').locator('[data-step-action="approve"]')).toHaveCount(0)
+  await expect.poll(() => stepsOffered(owner, 'requirements')).not.toContain('approve')
   await expectNoSeriousViolations(owner)
 
   // the author asks: only Legal can be asked, and only Legal is told
   await openDocument(editor, team, target, 'requirements')
-  await phase(editor, 'requirements').locator('[data-step-action="requestReview"]').click()
+  await pressStep(editor, 'requirements', 'requestReview')
   const review = settingsDialog(editor, 'request-review')
   await expect(review.locator('[data-review-person]')).toHaveCount(1)
   await review.locator(`[data-review-person="${legalId}"]`).check()
@@ -179,13 +180,13 @@ test('SGN-1.2: Legal, Security and Business set up with the keyboard; each appro
   // Security's page says whom it waits for, and is told nothing yet
   await openDocument(admin, team, target, 'requirements')
   await expect(phase(admin, 'requirements').locator('[data-step-waits]')).toHaveText(en('specs.approvals.step.yourTurnLater', { steps: 'Legal' }))
-  await expect(phase(admin, 'requirements').locator('[data-step-action="approve"]')).toHaveCount(0)
+  await expect.poll(() => stepsOffered(admin, 'requirements')).not.toContain('approve')
   expect(await notices(team, ADMIN, 'specs.phase.step_opened', 'specs.review.requested')).toEqual([])
 
   // Legal approves in their step, with the keyboard
   await openDocument(legal, team, target, 'requirements')
   await expect(phase(legal, 'requirements').locator('[data-step-waits]')).toHaveCount(0)
-  await tabTo(legal, phase(legal, 'requirements').locator('[data-step-action="approve"]'))
+  await focusStep(legal, 'requirements', 'approve', tabTo)
   await legal.keyboard.press('Enter')
   const approve = settingsDialog(legal, 'approve-phase')
   await expect(approve.locator('[data-approve-step]')).toHaveText(en('specs.approvals.approve.inStep', { step: 'Legal', done: 0, required: 1 }))
@@ -199,10 +200,10 @@ test('SGN-1.2: Legal, Security and Business set up with the keyboard; each appro
   // now it is Security's turn: told once; the Owner of the last step still is not
   await expect.poll(async () => (await notices(team, ADMIN, 'specs.phase.step_opened')).length, { timeout: 15_000 }).toBe(1)
   expect(await notices(team, null, 'specs.phase.step_opened')).toEqual([])
-  await expect(phase(admin, 'requirements').locator('[data-step-action="sendBack"]')).toBeVisible({ timeout: 10_000 })
+  await expect.poll(() => stepsOffered(admin, 'requirements'), { timeout: 10_000 }).toContain('sendBack')
 
   // Security sends it back: a reason is needed, and becomes a comment on the document
-  await phase(admin, 'requirements').locator('[data-step-action="sendBack"]').click()
+  await pressStep(admin, 'requirements', 'sendBack')
   const back = settingsDialog(admin, 'send-back-phase')
   await back.locator('[data-send-back-confirm]').click()
   await expect(back.locator('[data-send-back-reason]')).toHaveAttribute('aria-invalid', 'true')
@@ -224,9 +225,9 @@ test('SGN-1.2: Legal, Security and Business set up with the keyboard; each appro
   await untilStored(team, documentId, (md) => md.includes('who left are kept for five.'), 'the changed text')
   await expect.poll(async () => (await notices(team, LEGAL, 'specs.phase.approval_outdated')).length, { timeout: 30_000 }).toBe(1)
   await expect.poll(() => groupStates(legal), { timeout: 15_000 }).toEqual(['Legal: 0 of 1 [open]', 'Security: waiting [waiting]', 'Business: waiting [waiting]'])
-  const again = phase(legal, 'requirements').locator('[data-step-action="approve"]')
-  await expect(again).toHaveText(en('specs.approvals.actions.approveAgain'))
   await expect(phase(legal, 'requirements').locator('[data-step-outdated]')).toBeVisible()
+  const again = await stepAction(legal, 'requirements', 'approve')
+  await expect(again).toContainText(en('specs.approvals.actions.approveAgain'))
   await again.click()
   await expect(approve).toBeVisible()
   await expect(approve.locator('[data-changes-since-approval="ready"]')).toContainText('Records of customers who left are kept for five.')
@@ -235,17 +236,17 @@ test('SGN-1.2: Legal, Security and Business set up with the keyboard; each appro
   await expect(approve).toBeHidden()
 
   // Security, then Business: the phase is approved and the document locks for the author
-  await expect(phase(admin, 'requirements').locator('[data-step-action="approve"]')).toBeVisible({ timeout: 10_000 })
-  await phase(admin, 'requirements').locator('[data-step-action="approve"]').click()
+  await expect.poll(() => stepsOffered(admin, 'requirements'), { timeout: 10_000 }).toContain('approve')
+  await pressStep(admin, 'requirements', 'approve')
   await settingsDialog(admin, 'approve-phase').locator('[data-approve-confirm]').click()
   await expect(settingsDialog(admin, 'approve-phase')).toBeHidden()
   await expect.poll(async () => (await notices(team, null, 'specs.phase.step_opened')).length, { timeout: 15_000 }).toBe(1)
-  await expect(editor.locator('[data-approved-banner]')).toHaveCount(0)
-  await expect(phase(owner, 'requirements').locator('[data-step-action="approve"]')).toBeVisible({ timeout: 10_000 })
-  await phase(owner, 'requirements').locator('[data-step-action="approve"]').click()
+  await expect(approvedNotice(editor)).toHaveCount(0)
+  await expect.poll(() => stepsOffered(owner, 'requirements'), { timeout: 10_000 }).toContain('approve')
+  await pressStep(owner, 'requirements', 'approve')
   await settingsDialog(owner, 'approve-phase').locator('[data-approve-confirm]').click()
   await expect(phase(owner, 'requirements')).toHaveAttribute('data-state', 'approved')
-  await expect(editor.locator('[data-approved-banner]')).toBeVisible({ timeout: 5_000 })
+  await expect(approvedNotice(editor)).toBeVisible({ timeout: 5_000 })
   // who was writing goes on in the text, now with suggestions
   await expect(editor.locator('[data-spec-editor]')).toHaveAttribute('data-editor-mode', 'suggesting')
   await expect(editorContent(editor)).toBeFocused()
@@ -273,7 +274,7 @@ test('SGN-1.2: steps for one phase alone, a template to start from, and an appro
   await clientOf(team, team.people[ADMIN]!).call('specs.phases.approve', { params: { ...params, phase: 'requirements' }, body: { revision: before.revision! } })
 
   await openDocument(owner, team, target, 'requirements')
-  await owner.locator('[data-approval-policy-open]').click()
+  await (await inDocumentMenu(owner, '[data-approval-policy-open]')).click()
   const settings = settingsDialog(owner, 'approval-policy')
   await settings.locator('[data-policy-template]').selectOption({ label: 'With Legal 法務' })
   await expect.poll(() => stepNames(settings)).toEqual(['Legal', 'Business'])
@@ -303,7 +304,7 @@ test('SGN-1.2: steps for one phase alone, a template to start from, and an appro
   await expect.poll(() => groupStates(owner)).toEqual(['Legal: 0 of 1 [open]', 'Business: waiting [waiting]'])
 
   // back to one list, by the page alone
-  await owner.locator('[data-approval-policy-open]').click()
+  await (await inDocumentMenu(owner, '[data-approval-policy-open]')).click()
   await settings.locator('[data-policy-template]').selectOption('standard')
   await expect(settings.locator('[data-policy-list]')).toBeVisible()
   await settings.locator('[data-approval-policy-save]').click()
@@ -414,13 +415,16 @@ test('SGN-1.2: five steps with long names fit 320 px, in the bar, in Approval se
   await openDocument(owner, team, target, 'requirements')
   const bar = owner.locator('[data-workflow-bar]')
   await expect(phase(owner, 'requirements').locator('[data-step-group]')).toHaveCount(5)
-  await fits320(owner, bar, phase(owner, 'requirements').locator('[data-step-group]'), phase(owner, 'requirements').locator('[data-step-action]'))
-  // every name is there in full, none cut off
-  for (const s of steps) await expect(phase(owner, 'requirements').locator(`[data-step-group="${s.id}"]`)).toContainText(s.name)
-  expect(await phase(owner, 'requirements').locator('[data-step-group]').evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).length), 'no name is cut').toBe(0)
-  await expectNoSeriousViolations(owner)
+  await inPanel(owner, async () => {
+    await fits320(owner, bar, phase(owner, 'requirements').locator('[data-step-group]'))
+    // every name is there in full, none cut off
+    for (const s of steps) await expect(phase(owner, 'requirements').locator(`[data-step-group="${s.id}"]`)).toContainText(s.name)
+    expect(await phase(owner, 'requirements').locator('[data-step-group]').evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).length), 'no name is cut').toBe(0)
+    await expectNoSeriousViolations(owner)
+  })
+  await fits320(owner, await inDocumentMenu(owner, '[data-step-action]'))
 
-  await owner.locator('[data-approval-policy-open]').click()
+  await (await inDocumentMenu(owner, '[data-approval-policy-open]')).click()
   const settings = settingsDialog(owner, 'approval-policy')
   await expect(settings.locator('[data-policy-step]')).toHaveCount(5)
   await fits320(owner, settings.locator('[data-policy-step]'), settings.locator('[data-step-name]'), settings.locator('[data-step-move]'), settings.locator('[data-approval-policy-save]'))

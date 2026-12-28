@@ -11,7 +11,8 @@ import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } f
 export const LAST_DAY = 'until: 2099-12-31'
 
 /** The made-up package of refunds, as its files say it: an object, two reads, a rule and an action that cannot be taken back. */
-export const REFUND: StudioFileInput[] = readTree(join(import.meta.dir, '../../../../../../packages/agent-spec/fixtures/v1/refund')).map((file) => ({ ...file, content: file.content.replace('until: 2027-12-31', LAST_DAY) }))
+const example = (name: string) => readTree(join(import.meta.dir, '../../../../../../packages/agent-spec/fixtures/v1', name))
+export const REFUND: StudioFileInput[] = example('refund').map((file) => ({ ...file, content: file.content.replace('until: 2027-12-31', LAST_DAY) }))
 
 function readTree(root: string, folder = ''): StudioFileInput[] {
   return readdirSync(join(root, folder), { withFileTypes: true }).flatMap((item) => {
@@ -20,8 +21,11 @@ function readTree(root: string, folder = ''): StudioFileInput[] {
   })
 }
 
+const asDrafts = (files: readonly StudioFileInput[]): StudioFileInput[] => files.map((file) => ({ ...file, content: file.content.replace(/^state: approved$/m, 'state: draft') }))
 /** The same package, but nobody said in a file that something is approved. */
-export const DRAFTS: StudioFileInput[] = REFUND.map((file) => ({ ...file, content: file.content.replace(/^state: approved$/m, 'state: draft') }))
+export const DRAFTS = asDrafts(REFUND)
+/** Tables that agents may be asked about, and numbers with one meaning (DAT-4), as drafts. */
+export const SALES = asDrafts(example('sales'))
 
 export interface MapWorld {
   w: OrgsWorld

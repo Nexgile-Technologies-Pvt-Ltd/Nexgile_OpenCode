@@ -1,7 +1,7 @@
 /**
  * Runs the checks of a map and writes what they said beside each entry (ONT-5, docs/agents/map-checks.md).
  *
- * No check changes data: the questions about rows only read, and a rule only calculates. A check that could not run, for whatever reason, is
+ * No check changes data: the questions about rows only read, and a rule or a number only calculates. A check that could not run, for whatever reason, is
  * written down as such, and an entry with one is not `tested`.
  */
 import type { PastFile } from '@nexgile/agent-spec/make-tests'
@@ -10,13 +10,14 @@ import { entryDigest } from '../entry/canonical.ts'
 import { keyOf, type Actor, type BusinessMap, type EntryContent, type MapEntry } from '../entry/entry.ts'
 import { ConnectionLost } from '../from-sql/describe.ts'
 import { checkLink, type LinkLook, type LinkNumbers } from './links.ts'
-import { failed, notRun, objectOfSide, passed, type Checked } from './look.ts'
+import { failed, fieldsAt, notRun, objectOfSide, passed, type Checked } from './look.ts'
 import { checkObject, NO_NUMBERS, type ObjectLook, type ObjectNumbers } from './objects.ts'
 import { pastCases } from './past.ts'
 import { databasesOf, tablesOf, type DatabaseToCheck, type TableAt } from './places.ts'
 import { withPersonalMarks } from './private.ts'
 import { recordTable, type AnsweredRecords } from './records.ts'
 import { withoutExamples, type RowQuestions } from './rows.ts'
+import { checkNumberEntry, type NumberLook, type NumberNumbers } from './numbers.ts'
 import { ruleChecks, type RuleNumbers } from './rules.ts'
 
 /** The longest time for the checks of one entry. */
@@ -33,6 +34,7 @@ export interface EntryLook {
   object?: ObjectNumbers
   link?: LinkNumbers
   rule?: RuleNumbers
+  number?: NumberNumbers
 }
 /** What the checks said, by the key of the entry (`object/invoice`). */
 export type Looks = Map<string, EntryLook>
@@ -58,7 +60,7 @@ export interface CheckOptions {
 }
 
 /** The check that says why nobody could look. */
-const FIRST: Partial<Record<MapEntry['kind'], string>> = { object: 'table', link: 'partner' }
+const FIRST: Partial<Record<MapEntry['kind'], string>> = { object: 'table', link: 'partner', number: 'formula' }
 const SLOW = 'It took too long, so nobody knows.'
 const LOST = 'The database does not answer any more.'
 const NO_DATABASE = 'Nobody said where its database is.'
@@ -76,14 +78,15 @@ export async function within<T>(ms: number, work: () => Promise<T>, otherwise: T
 export async function checkMap(options: CheckOptions): Promise<Looks> {
   const { map, today, timeoutMs = CHECK_MS, signal } = options
   const shown = (rows: RowQuestions) => (options.examples === false ? withoutExamples(rows) : rows)
-  const databases = new Map([...options.databases].map(([name, { reader, rows }]) => [name, { reader, rows: shown(rows) }]))
+  const databases = new Map([...options.databases].map(([name, { reader, rows, zone }]) => [name, { reader, rows: shown(rows), zone: zone ?? 'UTC' }]))
   const rules = map.entries.filter(({ kind }) => kind === 'rule')
-  const isPossible = ({ kind, content }: MapEntry) => (kind === 'object' && options.records?.has(content.id)) || (databases.size > 0 && (kind === 'object' || kind === 'link'))
+  const isPossible = ({ kind, content }: MapEntry) => (kind === 'object' && options.records?.has(content.id)) || (databases.size > 0 && (kind === 'object' || kind === 'link' || kind === 'number'))
   const entries = [...map.entries.filter(isPossible), ...(options.cases ? rules : [])]
   const wanted = entries.filter((entry) => options.only?.(entry) ?? true)
   const written = new Map(map.entries.filter(({ kind }) => kind === 'object').map(({ content }) => [content.id, content]))
-  // a link needs the tables of its two objects, also when nobody asks about those
-  const needed = new Set(wanted.flatMap(({ kind, content }) => (kind === 'object' ? [content.id] : [objectOfSide(content, 'from'), objectOfSide(content, 'to')])))
+  // a link needs the tables of its two objects, and a number the one of its rows, also when nobody asks about those
+  const objectsOf = ({ kind, content }: MapEntry) => (kind === 'object' ? [content.id] : kind === 'number' ? [content.object] : [objectOfSide(content, 'from'), objectOfSide(content, 'to')])
+  const needed = new Set<unknown>(wanted.flatMap(objectsOf))
   const tables = new Map<string, Map<string, TableAt>>()
   for (const [name, { reader }] of databases) {
     const here = [...written.values()].filter((object) => needed.has(object.id) && databasesOf(object).includes(name))
@@ -122,6 +125,19 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
     return checkLink(content, { object: from, table: left.table! }, { object: to, table: right.table! }, databases.get(name)!.rows)
   }
 
+  const lookAtNumber = async ({ content }: MapEntry): Promise<NumberLook> => {
+    const none = (result: Checked): NumberLook => ({ results: [result], numbers: { value: null } })
+    const object = typeof content.object === 'string' ? written.get(content.object) : undefined
+    if (!object) return none(failed('formula', [], 'The object over whose rows it goes is not in the map.'))
+    const name = databasesOf(object).find((one) => databases.has(one))
+    if (name === undefined) return none(notRun('formula', NO_DATABASE))
+    const { result, table } = tables.get(name)!.get(object.id)!
+    if (!table) return none({ ...result, name: 'formula', note: `"${object.title}" cannot be looked at. ${result.note ?? ''}`.trim() })
+    const { rows, zone } = databases.get(name)!
+    const personal = new Set(fieldsAt(objects.get(object.id)!).filter((field) => field.personal).map(({ field }) => field))
+    return checkNumberEntry(content, { object, personal, table, rows, zone }, today, options.examples)
+  }
+
   const lookAtRule = options.cases && ruleChecks(rules, pastCases(options.cases), today, options.examples)
 
   const looks = new Map<MapEntry, EntryLook>()
@@ -141,6 +157,7 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
         else {
           look = await within(timeoutMs, async (): Promise<EntryLook> => {
             if (kind === 'object') { const { results, numbers } = await lookAtObject(content.id); return { digest, results, object: numbers } }
+            if (kind === 'number') { const { results, numbers } = await lookAtNumber(entry); return { digest, results, number: numbers } }
             const { results, numbers } = await lookAtLink(entry)
             return { digest, results, link: numbers }
           }, without(SLOW))

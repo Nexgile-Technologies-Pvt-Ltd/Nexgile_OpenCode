@@ -1,0 +1,50 @@
+/** What the page of the models says, in the words of the reader. */
+import type { TextKey, Texts } from '../i18n/index.ts'
+import { visible } from '../ui/outside.ts'
+import type { Connection, ModelOfRole, Role, StepInReason } from './draft.ts'
+
+const tagOf = (language: Texts['language']): string => (language === 'en' ? 'en-GB' : 'de-DE')
+export const numberIn = (language: Texts['language'], value: number): string => new Intl.NumberFormat(tagOf(language), { maximumFractionDigits: 2 }).format(value)
+/** `1.2 s`, and `14 s` from ten seconds on. */
+export function secondsIn(language: Texts['language'], ms: number): string {
+  const digits = ms < 10_000 ? 1 : 0
+  return `${new Intl.NumberFormat(tagOf(language), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(Math.max(ms, 100) / 1000)} s`
+}
+const listIn = (language: Texts['language'], words: readonly string[], type: 'conjunction' | 'disjunction'): string => new Intl.ListFormat(tagOf(language), { type }).format(words)
+
+const KINDS: Readonly<Record<string, TextKey>> = {
+  anthropic: 'models.kind.anthropic', 'azure-openai': 'models.kind.azure', 'amazon-bedrock': 'models.kind.bedrock', 'google-vertex': 'models.kind.vertex', 'openai-compatible': 'models.kind.compatible',
+}
+/** `Azure, example.openai.azure.com`. */
+export function whereOf({ t }: Pick<Texts, 't'>, connection: Connection | undefined): string {
+  if (!connection) return ''
+  const kind = KINDS[connection.kind]
+  return kind ? t(kind, { at: visible(connection.at) }) : visible(connection.at)
+}
+
+/** `1 is away or too slow`, `1 to 3 are away`. `index` counts from 0, so it is the number of the models before this one. */
+export function whenText({ t, language }: Texts, index: number, when: readonly StepInReason[]): string {
+  if (index === 0) return t('models.when.first')
+  const reasons = listIn(language, when.map((reason) => t(index === 1 ? `models.when.${reason}` : `models.when.${reason}.many`)), 'disjunction')
+  const before = index <= 2 ? listIn(language, Array.from({ length: index }, (_, at) => String(at + 1)), 'conjunction') : t('models.when.range', { last: String(index) })
+  return t(index === 1 ? 'models.when.one' : 'models.when.many', { before, reasons })
+}
+
+/** What the Runtime calls the problem of a test. One of a newer Runtime stands there with its own sentence. */
+const PROBLEMS: Readonly<Record<string, TextKey>> = {
+  no_tool_call: 'models.test.no_tool_call', not_allowed: 'models.test.not_allowed', model_gone: 'models.test.model_gone', not_set_up: 'models.test.not_set_up', bad_request: 'models.test.bad_request', filtered: 'models.test.filtered', too_long: 'models.test.bad_request',
+  no_connection: 'models.test.away', server_error: 'models.test.away', broken_answer: 'models.test.away', rate_limited: 'models.test.rate_limited', stopped: 'models.test.stopped',
+}
+export const problemText = ({ t }: Pick<Texts, 't'>, { code, message }: { code: string; message: string }): string => (Object.hasOwn(PROBLEMS, code) ? t(PROBLEMS[code]!) : visible(message))
+
+export const valueNames = ({ t, language }: Texts, values: ModelOfRole['doesNotTake']): string => listIn(language, values.map((value) => t(value === 'top_p' ? 'models.topP' : 'models.temperature')), 'conjunction')
+export const namesIn = ({ language }: Pick<Texts, 'language'>, names: readonly string[]): string => listIn(language, names.map(visible), 'conjunction')
+export const priceText = ({ t }: Pick<Texts, 't'>, price: { input: string; output: string }): string => t('models.price', { input: price.input, output: price.output })
+
+/** What a role is for, when it has no agents by itself. */
+export function roleUse({ t }: Pick<Texts, 't'>, { role, agents, writes }: Role, hasMainList: boolean): string {
+  if (!writes) return t('models.use.embedding')
+  if (role === 'reserve') return t(hasMainList ? 'models.use.reserve.off' : 'models.use.reserve')
+  if (role === 'judge' && agents === 0) return t('models.use.judge')
+  return agents === 0 ? t('models.use.nobody') : t('models.use.agents', { count: agents })
+}

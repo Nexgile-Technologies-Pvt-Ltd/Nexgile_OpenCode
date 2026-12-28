@@ -13,13 +13,15 @@ export type EmptyWaysProps = {
   level?: 1 | 2
   sentence: string
   others?: OtherWays
+  /** Below all of them, for the few who need it. */
+  after?: ReactNode
 } & (
   | { main: PieceAction; children?: never }
   /** A field in the place of the main way, with a main button of its own. */
   | { main?: never; children: ReactNode }
 )
 
-export function EmptyWays({ icon: Icon, heading, level = 2, sentence, main, others = [] as unknown as OtherWays, children }: EmptyWaysProps) {
+export function EmptyWays({ icon: Icon, heading, level = 2, sentence, main, others = [] as unknown as OtherWays, after, children }: EmptyWaysProps) {
   const presses = usePiecePresses()
   const Heading = level === 1 ? 'h1' : 'h2'
   return (
@@ -34,6 +36,7 @@ export function EmptyWays({ icon: Icon, heading, level = 2, sentence, main, othe
         {main && <PieceButton action={main} presses={presses} main size="usual" />}
         {others.map(way => <PieceButton key={way.label} action={way} presses={presses} size="usual" />)}
       </div>
+      {after}
     </div>
   )
 }

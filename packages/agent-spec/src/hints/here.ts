@@ -1,5 +1,6 @@
 /** A package while one of its files is written: which things there are, and what each of them says. Files are read when somebody asks. */
 import { lookAt, type PackageFiles } from '../files/index.ts'
+import type { KnownSystems } from '../apps/index.ts'
 import { filePath, partOfPath, type PartName, type ProblemPath } from '../schema/index.ts'
 import type { Known } from '../places/index.ts'
 import { isFields } from './json-schema.ts'
@@ -47,13 +48,15 @@ export class Here {
   readonly part: PartName
   readonly id: string | undefined
   readonly file: unknown
+  readonly systems: KnownSystems | undefined
 
   /** `file` is what the open file says now, without what is being typed. */
-  constructor(files: PackageFiles, part: PartName, id: string | undefined, file: unknown) {
+  constructor(files: PackageFiles, part: PartName, id: string | undefined, file: unknown, systems?: KnownSystems) {
     this.files = files
     this.part = part
     this.id = id
     this.file = file
+    this.systems = systems
     for (const path of files.keys()) {
       const found = partOfPath(path)
       if (found?.id === undefined) continue
@@ -69,6 +72,17 @@ export class Here {
     }
     const sides = (value: Fields) => ({ ...value, input: objectOf(value.input), output: dataOf(value.output) ?? objectOf(null) })
     this.known = { agents: all('agents', sides), reads: all('reads', sides), rules: all('rules', sides), actions: all('actions', sides), workflows: all('workflows', workflowOf), tests: all('tests', (value) => ({ ...value, expect: isFields(value.expect) ? value.expect : {} })) } as Known
+    // What has happened in a ready connection starts a workflow, and only the catalogue knows its fields
+    if (systems) {
+      this.known.apps = systems.apps
+      this.known.connections = { connections: Object.fromEntries(Object.entries(fieldsAt(this.value('connections'), ['connections'])).filter(([, one]) => isFields(one))) } as Known['connections']
+    }
+  }
+
+  /** An entry of `connections.yaml`, as far as it is written. */
+  connection(name: string): Fields | undefined {
+    const all = fieldsAt(this.value('connections'), ['connections'])
+    return Object.hasOwn(all, name) && isFields(all[name]) ? all[name] : undefined
   }
 
   ids(part: PartName): readonly string[] {

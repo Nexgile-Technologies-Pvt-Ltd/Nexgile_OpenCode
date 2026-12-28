@@ -4,8 +4,9 @@ import type { Json } from '@nexgile/agent-spec/expr'
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
 import { ApprovalSchema, filePath, LimitSchema, needsApproval, OutsideSchema, QuestionMailSchema, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
 import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, mailWords, outsideFiles, outsideWords, roleWords, scheduleWords, templateWords } from '../words'
+import { reshapeFact } from '../reshape/words'
 import type { Speaker } from '../changes/values'
-import { formLine, limitLines, shapeLines, speakerOf } from '../data-words'
+import { formLine, limitLines, resultWords, shapeLines, speakerOf } from '../data-words'
 import { isError, isFields, textOf, type Fields, type Picture, type PictureLane, type PictureStep } from './picture'
 import { factsOf, type FactName } from './size'
 
@@ -35,13 +36,13 @@ export const titlesOf = (picture: Picture): ReadonlyMap<string, string> => new M
 export const KIND_WORDS: Readonly<Record<StepKind, string>> = {
   agent: 'studio.canvas.kind.agent', read: 'studio.canvas.kind.read', rule: 'studio.canvas.kind.rule', action: 'studio.canvas.kind.action', ask: 'studio.canvas.kind.ask',
   choose: 'studio.canvas.kind.choose', parallel: 'studio.canvas.kind.parallel', each: 'studio.canvas.kind.each', repeat: 'studio.canvas.kind.repeat', wait: 'studio.canvas.kind.wait',
-  code: 'studio.canvas.kind.code', workflow: 'studio.canvas.kind.workflow', end: 'studio.canvas.kind.end',
+  data: 'studio.canvas.kind.data', code: 'studio.canvas.kind.code', workflow: 'studio.canvas.kind.workflow', end: 'studio.canvas.kind.end',
 }
 /** What a kind of step does, in a sentence for somebody who sees it for the first time. */
 export const KIND_ABOUT: Readonly<Record<StepKind, string>> = {
   agent: 'studio.canvas.about.agent', read: 'studio.canvas.about.read', rule: 'studio.canvas.about.rule', action: 'studio.canvas.about.action', ask: 'studio.canvas.about.ask',
   choose: 'studio.canvas.about.choose', parallel: 'studio.canvas.about.parallel', each: 'studio.canvas.about.each', repeat: 'studio.canvas.about.repeat', wait: 'studio.canvas.about.wait',
-  code: 'studio.canvas.about.code', workflow: 'studio.canvas.about.workflow', end: 'studio.canvas.about.end',
+  data: 'studio.canvas.about.data', code: 'studio.canvas.about.code', workflow: 'studio.canvas.about.workflow', end: 'studio.canvas.about.end',
 }
 export const kindAbout = (t: TFunction, { known }: PictureStep): string => (known ? t(KIND_ABOUT[known]) : t('studio.canvas.about.unknown'))
 export const kindWord = (t: TFunction, { known, kind }: PictureStep): string => (known ? t(KIND_WORDS[known]) : t('studio.canvas.kind.unknown', { kind }))
@@ -86,6 +87,7 @@ export function whatWords(context: Context, step: PictureStep): string {
       if (field('until')) return t('studio.canvas.what.waitUntil', { moment: expressionWords(t, field('until'), titles) })
       if (!field('event')) return '…'
       return t('studio.canvas.what.waitEvent', { event: given('event'), time: durationWords(t, given('deadline')) })
+    case 'data': return reshapeFact(t, value.results)
     case 'code': return t('studio.canvas.what.code', { name: given('function'), system: given('connection') })
     case 'workflow': return usedTitle(context, 'workflows', given('workflow'))
     case 'end': return value.state === 'failed' ? t('studio.canvas.what.endFailed', { result: given('result') }) : t('studio.canvas.what.end', { result: given('result') })
@@ -226,6 +228,7 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
       ? t('studio.canvas.failure.steps', { count: step.failure!.steps.length, then: lane })
       : value.on_failure === 'continue' ? t('studio.canvas.failure.continue') : value.on_failure === 'stop' ? t('studio.canvas.failure.stop') : t('studio.canvas.failure.nothing'))
   }
+  if (isFields(value.results)) say('results', t('studio.canvas.row.results'), Object.entries(value.results).map(([name, result]) => `${name}: ${resultWords(result as Json, saying)}`))
   if (step.known === 'parallel') say('at_once', t('studio.canvas.row.atOnce'), textOf(value.at_once))
   say('key', t('studio.canvas.row.key'), value.key === undefined ? null : plain(context, value.key))
   say('version', t('studio.canvas.row.version'), textOf(value.version))

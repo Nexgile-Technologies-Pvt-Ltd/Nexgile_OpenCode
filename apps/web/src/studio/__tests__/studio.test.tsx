@@ -248,6 +248,7 @@ describe('the calls', () => {
     walk(src)
     expect(files.length).toBeGreaterThanOrEqual(5)
     const around = files.filter(path => /\bfetch\s*\(|XMLHttpRequest|\bEventSource\s*\(|\bWebSocket\s*\(|['"`]\/api\/v1/.test(readFileSync(path, 'utf-8')))
-    expect(around.map(path => relative(src, path))).toEqual([])
+    // the page for programs shows them the addresses of the API, and asks for nothing there itself (OPN-1)
+    expect(around.map(path => relative(src, path).replaceAll('\\', '/'))).toEqual(['programs/examples.ts'])
   })
 })

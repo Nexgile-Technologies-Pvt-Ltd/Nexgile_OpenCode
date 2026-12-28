@@ -529,6 +529,21 @@ describe('a suggestion that answers a comment thread (SYNC-4)', () => {
   })
 })
 
+describe('a suggestion that answers a question of a review (RVW-5)', () => {
+  test('says the question, the answer that was taken and what spoke for it, waiting and decided; own words say so; others say nothing of it', () => {
+    const why = { answerTo: 'How long may it take?', answer: '2 seconds', because: 'The same as Payment' }
+    const pending = [record(1, { source: 'agent', sourceRef: why }), record(2, { source: 'agent', sourceRef: { ...why, because: '' } }), record(3, { sourceRef: { answerTo: 'How long may it take?' } }), record(4)]
+    const shown = items(render(<SuggestionsPanelView {...props({ pending, options: filterOptions(pending, t) })} />))
+    expect(textOf(shown.get(id(1))!)).toContain('How long may it take? Answer: 2 seconds. For it: The same as Payment.')
+    expect(textOf(shown.get(id(2))!)).toContain('How long may it take? Answer: 2 seconds.')
+    expect(textOf(shown.get(id(2))!)).not.toContain('For it')
+    expect(textOf(shown.get(id(3))!)).toContain('How long may it take? Answered in own words.')
+    expect(shown.get(id(4))).not.toContain('data-suggestion-answer=')
+    const decided = render(<SuggestionsPanelView {...props({ pending: [], decided: [record(5, { status: 'accepted', source: 'agent', sourceRef: why })] })} />)
+    expect(textOf(decided)).toContain('How long may it take? Answer: 2 seconds. For it: The same as Payment.')
+  })
+})
+
 describe('the decided suggestion that a link led to (RVW-4)', () => {
   test('is marked in the Decided list, and only that one', () => {
     const decided = [record(1, { status: 'accepted' }), record(2, { status: 'accepted' })]

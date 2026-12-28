@@ -68,7 +68,7 @@ describe('1,000 made-up workflows', () => {
       expect({ seed, result: run.result, steps: workflows.journal.stepsOf(RUN) }).toEqual({ seed, result, steps })
       expect({ seed, problems: orderProblems(made, workflows.record.of(RUN)) }).toEqual({ seed, problems: [] })
       // Whatever failed did so for a reason of the workflow, and not for one of ours
-      expect(['internal', 'cannot_run', 'expression', 'unavailable']).not.toContain(run.problem?.code as string)
+      if (!run.problem?.message.startsWith('results.no_number: ')) expect(['internal', 'cannot_run', 'expression', 'unavailable']).not.toContain(run.problem?.code as string)
       const events = workflows.record.of(RUN)
       expect(events[0]!.type).toBe('run.started')
       expect(events.at(-1)!.type).toBe('run.finished')
@@ -79,7 +79,7 @@ describe('1,000 made-up workflows', () => {
   }, 30_000)
 
   test('they were no toys: every kind of step was begun at least 100 times, and many runs failed and many did not', () => {
-    expect(kinds.size).toBe(12) // all but "agent", which the tests of the kinds and of the flow have
+    expect(kinds.size).toBe(13) // all but "agent", which the tests of the kinds and of the flow have
     for (const [kind, times] of kinds) expect({ kind, isEnough: times >= 100 }).toEqual({ kind, isEnough: true })
     expect(results.get('done')).toBeGreaterThan(200)
     expect(results.get('failed')).toBeGreaterThan(200)

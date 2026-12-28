@@ -72,6 +72,27 @@ export interface SessionSubtask {
   read: string[]
 }
 
+export interface TryOutChildInput {
+  name: string
+  tools: import('@nexgile/session-tools-core').TryOutToolCallbacks
+  /** Before its first message, which this answers: its browser is opened here. */
+  opened(sessionId: string): Promise<string>
+  /** Whatever happens, after its turn and before this call answers. */
+  closed(sessionId: string): Promise<void>
+  /** It is stopped after so long. */
+  timeoutMs: number
+  /** Stops it, as its parent's Stop does. */
+  signal?: AbortSignal
+}
+
+export interface TryOutChildResult {
+  sessionId: string
+  /** `stopped`: its parent was stopped, or somebody stopped it. `failed`: its turn broke; `text` is what the engine said. */
+  ended: 'completed' | 'timeout' | 'stopped' | 'failed'
+  /** Its last words. */
+  text: string
+}
+
 /** An unanswered permission prompt (THR-22). */
 export interface PendingPermissionAsk {
   requestId: string
@@ -314,6 +335,11 @@ export interface ISessionManager {
   onSessionActivity(sessionId: string, listener: (event?: SessionActivityEvent) => void): () => void
   /** The sub-tasks that this chat started (`new_task`, `new_parallel_tasks`), oldest first. */
   subtasksOf?(sessionId: string): SessionSubtask[]
+  /**
+   * CWK-4: runs the agent that tries a change out as a sub-task of `parentId`, with an empty memory and a folder of its own, and
+   * answers how it ended. `parentId`'s Stop stops it. `opened` runs before its first message, which it answers.
+   */
+  tryOutInChild?(parentId: string, input: TryOutChildInput): Promise<TryOutChildResult>
   /** What a chat and all its sub-tasks have cost, in USD; undefined when nothing is known of the chat. */
   costWithSubtasks?(sessionId: string): number | undefined
   /** Whether the session waits for someone to answer a permission prompt. */
@@ -325,8 +351,8 @@ export interface ISessionManager {
   pendingPermissionAsks(sessionId: string, options?: { subtasks?: boolean }): PendingPermissionAsk[]
   /** Whether computer use can work on this machine (Settings > App > Computer use). */
   getComputerUseStatus(): Promise<{ supported: boolean; reason: string | null }>
-  /** THR-06: one plain request on the session's connection (the prompt-hook model), for a check of its work. */
-  askSessionModel?(sessionId: string, request: { systemPrompt: string; prompt: string; signal?: AbortSignal; purpose?: string; timeoutMs?: number; maxTokens?: number; onText?: (delta: string) => void }): Promise<string>
+  /** THR-06: one plain request on the session's connection (the prompt-hook model, or CWK-3 `model`: another than the session's own, or its own), for a check of its work. */
+  askSessionModel?(sessionId: string, request: { systemPrompt: string; prompt: string; signal?: AbortSignal; purpose?: string; timeoutMs?: number; maxTokens?: number; onText?: (delta: string) => void; model?: 'other' | 'own'; onCost?: (usd: number) => void }): Promise<string>
   /** ART-76: an artifact page's `ai.complete` on the person's model connection; null with none set up. */
   askArtifactModel?(request: { workspaceRootPath: string; sessionId?: string; systemPrompt: string; prompt: string; maxTokens: number; signal?: AbortSignal }): Promise<{ text: string; inputTokens?: number; outputTokens?: number } | null>
   /**

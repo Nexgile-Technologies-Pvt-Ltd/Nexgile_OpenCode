@@ -1,0 +1,24 @@
+{
+  "id": "7924156348125499000",
+  "last_updated": "1798453500000",
+  "date": "1798453500000",
+  "event_type": "query_alert_monitor",
+  "title": "[P2] [Recovered on {service:search}] Search answers slowly",
+  "body": "%%%\nThe 95th percentile is 0.4 s.\n%%%",
+  "org": {
+    "id": "123456",
+    "name": "Shop"
+  },
+  "alert_id": "91827364",
+  "alert_title": "[Recovered on {service:search}] Search answers slowly",
+  "alert_transition": "Recovered",
+  "alert_status": "",
+  "alert_type": "success",
+  "alert_metric": "trace.http.request.duration",
+  "alert_scope": "service:search",
+  "alert_priority": "P2",
+  "aggreg_key": "4f1a7e0b9c",
+  "hostname": "web-02",
+  "tags": "env:production,service:search,monitor,team:catalogue",
+  "link": "https://app.datadoghq.com/event/event?id=7924156348125499000"
+}

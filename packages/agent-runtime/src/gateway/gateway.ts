@@ -26,17 +26,17 @@
 import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues } from '@nexgile/agent-spec/expr'
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import {
-  ASKS_BACK, type ActionGateway, type ActionRequest, type ActionResult, type Actor, type AnsweredBack, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type ContentAnswer, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type Principal, recordedProblem, type Refusal, type RunScope, type SourceDocument, type Stop, TOO_MANY_CALLS, undoKey,
+  ASKS_BACK, type ActionGateway, type ActionRequest, type ActionResult, type Actor, type AnsweredBack, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type ContentAnswer, type FoundDocument, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type Principal, recordedProblem, type Refusal, type RunScope, type SourceDocument, type Stop, TOO_MANY_CALLS, undoKey,
 } from '../contracts/index.ts'
 import { NoRoom, onlyReads } from '../engine/large.ts'
 import { CallFailure, NO_PERSON_ACCESS, SETTINGS_AWAY, VERSION_CHANGED } from '../connectors/failure.ts'
 import { notPutBack } from '../content-checks/signs.ts'
-import { isStillApproved, notesFor, pagesOf, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
+import { approvalsIn, isStillApproved, notesFor, pagesOf, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
 import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isAmount, isUsableKey, type LedgerAttempt, resolveAttempt, untilItAnswers } from '../ledger/index.ts'
 import { Eyes, Later, questionOf } from '../observations/index.ts'
 import { approvalDigest, askedWords, type AskedWords, OPERATOR_ROLE } from '../people/index.ts'
 import { SecretUnreadable } from '../secrets/index.ts'
-import { notForTests } from '../tries/not-for-tests.ts'
+import { noStandIn, notForTests } from '../tries/not-for-tests.ts'
 import { HELD_BACK } from '../workers/index.ts'
 import { isKeyAway, keyNotHere } from '../keys/not-here.ts'
 import { isDown, NO_WORKER, unsaveableIn } from '../store/index.ts'
@@ -372,7 +372,7 @@ export class Gateway implements ActionGateway {
     const approvals = (await pages?.of(areaId, connection)) ?? []
     const seen = await this.systems.read(asking, tool, input, forPerson, tool.use === 'decide' ? usableOf(approvals, here) : undefined)
     if (seen.kind !== 'done') return seen
-    const sources = sourcesOf(seen.documents, approvals, tool.use, here)
+    const sources = sourcesOf(seen.documents, [...approvals, ...approvalsIn(seen.documents)], tool.use, here)
     // the answer has nothing of another version, so it stays right when this cannot be noted. The next read notes it
     await pages?.seen(areaId, connection, versionsOf(seen.documents)).catch((err: unknown) => this.parts.log.warn('page_versions_not_noted', { connection, problem: errorName(err) }))
     return { ...seen, sources, notes: tool.use === 'decide' ? [...seen.notes, ...notesFor(sources)] : seen.notes }
@@ -544,30 +544,36 @@ export class Gateway implements ActionGateway {
     }
     for (const connection of connectionsOf(tool)) if (!accounts.has(connection)) throw new Refused('no_access', `Nobody of this package may use the system "${connection}" in this area, and it is needed here.`, { connection })
     if (p.run.isTry) {
-      for (const connection of connectionsOf(tool)) if (!p.release.ownConnections.includes(connection) && !(await this.systems.isForTries(areaId, accounts.get(connection)!))) throw new Refused('no_access', notForTests(connection), { connection })
+      for (const connection of connectionsOf(tool)) {
+        if (p.release.ownConnections.includes(connection) || p.release.hasStandIn(connection) || (await this.systems.isForTries(areaId, accounts.get(connection)!))) continue
+        throw new Refused('no_access', p.release.baseConnections.has(connection) ? noStandIn(connection) : notForTests(connection), { connection })
+      }
     }
     p.accounts = accounts
     if (accounts.get(tool.connection.name) !== tool.connection.name) await this.stop(p, tool)
   }
 
-  /** Whoever may use a read of what the package itself holds needs no access for it: it came with the release. */
+  /** Whoever may use a read of what the package itself holds needs no access for it: it came with the release. A knowledge base says itself which packages may search in it. */
   private async accountsOf(areaId: string, release: PreparedRelease, who: { kind: 'agent' | 'workflow'; id: string }): Promise<{ own: Accounts; others: Accounts }> {
     const { own, others } = await this.parts.facts.accounts(areaId, release.name, who)
-    const itself = release.ownConnections.map((name) => [name, name] as const)
+    const itself = [...release.ownConnections.map((name) => [name, name] as const), ...release.baseConnections]
     return itself.length === 0 ? { own, others } : { own: new Map([...own, ...itself]), others }
   }
 
   /**
    * A connection that the settings of the area do not have now, or have as another kind. An administrator repairs that, so the run waits,
-   * before anybody is asked and before the key is taken: a changed file must not end the cases that are open. In a test the call says it.
+   * before anybody is asked and before the key is taken: a changed file must not end the cases that are open. What an administrator has not
+   * opened of a system is refused, and nobody is asked to approve it. In a test the call says both.
    */
   private async connected(p: Passage, tool: PreparedTool): Promise<void> {
     if (this.parts.isTest) return
-    // mostly the check of an action uses the same one
-    for (const [name, kind] of new Map([tool.connection, ...(tool.kind === 'action' ? [tool.check.read.connection] : [])].map((one) => [one.name, one.kind]))) {
-      if (p.release.ownConnections.includes(name)) continue
-      const why = await this.systems.whyNotThere(this.asking(p), name, kind)
-      if (why !== null) throw notNow(why)
+    const used = tool.kind === 'action' ? [tool, tool.check.read] : [tool]
+    // mostly the check of an action uses the same connection
+    for (const connection of new Map(used.map((one) => [one.connection.name, one.connection])).values()) {
+      if (p.release.ownConnections.includes(connection.name) || (p.run.isTry && p.release.hasStandIn(connection.name))) continue
+      const why = await this.systems.whyNot(this.asking(p), connection, used.filter((one) => one.connection.name === connection.name).map(({ operation }) => operation))
+      if (why?.isThere === false) throw notNow(why.message)
+      if (why) throw new Refused('no_access', why.message, { connection: connection.name })
     }
   }
 
@@ -578,6 +584,8 @@ export class Gateway implements ActionGateway {
   private async personAccess(p: Passage, tool: PreparedTool): Promise<void> {
     const { scope, forPerson } = p.request
     for (const name of connectionsOf(tool, 'person')) {
+      // a knowledge base knows the people of the area by themselves
+      if (p.release.baseConnections.has(name)) continue
       const connection = p.accounts.get(name)!
       const state = await this.parts.personAccess?.look(scope.areaId, connection, forPerson!).catch(async (err: unknown) => {
         // the service that signs people in is asked here already when an access is near its end
@@ -663,7 +671,7 @@ export class Gateway implements ActionGateway {
     const checked = await this.parts.content.check({ areaId, caseId, place: 'to_system', value: input }, p.signal)
     p.shown = checked.value as JsonObject
     await this.noteContent(p, checked)
-    if (checked.verdict === 'refuse') throw new Refused('content', checked.refusedBy ? `The check "${checked.refusedBy.name}" refuses this input.` : 'The input holds something that must not leave.', { found: checked.found.map(({ kind, count }) => ({ kind, count })), by: checked.refusedBy?.name ?? null })
+    if (checked.verdict === 'refuse') throw new Refused('content', checked.refusedBy ? `The check "${checked.refusedBy.name}" refuses this input.` : 'The input holds something that must not leave.', { found: checked.found.map(({ kind, count }) => ({ kind, count })), ...(checked.harms && { harms: checked.harms.map(({ harm, level }) => ({ harm, level })) }), by: checked.refusedBy?.name ?? null })
     const { value, revealed, unknown } = await this.parts.content.reveal({ areaId, caseId, value: checked.value })
     if (unknown[0]) throw new Refused('content', notPutBack(unknown[0].sign), { places: unknown.map(({ path }) => path) })
 
@@ -869,7 +877,7 @@ export class Gateway implements ActionGateway {
    */
   private async changedPages(p: Passage, asking: Asking, { reads, eyes }: DocumentReads): Promise<Change[]> {
     const { areaId } = p.request.scope
-    const looked = new Map<string, string | null>()
+    const looked = new Map<string, FoundDocument | null>()
     const changes: Change[] = []
     const known = reads.map((read) => {
       const tool = p.release.tool(read.tool)
@@ -892,25 +900,25 @@ export class Gateway implements ActionGateway {
       const pages = read.pages.filter(({ page }) => !readAgain.get(observationId)!.has(placeOf(page)))
       const fresh = pages.filter(({ page }) => !looked.has(placeOf(page)))
       for (let from = 0; from < fresh.length; from += PAGES_AT_ONCE) {
-        await Promise.all(fresh.slice(from, from + PAGES_AT_ONCE).map(async ({ page }) => looked.set(placeOf(page), await this.versionNow(p, asking, tool, connection, page, reader))))
+        await Promise.all(fresh.slice(from, from + PAGES_AT_ONCE).map(async ({ page }) => looked.set(placeOf(page), await this.pageNow(p, asking, tool, connection, page, reader))))
       }
       const approvals = isDecided ? ((await this.parts.pages?.of(areaId, connection)) ?? []) : []
       for (const seen of pages) {
-        const version = looked.get(placeOf(seen.page))!
-        if (version !== seen.version || (isDecided && !isStillApproved(seen, approvals, this.today(p)))) changes.push({ observationId, record: seen.page, field: null, isGone: version === null })
+        const now = looked.get(placeOf(seen.page)) ?? null
+        if (now?.version !== seen.version || (isDecided && !isStillApproved(seen, [...approvals, ...(now ? approvalsIn([now]) : [])], this.today(p)))) changes.push({ observationId, record: seen.page, field: null, isGone: now === null })
       }
     }
     return changes
   }
 
   /** Null: it is not there any more, this person may not read it, or it is a draft and nobody can tell its version. */
-  private async versionNow(p: Passage, asking: Asking, tool: PreparedRead, connection: string, page: string, reader: string | null): Promise<string | null> {
+  private async pageNow(p: Passage, asking: Asking, tool: PreparedRead, connection: string, page: string, reader: string | null): Promise<FoundDocument | null> {
     const seen = await this.systems.document(asking, tool, page, reader)
     if (seen.kind === 'done') {
       if (!seen.document) return null
       const { areaId } = p.request.scope
       await this.parts.pages?.seen(areaId, connection, versionsOf([seen.document])).catch((err: unknown) => this.parts.log.warn('page_versions_not_noted', { connection, problem: errorName(err) }))
-      return seen.document.why === 'draft' ? null : seen.document.version
+      return seen.document.why === 'draft' ? null : seen.document
     }
     if (seen.code === NO_PERSON_ACCESS) throw new AccessMissing(connection, reader!)
     if (seen.kind === 'refused' || seen.code === 'no_access') return null
@@ -1264,9 +1272,9 @@ export class Gateway implements ActionGateway {
   }
 
   /** Written only when something was found or could not be looked at. */
-  private async writeContent(scope: ActionRequest['scope'], requestKey: string, place: 'to_system' | 'from_outside', { verdict, found, marks, gaps, raisesApproval }: ContentAnswer): Promise<void> {
-    if (found.length + marks.length + gaps.length === 0 && verdict === 'pass' && !raisesApproval) return
-    const what = { verdict, found, marks, gaps, raisesApproval }
+  private async writeContent(scope: ActionRequest['scope'], requestKey: string, place: 'to_system' | 'from_outside', { verdict, found, harms, marks, gaps, raisesApproval }: ContentAnswer): Promise<void> {
+    if (found.length + (harms?.length ?? 0) + marks.length + gaps.length === 0 && verdict === 'pass' && !raisesApproval) return
+    const what = { verdict, found, ...(harms && { harms }), marks, gaps, raisesApproval }
     const digest = inputDigest(JSON.parse(JSON.stringify(what))).slice(0, 16)
     await this.parts.record.append({ scope, eventKey: `${requestKey}/content/${place}/${digest}`, actor: { kind: 'system' }, event: { type: 'content.checked', v: 1, step: null, requestKey, place, ...what } })
   }

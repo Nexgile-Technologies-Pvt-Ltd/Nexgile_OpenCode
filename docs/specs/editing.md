@@ -32,10 +32,11 @@ page of three parts beside the project's menu. The page itself does not scroll, 
 
 - **The tree**: everything written in the project, down to each requirement, with the document that is open marked, and the search above it
   ([The tree beside a document](spec-folders.md#the-tree-beside-a-document)).
-- **The text**: one line with the name, the state, a fact and the people who are here, and below it the document, beginning
-  with its name. What has to stay in sight (no connection, text that is not saved, suggestions to review) is below the text.
-- **The panel**: the tab **Agent**, and the tab **This page** with the steps and approvals, the mode picker, the tools, the outline, the
-  side panels and the place of the document.
+- **The text**: one bar with the name, the state, a fact and the people who are here, under it the line of the phases, and below
+  them the document, beginning with its name. What has to stay in sight (no connection, text that is not saved, suggestions to
+  review) is below the text. On a phone the line of the phases is there too, where the thumb is.
+- **The panel**: the tab **Agent**, and the tab **This page** with what needs you, the steps and approvals, the outline and the side
+  panels.
 
 The widths of the tree (180 to 400 pixels) and of the panel (280 to 640), and what is folded, are remembered for each person in the browser.
 Drag an edge, or use the arrow keys on it; press it twice for the width it had at first. Beside the menu, under 1180 pixels the
@@ -43,6 +44,27 @@ tree folds by itself, under 860 the panel too: both then open over the text, and
 
 F6 goes from the tree to the text to the panel and round, Shift+F6 back. Alt+J opens and closes the agent, and Escape closes what lies
 over the text. Paper gets the text and nothing else.
+
+### Where everything is on the new screens
+
+Above the text stands one bar, the same on every document (`editor/DocumentPageBar.tsx`), and no toolbar.
+
+| Place | What is there |
+|---|---|
+| **The bar** | the name, the state (Draft, In review, Approved, Needs a new look; Suggesting or Viewing while one of them is chosen), one fact, the people who are here, **Connections**, **Share**, and three dots for the menu. Two buttons at most, whatever else is added |
+| **The line of the phases** | Requirements, Design and Tasks of the spec, with a tick at what is approved. **Build** stands there while it is open. An API contract is named as a part of the design. A document without phases has no line |
+| **The menu** (the three dots, or Shift+F10 on the name) | everything else, in groups that always stand in the same order: **Work on it** (approve, send back, ask for approval, Editing, Suggesting and Viewing), **Add to the text**, **Agent**, **See** (history, a comparison with the last version, the outline, impact, the API contracts, Build), **Take it with you** (the downloads and Copy link), **Place** (rename, folder), **Repository**, **Danger**. The field at its top searches in it: type two letters and press Enter |
+| **`/` in the text** | what can be added to the text, at the start of a line or after a space. Go on typing to search, Enter adds it, Escape leaves the `/` as a letter. The same entries are in the menu under Add to the text |
+| **At selected text** | a small bar: Comment, Ask agent about selection, bold, a link, and **More**, with a work item made of the words. Alt+F10 goes into it, the arrow keys go along it, Escape goes back to the text |
+| **Needs you**, at the top of the panel | one card for each thing that a person has to do: an approval that you are asked for, a document that was sent back, a draft of the agent that waits, a change in the repository. Two are in sight, the others behind a button. A card that you close stays closed for you in this browser |
+
+- Everybody finds only what they may do. A guest is offered nothing that asks the agent while the organisation keeps it from guests.
+- An action that takes longer than a moment says so at the bar, and what the server refused stands there in words until it is closed.
+- **Make a work item** at selected text opens the form with the words as the title and the purpose, and with the spec filled in. The item
+  that was made opens beside the text; when it is closed, the cursor is where it was.
+- For developers: `registerSpecDocumentAction` takes `place` (`bar`, `menu`, `selection`, `slash` or `panel`), `group` and `order`. One that names
+  no place goes into the menu, so a new feature cannot fill the bar again.
+  `editor/__tests__/document-bar.test.tsx` asks every registered action for its place and counts the bar.
 
 ### Modes
 

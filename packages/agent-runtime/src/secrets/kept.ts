@@ -26,6 +26,17 @@ export interface ShownConnection extends Pick<ConnectionRow, 'name' | 'kind' | '
 
 export type SecretKept = { kind: 'kept'; wasCut: boolean } | { kind: 'refused'; code: 'no_connection' | 'not_stored' | 'not_usable'; message: string }
 
+/** What a person typed, as it is kept, or why it cannot be. */
+export function usableAsSecret(text: string): { value: string; wasCut: boolean } | { problem: string } {
+  try {
+    const { value, wasCut } = clean(text)
+    return Buffer.byteLength(value) > MOST_BYTES ? { problem: `has more than ${MOST_BYTES / 1024} KB` } : { value, wasCut }
+  } catch (error) {
+    if (!(error instanceof SecretUnreadable)) throw error
+    return { problem: 'is empty' }
+  }
+}
+
 export class KeptSecrets {
   constructor(private readonly deps: { store: Pick<Store, 'inArea'>; clock: Pick<Clock, 'now'>; keys: RuntimeKeys }) {}
 
@@ -43,15 +54,9 @@ export class KeptSecrets {
   /** Keeps the value for this connection in the place of the one before. The next call signs in with it. */
   async put(areaId: string, name: string, text: string, actor: AreaActor & { kind: 'person' }): Promise<SecretKept> {
     const { store, clock, keys } = this.deps
-    let value: string
-    let wasCut: boolean
-    try {
-      ;({ value, wasCut } = clean(text))
-    } catch (error) {
-      if (!(error instanceof SecretUnreadable)) throw error
-      return { kind: 'refused', code: 'not_usable', message: 'is empty' }
-    }
-    if (Buffer.byteLength(value) > MOST_BYTES) return { kind: 'refused', code: 'not_usable', message: `has more than ${MOST_BYTES / 1024} KB` }
+    const usable = usableAsSecret(text)
+    if ('problem' in usable) return { kind: 'refused', code: 'not_usable', message: usable.problem }
+    const { value, wasCut } = usable
     return store.inArea(areaId, async (tx): Promise<SecretKept> => {
       const connection = await getConnection(tx, name)
       if (!connection) return { kind: 'refused', code: 'no_connection', message: `The area has no connection "${name}".` }

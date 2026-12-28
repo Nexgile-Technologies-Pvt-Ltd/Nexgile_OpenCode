@@ -12,9 +12,10 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { shownExamples } from '../src/catalogue/example.ts'
 import { summaryOf } from '../src/catalogue/summary.ts'
-import { AppDescriptionSchema, type ActionDescription, type AppDescription, rightsOf, type StartDescription } from '../src/schema/index.ts'
-import { appIds, APPS, readApp } from './read.ts'
+import { AppDescriptionSchema, type ActionDescription, type AppDescription, type Examples, rightsOf, type StartDescription } from '../src/schema/index.ts'
+import { appIds, APPS, readApp, readExamples } from './read.ts'
 
 const FILES = join(import.meta.dir, '..', 'src', 'catalogue', 'files')
 const HEAD = '// Written by `bun run catalogue` in packages/agent-connectors from the files in apps. Change those.\n'
@@ -48,12 +49,13 @@ export function versionProblems(before: Readonly<Record<string, string>>, now: R
   })
 }
 
-export function modulesOf(apps: readonly AppDescription[]): Map<string, string> {
+export function modulesOf(apps: readonly AppDescription[], examplesOf: (id: string) => Examples = readExamples): Map<string, string> {
   const literal = (value: unknown) => JSON.stringify(value)
   return new Map([
     ...apps.map((app): [string, string] => [`${app.id}.ts`, `${HEAD}import type { AppDescription } from '../../schema/index.ts'\n\nexport default JSON.parse(${JSON.stringify(literal(app))}) as AppDescription\n`]),
+    ...apps.map(({ id }): [string, string] => [`${id}.examples.ts`, `${HEAD}import type { ShownExamples } from '../example.ts'\n\nexport default JSON.parse(${JSON.stringify(literal(shownExamples(examplesOf(id))))}) as ShownExamples\n`]),
     ['summaries.ts', `${HEAD}import type { AppSummary } from '../summary.ts'\n\nexport default JSON.parse(${JSON.stringify(literal(apps.map(summaryOf)))}) as AppSummary[]\n`],
-    ['index.ts', `${HEAD}import type { AppDescription } from '../../schema/index.ts'\n\nexport const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDescription }>>> = {\n${apps.map(({ id }) => `  ${JSON.stringify(id)}: () => import('./${id}.ts'),\n`).join('')}}\n`],
+    ['index.ts', `${HEAD}import type { AppDescription } from '../../schema/index.ts'\nimport type { ShownExamples } from '../example.ts'\n\nexport const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDescription }>>> = {\n${apps.map(({ id }) => `  ${JSON.stringify(id)}: () => import('./${id}.ts'),\n`).join('')}}\n\nexport const EXAMPLE_FILES: Readonly<Record<string, () => Promise<{ default: ShownExamples }>>> = {\n${apps.map(({ id }) => `  ${JSON.stringify(id)}: () => import('./${id}.examples.ts'),\n`).join('')}}\n`],
     ['all.ts', `${HEAD}import type { AppDescription } from '../../schema/index.ts'\n${apps.map(({ id }, index) => `import app${index} from './${id}.ts'\n`).join('')}\nexport default { ${apps.map(({ id }, index) => `${JSON.stringify(id)}: app${index}`).join(', ')} } as Readonly<Record<string, AppDescription>>\n`],
   ])
 }

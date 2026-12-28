@@ -58,6 +58,7 @@ import {
   DECIDED_DIFFERENCE_STATES,
   DIFFERENCE_ENDS,
   DIFFERENCE_FINDERS,
+  DIFFERENCE_REOPENERS,
   DIFFERENCE_STATES,
   FEEDBACK_LINK_FROM_KINDS,
   FEEDBACK_LINK_TO_KINDS,
@@ -98,6 +99,7 @@ import {
   TRACKER_COMMENT_READING,
   TRACKER_GROUPINGS,
   CONTROL_EXPORT_FORMATS,
+  EVIDENCE_PAPERS,
   RELEASE_STATES,
   DOMAIN_JOIN_ROLES,
   PERSONAL_DATA_KINDS,
@@ -540,7 +542,7 @@ const AI_CONNECTION_FIELDS = ['name', 'preset_id', 'provider_type', 'base_url', 
 const AI_POLICY_FIELDS = ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug'] as const
 
 /** ONT-6: an entry of a business map as a file of a package names it. */
-const MapEntryName = z.string().max(80).regex(/^(object|link|read|rule|action)\/.{1,64}$/)
+const MapEntryName = z.string().max(80).regex(/^(object|link|number|read|rule|action)\/.{1,64}$/)
 /** EVL-4: what settled cases test. */
 const TestedName = z.string().max(80).regex(/^(rule|agent|workflow)\/.{1,64}$/)
 const MapDigest = z.string().max(71).regex(/^sha256:[0-9a-f]{64}$/)
@@ -2579,6 +2581,12 @@ export const AUDIT_ACTIONS = {
     description: 'An accepted suggestion was undone: the document has the text of before, and the comment that it had settled is open again.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'agent', kind: 'replace', before_bytes: 11, after_bytes: 16 },
   },
+  'specs.suggestion.reopened': {
+    targetType: 'spec_suggestion',
+    details: SuggestionDetails,
+    description: 'The decision on a suggestion was undone by who had made it: it waits for a decision again, and the document has the text of before.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'agent', kind: 'replace', before_bytes: 11, after_bytes: 16 },
+  },
   'specs.suggestion.outdated': {
     targetType: 'spec_suggestion',
     details: SuggestionDetails,
@@ -3837,6 +3845,13 @@ export const AUDIT_ACTIONS = {
     description: 'Somebody downloaded a list of controls of a frozen release for an auditor: the format, and how many controls it holds.',
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', releaseId: '01a2273d-97a2-7000-9e62-918f72541d10', listId: '01a2273d-97a2-7000-9e62-918f72541d20', format: 'docx', controls: 60 },
   },
+  // LNK-4
+  'specs.connections.evidence_made': {
+    targetType: 'spec_document',
+    details: z.strictObject({ projectId: Uuid, documentId: Uuid, revision: Count, parts: Count, paper: z.enum(EVIDENCE_PAPERS), number: z.string().max(39).regex(/^[0-9A-F]{4}( [0-9A-F]{4}){7}$/), sha256: z.string().max(64).regex(/^[0-9a-f]{64}$/) }),
+    description: 'Somebody downloaded everything connected to a page, or to one requirement of it, as a file of evidence: of which revision, how many requirements it holds, the number at its end, and the SHA-256 of the file.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', documentId: '01a2273d-97a2-7000-9e62-918f72541d30', revision: 14, parts: 1, paper: 'a4', number: '7F3A 91C2 0B1D 44E0 5A6C 88F1 2D3E 9B07', sha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08' },
+  },
   'specs.release.deleted': {
     targetType: 'release',
     details: z.strictObject({ projectId: Uuid, releaseId: Uuid, state: z.enum(RELEASE_STATES), documents: Count, reason_chars: Count }),
@@ -4418,8 +4433,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.difference.reopened': {
     targetType: 'drift_difference',
-    details: z.strictObject({ ...DIFFERENCE, was: z.enum(DIFFERENCE_STATES), by: z.enum(['person', 'check', 'code', 'text']) }),
-    description: 'A difference is open again (DFT-1): a person took an answer back, a check found it again, or a push or a change of a document put its sides out of step again.',
+    details: z.strictObject({ ...DIFFERENCE, was: z.enum(DIFFERENCE_STATES), by: z.enum([...DIFFERENCE_REOPENERS, 'undo']) }),
+    description: 'A difference is open again (DFT-1): a person took an answer back, a check found it again, a push or a change of a document put its sides out of step again, its bug was closed without a fix, or all suggestions that followed from its answer were rejected. `undo`: somebody undid what they decided about those, so the answer that it had counts again.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', difference_id: '01a2273d-97a2-7000-9e62-918f72541c91', number: 214, was: 'gone', by: 'code' },
   },
   'specs.drift.settings_changed': {
@@ -4489,13 +4504,13 @@ export const AUDIT_ACTIONS = {
   'feedback.item_created': {
     targetType: 'feedback_item',
     details: z.strictObject({ project_id: Uuid, number: Count, source: z.enum(FEEDBACK_SOURCES) }),
-    description: 'A feedback item was stored (`FB-<number>`): actor `anonymous` for the public form and for a customer\'s own application (BTN-1), `api_token` for a token, `user` for a member or an MCP client acting for one.',
+    description: 'A feedback item was stored (`FB-<number>`): actor `anonymous` for the public form and for a customer\'s own application (BTN-1), `webhook` for an alarm of a monitoring tool (BTN-4), `api_token` for a token, `user` for a member or an MCP client acting for one.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 12, source: 'api' },
   },
   'feedback.item_updated': {
     targetType: 'feedback_item',
     details: z.strictObject({ project_id: Uuid, number: Count, fields: z.array(z.enum(['status', 'theme', 'duplicateOf'])).min(1).max(3), status: z.enum(FEEDBACK_STATUSES) }),
-    description: "A feedback item was triaged: the names of the fields that changed and the item's status after the change.",
+    description: "A feedback item was triaged: the names of the fields that changed and the item's status after the change. Actor `webhook`: an alarm was over and nobody worked on it, or it came again (BTN-4).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 12, fields: ['status', 'theme'], status: 'triaged' },
   },
   'feedback.theme_created': {
@@ -4607,6 +4622,24 @@ export const AUDIT_ACTIONS = {
     targetType: 'spec_project',
     details: z.strictObject({ project_id: Uuid }),
     description: "A project's public feedback form got a new link (Rotate link): the old link answers 404 at once.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'feedback.alarm_address_made': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, replaced: z.boolean() }),
+    description: 'A project got an address that its monitoring posts alarms to (BTN-4); `replaced`: another one ended with it. Never the address, which holds a secret.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', replaced: false },
+  },
+  'feedback.alarm_address_changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, enabled: z.boolean() }),
+    description: "A project's address for alarms was switched on or off (BTN-4): while off, what is posted there is refused and nothing is stored.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', enabled: false },
+  },
+  'feedback.alarm_address_removed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid }),
+    description: "A project's address for alarms was removed (BTN-4): it ended at once, the feedback that came through it stays.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
   },
   'feedback.sender_added': {
@@ -6778,14 +6811,14 @@ export const AUDIT_ACTIONS = {
   },
   'studio.runtime.ordered': {
     targetType: 'studio_runtime',
-    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge']), orderId: Uuid, projectId: Uuid, version: Count }),
-    description: 'A person let a Runtime run a version of a project in a test area: one try of it, its tests, or a judge that looks at marked answers.',
+    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables']), orderId: Uuid, projectId: Uuid, version: Count }),
+    description: 'A person let a Runtime run a version of a project in a test area: one try of it, its tests, a judge that looks at marked answers, or a look into a test database (`tables`).',
     sample: { kind: 'try', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01', projectId: '01934f5e-7a1b-7c3d-8e9f-000000000f02', version: 7 },
   },
   'studio.runtime.order_stopped': {
     targetType: 'studio_runtime',
-    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge']), orderId: Uuid }),
-    description: 'A person stopped a try, a test run or the measuring of a judge that a Runtime had not ended.',
+    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables']), orderId: Uuid }),
+    description: 'A person stopped a try, a test run, the measuring of a judge or a look into a test database that a Runtime had not ended.',
     sample: { kind: 'tests', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01' },
   },
 

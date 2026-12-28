@@ -97,6 +97,17 @@ describe('the real process', () => {
     ])
   })
 
+  test('pages that are pictures stand in the notes, or apart for whoever has them read', async () => {
+    const [both, scan] = [pdfFile([{ lines: ['Returns'] }, { isScan: true }, { isDamaged: true }]), pdfFile([{ isScan: true }])]
+    const parts = [{ text: 'Returns', place: 'Page 1' }]
+    expect([await reader.read('pdf', both), await reader.read('pdf', scan)]).toEqual([
+      { kind: 'text', parts, notes: ['Page 2 of 3 is a picture without a text. What stands there is not known.', 'Page 3 of 3 is damaged and was not read.'] }, { kind: 'unreadable', why: 'scan' },
+    ])
+    expect([await reader.readApart('pdf', both), await reader.readApart('pdf', scan)]).toEqual([
+      { kind: 'text', parts, scans: { pages: [2], of: 3 }, notes: ['Page 3 of 3 is damaged and was not read.'] }, { kind: 'unreadable', why: 'scan', scans: { pages: [1], of: 1 } },
+    ])
+  })
+
   test('a file of 20 MB goes in and comes out', async () => {
     const result = await reader.read('text', bytes('Rules '.repeat(3_500_000)))
     expect(result.kind === 'text' && [result.parts.map(({ text }) => text).join(' ').length, result.notes.length]).toEqual([5_999_999, 1])

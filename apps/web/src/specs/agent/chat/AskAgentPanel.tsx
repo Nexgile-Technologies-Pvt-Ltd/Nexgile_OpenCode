@@ -61,6 +61,8 @@ import { ShellLink } from '../../components/parts'
 import { STATUS_KEYS } from '../../items/model'
 import { automationRunPath, workItemPath } from '../../paths'
 import { useNewScreens } from '../../hooks/useNewScreens'
+import { askForDraft } from '../../new-change/ask-agent'
+import { isChange } from '../../new-change/change-card'
 import { announceThreadJump } from '../../search/jump'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
 import { driftCardAnswer, useDriftOffer } from '../../automations/drift-offer'
@@ -421,6 +423,15 @@ const SIDE_KEYS = { below: 'specs.tests.rules.side.below', at: 'specs.tests.rule
 /** TST-2: the Draft test cases a proposal holds: each title, the criteria or the rules it checks, and its preconditions and steps. */
 function ProposedTestCases({ proposal }: { proposal: Extract<AgentChatProposal, { kind: 'test_cases' }> }) {
   const { t } = useTranslation()
+  const itemKey = proposal.item?.key ?? ''
+  /** What the case checks, in a few words: the criteria, the rules of a feature, or how many lines of a work item (WRK-3). */
+  const checks = (c: (typeof proposal.cases)[number]) => {
+    const ids = c.criteria.length > 0
+      ? [...c.criteria]
+      : (c.rules ?? []).map((r) => `${r.ref ?? t('specs.agent.chat.proposal.testCaseRule')}${r.limit && r.side ? ` (${t(SIDE_KEYS[r.side], { limit: r.limit })})` : ''}`)
+    if (c.lines?.length) ids.push(t('specs.agent.chat.proposal.testCaseLines', { count: c.lines.length, key: itemKey }))
+    return ids.length > 0 ? t('specs.agent.chat.proposal.testCaseCriteria', { ids: ids.join(', ') }) : t('specs.agent.chat.proposal.testCaseNoCriteria')
+  }
   return (
     <ol className="flex min-w-0 flex-col gap-1 pl-4 text-label-sm" style={{ listStyleType: 'decimal' }} data-proposal-cases="">
       {proposal.cases.map((c, i) => (
@@ -429,13 +440,7 @@ function ProposedTestCases({ proposal }: { proposal: Extract<AgentChatProposal, 
             <summary className="min-h-6 cursor-pointer py-0.5 break-words">
               <span className="font-medium">{c.title}</span>{' '}
               <span className="text-foreground/70" data-proposal-case-criteria="">
-                {c.criteria.length > 0
-                  ? t('specs.agent.chat.proposal.testCaseCriteria', { ids: c.criteria.join(', ') })
-                  : c.rules?.length
-                    ? t('specs.agent.chat.proposal.testCaseCriteria', {
-                        ids: c.rules.map((r) => `${r.ref ?? t('specs.agent.chat.proposal.testCaseRule')}${r.limit && r.side ? ` (${t(SIDE_KEYS[r.side], { limit: r.limit })})` : ''}`).join(', '),
-                      })
-                    : t('specs.agent.chat.proposal.testCaseNoCriteria')}
+                {checks(c)}
               </span>
             </summary>
             {c.rules && c.rules.length > 0 && (
@@ -446,6 +451,11 @@ function ProposedTestCases({ proposal }: { proposal: Extract<AgentChatProposal, 
                     {r.text}
                   </li>
                 ))}
+              </ul>
+            )}
+            {c.lines && c.lines.length > 0 && (
+              <ul className="mt-1 flex flex-col gap-0.5" aria-label={t('specs.agent.chat.proposal.testCaseLinesOf', { key: itemKey })} data-proposal-case-lines={c.lines.length}>
+                {c.lines.map((line) => <li key={line} className="break-words border-l-2 border-border pl-2" dir="auto">{line}</li>)}
               </ul>
             )}
             {c.description && <p className="mt-1 whitespace-pre-wrap break-words">{c.description}</p>}
@@ -683,7 +693,7 @@ function ProposalCard({
           {t(proposal.phase.id ? 'specs.agent.chat.proposal.phase' : 'specs.agent.chat.proposal.newPhase', { name: proposal.phase.name })}
         </p>
       )}
-      {proposal.kind === 'document' && proposal.folder && (
+      {proposal.kind === 'document' && proposal.folder && !proposal.change && (
         <p className="break-words text-label-sm text-foreground/70" data-proposal-folder="">
           {t('specs.agent.chat.proposal.inFolder', { path: proposal.folder.join(' / ') })}
         </p>
@@ -1682,6 +1692,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   const create = async (messageId: string, proposalId: string, confirm?: boolean): Promise<boolean> => {
     const proposal = await store.apply(messageId, proposalId, confirm)
     if (proposal && !proposal.applied) writeAgain()
+    // HLP-2: the page is there, or was: the agent goes on with its first draft
+    if (proposal?.applied?.created && isChange(proposal)) void askForDraft(store, proposal, proposal.applied.created, t)
     return Boolean(proposal?.applied)
   }
   const createAll = async (messageId: string, proposalIds: readonly string[]) => {

@@ -709,6 +709,35 @@ there. The chat shows an amber dot in the list ("Needs your input") until you re
   adds each as an open point of the project with the question as its title ([open-points.md](open-points.md#assumptions)),
   for people who may comment.
 
+### One question for each finding of a review
+
+What a review found on a document can be gone through **one question at a time** (RVW-5,
+[comments.md](comments.md#go-through-them-one-question-at-a-time)): **Start** in the row "Go through all 7, one question at a time" at the lower end
+of the **Comments** tab. Here the agent writes the questions of all findings before the first one is shown, and each answer already holds the
+change that it makes in the text. One card:
+
+> **3 of 7** · 2 settled, 0 skipped
+>
+> **What happens to an item that is no longer sold?**
+> 1.3 says nothing about it. Mia asked it in the weekly of 12 December.
+>
+> 1. **It stays, greyed out, and is not counted** · *I would take this*
+>    \+ Nobody loses sight of what they wanted
+>    − The basket can fill with old things
+> 2. **It is taken out, with a note**
+>    \+ The basket is clean
+>    − People ask where it went
+> 3. **It is taken out silently**
+>    \+ Least work
+>    − Looks like a mistake, 6 people wrote about lost items
+>
+> *Or say it in your own words*
+>
+> **Take 1 and go on** · Skip · Ask somebody · Stop here
+
+The answer that is chosen is shown in the text beside the card, in green, before anything is written. **Take 1 and go on** makes it a
+suggestion with the question, the answer and its reason as the source, and the next card comes. The number keys choose an answer and Enter goes on.
+
 ## Plan first
 
 **Plan first** is a checkbox beside the question box's buttons (GRN-7). Check it before you ask for a change that

@@ -5,12 +5,12 @@
  */
 import { createHash } from 'node:crypto'
 import { fitting, partsOfDocument, searchWords, tellingWords } from '@nexgile/agent-spec/documents'
-import type { PackageDocument, SearchWay } from '@nexgile/agent-spec/schema'
+import type { PackageDocument } from '@nexgile/agent-spec/schema'
 import type { ToolConnector, ToolOutcome } from '../../contracts/index.ts'
-import type { FoundDocumentRow } from '../../store/index.ts'
-import type { ReleaseIndex, SearchAnswer, ShelvedDocument, WithoutMeaning } from '../../search/index.ts'
+import type { ReleaseIndex, ShelvedDocument } from '../../search/index.ts'
 import { CallFailure, outcomeOf } from '../failure.ts'
-import { answerOf, answerWith, type Document, type Found, foundOf, type ReadDocument } from '../found-documents.ts'
+import { answerOf, type Document, foundOf, type ReadDocument } from '../found-documents.ts'
+import { type AboutRow, fromIndex, notesOf } from '../from-index.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { operationOf, questionOf } from '../search.ts'
 import { answerFacts, type FactSource } from './facts.ts'
@@ -76,10 +76,10 @@ export function createOwnDocuments(source: FactSource, { now = () => new Date(),
         const at = now().toISOString()
         const answer = by === 'words' || searched === null ? null : await searched.index.ask({ areaId: call.areaId, release: searched.release, question, by, limit, signal })
         const telling = tellingWords(words)
-        const found = answer ? fromIndex(answer, schema) : await answerOf(telling.join(' '), await fitting(telling, shelved(), signal), limit, schema, { signal })
+        const found = answer ? fromIndex(answer.parts, answer.more, schema) : await answerOf(telling.join(' '), await fitting(telling, shelved(), signal), limit, schema, { signal })
         return {
           kind: 'done', at, version: null, output: fitted(schema, found.output, SYSTEM), more: found.more,
-          notes: notesOf(by, answer, found),
+          notes: notesOf(NOTHING, by, answer, found),
           documents: [...found.shown].map((one) => foundOf(one, null)),
         }
       }, outer, signal)
@@ -97,34 +97,6 @@ export function createOwnDocuments(source: FactSource, { now = () => new Date(),
 }
 
 const NOTHING = 'Nothing was found in the documents of this package.'
-const TRY_OTHER_WORDS = 'Search once more with other words for the same thing, and once with the words translated (try English), because the documents can be in another language than the question. When that finds nothing either, say that you do not know.'
-
-const WHY_ONLY_WORDS: Record<Exclude<WithoutMeaning, 'only_codes'>, string> = {
-  no_model: 'no model is set up for that',
-  not_ready: 'the documents are still being read for that',
-  away: 'the model that does it did not answer',
-  late: 'the model that does it did not answer in time',
-  kept: 'the rules of this area keep this question from the model that does it',
-  no_vector: 'the model that does it gave nothing for this question',
-}
-/**
- * For a read that asks for the meaning, and got the words alone. Null: it got what it asked for. A number of a part means nothing but itself, so
- * nothing is missing there. Without an answer, the index has nothing of this release yet, or the search by meaning is not switched on here.
- */
-function whyOnlyWords(answer: SearchAnswer | null): string | null {
-  if (answer && (answer.without === null || answer.without === 'only_codes')) return null
-  return `Only words were compared this time, not meanings, because ${answer?.without ? WHY_ONLY_WORDS[answer.without as keyof typeof WHY_ONLY_WORDS] : 'these documents are not read for that here'}.`
-}
-
-function notesOf(by: SearchWay, answer: SearchAnswer | null, found: Found): string[] {
-  const why = by === 'words' ? null : whyOnlyWords(answer)
-  if (found.shown.size > 0) return why === null ? found.notes : [...found.notes, `${why} What says the same in other words can be missing.`]
-  if (by === 'words') return [`${NOTHING} The search compares words, not meanings. ${TRY_OTHER_WORDS}`]
-  return [why === null ? `${NOTHING} Neither its words nor what it means are in there. Ask once more in a whole sentence and in other words. When that finds nothing either, say that you do not know.` : `${NOTHING} ${why} ${TRY_OTHER_WORDS}`]
-}
-
-/** What an answer names of a document, as it lies beside its parts in the index. */
-type AboutRow = Pick<ReadDocument, 'page' | 'address' | 'version' | 'changedAt' | 'notes'>
 
 /** The documents of a package as they go into the index. One without a text is not there, as in the search by words. */
 export function* shelvedDocuments(documents: Readonly<Record<string, PackageDocument>>): Generator<ShelvedDocument> {
@@ -134,16 +106,6 @@ export function* shelvedDocuments(documents: Readonly<Record<string, PackageDocu
     const { page, title, address, version, changedAt, notes, parts } = document
     yield { name: id, title, about: { page, address, version, changedAt, notes } satisfies AboutRow, parts }
   }
-}
-
-function fromIndex({ parts, more }: SearchAnswer, schema: Parameters<typeof answerWith>[2]): Found {
-  const known = new Map<string, ReadDocument>()
-  const documentOf = ({ id, title, about }: FoundDocumentRow): ReadDocument => {
-    let one = known.get(id)
-    if (!one) known.set(id, (one = { ...(about as unknown as AboutRow), title, parts: [] }))
-    return one
-  }
-  return answerWith(parts.map(({ of, alsoIn, place, text }) => ({ of: documentOf(of), alsoIn: alsoIn.map(documentOf), place, text })), more, schema)
 }
 
 function documentFrom({ id, title, source, date, body }: PackageDocument): Document {

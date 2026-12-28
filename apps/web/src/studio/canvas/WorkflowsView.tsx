@@ -6,8 +6,11 @@ import { lazy, useCallback, useId, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { lookAt } from '@nexgile/agent-spec/files'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { SaidHere } from '../changes/parts'
+import { workflowOfNote } from '../notes/model'
+import { useNotes } from '../notes/use-notes'
 import { studioProjectPath } from '../paths'
 import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
@@ -26,25 +29,34 @@ export default function WorkflowsView(props: ProjectViewProps) {
   return props.mayEdit ? <EditWorkflows key={props.project.id} {...props} /> : <ReadWorkflows {...props} />
 }
 
-function ReadWorkflows({ project, files, read, findings }: ProjectViewProps) {
+function ReadWorkflows({ project, files, read, findings, asFile }: ProjectViewProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const choice = useId()
   const query = new URLSearchParams(useShellSearch())
-  const wanted = query.get('workflow')
+  const note = asFile ? query.get('note') : null
+  const wanted = query.get('workflow') ?? workflowOfNote(files, note)
   const workflows = useMemo(() => workflowsOf(files), [files])
   const shown = workflows.find(({ id }) => id === wanted) ?? workflows[0]
   // The step of another workflow is not opened
   const step = !wanted || shown?.id === wanted ? query.get('step') : null
-  const notThere = useNotThere(query, workflows, shown, () => pictureOf(shown!.path, lookAt(files, shown!.path)?.value, findings).steps)
+  const path = shown?.path ?? ''
+  const picture = useMemo(() => pictureOf(path, lookAt(files, path)?.value, findings), [files, path, findings])
+  const notThere = useNotThere(query, workflows, shown, () => picture.steps)
 
   useNameInTitle(shown?.title ?? null)
 
   const shownId = shown?.id
-  const go = useCallback((workflow: string | undefined, step: string | null) => {
-    navigateShell(studioProjectPath(org.slug, project.id, 'picture', { workflow, step }), { replace: true })
+  const go = useCallback((workflow: string | undefined, step: string | null, note: string | null = null) => {
+    navigateShell(studioProjectPath(org.slug, project.id, 'picture', { workflow, step, note }), { replace: true })
   }, [org.slug, project.id])
-  const onStep = useCallback((step: string | null) => go(shownId, step), [go, shownId])
+  const goToNote = useCallback((place: { workflow: string | undefined; note: string | null }) => go(place.workflow, null, place.note), [go])
+  const notes = useNotes({ client: platform, projectId: project.id, files, model: read.package.model, workflows, workflow: shownId, picture, noteId: note, editing: null, asFile, go: goToNote })
+  const closeNotes = notes?.closePage
+  const onStep = useCallback((step: string | null) => {
+    closeNotes?.()
+    go(shownId, step)
+  }, [go, shownId, closeNotes])
   const hrefOfLine = useCallback((file: string, line?: number) => studioProjectPath(org.slug, project.id, 'code', { file, line: line === undefined ? null : String(line) }), [org.slug, project.id])
 
   if (!shown) {
@@ -59,7 +71,7 @@ function ReadWorkflows({ project, files, read, findings }: ProjectViewProps) {
   return (
     <InCode hrefOf={hrefOfLine}>
       <SaidHere>{notThere && <p dir="auto" className="border-b border-border bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere sm:px-4" data-link-not-there="">{notThere}</p>}</SaidHere>
-      <WorkflowCanvas key={shown.id} files={files} model={read.package.model} path={shown.path} findings={findings} step={step} onStep={onStep}>
+      <WorkflowCanvas key={shown.id} files={files} model={read.package.model} path={shown.path} findings={findings} step={step} onStep={onStep} notes={notes?.canvas}>
         {workflows.length > 1 && (
           <div className="flex min-w-0 items-center gap-2">
             <label htmlFor={choice} className="shrink-0 text-label-sm font-medium">{t('studio.canvas.workflow')}</label>

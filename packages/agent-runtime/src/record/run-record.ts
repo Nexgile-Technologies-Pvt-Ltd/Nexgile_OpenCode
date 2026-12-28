@@ -60,6 +60,8 @@ export interface RunRecordOptions {
   store: Store
   clock: Pick<Clock, 'now'>
   keys: RuntimeKeys
+  /** Called in the transaction that writes an event for the first time, after it. Left out: nobody has to hear of anything. */
+  tell?(tx: AreaTx, input: EventInput, at: Date): Promise<void>
 }
 
 export class StoredRunRecord implements RunRecord {
@@ -120,6 +122,7 @@ export class StoredRunRecord implements RunRecord {
     if (!added) throw new NotRecorded(`There is no run ${JSON.stringify(scope.runId)} in the area ${JSON.stringify(scope.areaId)}`)
     const { event } = prepared.input
     if (added.isNew && event.type === 'model.called' && event.costUsd !== null) await addCost(tx, { runId: scope.runId, step: event.step, usd: event.costUsd })
+    if (added.isNew) await this.options.tell?.(tx, prepared.input, this.options.clock.now())
     return added.event
   }
 

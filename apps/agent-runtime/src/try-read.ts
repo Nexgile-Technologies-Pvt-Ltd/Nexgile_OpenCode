@@ -18,6 +18,7 @@ import { written } from '@nexgile/agent-spec/signs'
 import { openConnectionFile, yamlIn, type OpenedConnection } from './connection-file.ts'
 import { count, WrongCall } from './draft-map-file.ts'
 import type { Output } from './main.ts'
+import { promptForPackage, toolForPackage } from './mcp-package-text.ts'
 
 const USAGE = `Usage: try-read --connection <file> [--tool <name> | --prompt <name> [--input <json>] | --read <file> [--input <json>] [--for <person>]]
   --connection <file>  A YAML file with "settings:" as in docs/agents/databases.md, and
@@ -245,9 +246,9 @@ function serverIn({ kind, connection, connector }: Opened<'mcp'>, options: Optio
         output.err(`The server has no tool with the name "${plain(options.tool)}".`)
         return false
       }
-      for (const { definition, digest, problem } of named) {
-        const { name, title, description, inputSchema, outputSchema, hints } = definition
-        output.out(plain(stringify({ call: { tool: name, digest }, title, description, input: inputSchema, output: outputSchema, hints }, { lineWidth: 0 })))
+      for (const one of named) {
+        const { text, problem } = toolForPackage([one])!
+        output.out(text)
         if (problem !== null) output.err(`It cannot be used: ${plain(problem)}`)
       }
       output.err('The hints are what the server says about itself. Nobody has checked them.')
@@ -267,14 +268,14 @@ async function onePrompt(connector: Opened<'mcp'>['connector'], connection: Open
     return false
   }
   const open = (listed?.values ?? []).map((value) => value.name).filter((one) => !Object.hasOwn(fixed, one))
-  const answer = offer.ok ? await connector.prompt(connection, { name, fixed, open }, signal) : offer
+  const ask = { name, fixed, open }
+  const answer = offer.ok ? await connector.prompt(connection, ask, signal) : offer
   if (!answer.ok) {
     output.err(`${answer.message} (${answer.code})`)
     return false
   }
-  const { pinned, title, digest, problem } = answer.prompt
-  const values = Object.fromEntries([...Object.entries(fixed), ...open.map((one) => [one, `\${input.${one}}`])])
-  output.out(plain(stringify({ call: { prompt: name, digest, ...(Object.keys(values).length > 0 && { values }) }, title, description: pinned.description, values: pinned.values, text: pinned.parts }, { lineWidth: 0 })))
+  const { text, problem } = promptForPackage(ask, answer.prompt)
+  output.out(text)
   if (problem !== null) output.err(`It cannot be used: ${plain(problem)}`)
   else output.err('The server got a sign such as {{language}} in place of each open value, and never sees the value itself. Read the whole text before you take its digest.')
   return true

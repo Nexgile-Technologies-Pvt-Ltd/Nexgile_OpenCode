@@ -1,0 +1,11 @@
+id: price
+title: Price of a part
+key: [number]
+fields:
+  number: { type: string, title: Number of the part }
+  price: { type: string, format: decimal, currency_field: currency }
+  currency: { type: string }
+state: approved
+source: { kind: service, ref: price-book, place: "GET /prices" }
+owner: role:purchasing-lead
+valid: { from: 2026-12-01, until: null }

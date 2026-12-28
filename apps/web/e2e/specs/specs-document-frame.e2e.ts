@@ -25,6 +25,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { signInNew } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
+import { approvedNotice, chooseMode, isInDocumentMenu, modesOffered } from './support/document-actions.ts'
 import { firstTextLine } from './support/measure.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -321,7 +322,7 @@ test.describe('the page of a document', () => {
     expect((await panel(page).boundingBox())!.width).toBe(390)
     await expect(page.locator('.frame-text')).toHaveAttribute('inert', '')
     await tab(page, 'page').click()
-    await page.locator('[data-mode="viewing"]').scrollIntoViewIfNeeded()
+    await page.locator('[data-outline]').getByText('Requirement 9: Part 9 of the shop').scrollIntoViewIfNeeded()
     await expectNoSeriousViolations(page)
     await page.locator('[data-frame-close-panel]').click()
     await expect(panel(page)).toBeHidden()
@@ -516,7 +517,7 @@ test.describe('the page of a document', () => {
     expect((await firstTextLine(victor, '[data-spec-page]')).top).toBeLessThan(160)
     await expect(editorContent(victor)).toHaveAttribute('contenteditable', 'false')
     await tab(victor, 'page').click()
-    await expect(victor.locator('[data-mode="editing"]')).toHaveCount(0)
+    expect(await modesOffered(victor)).not.toContain('editing')
     for (const size of [1440, 900, 390, 320]) {
       await victor.setViewportSize({ width: size, height: 800 })
       expect(await sideways(victor), `wider than ${size}`).toBeLessThanOrEqual(0)
@@ -529,8 +530,8 @@ test.describe('the page of a document', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await openShown(page, team, url(), ready(page))
     await tab(page, 'page').click()
-    await expect(page.locator('[data-approved-banner]')).toBeInViewport()
-    await expect(page.locator('.page-bar [data-bar-part="fact"]')).toContainText(en('specs.editor.mode.suggesting'))
+    await expect(approvedNotice(page)).toBeInViewport()
+    await expect(page.locator('[data-frame-mode="suggesting"]')).toBeInViewport()
 
     // An empty document says where to write
     await seedDocument(team, spec.documents.design!, '')
@@ -591,8 +592,8 @@ test.describe('the page of a document', () => {
     await second.close()
 
     // Suggesting: the bar says it, and what is typed is a suggestion
-    await page.locator('[data-mode="suggesting"]').click()
-    await expect(page.locator('.page-bar [data-bar-part="fact"]')).toContainText(en('specs.editor.mode.suggesting'))
+    await chooseMode(page, 'suggesting')
+    await expect(page.locator('[data-frame-mode="suggesting"]')).toBeInViewport()
     await caretAtEndOf(page, 'As a customer, I want part 1, so that I need not search.')
     await page.keyboard.type(' Or wait.')
     await expect(editorContent(page).locator('[data-suggestion-id]').first()).toBeVisible()
@@ -705,7 +706,8 @@ test.describe('the page of a document', () => {
       await expect(frame(page)).toBeVisible()
       await tab(page, 'page').click()
       await expect(page.locator('[data-editor-sidebar]')).toBeVisible()
-      await expect(page.locator('[data-spec-documents]')).toBeVisible()
+      await expect(page.locator('[data-phase-line]')).toBeVisible()
+      expect(await isInDocumentMenu(page, '[data-download-spec]')).toBe(true)
       await expectNoSeriousViolations(page)
       await tab(page, 'agent').click()
       await expect(drawer(page)).toBeVisible()

@@ -1,0 +1,9 @@
+id: damaged-by-the-own-documents
+title: Without documents of its own, a test finds those that stand in for the knowledge base
+workflow: refund-question
+at: 2027-02-01T09:00:00Z
+person: { account: mia, roles: [role:employee] }
+input: { question: "What does a customer get for damaged goods, with a photo?" }
+expect:
+  result: answered
+  output: ["${output.percent} == 100"]

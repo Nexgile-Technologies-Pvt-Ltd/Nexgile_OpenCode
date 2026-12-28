@@ -31,11 +31,14 @@ const ORDER_ROWS = { none: 'writes its own studio.runtime.ordered or studio.runt
 
 const GZIP = 'application/gzip'
 
+export const releaseEnvOf = (deps: AppDeps): ReleaseEnv => ({
+  ...studioEnv(deps), notifier: deps.notifier, namesOwners: (orgId) => deps.flags.isEnabled('studio.gaps.lib', { orgId }),
+  asksKnownAnswers: (orgId) => deps.flags.isEnabled('studio.gaps.dat', { orgId }),
+  encryptForOrg: (tx, c, plaintext) => deps.keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => deps.keys.decryptForOrg(tx, c, value),
+})
+
 export function studioReleaseHandlers(deps: AppDeps): Handlers<typeof STUDIO_RELEASE_ROUTES> {
-  const env: ReleaseEnv = {
-    ...studioEnv(deps), notifier: deps.notifier, namesOwners: (orgId) => deps.flags.isEnabled('studio.gaps.lib', { orgId }),
-    encryptForOrg: (tx, c, plaintext) => deps.keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => deps.keys.decryptForOrg(tx, c, value),
-  }
+  const env = releaseEnvOf(deps)
   const who = (ctx: RequestContext): ReleaseActor => ({ ...actorOf(ctx), ...standingIn(ctx) })
   /** A step that lets something out: the person at the keyboard has to be the one who signed in. */
   const lately = (ctx: RequestContext): void => requireRecentAuth(ctx, L.recentMinutes * 60)

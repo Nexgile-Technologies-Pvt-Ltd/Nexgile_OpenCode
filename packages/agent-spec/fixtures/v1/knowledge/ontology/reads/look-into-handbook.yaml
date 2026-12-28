@@ -1,0 +1,26 @@
+id: look-into-handbook
+title: Look into the handbook
+connection: handbook
+call: { search: "${input.question}", by: both, limit: 5 }
+use: explain
+input:
+  type: object
+  properties:
+    question: { type: string, title: What to look for, minLength: 1, maxLength: 500 }
+  required: [question]
+output:
+  type: array
+  maxItems: 5
+  items:
+    type: object
+    properties:
+      title: { type: string }
+      address: { type: string }
+      version: { type: string }
+      place: { type: string }
+      text: { type: string }
+    required: [title, address, version, place, text]
+state: approved
+source: { kind: person, ref: Mia Berg }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

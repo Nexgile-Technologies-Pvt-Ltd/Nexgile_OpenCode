@@ -69,7 +69,7 @@ export interface AreaOverview {
 export const actionsOf = ({ agent, pkg }: AgentInUse): Action[] =>
   agent.tools.map(toolOf).flatMap(({ kind, id }) => (kind === 'action' && pkg.actions[id] ? [pkg.actions[id]] : []))
 
-type ModelsOfArea = Readonly<Record<string, Pick<ModelSettings['areas'][string][string], 'connection' | 'model'>>>
+type ModelsOfArea = Readonly<Record<string, Pick<ModelSettings['areas'][string][string], 'connection' | 'model'> & { next?: ReadonlyArray<Pick<ModelSettings['areas'][string][string], 'connection' | 'model'>> }>>
 
 /** Which of these stops hold this agent, and whether anything is left that it can do. */
 export function stoppedBy(one: AgentInUse, stops: readonly OpenStop[], models: ModelsOfArea, accounts: Readonly<Record<string, string>> = {}): Pick<AgentOverview, 'state' | 'stops'> {
@@ -91,7 +91,11 @@ export function stoppedBy(one: AgentInUse, stops: readonly OpenStop[], models: M
         return workflows.every((workflow) => isWorkflowStopped(workflow.id)) ? 'stopped' : 'partly_stopped'
       case 'tool': return tools.some((tool) => tool.id === id) ? 'partly_stopped' : 'active'
       case 'model': case 'connection': {
-        if (model && id === model[covers]) return allowsReserve && models.reserve ? 'partly_stopped' : 'stopped'
+        if (model && id === model[covers]) {
+          // The list of the role, or without one the reserve of the main role
+          const others = model.next ?? (agent.model === 'main' && models.reserve ? [models.reserve] : [])
+          return allowsReserve && others.some((one) => one[covers] !== id) ? 'partly_stopped' : 'stopped'
+        }
         return covers === 'connection' && names.has(id!) ? 'partly_stopped' : 'active'
       }
       // one run says nothing about the others

@@ -128,6 +128,7 @@
       "name": "@nexgile/agent-console",
       "version": "0.0.0",
       "dependencies": {
+        "@nexgile/agent-connectors": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",
         "react": "^18.3.1",
         "react-dom": "^18.3.1",
@@ -150,6 +151,7 @@
         "@nexgile/agent-runtime": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",
         "@nexgile/db": "workspace:*",
+        "@nexgile/text-recognition": "workspace:*",
         "jose": "^6.0.0",
         "yaml": "^2.8.2",
         "zod": "4.6.7",
@@ -289,12 +291,10 @@
         "@nexgile/shared": "workspace:*",
         "@nexgile/spec-editor": "workspace:*",
         "@nexgile/spec-model": "workspace:*",
+        "@nexgile/text-recognition": "workspace:*",
         "@nexgile/text-vectors": "workspace:*",
         "@node-saml/node-saml": "5.2.0",
         "@resvg/resvg-wasm": "2.6.2",
-        "@tesseract.js-data/deu": "1.0.0",
-        "@tesseract.js-data/eng": "1.0.0",
-        "@tesseract.js-data/osd": "1.0.0",
         "@ts-audio/aac": "0.3.0",
         "@ts-audio/core": "0.3.0",
         "@ts-audio/mp3": "0.3.0",
@@ -314,7 +314,6 @@
         "pdf-parse-tt-message-gone": "^1.1.2",
         "postal-mime": "^4.3.0",
         "sherpa-onnx-node": "2.0.4",
-        "tesseract.js-core": "7.0.0",
         "turndown": "7.2.2",
         "y-protocols": "1.0.7",
         "yjs": "13.6.33",
@@ -359,6 +358,7 @@
         "@nexgile/agent-ontology": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",
         "@nexgile/app-ui": "workspace:*",
+        "@nexgile/feedback-button": "workspace:*",
         "@nexgile/platform-client": "workspace:*",
         "@nexgile/shared": "workspace:*",
         "@nexgile/spec-editor": "workspace:*",
@@ -451,6 +451,7 @@
         "@nexgile/agent-spec": "workspace:*",
         "@nexgile/db": "workspace:*",
         "@nexgile/redaction": "workspace:*",
+        "@nexgile/text-recognition": "workspace:*",
         "@nexgile/text-vectors": "workspace:*",
         "fflate": "0.8.2",
         "htmlparser2": "10.1.0",
@@ -595,6 +596,10 @@
         "@nexgile/redaction": "workspace:*",
         "postgres": "4.3.0",
       },
+    },
+    "packages/feedback-button": {
+      "name": "@nexgile/feedback-button",
+      "version": "1.0.1",
     },
     "packages/pi-agent-server": {
       "name": "@nexgile/pi-agent-server",
@@ -796,6 +801,17 @@
       },
       "peerDependencies": {
         "zod": "^4.0.0",
+      },
+    },
+    "packages/text-recognition": {
+      "name": "@nexgile/text-recognition",
+      "version": "0.0.0",
+      "dependencies": {
+        "@tesseract.js-data/deu": "1.0.0",
+        "@tesseract.js-data/eng": "1.0.0",
+        "@tesseract.js-data/osd": "1.0.0",
+        "heic-decode": "2.1.0",
+        "tesseract.js-core": "7.0.0",
       },
     },
     "packages/text-vectors": {
@@ -1524,6 +1540,8 @@
 
     "@nexgile/electron": ["@nexgile/electron@workspace:apps/electron"],
 
+    "@nexgile/feedback-button": ["@nexgile/feedback-button@workspace:packages/feedback-button"],
+
     "@nexgile/pi-agent-server": ["@nexgile/pi-agent-server@workspace:packages/pi-agent-server"],
 
     "@nexgile/platform-api": ["@nexgile/platform-api@workspace:apps/platform-api"],
@@ -1549,6 +1567,8 @@
     "@nexgile/spec-editor": ["@nexgile/spec-editor@workspace:packages/spec-editor"],
 
     "@nexgile/spec-model": ["@nexgile/spec-model@workspace:packages/spec-model"],
+
+    "@nexgile/text-recognition": ["@nexgile/text-recognition@workspace:packages/text-recognition"],
 
     "@nexgile/text-vectors": ["@nexgile/text-vectors@workspace:packages/text-vectors"],
 

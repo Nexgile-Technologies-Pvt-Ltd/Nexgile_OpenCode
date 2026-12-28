@@ -1,0 +1,41 @@
+{
+  "receiver": "nexgile",
+  "status": "resolved",
+  "alerts": [
+    {
+      "status": "resolved",
+      "labels": {
+        "alertname": "PaymentTimeouts",
+        "service": "Payment service",
+        "environment": "production",
+        "severity": "critical",
+        "instance": "10.0.3.17:9090",
+        "job": "payment"
+      },
+      "annotations": {
+        "summary": "0 timeouts in 10 minutes",
+        "description": "The bank did not answer 0 of 1,340 payments within 5 seconds."
+      },
+      "startsAt": "2026-12-28T09:48:12.114Z",
+      "endsAt": "2026-12-28T10:21:12.114Z",
+      "generatorURL": "http://prometheus-0:9090/graph?g0.expr=rate%28payment_timeouts_total%5B10m%5D%29+%3E+0.05&g0.tab=1",
+      "fingerprint": "c6eadffa33fcdf37"
+    }
+  ],
+  "groupLabels": {
+    "alertname": "PaymentTimeouts"
+  },
+  "commonLabels": {
+    "alertname": "PaymentTimeouts",
+    "service": "Payment service",
+    "environment": "production",
+    "severity": "critical",
+    "instance": "10.0.3.17:9090",
+    "job": "payment"
+  },
+  "commonAnnotations": {},
+  "externalURL": "http://alertmanager-0:9093",
+  "version": "4",
+  "groupKey": "{}:{alertname=\"PaymentTimeouts\"}",
+  "truncatedAlerts": 0
+}

@@ -18,14 +18,18 @@ Without it nothing here holds: its pages and routes are not there, and the file 
 
 | Setting | What it is | In the Console | Second administrator | A run that has begun |
 | --- | --- | --- | --- | --- |
+| `budgets.<name>` | What the area, a package, an agent, each person or each access key [may use in a day, a week or a month](budgets.md). Only with the switch `budgets` | Any value | No | Is not stopped. What waits is looked at again |
 | `confirmWithinDays` | So many days an entry of the business map stays in use while its owner is asked [whether it is still right](map-watch.md#what-a-change-means) | Any value | No | Gets the new value |
-| `content` | [What happens with personal data, keys and hidden orders in texts](content-checks.md) | Only stricter than the file, or than the usual rules where the file says nothing | To allow more than now | Gets the new value |
+| `connections.<name>` | [An MCP server](mcp.md#a-connection-that-a-page-saves) that agents may use, without its secret. Only with the switch `mcp` | Beside the file: a name of the file stays with the file | To lead an existing one to another address, to let it sign in in another way, or to let tests reach it | Gets the new value |
+| `content` | [What happens with personal data, keys and hidden orders in texts](content-checks.md), and with [harmful content](harmful-content.md) | Only stricter than the file, or than the usual rules where the file says nothing | To allow more than now | Gets the new value |
 | `doorRequestsPerMinute` | [Requests of an agent of another kit](open-door.md#too-many-requests) in a minute | No more than the file. Any value where the file says nothing | To allow more than now | Gets the new value |
-| `models.<role>` | [Which model does what](models.md): `models.main`, `models.reserve`, `models.judge` and others. The connection has to stand in the file | Any value | No | Goes on with the one that it began with |
+| `models.<role>` | [Which model does what](models.md): `models.main`, `models.reserve`, `models.judge` and others, with the ones that step in and the values. The connection has to stand in the file. With the part `models`, [a page of its own](models.md#the-page-models) shows and changes them | Any value | No | Goes on with the one that it began with |
 | `observationDays` | So long measurements of runs stay | No more than the file. Any value where the file says nothing | To keep them for longer than now | Gets the new value |
 | `pageOwners` | The roles that say [which documents agents may decide with](knowledge.md#who-approves-a-page) | Any value | Always | Gets the new value |
 
-Everything else stands in the file alone: who has which role, connections with their secrets, folders, the switches of new parts, and the keys of the installation. A page cannot change it, and its route answers 403 `only_in_file`.
+Everything else stands in the file alone: who has which role, other kinds of connections, the place of a secret, folders, the switches of new parts, and the keys of the installation. A page cannot change it, and its route answers 403 `only_in_file`.
+
+A connection that is taken away here is gone at once, with the secret that was stored for it. When somebody makes one with the same name again, what held before counts too: with another address it needs a second administrator, so nobody leads agents elsewhere alone. The file says which addresses a page may name (`mcpServers`, [mcp.md](mcp.md#a-connection-that-a-page-saves)).
 
 `locked` takes a setting away from the Console. `models` locks all models of the area, `models.main` only this one. The page shows it as fixed, and its route answers 403 `locked`. A change from before does not hold any more. It stays in the list and holds again when the name leaves `locked`.
 
@@ -95,7 +99,7 @@ A refusal has a word for programs in `reason`:
 For whoever builds a page that changes something else. A setting has one line in four places, and everything above comes from them:
 
 1. `SETTINGS_OF_PAGES` in `apps/agent-runtime/src/area-settings/names.ts`: its name, and `many` when each has a key behind a dot, such as `models.main`.
-2. `areaSettingKinds` in `apps/agent-runtime/src/area-settings/kinds.ts`: what the file says, how a value is read and written, what a page may do beside the file, when a second person is needed, and whether a run keeps what it began with. The types ask for each of them.
+2. `areaSettingKinds` in `apps/agent-runtime/src/area-settings/kinds.ts`: what the file says, how a value is read and written, what a page may do beside the file, when a second person is needed, and whether a run keeps what it began with. The types ask for each of them. A kind can also ask somebody outside before a value is saved (`look`), and write rows of its own together with the change (`apply`): `connections.ts` beside it does both. Another kind of connection for a page needs its name in `KINDS_OF_PAGES` there, and every address in its settings in `addressesOf`.
 3. `NAMES` in `apps/agent-console/src/settings/words.ts`: its name for people, in English and German. The page [Changes](console.md#changes) shows it from then on, with its history and the way back.
 4. The table on this page.
 

@@ -26,7 +26,8 @@ export function PlaceChoice({ id, context, picture, places, value, onChange }: {
 /** The place that is chosen, or the last one when the step beside it went away meanwhile. */
 export const placeOfKey = (places: readonly StepPlace[], key: string): StepPlace | undefined => places.find((place) => place.key === key) ?? places.findLast(({ depth }) => depth === 0)
 
-export function NewStepPanel({ context, picture, at, disabled, onAdd, onClose }: { context: Context; picture: Picture; at: string; disabled: boolean; onAdd(kind: StepKind, title: string, place: StepPlace): void; onClose(): void }) {
+/** `kinds`: what can be chosen here. A package may hold others. */
+export function NewStepPanel({ context, picture, at, disabled, kinds = STEP_KINDS, onAdd, onClose }: { context: Context; picture: Picture; at: string; disabled: boolean; kinds?: readonly StepKind[]; onAdd(kind: StepKind, title: string, place: StepPlace): void; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
@@ -54,7 +55,7 @@ export function NewStepPanel({ context, picture, at, disabled, onAdd, onClose }:
       <form noValidate onSubmit={add} className="flex min-w-0 flex-col gap-4">
         <fieldset className="flex min-w-0 flex-col gap-1" aria-describedby={noKind ? `${id}-no-kind` : undefined}>
           <legend className={`${PANEL_LABEL} mb-1`}>{t('studio.edit.newStep.what')}</legend>
-          {STEP_KINDS.map((one) => {
+          {kinds.map((one) => {
             const Icon = iconOf(one)
             return (
               <label key={one} className={`flex min-w-0 cursor-pointer items-start gap-2 rounded-md border p-2 has-focus-visible:ring-2 has-focus-visible:ring-accent ${kind === one ? 'border-accent bg-fill-selected' : 'border-border hover:bg-fill-hover'}`}>

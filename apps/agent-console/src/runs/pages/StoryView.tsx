@@ -86,7 +86,7 @@ export function Values({ facts, state, bytes = 0 }: { facts: readonly Fact[]; st
     <>
       {facts.length > 0 && (
         <dl className="mt-1 ml-4 space-y-0.5 text-label">
-          {facts.map(({ label, values, more }, index) => {
+          {facts.map(({ label, values, more, pages = [] }, index) => {
             const text = values.map(({ name, value }) => (name === '' ? value : `${name}: ${value}`)).join(' · ')
             return (
               <div key={index} className="flex flex-wrap gap-x-2">
@@ -95,6 +95,11 @@ export function Values({ facts, state, bytes = 0 }: { facts: readonly Fact[]; st
                   {text}
                   {more && ` · ${more}`}
                   <GivenFiles text={text} />
+                  {pages.map(({ name, to }) => (
+                    <Link key={to} to={to} className="ms-2 underline underline-offset-2">
+                      {t('runs.fact.asRead', { title: name })}
+                    </Link>
+                  ))}
                 </dd>
               </div>
             )

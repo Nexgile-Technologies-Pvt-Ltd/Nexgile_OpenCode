@@ -7,19 +7,24 @@ import { apiFileRoute } from './api-file.ts'
 import { areaAccountRoutes } from './area-accounts.ts'
 import { areaSettingRoutes } from './area-settings.ts'
 import { boxRoutes } from './box.ts'
+import { budgetRoutes } from './budgets.ts'
 import { channelRoutes } from './channels.ts'
 import { connectRoutes } from './connect.ts'
 import { connectionRoutes } from './connections.ts'
+import { mcpServerRoutes } from './mcp-servers.ts'
 import { conversationRoutes } from './conversations.ts'
 import { decisionRoutes } from './decision.ts'
 import { doorRoutes } from './door.ts'
+import { filePageRoutes } from './file-pages.ts'
 import { fileRoutes } from './files.ts'
 import { findRunRoutes } from './find-runs.ts'
 import { healthRoutes } from './health.ts'
 import { identityRoutes } from './identities.ts'
 import { inboxRoutes } from './inbox.ts'
 import { meRoutes } from './me.ts'
+import { knowledgeBaseRoutes } from './knowledge-bases.ts'
 import { memoryRoutes } from './memory.ts'
+import { modelRoutes } from './models.ts'
 import { myConnectionRoutes } from './my-connections.ts'
 import { outsideRoutes } from './outside.ts'
 import { pageRoutes } from './pages.ts'
@@ -44,6 +49,7 @@ export const ROUTES: readonly Route[] = [
   ...signInRoutes,
   ...meRoutes,
   ...connectionRoutes,
+  ...mcpServerRoutes,
   ...myConnectionRoutes,
   ...areaAccountRoutes,
   ...connectRoutes,
@@ -52,6 +58,7 @@ export const ROUTES: readonly Route[] = [
   ...accessKeyRoutes,
   ...identityRoutes,
   ...agentRoutes,
+  ...budgetRoutes,
   ...releaseRoutes,
   ...runTroubleRoutes,
   ...troubleRoutes,
@@ -60,12 +67,15 @@ export const ROUTES: readonly Route[] = [
   ...studioRoutes,
   ...sourceRoutes,
   ...pageRoutes,
+  ...knowledgeBaseRoutes,
   ...memoryRoutes,
   ...boxRoutes,
   ...areaSettingRoutes,
+  ...modelRoutes,
   ...toolRoutes,
   ...startRoutes,
   ...fileRoutes,
+  ...filePageRoutes,
   ...conversationRoutes,
   ...runRoutes,
   ...findRunRoutes,

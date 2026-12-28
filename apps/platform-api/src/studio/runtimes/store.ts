@@ -61,7 +61,8 @@ export function runtimeJson(r: RuntimeRow, now: number, hidden: Hidden = NOTHING
     clockBehindMs: Math.abs(r.clockBehindMs) > CLOCK_SHOWN_MS ? r.clockBehindMs : null,
     takes: said?.takes ?? [],
     health: said?.health ?? null,
-    areas: said?.areas.map((area) => ({ ...area, active: area.active.filter(({ digest }) => !hidden.digests.has(digest)), models: area.models ?? [], files: area.files ?? false })) ?? [],
+    // not its databases: they are for those who may see a project (tables/places.ts)
+    areas: said?.areas.map(({ databases: _, ...area }) => ({ ...area, active: area.active.filter(({ digest }) => !hidden.digests.has(digest)), models: area.models ?? [], files: area.files ?? false })) ?? [],
   }
 }
 

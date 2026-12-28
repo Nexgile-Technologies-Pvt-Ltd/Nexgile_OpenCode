@@ -1,6 +1,6 @@
 export { openDatabase } from './catalogue.ts'
 export { createSqlConnector } from './connector.ts'
-export type { SqlConnection, SqlConnector, SqlConnectorOptions } from './connector.ts'
+export type { ConnectedCatalogue, SqlConnection, SqlConnector, SqlConnectorOptions } from './connector.ts'
 export type { AccountReport } from './driver.ts'
 export { databaseForms } from './forms.ts'
 export type { DatabaseForm, FormField } from './forms.ts'

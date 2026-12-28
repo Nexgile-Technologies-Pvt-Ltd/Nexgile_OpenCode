@@ -1,0 +1,9 @@
+id: order-product
+title: is an order for
+from: { object: order, fields: [product] }
+to: { object: product, fields: [product_no] }
+many: from
+state: approved
+source: { kind: database, ref: warehouse, place: sales.orders.prod_id, found_by: { method: key } }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

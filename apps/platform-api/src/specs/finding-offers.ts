@@ -9,11 +9,13 @@
  *   what the first one made.
  * - The change is written only where the words it was offered for still stand (`unchangedPassages`), checked in the change of the live
  *   document itself. Text that somebody writes at the same moment cannot come between.
+ * - RVW-5: the answer that a person gave to a question about the finding goes the same way (`PickChange`).
  * - Accepting at once is a decision like any other: by the right on the document that changes, all of one document together, and never on
  *   an approved document, which it would open again.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { CommentSource, OfferReason, OfferSide, SPECS_OFFER_ROUTES, SuggestionSourceRef, TakeBackReason, TakenBack, TakenOffer } from '@nexgile/platform-client'
+import type { CommentOffer, CommentSource, OfferReason, OfferSide, SPECS_OFFER_ROUTES, SuggestionSourceRef, TakeBackReason, TakenBack, TakenOffer } from '@nexgile/platform-client'
+import type { SpecAnchor } from '@nexgile/spec-editor'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
@@ -22,18 +24,56 @@ import { changeOf, type FindingChanges } from './comment-kinds.ts'
 import { actorOf, OWN_AUDIT, sharedDocumentResource, WRITES } from './http.ts'
 import { createWrittenSuggestion, decideSuggestions, offerWriter, SUGGESTION_CREATES, suggestionsEnv, takeBackAccepted, withdrawSuggestion, type SuggestionActor, type SuggestionsEnv } from './suggestions.ts'
 
-interface FindingRow extends FindingChanges {
+/** RVW-5: the question that a suggestion answers, and which of the agent's answers it is; both null for the change of the finding itself. */
+interface Answered {
+  answerTo: string | null
+  answer: string | null
+}
+
+export interface TakeInput {
+  side: OfferSide
+  accept: boolean
+  /** Whether a change of this side that is there already is this one: a press a second time, or of somebody else. */
+  isThis: (there: Answered & { id: string }) => boolean
+}
+
+export interface FindingRow extends FindingChanges {
   status: 'open' | 'resolved'
   /** Who wrote it: the source of its change. */
   source: CommentSource | null
   sourceRef: SuggestionSourceRef | null
 }
 
-interface WaitingRow {
+interface WaitingRow extends Answered {
   id: string
   documentId: string
   side: OfferSide | null
 }
+
+/** The change that goes into the text for a finding. */
+export interface PickedChange {
+  offer: Pick<CommentOffer, 'change' | 'text'>
+  documentId: string
+  anchor: SpecAnchor
+  /** Where it comes from, which the suggestion says. */
+  by: Pick<SuggestionActor, 'source' | 'sourceDetails'>
+  /** It says something else by now than the person saw. */
+  isRewritten: boolean
+  /** The other findings that it settles. */
+  settles?: readonly string[] | undefined
+}
+/** `hasOther`: another change for the finding waits. */
+export type PickChange = (tx: OrgTx, finding: FindingRow, hasOther: boolean) => PickedChange | OfferReason | Promise<PickedChange | OfferReason>
+
+/** The change that the finding itself offers for `side`. */
+const itsOwn = (side: OfferSide, seen: string | undefined): PickChange => (_, finding) => {
+  const change = changeOf(finding, side)
+  if (!change) return 'no_offer'
+  return { ...change, by: { source: finding.source ?? 'agent', sourceDetails: { ...(finding.sourceRef ?? {}) } }, isRewritten: seen !== undefined && seen !== change.offer.text }
+}
+
+/** To accept what waits, and nothing else: there is no change to write when it does not wait any more. */
+const nothingNew: PickChange = (_tx, _finding, hasOther) => (hasOther ? 'other_waits' : 'not_waiting')
 
 /** Holds the finding until the transaction ends. Not `for update`: the suggestion that is stored meanwhile names the thread, which only needs its key. */
 async function holdFinding(tx: OrgTx, documentId: string, threadId: string): Promise<FindingRow | null> {
@@ -48,7 +88,7 @@ async function holdFinding(tx: OrgTx, documentId: string, threadId: string): Pro
 
 async function waitingFor(tx: OrgTx, threadId: string): Promise<WaitingRow | null> {
   const rows = await tx.named('specs.offers.waiting')<WaitingRow>`
-    select id, document_id as "documentId", source_ref->>'offer' as side from spec_suggestions
+    select id, document_id as "documentId", source_ref->>'offer' as side, source_ref->>'answerTo' as "answerTo", source_ref->>'answer' as answer from spec_suggestions
     where org_id = ${tx.orgId} and answers_thread_id = ${threadId} and status = 'pending'
     order by created_at desc, id desc limit 1`
   return rows[0] ?? null
@@ -58,27 +98,29 @@ const refused = (threadId: string, reason: OfferReason, waiting?: WaitingRow): T
 const waits = (threadId: string, suggestionId: string, documentId: string): TakenOffer => ({ threadId, state: 'waits', reason: null, suggestionId, documentId })
 
 /** The suggestion of one finding: the one that waits for it already, or a new one. */
-async function suggestOffer(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, threadId: string, { side, accept: quiet, seen }: { side: OfferSide; accept: boolean; seen: string | undefined }): Promise<TakenOffer> {
+async function suggestOffer(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, threadId: string, { side, accept: quiet, isThis }: TakeInput, pick: PickChange): Promise<TakenOffer> {
   return env.db.withOrg(
     orgId,
     async (tx) => {
       const finding = await holdFinding(tx, documentId, threadId)
       if (!finding) return refused(threadId, 'gone')
       if (finding.status === 'resolved') return refused(threadId, 'settled')
-      const change = changeOf(finding, side)
-      if (!change) return refused(threadId, 'no_offer')
-      const elsewhere = change.documentId !== documentId
       const isTheirs = async (there: string, action: SpecsAction) => there === documentId || (await documentActions(tx, actor, there)).includes(action)
-      if (!(await isTheirs(change.documentId, 'document.suggest'))) return refused(threadId, 'may_not_suggest')
       const waiting = await waitingFor(tx, threadId)
-      if (waiting && waiting.side === side) return waits(threadId, waiting.id, waiting.documentId)
+      if (waiting && waiting.side === side && isThis(waiting) && (await isTheirs(waiting.documentId, 'document.suggest'))) return waits(threadId, waiting.id, waiting.documentId)
+      const change = await pick(tx, finding, waiting !== null)
       // whoever may not open the document it waits in is not told which one that is
-      if (waiting) return refused(threadId, 'other_waits', (await isTheirs(waiting.documentId, 'document.read')) ? waiting : undefined)
-      if (seen !== undefined && seen !== change.offer.text) return refused(threadId, 'rewritten')
-      const by: SuggestionActor = { ...actor, source: finding.source ?? 'agent', sourceDetails: { ...(finding.sourceRef ?? {}), offer: side } }
+      const otherWaits = async () => refused(threadId, 'other_waits', waiting && (await isTheirs(waiting.documentId, 'document.read')) ? waiting : undefined)
+      if (typeof change === 'string') return change === 'other_waits' ? otherWaits() : refused(threadId, change)
+      const elsewhere = change.documentId !== documentId
+      if (!(await isTheirs(change.documentId, 'document.suggest'))) return refused(threadId, 'may_not_suggest')
+      if (waiting) return otherWaits()
+      if (change.isRewritten) return refused(threadId, 'rewritten')
+      const by: SuggestionActor = { ...actor, source: change.by.source, sourceDetails: { ...change.by.sourceDetails, offer: side } }
       try {
         const made = await createWrittenSuggestion(env, by, orgId, change.documentId, {
           answersThreadId: threadId,
+          settlesThreadIds: change.settles,
           quiet,
           write: (live, adapter, kind) => {
             const [at] = adapter.unchangedPassages(live, kind, [change.anchor])
@@ -124,14 +166,14 @@ async function acceptThere(env: SuggestionsEnv, actor: SuggestionActor, orgId: s
 }
 
 /** A finding that is settled already by the change of this side: the same press a second time, or of somebody else at this moment. */
-async function settledAlready(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, item: TakenOffer, side: OfferSide): Promise<TakenOffer> {
+async function settledAlready(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, item: TakenOffer, { side, isThis }: TakeInput): Promise<TakenOffer> {
   const rows = await env.db.withOrg(
     orgId,
     async (tx) => {
-      const found = await tx.named('specs.offers.settled')<{ id: string; documentId: string }>`
-        select s.id, s.document_id as "documentId" from spec_comment_threads t join spec_suggestions s on s.org_id = t.org_id and s.id = t.settled_by
+      const found = await tx.named('specs.offers.settled')<Answered & { id: string; documentId: string }>`
+        select s.id, s.document_id as "documentId", s.source_ref->>'answerTo' as "answerTo", s.source_ref->>'answer' as answer from spec_comment_threads t join spec_suggestions s on s.org_id = t.org_id and s.id = t.settled_by
         where t.org_id = ${tx.orgId} and t.id = ${item.threadId} and t.document_id = ${documentId} and t.status = 'resolved' and s.status = 'accepted' and s.source_ref->>'offer' = ${side}`
-      const isTheirs = found[0] !== undefined && (found[0].documentId === documentId || (await documentActions(tx, actor, found[0].documentId)).includes('document.read'))
+      const isTheirs = found[0] !== undefined && isThis(found[0]) && (found[0].documentId === documentId || (await documentActions(tx, actor, found[0].documentId)).includes('document.read'))
       return isTheirs ? found : []
     },
     { userId: actor.userId, name: 'specs.offers.settled' },
@@ -139,17 +181,24 @@ async function settledAlready(env: SuggestionsEnv, actor: SuggestionActor, orgId
   return rows[0] ? { threadId: item.threadId, state: 'accepted', reason: null, suggestionId: rows[0].id, documentId: rows[0].documentId } : item
 }
 
-export async function takeOffers(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: { threadIds: readonly string[]; texts?: readonly string[] | undefined; side: OfferSide; accept: boolean }): Promise<TakenOffer[]> {
+export function takeOffers(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: { threadIds: readonly string[]; texts?: readonly string[] | undefined; waiting?: readonly string[] | undefined; side: OfferSide; accept: boolean }): Promise<TakenOffer[]> {
+  const { waiting } = input
+  if (waiting) return takeChanges(env, actor, orgId, documentId, new Map(input.threadIds.map((id) => [id, nothingNew])), { side: input.side, accept: input.accept, isThis: (there) => waiting.includes(there.id) })
+  const picks = new Map(input.threadIds.map((id, i) => [id, itsOwn(input.side, input.texts?.[i])]))
+  return takeChanges(env, actor, orgId, documentId, picks, { side: input.side, accept: input.accept, isThis: (there) => there.answerTo === null })
+}
+
+/** Puts the change that is picked for each finding into the text, as one press does. */
+export async function takeChanges(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, picks: ReadonlyMap<string, PickChange>, input: TakeInput): Promise<TakenOffer[]> {
   const items = new Map<string, TakenOffer>()
-  const seen = new Map(input.threadIds.map((id, i) => [id, input.texts?.[i]]))
-  for (const [threadId, text] of seen) items.set(threadId, await suggestOffer(env, actor, orgId, documentId, threadId, { ...input, seen: text }))
+  for (const [threadId, pick] of picks) items.set(threadId, await suggestOffer(env, actor, orgId, documentId, threadId, input, pick))
   if (input.accept) {
     const waiting = [...items.values()].filter((item) => item.state === 'waits')
     for (const there of new Set(waiting.map((item) => item.documentId!))) {
       for (const item of await acceptThere(env, actor, orgId, there, waiting.filter((one) => one.documentId === there))) items.set(item.threadId, item)
     }
   }
-  for (const item of items.values()) if (item.reason === 'settled' || item.reason === 'not_accepted') items.set(item.threadId, await settledAlready(env, actor, orgId, documentId, item, input.side))
+  for (const item of items.values()) if (item.reason === 'settled' || item.reason === 'not_accepted') items.set(item.threadId, await settledAlready(env, actor, orgId, documentId, item, input))
   return [...items.values()]
 }
 
@@ -215,8 +264,8 @@ export function offerHandlers(deps: AppDeps): Handlers<typeof SPECS_OFFER_ROUTES
       rateLimit: SUGGESTION_CREATES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        const { threadIds, texts, side = 'here', accept = false } = body
-        return { items: await takeOffers(env(), actorOf(ctx), params.orgId, params.documentId, { threadIds, texts, side, accept }) }
+        const { threadIds, texts, waiting, side = 'here', accept = false } = body
+        return { items: await takeOffers(env(), actorOf(ctx), params.orgId, params.documentId, { threadIds, texts, waiting, side, accept }) }
       },
     },
 

@@ -23,6 +23,7 @@ import type { Suggestion } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
+import { approvedNotice } from './support/document-actions.ts'
 import { caretAtEndOf, editorSpec, lockDocument, openDocument, seedDocument, SPEC_NAME, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -190,7 +191,7 @@ test('roles: a Viewer and a Commenter step but cannot decide; an approved docume
   await lockDocument(team, documentId, 'approved')
   const owner = team.owner.page
   await openDocument(owner, team, target, 'requirements')
-  await expect(owner.locator('[data-approved-banner]')).toBeVisible()
+  await expect(approvedNotice(owner)).toBeVisible()
   await expect(counter(owner)).toHaveText('1 / 9', { timeout: 15_000 })
   await acceptButton(owner).focus()
   await owner.keyboard.press('Enter')

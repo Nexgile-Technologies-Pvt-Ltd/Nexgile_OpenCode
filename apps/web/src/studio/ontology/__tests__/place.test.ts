@@ -3,14 +3,17 @@ import { expect, test } from 'bun:test'
 import { askFor, filterCount, NO_FILTERS, placeOf, queryOf, type MapPlace } from '../place'
 
 const search = (query: Record<string, string | null>) => new URLSearchParams(Object.entries(query).filter((pair): pair is [string, string] => pair[1] !== null)).toString()
+const NOTHING_OPEN: MapPlace = { filters: NO_FILTERS, view: null, entry: null, page: null, work: null }
 
 test('what is open and every filter come back from the address as they were', () => {
   const places: MapPlace[] = [
-    { filters: NO_FILTERS, entry: null, page: null },
-    { filters: { state: 'approved', kind: 'action', risk: 'high', owner: 'role:finance-lead', source: 'document Handbook & rules.pdf', search: 'größe 退款 المبلغ 🙂' }, entry: { kind: 'rule', id: 'refund-limit' }, page: null },
-    { filters: { ...NO_FILTERS, state: 'all', owner: 'none' }, entry: null, page: 'together' },
-    { filters: NO_FILTERS, entry: null, page: 'drafts' },
-    { filters: NO_FILTERS, entry: null, page: 'people' },
+    { ...NOTHING_OPEN },
+    { filters: { state: 'approved', kind: 'action', risk: 'high', owner: 'role:finance-lead', source: 'document Handbook & rules.pdf', search: 'größe 退款 المبلغ 🙂' }, entry: { kind: 'rule', id: 'refund-limit' }, view: 'questions', page: null, work: null },
+    { filters: { ...NO_FILTERS, state: 'all', owner: 'none' }, view: 'all', entry: null, page: 'together', work: null },
+    { ...NOTHING_OPEN, page: 'drafts' },
+    { ...NOTHING_OPEN, page: 'people' },
+    { ...NOTHING_OPEN, page: 'number', view: 'questions' },
+    { ...NOTHING_OPEN, page: 'database', work: '0190c6e2-7f1e-7abc-8def-0123456789ab' },
   ]
   for (const place of places) expect(placeOf(`?${search(queryOf(place))}`)).toEqual(place)
   // the list that waits is the usual one, so its address stays short
@@ -18,9 +21,10 @@ test('what is open and every filter come back from the address as they were', ()
 })
 
 test('what no address of ours says is left out', () => {
-  for (const wrong of ['?state=x&kind=y&risk=z&page=w', '?entry=', '?entry=rule', '?entry=rule/', '?entry=dream/a', `?entry=rule/${'a'.repeat(65)}`, '?entry=../../a', '?owner=&source=&search=']) {
-    expect(placeOf(wrong), wrong).toEqual({ filters: NO_FILTERS, entry: null, page: null })
+  for (const wrong of ['?state=x&kind=y&risk=z&page=w', '?entry=', '?entry=rule', '?entry=rule/', '?entry=dream/a', `?entry=rule/${'a'.repeat(65)}`, '?entry=../../a', '?owner=&source=&search=', '?view=x', '?work=0190c6e2-7f1e-7abc-8def-0123456789ab']) {
+    expect(placeOf(wrong), wrong).toEqual(NOTHING_OPEN)
   }
+  expect(placeOf('?page=database&work=../../a')).toEqual({ ...NOTHING_OPEN, page: 'database' })
   // an entry is on top of a page
   expect(placeOf('?entry=rule/a&page=drafts')).toMatchObject({ entry: { kind: 'rule', id: 'a' }, page: null })
   const long = placeOf(`?search=${'a'.repeat(500)}&owner=${'b'.repeat(500)}&source=${'c'.repeat(2_000)}`).filters

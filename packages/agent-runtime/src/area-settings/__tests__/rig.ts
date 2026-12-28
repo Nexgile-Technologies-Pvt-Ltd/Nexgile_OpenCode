@@ -3,7 +3,7 @@ import type { Json } from '../../contracts/index.ts'
 import type { RuntimeKeys } from '../../record/case-keys.ts'
 import type { Store } from '../../store/index.ts'
 import { ManualClock } from '../../testing/index.ts'
-import { keyedKind, LiveSettings, oneKind, type SettingReading, SettingsDesk } from '../index.ts'
+import { keyedKind, LiveSettings, oneKind, type SettingApplied, type SettingReading, SettingsDesk } from '../index.ts'
 
 export const keysOf = (...names: string[]): RuntimeKeys => ({ current: names[0]!, keys: new Map(names.map((name, at) => [name, new Uint8Array(32).fill(name.length + at + 1)])) })
 
@@ -17,11 +17,15 @@ export interface Files {
   locked?: string[]
   twoPeople?: string[]
   isOn?: boolean
+  /** Doors stand beside those of a page. */
+  doors?: Record<string, string>
+  hasNoDoors?: boolean
 }
+export type DoorSeen = SettingApplied<string>
 const number = (value: Json): SettingReading<number> => (typeof value === 'number' ? { ok: true, value } : { ok: false, problems: [{ path: [], message: 'has to be a number' }] })
 const larger = (from: number, to: number) => (to > from ? [{ path: [], message: `is more than ${from}` }] : [])
 
-export const kindsOf = (files: Record<string, Files>) => ({
+export const kindsOf = (files: Record<string, Files>, doors: DoorSeen[] = []) => ({
   most: oneKind<number>({
     console: { how: 'stricter', than: 'written', join: Math.min }, looser: larger, second: 'looser', forRuns: 'at_once',
     ofFile: (area) => files[area]?.most ?? 100, isInFile: (area) => files[area]?.most !== undefined, read: (_area, value) => number(value), write: (value) => value,
@@ -40,6 +44,20 @@ export const kindsOf = (files: Record<string, Files>) => ({
       ...((now('rule') as number) < 3 && would.wall === undefined ? [{ path: [], message: 'a strict rule needs a wall' }] : []),
     ],
   }),
+  // where each leads: another way needs two people, also when somebody took it away in between
+  doors: keyedKind<string>({
+    key: /^[a-z]+$/, console: { how: 'beside' }, second: 'looser', remembers: true, forRuns: 'at_once',
+    looser: (from, to) => (to === from ? [] : [{ path: [], message: 'leads elsewhere' }]),
+    isThere: (area) => files[area]?.hasNoDoors !== true,
+    ofFile: (area) => files[area]?.doors ?? {},
+    read: (_area, value) => (typeof value === 'string' ? { ok: true, value } : { ok: false, problems: [{ path: [], message: 'is no way' }] }),
+    write: (value) => value,
+    look: async (_area, value) => (value === 'nowhere' ? [{ path: [], message: 'leads nowhere' }] : []),
+    async apply(_tx, change) {
+      if (change.after === 'broken') throw new Error('The door broke.')
+      doors.push(change)
+    },
+  }),
   owners: oneKind<string[]>({
     console: { how: 'free' }, second: 'always', forRuns: 'at_once',
     ofFile: (area) => files[area]?.owners ?? [], isInFile: (area) => files[area]?.owners !== undefined,
@@ -50,10 +68,11 @@ export const kindsOf = (files: Record<string, Files>) => ({
 export function programOn(store: Pick<Store, 'inArea' | 'asAdministrator'>, files: Record<string, Files> = {}, { keys = keysOf('test'), clock = new ManualClock('2027-01-28T09:00:00Z') } = {}) {
   const lines: Array<{ event: string } & Record<string, unknown>> = []
   const has = (area: string, list: 'locked' | 'twoPeople', name: string) => [name, name.split('.')[0]!].some((one) => files[area]?.[list]?.includes(one))
-  const kinds = kindsOf(files)
+  const doors: DoorSeen[] = []
+  const kinds = kindsOf(files, doors)
   const isLocked = (area: string, name: string) => has(area, 'locked', name)
   const say = (event: string, details: object) => void lines.push({ event, ...details })
   const live = new LiveSettings({ store, keys, clock, kinds, isOn: (area) => files[area]?.isOn ?? true, isLocked, log: { info: say, warn: say } })
   const desk = new SettingsDesk({ store, keys, clock, kinds, live, isLocked, isOnlyInFile: (name) => name === 'roles', needsTwo: (area, name) => has(area, 'twoPeople', name) })
-  return { live, desk, lines, clock, keys }
+  return { live, desk, lines, clock, keys, doors }
 }

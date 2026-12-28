@@ -38,6 +38,14 @@ export function initialTokenForm(): TokenFormValues {
   return { name: '', scopes: [], expiry: { kind: 'days', days: DEFAULT_EXPIRY_DAYS } }
 }
 
+/** Whether something that a page kept is such a form. A tab that is open since an older version may have kept another one. */
+export function isTokenForm(kept: unknown): kept is TokenFormValues {
+  const { name, scopes, expiry } = (kept ?? {}) as Record<keyof TokenFormValues, unknown>
+  if (typeof name !== 'string' || !Array.isArray(scopes) || !scopes.every(scope => typeof scope === 'string')) return false
+  const { kind, days, date } = (expiry ?? {}) as Record<string, unknown>
+  return (kind === 'days' && typeof days === 'number') || (kind === 'date' && typeof date === 'string')
+}
+
 /** Whether the role reaches the scope's lowest role, or an extra right of the member gives it. */
 export function scopeAllowed(info: Pick<ApiTokenScopeInfo, 'minRole' | 'auditor'>, who: OrgRole | MemberStanding): boolean {
   const { role, auditor } = standingOf(who)

@@ -21,8 +21,8 @@ export function sourceRefOf(actor: { source: SpecsSource; sourceDetails?: Sugges
   }
   // paths as they are: the next push compares them with the repository's files
   if (actor.source !== 'person' && actor.sourceDetails?.movedPaths?.length) Object.assign(out, { movedPaths: actor.sourceDetails.movedPaths })
-  // RVW-4: which side of a finding was taken is also said of one that a person wrote
-  if (actor.sourceDetails?.offer) out.offer = actor.sourceDetails.offer
+  // RVW-4: which side of a finding was taken is also said of one that a person wrote; RVW-5: and the question that it answers
+  for (const k of ['offer', 'answerTo', 'answer', 'because'] as const) if (actor.sourceDetails?.[k]) out[k] = actor.sourceDetails[k]
   const { word } = actor
   if (word) Object.assign(out, { wordKey: word.key, wordAuthor: word.author.slice(0, 200) }, word.at === null ? {} : { wordAt: word.at })
   return Object.keys(out).length > 0 ? (out as SuggestionSourceRef) : null

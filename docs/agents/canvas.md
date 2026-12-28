@@ -21,6 +21,9 @@ every screen, and moving a box can never make a change in a file.
 The search finds words in titles, ids and sentences. The address keeps the workflow and the step (`?workflow=refund&step=book`), so a link
 shows the same step to somebody else.
 
+With the switch `studio.gaps.flw`, [notes](notes.md) of the people who build stand beside the steps, and below the picture are the buttons to
+[save the project as a file and to take one in](package-as-file.md).
+
 Another view can put a word on the steps and more into the open step (`marks` of `WorkflowCanvas`). The [comparison of two versions](versions-page.md)
 does: new, changed, moved, deleted.
 
@@ -35,6 +38,7 @@ changes the lines that it is about, and comments, the order and fields that this
   decision is filled in for the person.
 - **What a step uses**, such as its action, opens beside it with the arrow behind the choice, and so do the business system and the object
   behind the action. **All parts** lists everything that the project has, and makes more of it.
+  With **Ready connections** there, an action, a read or a start comes [from the catalogue of systems](ready-connections.md#choosing-it-in-studio).
 - **A new action** asks four questions: what it may change, how much it may do, who has to say yes before, and what happens when it fails. Each
   one is open until a person has answered it, and no answer is filled in. The step can be saved before; the check has a finding for each
   open question that a release cannot do without. The first three answers belong to the action, so they hold for every step that uses it, and
@@ -101,6 +105,7 @@ order of the file, and each one says the condition under which it is done.
 | `size.ts`, `arrange.ts` | How large each box is and where it stands. No text is measured in the page: the lines are counted with widths a little larger than the font has, and longer texts are cut. Steps with `after` are arranged by `@dagrejs/dagre`, all others stand below each other |
 | `facts.ts`, `../words.ts` | The sentences: conditions, limits, approvals, times |
 | `PictureView.tsx`, `ListView.tsx`, `StepDetails.tsx` | The two forms and the page of a step |
+| `../notes/model.ts`, `../notes/NoteCards.tsx`, `../notes/use-notes.tsx` | Where a note stands, its card, and its page at the side. The picture is arranged first, and the notes go around it, so a note never moves a step |
 | `../edit/EditWorkflows.tsx` | The page for who may change the workflow. The changes are commands of `@nexgile/agent-spec/edit` |
 | `../edit/edit-store.ts` | Undo, redo, and a save after each change, on top of the store of the [code editor](code-editor.md) |
 | `../edit/FourQuestions.tsx`, `../edit/AllowIt.tsx` | What a step of the kind action is asked, and the policy that a step or an agent needs |

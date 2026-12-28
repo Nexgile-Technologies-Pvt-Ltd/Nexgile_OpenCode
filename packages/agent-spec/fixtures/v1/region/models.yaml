@@ -1,0 +1,5 @@
+models:
+  main:
+    description: Writes the letters.
+  small:
+    description: Translates them.

@@ -14,3 +14,8 @@ export { HIDDEN, keyInAddress } from './keep-out.ts'
 export { sayTaken } from './points.ts'
 export type { Operation } from './operations.ts'
 export type { TakenOut } from './requests.ts'
+/** For a tool of an MCP server, which says with the same schemas what it takes and gives. */
+export { pointsOfNotes } from './points.ts'
+export { type Note, type Shape, shapeOf } from './shapes.ts'
+export { cleanLine, cleanText, titleOf } from './words.ts'
+export { speaksToModel } from '../orders.ts'

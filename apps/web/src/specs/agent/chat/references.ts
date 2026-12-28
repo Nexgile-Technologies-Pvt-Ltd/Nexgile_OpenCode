@@ -89,13 +89,17 @@ export function refOfTarget(target: MentionTarget, heading: PickedHeading | null
       return keyed('feedbackItem')
     case 'theme':
       return keyed('theme')
-    case 'knowledge': {
-      const ref: AgentChatReference = { kind: 'knowledgeFile', id }
-      return { key: referenceKey(ref), ref, kind: 'knowledgeFile', label: target.title }
-    }
+    case 'knowledge':
+      return refOfFile({ id, name: target.title })
     default:
       return null
   }
+}
+
+/** A file of the project's knowledge. */
+export function refOfFile(file: { id: string; name: string }): DraftReference {
+  const ref: AgentChatReference = { kind: 'knowledgeFile', id: file.id }
+  return { key: referenceKey(ref), ref, kind: 'knowledgeFile', label: file.name }
 }
 
 /** A member of the project the picker offers. */

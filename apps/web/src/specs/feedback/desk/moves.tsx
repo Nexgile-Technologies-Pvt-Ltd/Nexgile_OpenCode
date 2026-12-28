@@ -9,6 +9,7 @@ import { TriangleAlert, X } from 'lucide-react'
 import { createIdempotencyKey, FEEDBACK_LIMITS, type FeedbackStatus, type FeedbackSummary, type Theme, type ThemeReport, type UpdateFeedbackBody } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { serverNow } from '../../../server-clock'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_LINK_ACTION } from '../../components/specs-styles'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
@@ -145,7 +146,7 @@ export function MoveNotice({ moves }: { moves: Moves }) {
 export function moveChoices(items: readonly Movable[], themes: readonly Theme[]): { growing: Theme[]; others: Theme[]; canLeave: boolean } {
   const from = new Set(items.map((item) => item.themeId))
   const offered = themes.filter((theme) => theme.status !== 'archived' && !(from.size === 1 && from.has(theme.id)))
-  const growing = growingThemes(offered)
+  const growing = growingThemes(offered, serverNow())
   return { growing, others: offered.filter((theme) => !growing.includes(theme)), canLeave: [...from].some((one) => one !== null) }
 }
 

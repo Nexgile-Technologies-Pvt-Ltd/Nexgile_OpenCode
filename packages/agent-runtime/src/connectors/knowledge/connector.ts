@@ -1,0 +1,153 @@
+/**
+ * The knowledge bases of the area (KBS-2, docs/agents/knowledge-bases.md), for a read with `search` whose connection is of the kind `knowledge`.
+ * They stand in the database of the Runtime, so there is no address, no account and no network here. What is in them is a text from outside all
+ * the same: it passes the checks of the content like every other answer, and gives no right.
+ *
+ * - A run searches in the version that answered when its work began, also after a newer one has come.
+ * - Who may search: the package, by the list of the base; and with `access: person` also the person, by their roles. Then they get only the
+ *   documents that they may read. Without a person, only those that everybody in the base may read.
+ * - A base that is not there, and one that is not for this work, give the same answer.
+ * - For a decision, only a version that the owner of the base has approved gives a text. Of another one the documents are named, and no more.
+ */
+import { searchWords } from '@nexgile/agent-spec/documents'
+import type { Clock, DocumentPart, FoundDocument, LeftOut, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
+import { approvedOn } from '../../knowledge-bases/approval.ts'
+import { isOpenTo, NO_READER, readerOf, rightsOf } from '../../knowledge-bases/rights.ts'
+import { dayOf } from '../../ledger/index.ts'
+import type { DocumentSearch, FoundPart, SearchAnswer } from '../../search/index.ts'
+import { type BaseRow, type FoundDocumentRow, getArea, getBase, getBaseDocument, getPersonInArea, readDocumentParts, startOfWork, type Store, versionAt, type VersionRow } from '../../store/index.ts'
+import { CallFailure, outcomeOf } from '../failure.ts'
+import { foundOf, type ReadDocument } from '../found-documents.ts'
+import { type AboutRow, fromIndex, notesOf } from '../from-index.ts'
+import { fitted, outputSchemaOf } from '../output.ts'
+import { operationOf, questionOf } from '../search.ts'
+import { baseOfAccount, KNOWLEDGE, numberOfDocument } from './account.ts'
+
+export interface KnowledgeConnectorParts {
+  store: Store
+  clock: Pick<Clock, 'now'>
+  search: Pick<DocumentSearch, 'ask'>
+  /** Where a person reads a document of a base in a version. */
+  addressOf(place: { areaId: string; base: string; name: string; version: number }): string
+}
+
+interface Open {
+  base: BaseRow
+  /** Null: no version has ever answered. */
+  version: VersionRow | null
+  reader: readonly string[]
+  /** The day, in the time zone of the area. */
+  day: string
+}
+type Asking = { areaId: string; connection: string; forPerson: string | null; from?: { runId: string } }
+
+/** For a decision, each document gives a part before one gets a second one. So many are looked at for that. */
+const LOOKED_AT_FOR_A_DECISION = 50
+
+export function createKnowledgeConnector({ store, clock, search, addressOf }: KnowledgeConnectorParts): ToolConnector {
+  /** The base as this work may see it. Throws when it is not there, or not for this work. */
+  const open = ({ areaId, connection, forPerson, from }: Asking): Promise<Open> =>
+    store.inArea(areaId, async (tx) => {
+      const id = baseOfAccount(connection)
+      const base = id === null ? null : await getBase(tx, id)
+      const work = from ? await startOfWork(tx, from.runId) : null
+      const person = forPerson === null ? null : await getPersonInArea(tx, forPerson)
+      const asker = person?.active ? { kind: 'person' as const, id: person.id, roles: new Set(person.roles) } : null
+      if (!base || !work || !isOpenTo(base, work.package) || (forPerson !== null && !(asker && rightsOf(base, asker).search))) {
+        throw new CallFailure('refused', 'no_base', `There is no knowledge base "${id ?? connection}" in this area in which this work may search.`)
+      }
+      return { base, version: await versionAt(tx, base.id, work.startedAt), reader: asker ? readerOf(asker) : NO_READER, day: dayOf(clock.now(), (await getArea(tx))!.timeZone) }
+    }, 'bases.open')
+
+  const aboutOf = (areaId: string, { base, version }: Open) => ({ name, about }: Pick<FoundDocumentRow, 'name' | 'about'>): AboutRow => ({
+    page: numberOfDocument(base.id, name), version: String(about.version), changedAt: (about.changedAt ?? null) as string | null, notes: about.notes as string[],
+    address: (about.address ?? addressOf({ areaId, base: base.id, name, version: version!.number })) as string,
+  })
+  /** What the owner of the base has said about this version, when that still holds. */
+  const approvedOf = ({ base, version, day }: Open): FoundDocument['approved'] => {
+    const until = approvedOn(base, version, day)
+    return until === null ? undefined : { owner: base.owner, until }
+  }
+
+  const answered = async <T>(work: () => Promise<T>, outer: AbortSignal | undefined, signal: AbortSignal): Promise<T | Exclude<ToolOutcome, { kind: 'done' }>> => {
+    try {
+      return await work()
+    } catch (error) {
+      if (error instanceof CallFailure) return outcomeOf(error, 'read') as Exclude<ToolOutcome, { kind: 'done' }>
+      if (outer?.aborted) return { kind: 'not_known', code: 'canceled', message: 'The search was ended.' }
+      if (signal.aborted) return { kind: 'not_known', code: 'timeout', message: 'The search in the knowledge base took too long.' }
+      throw error
+    }
+  }
+
+  return {
+    kind: KNOWLEDGE,
+    read(call, outer) {
+      const schema = outputSchemaOf(call.outputSchema)
+      const { search: searched, by = 'words', limit } = operationOf(call.operation)
+      const signal = AbortSignal.any([AbortSignal.timeout(call.timeoutMs), ...(outer ? [outer] : [])])
+      const isForDecision = call.onlyPages !== undefined
+      return answered(async (): Promise<ToolOutcome> => {
+        const question = questionOf(searched, call.input)
+        if (searchWords(question).length === 0) throw new CallFailure('refused', 'bad_input', 'There is no word in what is searched.')
+        const at = clock.now().toISOString()
+        const here = await open(call)
+        const { base, version, reader } = here
+        const system = `the knowledge base "${base.id}"`
+        const nothing = `Nothing was found in ${system}.`
+        if (version === null) return { kind: 'done', at, version: null, more: false, output: fitted(schema, [], system), documents: [], notes: [`There is no document in ${system} yet, so nothing was found. Say that you do not know.`] }
+        const approved = approvedOf(here)
+        const answer = await search.ask({ areaId: call.areaId, shelf: { kind: 'base', owner: base.id }, edition: version.number, reader, question, by, limit: isForDecision ? Math.max(limit, LOOKED_AT_FOR_A_DECISION) : limit, signal })
+        const isHeld = isForDecision && !approved
+        const { chosen, left } = isHeld ? { chosen: [], left: documentsIn(answer) } : choose(answer, limit, isForDecision)
+        const about = aboutOf(call.areaId, here)
+        // there is nothing to look for again: none of it may be used
+        const found = fromIndex(chosen, !isHeld && answer !== null && (answer.more || answer.parts.length > chosen.length), schema, about)
+        const partsOf = new Map(Map.groupBy(answer?.parts ?? [], ({ of }) => about(of).page).entries().map(([page, parts]) => [page, parts.map(({ place, text }): DocumentPart => ({ place, text }))]))
+        const why = isHeld ? whyNotApproved(here) : 'no_room'
+        const said = (one: ReadDocument, why: FoundDocument['why']): FoundDocument => ({ ...foundOf(one, why, isForDecision && !isHeld ? (partsOf.get(one.page) ?? []) : []), ...(approved && { approved }) })
+        return {
+          kind: 'done', at, version: `${base.id} ${version.number}`, output: fitted(schema, found.output, system), more: found.more,
+          notes: [`Read in version ${version.number} of ${system}.`, ...(left.length > 0 && chosen.length === 0 ? [] : notesOf(nothing, by, answer, found))],
+          documents: [...[...found.shown].map((one) => said(one as ReadDocument, null)), ...left.map((of) => said({ ...about(of), title: of.title, parts: [] }, why))],
+        }
+      }, outer, signal)
+    },
+    async document({ page, withText, timeoutMs, ...asking }, outer) {
+      const signal = AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(outer ? [outer] : [])])
+      return answered(async () => {
+        const at = clock.now().toISOString()
+        const here = await open(asking)
+        const { base, version, reader } = here
+        const before = numberOfDocument(base.id, '')
+        const found = version === null || !page.startsWith(before) ? null : await store.inArea(asking.areaId, async (tx) => {
+          const row = await getBaseDocument(tx, base.shelf, { name: page.slice(before.length), edition: version.number, reader })
+          return row && { row, parts: withText ? await readDocumentParts(tx, row.id) : [] }
+        }, 'bases.document')
+        if (!found) return { kind: 'done' as const, at, document: null, notes: [] }
+        const about = aboutOf(asking.areaId, here)(found.row)
+        const approved = approvedOf(here)
+        return { kind: 'done' as const, at, document: { ...foundOf({ ...about, title: found.row.title, parts: [] }, null, found.parts), ...(approved && { approved }) }, notes: about.notes }
+      }, outer, signal)
+    },
+    write() {
+      return Promise.resolve({ kind: 'refused', code: 'read_only', message: 'A knowledge base is only read by agents and workflows. People change it.' })
+    },
+  }
+}
+
+const whyNotApproved = ({ base, version }: Open): LeftOut => (base.needsApproval && version!.approvedUntil !== null ? 'not_now' : 'not_approved')
+
+const documentsIn = (answer: SearchAnswer | null): FoundDocumentRow[] => [...new Map((answer?.parts ?? []).flatMap(({ of, alsoIn }) => [of, ...alsoIn]).map((one) => [one.id, one])).values()]
+
+/** For a decision, each document gives its best part before one gives a second one, so none hides another that says something else. `left`: those that have no part in the answer. */
+function choose(answer: SearchAnswer | null, limit: number, isForDecision: boolean): { chosen: FoundPart[]; left: FoundDocumentRow[] } {
+  if (!answer) return { chosen: [], left: [] }
+  const { parts } = answer
+  if (!isForDecision) return { chosen: parts, left: [] }
+  const seen = new Set<string>()
+  const isFirst = parts.map(({ of }) => !seen.has(of.id) && seen.add(of.id) !== undefined)
+  const chosen = [...parts.filter((_, i) => isFirst[i]), ...parts.filter((_, i) => !isFirst[i])].slice(0, limit)
+  const shown = new Set(chosen.flatMap(({ of, alsoIn }) => [of.id, ...alsoIn.map(({ id }) => id)]))
+  return { chosen, left: documentsIn(answer).filter(({ id }) => !shown.has(id)) }
+}

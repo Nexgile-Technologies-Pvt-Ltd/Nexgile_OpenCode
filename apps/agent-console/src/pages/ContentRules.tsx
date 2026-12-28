@@ -1,5 +1,7 @@
 /** What the Runtime looks for in the texts of an area, what happens with it, and what nobody looks at (docs/agents/content-checks.md). */
 import { useTexts } from '../state/console.tsx'
+import { HarmfulContent } from './HarmfulContent.tsx'
+import type { ConsolePageProps } from './index.ts'
 import type { Content, Kind, Place } from './kinds.ts'
 import { keysOf, PersonalData, StaysReadable } from './PersonalData.tsx'
 
@@ -8,7 +10,12 @@ type Mark = keyof Content['marks']
 /** Where the list of what stays readable means something. */
 const NEEDS_READABLE: readonly Kind[] = ['name', 'address', 'user_name', 'email', 'phone']
 
-export function ContentRules(content: Content) {
+interface Props extends Pick<ConsolePageProps, 'area' | 'me'> {
+  content: Content
+  refresh(): void
+}
+
+export function ContentRules({ area, me, content, refresh }: Props) {
   const { places, marks, own, topics, limits, readable } = content
   const { t } = useTexts()
   const all = keysOf<Place>(places)
@@ -26,6 +33,7 @@ export function ContentRules(content: Content) {
       <p className="mb-3 text-secondary">{t('content.intro')}</p>
       <PersonalData {...content} />
       {(readable.length > 0 || all.some((place) => NEEDS_READABLE.some((kind) => places[place][kind] !== 'let_through'))) && <StaysReadable readable={readable} />}
+      <HarmfulContent area={area} me={me} harm={content.harm} words={content.harmWords} refresh={refresh} />
       <h3 className="mt-4 mb-2 font-medium">{t('content.others')}</h3>
       <dl className="divide-y divide-subtle rounded-lg border bg-paper">
         <div className="px-4 py-3">

@@ -14,7 +14,7 @@ import type { RecogniseRequest } from './worker.ts'
 export const RECOGNISE_WORKER_PATH = fileURLToPath(new URL('./worker.ts', import.meta.url))
 
 export interface RecogniseSettings {
-  /** KNOWLEDGE_OCR_LANGUAGES: Tesseract's codes (recognise/languages.ts). */
+  /** KNOWLEDGE_OCR_LANGUAGES: Tesseract's codes (`@nexgile/text-recognition`). */
   languages: readonly string[]
   /** KNOWLEDGE_OCR_LANGUAGE_DIR: where the operator's own language files are. */
   languageDir: string | null

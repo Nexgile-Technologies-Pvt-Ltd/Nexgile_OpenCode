@@ -7,15 +7,16 @@ import { type ContentPolicy, createContentChecks, forgottenValues, type MeaningF
 import { shelvedDocuments } from '@nexgile/agent-runtime/connectors'
 import type { Clock, Stops } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
-import { EMBEDDING_ROLE } from '@nexgile/agent-runtime/models'
+import { EMBEDDING_ROLE, labelsInWords } from '@nexgile/agent-runtime/models'
 import { isByMeaning, type StoredReleases } from '@nexgile/agent-runtime/releases'
-import { createVectorModels, DocumentSearch, type ReleaseIndex, type SearchedRelease, SearchIndexer, type VectorModels, type VectorModelsParts, VectorProblem } from '@nexgile/agent-runtime/search'
+import { createVectorModels, DocumentSearch, type ReleaseIndex, type SearchedRelease, SearchIndexer, type VectorModel, type VectorModels, type VectorModelsParts, VectorProblem } from '@nexgile/agent-runtime/search'
 import { localSecrets } from '@nexgile/agent-runtime/secrets'
 import { addEventCounts, listReleasesToSearch, type Store } from '@nexgile/agent-runtime/store'
 import { AI, LABELS, NUMBERS } from '@nexgile/agent-runtime/telemetry'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
+import type { LabelsOfAgents } from './model-labels.ts'
 import type { Environment } from './models-part.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -31,6 +32,7 @@ interface Base {
   policyOf(area: string): ContentPolicy
   /** Finds the names and addresses that an area hides. */
   meanings: MeaningFinder
+  labelsOf: LabelsOfAgents
   clock: Clock
   /** For the signatures that a vendor checks. */
   machineClock: Clock
@@ -57,14 +59,16 @@ export interface SearchInProgram {
   part: Part | null
 }
 
-export function createSearch({ settings, areaSettings, env, network, store, releases, stops, policyOf, meanings, clock, machineClock, log }: Base, { models: given, here, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
+export function createSearch({ settings, areaSettings, env, network, store, releases, stops, policyOf, meanings, labelsOf, clock, machineClock, log }: Base, { models: given, here, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
   const areas = settings.areas.map(({ id }) => id).filter(isOn)
   const models = given ?? createVectorModels({ connections: settings.models.connections, choiceOf: (area) => areaSettings.of(area, 'models')[EMBEDDING_ROLE], secrets: localSecrets(env, settings.folder), network, clock: machineClock, ...(here && { here }) })
   const checks = createContentChecks({ values: forgottenValues, policyOf, meanings })
 
   /** A text of the index belongs to no case. What the rules of the area hide from a model is hidden from this one too, and nothing of it is kept. */
-  const forVendor = async (areaId: string, text: string): Promise<string | null> => {
+  const forVendor = async (areaId: string, text: string, model: Pick<VectorModel, 'labels'>): Promise<string | null> => {
+    const lacks = (await labelsOf(areaId)).filter((label) => !model.labels.includes(label))
+    if (lacks.length > 0) throw new VectorProblem('not_allowed', `The connection of the model for the search lacks ${labelsInWords(lacks)}, which an agent of this area asks for. So nothing is sent to it, and the documents are found by their words.`)
     try {
       const { verdict, value } = await checks.check({ areaId, caseId: 'search', place: 'to_model', value: text })
       return verdict === 'refuse' ? null : value

@@ -48,6 +48,20 @@ function storeWith(threads: SpecCommentThread[]) {
   return createCommentStore({ client, orgId: 'o', documentId: 'd', subscribe: (() => () => undefined) as never })
 }
 
+/** What somebody types into the shared document in front of `words`, or `cut` letters that they take away there. */
+function write(ydoc: CollabDoc, words: string, text: string, cut = 0): void {
+  const texts: XmlText[] = []
+  const walk = (node: XmlFragment | XmlElement) => {
+    for (const one of node.toArray()) if (one instanceof XmlText) texts.push(one)
+      else if (one instanceof XmlElement) walk(one)
+  }
+  walk(ydoc.getXmlFragment(SPEC_COLLAB_FIELD))
+  const found = texts.find((one) => one.toString().includes(words))!
+  const at = found.toString().indexOf(words)
+  if (cut > 0) found.delete(at, cut)
+  if (text) found.insert(at, text)
+}
+
 describe('which threads are highlighted, and where', () => {
   test('open threads on a range, placed in one read; resolved, whole-document and missing ones are not', () => {
     const { ydoc, state } = shared()
@@ -165,20 +179,6 @@ describe('which threads are highlighted, and where', () => {
 describe('RVW-4: a change whose words are others by now', () => {
   const offer = { change: 'replace' as const, text: 'warn the account', label: 'Warn first' }
 
-  /** What somebody types into the shared document in front of `words`, or `cut` letters that they take away there. */
-  function write(ydoc: CollabDoc, words: string, text: string, cut = 0): void {
-    const texts: XmlText[] = []
-    const walk = (node: XmlFragment | XmlElement) => {
-      for (const one of node.toArray()) if (one instanceof XmlText) texts.push(one)
-        else if (one instanceof XmlElement) walk(one)
-    }
-    walk(ydoc.getXmlFragment(SPEC_COLLAB_FIELD))
-    const found = texts.find((one) => one.toString().includes(words))!
-    const at = found.toString().indexOf(words)
-    if (cut > 0) found.delete(at, cut)
-    if (text) found.insert(at, text)
-  }
-
   test('a letter typed inside its words makes it old, one typed beside them does not; taken away again it fits again', () => {
     const { ydoc, state } = shared()
     const lock = anchored(ydoc, state, 'lock the account', { kind: 'unclear', offer })
@@ -248,6 +248,54 @@ describe('RVW-4: a change whose words are others by now', () => {
     expect([told, [...store.outdated()]]).toEqual([1, [lock.id]])
     store.setPlaced(new Map())
     expect([told, store.outdated().size]).toEqual([2, 0])
+  })
+})
+
+describe('RVW-5: the answer that a person looks at, drawn where it would go', () => {
+  const change = { change: 'replace' as const, text: 'warn first' }
+  const world = (ydoc: CollabDoc, threads: SpecCommentThread[], preview: Parameters<ReturnType<typeof storeWith>['setPreview']>[0]) => {
+    const store = storeWith(threads)
+    for (const one of threads) store.upsert(one)
+    store.setPreview(preview)
+    return (kinds = true) => {
+      const now = EditorState.create({ schema: specSchema(KIND), doc: yjsAdapter.read(ydoc, KIND), plugins: [ySyncPlugin(ydoc.getXmlFragment(SPEC_COLLAB_FIELD))] })
+      const { editor, view } = fakeEditor(now)
+      installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null, kinds })
+      const value = commentHighlightsKey.getState(view.state)!
+      const drawn = value.decorations.find().filter((one) => String((one as never as { type: { attrs?: { class?: string } } }).type.attrs?.class ?? '').includes('spec-answer-old'))
+      return { old: value.isPreviewOld, struck: drawn.map((one) => textAt(view.state, one)) }
+    }
+  }
+
+  test('an answer of the agent stands at the words that it was written for, until they are others', () => {
+    const { ydoc, state } = shared()
+    const lock = anchored(ydoc, state, 'lock the account', { kind: 'unclear' })
+    // the question was written for more words than the comment marks
+    const wide = anchored(ydoc, state, 'must lock the account').anchor
+    const draw = world(ydoc, [lock], { threadId: lock.id, anchor: wide, change, isOwn: false })
+    expect(draw()).toEqual({ old: false, struck: ['must lock the account'] })
+    expect(draw(false)).toEqual({ old: false, struck: [] })
+    write(ydoc, 'the account', 'x')
+    expect(draw()).toEqual({ old: true, struck: [] })
+  })
+
+  test('own words are for what stands there now, also when the answers of the agent fit no more: all of the new words', () => {
+    const { ydoc, state } = shared()
+    const lock = anchored(ydoc, state, 'lock the account', { kind: 'unclear' })
+    const draw = world(ydoc, [lock], { threadId: lock.id, anchor: lock.anchor, change, isOwn: true })
+    expect(draw()).toEqual({ old: false, struck: ['lock the account'] })
+    // typed anew, as an editor writes it: what the old and the new words share stays, here one letter
+    write(ydoc, 'ock the account', '', 'ock the account'.length)
+    write(ydoc, ' for 15 minutes', 'et nobody in')
+    expect(draw()).toEqual({ old: true, struck: ['let nobody in'] })
+  })
+
+  test('nothing is drawn while no answer is chosen, and for a comment on the whole page', () => {
+    const { ydoc, state } = shared()
+    const lock = anchored(ydoc, state, 'lock the account', { kind: 'unclear' })
+    const whole = thread({ kind: 'missing', anchor: { type: 'document' } })
+    expect(world(ydoc, [lock], { threadId: lock.id, anchor: lock.anchor, change: null, isOwn: false })().struck).toEqual([])
+    expect(world(ydoc, [whole], { threadId: whole.id, anchor: null, change, isOwn: true })().struck).toEqual([])
   })
 })
 

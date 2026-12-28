@@ -29,7 +29,6 @@ import { randomBytes } from 'node:crypto'
 import type { Page, TestInfo } from '@playwright/test'
 import type { PlatformClient, WorkItemDetail } from '@nexgile/platform-client'
 import { allMessagesText, autoModeVerdict, lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
-import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers, TestOrg } from '../support/fixtures.ts'
 import { platformClient } from '../support/platform.ts'
@@ -287,8 +286,6 @@ const write = (file: string, text: string) => `printf '%s' '${text.replaceAll("'
 test('the six steps of a run on the new screens: live in the item and on its page, a change, a second round, and Stop (CWK-2)', async ({ page, browser, specsTeam, fakeGithub, scriptedModel }, testInfo) => {
   test.setTimeout(900_000)
   const VICTOR = 'viewer@acme.test'
-  /** When the thread asked the model again after a step: the step was over by then. */
-  const reported: Record<string, number> = {}
   const testsFailed = gate()
   const secondBuild = gate()
   const model = await scriptedModel((body) => {
@@ -319,12 +316,10 @@ test('the six steps of a run on the new screens: live in the item and on its pag
       case 1:
         return { toolCalls: [{ name: step, arguments: { step: 'plan', state: 'done', summary: 'The basket is saved for thirty days today and is to stay longer.', plan: '## Plan\n\nKeep the basket for sixty days.' } }] }
       case 2:
-        reported['1 plan done'] ??= Date.now()
         return { toolCalls: [{ name: bash, arguments: { command: `${write('basket.mjs', BASKET)} && ${write('basket.test.mjs', BASKET_TEST)}` } }] }
       case 3:
         return { toolCalls: [{ name: step, arguments: { step: 'build', state: 'done', summary: 'The basket is kept longer.' } }] }
       case 4:
-        reported['1 build done'] ??= Date.now()
         return { toolCalls: [{ name: bash, arguments: { command: 'node --test basket.test.mjs' } }] }
       case 5:
         return { holdUntil: testsFailed.promise, toolCalls: [{ name: bash, arguments: { command: "sed -i 's/keepDays = 30/keepDays = 60/' basket.mjs" } }] }
@@ -333,7 +328,6 @@ test('the six steps of a run on the new screens: live in the item and on its pag
       case 7:
         return { toolCalls: [{ name: step, arguments: { step: 'tests', state: 'done', summary: 'All tests pass, also the new ones.' } }] }
       case 8:
-        reported['1 tests done'] ??= Date.now()
         return { toolCalls: [{ name: bash, arguments: { command: `git add basket.mjs basket.test.mjs && git commit -qm '${KEY}-1: keep the basket for sixty days'` } }] }
       case 9:
         return { toolCalls: [{ name: bash, arguments: { command: `git push -u origin ${branch}` } }] }
@@ -355,7 +349,6 @@ test('the six steps of a run on the new screens: live in the item and on its pag
     const { projectId } = await projectWith(client, org, repo.id, [{ title: 'Keep the basket for sixty days', purpose: 'A customer finds the basket again.', acceptance: ['The basket is there after 59 days'] }])
     await addProjectMember(team, projectId, VICTOR, 'viewer')
     await setNewScreens(team, true)
-    await setFlag('specs.run_steps', '--allow-org', org.slug)
     const address = specsPaths.item(org.slug, KEY, `${KEY}-1`)
     const box = (on: Page) => on.locator('section.run-box')
     const bar = (on: Page, name: string) => box(on).locator(`[data-run-bar="${name}"]`)
@@ -406,12 +399,15 @@ test('the six steps of a run on the new screens: live in the item and on its pag
       await expect(row(page, name)).toHaveAttribute('data-state', 'done')
       await expect(bar(victor, name)).toHaveAttribute('data-state', 'done')
     }
-    // From the step's report to the screen: under five seconds, in the item and on the page
+    // From the end of a step in the workspace to the screen: under five seconds, in the item and on the page
+    const runId = page.url().split('/').at(-1)!
+    const { run: stored } = await client.call('specs.cloudRuns.get', { params: { orgId: org.id, runId } })
     const seenAt = { item: await inItem(), page: { ...(await afterReload()), ...beforeReload } }
-    for (const [name, at] of Object.entries(reported)) {
+    for (const name of ['plan', 'build', 'tests', 'pull_request']) {
+      const ended = Date.parse(stored.steps.find(s => s.step === name)!.endedAt!)
       for (const [place, seen] of Object.entries(seenAt)) {
-        expect(seen[name], `${name} in the ${place}`).toBeDefined()
-        const delay = seen[name]! - at
+        expect(seen[`1 ${name} done`], `${name} in the ${place}`).toBeDefined()
+        const delay = seen[`1 ${name} done`]! - ended
         testInfo.annotations.push({ type: `delay, ${place}`, description: `${name}: ${delay} ms` })
         expect(delay, `${name} in the ${place}`).toBeLessThan(5_000)
       }
@@ -424,8 +420,6 @@ test('the six steps of a run on the new screens: live in the item and on its pag
     await expect(row(page, 'build').locator('[data-run-step-facts]')).toHaveText(`${files.length} files changed, ${lines} lines, on a branch of its own`)
     await expect(row(page, 'tests').locator('[data-run-step-facts]')).toHaveText('3 of 3 pass, 3 of them new')
     await expect(page.getByRole('link', { name: `Read pull request ${pr!.number}` })).toHaveAttribute('href', /\/pull\/\d+$/)
-    const runId = page.url().split('/').at(-1)!
-    const { run: stored } = await client.call('specs.cloudRuns.get', { params: { orgId: org.id, runId } })
     // The house model has no price, so nothing was spent; specs-run-page.e2e.ts looks at amounts
     expect(stored.spentUsd).toBe(0)
     await expect(page.locator('[data-run-effort]')).toContainText('$0 of $5')

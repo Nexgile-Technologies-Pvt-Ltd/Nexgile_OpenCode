@@ -118,10 +118,10 @@ The lists come out of that file. After a change of it: `bun scripts/agent-new-pa
 - [ ] [`apps/agent-console/src/runs/run-index.ts`](../../apps/agent-console/src/runs/run-index.ts): Whether the step is done more than once: its rounds are counted.
 - [ ] [`packages/adk/src/kit/workflow.ts`](../../packages/adk/src/kit/workflow.ts): A method that writes the step, with types for what it gives, a sentence and an example.
 - [ ] [`packages/adk/src/kit/__tests__/doc-examples.ts`](../../packages/adk/src/kit/__tests__/doc-examples.ts): The example of the method once more, as code that compiles.
-- [ ] [`packages/adk/src/kit/__tests__/packages/everything.ts`](../../packages/adk/src/kit/__tests__/packages/everything.ts): The step in the package `everything`, as it stands in the fixture.
+- [ ] [`packages/adk/src/kit/__tests__/packages`](../../packages/adk/src/kit/__tests__/packages): The step with every field of it in the package that has it in the fixtures: `everything`, or one of its own.
 - [ ] [`packages/adk/src/kit/__tests__/packages/each-kind.ts`](../../packages/adk/src/kit/__tests__/packages/each-kind.ts): The step in the package that has every kind. `packages/adk/src/kit/__tests__/editor.test.ts` counts them.
 - [ ] [`sdks/python/src/nexgile_adk/workflows.py`](../../sdks/python/src/nexgile_adk/workflows.py): The same method for Python, with the same words.
-- [ ] [`sdks/python/tests/packages/everything.py`](../../sdks/python/tests/packages/everything.py): The step in the package that both kits write alike.
+- [ ] [`sdks/python/tests/packages`](../../sdks/python/tests/packages): The step in the same package: both kits write it alike.
 - [ ] [`apps/web/src/studio/canvas/shapes.ts`](../../apps/web/src/studio/canvas/shapes.ts): Its icon and its shape on the canvas.
 - [ ] [`apps/web/src/studio/canvas/facts.ts`](../../apps/web/src/studio/canvas/facts.ts): Its name, what it is and what this one does, in words.
 - [ ] [`apps/web/src/studio/edit/new-things.ts`](../../apps/web/src/studio/edit/new-things.ts): What a new one begins with.

@@ -166,6 +166,8 @@ export class TableStore {
   private held: string | null = null
   /** The page's question before Done (none: nothing is asked). */
   confirmDone: ConfirmDone | null = null
+  /** WRK-3: it is asked for lines of Done when without a test, or with a failed one, too. */
+  asksForLines = false
   /** A change of one item is stored: the version that it named and the one that it made. */
   onStored: ((key: string, named: number, stored: number) => void) | null = null
 
@@ -354,7 +356,7 @@ export class TableStore {
     if (!ask || now.length === 0) return true
     const ctl = new AbortController()
     const timer = setTimeout(() => ctl.abort(timeoutError()), this.opts.writeTimeoutMs ?? WRITE_TIMEOUT_MS)
-    const waits = await readOpenWaits(this.client, this.scope, now, ctl.signal).finally(() => clearTimeout(timer))
+    const waits = await readOpenWaits(this.client, this.scope, now, { signal: ctl.signal, withLines: this.asksForLines }).finally(() => clearTimeout(timer))
     return waits.length === 0 || (await ask(waits))
   }
 

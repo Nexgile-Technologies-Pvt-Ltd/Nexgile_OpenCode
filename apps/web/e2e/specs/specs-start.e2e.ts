@@ -7,6 +7,8 @@
  * - The same idea twice: the page names the spec that is there, and opens it or begins another one beside it.
  * - A page of the made-up Confluence is chosen for a project that is only named here: the project is made, and the place is
  *   copied before the agent begins.
+ * - On the new screens the project and its documents are made ready here, and the words go on to the project's page **New change**
+ *   (`specs-new-change.e2e.ts`): no spec is made before the person agrees there.
  * - With runner containers: the first draft is written from the documents that were given; the spec opens on the Agent tab,
  *   and a file that cannot be read is named and holds up nothing.
  */
@@ -19,7 +21,7 @@ import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { shareConnection } from './support/chat-turns.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const RULES = { name: 'Basket rules.md', mimeType: 'text/markdown', buffer: Buffer.from('# Basket rules\n\nA basket is kept for 30 days after the last change.\n') }
@@ -203,6 +205,32 @@ test('a page of Confluence is chosen while the project is only a name, and is co
   const files = (await client.call('specs.knowledge.project.list', { params, query: { limit: 100 } })).items
   expect(files.length).toBeGreaterThanOrEqual(3)
   for (const file of files) expect(Date.parse(file.createdAt)).toBeLessThanOrEqual(Date.parse(specs[0]!.createdAt))
+})
+
+test('on the new screens: the project and its documents are made here, and the words go on to New change', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(150_000)
+  const team = await specsTeam(browser, [])
+  await setNewScreens(team, true)
+  await openShown(page, team, start(team), page.locator('[data-spec-start-go]:enabled'))
+  await box(page).fill('Customers should keep their basket when they sign in.')
+  await already(page, 'documents').click()
+  await pick(page, [RULES])
+  await page.getByLabel(en('specs.start.projectName')).fill('Shop')
+  await go(page).dblclick()
+  await expect(page).toHaveURL((url) => /\/specs\/[A-Z0-9]+\/new$/.test(url.pathname), { timeout: 60_000 })
+  const field = page.locator('[data-change-form] textarea')
+  await expect(field).toHaveValue('Customers should keep their basket when they sign in.')
+  await expect(page.locator('[data-change-file="ready"]')).toContainText('Basket rules.md', { timeout: 30_000 })
+  await expectNoSeriousViolations(page)
+  const client = clientOf(team)
+  const projects = (await client.call('specs.projects.list', { params: { orgId: team.orgId }, query: {} })).items
+  expect(projects.map((one) => one.name)).toEqual(['Shop'])
+  const specs = async () => (await client.call('specs.specs.list', { params: { orgId: team.orgId, projectId: projects[0]!.id }, query: {} })).items
+  expect(await specs(), 'nothing is made before the person says so').toEqual([])
+  // there is no AI model here: the person writes it
+  await page.locator('[data-change-go="write"]').click()
+  await expect(page).toHaveURL(/\/s\/customers-should-keep/, { timeout: 30_000 })
+  expect(await specs()).toHaveLength(1)
 })
 
 test.describe('with runner containers', () => {

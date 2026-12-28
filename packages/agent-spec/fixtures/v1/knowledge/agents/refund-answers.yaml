@@ -1,0 +1,25 @@
+id: refund-answers
+title: Answers about refunds
+description: Finds the rule for a refund and says how much it is.
+role: You work in the finance team of a shop. You are exact, and you say where each rule stands.
+instructions: |
+  Somebody asks about a refund. Search the rule for it with read:find-rule, and decide by it alone. Look into the handbook with
+  read:look-into-handbook when the person needs to know what to do next.
+
+  Give the part of the price in percent. When there is no rule, say so and give 0.
+model: main
+mode: read
+tools: [read:find-rule, read:look-into-handbook]
+input:
+  type: object
+  properties:
+    question: { type: string, title: What somebody asks, minLength: 1, maxLength: 500 }
+  required: [question]
+output:
+  type: object
+  properties:
+    percent: { type: integer, minimum: 0, maximum: 100 }
+    answer: { type: string, maxLength: 2000 }
+  required: [percent, answer]
+budget: { money: { amount: "0.10", currency: EUR } }
+max_model_calls: 6

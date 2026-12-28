@@ -59,6 +59,7 @@ const run = (o: Partial<RunRow> = {}): RunRow => ({
   itemStatus: 'in_progress',
   round: 1,
   steps: [],
+  tries: [],
   changes: [],
   stepsAt: null,
   ...o,

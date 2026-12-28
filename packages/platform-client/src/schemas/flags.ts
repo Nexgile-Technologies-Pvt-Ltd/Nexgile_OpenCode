@@ -192,6 +192,7 @@ export const FLAG_KEYS = [
   'specs.knowledge_automations',
   'specs.feedback_form',
   'specs.feedback_button',
+  'specs.feedback_alarms',
   'specs.feedback_agent',
   'specs.skill_learning',
   'specs.skills_library',
@@ -229,6 +230,8 @@ export const FLAG_KEYS = [
   'specs.cowork_connected',
   // CWK-2: a run that builds a work item has six steps that everybody can follow
   'specs.run_steps',
+  // CWK-3: a second agent checks what a run built
+  'specs.run_check',
   // UIK-1: the new screens of Specs, off until all of them are there (SHL-6)
   'specs.new_screens',
   'cloud.uploads',

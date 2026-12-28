@@ -144,7 +144,7 @@ describe('_headers.json and how a path reads it', () => {
   const table = webHeadersTable(base)
 
   test('/* has the document headers, /assets/* replaces Cache-Control', () => {
-    expect(Object.keys(table)).toEqual(['/*', '/assets/*'])
+    expect(Object.keys(table)).toEqual(['/*', '/assets/*', '/button/*.js'])
     expect(table['/assets/*']).toEqual({ 'Cache-Control': ASSET_CACHE_CONTROL })
     expect(ASSET_CACHE_CONTROL).toBe('public, max-age=31536000, immutable')
   })
@@ -158,6 +158,18 @@ describe('_headers.json and how a path reads it', () => {
     // A worker from /assets/ gets the policy from its own response
     expect(asset['Content-Security-Policy']).toBe(webContentSecurityPolicy(base))
     expect(asset['X-Content-Type-Options']).toBe('nosniff')
+    expect(asset['Access-Control-Allow-Origin']).toBeUndefined()
+  })
+
+  test("the feedback button's files, and nothing else, are for any page (BTN-2)", () => {
+    const button = headersForPath(table, '/button/feedback-1.0.0.js')
+    expect(button).toMatchObject({ 'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin', 'Cache-Control': ASSET_CACHE_CONTROL, 'X-Content-Type-Options': 'nosniff' })
+    // no credentials with it: `*` and this one never go together
+    expect(button['Access-Control-Allow-Credentials']).toBeUndefined()
+    for (const path of ['/button/', '/button', '/button/feedback-1.0.0', '/assets/button/x.js', '/index.html']) {
+      expect(headersForPath(table, path)['Access-Control-Allow-Origin'], path).toBeUndefined()
+      expect(headersForPath(table, path)['Cross-Origin-Resource-Policy'], path).toBe('same-origin')
+    }
   })
 
   test('patterns: * matches any run of characters, the rest is literal, the whole path must match', () => {

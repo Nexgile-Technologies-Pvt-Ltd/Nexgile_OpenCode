@@ -7,7 +7,8 @@
  *   </ProjectFrame>
  *
  * - What belongs beside the text is written where its data is, and drawn in its part: `<InFrame part="tree">` for the head of the
- *   tree (its name and its buttons), `bar` for the bar, `foot` for what has to stay in sight below the text (no connection, the review of suggestions), and `steps`, `tools`,
+ *   tree (its name and its buttons), `bar` for the bar, `phases` for the line of the phases under it (on a phone below the text),
+ *   `foot` for what has to stay in sight below the text (no connection, the review of suggestions), and `steps`, `tools`,
  *   `panel` and `about`, from top to bottom, for the tab **This page**. `useDocumentFrame()` is null on the screens of before.
  * - The panel has two tabs. **Agent** shows the agent's drawer (`AgentDrawer.tsx`), which stays where it is in the page, so
  *   that a chat goes on from page to page; the frame only says where it lies (`setAgentSeat`). The tab is open exactly
@@ -31,6 +32,9 @@ import { agentShortcutLabel, closeAgentDrawer, drawerAskedFrom, openAgentDrawer,
 import { GoesOn } from '../agent/chat/TodoCard'
 import { RingAround } from '../components/RingAround'
 import { SpecsSearchBar } from '../search/SearchBox'
+import { DocumentAlerts, DocumentAlertsContext, type DocumentAlert } from './DocumentAlerts'
+import { DocumentMenu, DocumentMenuContext } from './document-menu'
+import { PageList } from './page-list'
 import { chooseFrame, fitFrame, onShowThisPage, onUncoverText, PANEL_WIDTH, stopAfter, TREE_WIDTH, useFrameChoice, WIDTH_STEP, type FramePart, type FrameStop, type PartPlace, type RevealedBy } from './document-frame'
 import './document-frame.css'
 
@@ -38,7 +42,7 @@ const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffe
 
 // ── what is written elsewhere and drawn here ──────────────────────────────────
 
-export type FrameSlot = 'tree' | 'bar' | 'foot' | 'steps' | 'tools' | 'panel' | 'about'
+export type FrameSlot = 'tree' | 'bar' | 'phases' | 'foot' | 'steps' | 'tools' | 'panel' | 'about'
 /** The heading that the tree writes into its head (`tree`) names that part of the page. */
 export const TREE_TITLE_ID = 'document-tree-title'
 
@@ -46,11 +50,13 @@ interface Frame {
   slots: Partial<Record<FrameSlot, HTMLElement | null>>
   /** Shows the tab This page, because something in it was asked for. */
   reveal(by?: RevealedBy): void
+  /** Shows the tree, because something in it was asked for (KNW-1). */
+  showTree(): void
 }
 const FrameContext = createContext<Frame | null>(null)
 
 /** The frame around, or null on a screen of before. */
-export function useDocumentFrame(): Pick<Frame, 'reveal'> | null {
+export function useDocumentFrame(): Pick<Frame, 'reveal' | 'showTree'> | null {
   return useContext(FrameContext)
 }
 
@@ -80,10 +86,12 @@ export interface DocumentFrameProps {
   tree: ReactNode
   /** A table, a plan or a source text uses all of the room; a text has lines that can be read. */
   isWide?: boolean
+  /** Nothing is open yet: a phone, which shows one part at a time, begins with the tree (KNW-1). */
+  isTreeFirst?: boolean
   children: ReactNode
 }
 
-export function DocumentFrame({ label, tree, isWide = false, children }: DocumentFrameProps) {
+export function DocumentFrame({ label, tree, isWide = false, isTreeFirst = false, children }: DocumentFrameProps) {
   const { t } = useTranslation()
   const id = useId()
   const userId = useSession().session?.user.id ?? null
@@ -111,6 +119,9 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
   const isAgentOpen = hasAgent && drawer.open && !drawer.folded
   const fit = fitFrame(page, { ...choice, panel: { ...choice.panel, isOpen: choice.panel.isOpen || isAgentOpen || isPageAsked } }, over)
   const { isPhone } = fit
+  useBeforePaint(() => {
+    if (isTreeFirst && isPhone) setOver('tree')
+  }, [isTreeFirst, isPhone])
   const tab: PanelTab = isAgentOpen && !isPageAsked ? 'agent' : 'page'
   const isPanelShown = fit.panel.place === 'beside' || fit.panel.place === 'over'
   const isTreeShown = fit.tree.place === 'beside' || fit.tree.place === 'over'
@@ -128,11 +139,13 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
   /** The other tab was chosen: the drawer closes, and the panel stays. */
   const isSwitching = useRef(false)
 
-  const openTree = () => {
+  const openTree = useCallback(() => {
+    const { fit: at, userId: who } = now.current
+    if (at.tree.place === 'beside' || at.tree.place === 'over') return
     focusNext.current = 'tree'
-    if (canStand(fit.tree.place, page, 'tree')) chooseFrame(userId, 'tree', { isOpen: true })
+    if (canStand(at.tree.place, frame.current?.clientWidth ?? PAGE_AT_FIRST, 'tree')) chooseFrame(who, 'tree', { isOpen: true })
     else setOver('tree')
-  }
+  }, [])
   const foldTree = (giveFocus = true) => {
     if (giveFocus) focusNext.current = 'treeToggle'
     if (fit.tree.place === 'beside') chooseFrame(userId, 'tree', { isOpen: false })
@@ -295,9 +308,11 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
   const [slots, setSlots] = useState<Frame['slots']>({})
   const slotRefs = useMemo(() => {
     const refOf = (part: FrameSlot) => (element: HTMLElement | null) => setSlots((was) => (was[part] === element ? was : { ...was, [part]: element }))
-    return { tree: refOf('tree'), bar: refOf('bar'), foot: refOf('foot'), steps: refOf('steps'), tools: refOf('tools'), panel: refOf('panel'), about: refOf('about') }
+    return { tree: refOf('tree'), bar: refOf('bar'), phases: refOf('phases'), foot: refOf('foot'), steps: refOf('steps'), tools: refOf('tools'), panel: refOf('panel'), about: refOf('about') }
   }, [])
-  const context = useMemo<Frame>(() => ({ slots, reveal: showPage }), [slots, showPage])
+  const [menu] = useState(() => new DocumentMenu())
+  const [alerts] = useState(() => new PageList<DocumentAlert>())
+  const context = useMemo<Frame>(() => ({ slots, reveal: showPage, showTree: openTree }), [slots, showPage, openTree])
 
   // LIV-4: while the agent works out of sight, its button says so
   const works = useAgentWorks(drawer.project) && !isAgentShown
@@ -326,6 +341,8 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
 
   return (
     <FrameContext.Provider value={context}>
+    <DocumentMenuContext.Provider value={menu}>
+    <DocumentAlertsContext.Provider value={alerts}>
       <div ref={frame} className="document-frame" data-document-frame="" data-phone={isPhone ? '' : undefined} style={{ '--tree-w': `${fit.tree.width}px`, '--panel-w': `${fit.panel.width}px` } as CSSProperties}>
         <nav
           aria-label={t('specs.frame.tree')}
@@ -356,10 +373,13 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
             <div ref={slotRefs.bar} className="frame-bar-slot" />
             {isPhone && <FrameButton icon={works ? WorkingPanelIcon : PanelRightOpen} words={works ? t('specs.agent.chat.helpers.worksHint', { hint: t('specs.frame.openPanel') }) : t('specs.frame.openPanel')} onClick={(from) => openPanel(tab, from)} data={{ 'data-frame-open': tab, 'data-agent-drawer-toggle': '' }} />}
           </div>
+          {!isPhone && <div ref={slotRefs.phases} className="frame-phases" />}
           <div className="frame-scroll" role="region" aria-label={label} tabIndex={0} data-frame-scroll="">
             <div className="frame-column" data-wide={isWide ? '' : undefined}>{children}</div>
           </div>
           <div ref={slotRefs.foot} className="frame-foot" />
+          {/* A phone has three lines over the text already, and a thumb is below */}
+          {isPhone && <div ref={slotRefs.phases} className="frame-phases" />}
         </div>
 
         <aside
@@ -367,6 +387,7 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
           className="frame-panel"
           hidden={!isPanelShown}
           data-place={fit.panel.place}
+          data-tab={tab}
           data-frame-part="panel"
           onKeyDown={(event) => fit.panel.place === 'over' && closesWithEscape(event, foldPanel)}
         >
@@ -393,6 +414,7 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
             </div>
             <FrameButton icon={isPhone ? X : PanelRightClose} words={t('specs.frame.closePanel')} onClick={foldPanel} data={{ 'data-frame-close-panel': '' }} />
           </div>
+          <DocumentAlerts list={alerts} />
           <div ref={seat} role="tabpanel" id={`${id}-agent`} aria-labelledby={hasAgent ? `${id}-tab-agent` : undefined} aria-owns={isAgentShown ? AGENT_DRAWER_ID : undefined} hidden={tab !== 'agent'} className="frame-panel-body" data-frame-agent="" />
           <div role="tabpanel" id={`${id}-page`} aria-labelledby={`${id}-tab-page`} hidden={tab !== 'page'} className="frame-panel-body frame-page" data-frame-page="">
             <div ref={slotRefs.steps} />
@@ -409,6 +431,8 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
           </aside>
         )}
       </div>
+    </DocumentAlertsContext.Provider>
+    </DocumentMenuContext.Provider>
     </FrameContext.Provider>
   )
 }

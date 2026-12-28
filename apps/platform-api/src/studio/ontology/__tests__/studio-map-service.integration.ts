@@ -10,7 +10,6 @@ import { createLedgerly } from '../../../../../../infra/dev/fake-business/ledger
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
 import { serviceFilesNetwork } from '../../../../test/helpers/service-files.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
-import { FlagService } from '../../../flags/flags.ts'
 import type { ServiceFileRules } from '../service-file.ts'
 import { keyOf, mapWorld, type MapWorld } from './map-world.ts'
 
@@ -260,24 +259,28 @@ describe('a newer file of the same service', () => {
 })
 
 describe('the switch studio.gaps.cnx', () => {
-  test('off: the three routes answer 403 and say which switch, and drafts of the commands come in as before', async () => {
+  test('off: both routes of a service answer 403 and say which switch, comparing too when no other part is on that compares, and drafts of the commands come in as before', async () => {
     const id = await m.project([])
     const entries = await draftsOf(JSON.stringify(file))
     const { flags } = m.w.deps
-    const isEnabled = flags.firstDisabled.bind(flags)
-    const off: FlagService['firstDisabled'] = (keys, subject) => (keys.includes('studio.gaps.cnx') ? 'studio.gaps.cnx' : isEnabled(keys, subject))
-    flags.firstDisabled = off
+    const [firstDisabled, isEnabled] = [flags.firstDisabled.bind(flags), flags.isEnabled.bind(flags)]
+    const off = new Set(['studio.gaps.cnx', 'studio.gaps.dat'])
+    flags.firstDisabled = (keys, subject) => (off.has('studio.gaps.cnx') && keys.includes('studio.gaps.cnx') ? 'studio.gaps.cnx' : firstDisabled(keys, subject))
+    flags.isEnabled = (key, subject) => !off.has(key) && isEnabled(key, subject)
     try {
       for (const call of [post(id, '/service-file', { address: 'https://files.ledgerly.test/ledgerly.json' }), post(id, '/drafts/compare', { from: 'from-openapi', entries }), m.w.call(m.c.members.A.editor, 'GET', m.url(id, '/source?ref=ledgerly'))]) {
         const answer = await call
         expect([answer.status, answer.body.error.code, answer.body.error.details]).toEqual([403, 'feature_disabled', { flag: 'studio.gaps.cnx' }])
       }
+      // drafts of a database are compared in the same way
+      off.delete('studio.gaps.dat')
+      expect((await post(id, '/drafts/compare', { from: 'draft-map', entries })).status).toBe(200)
       // whoever is not of this organisation learns nothing, not even that
       expect((await m.w.call(m.c.members.B.owner, 'GET', m.url(id, '/source?ref=ledgerly'))).status).toBe(404)
       expect(await put(id, entries)).toMatchObject({ added: entries.length })
       expect((await m.entry(id, keyOf('action/create-refund').kind + '/create-refund')).state).toBe('draft')
     } finally {
-      flags.firstDisabled = isEnabled
+      Object.assign(flags, { firstDisabled, isEnabled })
     }
   })
 

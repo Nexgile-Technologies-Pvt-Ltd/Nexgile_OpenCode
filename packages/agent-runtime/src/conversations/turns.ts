@@ -15,7 +15,7 @@ import type { LiveTalks } from './live-talks.ts'
 import { STOPPED } from './sentences.ts'
 import { eventsBetween, shownOf } from './shown.ts'
 import { stateOf } from './states.ts'
-import { TalkTexts } from './texts.ts'
+import { type SaidText, TalkTexts } from './texts.ts'
 import { fitHistory, MOST_OF_A_MESSAGE, type PastTurn, roomFor } from './window.ts'
 
 const PAGE = 50
@@ -30,8 +30,11 @@ const NO_ANSWER: Record<Exclude<HeardTurn['end'], 'answered'>, string> = {
 }
 /** Behind the words of an answer that broke off. */
 const BROKE_OFF = '[This answer broke off here, because something went wrong.]'
-
-/** How an action stands from which nothing more is to be expected. */
+/** In the place of a message that no model has read, because the area has answered it itself (SAF-4). */
+const LEFT_OUT = '[This message was handed to a person and is left out here.]'
+/** What a later answer hears of a message, word for word or in the summary. */
+const heardLater = ({ text, files = [] }: SaidText, answer: ChatAnswer | null): { text: string; files?: string[] } =>
+  answer?.by === 'area' ? { text: LEFT_OUT } : { text, ...(files.length > 0 && { files: files.map(({ name }) => name) }) }
 
 type Heard = PastTurn & { row: TurnRow; end: HeardTurn['end'] }
 
@@ -69,7 +72,7 @@ export class StoredChatTurns implements ChatTurns {
         const { said, answer } = await this.read(areaId, key, row)
         if (said === null) continue
         const end = answer ? 'answered' : stateOf(row) === 'stopped' ? 'stopped' : row.endedAt === null ? 'waits' : 'none'
-        found.push({ row, number: row.number, end, waits: end === 'waits', size: Math.min(said.text.length, MOST_OF_A_MESSAGE) + Math.min(answer?.text.length ?? 0, MOST_OF_A_MESSAGE) })
+        found.push({ row, number: row.number, end, waits: end === 'waits', size: Math.min(heardLater(said, answer).text.length, MOST_OF_A_MESSAGE) + Math.min(answer?.text.length ?? 0, MOST_OF_A_MESSAGE) })
       }
     }
     const upTo = summary?.upTo ?? 0
@@ -137,10 +140,11 @@ export class StoredChatTurns implements ChatTurns {
       if (said === null || (end === 'answered' && answer === null)) return null
       const came = said.files ?? []
       const sentAt = row.saidAt.toISOString()
+      const heard = heardLater(said, answer)
       if (oldEnds.has(row.number)) {
         // the signs of its sources stand for nothing in a summary
         const answered = withoutSigns(end === 'answered' ? answer!.text : await this.unfinished(areaId, conversation, key, row, end!, new Sources()))
-        messages.push({ turn: row.number, at: sentAt, said: said.text, ...(came.length > 0 && { files: came.map((file) => file.name) }), answer: answered })
+        messages.push({ turn: row.number, at: sentAt, said: heard.text, ...(heard.files && { files: heard.files }), answer: answered })
         continue
       }
       const isNow = row.number === turn
@@ -151,7 +155,7 @@ export class StoredChatTurns implements ChatTurns {
         now = { text: said.text, sentAt, history, sources: [] }
         continue
       }
-      const text = came.length === 0 ? said.text : [said.text, `[With this came: ${came.map((file) => `"${file.name}"`).join(', ')}.]`].filter((part) => part !== '').join('\n\n')
+      const text = heard.files === undefined ? heard.text : [heard.text, `[With this came: ${heard.files.map((name) => `"${name}"`).join(', ')}.]`].filter((part) => part !== '').join('\n\n')
       near.push([{ by: 'person', text, sentAt }, { by: 'agent', text: end === 'answered' ? withSigns(answer!, sources) : await this.unfinished(areaId, conversation, key, row, end!, sources) }])
     }
     if (now === null) return null

@@ -10,7 +10,7 @@ import { AnswerMarkdown } from '../../agent/chat/AnswerMarkdown'
 import { ShellLink } from '../../components/parts'
 import { awaitsPullRequest, HELD_KEYS, openThreadHref, resumeHref, runEndKey, threadGoesOn, trustHref, waitsForRoom, waitsForTurn, waitsForWork } from '../cloud-run-model'
 
-export const RUN_LINK = 'inline-flex h-8 items-center rounded-md border border-border px-3 text-label-sm hover:bg-foreground/5'
+export const RUN_LINK = 'inline-flex h-8 items-center rounded-md border border-border bg-background px-3 text-label-sm hover:bg-foreground/5'
 
 export interface RunNotesProps {
   orgSlug: string

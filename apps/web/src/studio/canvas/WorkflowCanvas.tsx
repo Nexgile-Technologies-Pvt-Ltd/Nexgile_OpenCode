@@ -6,12 +6,15 @@
  */
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronUp, List, Maximize, Search, Workflow, ZoomIn, ZoomOut } from 'lucide-react'
+import { ChevronDown, ChevronUp, List, Maximize, Search, StickyNote, Workflow, ZoomIn, ZoomOut } from 'lucide-react'
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { formatPercent, lowerCase } from '../../format'
 import { SaidHere } from '../changes/parts'
+import { PANEL_BUTTON } from '../edit/panel'
 import { notNow } from '../not-now'
+import { placeNotes, type PlaceOnPicture } from '../notes/model'
+import type { CanvasNotes } from '../notes/use-notes'
 import { arrange } from './arrange'
 import { contextOf, searchText } from './facts'
 import { Findings } from './Findings'
@@ -104,9 +107,11 @@ export interface WorkflowCanvasProps {
   /** At the beginning of the bar, such as the choice of the workflow. */
   children?: ReactNode
   editing?: CanvasEditing
+  /** What people wrote to each other on it (FLW-8), also for who only reads. */
+  notes?: CanvasNotes
 }
 
-export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(function WorkflowCanvas({ files, model, path, findings, step: wanted, onStep, marks, children, editing }, handle) {
+export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(function WorkflowCanvas({ files, model, path, findings, step: wanted, onStep, marks, children, editing, notes }, handle) {
   const { t } = useTranslation()
   const searchId = useId()
   const content = useMemo(() => lookAt(files, path)?.value, [files, path])
@@ -125,6 +130,8 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
     keepForm(next)
   }
   const arrangement = useMemo(() => (form === 'picture' ? arrange(picture) : null), [form, picture])
+  const shownNotes = notes?.notes
+  const withNotes = useMemo(() => (arrangement && shownNotes && shownNotes.length > 0 ? placeNotes(arrangement, picture, shownNotes) : null), [arrangement, picture, shownNotes])
 
   const open = useMemo(() => stepNamed(picture.steps, wanted), [picture, wanted])
 
@@ -159,13 +166,17 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
   const pressed = useRef(false)
   const openKey = open?.key ?? null
   const openName = open && nameOfStep(picture, open)
+  const onPlace = notes?.onPlace ?? null
+  const isNoteOpen = Boolean(notes?.aside)
   const onOpen = useCallback((key: string) => {
     const step = picture.steps.find((one) => one.key === key)
     if (!step) return
     setActive(key)
-    pressed.current = true
-    onStep(key === openKey ? null : nameOfStep(picture, step))
-  }, [picture, onStep, openKey, setActive])
+    // Somebody writes a note, and this is what it is about
+    if (onPlace) return step.id ? onPlace({ step: step.id }) : undefined
+    pressed.current = key !== openKey
+    onStep(key === openKey && !isNoteOpen ? null : nameOfStep(picture, step))
+  }, [picture, onStep, openKey, setActive, onPlace, isNoteOpen])
   const onFinding = (key: string) => {
     if (key !== openKey) onOpen(key)
     else show(key)
@@ -238,7 +249,20 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
   }
   const fit = () => {
     const box = stage.current?.querySelector('[data-canvas-picture]')
-    if (box && arrangement) resize(fitZoom(arrangement, { width: box.clientWidth / pixel(), height: box.clientHeight / pixel() }))
+    if (box && arrangement) resize(fitZoom(withNotes ?? arrangement, { width: box.clientWidth / pixel(), height: box.clientHeight / pixel() }))
+  }
+
+  // --- Notes -------------------------------------------------------------------------------------------------------------------------
+
+  /** For a new note: the step that is open, or a place that the person sees. */
+  const placeInView = (): PlaceOnPicture => {
+    if (open?.id) return { step: open.id }
+    const box = stage.current?.querySelector('[data-canvas-picture]')
+    const sheet = box?.querySelector('[data-canvas-sheet]')
+    if (!box || !sheet) return { x: 0, y: 0 }
+    const size = shownZoom * pixel()
+    const [seen, all] = [box.getBoundingClientRect(), sheet.getBoundingClientRect()]
+    return { x: Math.max(0, (seen.left - all.left) / size) + (box.clientWidth / size) * 0.6, y: Math.max(0, (seen.top - all.top) / size) + 40 }
   }
 
   // --- Pulling a step to another place -----------------------------------------------------------------------------------------------
@@ -255,7 +279,8 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
     if (event.key !== 'Escape' || event.defaultPrevented) return
     // Let the open picker handle Escape before dismissing the entire panel.
     if (CSS.supports('selector(select:open)') && event.currentTarget.querySelector('select:open')) return
-    if (event.target instanceof HTMLInputElement && isSearching) return onQuery('')
+    if (event.target instanceof HTMLInputElement && event.target.id === searchId && isSearching) return onQuery('')
+    if (notes?.aside) return notes.onClose()
     close()
   }
   // Where nothing is selected, Firefox sends these two to the page as a whole, and not to the step that has the focus
@@ -275,7 +300,14 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
   })
   const details = (step: PictureStep) => editing?.renderStep(step, heading, close) ?? <StepDetails ref={heading} step={step} context={context} files={files} path={path} onClose={close} more={marks?.about(step)} />
   const views = { picture, context, words, open: openKey, found: foundSet, onActive: setActive, onOpen, places: editing?.places, onInsert: editing?.onInsert, onStart: editing?.onStart }
-  const aside = editing?.aside ?? null
+  const aside = notes?.aside ?? editing?.aside ?? null
+
+  const bar = notes && (
+    <div role="group" aria-label={t('studio.notes.bar')} className="flex shrink-0 flex-wrap items-center justify-center gap-2 bg-sunken px-3 py-2" data-canvas-bar="">
+      {notes.files}
+      {notes.onNew && <button type="button" onClick={() => notes.onNew!(placeInView())} className={PANEL_BUTTON} data-new-note-open=""><StickyNote aria-hidden="true" className="size-4" />{t('studio.notes.one')}</button>}
+    </div>
+  )
 
   return (
     <div
@@ -285,6 +317,7 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2 border-b border-border bg-raised px-3 py-2 sm:px-6">
         {children}
         {editing?.tools}
+        {notes?.tool}
         <div role="search" className="relative flex min-w-0 flex-1 basis-56 items-center gap-1 max-sm:order-last max-sm:basis-full">
           <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 size-4 text-secondary" />
           <label htmlFor={searchId} className="sr-only">{t('studio.canvas.search.label')}</label>
@@ -344,12 +377,16 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
           {arrangement ? (
             <>
               <div className="flex h-[70dvh] min-w-0 flex-col min-[50rem]:h-auto min-[50rem]:min-h-0 min-[50rem]:flex-1">
-                <PictureView {...views} active={active} arrangement={arrangement} zoom={shownZoom} onZoom={setZoom} />
+                <PictureView {...views} active={active} arrangement={arrangement} zoom={shownZoom} onZoom={setZoom} notes={withNotes && notes ? { of: withNotes, on: notes } : null} onPlace={onPlace} />
+                {bar}
               </div>
               {open && !aside && <Aside label={t('studio.canvas.details')}>{details(open)}</Aside>}
             </>
           ) : (
-            <ListView {...views} renderDetails={(step) => <div className="min-w-0 rounded-lg border border-[color:var(--border-control)] bg-raised p-3">{details(step)}</div>} />
+            <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0">
+              <ListView {...views} notes={shownNotes} onNote={notes?.onOpen} renderDetails={(step) => <div className="min-w-0 rounded-lg border border-[color:var(--border-control)] bg-raised p-3">{details(step)}</div>} />
+              {bar}
+            </div>
           )}
           {aside && <Aside label={t('studio.edit.aside')} isAbove>{aside}</Aside>}
         </div>

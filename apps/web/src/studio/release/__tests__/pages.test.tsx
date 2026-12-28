@@ -48,7 +48,7 @@ describe('the next release', () => {
       'The test report for exactly these files passes all rules.', 'The number 1.4.0 is free.', '2 people can approve it.', 'There is a key to sign with.', 'A place to run finance in Plant one', 'What should Olivia Owner know?', 'Ask Olivia Owner', 'There is no release yet.',
     ])
     expect(shown).toContain('data-ask-form="real"')
-    expect(shown.match(/data-need="\w+" data-ok="true"/g)!.length).toBe(7 + 3)
+    expect(shown.match(/data-need="\w+" data-ok="true"/g)!.length).toBe(8 + 3)
     expect(shown).not.toContain('data-need-link')
   })
   test('who can approve: nobody has to choose one of several, whoever changed something is there and cannot be chosen, and nobody is asked who is the only one', () => {
@@ -101,18 +101,18 @@ describe('the next release', () => {
     const finding = { code: 'refs.tool', severity: 'error' as const, file: 'agents/a.yaml', path: ['tools', 0], line: 3, message: 'There is no tool "x".', fix: 'Write its name.' }
     const shown = show({
       needs: needs({
-        check: { errors: 30, findings: [finding] }, map: { waiting: ['ontology/a.yaml'], left: 1, total: 5 }, tests: { reasons: [{ code: 'failed', message: 'A rule of the tests is broken: must_pass.' }] },
+        check: { errors: 30, findings: [finding] }, map: { waiting: ['ontology/a.yaml'], left: 1, total: 5 }, known_answers: { wrong: [{ id: 'turnover', title: 'Turnover <b>', note: 'It gives 5.' }], left: 1, total: 3 }, tests: { reasons: [{ code: 'failed', message: 'A rule of the tests is broken: must_pass.' }] },
         number: { problem: 'taken', lowerThan: '1.10.0' }, owners: { waiting: ['booker', 'reader'], left: 2, total: 3 }, second_person: { people: 0 }, key: {},
       }),
     })
     contains(shown, [
-      'The check found 30 errors. Repair them first.', 'There is no tool "x".', 'These are the first 1 of 30 errors.', 'One of 5 entries isn’t approved yet.', 'The report for these files isn’t enough:', 'A rule of the tests is broken: must_pass.',
-      'There is a release 1.4.0 already, with other files. Write a higher number into agent-package.yaml. It is lower than 1.10.0, the last release.', 'Nobody answers for 2 of 3 agents: booker and reader.', 'Every Owner and Admin changed something in it', 'There is no key to sign with yet.', '6 things are missing.',
+      'The check found 30 errors. Repair them first.', 'There is no tool "x".', 'These are the first 1 of 30 errors.', 'One of 5 entries isn’t approved yet.', 'One number no longer gives its known answer.', 'Turnover <b>', 'It gives 5.', 'The report for these files isn’t enough:', 'A rule of the tests is broken: must_pass.',
+      'There is a release 1.4.0 already, with other files. Write a higher number into agent-package.yaml. It is lower than 1.10.0, the last release.', 'Nobody answers for 2 of 3 agents: booker and reader.', 'Every Owner and Admin changed something in it', 'There is no key to sign with yet.', '7 things are missing.',
     ])
-    expect(missing(shown)).toEqual(['check', 'map', 'tests', 'number', 'owners', 'second_person', 'key'])
+    expect(missing(shown)).toEqual(['check', 'map', 'known_answers', 'tests', 'number', 'owners', 'second_person', 'key'])
     expect(shown).not.toContain('data-ask-form="real"')
     // each leads to where it is done
-    for (const link of ['code', 'map', 'number', 'owners', 'key']) expect(shown).toContain(`data-need-link="${link}"`)
+    for (const link of ['code', 'map', 'known_answers', 'number', 'owners', 'key']) expect(shown).toContain(`data-need-link="${link}"`)
   })
   test('warnings of the check stop nothing, and are there to be read, each with the way to its line', () => {
     const warned = [{ code: 'LOOK_ALIKE_LETTER', severity: 'warning' as const, file: 'agents/a.yaml', path: ['role'], line: 3, message: 'The word "A<b>" is not written in Latin letters alone.', fix: 'Write it again.' }]
@@ -134,7 +134,11 @@ describe('the next release', () => {
     contains(show({ needs: needs({ number: { problem: 'draft' }, tests: { reasons: [] } }), package: { name: 'refund', version: '1.4.0-draft.2+b1' }, before: null }), ['The number 1.4.0-draft.2+b1 is a draft. Write 1.4.0 into agent-package.yaml', 'There is no test report for these files yet.'])
     contains(show({ needs: needs({ number: { problem: 'missing' } }), package: null, report: null }), ['Next release, from version 7 of the project', 'The package has no name or no number yet.', 'There is no report for these files yet.'])
     contains(show({ needs: needs().map((need) => (need.code === 'map' ? { ...need, total: 0 } : need)) }), ['This package has no rules of its own'])
-    contains(show({ needs: needs() }), ['Somebody answers for each of its 2 agents.'])
+    contains(show({ needs: needs() }), ['Somebody answers for each of its 2 agents.', '3 numbers gave their known answer on '])
+    const known = (more: object) => show({ needs: needs().map((need) => (need.code === 'known_answers' ? { ...need, ...more } : need)) })
+    contains(known({ unchecked: 1 }), ['2 numbers gave their known answer on ', 'One more was not compared since it was changed.'])
+    contains(known({ unchecked: 3, at: null }), ['Nobody has compared its 3 numbers with their known answers yet.'])
+    expect(known({ unchecked: 3, at: null })).toContain('data-ask-form="real"')
     contains(show({ needs: needs().map((need) => (need.code === 'owners' ? { ...need, total: 0 } : need)) }), ['This package has no agents.'])
     contains(show({ needs: needs({ owners: { waiting: ['booker'], left: 1, total: 1 } }) }), ['Nobody answers for this agent: booker.'])
     // where the organisation does not ask for it, nothing is said of it

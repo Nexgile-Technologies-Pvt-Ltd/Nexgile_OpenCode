@@ -1,4 +1,5 @@
 /** Mistakes in expressions, with what repairs each of them. The sentences about what is wrong come from `../expr` and `../tables`. */
+import { orderOfResults } from '../data-step/index.ts'
 import type { ExprCode } from '../expr/index.ts'
 import type { PackageExprProblem } from '../places/index.ts'
 import { filePath, partOfPath, pathText, testedBy, type Step } from '../schema/index.ts'
@@ -28,6 +29,7 @@ const FIXES: Record<ExprCode, string> = {
   wrong_arguments: 'correct what stands between the brackets of the function',
   wrong_currency: 'use amounts of one currency, because nothing is converted',
   never_equal: 'compare with one of the possible values',
+  not_allowed: 'use another column, or change what its table allows',
   bad_pattern: 'correct the pattern',
   may_be_missing: 'make sure that the value is always there',
   may_be_too_long: 'write the same length in both schemas',
@@ -43,10 +45,11 @@ const FIXES: Record<ExprCode, string> = {
   value_too_large: 'hand on only the fields that are needed',
   too_much_work: 'ask less in one expression, or move a part into a rule',
   bad_time_zone: 'write a time zone such as "Europe/Berlin"',
+  hidden_value: 'use the value as it is, or a hash with a key of the area',
 }
 
 /** What the check of a package never says: `evaluate` finds it while a run goes on, or the reader of the file has refused it before. */
-export const NEVER_IN_A_CHECK: readonly ExprCode[] = ['endless_number', 'too_large', 'value_too_large', 'too_much_work', 'bad_time_zone', 'empty', 'too_long']
+export const NEVER_IN_A_CHECK: readonly ExprCode[] = ['endless_number', 'too_large', 'value_too_large', 'too_much_work', 'bad_time_zone', 'hidden_value', 'empty', 'too_long']
 
 /**
  * Finds the mistakes in expressions that only follow from another one: `${steps.invoice.output.status}` cannot be right while the read of
@@ -73,10 +76,12 @@ export class Consequences {
     for (const step of steps) {
       const used = usedBy(step)
       if (used && this.known.is(used.part, used.id) !== 'there') found.add(step.id)
+      if (step.kind === 'data' && orderOfResults(step).circle !== null) found.add(step.id)
     }
     for (let before = -1; before !== found.size; ) {
       before = found.size
       for (const step of steps) {
+        if (step.kind === 'data' && names(JSON.stringify(step.results), found)) found.add(step.id)
         if (step.kind !== 'each' && step.kind !== 'repeat') continue
         if (step.output && names(JSON.stringify(step.output), found)) found.add(step.id)
         if (step.kind === 'each' && names(step.items, found)) for (const inner of step.steps) found.add(inner.id)
@@ -94,7 +99,7 @@ export class Consequences {
       const unknown = this.unknown.get(file)!
       if (names(text, unknown)) return true
       if (code === 'unknown_reference' && names(text, this.brokenOrders.get(workflow.id) ?? new Set())) return true
-      if (/\$\{\s*item\b/.test(text)) return this.known.stepsOf(workflow).some(({ step, path: at }) => step.kind === 'each' && names(step.items, unknown) && at.every((part, index) => part === path[index]))
+      if (/\$\{\s*item\b/.test(text)) return this.known.stepsOf(workflow).some(({ step, path: at }) => ((step.kind === 'each' && names(step.items, unknown)) || (step.kind === 'data' && unknown.has(step.id))) && at.every((part, index) => part === path[index]))
       return false
     }
     if (!/\$\{\s*output\b/.test(text)) return false
@@ -125,7 +130,9 @@ function textAt({ pkg }: Known, file: string, path: readonly (string | number)[]
 function whatIsAlways(message: string): string | null {
   const list = /^(\$\{[^}]*\}) may be empty/.exec(message)?.[1]
   if (list !== undefined) return `begin the expression with "len(${list}) > 0 and", or write "minItems: 1" in the schema that the list comes from`
-  const currency = /has to hand on (\$\{[^}]*\}) in a field beside it/.exec(message)?.[1]
+  const currency = /has to hand on (\$\{[^}]*\}|"[^"]*") in a field beside it/.exec(message)?.[1]?.replace(/^"|"$/g, '')
+  const inItem = /^"([^"]+)" may be missing in an item/.exec(message)?.[1]
+  if (inItem !== undefined) return `take only the items that have it, with where(…, "${inItem}"), or name "${inItem}" under "required" in the schema that the list comes from`
   if (currency !== undefined) return `write a field with "${currency}" beside the amount in the "output" that it comes from`
   if (/^An item of|: an item of/.test(message)) return 'take "nullable" out of the items in the schema that the list comes from, when no item of it is ever null'
   const field = /[Tt]he field "([^"]+)" may be missing/.exec(message)?.[1]
@@ -142,7 +149,8 @@ export function fixOf({ code, file, path, message }: PackageExprProblem): string
     const always = whatIsAlways(message)
     if (always !== null) return `${at}: ${always}.`
     // the part of an address says no "is_missing": it is the whole call that needs it
-    const value = (/is_missing\((\$\{[^}]*\})\)/.exec(message) ?? /^(\$\{[^}]*\})/.exec(message))![1]!
+    const value = (/is_missing\((\$\{[^}]*\})\)/.exec(message) ?? /^(\$\{[^}]*\})/.exec(message))?.[1]
+    if (value === undefined) return `${at}: ${FIXES[code]}.`
     const step = /^\$\{steps\.([^.]+)\.output\}$/.exec(value)?.[1]
     const sure = step !== undefined ? `make sure that the step "${step}" always has a result`
       : value === '${item}' ? 'take "nullable" out of the items in the schema that the list comes from'

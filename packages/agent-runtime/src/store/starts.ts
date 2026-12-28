@@ -2,8 +2,9 @@
  * Runs that somebody asked for, until the engine has them (RTM-7). A start is a row beside the row of its run. It waits in line while its
  * trigger is at a limit, then it is let in, and then the engine hears of the run.
  */
+import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Json } from '../contracts/json.ts'
-import { all, one, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { StarterKind } from './runs.ts'
 import { fromColumns, type Kept, readPassedOn } from './values.ts'
 
@@ -56,9 +57,20 @@ export interface LineLimit {
  * only to end: it takes no place, or a line that is longer than the time of its runs would let in nothing else any more. Gives the runs that
  * may begin.
  */
-export async function letStartsIn(tx: AreaTx, triggerId: string, { atOnce, perHour, most, now }: LineLimit & { most: number; now: Date }): Promise<string[]> {
+export async function letStartsIn(tx: AreaTx, triggerId: string, { most, now, ...limit }: LineLimit & { most: number; now: Date }): Promise<string[]> {
+  const line = await freePlaces(tx, triggerId, { ...limit, most, now })
+  if (line === null) return []
+  if (line.free <= 0) return line.over
+  const rows = await sqlOf(tx)<{ run_id: string }>`
+    update starts set begun_at = ${now}
+    where area_id = ${tx.area} and run_id in (select run_id from starts where area_id = ${tx.area} and trigger_id = ${triggerId} and begun_at is null and given_at is null order by asked_at, run_id limit ${line.free}) returning run_id`
+  return [...line.over, ...all(rows).map((row) => row.run_id)]
+}
+
+/** Holds the line of a trigger. `over`: those whose time is over begin now. Null: another program has the line. */
+async function freePlaces(tx: AreaTx, triggerId: string, { atOnce, perHour, most, now }: LineLimit & { most: number; now: Date }): Promise<{ over: string[]; free: number } | null> {
   const sql = sqlOf(tx)
-  if ((await sql`select id from triggers where area_id = ${tx.area} and id = ${triggerId} for no key update skip locked`).length === 0) return []
+  if ((await sql`select id from triggers where area_id = ${tx.area} and id = ${triggerId} for no key update skip locked`).length === 0) return null
   await sql`
     update starts s set given_at = ${now} from runs r
     where s.area_id = ${tx.area} and s.trigger_id = ${triggerId} and s.begun_at is null and s.given_at is null and r.area_id = s.area_id and r.id = s.run_id and r.ended_at is not null`
@@ -81,11 +93,37 @@ export async function letStartsIn(tx: AreaTx, triggerId: string, { atOnce, perHo
       where s.area_id = ${tx.area} and s.trigger_id = ${triggerId} and s.begun_at > ${new Date(now.getTime() - 3_600_000)} and s.begun_at < r.deadline_at`
     free = Math.min(free, perHour - lately!.n)
   }
-  if (free <= 0) return over
-  const rows = await sql<{ run_id: string }>`
-    update starts set begun_at = ${now}
-    where area_id = ${tx.area} and run_id in (select run_id from starts where area_id = ${tx.area} and trigger_id = ${triggerId} and begun_at is null and given_at is null order by asked_at, run_id limit ${free}) returning run_id`
-  return [...over, ...all(rows).map((row) => row.run_id)]
+  return { over, free }
+}
+
+/** The budgets that have nothing free, each with whose it is: `budget_runs.waits_budget` and `waits_subject`. */
+export type ClosedBudgets = ReadonlyArray<{ budget: string; subject: string }>
+
+/**
+ * As `letStartsIn`, for an area with budgets: the runs that the limits of the trigger let in, the oldest first, without those that wait for a
+ * budget that is `closed`. Whoever asks looks at their budgets, and lets them begin with `beginStarts`. `over` have begun already.
+ */
+export async function startsThatMayBegin(tx: AreaTx, triggerId: string, { closed, most, now, ...limit }: LineLimit & { most: number; now: Date; closed: ClosedBudgets }): Promise<{ over: string[]; next: string[] }> {
+  const line = await freePlaces(tx, triggerId, { ...limit, most, now })
+  if (line === null) return { over: [], next: [] }
+  if (line.free <= 0) return { over: line.over, next: [] }
+  const rows = await sqlOf(tx)<{ run_id: string }>`
+    select s.run_id from starts s where s.area_id = ${tx.area} and s.trigger_id = ${triggerId} and s.begun_at is null and s.given_at is null and ${waitsForNone(tx, closed)}
+    order by s.asked_at, s.run_id limit ${line.free}`
+  return { over: line.over, next: rows.map((row) => row.run_id) }
+}
+
+/** The start `s` waits for none of these budgets. */
+export const waitsForNone = (tx: AreaTx, closed: ClosedBudgets): SqlFragment => (closed.length === 0 ? partOf(tx)`true` : partOf(tx)`not exists (
+  select 1 from budget_runs b join jsonb_to_recordset(${JSON.stringify(closed)}::text::jsonb) as c (budget text, subject text) on c.budget = b.waits_budget and c.subject = b.waits_subject
+  where b.area_id = s.area_id and b.run_id = s.run_id)`)
+
+/** These starts begin. Gives those that nobody else has let in meanwhile. */
+export async function beginStarts(tx: AreaTx, runIds: readonly string[], now: Date): Promise<string[]> {
+  if (runIds.length === 0) return []
+  const rows = await sqlOf(tx)<{ run_id: string }>`
+    update starts set begun_at = ${now} where area_id = ${tx.area} and begun_at is null and given_at is null and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) returning run_id`
+  return rows.map((row) => row.run_id)
 }
 
 /** How many starts wait in line, for each trigger that has some, and since when the first one waits. The turns of conversations are not among them. */

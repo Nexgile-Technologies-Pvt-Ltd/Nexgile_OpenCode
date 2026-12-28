@@ -7,14 +7,14 @@ import type { OrgTx } from '@nexgile/db'
 import { withResults, type Looks } from '@nexgile/agent-ontology/checks'
 import { entryKey, keyOf } from '@nexgile/agent-ontology/entry'
 import type { StudioMapChecked, StudioMapChecks } from '@nexgile/platform-client'
-import { holdProject, type StudioEnv } from '../projects/service.ts'
+import { holdProject, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { holdMap } from './catch-up.ts'
-import { record, type MapActor } from './service.ts'
+import { record } from './service.ts'
 import { readEntries, writeAbout, writeEntries, type NewRow } from './store.ts'
 
 const SHOWN = 50
 
-export async function putChecks(env: StudioEnv, tx: OrgTx, actor: MapActor, projectId: string, { from, at, entries }: StudioMapChecks): Promise<StudioMapChecked> {
+export async function putChecks(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, { from, at, entries }: StudioMapChecks): Promise<StudioMapChecked> {
   const project = await holdProject(tx, projectId)
   await holdMap(tx, project)
   const now = new Date(env.now())

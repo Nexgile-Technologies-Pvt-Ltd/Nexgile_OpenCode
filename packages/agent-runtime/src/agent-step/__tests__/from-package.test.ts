@@ -212,6 +212,22 @@ describe('an agent that cannot run', () => {
     expect(requestFor(input(packageWith())).agent.team).toBeUndefined()
   })
 
+  test('temperature, top-p and the labels of its models come from its file, and a helper needs the labels of whoever asks it too', () => {
+    const { agent } = requestFor(input(changed({ temperature: '0.20', top_p: '1', model_labels: ['eu'], team: { helpers: [{ agent: 'other' }, { agent: 'plain' }] } }, ({ agents }) => {
+      const { team: _, temperature: _temperature, top_p: _top, model_labels: _labels, ...base } = agents['letter-reader']!
+      agents.other = { ...base, id: 'other', model_labels: ['no-training', 'eu'], temperature: '1.5' }
+      agents.plain = { ...base, id: 'plain' }
+    })))
+    expect(agent).toMatchObject({ temperature: 0.2, topP: 1, modelLabels: ['eu'] })
+    const [other, plain] = agent.team!.helpers.map((helper) => helper.requestFor({ key: 'a', input: {}, observationIds: [] }).agent)
+    expect(other).toMatchObject({ temperature: 1.5, modelLabels: ['eu', 'no-training'] })
+    expect(other).not.toHaveProperty('topP')
+    expect(plain).toMatchObject({ modelLabels: ['eu'] })
+    expect(plain).not.toHaveProperty('temperature')
+    // where the file says nothing, nothing is asked for
+    for (const name of ['temperature', 'topP', 'modelLabels']) expect(requestFor(input(packageWith())).agent).not.toHaveProperty(name)
+  })
+
   test('the example has no problem', () => {
     expect(agentProblem(packageWith(), 'letter-reader')).toBeNull()
   })

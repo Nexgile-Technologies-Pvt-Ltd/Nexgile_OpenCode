@@ -97,6 +97,7 @@ const ROUTES = [
   'specs.suggestions.accept',
   'specs.suggestions.reject',
   'specs.suggestions.decide',
+  'specs.suggestions.undo',
   'specs.suggestions.withdraw',
 
   // DFT-1: the differences with a passage in their parts; no repository is of a part, so what the code says is not there
@@ -106,6 +107,8 @@ const ROUTES = [
   'specs.differences.decide',
   'specs.differences.handOver',
   'specs.differences.reopen',
+  'specs.differences.work',
+  'specs.differences.takeTest',
 
   // work items
   'specs.workItems.list',
@@ -131,6 +134,7 @@ const ROUTES = [
   'specs.workItems.removeDependency',
   'specs.workItems.addLink',
   'specs.workItems.removeLink',
+  'specs.workItems.tick',
   'specs.workItemStatuses.list',
   'specs.phases.list',
   'specs.signatures.list',
@@ -155,6 +159,7 @@ const ROUTES = [
   'specs.testCases.comments',
   'specs.testCases.attachments',
   'specs.testCases.comment',
+  'specs.lineTests.list',
 
   // knowledge
   'specs.knowledge.project.list',

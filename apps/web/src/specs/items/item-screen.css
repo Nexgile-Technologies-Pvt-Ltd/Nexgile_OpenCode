@@ -216,11 +216,120 @@ select.item-value:not(:hover, :focus-visible, :open)::picker-icon, select.item-s
   min-width: 0;
   flex-direction: column;
 
-  & > li { display: flex; min-width: 0; align-items: flex-start; gap: .5rem; padding-block: .25rem; }
-  & > li > svg { width: .875rem; height: .875rem; flex: none; margin-block-start: .1875rem; color: var(--text-secondary); }
-  & > li > :last-child { flex: 1; min-width: 0; }
+  /* The circle, the words, the chip; the list of tests has a row of its own */
+  & > li {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: .5rem;
+    padding-block: .25rem;
+  }
+  & > li[data-ticked] > .item-tick { color: var(--success-text); }
 }
 .item-criterion-id { flex: none; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+.item-tick {
+  position: relative;
+  display: inline-grid;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-inline-start: -.1875rem;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--text-secondary);
+
+  & > svg { width: .875rem; height: .875rem; }
+}
+button.item-tick {
+  &:hover { background: var(--fill-hover); color: var(--foreground); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+  /* 24 pixels for a mouse, 40 for a finger, without room of its own */
+  &::after { position: absolute; inset: -.125rem; content: ""; }
+  @media (pointer: coarse) {
+    width: 2rem;
+    height: 2rem;
+    margin-block: -.375rem;
+    margin-inline: -.5625rem -.375rem;
+
+    &::after { inset: 0 -.25rem; }
+  }
+}
+.item-line-text { min-width: 0; }
+.item-line-passed { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .5rem; color: var(--success-text); }
+
+.item-chip {
+  display: inline-flex;
+  box-sizing: border-box;
+  min-height: 1.375rem;
+  align-items: center;
+  padding: .125rem .5rem;
+  border-radius: .4375rem;
+  background: var(--fill-pressed);
+  color: var(--text-secondary);
+  font-size: var(--fs-label-sm);
+  font-weight: 500;
+  line-height: 1.125rem;
+  text-align: start;
+
+  &[data-tone=good] { background: var(--success-tint); color: var(--success-text); }
+  &[data-tone=bad] { background: var(--destructive-tint); color: var(--destructive-text); }
+  &[data-tone=missing] { background: var(--info-tint); color: var(--info-text); }
+  &[data-waiting] { width: 3.25rem; opacity: .6; }
+  &:is(button):hover { box-shadow: inset 0 0 0 1px currentColor; }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  @media (forced-colors: active) { border: 1px solid; }
+  @media (pointer: coarse) { &:is(button) { min-height: 2.5rem; } }
+}
+.item-link {
+  color: var(--accent-text);
+  text-underline-offset: 2px;
+
+  &:hover, &:focus-visible { text-decoration-line: underline; }
+  &:disabled { opacity: .5; }
+  @media (pointer: coarse) { display: inline-flex; min-height: 2.5rem; align-items: center; }
+}
+
+.item-line-tests {
+  display: flex;
+  min-width: 0;
+  grid-column: 2 / -1;
+  flex-direction: column;
+  gap: .625rem;
+  margin-block: .375rem .25rem;
+  padding: .625rem .75rem;
+  border: 1px solid var(--border);
+  border-radius: .625rem;
+
+  & > ul:not(.item-line-found) { display: flex; min-width: 0; flex-direction: column; gap: .625rem; }
+  & > ul > li { display: flex; min-width: 0; flex-direction: column; gap: .25rem; }
+}
+.item-line-found {
+  max-height: 14rem;
+  overflow-y: auto;
+
+  & button {
+    display: flex;
+    width: 100%;
+    min-height: 2rem;
+    align-items: baseline;
+    gap: .5rem;
+    padding: .375rem .5rem;
+    border-radius: .5rem;
+    text-align: start;
+
+    &:hover { background: var(--fill-hover); }
+    &:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    &[aria-disabled] { opacity: .5; }
+    @media (pointer: coarse) { min-height: 2.5rem; }
+  }
+}
+/* On a phone the chip stands under the words of its line, and the list of tests has the whole width */
+@container item (width < 26rem) {
+  .item-criteria > li { grid-template-columns: auto minmax(0, 1fr); }
+  .item-criteria > li > .item-chip { grid-column: 2; justify-self: start; margin-block-start: .25rem; }
+  .item-line-tests { grid-column: 1 / -1; }
+}
 
 .item-face {
   display: inline-grid;

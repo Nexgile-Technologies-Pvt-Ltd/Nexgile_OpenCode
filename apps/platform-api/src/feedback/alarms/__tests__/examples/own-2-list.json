@@ -1,0 +1,15 @@
+{
+  "alarms": [
+    {
+      "name": "NightlyExport",
+      "service": "Reports",
+      "text": "The export of 27 December is missing.",
+      "id": "export-2026-12-27"
+    },
+    {
+      "name": "NightlyExport",
+      "service": "Reports",
+      "state": "resolved"
+    }
+  ]
+}

@@ -21,7 +21,7 @@ import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, RoleSchema, TitleSchema, text } from './text.ts'
 import { AnswerTimeSchema, DurationSchema, ExpressionSchema, JsonSchema, MoneySchema, TemplateSchema, TimeZoneSchema, durationMs, type Json, type Money } from './values.ts'
 
-export const STEP_KINDS = ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'each', 'repeat', 'wait', 'code', 'workflow', 'end'] as const
+export const STEP_KINDS = ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'each', 'repeat', 'wait', 'data', 'code', 'workflow', 'end'] as const
 export type StepKind = (typeof STEP_KINDS)[number]
 
 export interface Retry {
@@ -91,12 +91,16 @@ export interface WaitStep extends Failing {
   /** For an event: what it brings. */
   output?: ObjectData
 }
+/** One result: what an expression gives, that with its shape, or a list in which each item gets fields. */
+export type DataResult = string | { value: string; schema: DataSchema } | { each: string; fields: Record<string, string>; only?: true }
+/** Reshapes what is there: joins lists, groups them, turns dates and numbers into another form. It reads and changes nothing outside. */
+export interface DataStep extends Failing { kind: 'data'; results: Record<string, DataResult> }
 export interface CodeStep extends Working { kind: 'code'; connection: string; function: string; version: string; with?: StepInput; output: DataSchema }
 export interface WorkflowStep extends Failing { kind: 'workflow'; workflow: string; with?: StepInput }
 export interface EndStep extends StepBase { kind: 'end'; result: string; state?: 'done' | 'failed'; message?: string }
 
 export type Step =
-  | AgentStep | ReadStep | RuleStep | ActionStep | AskStep | ChooseStep | ParallelStep | EachStep | RepeatStep | WaitStep | CodeStep | WorkflowStep | EndStep
+  | AgentStep | ReadStep | RuleStep | ActionStep | AskStep | ChooseStep | ParallelStep | EachStep | RepeatStep | WaitStep | DataStep | CodeStep | WorkflowStep | EndStep
 
 const withSchema = z.record(FieldNameSchema, JsonSchema).describe('The input: for each field a fixed value or a reference, { invoiceId: "${input.invoiceId}" }.').optional()
 const outputMap = z.record(FieldNameSchema, JsonSchema)
@@ -142,6 +146,32 @@ const branchList = <T extends z.ZodType<{ id: string }>>(branch: T) =>
       seen.add(id)
     })
   })
+
+/** A map with at least and at most so many entries. */
+const atMost = <T extends z.ZodType<Record<string, unknown>>>(map: T, least: number, most: number, what: string): T =>
+  map.superRefine((value, ctx) => {
+    const count = Object.keys(value).length
+    if (count < least) ctx.addIssue({ code: 'custom', message: `Write at least one of the ${what}.` })
+    if (count > most) ctx.addIssue({ code: 'custom', message: `These are ${count} ${what}. At most ${most} are possible.` })
+  }).meta({ minProperties: least, maxProperties: most })
+
+const DataResultSchema: z.ZodType<DataResult> = z
+  .union(
+    [
+      ExpressionSchema.describe('An expression: "group_sum(${steps.look.output.lines}, "plant", "amount")".'),
+      z.strictObject({
+        value: ExpressionSchema.describe('An expression whose type nobody knows before, such as "parse_json(${input.body})".'),
+        schema: DataSchemaSchema.describe('The shape that it has to have. Fields that are not named here are left out.'),
+      }),
+      z.strictObject({
+        each: ExpressionSchema.describe('The list. Inside, "${item}" is one of its items and "${index}" its place, from 0.'),
+        fields: atMost(z.record(FieldNameSchema, ExpressionSchema), 1, PACKAGE_LIMITS.resultFields, 'fields').describe('What each item gets: a new field, or one that is written in another way.'),
+        only: z.literal(true).describe('True: an item has these fields and no others.').optional(),
+      }),
+    ],
+    { error: 'A result is an expression, { value, schema } for something whose shape has to be said, or { each, fields } for a list whose items get new fields.' },
+  )
+  .meta({ id: 'DataResult' })
 
 const giveUpAfterDeadline = (value: { deadline: string; give_up?: string }, ctx: z.core.$RefinementCtx<unknown>) => {
   const [deadline, giveUp] = [durationMs(value.deadline), value.give_up === undefined ? null : durationMs(value.give_up)]
@@ -239,6 +269,11 @@ const STEP_SCHEMAS = [
         for (const field of ['key', 'deadline', 'output'] as const) if (value[field] !== undefined) ctx.addIssue({ code: 'custom', message: `"${field}" belongs to a "wait" for an event.`, path: [field] })
       }
     }),
+  z.strictObject({
+    ...head('data'),
+    results: atMost(z.record(FieldNameSchema, DataResultSchema), 1, PACKAGE_LIMITS.results, 'results').describe('Each result with its name. A later step uses it as "${steps.<id>.output.<name>}", and so does another result of this step.'),
+    on_failure,
+  }),
   z.strictObject({
     ...head('code'),
     connection: IdSchema.describe('A connection of the kind "worker" in connections.yaml.'),

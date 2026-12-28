@@ -2,7 +2,7 @@
 import { useTranslation } from 'react-i18next'
 import { Ban, Check, CircleDashed, Eye, FlaskConical, GitPullRequest, Hammer, LoaderCircle, MousePointerClick, Search, Square, X, type LucideIcon } from 'lucide-react'
 import type { CloudRunStep, CloudRunStepName, CloudRunStepState } from '@nexgile/platform-client'
-import { barOf, barWords, factWords, reasonWords, STEP_NAMES, STEP_STATES, stepTime, stepTitle } from './run-model'
+import { barOf, barWords, factWords, reasonWords, stateWords, STEP_NAMES, stepTime, stepTitle } from './run-model'
 
 const STEP_ICONS: Readonly<Record<CloudRunStepName, LucideIcon>> = { plan: Search, build: Hammer, check: Eye, tests: FlaskConical, try: MousePointerClick, pull_request: GitPullRequest }
 const STATE_ICONS: Readonly<Record<CloudRunStepState, LucideIcon>> = { waits: CircleDashed, running: LoaderCircle, done: Check, not_possible: Ban, failed: X, stopped: Square }
@@ -61,7 +61,7 @@ function StepRow({ step, now }: { step: CloudRunStep; now: number }) {
       </div>
       <span className="run-step-state">
         <StateIcon state={step.state} />
-        <span className="sr-only">{t(STEP_STATES[step.state])}</span>
+        <span className="sr-only">{stateWords(step, t)}</span>
       </span>
     </li>
   )

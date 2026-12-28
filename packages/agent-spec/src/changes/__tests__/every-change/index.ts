@@ -12,12 +12,12 @@ export interface OneChange {
 }
 
 export const versionOf = (model: Partial<AgentPackage>): Version => ({
-  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {}, ...model },
+  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {}, ...model },
   files: new Map(),
   broken: new Set(),
 })
-/** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, people outside who answer, and a system of the catalogue. */
-export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/helpdesk', 'v1/judges', 'v1/offer', 'v1/servers', 'v1/tasks'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
+/** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, people outside who answer, a step that reshapes data, tables that agents may ask, one whose models have to be in a region, and a system of the catalogue. */
+export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/helpdesk', 'v1/judges', 'v1/offer', 'v1/orders', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
 
 /** Other values that fit where the first one stands. */
 const LIKE: [RegExp, string[]][] = [
@@ -30,7 +30,9 @@ const LIKE: [RegExp, string[]][] = [
   [/^docs:/, ['docs://handbook/all']],
   [/^(action|read|rule|object):/, ['read:another-one', 'action:another-one', 'object:another-one']],
   [/^\d+ .* .* .* /, ['5 7 * * 1']],
-  [/[<>=]|^\$\{/, ['decimal(${input.amount}) > 1', 'true', '${input.other}', 'always']],
+  // over the rows of a table, whose columns stand without `${…}`
+  [/^(?!.*\$\{(?!person\.)).*[<>=]/, ['another_one > 1', 'true']],
+  [/\$\{(?!person\.).*[<>=]|[<>=].*\$\{(?!person\.)|^\$\{/, ['decimal(${input.amount}) > 1', 'true', '${input.other}', 'always']],
 ]
 /** Words of which one can stand where another one does. */
 const GROUPS = [
@@ -153,6 +155,7 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('a ready connection does it', action({ method: 'POST', path: '/a' }), action({ action: 'make-task', version: '1' }))
   const connection = (one: object) => versionOf({ connections: { connections: { shop: { access: 'itself', ...one } } } as unknown as AgentPackage['connections'] })
   yield pair('a ready connection leads there', connection({ kind: 'http' }), connection({ kind: 'app', app: 'todoist' }))
+  yield pair('a knowledge base of the area is there', connection({ kind: 'documents' }), connection({ kind: 'knowledge', base: 'refund-rules', test_documents: ['refund-rules'] }))
   const rule = (way: Partial<Rule>) => versionOf({ rules: { r: { ...whole.rules['may-close'], table: undefined, ...way } as Rule } })
   yield pair('a rule for one more field', rule({ expressions: { a: 'true' } }), rule({ expressions: { a: 'true', b: 'true' } }))
   yield pair('a person decides no more', rule({ decided_by: 'role:a' }), rule({ expressions: { a: 'true' } }))
@@ -165,6 +168,10 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('a text has to be SQL', written({}), written({ format: 'sql', database: 'mysql' }))
   yield pair('SQL can be any text', written({ format: 'sql', database: 'mysql' }), written({}))
   yield pair('another field names the currency', field({ currency_field: 'a' }), field({ currency_field: 'b' }))
+  const { turnover } = models.find(({ name }) => name === 'v1/sales')!.model.numbers
+  const number = (day: string | undefined) => versionOf({ numbers: { turnover: { ...turnover!, known: undefined, day } } })
+  yield pair('a number of any day', number('order_day'), number(undefined))
+  yield pair('a number by another day', number('order_day'), number('shipped_day'))
   const manifest = (name: string) => versionOf({ manifest: { ...whole.manifest, name } })
   yield pair('another name of the package', manifest('a'), manifest('b'))
   yield pair('another reserve', versionOf({ models: { models: { a: { reserve: 'b' } } } }), versionOf({ models: { models: { a: { reserve: 'c' } } } }))

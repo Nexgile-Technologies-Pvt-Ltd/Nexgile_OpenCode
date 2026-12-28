@@ -42,7 +42,7 @@ describe('the cards', () => {
       '2,140 programs and jobs',
       '61% is business, the rest is technical',
       '8,420 rules in plain words',
-      '8,102 agree with the code, 318 written again',
+      '8,102 in line with the code, 318 written again',
       '266 differ from the handbook',
       '148 of 400 asked rules are confirmed',
       'coming pages, Excel, JSON',
@@ -66,7 +66,7 @@ describe('the cards', () => {
     // read, and there was none: that is a result
     expect(card(step('read', 'done', { programs: 0, jobs: 0, files: 0 }, 'no_code'))).toBe('0 files of code')
     expect(card(step('check', 'done', { rules: null, same: 1, different: 0, onlyDocument: 0, onlyCode: 0 }))).toBe('1 rule agrees with the code')
-    expect(card(step('check', 'done', { rules: null, same: 9, different: 1, onlyDocument: 0, onlyCode: 0 }))).toBe('9 agree with the code, 1 does not')
+    expect(card(step('check', 'done', { rules: null, same: 9, different: 1, onlyDocument: 0, onlyCode: 0 }))).toBe('9 in line with the code, 1 is not')
     expect(card(step('compare', 'done', { differs: 1 }))).toBe('1 differs from the handbook')
     // compared, and nothing differs
     expect(card(step('compare', 'done', { differs: 0 }))).toBe('0 differ from the handbook')
@@ -74,17 +74,17 @@ describe('the cards', () => {
   })
   test('of the check have the rules that were read beside their code, before the second look', () => {
     const check = (over: Parameters<typeof checked>[0]) => card(step('check', 'done', checked(over)))
-    expect(check({ again: 1 })).toBe('8,102 agree with the code, 1 written again')
+    expect(check({ again: 1 })).toBe('8,102 in line with the code, 1 written again')
     expect(check({ agree: 1, again: 0 })).toBe('1 rule agrees with the code')
-    expect(check({ person: 12 })).toBe('8,102 agree with the code, 12 wait for a person')
-    expect(check({ person: 1 })).toBe('8,102 agree with the code, 1 waits for a person')
+    expect(check({ person: 12 })).toBe('8,102 in line with the code, 12 wait for a person')
+    expect(check({ person: 1 })).toBe('8,102 in line with the code, 1 waits for a person')
     // checked, and none agrees: that is a result
-    expect(check({ withCode: 3, agree: 0, again: 0, person: 3 })).toBe('0 agree with the code, 3 wait for a person')
+    expect(check({ withCode: 3, agree: 0, again: 0, person: 3 })).toBe('0 in line with the code, 3 wait for a person')
     expect(check({ withCode: 10, agree: 4, again: 0, left: 6 })).toBe('4 rules agree with the code')
     // nothing is checked yet, so there is no zero, also when somebody had a second look at a feature
     expect(card(step('check', 'not_begun', checked({ withCode: 10, agree: 0, again: 0, left: 10 })))).toBe('not yet each rule beside its code')
     // no rule has a line of code: only the second look can say something
-    expect(card(step('check', 'done', { ...checked({ withCode: 0, agree: 0, again: 0 }), same: 9, different: 1, onlyDocument: 0, onlyCode: 0 }))).toBe('9 agree with the code, 1 does not')
+    expect(card(step('check', 'done', { ...checked({ withCode: 0, agree: 0, again: 0 }), same: 9, different: 1, onlyDocument: 0, onlyCode: 0 }))).toBe('9 in line with the code, 1 is not')
   })
   test('say what waits for a person', () => {
     expect(card(step('sort', 'needs_you', { person: 2, businessShare: 38.5 }, 'pieces_to_decide'))).toBe('39% is business, 2 pieces to decide')

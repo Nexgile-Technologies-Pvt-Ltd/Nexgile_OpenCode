@@ -7,6 +7,7 @@ import type { PackageJudge, ProblemPath } from '../schema/index.ts'
 import type { Read } from '../schema/reads.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { Here } from './here.ts'
+import { fieldNamesAt } from './names.ts'
 import { askingOf, dataOf, isNamed, objectOf, workflowOf } from './half-written.ts'
 import { isFields } from './json-schema.ts'
 
@@ -97,6 +98,16 @@ export function dataFor(place: Place, path: ProblemPath): DataSchema | null {
   return into ?? null
 }
 
+/**
+ * What the one who gets the value takes. What a system of the catalogue takes, or a workflow from a start in such a system, stands in no place
+ * of the list: the check of the package looks at them (`../check/apps.ts`).
+ */
+export function wantedAt(here: Here, place: Place, path: ProblemPath): DataSchema | null {
+  const said = dataFor(place, path)
+  if (said || place.form !== 'value' || place.into || !here.systems || path.length !== place.path.length + 1) return said
+  return dataOf(fieldNamesAt(here, place.path)?.find(({ name }) => name === path.at(-1))?.shape)
+}
+
 /** Null when no expression and no reference can stand here. */
 export function around(here: Here, path: ProblemPath): Around | null {
   const place = placeFor(here, path)
@@ -105,7 +116,7 @@ export function around(here: Here, path: ProblemPath): Around | null {
     if (here.part === 'rules' && path.at(-1) === 'expr') return { form: 'expression', references: referencesOf({ input: typeOfData(objectOf((here.file as { input?: unknown }).input)), hasNoRun: true }), into: null, kinds: null }
     return null
   }
-  return { form: place.form, references: referencesOf(place.types), into: dataFor(place, path), kinds: kindsFor(place) }
+  return { form: place.form, references: referencesOf(place.offers ?? place.types), into: wantedAt(here, place, path), kinds: kindsFor(place) }
 }
 
 function kindsFor(place: Place): Around['kinds'] {

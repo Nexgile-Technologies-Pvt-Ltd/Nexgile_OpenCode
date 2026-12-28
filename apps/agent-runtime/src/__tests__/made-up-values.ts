@@ -87,7 +87,7 @@ class Maker {
     const id = `s${++this.count}`
     const gives = (field = 'text') => seen.push(`\${steps.${id}.output.${field}}`)
     const text = this.text(seen)
-    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'find', 'find', 'decide', 'decide', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
+    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'data', 'data', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'find', 'find', 'decide', 'decide', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
     const step: Step = { id, title: id }
     switch (random.pick(kinds)) {
       case 'read':
@@ -109,6 +109,20 @@ class Maker {
         Object.assign(step, { kind: 'code', connection: 'far', function: 'things', version: '1', with: { text }, output: GIVES })
         gives()
         break
+      case 'data': {
+        // a text through two results, and the texts of a list as one, together with a text that every item gets
+        const taken = random.pick(seen.slice(-3))
+        if (random.below(2) === 0) {
+          Object.assign(step, { kind: 'data', results: { text: `lower(\${steps.${id}.output.first})`, first: `trim(${taken})` } })
+          gives()
+          break
+        }
+        const from = { id: `${id}r`, title: 'List', kind: 'read', read: random.pick(READS), with: { text } }
+        const rows = { each: `\${steps.${id}r.output.list}`, fields: { more: taken } }
+        const join = { id: `${id}d`, title: 'Join', kind: 'data', results: { rows, text: `join(pick(\${steps.${id}d.output.rows}, "${random.pick(['text', 'more'])}"), " ")` } }
+        seen.push(`\${steps.${id}d.output.text}`)
+        return { id, title: id, kind: 'parallel', branches: [{ id: `b${id}`, title: 'List', steps: [from, join] }] }
+      }
       case 'rule':
         Object.assign(step, { kind: 'rule', rule: 'hands-on', with: { text } })
         gives()
@@ -169,6 +183,7 @@ class Maker {
       seen: [text, decided, '${steps.asks.output.text}'],
       steps: [
         { id: 'days', title: 'days', kind: 'agent', agent: 'decider', with: { text } },
+        { id: 'reshaped', title: 'reshaped', kind: 'data', results: { text: `lower(${decided})` } },
         { id: 'first', title: 'first', kind: 'action', action: 'act-asked', with: { n: 'first', text: decided }, on_failure: 'continue' },
         { id: 'asks', title: 'asks', kind: 'ask', to: 'role:shop-lead', question: `What about ${decided}?`, form: [{ id: 'text', label: 'Text', kind: 'text', required: true, max_length: 100 }], deadline: '5d', stand_in: 'role:shop-head' },
         { id: 'lost', title: 'lost', kind: 'action', action: 'act-lost-mine', with: { n: 'lost', text }, on_failure: 'continue' },

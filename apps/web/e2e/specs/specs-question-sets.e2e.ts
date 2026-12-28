@@ -23,6 +23,7 @@ import { documentText, editorSpec, openDocument, seedDocument, storedMarkdown, u
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { expectNoProjectTab, expectProjectTab } from './support/project-tabs.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { waitsAtHome } from './support/waits.ts'
 
 const ADAM = 'admin@acme.test'
 const EDDIE = 'editor@acme.test'
@@ -88,6 +89,9 @@ async function addMember(page: Page, name: string): Promise<void> {
 }
 
 const question = (over: { [K in keyof QuestionInput]?: QuestionInput[K] | undefined } = {}): QuestionInput => ({ kind: 'choice', text: HOW_LONG, options: ['Until it is sent', 'For 24 hours'], ...over })
+
+/** The rows of a part of the list, on both kinds of screens (UIK-4). */
+const rowsOf = (page: Page, part: 'unsent' | 'open') => page.locator(`[data-set-part="${part}"] :is([data-set-row], [data-row])`)
 
 /** A set that is written and sent through the API, for what comes after it. */
 async function sentSet(team: SpecsTeam, target: EditorSpec, emails: readonly string[], over: Partial<QuestionSetBody> = {}): Promise<string> {
@@ -176,7 +180,7 @@ test('two sets go out in one step; what people differ on is an open point, what 
 
   await test.step('both are sent in one step, pressed twice: one email each', async () => {
     await eddie.locator('[data-question-set] a').first().click()
-    await expect(eddie.locator('[data-set-part="unsent"] [data-set-row]')).toHaveCount(2)
+    await expect(rowsOf(eddie, 'unsent')).toHaveCount(2)
     await eddie.locator('[data-set-choose-all]').click()
     await eddie.locator('[data-sets-send]').click()
     const send = dialog(eddie, 'send-question-sets')
@@ -186,7 +190,7 @@ test('two sets go out in one step; what people differ on is an open point, what 
     await send.locator('[data-set-send-confirm]').dblclick()
     await expect(send).toHaveCount(0)
     await expect(said(eddie)).toHaveText(en('specs.questionSets.said.sent_other', { count: 2 }))
-    await expect(eddie.locator('[data-set-part="open"] [data-set-row]')).toHaveCount(2)
+    await expect(rowsOf(eddie, 'open')).toHaveCount(2)
   })
 
   await test.step('each sees only their own; Mia answers all, and says who may cancel', async () => {
@@ -618,12 +622,12 @@ test('who may do what, the ways there, and the kill switch', async ({ browser, p
   })
 
   await test.step('the project\'s home names the questions that wait for whoever looks at it', async () => {
-    await openShown(mia, team, specsPaths.project(team.orgSlug, target.project.key), mia.locator('[data-attention="questionSets"]'))
-    await mia.locator('[data-attention="questionSets"] a', { hasText: 'Orders' }).click()
+    await openShown(mia, team, specsPaths.project(team.orgSlug, target.project.key), waitsAtHome(mia, 'question_set').first())
+    await waitsAtHome(mia, 'question_set').filter({ hasText: 'Orders' }).locator('[data-attention-link], [data-wait-go]').click()
     await expect(sheet(mia)).toBeVisible()
     await openShown(eddie, team, specsPaths.project(team.orgSlug, target.project.key), eddie.locator('[data-project-page]'))
     await expectProjectTab(eddie, 'questionSets')
-    await expect(eddie.locator('[data-attention="questionSets"]')).toHaveCount(0)
+    await expect(waitsAtHome(eddie, 'question_set')).toHaveCount(0)
   })
 
   await test.step('from an open point: its question is in the form, and the point is named', async () => {
@@ -668,6 +672,6 @@ test('who may do what, the ways there, and the kill switch', async ({ browser, p
     await openShown(eddie, team, specsPaths.project(team.orgSlug, target.project.key), eddie.locator('[data-project-page]'))
     await expect(eddie.locator('a[href$="/question-sets"]')).toHaveCount(0)
     await openShown(mia, team, specsPaths.project(team.orgSlug, target.project.key), mia.locator('[data-project-page]'))
-    await expect(mia.locator('[data-attention="questionSets"]')).toHaveCount(0)
+    await expect(waitsAtHome(mia, 'question_set')).toHaveCount(0)
   })
 })

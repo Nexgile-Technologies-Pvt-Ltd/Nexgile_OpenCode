@@ -2,7 +2,7 @@
 import { z } from 'zod'
 import { ObjectDataSchema } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
-import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, TitleSchema, reference, text } from './text.ts'
+import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, TitleSchema, noneTwice, reference, text } from './text.ts'
 import { DurationSchema, MoneySchema, TemplateSchema, TimeZoneSchema } from './values.ts'
 
 /** The kinds of tools an agent can be given: a read, an action or a rule of the business map. */
@@ -17,14 +17,6 @@ export const KnowledgeRefSchema = reference(['object', 'rule'], 'object:invoice'
 export function toolOf(ref: string): { kind: ToolKind; id: string } {
   const colon = ref.indexOf(':')
   return { kind: ref.slice(0, colon) as ToolKind, id: ref.slice(colon + 1) }
-}
-
-const noneTwice = (values: readonly string[], ctx: z.core.$RefinementCtx<string[]>) => {
-  const seen = new Set<string>()
-  values.forEach((value, index) => {
-    if (seen.has(value)) ctx.addIssue({ code: 'custom', message: `"${value}" stands here twice.`, path: [index] })
-    seen.add(value)
-  })
 }
 
 const BudgetSchema = z.strictObject({
@@ -128,6 +120,14 @@ export const SignOfLifeSchema = z.strictObject({
 })
 export type SignOfLife = z.infer<typeof SignOfLifeSchema>
 
+/** In quotes, as every number with a point in this format. */
+export const TemperatureSchema = z
+  .string()
+  .regex(/^(?:[01](?:\.[0-9]{1,2})?|2(?:\.0{1,2})?)$/, { error: 'Write a number from 0 to 2 in quotes, with at most two digits after the point: "0.2".' })
+export const TopPSchema = z
+  .string()
+  .regex(/^(?:0(?:\.[0-9]{1,2})?|1(?:\.0{1,2})?)$/, { error: 'Write a number from 0 to 1 in quotes, with at most two digits after the point: "0.9".' })
+
 export const AgentSchema = z
   .strictObject({
     id: IdSchema.describe('The same as the name of the file.'),
@@ -136,6 +136,15 @@ export const AgentSchema = z
     role: text({ max: PACKAGE_LIMITS.role }).describe('Who the agent is, in a few sentences.'),
     instructions: text({ max: PACKAGE_LIMITS.instructions }).describe('What the agent has to do, and what it must not do.'),
     model: IdSchema.describe('The role of the model in models.yaml, such as "main".'),
+    model_labels: z
+      .array(IdSchema)
+      .min(1)
+      .max(PACKAGE_LIMITS.modelLabels)
+      .superRefine(noneTwice)
+      .describe('Labels that each model of this agent and of its helpers must have, such as "eu". An administrator of the area says which connection has them. A model without one of them never answers for this agent, also when all others are away.')
+      .optional(),
+    temperature: TemperatureSchema.describe('How different the answers of the model may be, in quotes: "0" nearly always gives the same one, "1" more than one. An area says how far an agent may go. Without it, the setting of the area holds. A model that does not know it answers without it.').optional(),
+    top_p: TopPSchema.describe('From how many of the likely next words the model chooses, in quotes: "0.9" leaves out the most unlikely ones. Without it, the setting of the area holds. Choose this or "temperature": many models take only one of them.').optional(),
     mode: z.enum(['read', 'act']).describe('"read": it can only look. "act": it may also use the actions in its list.'),
     tools: z
       .array(ToolRefSchema)
@@ -160,3 +169,6 @@ export const AgentSchema = z
   .meta({ id: 'Agent', title: 'Agent' })
 
 export type Agent = z.infer<typeof AgentSchema>
+
+/** The labels that a model needs for all of these agents: of a team, of a workflow, of a package. */
+export const modelLabelsOf = (agents: Iterable<Pick<Agent, 'model_labels'>>): string[] => [...new Set([...agents].flatMap(({ model_labels }) => model_labels ?? []))]

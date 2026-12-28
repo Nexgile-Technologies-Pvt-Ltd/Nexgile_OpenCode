@@ -1,7 +1,7 @@
 # Feedback and themes
 
 Each project has a feedback inbox. Feedback arrives from a public web form, from your own application
-([a button in it](#from-your-own-application)), from the API, from coding agents and AI clients through MCP, and from members in
+([a button in it](#from-your-own-application)), from [your monitoring](#alarms-from-production), from the API, from coding agents and AI clients through MCP, and from members in
 the app. The team triages it, groups it into themes (what many people asked
 for), and turns a theme into a work item or a spec. This page is for project members, for support, and for the web
 app's help link. The service is `apps/platform-api/src/feedback/` (SAG-05); when it stops working, the runbook is
@@ -78,6 +78,8 @@ said ([apps/platform-api/README.md](../../apps/platform-api/README.md)).
 | The **Feedback form** settings (on or off, sign-in, intro, link) | no | yes |
 | See the places your application sends from ([senders](#from-your-own-application)) | yes, without the keys | yes |
 | Make, change, switch off or delete a sender, change its key | no | yes |
+| See whether [alarms from production](#alarms-from-production) come in, and when the last one did | yes | yes |
+| Make a new address for alarms, switch it on or off, remove it | no | yes |
 
 Organisation Owners and Admins act as the project's Admin, as everywhere in Specs ([Roles](roles.md)). Someone with no
 role on the project sees nothing of its feedback; its addresses are not found.
@@ -86,7 +88,7 @@ role on the project sees nothing of its feedback; its addresses are not found.
 
 The project's **Feedback** tab (`/o/<organisation>/specs/<KEY>/feedback`; with the new screens **All feedback** in the menu of
 [What should happen?](#what-should-happen)) lists every item, newest first, with its key
-(`FB-12`), title, source (**Web form**, **API**, **MCP**, **Member** or **Your application**), status, theme and age, 50 at a time.
+(`FB-12`), title, source (**Web form**, **API**, **MCP**, **Member**, **Your application** or **Alarm from production**), status, theme and age, 50 at a time.
 
 - **Filters**: status, theme (or **No theme**), source, when it was **Received** (the last 7, 30 or 90 days; with the new screens, or when the address asks for it), and a search
   of the title and text. Typing a key such as `FB-12` finds that item. The filters are part of the address, so a copied link
@@ -120,6 +122,9 @@ any time, also for feedback from the web form, which takes no files itself.
 **From your own application** an item also says problem, wish or praise, the page and version it came from, the person's
 device, the last errors of the application, how often the same words came, and which files were sent along and did not arrive
 ([below](#from-your-own-application)).
+
+**An alarm from production** also says how often it came and when last, whether it goes on, when it began and what was merged shortly before,
+its service and the parts of the design with that name, and leads to the tool that sent it ([below](#alarms-from-production)).
 
 **Links**: **Add link** links the item to one of the project's specs, to a work item by its key (`NEX-12`), or to a
 **Web address** outside Nexgile (a support case, a ticket, a design file) with an optional title. A web address must
@@ -452,6 +457,243 @@ to Editors and above only, are never sent to an AI model, and are removed after 
 **Setting it up**: the page for it comes with BTN-3 (#1928). Its routes take a signed-in Editor or above, not an API token: `GET` and `POST
 /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-senders`, `PATCH` and `DELETE /api/v1/orgs/:orgId/feedback-senders/:senderId`,
 `POST …/:senderId/key` (a new key; `{ "key" }` is the one it replaces), `POST …/:senderId/secret` and `DELETE …/:senderId/secret`.
+
+## The feedback button
+
+A small button **Feedback** in the corner of your own pages. Whoever presses it writes a few words where it happened, adds a
+picture of the page if they like, sees exactly what is sent, and sends it to your project's inbox. It takes two lines:
+
+```html
+<script src="https://app.<your Nexgile address>/button/feedback-1.0.1.js" async crossorigin="anonymous"
+  integrity="sha384-09VYKIYhTE6gA/dHUIEQNvCVlBiU+P9RIbaSNMiHrAFfrc1UmXvSgfok+yhf597h"></script>
+<nexgile-feedback form="nfb_..."></nexgile-feedback>
+```
+
+`form` is the key of the sender from [above](#from-your-own-application), and the page's address must be on its list. That is all:
+no package, no style sheet, no cookie banner, because the button stores nothing and sends nothing before **Send** is pressed.
+
+**What it costs your page.** One file of 4 KB (compressed), loaded beside everything else; it draws one button over the page, so nothing
+moves. The window with all the rest (14 KB, and 1 KB for a language other than English) is loaded when somebody presses the button.
+
+**What is sent**, and nothing besides: the words; an email address, if the person writes one because you may ask back; the page's address
+without what stands behind `?` and `#` and without codes in it; the browser and device ("Safari 18 on iPhone, 390 x 844"); the
+page's language; your `version` and `person`, if you give them; and the last five errors of the page since the button was loaded,
+without values. **See it** shows this very text and the picture, and the person can take each part out.
+
+### What a picture does not show
+
+The person presses **Picture of this page**; before that no picture is made. Chrome and Edge ask the person whether the page may take a
+picture of its own tab. If they say no, and in every other browser, our script draws the page itself: nearly the same, with pictures of
+other sites as grey boxes. These are covered **before** the picture is made, in both:
+
+- fields for passwords, cards and codes: by their type, by `autocomplete`, and by their name or label (also `cardNumber`, `cvc`, `iban`, `token`);
+- a card number in any field or text, also in four pieces beside each other;
+- frames (`iframe`), such as the card field of a payment service, and web components that a script cannot look into;
+- everything with `data-private`, and what you list in `private`: `private=".salary, #account-number"`.
+
+Then the person sees the picture and can cover more of it, or take it out. Mark with `data-private` what no program can know: a card
+number inside a picture, a health record, a customer's list, and a web component of your own with a closed shadow root and content between
+its tags. When a selector in `private` is wrong, or a script on your page changed the functions that finding needs, there is no picture
+at all, and the browser's console says why.
+
+### Settings
+
+As attributes of the element. All but `form` can be left out.
+
+| Attribute | What it does |
+|---|---|
+| `form` | The sender's key |
+| `label`, `heading` | The words on the button, and above the window |
+| `language` | `en`, `de`, `es`, `fr`, `hi`, `ar`; otherwise the page's `lang`, then the browser's |
+| `color` | Your colour, as in CSS. What is written on it is black or white, whichever reads better |
+| `theme` | `light` or `dark`; otherwise as your page is |
+| `position` | `left` or `right`; otherwise where a line ends |
+| `button` | `none`: no button of ours. Put `data-nexgile-feedback` on any button or link of yours, and it opens the window |
+| `version`, `person` | The version of your application, and your own id of the person who is signed in. No name and no address |
+| `private` | CSS selectors of what a picture must not show |
+| `picture` | `drawn`: never ask for a picture of the tab. `off`: no pictures |
+| `link` | The address of your [feedback form](#the-public-feedback-form), for browsers from before 2022 and when the window cannot be loaded |
+
+### From your own code
+
+The same as one function call, for example after a person signed in:
+
+```js
+const feedback = NexgileFeedback({ form: 'nfb_...', person: user.id, words: { thanks: 'Thank you, we read it today.' } })
+feedback.open()   // or .close(), .remove()
+```
+
+`words` replaces any of [our words](../../packages/feedback-button/src/words.ts). React and Vue need no package either, with the script
+line in `index.html`:
+
+```jsx
+// React
+export const Feedback = ({ user }) => <nexgile-feedback form="nfb_..." version={VERSION} person={user?.id} />
+```
+
+```vue
+<!-- Vue: compilerOptions.isCustomElement: (tag) => tag === 'nexgile-feedback' -->
+<nexgile-feedback form="nfb_..." :version="version" :person="user?.id" />
+```
+
+### A page with a content security policy
+
+Add these to the lines that you have. Nothing else is needed: no `unsafe-inline`, no `img-src`, no `style-src`.
+
+```
+script-src https://app.<your Nexgile address>/button/;
+connect-src https://app.<your Nexgile address>;
+trusted-types nexgile-feedback;
+```
+
+The last one only if you use `require-trusted-types-for 'script'`. If your scripts have a nonce, put it on ours too: the window gets it as
+well. A page that forbids the script stays as it is, without a button. In Safari before 16.4 the window's styles need the nonce or
+`style-src 'unsafe-inline'`.
+
+### Versions
+
+The version is in the file's name and `integrity` is the fingerprint of that one file: your page takes this script and no other, also if
+somebody got into our servers. The files that it loads are checked in the same way. We never change or remove a version, so your two lines go on
+working; to get a newer one, copy the two lines again.
+
+### When it does not work
+
+| The person reads | Why |
+|---|---|
+| No connection. Your words are still here. | Nexgile did not answer. **Try again** sends the same message; it never becomes two |
+| Cannot be sent now. Your words are still here. | The key was changed or switched off, the page's address is not on its list, or the organisation's switch is off. Your browser's console shows a CORS error, because we do not tell a page which of them |
+| Too many messages came from here. | 10 an hour from one IP address |
+| Thank you. Your words arrived, the picture did not. | **Try again** sends the picture for the same message |
+| A picture of this page cannot be made here. | See [above](#what-a-picture-does-not-show). The words can be sent without it |
+| Cannot be opened now (on the button) | The window could not be loaded: no connection, or your policy allows only the first file |
+
+## Alarms from production
+
+Your monitoring posts its alarms to an address of the project, and each stands in the inbox beside what people write: "Payment service: 38
+timeouts in 10 minutes". An alarm that comes a hundred times is one item that came a hundred times. What stays in your monitoring:
+the charts, who is on duty and who is woken at night.
+
+- **The same alarm** within seven days is the same item: "38 times, last 2 minutes ago", with a small line of the last hour. The title takes
+  the newest numbers. What makes two alarms the same is the mark that the tool itself gives them, or their name, service and environment,
+  without the numbers and times in them. `HTTP 503` and `HTTP 504`, or `shard 3` and `shard 4`, are two.
+- **Over**: when the tool says so, the item says "Over since 10:12". It becomes **Done** by itself only while nobody worked on it: it is still New,
+  and in no theme, quoted nowhere and linked to nothing. Otherwise a person closes it.
+- **Back again** within seven days, the same item opens again, also when somebody had set it to Done. Later than that it is a new item that
+  names the old one. An item that you set to Declined or Duplicate stays so, and counts on.
+- **What was merged before**: "Began 12 minutes after pull request 219 was merged". It names up to five pull requests of the 24 hours before that
+  touch the alarm's service: the repository or the title has its name, or it changed files in a folder of that name or where the
+  [design](design-docs.md) says that the service's code lies. This says when, not why. It needs a connected repository, or work items
+  that are linked to their pull requests, and comes some seconds after the alarm.
+- **Themes**: the agent puts it to the theme of the same part of the product, and reads all of this when it
+  [looks at the theme](#what-a-theme-is). An alarm is nobody: it does not count under "people behind it".
+- **Many at once**: from the 51st different alarm of a project within an hour on, they stand together in one item **Many alarms at once**
+  with the list. After an hour without a further one it is over.
+
+### The address
+
+`https://app.<your Nexgile address>/api/v1/feedback/alarms/nfa_...`, one for a project, for all its tools. **It is a secret**: whoever
+has it can send alarms to this project, and nothing else. It is shown once, when you make it. Making a new one ends the old one at once;
+it can also be switched off for a while, or removed.
+
+The page for it comes with BTN-3 (#1928). Its routes take a signed-in Editor or above, not an API token: `GET`, `POST` (a new address;
+`{ "madeAt" }` is when the one you see was made, null for none), `PATCH` (`{ "enabled" }`) and `DELETE
+/api/v1/orgs/:orgId/spec-projects/:projectId/feedback-alarms`.
+
+Nothing has to be set to say which tool it is: each form is known by its own fields. We read them as the tools' public documentation gives them.
+
+### Prometheus Alertmanager
+
+In `alertmanager.yml` ([its documentation](https://prometheus.io/docs/alerting/latest/configuration/#webhook_config)):
+
+```yaml
+receivers:
+  - name: nexgile
+    webhook_configs:
+      - url: https://app.<your Nexgile address>/api/v1/feedback/alarms/nfa_...
+route:
+  routes:
+    - receiver: nexgile
+      matchers: ['severity="critical"']
+      continue: true # the receivers that you have go on
+```
+
+Leave `send_resolved` as it is (on), or an alarm is never over. Alertmanager sends an alarm that goes on again after `repeat_interval` (4
+hours when you set none), so that is how fast the number grows. The title is the annotation `summary`, the service is the label `service`,
+`app` or `job`.
+
+### Grafana
+
+**Alerting**, **Contact points**, **Add contact point**, integration **Webhook**, and paste the address as the **URL**
+([its documentation](https://grafana.com/docs/grafana/latest/alerting/configure-notifications/manage-contact-points/integrations/webhook-notifier/)).
+Leave the method (POST) and the payload as they are, press **Test**, and send your alert rules to this contact point in the notification policy.
+The older "legacy" alerting is understood too.
+
+### Sentry
+
+**Settings**, **Developer Settings**, a new **Internal Integration** with the address as its **Webhook URL** and **Alert Rule Action** on. Then
+choose this integration as an action in your alert rules
+([its documentation](https://docs.sentry.io/organization/integrations/integration-platform/webhooks/)). One issue of Sentry is one item. With
+the webhook of **issues** switched on, "resolved" in Sentry is "over" here.
+
+### Datadog
+
+**Integrations**, **Webhooks**, **New**: a name such as `nexgile`, and the address as the **URL**
+([its documentation](https://docs.datadoghq.com/integrations/webhooks/)). Leave **Encode as form** off. Then write `@webhook-nexgile` in the message of
+each monitor that should come. The usual payload is understood; with this one the item also has the service and knows for sure which monitor it is:
+
+```json
+{
+  "id": "$ID", "date": "$DATE", "last_updated": "$LAST_UPDATED", "event_type": "$EVENT_TYPE",
+  "title": "$EVENT_TITLE", "body": "$EVENT_MSG", "link": "$LINK", "tags": "$TAGS",
+  "alert_id": "$ALERT_ID", "alert_title": "$ALERT_TITLE", "alert_transition": "$ALERT_TRANSITION",
+  "alert_scope": "$ALERT_SCOPE", "alert_metric": "$ALERT_METRIC", "alert_priority": "$ALERT_PRIORITY"
+}
+```
+
+### PagerDuty
+
+**Integrations**, **Generic Webhooks (v3)**, **New Webhook**: the address as the **Webhook URL**, the service or the team, and the events
+`incident.triggered`, `incident.resolved` and `incident.reopened`
+([its documentation](https://support.pagerduty.com/main/docs/webhooks)). Other events are answered and store nothing.
+
+### Anything else
+
+Post JSON with a `name`, a `title` or a `text`:
+
+```sh
+curl -X POST "https://app.<your Nexgile address>/api/v1/feedback/alarms/nfa_..." -H "Content-Type: application/json" \
+  -d '{"name":"PaymentTimeouts","title":"38 timeouts in 10 minutes","service":"Payment service","environment":"production","severity":"critical"}'
+```
+
+| Field | What it is |
+|---|---|
+| `name` | What stays the same when it comes again |
+| `title` | One line for people, with today's numbers |
+| `text` | More words, up to 4,000 characters |
+| `state` | `firing`, or `resolved` when it is over; without it, `firing` |
+| `service`, `environment`, `severity`, `kind` | Where, and how bad |
+| `link` | An `https` address where a person can see it |
+| `began`, `ended` | RFC 3339 with its time zone (without one it is UTC), or seconds or milliseconds since 1970 |
+| `labels` | More names and values; the first 30 are shown |
+| `same` | Your own mark of "the same alarm", instead of name, service, environment and kind |
+| `id` | Your id of this message: send it again after a lost answer, and it is not counted twice |
+
+A list `[...]` or `{ "alarms": [...] }` holds several.
+
+### What is kept, and what is answered
+
+Before anything is stored, these are hidden: keys, tokens and passwords (as in every feedback); addresses of servers: IP addresses, names
+inside a network, a host with its port; email addresses; and what stands behind `?` in a link. A short name such as `web-01` stays: it says where
+to look. Do not put a customer's data into a label: Viewers of the project read alarms.
+
+| Answer | Means |
+|---|---|
+| 200 `{ "received": true, "alarms": 2 }` | They are stored and counted |
+| 400, 413, 415 | Not JSON, or more than 1 MB; nothing is stored |
+| 422 `invalid_feedback` | JSON, but no alarm that we know; the sentence says what is missing |
+| 403 `feature_disabled` | It is switched off for your organisation |
+| 404 | No such address: it was replaced, switched off or removed, or its project is closed |
+| 429 | More than 600 calls a minute; `Retry-After` says when to send again, and the five tools do so by themselves |
 
 ## From the API and MCP
 

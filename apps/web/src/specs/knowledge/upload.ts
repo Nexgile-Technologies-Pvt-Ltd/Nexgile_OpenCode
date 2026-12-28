@@ -52,8 +52,8 @@ export interface PickedFile extends UploadFile {
   type: string
 }
 
-/** The phase of the whole pick and the percent of the bytes sent so far. */
-export type KnowledgeUploadProgress = { phase: 'hashing' | 'uploading'; percent: number }
+/** The phase of the whole pick and the percent of the bytes sent so far. KNW-1: `group`, of a pick that is sent in groups: how many of its files are done. */
+export type KnowledgeUploadProgress = { phase: 'hashing' | 'uploading'; percent: number; group?: { done: number; all: number } }
 
 /** Why one picked file cannot be sent; null when it can. */
 function reasonAgainst(file: PickedFile, recordings: boolean): Exclude<KnowledgePickReason, 'count' | 'busy'> | null {
@@ -85,12 +85,12 @@ export interface SortedPick {
 
 /**
  * Tells the files of a pick that can be sent from those that cannot, so that one empty file does not hold up nineteen others. Too
- * many files are refused together, and so is a pick that comes while another one is `uploading` (files dropped on the page
- * meanwhile): it is refused with its reason, never left out without a word.
+ * many files are refused together, unless they are sent `inGroups` (KNW-1), and so is a pick that comes while another one is `uploading`
+ * (files dropped on the page meanwhile): it is refused with its reason, never left out without a word.
  */
-export function sortPick(files: readonly PickedFile[], { recordings = false, uploading = false }: { recordings?: boolean; uploading?: boolean } = {}): SortedPick {
+export function sortPick(files: readonly PickedFile[], { recordings = false, uploading = false, inGroups = false }: { recordings?: boolean; uploading?: boolean; inGroups?: boolean } = {}): SortedPick {
   if (uploading) throw new KnowledgePickError('busy', 0)
-  if (files.length > KNOWLEDGE_FILES_PER_REQUEST) throw new KnowledgePickError('count', 0)
+  if (!inGroups && files.length > KNOWLEDGE_FILES_PER_REQUEST) throw new KnowledgePickError('count', 0)
   const sorted: SortedPick = { taken: [], refused: [] }
   for (const file of files) {
     const reason = reasonAgainst(file, recordings)

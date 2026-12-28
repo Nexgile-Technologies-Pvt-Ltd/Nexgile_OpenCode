@@ -8,7 +8,7 @@ import type { Json } from '@nexgile/agent-spec/expr'
 import type { Action, Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
 import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, numberFormat } from '../../format'
-import { amountWords, approvalWords, conditionWords, dayWords, durationWords, fixedCondition, limitWords, numberWords, templateWords, type StepTitles } from '../words'
+import { amountWords, approvalWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, limitWords, numberWords, templateWords, type StepTitles } from '../words'
 
 /** The language, and what a reference such as `${input.amount}` means where the change is. */
 export interface Speaker {
@@ -274,6 +274,33 @@ export const cell: Phrase = (value, say) => {
   if (typeof value.expr === 'string') return condition(value.expr, say)
   const ends = (['more', 'at_least', 'less', 'at_most'] as const).filter((end) => has(value[end])).map((end) => `${{ more: '>', at_least: '≥', less: '<', at_most: '≤' }[end]} ${bound(value[end], say)}`)
   return ends.length === 2 ? say.t('studio.changes.value.and', { left: ends[0]!, right: ends[1]! }) : (ends[0] ?? any(value, say))
+}
+/** The words of a condition or a formula over the rows of a table. Its columns have the names of the file where nobody knows their titles. */
+const inRows = (say: Speaker): StepTitles => (typeof say.titles === 'object' && 'columns' in say.titles ? say.titles : COLUMNS)
+export const rowsCondition: Phrase = (value, say) => condition(value, { ...say, titles: inRows(say) })
+export const formula: Phrase = (value, say) => (typeof value === 'string' ? expressionWords(say.t, value, inRows(say)) : raw(value))
+/** What agents may do with a column. */
+export const rights: Phrase = (value, say) => (Array.isArray(value) ? formatList(value.map((one) => word('columnRight')(one, say))) : word('columnRight')(value ?? 'never', say))
+/** "the role sales-de sees the rows where Region is “DE”". */
+export const rowsOfRole: Phrase = (value, say) => {
+  const { who: role, where: only, all } = fieldsOf(value)
+  if (all === true) return say.t('studio.changes.value.rowsAll', { who: who(role, say) })
+  return say.t('studio.changes.value.rowsWhere', { who: who(role, say), condition: rowsCondition(only, say) })
+}
+/** Where a table lies that agents may ask, and whose rows it gives. */
+export const asked: Phrase = (value, say) => {
+  const { connection, rows } = fieldsOf(value)
+  return say.t('studio.changes.value.asked', { connection: raw(connection), rows: itemsOf(rows).map((one) => rowsOfRole(one, say)).join('; ') || say.t('studio.changes.value.askedByNobody') })
+}
+export const wordOfValues: Phrase = (value, say) => {
+  const { word: said, values } = fieldsOf(value)
+  return say.t('studio.changes.value.wordMeans', { word: raw(said), values: formatList(itemsOf(values).map(raw)) || MISSING })
+}
+/** The right answer of a number, for one time. */
+export const known: Phrase = (value, say) => {
+  const { from, to, is, where: only } = fieldsOf(value)
+  const said = { is: number(is, say), from: day(from, say), to: day(to, say) }
+  return has(only) ? say.t('studio.changes.value.knownWhere', { ...said, condition: rowsCondition(only, say) }) : say.t('studio.changes.value.known', said)
 }
 export const row: Phrase = (value, say) => {
   const { when, then } = fieldsOf(value)

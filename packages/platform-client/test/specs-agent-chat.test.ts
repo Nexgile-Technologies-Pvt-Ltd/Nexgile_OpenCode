@@ -277,6 +277,8 @@ describe("EDT-1: a chat's changes across documents", () => {
     title: 'Requirements',
     locked: false,
     suggestions: { pending: 2, accepted: 1, rejected: 0, withdrawn: 0, outdated: 1 },
+    adds: 1,
+    takes: 1,
     comments: 3,
     firstChangeAt: AT,
     lastChangeAt: AT,

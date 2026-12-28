@@ -4,12 +4,12 @@
  *
  * The address keeps what is open (`?workflow=&step=&thing=`), so a link and the way back open it again.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Boxes, Plus, Workflow, X } from 'lucide-react'
 import { clipOf, readClip, tryMoves, type Command, type EditProblem } from '@nexgile/agent-spec/edit'
 import { lookAt } from '@nexgile/agent-spec/files'
-import { filePath, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
+import { filePath, STEP_KINDS, type Json, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
 import { STUDIO_MAP_KINDS } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -30,13 +30,21 @@ import { FOCUS, SaidHere } from '../changes/parts'
 import type { DraftKeeper } from '../code/kept-drafts'
 import { isKey } from '../code/keys'
 import { LINE } from '../code/notes'
+import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
+import { workflowOfNote } from '../notes/model'
+import { useNotes } from '../notes/use-notes'
 import { studioProjectPath } from '../paths'
 import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
+import { headFor, takeAction, takeStart } from '../ready/take'
+import type { Adding } from '../ready/TakeIn'
+import type { Wanted } from '../ready/ReadyDialog'
+import type { TriesOf } from '../reshape/use-values'
+import { queryOf } from '../try/place'
 import { EditNotes, EditTools } from './EditNotes'
 import { MoveToDialog } from './MoveToDialog'
-import { idOf, newStep, newThing, today } from './new-things'
+import { newStep, newThing, today } from './new-things'
 import { NewStepPanel } from './NewStepPanel'
 import { NewThingDialog } from './NewThingDialog'
 import { PANEL_BUTTON } from './panel'
@@ -47,11 +55,15 @@ import { StepPanel } from './StepPanel'
 import { ThingPanel } from './ThingPanel'
 import { nameOfThing, partWord, sameThing, thingOfName, titleOfThing, type Thing } from './things'
 import { deskOf, FileDeskContext } from '../given/kept-files'
-import { useGap } from '../gaps'
 import { useEditing } from './use-editing'
 
-/** The day where the person is, as the year, the month and the day. */
+// The catalogue comes along only for whoever opens it
+const ReadyDialog = lazy(() => import('../ready/ReadyDialog').then(({ ReadyDialog: dialog }) => ({ default: dialog })))
+const NewConnection = lazy(() => import('../ready/NewConnection').then(({ NewConnection: dialog }) => ({ default: dialog })))
+
 const isWriting = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
+
+const WITHOUT_DATA = STEP_KINDS.filter((kind) => kind !== 'data')
 
 type Panel = { kind: 'parts' } | { kind: 'step'; at: string }
 interface Question {
@@ -62,10 +74,11 @@ interface Question {
   after(): void
 }
 
-export default function EditWorkflows({ project, version, files: saved, findings: first, onReload, history, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
+export default function EditWorkflows({ project, version, files: saved, findings: first, onReload, history, asFile, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const choice = useId()
+  const offersData = useGap('flw', org.orgId)
   const editing = useEditing({ client, project, version, files: saved, findings: first, onReload, history, keeper })
   const { files, model, findings, isLocked, now, store, run, attempt, undo, redo } = editing
   // a test holds only made-up files
@@ -76,7 +89,8 @@ export default function EditWorkflows({ project, version, files: saved, findings
 
   const query = new URLSearchParams(useShellSearch())
   const workflows = useMemo(() => workflowsOf(files), [files])
-  const wantedFlow = query.get('workflow')
+  const wantedNote = asFile ? query.get('note') : null
+  const wantedFlow = query.get('workflow') ?? workflowOfNote(files, wantedNote)
   const shown = workflows.find(({ id }) => id === wantedFlow) ?? workflows[0]
   const shownId = shown?.id
   // The step of another workflow is not opened
@@ -85,14 +99,17 @@ export default function EditWorkflows({ project, version, files: saved, findings
   // A title that is being typed is not said letter by letter
   const savedWorkflows = useMemo(() => workflowsOf(saved), [saved])
   useNameInTitle(savedWorkflows.find(({ id }) => id === shownId)?.title ?? shown?.title ?? null)
-  const go = useCallback((place: { workflow?: string; step?: string | null; thing?: Thing | null }) => {
-    navigateShell(studioProjectPath(org.slug, project.id, 'picture', { workflow: place.workflow, step: place.step, thing: place.thing && nameOfThing(place.thing) }), { replace: true })
+  const go = useCallback((place: { workflow?: string; step?: string | null; thing?: Thing | null; note?: string | null }) => {
+    navigateShell(studioProjectPath(org.slug, project.id, 'picture', { workflow: place.workflow, step: place.step, thing: place.thing && nameOfThing(place.thing), note: place.note }), { replace: true })
   }, [org.slug, project.id])
+  const tries = useMemo<TriesOf | null>(() => (offersData ? { client, orgId: org.orgId, projectId: project.id, hrefOf: (tryId) => studioProjectPath(org.slug, project.id, 'try', queryOf({ open: tryId })) } : null), [offersData, client, org.orgId, org.slug, project.id])
   const hrefOfLine = useCallback((file: string, line?: number) => studioProjectPath(org.slug, project.id, 'code', { file, line: line === undefined ? null : String(line) }), [org.slug, project.id])
 
   const picture = useMemo(() => pictureOf(path, lookAt(files, path)?.value, findings), [files, path, findings])
   const context = useMemo(() => contextOf(t, model, picture, files), [t, model, picture, files])
   const notThere = useNotThere(query, workflows, shown, () => picture.steps)
+  const notesOf = useNotes({ client, projectId: project.id, files, model, workflows, workflow: shownId, picture, noteId: wantedNote, editing, asFile, go })
+  const closeNotes = notesOf?.closePage
   const thing = thingOfName(wantedThing)
   const [panel, setPanel] = useState<Panel | null>(null)
   /** Where the person came from, the last one at the end. */
@@ -111,11 +128,13 @@ export default function EditWorkflows({ project, version, files: saved, findings
   })
 
   const openStep = useCallback((step: string | null) => {
+    closeNotes?.()
     setPanel(null)
     setTrail([])
     go({ workflow: shownId, step })
-  }, [go, shownId])
+  }, [go, shownId, closeNotes])
   const openThing = (next: Thing, from: Thing | null = null) => {
+    closeNotes?.()
     setTrail(from ? [...trail, from] : [])
     setPanel(null)
     wanted.current = { heading: true }
@@ -128,6 +147,8 @@ export default function EditWorkflows({ project, version, files: saved, findings
     go({ workflow: shownId })
   }
   const openPanel = (next: Panel) => {
+    closeNotes?.()
+    if (wantedNote !== null) go({ workflow: shownId, step: wantedStep, thing })
     wanted.current = { heading: true }
     setPanel(next)
   }
@@ -223,14 +244,12 @@ export default function EditWorkflows({ project, version, files: saved, findings
   // --- Things ----------------------------------------------------------------------------------------------------------------------------
 
   const [making, setMaking] = useState<{ part: PartName; use?: (id: string) => void; problem: string | null } | null>(null)
-  const adds = (part: PartName, id: string, title: string): Command => {
-    const value = newThing(part, id, { title, files, day: today(), workflow: shownId, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
-    return part === 'manifest' ? { do: 'setField', file: filePath('manifest'), path: [], value } : { do: 'addThing', part, id, value }
-  }
-  const make = (part: PartName, id: string, title: string) => {
-    // Every package has a head, and nobody should have to know that before the first workflow
-    const head = part !== 'manifest' && !files.has(filePath('manifest')) ? [adds('manifest', idOf(project.title, 'manifest', new Set()), project.title)] : []
-    const done = attempt([...head, adds(part, id, title)], t('studio.edit.did.added', { title }))
+  /** What of a ready connection is taken into the project (`../ready`). */
+  const [taking, setTaking] = useState<{ wanted: Wanted; use?: (id: string) => void; problem: string | null } | null>(null)
+  const make = (part: PartName, id: string, title: string, value?: Json) => {
+    const own = value ?? newThing(part, id, { title, files, day: today(), workflow: shownId, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+    const added: Command = part === 'manifest' ? { do: 'setField', file: filePath('manifest'), path: [], value: own } : { do: 'addThing', part, id, value: own }
+    const done = attempt([...(part === 'manifest' ? [] : headFor(files, project.title, today())), added], t('studio.edit.did.added', { title }))
     if (!done.ok) return setMaking((last) => last && { ...last, problem: done.problem.message })
     making?.use?.(id)
     setMaking(null)
@@ -239,10 +258,22 @@ export default function EditWorkflows({ project, version, files: saved, findings
       setTrail([])
       wanted.current = { heading: true }
       go({ workflow: id, thing: { part, id } })
-    } else if (part === 'actions' && making?.use && !thing) {
-      // The step asks the four questions about its new action, so the person stays there
-      wanted.current = { heading: true }
-    } else openThing({ part, id: part === 'manifest' ? '' : id }, thing)
+    } else showMade({ part, id: part === 'manifest' ? '' : id }, making?.use !== undefined)
+  }
+  const showMade = (made: Thing, isUsed: boolean) => {
+    // The step asks the four questions about its new action, so the person stays there
+    if (made.part === 'actions' && isUsed && !thing) wanted.current = { heading: true }
+    else openThing(made, thing && !sameThing(thing, made) ? thing : null)
+  }
+  const take = (adding: Adding) => {
+    const done = adding.kind === 'start' ? takeStart(files, adding.facts, adding.taken, workflow) : takeAction(files, adding.facts, adding.taken, today())
+    if (!done) return
+    const title = adding.kind === 'start' ? (adding.facts.starts[adding.taken.id]?.[0]?.title ?? adding.taken.id) : adding.taken.title
+    const edited = attempt([...headFor(files, project.title, today()), ...done.commands], t('studio.edit.did.added', { title }))
+    if (!edited.ok) return setTaking((last) => last && { ...last, problem: edited.problem.message })
+    taking?.use?.(done.made.id)
+    setTaking(null)
+    showMade(done.made, taking?.use !== undefined)
   }
   const removeThing = (gone: Thing) => remove({ do: 'removeThing', part: gone.part, id: gone.id }, titleOfThing(files, gone), () => {
     setTrail([])
@@ -336,9 +367,9 @@ export default function EditWorkflows({ project, version, files: saved, findings
   }
   const onNew = (part: PartName, use: (id: string) => void) => setMaking({ part, use, problem: null })
   const aside = panel?.kind === 'step'
-    ? <NewStepPanel key={panel.at} context={context} picture={picture} at={panel.at} disabled={isLocked} onAdd={addStep} onClose={closePanel} />
+    ? <NewStepPanel key={panel.at} context={context} picture={picture} at={panel.at} disabled={isLocked} kinds={offersData ? STEP_KINDS : WITHOUT_DATA} onAdd={addStep} onClose={closePanel} />
     : panel?.kind === 'parts'
-      ? <PartsPanel ref={heading} editing={editing} onOpen={(next) => openThing(next)} onNew={(part) => setMaking({ part, problem: null })} onClose={closePanel} />
+      ? <PartsPanel ref={heading} editing={editing} onOpen={(next) => openThing(next)} onNew={(part) => setMaking({ part, problem: null })} onReady={editing.hasConnections ? () => setTaking({ wanted: 'all', problem: null }) : undefined} onClose={closePanel} />
       : thing && (
         <FileDeskContext.Provider value={desk}>
           <ThingPanel
@@ -393,7 +424,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
           else if (ref) (ref as { current: HTMLHeadingElement | null }).current = node
         }}
         editing={editing} context={context} picture={picture} step={one} path={path} onClose={onClose} onMove={(by) => move(one, by, false)} onMoveTo={() => setMoving({ step: nameOfStep(picture, one), problem: null })}
-        onCopy={() => copy(one)} onRemove={() => removeStep(one)} onOpenThing={(part, id) => openThing({ part, id })} onNewThing={onNew} onRenamed={openStep}
+        onCopy={() => copy(one)} onRemove={() => removeStep(one)} onOpenThing={(part, id) => openThing({ part, id })} onNewThing={onNew} onRenamed={openStep} tries={tries}
       />
     ),
   }
@@ -402,7 +433,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
     <InCode hrefOf={hrefOfLine}>
       {shown
         ? (
-            <WorkflowCanvas ref={canvas} key={shown.id} files={files} model={model} path={path} findings={findings} step={wantedStep} onStep={openStep} editing={canvasEditing}>
+            <WorkflowCanvas ref={canvas} key={shown.id} files={files} model={model} path={path} findings={findings} step={wantedStep} onStep={openStep} editing={canvasEditing} notes={notesOf?.canvas}>
               {workflows.length > 1 && (
                 <div className="flex min-w-0 items-center gap-2">
                   <label htmlFor={choice} className="shrink-0 text-label-sm font-medium">{t('studio.canvas.workflow')}</label>
@@ -438,7 +469,21 @@ export default function EditWorkflows({ project, version, files: saved, findings
           if (run(question.commands, t('studio.edit.did.removed', { title: question.title }))) question.after()
         }} />
       )}
-      {making && <NewThingDialog part={making.part} files={files} problem={making.problem} onClose={() => setMaking(null)} onMake={(id, title) => make(making.part, id, title)} />}
+      {making && (making.part === 'connections' && editing.hasConnections
+        ? <Suspense><NewConnection files={files} problem={making.problem} onClose={() => setMaking(null)} onMake={(id, title, value) => make('connections', id, title, value)} /></Suspense>
+        : (
+            <NewThingDialog
+              part={making.part} files={files} problem={making.problem} onClose={() => setMaking(null)} onMake={(id, title) => make(making.part, id, title)}
+              instead={editing.hasConnections && (making.part === 'reads' || making.part === 'actions') && (
+                <button type="button" onClick={() => { setTaking({ wanted: making.part as Wanted, use: making.use, problem: null }); setMaking(null) }} className={`${PANEL_BUTTON} self-start`} data-ready-instead="">{t('studio.ready.instead')}</button>
+              )}
+            />
+          ))}
+      {taking && (
+        <Suspense>
+          <ReadyDialog files={files} wanted={taking.wanted} hasWorkflow={shown !== undefined} problem={taking.problem} onAdd={take} onClose={() => setTaking(null)} />
+        </Suspense>
+      )}
       {leave && (
         <SettingsDialog
           name="leave-canvas" title={t('studio.code.leave.title')} onClose={() => setLeave(null)} onSubmit={() => setLeave(null)}

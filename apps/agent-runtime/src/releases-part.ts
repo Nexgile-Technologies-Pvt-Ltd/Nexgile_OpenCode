@@ -1,10 +1,11 @@
 /** The installed releases in the program: whose keys are trusted, what became of their tests, and the folders whose releases are installed by themselves. */
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
-import { dollarsFor } from '@nexgile/agent-runtime/models'
+import { dollarsFor, lacksInRole, reportValuesOf } from '@nexgile/agent-runtime/models'
 import { ReleaseFolder, type ReleasesOptions, StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
+import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -19,7 +20,12 @@ export function createReleases({ settings, areaSettings, store, clock, inTest, o
     clock,
     closing,
     keys: settings.releases.keys,
-    models: (area) => Object.fromEntries(Object.entries(areaSettings.of(area, 'models')).map(([role, { model }]) => [role, model])),
+    // the values of a model count where the area can change them. Elsewhere the reports from before go on as they are
+    models: (area) => Object.fromEntries(Object.entries(areaSettings.of(area, 'models')).map(([role, choice]) => [role, hasFeature(settings, area, 'models') ? { name: choice.model, values: reportValuesOf(choice) } : choice.model])),
+    lacksLabels: (area, role, labels) => {
+      const choice = areaSettings.of(area, 'models')[role]
+      return choice ? lacksInRole(settings.models.connections, choice, labels) : []
+    },
     dollarsFor: dollarsFor(settings.models),
     isForTests: (area) => areas.get(area)?.forTests ?? false,
     features: (area) => areas.get(area)?.features ?? [],
@@ -66,7 +72,7 @@ export function releasesPart({ settings, areaSettings, releases, clock, log }: {
         for (const release of trustedAgain) log.info('release_trusted_again', { area, release: release.id, package: release.package, version: release.version })
         for (const release of await releases.followStarts(area)) log.warn('release_not_read', { area, release })
         for (const { release, missing } of await releases.lookAtNeeds(area)) {
-          log.warn('release_lacks', { area, release: release.id, package: release.package, version: release.version, connections: missing.connections.join(', '), models: missing.models.join(', '), rates: missing.rates.join(', '), ...(missing.features.length > 0 && { features: missing.features.join(', ') }) })
+          log.warn('release_lacks', { area, release: release.id, package: release.package, version: release.version, connections: missing.connections.join(', '), models: missing.models.join(', '), ...(missing.labels.length > 0 && { labels: missing.labels.map(({ role, labels }) => `${role}: ${labels.join(' ')}`).join(', ') }), rates: missing.rates.join(', '), ...(missing.features.length > 0 && { features: missing.features.join(', ') }) })
         }
       }
       const folders = settings.areas.flatMap(({ id: areaId, releasesFolder: folder }) => (folder === null ? [] : [new ReleaseFolder({ areaId, folder, releases, clock, log })]))

@@ -18,7 +18,7 @@ import { QUALITY_CATALOGUE } from '@nexgile/spec-model/quality-catalogue'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
+import { chooseMode, expectNoDocumentAction, pressStep, runDocumentAction } from './support/document-actions.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
@@ -195,7 +195,7 @@ test('three targets and one “not relevant” in the requirements: said again, 
   await test.step('the approver reads which target has no proof and what is not relevant, with the reason', async () => {
     const { page: owner } = team.owner
     await openDocument(owner, team, target, 'requirements')
-    await owner.locator('[data-workflow-phase="requirements"] [data-step-action="approve"]').click()
+    await pressStep(owner, 'requirements', 'approve')
     const notice = dialog(owner, 'approve-phase').locator('[data-approve-quality="3"]')
     await expect(notice.locator('[data-approve-unproven="1"]')).toContainText('2.1 Answer time')
     await expect(notice.locator('[data-approve-not-relevant="1"]')).toContainText('Every mechanic reads English.')
@@ -232,7 +232,7 @@ test('in Suggesting the targets are one suggestion, and the constraints document
 
   await test.step('one suggestion with the section; the words wait beside the text', async () => {
     await openDocument(eddie, team, target, 'requirements')
-    await eddie.locator('[data-mode="suggesting"]').click()
+    await chooseMode(eddie, 'suggesting')
     await expect(eddie.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
     await openTargets(eddie)
     await dialog(eddie).locator('[data-quality-system]').selectOption('web_shop')

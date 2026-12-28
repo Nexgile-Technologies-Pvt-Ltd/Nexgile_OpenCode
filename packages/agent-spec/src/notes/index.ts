@@ -86,15 +86,22 @@ export function noteLines(before: PackageFiles, after: PackageFiles, { most, cha
   return { total: all.length, changes: all.slice(0, most) }
 }
 
-/** The texts of notes and answers that name somebody whom the note did not name before, with these people. */
-export function newlyNamed(before: PackageFiles, after: PackageFiles): Array<NoteText & { people: string[] }> {
-  const was = new Map(notesIn(before).map((note) => [note.id, new Set(textsOf(note).flatMap(({ text }) => namedIn(text)))]))
+export interface NewlyNamed extends NoteText {
+  /** The people whom the note did not name before. */
+  people: string[]
+  /** The text itself is new: a note or an answer that was not there. It says by whom it is, and only a file that somebody took in can say another person. */
+  isNew: boolean
+}
+/** The texts of notes and answers that name somebody whom the note did not name before. */
+export function newlyNamed(before: PackageFiles, after: PackageFiles): NewlyNamed[] {
+  const was = new Map(notesIn(before).map((note) => [note.id, textsOf(note)]))
   return notesIn(after).flatMap((note) => {
-    const known = new Set(was.get(note.id))
-    return textsOf(note).flatMap((one) => {
+    const old = was.get(note.id) ?? []
+    const known = new Set(old.flatMap(({ text }) => namedIn(text)))
+    return textsOf(note).flatMap((one, index) => {
       const people = namedIn(one.text).filter((id) => !known.has(id))
       for (const id of people) known.add(id)
-      return people.length > 0 ? [{ ...one, people }] : []
+      return people.length > 0 ? [{ ...one, people, isNew: index >= old.length }] : []
     })
   })
 }

@@ -18,11 +18,13 @@ export interface NewThingDialogProps {
   heading?: string
   /** What else a person has to say about it. `isAsked`: they wanted to go on, so what is missing is said now. */
   more?: { fields(isAsked: boolean): ReactNode; isMissing: boolean }
+  /** Another way to one, below the fields: who only gives it a name begins with the title. */
+  instead?: ReactNode
   onMake(id: string, title: string): void
   onClose(): void
 }
 
-export function NewThingDialog({ part, files, problem, heading, more, onMake, onClose }: NewThingDialogProps) {
+export function NewThingDialog({ part, files, problem, heading, more, instead, onMake, onClose }: NewThingDialogProps) {
   const { t } = useTranslation()
   const id = useId()
   const [title, setTitle] = useState('')
@@ -56,6 +58,7 @@ export function NewThingDialog({ part, files, problem, heading, more, onMake, on
         />
       )}
       {more?.fields(isAsked)}
+      {instead}
       <p role="alert" dir="auto" className="text-label-sm text-destructive wrap-anywhere empty:hidden">{full ?? problem ?? ''}</p>
     </SettingsDialog>
   )

@@ -90,6 +90,8 @@ export interface PullRequestState {
   /** The newest commit of its branch; of a merged one, the commit that was merged, whatever came to the branch later. */
   headSha: string | null
   mergeCommitSha: string | null
+  /** Its description, as the host has it. */
+  body: string
 }
 
 /** STU-11: what a commit says, and the name its author gave: Git takes any name, so it proves nobody. */
@@ -638,10 +640,10 @@ export class GitHubHostClient implements GitHostClient {
 
   async readPullRequest(repo: RepoRef, number: number): Promise<PullRequestState | null> {
     try {
-      const pr = await this.call<{ state?: unknown; merged?: unknown; merge_commit_sha?: unknown; head?: { ref?: unknown; sha?: unknown } | null }>(repo, { endpoint: 'pulls.get', path: `/pulls/${number}` })
+      const pr = await this.call<{ state?: unknown; merged?: unknown; merge_commit_sha?: unknown; body?: unknown; head?: { ref?: unknown; sha?: unknown } | null }>(repo, { endpoint: 'pulls.get', path: `/pulls/${number}` })
       if ((pr.state !== 'open' && pr.state !== 'closed') || typeof pr.head?.ref !== 'string') throw new GitHubRequestError('pulls.get', 200, 'the pull request has no state or branch', false)
       // an open one has a commit there too: the one with which GitHub tried the merge
-      return { state: pr.merged === true ? 'merged' : pr.state, branch: pr.head.ref, headSha: commitIds([pr.head.sha])[0] ?? null, mergeCommitSha: pr.merged === true ? (commitIds([pr.merge_commit_sha])[0] ?? null) : null }
+      return { state: pr.merged === true ? 'merged' : pr.state, branch: pr.head.ref, headSha: commitIds([pr.head.sha])[0] ?? null, mergeCommitSha: pr.merged === true ? (commitIds([pr.merge_commit_sha])[0] ?? null) : null, body: typeof pr.body === 'string' ? pr.body : '' }
     } catch (err) {
       if (err instanceof GitHubNotFoundError) return null
       throw err

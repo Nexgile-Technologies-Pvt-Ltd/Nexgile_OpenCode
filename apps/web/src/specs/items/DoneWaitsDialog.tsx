@@ -1,6 +1,7 @@
 /**
  * "This still waits for something": asked before a person sets an item to Done while an item or a request it waits for
- * is open (`done-waits.ts`). Cancel leaves the status as it was.
+ * is open, or a line of its Done when has no test or a failed one (`done-waits.ts`). It warns: the person may go on. Cancel leaves the
+ * status as it was.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -10,6 +11,9 @@ import { statusLabel } from './statuses'
 
 /** The most lines the dialog shows; the rest is a number. */
 const SHOWN = 10
+/** The letters that it shows of a line of Done when. */
+const LINE_CHARS = 140
+const cut = (text: string) => ([...text].length > LINE_CHARS ? `${[...text].slice(0, LINE_CHARS - 1).join('').trimEnd()}…` : text)
 
 /** What the dialog says (unit tests render it with `react-dom/server`). */
 export function DoneWaitsList({ waits }: { waits: readonly OpenWaits[] }) {
@@ -18,10 +22,15 @@ export function DoneWaitsList({ waits }: { waits: readonly OpenWaits[] }) {
   const lines = waits.flatMap((w) => [
     ...w.items.map((i) => ({ id: `${w.key}:${i.key}`, by: w.key, words: t('specs.workItems.doneWaits.item', { key: i.key, status: statusLabel(t, i) }) })),
     ...(w.requests > 0 ? [{ id: `${w.key}:requests`, by: w.key, words: t('specs.workItems.doneWaits.requests', { count: w.requests }) }] : []),
-  ])
+  ].map((line) => ({ ...line, words: one ? line.words : t('specs.workItems.doneWaits.line', { key: line.by, what: line.words }) })).concat(
+    (w.lines ?? []).map((line, n) => {
+      const words = t(line.why === 'failed' ? 'specs.workItems.doneWaits.lineFailed' : 'specs.workItems.doneWaits.lineNone', { line: cut(line.text) })
+      return { id: `${w.key}:line:${n}`, by: w.key, words: one ? words : t('specs.workItems.doneWaits.ofItem', { key: w.key, what: words }) }
+    }),
+  ))
   return (
-    <ul className="flex list-disc flex-col gap-1 ps-5 text-label-sm" data-done-waits="">
-      {lines.slice(0, SHOWN).map((l) => <li key={l.id}>{one ? l.words : t('specs.workItems.doneWaits.line', { key: l.by, what: l.words })}</li>)}
+    <ul className="flex list-disc flex-col gap-1 ps-5 text-label-sm wrap-anywhere" data-done-waits="">
+      {lines.slice(0, SHOWN).map((l) => <li key={l.id}>{l.words}</li>)}
       {lines.length > SHOWN && <li>{t('specs.workItems.doneWaits.more', { count: lines.length - SHOWN })}</li>}
     </ul>
   )
@@ -57,12 +66,18 @@ export function useConfirmDone(): { confirm: ConfirmDone; dialog: ReactNode } {
     answers.current.delete(now.id)
     setAsked((all) => all.filter((a) => a.id !== now.id))
   }
+  // Something that waits is the stronger word; without it only the lines are open
+  const isWaiting = now?.waits.some((w) => w.items.length > 0 || w.requests > 0)
+  const titleOf = (waits: readonly OpenWaits[]) =>
+    waits.length === 1
+      ? t(isWaiting ? 'specs.workItems.doneWaits.title' : 'specs.workItems.doneWaits.linesTitle', { key: waits[0]!.key })
+      : t(isWaiting ? 'specs.workItems.doneWaits.titleMany' : 'specs.workItems.doneWaits.linesTitleMany', { count: waits.length })
   const dialog = now ? (
     <ConfirmDialog
       // the page's own parts can have a number as their key: two of the same, and the closed dialog stays on the page
       key={`done-waits-${now.id}`}
       name="done-waits"
-      title={now.waits.length === 1 ? t('specs.workItems.doneWaits.title', { key: now.waits[0]!.key }) : t('specs.workItems.doneWaits.titleMany', { count: now.waits.length })}
+      title={titleOf(now.waits)}
       description={t('specs.workItems.doneWaits.body')}
       confirmLabel={t('specs.workItems.doneWaits.confirm')}
       busyLabel={t('specs.workItems.doneWaits.confirm')}

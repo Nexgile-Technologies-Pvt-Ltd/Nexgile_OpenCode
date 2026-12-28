@@ -101,6 +101,46 @@ export function sameValue(a: string, b: string): boolean {
   return x.is === y.is && (x.unit === '' || y.unit === '' || singular(x.unit) === singular(y.unit));
 }
 
+/** The numbers up to 99 as English says them: `ninety`, `forty-five`. */
+function inEnglish(n: number): string | null {
+  for (const [word, value] of ENGLISH) if (value === n && n > 1) return word;
+  const [tens, one] = [Math.floor(n / 10), n % 10];
+  return n > 20 && n < 100 ? `${TENS[tens - 2]!}-${one === 1 ? 'one' : SMALL[one - 2]!}` : null;
+}
+
+/** What a text that says this value holds, whatever way it is written: any of these, in small letters. More texts hold one of them than say the value (`holdsValue`). */
+export function writtenAs(value: string): string[] {
+  const n = numberOfValue(value);
+  if (!n) {
+    const longest = wordsOf(value).sort((a, b) => b.length - a.length)[0];
+    return longest ? [longest] : [];
+  }
+  const number = Number(n.is);
+  const digits = n.is.replace(/^-/, '');
+  const grouped = /^\d{4,}$/.test(digits) ? [',', '_', "'", '\u2019', '\u00a0', '\u202f'].map((by) => digits.replace(/\B(?=(\d{3})+$)/g, by)) : [];
+  const word = Number.isInteger(number) ? inEnglish(number) : null;
+  return [digits, ...grouped, ...(word ? [word, ...(word.includes('-') ? [word.replace('-', ' ')] : [])] : [])];
+}
+
+/** The unit of a number is the word after it, also with one or two others between: `90 full days`. */
+const WORDS_TO_UNIT = 3;
+
+/** Whether a text says this value somewhere: the number with its unit (`after ninety days` and `KEEP_DAYS = 90` say `90 days`), or the words themselves. */
+export function holdsValue(text: string, value: string): boolean {
+  const n = numberOfValue(value);
+  if (!n) return wordsOf(value).length > 0 && ` ${wordsOf(text).join(' ')} `.includes(` ${wordsOf(value).join(' ')} `);
+  const digits = inDigits(text);
+  const singular = (unit: string) => unit.toLowerCase().replace(/(?<=.{2})s$/, '');
+  return numbersAt(digits).some((at) => {
+    if (at.is !== n.is) return false;
+    const after = digits.slice(at.at + at.length, at.at + at.length + 60).match(/^[\s-]*%|^[^\n.;:|]*/)?.[0] ?? '';
+    if (n.unit === '' || !/[\p{L}%]/u.test(after)) return true;
+    const units = after.match(/%|\p{L}+/gu)!.slice(0, WORDS_TO_UNIT).map(singular);
+    const own = units.find((u) => DURATIONS.has(u) || DURATIONS.has(`${u}s`) || u === '%');
+    return own !== undefined ? own === singular(n.unit) : units.includes(singular(n.unit)) || /[€$£¥]\s*$/u.test(digits.slice(0, at.at));
+  });
+}
+
 const STRINGS = /"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g;
 const stringsOf = (code: string): string[] => [...withoutComments(code).matchAll(STRINGS)].map((m) => m[1] ?? m[2] ?? m[3] ?? '');
 

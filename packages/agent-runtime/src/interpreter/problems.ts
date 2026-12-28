@@ -1,4 +1,5 @@
 /** How a step fails: with a code for a program and a sentence for a person, also after the engine has kept it as text. */
+import type { ExprCode } from '@nexgile/agent-spec/expr'
 import { type Problem, StepFailed } from '../contracts/index.ts'
 
 /**
@@ -24,6 +25,9 @@ export class CannotRun extends Error {
 
 /** Where a value does not fit its schema, as the end of a sentence. */
 export const placeOf = ({ path, message }: { path: ReadonlyArray<string | number>; message: string }): string => `${path.length === 0 ? '' : `, at "${path.join('.')}"`}. ${message}`
+
+/** An expression of the file that gives nothing with the values of this run. */
+export const notReadable = (path: ReadonlyArray<string | number>, { code, message }: { code?: ExprCode; message: string }): StepProblem => new StepProblem(code === 'value_too_large' ? code : 'expression', `${path.join('.')}: ${message}`)
 
 const CODED = /^\[([a-z][a-z0-9_.-]{0,99})\] ([\s\S]+)$/i
 

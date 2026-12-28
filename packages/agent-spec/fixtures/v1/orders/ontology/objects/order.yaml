@@ -1,0 +1,10 @@
+id: order
+title: Order
+key: [orderId]
+fields:
+  orderId: { type: string }
+  customer: { type: string }
+state: approved
+source: { kind: service, ref: shop, place: "GET /orders/{orderId}" }
+owner: role:purchasing-lead
+valid: { from: 2026-12-01, until: null }

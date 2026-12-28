@@ -19,6 +19,7 @@ import type { FakeGithubHelpers } from '../support/fixtures.ts'
 import { en } from '../support/session-checks.ts'
 import { editorContent, seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { waitsAtHome, wayFromHome } from './support/waits.ts'
 
 const EDITOR = 'editor@acme.test'
 const EXPERT = 'member@acme.test'
@@ -191,8 +192,8 @@ test('RUL-5: the editor asks for questions by keyboard, changes them and sends t
   // the person has them on the open page, their first page names them, and only the editor has the page about them
   await expect(words(expert)).toHaveText('Why are there at most 40 cakes a day, also in December?')
   await expect(expert.locator('[data-expert-example]')).toContainText('A baker works eight hours.')
-  await openShown(expert, team, specsPaths.project(team.orgSlug, KEY), expert.locator('[data-attention="expertQuestions"]'))
-  await expect(expert.locator('[data-attention="expertQuestions"]').getByRole('link', { name: en('specs.project.attention.expertQuestionsWaiting_other', { count: 4 }) })).toBeVisible()
+  await openShown(expert, team, specsPaths.project(team.orgSlug, KEY), waitsAtHome(expert, 'expert_question'))
+  await expect(waitsAtHome(expert, 'expert_question')).toContainText(en('specs.project.attention.expertQuestionsWaiting_other', { count: 4 }))
   for (const page of [expert, viewer]) await openShown(page, team, interviewAt(team, id), page.getByRole('heading', { name: en('web.shell.notFound.title') }))
   await openShown(viewer, team, at(team, '/checks'), viewer.locator('[data-rule-checks]'))
   await expect(card(viewer)).toHaveCount(0)
@@ -277,8 +278,8 @@ test('RUL-5: five questions answered by keyboard at 320 px, with days in between
   await expect(left(expert, 2)).toBeVisible()
 
   // another day: the same place, and what was said can be changed
-  await openShown(expert, team, specsPaths.project(team.orgSlug, KEY), expert.locator('[data-attention="expertQuestions"]'))
-  await expert.locator('[data-attention="expertQuestions"]').getByRole('link').first().click()
+  await openShown(expert, team, specsPaths.project(team.orgSlug, KEY), waitsAtHome(expert, 'expert_question'))
+  await wayFromHome(expert, 'expert_question').click()
   await expect(left(expert, 2)).toBeVisible()
   await expert.locator('[data-expert-earlier] summary').click()
   await expert.locator(`[data-expert-answer="${q.why}"] [data-expert-change]`).click()

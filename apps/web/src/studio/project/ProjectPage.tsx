@@ -27,6 +27,7 @@ import { mayInProject } from '../access/access-words'
 import { useGap } from '../gaps'
 import type { UndoHistory } from '../edit/edit-store'
 import type { StudioClient } from '../home-store'
+import type { AsFile } from '../notes/use-notes'
 import { studioPath, studioProjectPath, type ProjectView } from '../paths'
 import { ALSO_VIEWS, newerWords, progressWords, useProgress } from '../progress/progress'
 import { StepBar } from '../progress/StepBar'
@@ -34,7 +35,7 @@ import { studioProblem } from '../studio-errors'
 import { useApps } from './apps'
 import { checkFiles } from './check'
 import { leadsNowhere } from './link'
-import { ProjectMenu, type ProjectAction } from './ProjectMenu'
+import { ProjectMenu, type DialogAction, type ProjectAction } from './ProjectMenu'
 import { ProjectStore, type OpenProject } from './project-store'
 import { TitleOfView, titleOfView, useViewTitle } from './title'
 import { VIEWS } from './views'
@@ -63,9 +64,10 @@ export interface OpenProjectViewProps {
   /** What is locked. */
   locks?: ReactNode
   note?: ReactNode
+  asFile?: AsFile
 }
 
-export function OpenProjectView({ open, view, orgSlug, mayEdit, onlyLooks = false, hasMembers = false, onReload, history, progress = null, menu, locks, note }: OpenProjectViewProps) {
+export function OpenProjectView({ open, view, orgSlug, mayEdit, onlyLooks = false, hasMembers = false, onReload, history, progress = null, menu, locks, note, asFile }: OpenProjectViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const { project, version, files } = open
@@ -119,7 +121,7 @@ export function OpenProjectView({ open, view, orgSlug, mayEdit, onlyLooks = fals
       {/* With a name of its own the view before goes at once: React would keep it while the next one is loaded, with what stood in its forms */}
       <Suspense key={view} fallback={<LoadingRows label={t('studio.project.loading')} className="p-4" data-view-loads="" />}>
         <TitleOfView value={title}>
-          <View project={project} version={version} files={files} read={read} findings={findings} mayEdit={mayEdit} onReload={onReload} history={history} />
+          <View project={project} version={version} files={files} read={read} findings={findings} mayEdit={mayEdit} onReload={onReload} history={history} asFile={asFile} />
         </TitleOfView>
       </Suspense>
     </>
@@ -197,8 +199,10 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
   }, [store])
 
   const hasAccess = useGap('org', org.orgId) && !org.personal
+  const hasFiles = useGap('flw', org.orgId)
   const progress = useProgress(client, org.orgId, { project: projectId, version: open?.version, place: view }).value?.projects[0] ?? null
   const { isLive } = VIEWS[view]
+  const [asked, setAsked] = useState<DialogAction | null>(null)
   useEffect(() => {
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') void store.look(isLive === true)
@@ -217,8 +221,10 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
   const mayEdit = may('studio.package.edit')
   const isDeleted = reasonOf(error) === 'project_deleted'
   const actions: ProjectAction[] = [
-    ...(mayEdit ? ['describe', 'texts'] as const : []), ...(hasAccess ? ['members'] as const : []), ...(roleAllows(org.role, 'studio.project.create') ? ['copy'] as const : []), ...(may('studio.project.create') ? ['putIn', 'delete'] as const : []),
+    ...(mayEdit ? ['describe', 'texts'] as const : []), ...(hasAccess ? ['members'] as const : []), ...(roleAllows(org.role, 'studio.project.create') ? ['copy'] as const : []),
+    ...(hasFiles ? ['saveAsFile'] as const : []), ...(hasFiles && mayEdit ? ['takeIn'] as const : []), ...(may('studio.project.create') ? ['putIn', 'delete'] as const : []),
   ]
+  const asFile: AsFile | undefined = hasFiles ? { save: () => setAsked('saveAsFile'), takeIn: mayEdit ? () => setAsked('takeIn') : null } : undefined
   const bringBack = async () => {
     await client.call('studio.projects.bringBack', { params: { orgId: org.orgId, projectId } })
     await store.readAfter()
@@ -241,8 +247,8 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
       {!open && error === null && <LoadingRows label={t('studio.project.loading')} className="p-4 sm:p-6" />}
       {open && !isDeleted && (
         <OpenProjectView
-          open={open} view={view} orgSlug={org.slug} mayEdit={mayEdit} onlyLooks={!mayEdit && roleAllows(org.role, 'studio.package.edit')} hasMembers={hasAccess} onReload={() => store.read()} history={history} progress={progress}
-          menu={<ProjectMenu client={client} orgId={org.orgId} orgSlug={org.slug} actions={actions} project={open.project} version={open.version} files={open.files} onChanged={() => store.readAfter()} />}
+          open={open} view={view} orgSlug={org.slug} mayEdit={mayEdit} onlyLooks={!mayEdit && roleAllows(org.role, 'studio.package.edit')} hasMembers={hasAccess} onReload={() => store.read()} history={history} progress={progress} asFile={asFile}
+          menu={<ProjectMenu client={client} orgId={org.orgId} orgSlug={org.slug} actions={actions} action={asked} onAction={setAsked} project={open.project} version={open.version} files={open.files} onChanged={() => store.readAfter()} />}
           locks={hasAccess && open.project.locks && open.project.locks.length > 0 && (
             <Suspense>
               <LockBanner

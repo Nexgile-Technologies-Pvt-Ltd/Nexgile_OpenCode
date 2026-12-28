@@ -54,6 +54,8 @@ export async function checkObject(object: EntryContent, table: TableDescription,
 async function checkKey(object: EntryContent, fields: readonly FieldAt[], table: TableDescription, rows: RowQuestions): Promise<Checked> {
   const key = namesIn(object.key)
   const parts = key.map((name) => fields.find(({ field }) => field === name))
+  // agents add up its rows, and never have to name one
+  if (key.length === 0 && Array.isArray(object.key) && typeof object.questions === 'object' && object.questions !== null) return passed('key', [], 'It has no key: agents can count and add up its rows, and nobody can name a single one.')
   if (key.length === 0) return failed('key', [{ code: 'no_key', fields: [], count: 0, of: 0, text: 'This object has no key: nobody has said which fields make one of them different from all others.' }])
   if (parts.includes(undefined)) return failed('key', [], `${listed(key.filter((_, index) => parts[index] === undefined))} is a part of the key and no field of the object.`)
   const known = parts as FieldAt[]

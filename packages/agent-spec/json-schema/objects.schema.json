@@ -31,7 +31,6 @@
           "description": "Where it lies in its source, exactly as it is written there: \"finance.invoices\"."
         },
         "key": {
-          "minItems": 1,
           "maxItems": 10,
           "type": "array",
           "items": {
@@ -39,7 +38,7 @@
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
             "maxLength": 64
           },
-          "description": "The fields that make one of them different from all others."
+          "description": "The fields that make one of them different from all others. An empty list, [], only for a table that agents are asked about and that has no key."
         },
         "fields": {
           "type": "object",
@@ -52,6 +51,10 @@
             "$ref": "#/$defs/ObjectField"
           },
           "description": "The fields by name."
+        },
+        "questions": {
+          "description": "Agents may answer questions out of this table. Without this field they may not.",
+          "$ref": "#/$defs/Questions"
         },
         "state": {
           "type": "string",
@@ -233,6 +236,84 @@
             "ignore_changes": {
               "type": "boolean",
               "description": "It changes all the time and decides nothing, such as the time of the last look."
+            },
+            "also": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "A short name for people, in any language."
+              },
+              "description": "Other words that people use for it, such as \"sales\" for a net amount."
+            },
+            "agents_may": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "never"
+                },
+                {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "show",
+                      "group",
+                      "add_up",
+                      "join"
+                    ]
+                  }
+                }
+              ],
+              "description": "What agents may do with it when they answer a question: \"show\" its values, \"group\" by it, \"add_up\" its amounts, \"join\" two tables by it. \"never\": no question ever touches it. Without this field it is \"never\"."
+            },
+            "examples": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "description": "A few values that it can have. A model reads them, so made-up ones are as good. Not for personal data."
+            },
+            "value_words": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "word": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "What people say: \"DACH\"."
+                  },
+                  "values": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    },
+                    "description": "The values that they mean: [DE, AT, CH]."
+                  }
+                },
+                "required": [
+                  "word",
+                  "values"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Words that people use for one or several of its values."
             }
           },
           "required": [
@@ -297,6 +378,84 @@
             "ignore_changes": {
               "type": "boolean",
               "description": "It changes all the time and decides nothing, such as the time of the last look."
+            },
+            "also": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "A short name for people, in any language."
+              },
+              "description": "Other words that people use for it, such as \"sales\" for a net amount."
+            },
+            "agents_may": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "never"
+                },
+                {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "show",
+                      "group",
+                      "add_up",
+                      "join"
+                    ]
+                  }
+                }
+              ],
+              "description": "What agents may do with it when they answer a question: \"show\" its values, \"group\" by it, \"add_up\" its amounts, \"join\" two tables by it. \"never\": no question ever touches it. Without this field it is \"never\"."
+            },
+            "examples": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "description": "A few values that it can have. A model reads them, so made-up ones are as good. Not for personal data."
+            },
+            "value_words": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "word": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "What people say: \"DACH\"."
+                  },
+                  "values": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "description": "The values that they mean: [DE, AT, CH]."
+                  }
+                },
+                "required": [
+                  "word",
+                  "values"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Words that people use for one or several of its values."
             }
           },
           "required": [
@@ -340,6 +499,40 @@
             "ignore_changes": {
               "type": "boolean",
               "description": "It changes all the time and decides nothing, such as the time of the last look."
+            },
+            "also": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "A short name for people, in any language."
+              },
+              "description": "Other words that people use for it, such as \"sales\" for a net amount."
+            },
+            "agents_may": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "never"
+                },
+                {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "show",
+                      "group",
+                      "add_up",
+                      "join"
+                    ]
+                  }
+                }
+              ],
+              "description": "What agents may do with it when they answer a question: \"show\" its values, \"group\" by it, \"add_up\" its amounts, \"join\" two tables by it. \"never\": no question ever touches it. Without this field it is \"never\"."
             }
           },
           "required": [
@@ -396,6 +589,40 @@
             "ignore_changes": {
               "type": "boolean",
               "description": "It changes all the time and decides nothing, such as the time of the last look."
+            },
+            "also": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "A short name for people, in any language."
+              },
+              "description": "Other words that people use for it, such as \"sales\" for a net amount."
+            },
+            "agents_may": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "never"
+                },
+                {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "show",
+                      "group",
+                      "add_up",
+                      "join"
+                    ]
+                  }
+                }
+              ],
+              "description": "What agents may do with it when they answer a question: \"show\" its values, \"group\" by it, \"add_up\" its amounts, \"join\" two tables by it. \"never\": no question ever touches it. Without this field it is \"never\"."
             }
           },
           "required": [
@@ -462,6 +689,40 @@
             "ignore_changes": {
               "type": "boolean",
               "description": "It changes all the time and decides nothing, such as the time of the last look."
+            },
+            "also": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "A short name for people, in any language."
+              },
+              "description": "Other words that people use for it, such as \"sales\" for a net amount."
+            },
+            "agents_may": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "never"
+                },
+                {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "show",
+                      "group",
+                      "add_up",
+                      "join"
+                    ]
+                  }
+                }
+              ],
+              "description": "What agents may do with it when they answer a question: \"show\" its values, \"group\" by it, \"add_up\" its amounts, \"join\" two tables by it. \"never\": no question ever touches it. Without this field it is \"never\"."
             }
           },
           "required": [
@@ -771,6 +1032,68 @@
           "additionalProperties": false
         }
       ]
+    },
+    "Questions": {
+      "type": "object",
+      "properties": {
+        "connection": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "A database in connections.yaml."
+        },
+        "also": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "A short name for people, in any language."
+          },
+          "description": "Other words that people use for these rows."
+        },
+        "rows": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "who": {
+                "type": "string",
+                "pattern": "^(role):[a-z0-9][a-z0-9-]*$",
+                "description": "A role, such as \"role:finance-lead\". The settings of the area say who has it."
+              },
+              "where": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "The rows that this role sees: region == \"DE\", or sales_person == ${person.email}. A name without quotes is a field of this object."
+              },
+              "all": {
+                "type": "boolean",
+                "const": true,
+                "description": "This role sees every row."
+              }
+            },
+            "required": [
+              "who"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Which rows each role sees. Who has several of these roles sees the rows of all of them. A role that is not here sees none."
+        },
+        "time_zone": {
+          "type": "string",
+          "description": "By which clock a day begins, for columns that hold a time: \"Europe/Berlin\". UTC when nothing stands here."
+        }
+      },
+      "required": [
+        "connection",
+        "rows"
+      ],
+      "additionalProperties": false
     },
     "Source": {
       "type": "object",

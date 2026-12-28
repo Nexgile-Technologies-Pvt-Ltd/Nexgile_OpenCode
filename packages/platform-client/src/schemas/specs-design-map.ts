@@ -3,6 +3,7 @@
  *
  * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/design-map?level=system|<part>   specs.designMap.get        specs.document.read
  * POST /api/v1/orgs/:orgId/spec-projects/:projectId/design-map/from-code             specs.designMap.fromCode   specs.document.suggest
+ * POST /api/v1/orgs/:orgId/spec-projects/:projectId/design-map/changes               specs.designMap.change     specs.document.suggest
  *
  * - **Three levels.** The *system* is the whole and what stands around it; a *part that runs* is an application, a service, a job,
  *   a store, a system of others or somebody who uses it; a *piece* is a module or a component inside a part, or shared by several.
@@ -17,10 +18,13 @@
  * - `from-code` reads the connected repositories (start files, services of compose files and manifests, what a package
  *   depends on) and suggests each part and arrow that the map does not have, one suggestion for each part, in the overview
  *   or in the part's own document. Nothing is on the map before somebody accepts it.
+ * - `changes` (MAP-2) writes one thing that a person says on the map into the document it belongs to: another name or line, a new
+ *   part or piece, a new arrow. Of whoever may edit the document it is an edit, of others, and in an approved document, a
+ *   suggestion (`result`).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { LinksElsewhere } from './specs-design-docs.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
 
@@ -43,6 +47,10 @@ export const DESIGN_MAP_LIMITS = {
   /** Decisions, marks and designs of features, each. */
   entries: 500,
   levelChars: 200,
+  /** What a person writes in the forms: a name, the one line of a box, and the words of an arrow. */
+  nameChars: 80,
+  lineChars: 160,
+  wordChars: 80,
   /** What "Update from the code" suggests in one request; `more` says that there is more. */
   proposed: 40,
   fromCodePerMinute: 6,
@@ -89,6 +97,8 @@ export const DesignMapBox = z.strictObject({
   /** Its name in the project's registry of components, for its page; null without one. */
   component: z.string().max(64).nullable(),
   code: z.array(z.strictObject({ repository: z.string().max(512).nullable(), path: z.string().max(1024) })).max(DESIGN_MAP_LIMITS.code),
+  /** Which of its words the forms of the map can write (`specs.designMap.change`); who may is another question. */
+  changes: z.array(z.enum(['name', 'line'])).max(2),
   place: DesignMapPlace,
 })
 export type DesignMapBox = z.infer<typeof DesignMapBox>
@@ -176,6 +186,45 @@ export const DesignMapFromCode = z.strictObject({
 })
 export type DesignMapFromCode = z.infer<typeof DesignMapFromCode>
 
+/** One line of text: what is written over several lines would be another YAML, or another paragraph. */
+const Line = (max: number) => z.string().trim().max(max).regex(/^[^\p{Cc}\u2028\u2029]*$/u, 'must be one line')
+const Name = Line(DESIGN_MAP_LIMITS.nameChars).min(1).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
+
+export const DesignMapChange = z.discriminatedUnion('what', [
+  /** A new box: a part that runs, or a piece (`kind: piece`, or a job with `partOf`) of the part it is in; a piece without one is shared. */
+  z.strictObject({
+    what: z.literal('box'),
+    name: Name,
+    kind: z.enum(DESIGN_MAP_KINDS),
+    line: Line(DESIGN_MAP_LIMITS.lineChars).nullable().default(null),
+    partOf: BoxId.nullable().default(null),
+  }),
+  /** Other words of a box: what is not given stays, and `line: null` takes the line away. */
+  z.strictObject({
+    what: z.literal('words'),
+    box: BoxId,
+    name: Name.optional(),
+    line: Line(DESIGN_MAP_LIMITS.lineChars).nullable().optional(),
+  }),
+  /** `from` uses `to`, or sends something to it. */
+  z.strictObject({ what: z.literal('arrow'), from: BoxId, to: BoxId, word: Line(DESIGN_MAP_LIMITS.wordChars).nullable().default(null) }),
+])
+export type DesignMapChange = z.infer<typeof DesignMapChange>
+export type DesignMapChangeInput = z.input<typeof DesignMapChange>
+
+export const DesignMapChanged = z.strictObject({
+  /** `changed`: it is in the document. `suggested`: it waits there for somebody who may edit it. */
+  result: z.enum(['changed', 'suggested']),
+  document: DesignMapDocument,
+  /** The project had no overview: this request made one. */
+  isDocumentNew: z.boolean(),
+  /** The box it is about, by the id that it has or will have. */
+  box: BoxId,
+  /** What waits; null for an edit. */
+  suggestionId: Id.nullable(),
+})
+export type DesignMapChanged = z.infer<typeof DesignMapChanged>
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 
 export const SPECS_DESIGN_MAP_ROUTES = {
@@ -196,6 +245,17 @@ export const SPECS_DESIGN_MAP_ROUTES = {
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/design-map/from-code',
     params: ProjectParams,
     response: DesignMapFromCode,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.designMap.change': defineRoute({
+    id: 'specs.designMap.change',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/design-map/changes',
+    params: ProjectParams,
+    body: DesignMapChange,
+    response: DesignMapChanged,
     auth: 'session',
     scope: 'org',
     idempotency: 'supported',

@@ -13,18 +13,25 @@ export interface HandbookOptions {
   by?: SearchWay | null
   /** Instead of `HANDBOOK`, by their ids. */
   documents?: Readonly<Record<string, string>>
+  /** The knowledge base of the area in which it searches, in place of documents of its own. */
+  base?: string
+  /** What the workflow does with what it finds. */
+  use?: 'explain' | 'decide'
+  /** Another package beside `handbook`. Its workflow is `ask-<name>`. */
+  name?: string
 }
 
 /** The files of the package. Its workflow `ask` takes a `question` and ends with what was `found`. */
-export function handbookFiles({ by = 'both', documents = HANDBOOK }: HandbookOptions = {}): Map<string, Uint8Array> {
+export function handbookFiles({ by = 'both', base, documents = base === undefined ? HANDBOOK : {}, use = 'explain', name = 'handbook' }: HandbookOptions = {}): Map<string, Uint8Array> {
+  const workflow = name === 'handbook' ? 'ask' : `ask-${name}`
   const files: Record<string, string> = {
-    'agent-package.yaml': 'format: nexgile.agents/v1\nname: handbook\nversion: "1.0.0"\ntitle: Handbook\ndescription: Looks into the handbook of a company.\nowner: role:finance-lead\n',
-    'connections.yaml': 'connections:\n  papers: { kind: documents, title: The handbook, access: itself }\n',
+    'agent-package.yaml': `format: nexgile.agents/v1\nname: ${name}\nversion: "1.0.0"\ntitle: Handbook\ndescription: Looks into the handbook of a company.\nowner: role:finance-lead\n`,
+    'connections.yaml': `connections:\n  papers: { kind: ${base === undefined ? 'documents' : `knowledge, base: ${base}`}, title: The handbook, access: itself }\n`,
     'ontology/reads/look-up.yaml': `id: look-up
 title: Look into the handbook
 connection: papers
 call: { search: "\${input.question}"${by === null ? '' : `, by: ${by}`}, limit: 3 }
-use: explain
+use: ${use}
 input: { type: object, properties: { question: { type: string, maxLength: 1000 } }, required: [question] }
 output:
   type: array
@@ -38,7 +45,7 @@ source: { kind: document, ref: documents/ }
 owner: role:finance-lead
 valid: { from: 2026-01-01, until: null }
 `,
-    'workflows/ask.yaml': `id: ask
+    [`workflows/${workflow}.yaml`]: `id: ${workflow}
 title: Ask the handbook
 time_zone: Europe/Berlin
 case: { key: "\${input.number}", keep: 30d }
@@ -54,8 +61,8 @@ steps:
 output:
   found: \${steps.look.output}
 `,
-    'tests/somebody-asks.yaml': 'id: somebody-asks\ntitle: Somebody asks\nworkflow: ask\ninput: { number: t-1, question: How many days of vacation? }\nmust: true\nexpect: { state: done }\n',
-    'policies/handbook.cedar': '@id("ask-looks-up")\npermit (principal == Workflow::"ask", action == Action::"look-up", resource);\n',
+    'tests/somebody-asks.yaml': `id: somebody-asks\ntitle: Somebody asks\nworkflow: ${workflow}\ninput: { number: t-1, question: How many days of vacation? }\nmust: true\nexpect: { state: done }\n`,
+    'policies/handbook.cedar': `@id("ask-looks-up")\npermit (principal == Workflow::"${workflow}", action == Action::"look-up", resource);\n`,
     ...Object.fromEntries(Object.entries(documents).map(([id, text]) => [`documents/${id}.md`, text])),
   }
   return new Map(Object.entries(files).map(([path, text]) => [path, new TextEncoder().encode(text)]))

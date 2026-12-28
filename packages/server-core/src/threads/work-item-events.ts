@@ -14,10 +14,13 @@
  *
  * CWK-2: the steps of a thread that has them go the same way, on their own (`emitSteps`): at most one report every 2 s, and one
  * that only says what they cost every 15 s. The plan goes with the first report that has it, and with the first after a restart.
+ *
+ * CWK-4: how a run's change was tried out in the running application goes once for each time (`emitTry`), before the report of the steps
+ * that rests on it. After a restart the last one is told again; the platform knows it by its round and time.
  */
 import { readThreadsIndex } from '@nexgile/shared/threads'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
-import { workItemThreadSteps, workItemThreadStepsKey, type WorkItemThreadSteps } from '@nexgile/shared/threads/run-steps'
+import { workItemThreadSteps, workItemThreadStepsKey, workItemThreadTry, type WorkItemThreadSteps, type WorkItemThreadTry } from '@nexgile/shared/threads/run-steps'
 import { workItemThreadChange, workItemThreadChangeKey, type WorkItemThreadChange } from '@nexgile/shared/threads/work-items'
 
 /** At most one change per thread is handed over in this time. */
@@ -33,6 +36,12 @@ export interface WorkItemThreadChanged extends WorkItemThreadChange {
 
 /** The steps of a thread's run as the host gets them. */
 export interface WorkItemThreadStepsChanged extends WorkItemThreadSteps {
+  workspaceId: string
+  projectId: string
+}
+
+/** How a thread's change was tried out, as the host gets it. */
+export interface WorkItemThreadTried extends WorkItemThreadTry {
   workspaceId: string
   projectId: string
 }
@@ -75,6 +84,8 @@ function finishedUnsaid(thread: ThreadRecord, lastSent: WorkItemThreadChange['st
 export class WorkItemThreadEvents {
   private readonly sent = new Map<string, Sent>()
   private readonly sentSteps = new Map<string, SentSteps>()
+  /** The last try that was handed over of each thread. */
+  private readonly sentTry = new Map<string, string>()
   private readonly timers: WorkItemEventTimers
 
   constructor(
@@ -84,6 +95,8 @@ export class WorkItemThreadEvents {
       emit(change: WorkItemThreadChanged): void
       /** Where the host takes the steps of runs. */
       emitSteps?(steps: WorkItemThreadStepsChanged): void
+      /** Where the host takes how a change was tried out. */
+      emitTry?(tried: WorkItemThreadTried): void
       log?: { warn(message: string): void }
       timers?: WorkItemEventTimers
     },
@@ -94,6 +107,7 @@ export class WorkItemThreadEvents {
   /** A project's threads changed: hand over what changed of its work item threads. */
   changed(workspaceId: string, projectId: string): void {
     for (const thread of this.read(workspaceId, projectId)) {
+      this.considerTry(workspaceId, projectId, thread)
       this.considerSteps(workspaceId, projectId, thread)
       this.consider(workspaceId, projectId, thread)
     }
@@ -105,6 +119,24 @@ export class WorkItemThreadEvents {
     this.sent.clear()
     for (const entry of this.sentSteps.values()) if (entry.timer !== undefined) this.timers.clearTimeout(entry.timer)
     this.sentSteps.clear()
+    this.sentTry.clear()
+  }
+
+  private considerTry(workspaceId: string, projectId: string, thread: ThreadRecord): void {
+    const tried = this.deps.emitTry ? workItemThreadTry(thread) : null
+    if (!tried) return
+    const id = `${workspaceId}/${projectId}/${thread.id}`
+    const key = `${tried.round}-${tried.time}`
+    const known = this.sentTry.get(id)
+    if (known === key) return
+    this.sentTry.set(id, key)
+    // After a restart, a thread long since resolved tells the platform nothing new
+    if (known === undefined && thread.resolvedAt) return
+    try {
+      this.deps.emitTry?.({ ...tried, workspaceId, projectId })
+    } catch (error) {
+      this.deps.log?.warn(`[threads] how ${thread.id} was tried out was not sent: ${error instanceof Error ? error.message : String(error)}`)
+    }
   }
 
   private considerSteps(workspaceId: string, projectId: string, thread: ThreadRecord): void {

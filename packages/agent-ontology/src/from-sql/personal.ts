@@ -21,7 +21,7 @@ const PEOPLE = new Set(['person', 'persons', 'people', 'employee', 'employees', 
 /** Names of SAP and other systems, whose words say nothing. */
 const CODES = new Set(['name1', 'name2', 'stras', 'pstlz', 'ort01', 'telf1', 'telf2', 'telfx', 'smtp_addr', 'gbdat', 'vorna', 'nachn', 'gesch', 'stcd1', 'stcd2', 'bankn', 'koinh'])
 /** Texts in which people write what they want, also about others. */
-const FREE_TEXT = new Set(['note', 'notes', 'comment', 'comments', 'remark', 'remarks', 'message', 'body', 'text', 'description', 'subject', 'reason', 'feedback', 'bemerkung', 'bemerkungen', 'notiz', 'notizen', 'kommentar', 'nachricht', 'beschreibung', 'betreff', 'grund', 'memo'])
+export const FREE_TEXT = new Set(['note', 'notes', 'comment', 'comments', 'remark', 'remarks', 'message', 'body', 'text', 'description', 'subject', 'reason', 'feedback', 'bemerkung', 'bemerkungen', 'notiz', 'notizen', 'kommentar', 'nachricht', 'beschreibung', 'betreff', 'grund', 'memo'])
 
 export function looksPersonal(table: Pick<TableDescription, 'name'>, column: Pick<ColumnDescription, 'name' | 'comment'>): boolean {
   if (CODES.has(column.name.toLowerCase())) return true

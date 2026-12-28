@@ -1,7 +1,7 @@
 /** Small pieces that the pages of the review share (ONT-6). */
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, CircleHelp, Eye, Gavel, Link2, TriangleAlert, Zap, type LucideIcon } from 'lucide-react'
+import { Box, Calculator, CircleHelp, Eye, Gavel, Link2, TriangleAlert, UsersRound, Zap, type LucideIcon } from 'lucide-react'
 import type { StudioMapItem, StudioMapKind } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
@@ -9,7 +9,7 @@ import type { ChangeLine } from './entry-changes'
 import { kindWord } from './entry-words'
 import { mapProblem } from './map-words'
 
-export const KIND_ICON: Readonly<Record<StudioMapKind, LucideIcon>> = { action: Zap, rule: Gavel, link: Link2, read: Eye, object: Box }
+export const KIND_ICON: Readonly<Record<StudioMapKind, LucideIcon>> = { action: Zap, rule: Gavel, link: Link2, read: Eye, object: Box, number: Calculator }
 
 export const LABEL = 'text-label-sm font-medium text-secondary'
 export const FIELD = 'min-w-0 rounded-lg border border-border bg-background px-2 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent aria-[invalid]:border-destructive'
@@ -24,6 +24,7 @@ export function Marks({ item, withState = true }: { item: StudioMapItem; withSta
       <span className="inline-flex items-center gap-1 font-medium"><Icon aria-hidden="true" className="size-4 shrink-0" />{kindWord(t, item.kind)}</span>
       {item.risk === 'high' && <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 font-medium text-destructive"><TriangleAlert aria-hidden="true" className="size-4 shrink-0" />{t('studio.map.risk.high')}</span>}
       {item.alone === 'guess' && <span className="inline-flex items-center gap-1"><CircleHelp aria-hidden="true" className="size-4 shrink-0" />{t('studio.map.alone.guess')}</span>}
+      {item.alone === 'access' && <span className="inline-flex items-center gap-1" data-alone="access"><UsersRound aria-hidden="true" className="size-4 shrink-0" />{t('studio.map.alone.access')}</span>}
       {withState && <span className="rounded-full border border-border bg-sunken px-2 py-0.5 font-medium" data-map-state={item.state}>{t(`studio.map.state.${item.state}`)}</span>}
     </span>
   )
@@ -40,10 +41,10 @@ export function Section({ title, name, children }: { title: string; name: string
 }
 
 /** A refused decision as a notice in the page, and a lost connection as everywhere else. With `onRetry`, for what could not be read, the reason stays too. */
-export function Problem({ error, onRetry, reading = false }: { error: unknown; onRetry?: () => void; reading?: boolean }) {
+export function Problem({ error, onRetry, reading = false, problemOf = mapProblem }: { error: unknown; onRetry?: () => void; reading?: boolean; /** The words for what only this page is refused. */ problemOf?: typeof mapProblem }) {
   const { t } = useTranslation()
   if (error === null) return null
-  const problem = mapProblem(t, error)
+  const problem = problemOf(t, error)
   const isRefused = 'text' in problem
   if (!isRefused && problem.silent) return null
   if (!onRetry) return isRefused ? <Notice>{problem.text}</Notice> : <RequestError problem={problem} />

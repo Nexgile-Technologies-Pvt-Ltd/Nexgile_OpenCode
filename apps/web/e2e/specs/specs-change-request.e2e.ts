@@ -23,6 +23,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { NEEDS_LOCAL_STACK, localStack, waitForMail } from '../support/notifications.ts'
 import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
+import { pressStep } from './support/document-actions.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { closeGuests, letIn, sharedPath } from './support/specs-guests.ts'
 import { expectOpenTab, projectTabs } from './support/project-tabs.ts'
@@ -145,7 +146,7 @@ test('the whole way: a reopen is stopped, the request says what it touches, it i
 
   // ---- an Admin wants to reopen: stopped, with the way to the form ----
   await openSpec(admin, team, KEY, made.refunds.slug, 'requirements')
-  await step(admin, 'requirements').locator('[data-step-action="reopen"]').click()
+  await pressStep(admin, 'requirements', 'reopen')
   const reopen = dialogOf(admin, 'reopen-phase')
   await expect(reopen.locator('[data-reopen-required="none"]')).toContainText('Offer 1.0')
   await expect(reopen.locator('[data-reopen-confirm]')).toHaveCount(0)
@@ -208,7 +209,7 @@ test('the whole way: a reopen is stopped, the request says what it touches, it i
   await expect(admin.locator('[data-change-heading]')).toBeFocused()
   // while it waits the dialog leads to it, so that nobody writes a second one
   await openSpec(admin, team, KEY, made.refunds.slug, 'requirements')
-  await step(admin, 'requirements').locator('[data-step-action="reopen"]').click()
+  await pressStep(admin, 'requirements', 'reopen')
   await expect(reopen.locator('[data-reopen-confirm]')).toHaveCount(0)
   await reopen.locator('[data-reopen-waiting="1"]').getByRole('link', { name: /^CR-1/ }).click()
   await expect(requestPage(admin, 'CR-1', 'in_review')).toBeVisible()
@@ -238,7 +239,7 @@ test('the whole way: a reopen is stopped, the request says what it touches, it i
 
   // ---- the phase opens for the request, without another reason ----
   await openSpec(admin, team, KEY, made.refunds.slug, 'requirements')
-  await step(admin, 'requirements').locator('[data-step-action="reopen"]').click()
+  await pressStep(admin, 'requirements', 'reopen')
   await expect(reopen.locator('[data-reopen-for]')).toBeFocused()
   await reopen.locator('[data-reopen-confirm]').click()
   await expect(reopen.getByText(en('specs.changes.reopen.chooseMissing'))).toBeVisible()
@@ -457,7 +458,7 @@ test('an urgent fix opens a phase without a request and is listed beside them; a
   await clientOf(team).call('specs.changeRequests.decide', { params: { ...at, number: 1 }, body: { decision: 'postponed', reason: 'After the summer.', version: request.version + 1 } })
 
   await openSpec(owner, team, KEY, made.refunds.slug, 'requirements')
-  await step(owner, 'requirements').locator('[data-step-action="reopen"]').click()
+  await pressStep(owner, 'requirements', 'reopen')
   const reopen = dialogOf(owner, 'reopen-phase')
   // a postponed request opens nothing; the fix does
   await expect(reopen.locator('[data-reopen-for] option')).toHaveCount(2)
@@ -503,7 +504,7 @@ test('an urgent fix opens a phase without a request and is listed beside them; a
     .toEqual(['releases'])
   // the setting stops nobody then: a reason is enough
   await openSpec(owner, team, KEY, made.checkout.slug, 'requirements')
-  await step(owner, 'requirements').locator('[data-step-action="reopen"]').click()
+  await pressStep(owner, 'requirements', 'reopen')
   await expect(reopen.locator('[data-reopen-for]')).toHaveCount(0)
   await reopen.locator('[data-reopen-reason]').fill('A typo')
   await reopen.locator('[data-reopen-confirm]').click()

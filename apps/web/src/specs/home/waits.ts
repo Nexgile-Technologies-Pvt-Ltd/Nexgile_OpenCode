@@ -13,7 +13,7 @@ import { documentPath } from '../agent/chat/answer-changes'
 import { toolWords } from '../automations/model'
 import { sawWords } from '../automations/proposals-model'
 import { DELIVERY_KEYS, demandsHref, todayOf } from '../demands/model'
-import { askedApprovalPath, automationRunPath, differencePath, projectPath, ruleChecksPath, rulesFirstPath, skillProposalPath, statusProposalPath, suggestionHref, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
+import { askedApprovalPath, automationRunPath, differencePath, projectPath, reviewWalkHref, ruleChecksPath, rulesFirstPath, skillProposalPath, statusProposalPath, suggestionHref, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
 import { dayWords } from '../urgent/model'
 import { homeDocumentLabel, PHASE_DOCUMENT_KEYS, type HomePlace } from './home-model'
 
@@ -113,6 +113,18 @@ export function waitHref(wait: ProjectWait, place: HomePlace): string {
   }
 }
 
+/** RVW-5: for two or more findings of one page, the way to go through all of them; it stands on the first of these lines. */
+export function reviewWalksFrom(waits: readonly ProjectWait[], place: HomePlace): ReadonlyMap<string, string> {
+  const pages = new Map<string, Extract<ProjectWait, { kind: 'comment' }>[]>()
+  for (const wait of waits) if (wait.kind === 'comment' && wait.finding) pages.set(wait.document.documentId, [...(pages.get(wait.document.documentId) ?? []), wait])
+  const ways = new Map<string, string>()
+  for (const [first, second] of pages.values()) {
+    const path = second ? documentPath(first!.document, place) : null
+    if (path) ways.set(first!.id, reviewWalkHref(path))
+  }
+  return ways
+}
+
 /** What a line is about, in one line. */
 export function waitTitle(wait: ProjectWait, t: Translate): string {
   switch (wait.kind) {
@@ -163,7 +175,7 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
   const due = wait.dueOn === null ? [] : [{ text: t(isLate ? 'specs.project.attention.clauseOverdue' : 'specs.project.attention.clauseDue', { date }), late: isLate }]
   switch (wait.kind) {
     case 'urgent_fix':
-      return [{ text: name ? t('specs.project.attention.specOwedBy', { name, date }) : t('specs.project.attention.specOwed', { date }), late: true }]
+      return [{ text: name ? t('specs.project.waits.urgent.owedBy', { name, date }) : t('specs.project.waits.urgent.owed', { date }), late: true }]
     case 'approval': {
       const { open, settled } = wait.comments
       return [
@@ -194,6 +206,7 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
     case 'question_set':
       return [asked, { text: t('specs.project.waits.questions', { count: wait.waiting }) }, ...due]
     case 'rule_check':
+      return [asked, { text: t('specs.project.waits.rules', { count: wait.waiting }) }]
     case 'expert_question':
       return [asked]
     case 'restricted_text':

@@ -132,11 +132,15 @@ function Head({ release }: { release: OneRelease }) {
 function Missing({ release }: { release: OneRelease }) {
   const { t, language } = useTexts()
   const list = (names: readonly string[]): string => new Intl.ListFormat(language).format(names.map(visible))
+  const { missingBases = [] } = release
+  const unapproved = missingBases.filter(({ why }) => why === 'not_approved')
   const reasons = release.isActive ? [] : (release.tests?.reasons ?? [])
   const says = [
     ...(release.canBeOpened ? [] : [t('agents.release.refused.release_unusable')]),
     ...(release.missingConnections.length > 0 ? [t('agents.release.missing.connections', { names: list(release.missingConnections) })] : []),
     ...(release.missingModels.length > 0 ? [t('agents.release.missing.models', { names: list(release.missingModels) })] : []),
+    ...(release.missingLabels ?? []).map(({ role, agent, labels }) => t('agents.release.missing.labels', { role: visible(role), agent: visible(agent), names: list(labels) })),
+    ...missingBases.flatMap(({ base, why }) => (why === 'not_approved' ? [] : [t(`agents.release.missing.base.${why}`, { base: visible(base) })])),
     ...(release.missingFeatures ? [t('agents.release.missing.features', { names: list(release.missingFeatures) })] : []),
     ...reasons.map(({ message }) => visible(message)),
   ]
@@ -152,6 +156,15 @@ function Missing({ release }: { release: OneRelease }) {
         </Notice>
       )}
       {release.missingReserves.length > 0 && <Notice>{t('agents.release.missing.reserves', { names: list(release.missingReserves) })}</Notice>}
+      {unapproved.length > 0 && (
+        <Notice kind={release.isActive ? 'bad' : 'info'} title={t('agents.release.bases')}>
+          <ul className="ms-4 list-disc break-words">
+            {unapproved.map(({ base }) => (
+              <li key={base}>{t('agents.release.bases.one', { base: visible(base) })}</li>
+            ))}
+          </ul>
+        </Notice>
+      )}
     </>
   )
 }

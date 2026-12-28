@@ -254,6 +254,19 @@ describe('the desk', () => {
     expect(codeOf(await change(program, 'rule', 5, 1))).toBe('unchanged')
   })
 
+  test('says beforehand what would come of a change, and writes nothing', async () => {
+    const program = await start()
+    const wouldBe = (name: string, value: Json, replaces: number | null = null) => program.desk.wouldBe('finance', { name, value, replaces, by: 'ada', reason: 'why not' })
+    expect(await wouldBe('rule', 5)).toMatchObject({ kind: 'changed' })
+    expect(await wouldBe('owners', ['finance-lead'])).toMatchObject({ kind: 'waits' })
+    expect(codeOf(await wouldBe('rule', 'many'))).toBe('not_usable')
+    expect(codeOf(await wouldBe('rule', 5, 7))).toBe('behind')
+    expect(await newest('rule')).toBeNull()
+    expect(await t.store.inArea('finance', (tx) => listSettingChanges(tx, {}))).toEqual([])
+    // and it is no reason why the change itself would not go
+    expect(await change(program, 'rule', 5)).toEqual({ kind: 'changed', number: 1 })
+  })
+
   test('what somebody needs elsewhere is not taken away', async () => {
     const program = await start()
     await change(program, 'colours.wall', 'red')
@@ -340,5 +353,90 @@ describe('a second administrator', () => {
       expect([agreed.kind === 'changed', refused.kind === 'ended'].filter(Boolean)).toHaveLength(1)
       expect(((await newest('owners'))?.value ?? null) as unknown).toEqual(agreed.kind === 'changed' ? [`r${round}`] : now === null ? null : expect.anything())
     }
+  })
+})
+
+describe('names that a page adds beside those of the file', () => {
+  const doorsOf = (program: Program) => program.doors.map(({ key, before, after, by }) => [key, before, after, by])
+  const back = (program: Program, name: string, to: number, replaces: number, by = 'ada') => program.desk.goBack('finance', { name, to, replaces, by, reason: 'why not' })
+
+  test('a name of the file stays with the file, and what it says there is not shown', async () => {
+    const program = await start({ finance: { doors: { front: '/srv/secret-place' } } })
+    expect(codeOf(await change(program, 'doors.front', 'garden'))).toBe('locked')
+    expect(codeOf(await change(program, 'doors.side', 'garden'))).toBe('changed')
+    expect(program.live.of('finance', 'doors')).toEqual({ front: '/srv/secret-place', side: 'garden' })
+    expect(program.desk.list('finance').filter(({ name }) => name.startsWith('doors.'))).toMatchObject([{ name: 'doors.side', how: 'free', value: 'garden', file: null, isLocked: false }])
+    expect(program.desk.one('finance', 'doors.front')).toMatchObject({ value: null, file: null, isLocked: true })
+    expect(program.desk.holding('finance', 'doors.front', null)).toBeUndefined()
+    expect(JSON.stringify(program.desk.list('finance'))).not.toContain('secret-place')
+
+    // the file of a later start has the same name: it holds, and the change is still there
+    const later = await start({ finance: { doors: { side: 'street' } } })
+    expect(later.live.of('finance', 'doors')).toEqual({ side: 'street' })
+    expect(later.live.stored('finance').get('doors.side')).toMatchObject({ not: { why: 'locked' }, row: { value: 'garden' } })
+    expect(later.desk.list('finance').find(({ name }) => name === 'doors.side')).toMatchObject({ value: null, file: null, isLocked: true })
+    expect((await start()).live.of('finance', 'doors')).toEqual({ side: 'garden' })
+  })
+
+  test('another way needs a second person, also when the first one took it away before', async () => {
+    const program = await start()
+    expect(codeOf(await change(program, 'doors.front', 'garden'))).toBe('changed')
+    expect(codeOf(await change(program, 'doors.front', 'street', 1))).toBe('waits')
+    const [proposal] = await sql`select id from area_setting_proposals`
+    expect(codeOf(await program.desk.refuse('finance', proposal.id, 'bo', 'no') as SettingAnswer)).toBe('ended')
+    // nobody needs help to take it away
+    expect(codeOf(await back(program, 'doors.front', 0, 1))).toBe('changed')
+    expect(program.live.of('finance', 'doors')).toEqual({})
+    expect(codeOf(await change(program, 'doors.front', 'street', 2))).toBe('waits')
+    await sql`truncate area_setting_proposals`
+    expect(codeOf(await change(program, 'doors.front', 'garden', 2))).toBe('changed')
+    // another name has never led anywhere
+    expect(codeOf(await change(program, 'doors.back', 'street'))).toBe('changed')
+  })
+
+  test('what else stands in the database is written with the change, and never without it', async () => {
+    const program = await start()
+    await change(program, 'doors.front', 'garden')
+    await change(program, 'doors.front', 'street', 1)
+    expect(doorsOf(program)).toEqual([['front', undefined, 'garden', 'ada']])
+    const [{ id, value }] = await sql`select id, value from area_setting_proposals`
+    expect(codeOf(await program.desk.agree('finance', id, 'bo', settingDigest(value as Json)))).toBe('changed')
+    await back(program, 'doors.front', 0, 2, 'cy')
+    // whoever made it hold: the second person
+    expect(doorsOf(program).slice(1)).toEqual([['front', 'garden', 'street', 'bo'], ['front', 'street', undefined, 'cy']])
+    // it cannot be written: then the change is not there either
+    await expect(change(program, 'doors.cellar', 'broken')).rejects.toThrow('The door broke.')
+    expect(await newest('doors.cellar')).toBeNull()
+    expect((await events()).filter(({ details }) => (details as { name?: string }).name === 'doors.cellar')).toEqual([])
+  })
+
+  test('a row that somebody wrote by hand is no reason to trust: nothing held before, and a second person is needed', async () => {
+    const program = await start()
+    await change(program, 'doors.front', 'garden')
+    await sql`update area_settings set value = '"street"'::jsonb where number = 1`
+    await program.live.look()
+    expect(codeOf(await change(program, 'doors.front', 'street', 1))).toBe('waits')
+    await sql`truncate area_setting_proposals`
+    expect(codeOf(await back(program, 'doors.front', 0, 1))).toBe('waits')
+  })
+
+  test('what only a question outside can say is asked before anything is written, for a change, the way back and the second person', async () => {
+    const program = await start()
+    expect(await change(program, 'doors.front', 'nowhere')).toMatchObject({ code: 'not_usable', problems: [{ message: 'leads nowhere' }] })
+    await write(program, 'doors.front', 'nowhere')
+    await write(program, 'doors.front', 'garden', 1)
+    await program.live.look()
+    expect(codeOf(await back(program, 'doors.front', 1, 2))).toBe('not_usable')
+    expect(await sql`select 1 from area_setting_proposals`).toHaveLength(0)
+  })
+
+  test('with its part switched off there is no such setting, and what was saved holds again with it', async () => {
+    const program = await start()
+    await change(program, 'doors.front', 'garden')
+    const without = await start({ finance: { hasNoDoors: true } })
+    expect(without.live.of('finance', 'doors')).toEqual({})
+    expect(without.live.stored('finance').get('doors.front')).toMatchObject({ not: { why: 'off' } })
+    expect(codeOf(await change(without, 'doors.side', 'garden'))).toBe('unknown')
+    expect((await start()).live.of('finance', 'doors')).toEqual({ front: 'garden' })
   })
 })

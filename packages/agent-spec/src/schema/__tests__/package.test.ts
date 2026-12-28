@@ -16,7 +16,7 @@ const problemsOf = (value: AgentPackage) => {
 
 describe('the example packages', () => {
   test('each one is valid', () => {
-    expect(fixtureNames.sort()).toEqual(['complaints', 'credit', 'everything', 'helpdesk', 'judges', 'notes', 'offer', 'refund', 'servers', 'smallest', 'tasks'])
+    expect(fixtureNames.sort()).toEqual(['complaints', 'credit', 'everything', 'helpdesk', 'judges', 'knowledge', 'notes', 'offer', 'orders', 'refund', 'region', 'sales', 'servers', 'smallest', 'tasks'])
     for (const name of fixtureNames) expect([name, problemsOf(fixture(name))]).toEqual([name, []])
   })
 
@@ -89,7 +89,7 @@ test('every text and every list has a maximum', () => {
   }
   for (const part of PART_NAMES) {
     const { schema, after } = PACKAGE_PARTS[part]
-    for (const value of ['everything', 'credit', 'judges'].flatMap((name) => { const content = fixture(name)[part]; return after === undefined ? [content] : Object.values(content!) })) {
+    for (const value of ['everything', 'credit', 'judges', 'orders', 'region', 'sales'].flatMap((name) => { const content = fixture(name)[part]; return after === undefined ? [content] : Object.values(content!) })) {
       walk(value, [], (path, other) => {
         if (path.length === 0) return !readPart(schema, other).ok
         const copy = structuredClone(value) as Record<string | number, unknown>
@@ -100,8 +100,8 @@ test('every text and every list has a maximum', () => {
     }
   }
   // What a business system holds at the start of a test is free data: it is as large as the file may be, 200,000 values.
-  expect(open).toEqual(['start.finance.orders (list)', 'start.desk.incident (list)', 'start.ledgerly.customers (list)', 'start.ledgerly.invoices (list)', 'start.ledgerly.invoices (list)'])
-})
+  expect(open).toEqual(['start.finance.orders (list)', 'start.desk.incident (list)', 'start.ledgerly.customers (list)', 'start.ledgerly.invoices (list)', 'start.ledgerly.invoices (list)', 'start.shop.orders.0.lines (list)', 'start.price-book.prices (list)'])
+}, 30_000)
 
 describe('a package as a whole', () => {
   test('only agents, only a workflow or only a map is a package, nothing is not', () => {
@@ -112,6 +112,7 @@ describe('a package as a whole', () => {
     expect(problemsOf({ ...empty, workflows: { w: smallestWorkflow } })).toEqual([])
     const all = fixture('everything')
     for (const part of ['agents', 'workflows', 'objects', 'links', 'reads', 'rules', 'actions'] as const) expect(problemsOf({ ...empty, [part]: all[part] }), part).toEqual([])
+    expect(problemsOf({ ...empty, numbers: fixture('sales').numbers })).toEqual([])
     for (const part of ['connections', 'models', 'skills', 'tests'] as const) expect(problemsOf({ ...empty, [part]: all[part] }), part).toEqual(['agent-package.yaml  missing'])
   })
 
@@ -150,6 +151,6 @@ describe('paths', () => {
 })
 
 test('the list of parts names the kinds of the type', () => {
-  const names: Record<PartName, true> = { manifest: true, agents: true, workflows: true, objects: true, links: true, reads: true, rules: true, actions: true, policies: true, connections: true, models: true, skills: true, documents: true, facts: true, tests: true, judges: true, notes: true }
+  const names: Record<PartName, true> = { manifest: true, agents: true, workflows: true, objects: true, links: true, reads: true, rules: true, actions: true, numbers: true, policies: true, connections: true, models: true, skills: true, documents: true, facts: true, tests: true, judges: true, notes: true }
   expect(PART_NAMES).toEqual(Object.keys(names) as PartName[])
 })

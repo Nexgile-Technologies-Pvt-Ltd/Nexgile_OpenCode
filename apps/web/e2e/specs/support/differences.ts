@@ -66,10 +66,9 @@ export interface BasketShop {
   push(files: Record<string, string>, message?: string): Promise<string>
 }
 
-/** `roles`: the people of the project beside the owner, by email. `days`: what the code says at first. */
-export async function basketShop(team: SpecsTeam, fakeGithub: FakeGithubHelpers, roles: Record<string, SpecsRole> = {}, { name = 'Basket shop', key = 'SHOP', days = 60 }: { name?: string; key?: string; days?: number } = {}): Promise<BasketShop> {
-  const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })
-  const repository = repositories.find((r) => r.fullName.endsWith('/specs-demo'))!
+/** `roles`: the people of the project beside the owner, by email. `days`: what the code says at first. `repository`: one that the organisation has already. */
+export async function basketShop(team: SpecsTeam, fakeGithub: FakeGithubHelpers, roles: Record<string, SpecsRole> = {}, { name = 'Basket shop', key = 'SHOP', days = 60, repository: installed }: { name?: string; key?: string; days?: number; repository?: BasketShop['repository'] } = {}): Promise<BasketShop> {
+  const repository = installed ?? (await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })).repositories.find((r) => r.fullName.endsWith('/specs-demo'))!
   const project = await createProject(team, { name, key, visibility: 'private' })
   for (const [email, role] of Object.entries(roles)) await addProjectMember(team, project.id, email, role)
   await clientOf(team).call('specs.repositories.connect', { params: { orgId: team.orgId, projectId: project.id }, body: { gitRepositoryId: repository.id } })

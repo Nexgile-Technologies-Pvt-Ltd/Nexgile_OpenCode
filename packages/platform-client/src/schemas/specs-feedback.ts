@@ -67,12 +67,13 @@ import { SpecTypeSchema } from './specs.ts'
 import { LabelName, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WorkItemLabel } from './specs-work-items.ts'
 import { ATTACHMENT_REFUSALS, ATTACHMENT_STATUSES, AttachmentMediaType, AttachmentName, NewAttachmentName } from './specs-attachments.ts'
 import { AgentJobAnswer } from './specs-agent-jobs.ts'
+import { ALARM_TOOLS, FeedbackAlarm, FeedbackAlarmSummary } from './specs-feedback-alarms.ts'
 import { THEME_CASE_STATES, ThemeCaseDetail } from './specs-theme-cases.ts'
 import { ThemeAnswered, ThemeCover, ThemeNext } from './specs-theme-answers.ts'
 import { THEME_VERDICTS, ThemeVerdictState } from './specs-theme-verdicts.ts'
 
-/** `application`: a customer's own application, with a sender's key (BTN-1). */
-export const FEEDBACK_SOURCES = ['web_form', 'api', 'mcp', 'member', 'application'] as const
+/** `application`: a customer's own application, with a sender's key (BTN-1). `alarm`: a monitoring tool, through the project's address for alarms (BTN-4). */
+export const FEEDBACK_SOURCES = ['web_form', 'api', 'mcp', 'member', 'application', 'alarm'] as const
 export type FeedbackSource = (typeof FEEDBACK_SOURCES)[number]
 /** BTN-1: what the person said it is, where they were asked. */
 export const FEEDBACK_KINDS = ['problem', 'wish', 'praise'] as const
@@ -397,13 +398,15 @@ export type UpdateFeedbackBody = z.infer<typeof UpdateFeedbackBody>
 /**
  * Who sent an item. An outsider's `name` and `email` are in the answer only for people who may triage
  * (`feedback.triage`), and so is `personId`, the id a customer's own application says the person has there (BTN-1): it is
- * the application's word, never a member's id. A member who was deleted shows as `deleted: true` with no name.
+ * the application's word, never a member's id. A member who was deleted shows as `deleted: true` with no name. `monitoring`: no
+ * person at all, the tool whose alarm it is (BTN-4).
  */
 export const FeedbackSubmitter = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('member'), userId: Id.nullable(), displayName: z.string().max(200).nullable(), deleted: z.boolean() }),
   z.strictObject({ kind: z.literal('external'), name: z.string().max(FEEDBACK_LIMITS.nameChars * 4).nullable().optional(), email: z.string().max(FEEDBACK_LIMITS.emailChars * 4).nullable().optional(), personId: z.string().max(400).nullable().optional() }),
   z.strictObject({ kind: z.literal('api_token'), tokenId: Id, userId: Id.nullable(), displayName: z.string().max(200).nullable() }),
   z.strictObject({ kind: z.literal('mcp_client'), clientName: z.string().max(200), userId: Id.nullable(), displayName: z.string().max(200).nullable() }),
+  z.strictObject({ kind: z.literal('monitoring'), tool: z.enum(ALARM_TOOLS) }),
 ])
 export type FeedbackSubmitter = z.infer<typeof FeedbackSubmitter>
 
@@ -446,6 +449,8 @@ export const FeedbackSummary = z.strictObject({
   /** BTN-1: how often the same came, and when it came last. */
   times: z.number().int().min(1),
   lastAt: Timestamp,
+  /** BTN-4: for the source `alarm`; null for the others. */
+  alarm: FeedbackAlarmSummary.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 })
@@ -512,6 +517,8 @@ export const FeedbackItem = FeedbackSummary.extend({
   quotes: z.array(FeedbackQuote).max(FEEDBACK_QUOTE_LIMITS.perItem),
   /** BTN-1: for the source `application`; null for the others. */
   application: FeedbackFromApplication.nullable(),
+  /** BTN-4: for the source `alarm`; null for the others. */
+  alarm: FeedbackAlarm.nullable(),
 })
 export type FeedbackItem = z.infer<typeof FeedbackItem>
 
@@ -560,6 +567,8 @@ export const Theme = z.strictObject({
   /** FDB-2: the people behind it (`ThemeOften`), and those who wrote in the last seven days. */
   people: z.number().int().min(0),
   peopleThisWeek: z.number().int().min(0),
+  /** BTN-4: how often the alarms among its feedback came together, and when last; null without one. */
+  alarms: z.strictObject({ times: z.number().int().min(1), lastAt: Timestamp }).nullable(),
   /** FDB-2: what asks for it already; null when nothing does. */
   cover: ThemeCover.nullable(),
   /** FDB-2: what somebody decided should happen with it; null while the question is open. */

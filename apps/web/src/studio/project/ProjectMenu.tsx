@@ -4,7 +4,7 @@
  */
 import { lazy, Suspense, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Copy, Ellipsis, Pencil, ScrollText, Store, Trash2, UsersRound } from 'lucide-react'
+import { Copy, Ellipsis, FileDown, FileUp, Pencil, ScrollText, Store, Trash2, UsersRound } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@radix-ui/react-dropdown-menu'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { STUDIO_PROJECT_LIMITS as L, type StudioProject } from '@nexgile/platform-client'
@@ -24,9 +24,11 @@ import { nameOf, textOf } from './name'
 
 /** Few people need these, so they are loaded when somebody asks for them. */
 const PutInDialog = lazy(() => import('../store/PutInDialog').then(({ PutInDialog: dialog }) => ({ default: dialog })))
+const SaveAsFileDialog = lazy(() => import('../as-file/SaveAsFileDialog').then(({ SaveAsFileDialog: dialog }) => ({ default: dialog })))
+const TakeInDialog = lazy(() => import('../as-file/TakeInDialog').then(({ TakeInDialog: dialog }) => ({ default: dialog })))
 const ProjectTextsDialog = lazy(() => import('../texts/ProjectTextsDialog').then(({ ProjectTextsDialog: dialog }) => ({ default: dialog })))
 
-export type ProjectAction = 'describe' | 'texts' | 'members' | 'copy' | 'putIn' | 'delete'
+export type ProjectAction = 'describe' | 'texts' | 'members' | 'copy' | 'saveAsFile' | 'takeIn' | 'putIn' | 'delete'
 
 export interface ProjectMenuProps {
   client: StudioClient
@@ -40,7 +42,7 @@ export interface ProjectMenuProps {
   onChanged(): Promise<void>
 }
 /** The one that is a page of its own. The others open a dialog. */
-type DialogAction = Exclude<ProjectAction, 'members'>
+export type DialogAction = Exclude<ProjectAction, 'members'>
 
 interface About {
   title: string
@@ -130,6 +132,10 @@ export function ProjectDialog({ action, onClose, client, orgId, orgSlug, project
       )
     case 'texts':
       return <Suspense><ProjectTextsDialog client={client} project={project} files={files} onTaken={onChanged} onClose={onClose} /></Suspense>
+    case 'saveAsFile':
+      return <Suspense><SaveAsFileDialog project={project} version={version} onClose={onClose} /></Suspense>
+    case 'takeIn':
+      return <Suspense><TakeInDialog client={client} project={project} version={version} files={files} onChanged={onChanged} onClose={onClose} /></Suspense>
     case 'putIn':
       return <Suspense><PutInDialog client={client} project={project} version={version} onClose={onClose} /></Suspense>
     case 'delete':
@@ -147,17 +153,16 @@ export function ProjectDialog({ action, onClose, client, orgId, orgSlug, project
   }
 }
 
-/** `actions`: what the person may do. Without any there is no menu. */
-export function ProjectMenu({ actions, ...props }: ProjectMenuProps & { actions: readonly ProjectAction[] }) {
+/** `actions`: what the person may do. Without any there is no menu. `action`: whose dialog is open, which a button on another part of the page can open too. */
+export function ProjectMenu({ actions, action, onAction, ...props }: ProjectMenuProps & { actions: readonly ProjectAction[]; action: DialogAction | null; onAction(action: DialogAction | null): void }) {
   const { t } = useTranslation()
-  const [action, setAction] = useState<DialogAction | null>(null)
   const entry = (name: ProjectAction, Icon: typeof Copy, label: string, colour = '') => actions.includes(name) && (
     <DropdownMenuItem
       className={`${menuRow} ${colour}`} data-project-action={name}
       onSelect={(event) => {
         if (name === 'members') return navigateShell(studioProjectPath(props.orgSlug, props.project.id, 'members'))
         focusMenuButton(event)
-        setAction(name)
+        onAction(name)
       }}
     >
       <Icon aria-hidden="true" className="size-4 shrink-0" />{label}
@@ -171,11 +176,13 @@ export function ProjectMenu({ actions, ...props }: ProjectMenuProps & { actions:
         {entry('texts', ScrollText, t('studio.texts.title'))}
         {entry('members', UsersRound, t('studio.access.menu'))}
         {entry('copy', Copy, t('studio.project.copy.heading'))}
+        {entry('saveAsFile', FileDown, t('studio.asFile.save.title'))}
+        {entry('takeIn', FileUp, t('studio.asFile.take.menu'))}
         {entry('putIn', Store, t('studio.store.putIn.menu'))}
         {actions.includes('delete') && actions.length > 1 && <DropdownMenuSeparator className="mx-2 my-1 h-px bg-border" />}
         {entry('delete', Trash2, t('studio.project.delete.menu'), 'text-destructive! data-[highlighted]:bg-destructive/10!')}
       </SpecMenu>
-      {action && <ProjectDialog {...props} action={action} onClose={() => setAction(null)} />}
+      {action && <ProjectDialog {...props} action={action} onClose={() => onAction(null)} />}
     </>
   )
 }

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import type { ApprovalRequest } from '../../contracts/index.ts'
 import { addNotices, addStop, endStop } from '../../store/index.ts'
 import { testCertificates } from '../../telemetry/testing/index.ts'
-import { COLLECT_MS, InboxClockwork, MailDelayed, MailRefused, MOST_TRIES, smtpMailer, type Mail, type Mailer } from '../index.ts'
+import { COLLECT_HARM_MS, COLLECT_MS, InboxClockwork, MailDelayed, MailRefused, MOST_TRIES, smtpMailer, type Mail, type Mailer } from '../index.ts'
 import { startMailServer } from '../testing/index.ts'
 import { digestOfText, HOUR, MINUTE, peopleWorld, reasonQuestion, refundRequest, type PeopleWorld } from './world.ts'
 
@@ -320,6 +320,37 @@ describe('emails', () => {
     w.clock.forward(HOUR)
     await newClockwork().round()
     expect(mails).toHaveLength(2)
+  })
+
+  test('about a text that can hurt somebody waits a minute at most, and stands before twenty other things', async () => {
+    const people = { ...refundRequest(w, 'x').people, role: 'person:ada', standInRole: null }
+    await asked({ people })
+    await newClockwork().round()
+    expect(mails).toHaveLength(1)
+    for (let i = 0; i < 25; i++) await asked({ people })
+    const notice = (id: string) => w.t.store.inArea('finance', (tx) => addNotices(tx, { about: 'harm', id }, 'asked', ['ada'], w.clock.now()))
+    await notice('run:r-1')
+    w.clock.forward(COLLECT_HARM_MS - 1_000)
+    await newClockwork().round()
+    expect(mails).toHaveLength(1)
+    w.clock.forward(2_000)
+    await newClockwork().round()
+    expect(mails).toHaveLength(2)
+    expect(mails[1]!.subject).toBe('Finance: look at a text now, somebody may need help')
+    expect(mails[1]!.text.split('\n')[1]).toBe('https://agents.example.com/areas/finance/runs/r-1')
+    expect(mails[1]!.text).toContain('More is in your inbox.')
+    // the same thing twice is one email, and what follows it is no flood
+    await notice('run:r-1')
+    for (let i = 0; i < 50; i++) await notice(`run:s-${i}`)
+    w.clock.forward(COLLECT_HARM_MS + 1_000)
+    await newClockwork().round()
+    await newClockwork().round()
+    expect(mails).toHaveLength(3)
+    // other things still wait their ten minutes
+    await asked({ people })
+    w.clock.forward(2 * COLLECT_HARM_MS)
+    await newClockwork().round()
+    expect(mails).toHaveLength(3)
   })
 
   test('nobody gets one about what is decided, or what they may not decide any more', async () => {

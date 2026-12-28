@@ -9,7 +9,7 @@ import { ME, OTHER, workItem } from '../../__tests__/fixtures'
 import { changeProblem } from '../../cloud-run-model'
 import { CloudRunBox, type CloudRunBoxProps } from '../CloudRunBox'
 import { RunOnPage } from '../CloudRunPage'
-import { AT_TESTS, before, cloudRun, FINISHED, finishedRun, notSetUp, NOW, PR_URL, RUN_ID, step } from './fixtures'
+import { AT_TESTS, before, cloudRun, FINISHED, finishedRun, notSetUp, NOW, PR_URL, RUN_ID, step, TRIED_STEP, triedLine, triedOut } from './fixtures'
 
 const noop = () => {}
 const text = (html: string) => textOf(html).replace(/\s+/g, ' ')
@@ -85,6 +85,17 @@ describe('the box in the item', () => {
     expect(text(failed)).toContain(en('specs.cloudRun.errors.budgetReached'))
     const refused = box(cloudRun({ status: 'refused', errorCode: 'folder_not_trusted', steps: [step('plan', 'waits')] }))
     expect(refused).toContain('data-run-trust')
+  })
+  test('a run that came to its end with tests that fail says so, and has no tick', () => {
+    const steps = [step('plan', 'done'), step('build', 'done'), step('tests', 'failed', { reason: 'tests_failed', numbers: { failed: 2, total: 22, passed: 20 } }), step('pull_request', 'done')]
+    const html = box(finishedRun({ steps }))
+    expect(text(html)).toContain('Tests: 2 of 22 tests failed.')
+    expect(html).toContain('data-trouble')
+    expect(html).not.toContain('lucide-circle-check')
+    expect(box(finishedRun())).toContain('lucide-circle-check')
+    expect(box(finishedRun())).not.toContain('data-trouble')
+    // while it is at work the step can still come right
+    expect(box(cloudRun({ steps }))).not.toContain('data-trouble')
   })
   test('the runs before it are links to their pages, also those without steps', () => {
     const old = cloudRun({ id: '00000000-0000-4000-8000-00000000cc02', steps: [], status: 'failed', errorCode: 'thread_failed' })
@@ -177,5 +188,52 @@ describe('why a change was refused', () => {
     expect(refusal('secret_in_comment')).toContain('password or a key')
     expect(refusal('forbidden')).toBe(en('specs.cloudRun.errors.workspaceForbidden'))
     expect(refusal('feature_disabled')).toBe(en('specs.cloudRun.errors.featureDisabled'))
+  })
+})
+
+describe('Done when, as an agent found it in the running application', () => {
+  const WITH_TRY = FINISHED.map((s) => (s.step === 'try' ? TRIED_STEP : s))
+  const tried = (o: Parameters<typeof triedOut>[0] = {}, run: Partial<CloudRun> = {}) => page(finishedRun({ steps: WITH_TRY, tries: [triedOut(o)], ...run }))
+  const card = (html: string) => /<section[^>]*data-run-done-when[\s\S]*?<\/section>/.exec(html)?.[0] ?? ''
+
+  test('the parts of the picture: each line with its result, what was seen and the time, beside the step', () => {
+    const html = tried()
+    expect(text(html)).toContain('Tried it out 7 min')
+    expect(text(html)).toContain('All 3 "Done when" lines hold')
+    const said = text(card(html))
+    const parts = ['Done when', '3 of 3 hold', 'Holds: Every item of both baskets is there', 'I tried line 1 and saw it.', '0:14', 'The higher number wins', '0:38', 'A failed merge keeps this basket', '0:55', 'Tried in the running application by an agent that does not know the change.']
+    const places = parts.map((part) => said.indexOf(part))
+    expect(places).not.toContain(-1)
+    expect(places).toEqual([...places].sort((a, b) => a - b))
+    // it stands above where it worked
+    expect(html.indexOf('data-run-done-when')).toBeLessThan(html.indexOf('data-run-about'))
+  })
+  test('a result stands in words for who hears the page, and the time says of what it is', () => {
+    const html = card(tried({ lines: [triedLine(1), triedLine(2, 'does_not_hold'), triedLine(3, 'could_not_try', { second: undefined })] }))
+    expect([...html.matchAll(/<span class="sr-only">([^<]*)<\/span>/g)].map((m) => m[1]!.trim())).toEqual(['Holds:', '0:14 in the recording', 'Does not hold:', '0:38 in the recording', 'Could not be tried:'])
+    expect(text(html)).toContain('1 of 3 hold')
+  })
+  test('without a try the page is as it was', () => {
+    for (const run of [finishedRun(), finishedRun({ tries: [triedOut({ state: 'not_started', why: 'it ended', lines: [] })] })]) expect(page(run)).not.toContain('data-run-done-when')
+  })
+  test('what a user can do wrong, the addresses that were refused, and how it was used', () => {
+    const html = card(tried({ kind: 'web', phone: true, extras: [{ what: 'Paying twice', result: 'does_not_hold', sentence: 'It took the money twice.', second: 61 }], refused: ['cdn.example.com', 'fonts.example.com'] }))
+    const said = text(html)
+    for (const part of ['What a user can do wrong', 'Does not hold: Paying twice', 'It took the money twice.', '1:01', 'asked for addresses outside the workspace and did not get them: cdn.example.com and fonts.example.com', '.nexgile/start.json', 'also in the window of a phone']) expect(said).toContain(part)
+    expect(text(card(tried({ refused: ['cdn.example.com'] })))).toContain('asked for an address outside the workspace and did not get it: cdn.example.com.')
+    expect(text(card(tried({ kind: 'api', recordingSeconds: null, lines: [triedLine(1, 'holds', { second: undefined })] })))).toMatch(/1 of 1 holds.*Tried with requests to the running application/)
+  })
+  test('while it is repaired, after files were changed, and from the round before', () => {
+    const wrong = { lines: [triedLine(1, 'does_not_hold')] }
+    const at = (state: 'waits' | 'running') => cloudRun({ steps: [step('build', 'done'), step('try', state)], tries: [triedOut(wrong)] })
+    expect(text(page(at('waits')))).toContain('What does not hold went back to the agent that built it.')
+    expect(text(tried(wrong, { steps: [step('try', 'failed', { reason: 'does_not_hold' })] }))).not.toContain('went back')
+    expect(text(card(tried({}, { steps: [step('try', 'not_possible', { reason: 'try_outdated' })] })))).toContain('The code was changed after it was tried out.')
+    expect(text(page(cloudRun({ round: 2, tries: [triedOut()] })))).toContain('This was tried in round 1, before the last change was asked for.')
+  })
+  test('words of a page stay words', () => {
+    const html = card(tried({ lines: [triedLine(1, 'holds', { text: '<b>All</b>', sentence: 'Saw <img src=x onerror=alert(1)>' })] }))
+    expect(html).toContain('&lt;img src=x')
+    expect(html).not.toMatch(/<img|<b>/)
   })
 })

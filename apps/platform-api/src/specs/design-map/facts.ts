@@ -62,13 +62,18 @@ export function shortened(text: string, max: number): string {
   return `${cut.replace(/\s+\S*$/, '') || cut}…`
 }
 
+/** How many characters of a text its first sentence has, its full stop left out. */
+export function sentenceLength(text: string): number {
+  const end = /[.!?。؟](?=\s|$)/u.exec(text)
+  // `e.g. a queue`: a sentence has more than a word or two before its end
+  const length = end && end.index >= 12 ? end.index + 1 : text.length
+  return text[length - 1] === '.' ? length - 1 : length
+}
+
 /** The first sentence of a text. */
 function sentence(text: string): string {
   const plain = plainHeading(text)
-  const end = /[.!?。؟](?=\s|$)/u.exec(plain)
-  // `e.g. a queue`: a sentence has more than a word or two before its end
-  const first = end && end.index >= 12 ? plain.slice(0, end.index + 1) : plain
-  return shortened(first.replace(/\.$/, ''), LINE_CHARS)
+  return shortened(plain.slice(0, sentenceLength(plain)), LINE_CHARS)
 }
 
 /** The few words after a link, as an arrow says them: `: takes the money.` is `takes the money`. */

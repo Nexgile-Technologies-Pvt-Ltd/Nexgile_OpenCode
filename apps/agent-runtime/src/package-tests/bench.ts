@@ -9,19 +9,21 @@ import type { ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { AroundCalls } from '@nexgile/agent-runtime/gateway'
 import { settingsAt } from '@nexgile/agent-runtime/connectors'
 import { type Bench, CannotTest, type GivenFiles, type Judge, type JudgingPrices, modelJudge, type ReleaseBench, type Room } from '@nexgile/agent-runtime/evals'
-import { pricesFor } from '@nexgile/agent-runtime/models'
+import { pricesFor, reportValuesOf } from '@nexgile/agent-runtime/models'
 import { InboxClockwork } from '@nexgile/agent-runtime/people'
 import { giveRole, putApprovedPage, putConnection, putPerson, usedBy } from '@nexgile/agent-runtime/store'
 import { functionsOf, withSystem } from '@nexgile/agent-runtime/workers'
 import { type AgentPackage, durationMs, type PackageTest, pathText, readPart, TestDocumentsSchema } from '@nexgile/agent-spec/schema'
 import type { ConnectionSettings } from '../connectors-part.ts'
 import { enginePart } from '../engine-part.ts'
+import { hasFeature } from '../features.ts'
 import { startProgram, type PartsBase, type Program, type ProgramOptions } from '../program.ts'
 import type { Part } from '../parts.ts'
 import { releasesPart } from '../releases-part.ts'
 import type { Runtime } from '../runtime.ts'
 import { SettingsError, type AreaSettings, type Settings } from '../settings.ts'
 import { SharedTime, TestClock } from './clock.ts'
+import { basesOf, furnishBase, type TestBase } from './bases.ts'
 import { type Shelf, TestDocuments } from './documents.ts'
 import { type Tested, TestReleases, throwawayKey, type TestKey } from './release.ts'
 import { openRunsOf, ProgramRoom } from './room.ts'
@@ -161,8 +163,9 @@ export class ProgramBench implements Bench {
   }
 
   isForTests(connection: string, pkg: AgentPackage): boolean | null {
-    // what the package itself holds is the same in a test
-    if (this.shelfNames(pkg).includes(connection) || pkg.connections?.connections[connection]?.kind === 'documents') return true
+    // what the package itself holds is the same in a test, and what stands in a base is said by the test
+    const kind = pkg.connections?.connections[connection]?.kind
+    if (this.shelfNames(pkg).includes(connection) || kind === 'documents' || kind === 'knowledge') return true
     const found = this.area.connections.find(({ name }) => name === connection)
     return found ? found.test !== undefined : null
   }
@@ -187,7 +190,8 @@ export class ProgramBench implements Bench {
   /** The models that worked, as a test report names them. */
   models(roles: readonly string[]): ReturnType<ReleaseBench['models']> {
     const chosen = this.settings.models.areas[this.area.id] ?? {}
-    return Object.fromEntries(roles.flatMap((role) => (Object.hasOwn(chosen, role) ? [[role, { name: chosen[role]!.model, version: this.versions.get(role) ?? null }]] : [])))
+    const hasValues = hasFeature(this.settings, this.area.id, 'models')
+    return Object.fromEntries(roles.flatMap((role) => (Object.hasOwn(chosen, role) ? [[role, { name: chosen[role]!.model, version: this.versions.get(role) ?? null, ...(hasValues && { values: reportValuesOf(chosen[role]!) }) }]] : [])))
   }
 
   /** What a model that judges costs here. */
@@ -208,12 +212,13 @@ export class ProgramBench implements Bench {
     try {
       const named = this.connections.filter(({ name }) => isNamed(pkg, name))
       const shelves = this.shelvesOf(pkg, test, areaId, () => runtime.clock.now())
-      const systems = await openSystems(named, (test.start ?? {}) as Parameters<typeof openSystems>[1], runtime.network.fetch, actsIn(pkg), shelves)
+      const bases = basesOf(pkg, test)
+      const systems = await openSystems(named, (test.start ?? {}) as Parameters<typeof openSystems>[1], runtime.network.fetch, actsIn(pkg), shelves, bases.flatMap(({ connections }) => connections))
       try {
         const writes = new Writes(systems.systems, systems.nameOf)
         this.writes.set(areaId, writes)
         const { person } = test
-        await this.furnish(runtime, areaId, { roles: rolesFor(pkg, test.start), person, people, urls: systems.urls, shelves })
+        await this.furnish(runtime, areaId, { roles: rolesFor(pkg, test.start), person, people, urls: systems.urls, shelves, pkg, bases })
         await fillMemory({ ...runtime, keys: runtime.settings.encryptionKeys }, areaId, memoryOf(pkg, test))
         if (person) for (const [name, given] of await systems.accountsOf(person.account)) await runtime.personAccess.give(areaId, name, person.account, given)
         for (const [name, given] of await systems.ownAccounts()) await runtime.areaAccess.give(areaId, name, STARTER, given)
@@ -262,7 +267,7 @@ export class ProgramBench implements Bench {
   }
 
   /** The people of the package, and the connections, which lead to the systems of this test. */
-  private async furnish({ store, clock }: Runtime, areaId: string, { roles, person, people, urls, shelves }: { roles: readonly string[]; person: PackageTest['person']; people: Running['people']; urls: ReadonlyMap<string, string>; shelves: ReadonlyMap<string, Shelf> }): Promise<void> {
+  private async furnish({ store, clock }: Runtime, areaId: string, { roles, person, people, urls, shelves, pkg, bases }: { pkg: AgentPackage; bases: readonly TestBase[]; roles: readonly string[]; person: PackageTest['person']; people: Running['people']; urls: ReadonlyMap<string, string>; shelves: ReadonlyMap<string, Shelf> }): Promise<void> {
     const at = clock.now()
     const needed = [STARTER, ...(person ? [person.account] : []), ...roles.flatMap(peopleWith)]
     const unknown = needed.filter((id) => !people.has(id))
@@ -279,6 +284,8 @@ export class ProgramBench implements Bench {
         const url = urls.get(name)
         if (url !== undefined) await putConnection(tx, { name, kind, settings: kind === 'worker' ? withSystem(settings, url) : settingsAt(settings, url), secret: secret && name, by: ISSUER, at })
       }
+      const everybody = [...roles, ...(person ? (person.roles?.map((one) => one.slice('role:'.length)) ?? [NO_ROLE]) : [])]
+      for (const base of bases) await furnishBase(tx, base, { pkg, roles: everybody, by: ISSUER, at })
       for (const [name, shelf] of shelves) {
         await putConnection(tx, { name, kind: 'sharepoint', settings: shelf.settings, secret: null, by: ISSUER, at })
         for (const page of shelf.approved()) await putApprovedPage(tx, page)
@@ -332,8 +339,8 @@ export class ProgramBench implements Bench {
     const [judgeArea, ...free] = areas as [string, ...string[]]
     const clock = new TestClock(at ?? undefined)
     await assertDatabaseForTests(settings)
-    // a test can begin with a file, whatever the area itself takes
-    const withFiles = [...new Set([...area.features, 'files' as const])]
+    // a test can begin with a file, and says what stands in a knowledge base, whatever the area itself has
+    const features = [...new Set([...area.features, 'files' as const, 'knowledge' as const])]
     const own: Settings = {
       ...settings,
       listen: { host: '127.0.0.1', port: 0 },
@@ -343,7 +350,7 @@ export class ProgramBench implements Bench {
       telemetry: { record: null, openTelemetry: null },
       releases: { keys: [(await this.key!).key.trust] },
       models: { ...settings.models, areas: Object.fromEntries(areas.map((id) => [id, settings.models.areas[area.id] ?? {}])) },
-      areas: areas.map((id) => ({ ...area, id, name: id, features: withFiles, connections: this.connections, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
+      areas: areas.map((id) => ({ ...area, id, name: id, features, connections: this.connections, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
     const program = await startProgram(own, { ...options, connectionsIn: 'database', clock, aroundCalls: this.aroundCalls, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, documentsFetch: this.documents.fetch, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
     const { store, record, engine, content, log, outside } = program.runtime
@@ -360,6 +367,7 @@ export class ProgramBench implements Bench {
 
   private readonly aroundModels = (client: ModelClient): ModelClient => ({
     highestCost: (request) => client.highestCost(request),
+    ...(client.takesPictures && { takesPictures: (request) => client.takesPictures!(request) }),
     call: async (request, signal, watch) => {
       // a run that is still open would hear so from its tools, and ask what to do now
       if (this.over.has(request.areaId)) return { kind: 'failed', code: 'bad_request', message: 'The test is over.', retryAfterMs: null, model: null, usage: null, costUsd: '0', tries: [] }

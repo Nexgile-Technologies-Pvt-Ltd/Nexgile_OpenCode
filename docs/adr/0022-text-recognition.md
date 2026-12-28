@@ -47,9 +47,19 @@ Tesseract, as WebAssembly inside the converter's child process, with PDFium draw
 - English and German come with the product. An operator adds a language with a file (`KNOWLEDGE_OCR_LANGUAGES`, `KNOWLEDGE_OCR_LANGUAGE_DIR`).
 - The build of Tesseract with its older engine is used, not the smaller one: only it finds out which way up a page is.
 
+## Addition of 28 December 2026: photos, and how sure each word is (#2023)
+
+The agent Runtime reads the pictures that come in with a case, so the engine moved to `packages/text-recognition`, which both use. The Specs converter reads as before. For the Runtime there is a second way to read (`openPageReader`), because one wrong digit in an amount does more harm there than a slow second:
+
+- The picture is put right first: the shadow is taken out, the table around a sheet is cut away, and the page is turned until its lines are level, also when it lies on its side.
+- Each page is read twice in two sizes, once with its layout and once looking for words anywhere. The engine is often sure of a wrong number, but in another size it makes another mistake. So a word is sure only when both readings agree. Places where they do not agree are looked at a third time, line by line.
+- Each word keeps its place in the picture that came, and the rows of a table come out as rows.
+
+Measured on 40 made-up invoices (scans and phone photos, eight fonts, turned by up to 15 degrees, noise, shadows, from a slant; `packages/text-recognition/bench/read-invoices.ts`): number, date and sum are right in 39 of them (119 of 120 fields). The last one, "29;240.76" for "29,240.76", is marked as not sure, and no wrong field is marked as sure. What is still wrong but sure are words such as "fur" for "für" and "5m" for "5 m".
+
 ## Consequences
 
-- Handwriting and the cells of scanned tables are not read. The guide names both as limits.
+- In Specs, handwriting and the cells of scanned tables are not read. The guide names both as limits. The Runtime reads the cells, and says of handwriting that it is not sure.
 - The accuracy test (`recognise-accuracy.test.ts`) fails when a clean page has less than 97 % of its characters right, so an update of the packages that reads worse is noticed.
 - The image's smoke test reads a scanned page without a network, so a file left out of the image is noticed.
 - The licences of the libraries compiled into the package (Leptonica, libjpeg, libpng and others) are not in the package: `scripts/licenses/binaries.json` names them, and the owner approved the exception in `scripts/licenses/policy.json` on 24 December 2026.

@@ -38,15 +38,32 @@
             "servicenow",
             "worker",
             "documents",
-            "app"
+            "app",
+            "knowledge"
           ],
-          "description": "How the system is reached. \"worker\" runs own functions of the company. \"documents\" are those of this package, in the folder documents/: they need no address and no account. \"app\" is one of the catalogue of ready connections."
+          "description": "How the system is reached. \"worker\" runs own functions of the company. \"documents\" are those of this package, in the folder documents/: they need no address and no account. \"app\" is one of the catalogue of ready connections. \"knowledge\" is a knowledge base of the area, which many agents share."
         },
         "app": {
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9-]*$",
           "maxLength": 64,
           "description": "For the kind \"app\": which system of the catalogue it is, such as \"todoist\"."
+        },
+        "base": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "For the kind \"knowledge\": the name of the knowledge base in the area, such as \"refund-rules\"."
+        },
+        "test_documents": {
+          "maxItems": 500,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "description": "For the kind \"knowledge\": the documents of this package, by their names in the folder documents/, that stand in for the knowledge base when somebody tries a draft and in tests. Nothing else of the package reads them."
         },
         "title": {
           "type": "string",

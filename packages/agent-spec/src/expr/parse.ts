@@ -15,13 +15,15 @@ import { ExprError, closest, shown } from './problem.ts'
 import type { ExprProblem } from './problem.ts'
 import { tokensOf } from './tokens.ts'
 import type { Token } from './tokens.ts'
-import type { CompareOp, DeadlineField, Expr, LogicOp, MathOp, Reference, RunField } from './tree.ts'
+import { isKeptWord } from './tree.ts'
+import type { CompareOp, DeadlineField, Expr, LogicOp, MathOp, PersonField, Reference, RunField } from './tree.ts'
 
 export const MAX_EXPRESSION_LENGTH = 2_000
 export const MAX_EXPRESSION_DEPTH = 50
 
 const RUN_FIELDS: readonly RunField[] = ['id', 'caseId', 'startedAt']
 const DEADLINE_FIELDS: readonly DeadlineField[] = ['day', 'time']
+const PERSON_FIELDS: readonly PersonField[] = ['id', 'email']
 const COMPARE = new Set(['==', '!=', '<', '<=', '>', '>='])
 const ROOTS = ['steps', 'input', 'output', 'item', 'index', 'run', 'deadline']
 const STEP_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
@@ -29,13 +31,23 @@ const FIELD = /^[\p{L}\p{N}_][\p{L}\p{M}\p{N}_-]{0,99}$/u
 
 const FORMS = '${steps.<id>.output.<field>}, ${input.<field>}, ${output.<field>}, ${item}, ${index}, ${run.id}, ${run.caseId} and ${run.startedAt}'
 
+/** What stands in `${…}` where the names of columns stand without it: the person who asks, and a column whose name is a word of the language. */
+function readInRows(written: string, wrong: (message: string) => never): Reference {
+  const [root = '', name = '', ...rest] = written.split('.')
+  if (root === 'row' && rest.length === 0 && FIELD.test(name)) return { root, path: [name.normalize('NFC')] }
+  const field = root === 'person' && rest.length === 0 ? PERSON_FIELDS.find((one) => one === name) : undefined
+  if (field) return { root: 'person', field }
+  return wrong(root === 'person' ? 'Of the person who asks you can use ${person.email} and ${person.id}.' : `${shown(`\${${written}}`)} is not known here. Write the name of a column as it is, without "\${ }". Of the person who asks there are \${person.email} and \${person.id}.`)
+}
+
 /** Reads what stands between `${` and `}`. Throws an `ExprError`. */
-function readReference(inside: string, from: number, to: number): Reference {
+function readReference(inside: string, from: number, to: number, inRows: boolean): Reference {
   const written = inside.trim()
   const wrong = (message: string): never => {
     throw new ExprError('bad_reference', message, from, to)
   }
   if (/^(['"]).*\1$/.test(written)) wrong(`A reference stands without quotes inside "\${ }": write \${${written.slice(1, -1).trim()}}.`)
+  if (inRows) return readInRows(written, wrong)
   if (written === '') wrong(`"\${}" names nothing. References are ${FORMS}.`)
   const [root = '', ...rest] = written.split('.')
   const fields = (names: string[]): string[] => {
@@ -84,10 +96,13 @@ class Parser {
 
   private readonly text: string
   private readonly tokens: Token[]
+  /** A name without quotes is a column of a table. */
+  private readonly inRows: boolean
 
-  constructor(text: string, tokens: Token[]) {
+  constructor(text: string, tokens: Token[], inRows: boolean) {
     this.text = text
     this.tokens = tokens
+    this.inRows = inRows
   }
 
   parse(): Expr {
@@ -205,7 +220,7 @@ class Parser {
         return this.quoted(token)
       case 'reference':
         this.at++
-        return { kind: 'reference', reference: readReference(token.text, from, to), from, to }
+        return { kind: 'reference', reference: readReference(token.text, from, to, this.inRows), from, to }
       case 'name':
         return this.named(token)
       case 'sign':
@@ -254,6 +269,10 @@ class Parser {
       this.at++
       return { kind: 'literal', type: 'boolean', value: name === 'true', from, to }
     }
+    if (this.inRows && !isKeptWord(name)) {
+      this.at++
+      return { kind: 'reference', reference: { root: 'row', path: [name] }, from, to }
+    }
     throw this.unexpected(token)
   }
 
@@ -267,9 +286,9 @@ class Parser {
     if (token.kind === 'name') {
       const lower = token.text.toLowerCase()
       if (lower !== token.text && ['and', 'or', 'not', 'true', 'false'].includes(lower)) return error(`Write "${lower}" in small letters.`)
-      if (['null', 'none', 'nil', 'undefined'].includes(lower)) return error(`${found} is not known. Ask with is_missing(\${input.field}) whether a value is there.`)
+      if (['null', 'none', 'nil', 'undefined'].includes(lower)) return error(`${found} is not known. Ask with is_missing(${this.inRows ? 'column' : '\${input.field}'}) whether a value is there.`)
       if (lower === 'if') return error('There is no "if". Write a decision table with a row for each case.')
-      if (lower === 'in') return error('Write one_of(${input.country}, "DE", "AT"), or contains(${input.list}, "DE") for a list.')
+      if (lower === 'in') return error(this.inRows ? 'Write one_of(country, "DE", "AT").' : 'Write one_of(${input.country}, "DE", "AT"), or contains(${input.list}, "DE") for a list.')
       if (['and', 'or', 'not'].includes(lower)) return error(`Something is missing before ${found}.`)
       if (before && isValue(before)) return error(`${found} follows ${shown(this.text.slice(before.from, before.to))} without a sign between them.`)
       return error(`${found} alone has no meaning. Write a text in quotes: "${token.text}", and a value with its reference: \${input.${token.text}}.`)
@@ -282,16 +301,21 @@ class Parser {
 
 const isValue = (token: Token) => token.kind !== 'sign' && token.kind !== 'end' && !(token.kind === 'name' && ['and', 'or', 'not'].includes(token.text))
 
+export interface ParseOptions {
+  /** For a condition over the rows of a table, and for the formula of a number: a name without quotes is one of its columns. */
+  inRows?: boolean
+}
+
 export type Parsed = { ok: true; expr: Expr } | { ok: false; problem: ExprProblem }
 
 /** The tree of an expression, or the first mistake in how it is written. It never throws. */
-export function parseExpression(text: string): Parsed {
+export function parseExpression(text: string, { inRows = false }: ParseOptions = {}): Parsed {
   try {
     if (text.length > MAX_EXPRESSION_LENGTH) {
       throw new ExprError('too_long', `An expression has at most ${MAX_EXPRESSION_LENGTH} characters, this one has ${text.length}. Make two rules of it.`, MAX_EXPRESSION_LENGTH, text.length)
     }
     if (text.trim() === '') throw new ExprError('empty', 'The expression is empty.', 0, text.length)
-    return { ok: true, expr: new Parser(text, tokensOf(text)).parse() }
+    return { ok: true, expr: new Parser(text, tokensOf(text, inRows), inRows).parse() }
   } catch (error) {
     if (error instanceof ExprError) return { ok: false, problem: error.problem }
     throw error

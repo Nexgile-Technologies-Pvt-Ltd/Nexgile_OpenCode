@@ -80,7 +80,7 @@ export function pullRequestOfGitHub(raw: unknown): HostPullRequest | null {
 }
 
 /** Runs one read; a rate limit waits for its reset, a refusal is a value, anything else (the host is down) is tried again by the job. */
-async function reading<T>(read: () => Promise<T>): Promise<T | HostRefusal> {
+export async function reading<T>(read: () => Promise<T>): Promise<T | HostRefusal> {
   try {
     return await read()
   } catch (err) {

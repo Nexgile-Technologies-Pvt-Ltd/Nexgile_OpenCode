@@ -13,7 +13,7 @@
  * When OPS-07 deletes a person's account, the deletion step `feedback.person` keeps their items (they belong to the
  * organisation) and sets the submitter's `userId` to null, so the item shows "Deleted user".
  *
- * Exports: the organisation export gets `specs/<project key>/feedback.json`, `themes.json`, `feedback-links.json` and
+ * Exports: the organisation export gets `specs/<project key>/feedback.json` (an alarm with what it has besides, BTN-4), `themes.json`, `feedback-links.json` and
  * `feedback-quotes.json` (FB-1) of every project with feedback, and `theme-cases.json`, the business cases with every
  * decision (SCP-8), `theme-verdicts.json`, what each theme was found to be (FDB-1), and `theme-answers.json`, what people
  * decided should happen with it (FDB-2) (part `feedback`; FB-2 adds each theme's type, priority,
@@ -194,6 +194,7 @@ interface ItemExportRow {
   errors?: unknown
   times?: number
   last_at?: Date | null
+  alarm?: Record<string, unknown> | null
   created_at: Date
   updated_at: Date
 }
@@ -211,7 +212,7 @@ const itemExport = (r: ItemExportRow, withTriage: boolean) => ({
   metadata: r.metadata,
   status: r.status,
   // BTN-1: what an application's message has besides
-  ...(withTriage ? { themeId: r.theme_id, duplicateOf: r.duplicate_of, kind: r.kind ?? null, errors: r.errors ?? [], times: r.times ?? 1, lastAt: iso(r.last_at ?? r.created_at) } : {}),
+  ...(withTriage ? { themeId: r.theme_id, duplicateOf: r.duplicate_of, kind: r.kind ?? null, errors: r.errors ?? [], times: r.times ?? 1, lastAt: iso(r.last_at ?? r.created_at), ...(r.alarm ? { alarm: r.alarm } : {}) } : {}),
   createdAt: iso(r.created_at),
   updatedAt: iso(r.updated_at),
 })
@@ -237,8 +238,12 @@ export async function feedbackOrgPart(ctx: ExportPartContext): Promise<void> {
       orgId,
       async (tx) => ({
         items: await tx.named('feedback.export_items')<ItemExportRow>`
-          select id, org_id, project_id, number, title, body, source, submitter, metadata, status, theme_id, duplicate_of, kind, errors, times, last_at, created_at, updated_at
-          from feedback_items where org_id = ${orgId} and project_id = ${p.id} order by number`,
+          select i.id, i.org_id, i.project_id, i.number, i.title, i.body, i.source, i.submitter, i.metadata, i.status, i.theme_id, i.duplicate_of, i.kind, i.errors, i.times, i.last_at, i.created_at, i.updated_at,
+            (select jsonb_build_object('tool', a.tool, 'state', a.state, 'service', a.service, 'environment', a.environment, 'severity', a.severity, 'latestText', a.latest_text, 'link', a.link,
+              'beganAt', a.began_at, 'resolvedAt', a.resolved_at, 'follows', a.follows, 'merges', a.merges,
+              'others', (select jsonb_agg(jsonb_build_object('title', o ->> 't', 'state', o ->> 's', 'times', o -> 'n')) from jsonb_array_elements(a.others -> 'alarms') o))
+              from feedback_alarms a where a.org_id = i.org_id and a.item_id = i.id) as alarm
+          from feedback_items i where i.org_id = ${orgId} and i.project_id = ${p.id} order by i.number`,
         themes: await tx.named('feedback.export_themes')<Record<string, unknown>>`
           select id, org_id, project_id, number, title, description, status, type, priority, feature_id, assignee_id, brief, created_by, created_at, updated_at
           from feedback_themes where org_id = ${orgId} and project_id = ${p.id} order by number`,

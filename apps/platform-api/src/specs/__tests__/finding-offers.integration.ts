@@ -123,7 +123,7 @@ async function finding(doc: Doc, exact: string, offer: CommentOffer | null, extr
 const say = (text: string, label = 'Say: within 2 seconds'): CommentOffer => ({ change: 'replace', text, label })
 
 const takeRaw = (who: Person | null, doc: Pick<Doc, 'id'>, body: unknown, orgId = A, headers?: Record<string, string>) => w.call(who, 'POST', `${threadsPath(doc, orgId)}/take-offers`, body, headers)
-async function take(who: Person, doc: Doc, threadIds: string | string[], options: { accept?: boolean; side?: OfferSide } = {}) {
+async function take(who: Person, doc: Doc, threadIds: string | string[], options: { accept?: boolean; side?: OfferSide; waiting?: Array<string | null> } = {}) {
   const res = await takeRaw(who, doc, { threadIds: [threadIds].flat(), ...options })
   expect([res.status, res.status === 200 ? null : res.body]).toEqual([200, null])
   return TakenOffers.parse(res.body).items
@@ -228,6 +228,30 @@ describe('taking the change that a finding offers', () => {
     const [accepted] = await take(P.editor, doc, id, { accept: true })
     expect(accepted).toMatchObject({ state: 'accepted', suggestionId: taken!.suggestionId })
     expect((await threadOf(P.ana, id)).status).toBe('resolved')
+  })
+
+  test('accepting what waits: the very suggestion that the person saw, and no other; taken back or decided meanwhile, nothing is written', async () => {
+    const doc = await newDoc('Search is fast enough. It finds all products.')
+    const id = await finding(doc, 'fast enough', say('answered within 2 seconds'))
+    const before = await markdownOf(doc)
+    const [first] = await take(P.ana, doc, id)
+    // who may only suggest: it still waits
+    expect(await take(P.ben, doc, id, { waiting: [first!.suggestionId], accept: true })).toEqual([{ ...first!, reason: 'may_not_accept' }])
+    // another one waits than the person saw, an unknown one, and none at all
+    expect(await take(P.editor, doc, id, { waiting: [Bun.randomUUIDv7()], accept: true })).toMatchObject([{ state: 'refused', reason: 'other_waits', suggestionId: first!.suggestionId }])
+    expect(await takeBack(P.ana, doc, [first!.suggestionId])).toEqual(['taken_back'])
+    expect(await take(P.editor, doc, id, { waiting: [first!.suggestionId], accept: true })).toEqual([{ threadId: id, state: 'refused', reason: 'not_waiting', suggestionId: null, documentId: null }])
+    const [second] = await take(P.ana, doc, id)
+    expect(await take(P.editor, doc, id, { waiting: [first!.suggestionId], accept: true })).toMatchObject([{ state: 'refused', reason: 'other_waits' }])
+    expect([await markdownOf(doc), (await rowsOf(doc)).map((r) => r.status)]).toEqual([before, ['withdrawn', 'pending']])
+
+    // the finding was given another change since: what waits is what is accepted. Twice, and by two people at once, it is one decision
+    await w.t.admin`update spec_comment_threads set offer = null where id = ${id}`
+    const both = await Promise.all([P.editor, P.editor2].map((who) => take(who, doc, id, { waiting: [second!.suggestionId], accept: true })))
+    for (const items of [...both, await take(P.editor, doc, id, { waiting: [second!.suggestionId], accept: true })]) expect(items).toEqual([{ ...second!, state: 'accepted', reason: null }])
+    expect(await markdownOf(doc)).toBe(before.replace('fast enough', 'answered within 2 seconds'))
+    expect(await threadOf(P.viewer, id)).toMatchObject({ status: 'resolved', suggestion: { id: second!.suggestionId, status: 'accepted', authorUserId: P.ana.userId } })
+    expect(await take(P.editor, doc, id, { waiting: [first!.suggestionId], accept: true }), 'settled by another one').toMatchObject([{ state: 'refused', reason: 'settled' }])
   })
 
   test('rejected, the finding stays open and says who rejected it; its change can be taken again', async () => {
@@ -816,7 +840,7 @@ describe('who may, and what is asked wrong', () => {
   test('empty, wrong and too large input: 400 or 413 with what is wrong, and nothing is stored', async () => {
     const doc = await newDoc('Search is fast enough.')
     const id = await finding(doc, 'fast enough', say('done within 2 seconds'))
-    const wrong: unknown[] = [undefined, {}, { threadIds: [] }, { threadIds: 'x' }, { threadIds: ['x'] }, { threadIds: [id], side: 'both' }, { threadIds: [id], accept: 'yes' }, { threadIds: [id], text: 'mine' }, { threadIds: [id], texts: [] }, { threadIds: [id], texts: ["x".repeat(4001)] }, { threadIds: Array.from({ length: OFFERS_AT_ONCE + 1 }, () => Bun.randomUUIDv7()) }]
+    const wrong: unknown[] = [undefined, {}, { threadIds: [] }, { threadIds: 'x' }, { threadIds: ['x'] }, { threadIds: [id], side: 'both' }, { threadIds: [id], accept: 'yes' }, { threadIds: [id], text: 'mine' }, { threadIds: [id], texts: [] }, { threadIds: [id], waiting: [] }, { threadIds: [id], waiting: ['x'] }, { threadIds: [id], texts: ["x".repeat(4001)] }, { threadIds: Array.from({ length: OFFERS_AT_ONCE + 1 }, () => Bun.randomUUIDv7()) }]
     for (const body of wrong) {
       const res = await takeRaw(P.editor, doc, body)
       expect([body, res.status, res.body.error.code]).toEqual([body, 400, 'validation_failed'])

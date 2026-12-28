@@ -147,6 +147,12 @@ check: { read: ${first('reads', 'write-a-read')}, expect: "\${output.status} == 
 limit: { max: none, reason: Write here why it needs none }
 approval: { when: always, by: ${owner}, deadline: 48h, stand_in: role:write-another-role }
 ${entry(owner, day)}`,
+  numbers: ({ id, title, owner, day, first }) => `id: ${id}
+title: ${title}
+description: Write here what this number means in your company.
+object: ${first('objects', 'write-an-object')}
+formula: count()
+${entry(owner, day)}`,
   policies: ({ first }) => `// Write here in one sentence who may do what, and why.
 permit (
   principal == Agent::"${first('agents', 'write-an-agent')}",

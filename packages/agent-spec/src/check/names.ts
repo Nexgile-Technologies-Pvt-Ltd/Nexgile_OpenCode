@@ -12,7 +12,7 @@ const OF_TOOL = { read: 'reads', action: 'actions', rule: 'rules', object: 'obje
 const a = (word: string) => `${/^[aeio]/.test(word) ? 'an' : 'a'} ${word}`
 
 /** `Did you mean "x"?`, or the names that there are. */
-function hint(name: string, names: readonly string[]): string {
+export function hint(name: string, names: readonly string[]): string {
   const near = closest(name, names)
   if (near !== null) return ` Did you mean "${near}"?`
   return names.length === 0 ? '' : ` There ${names.length === 1 ? 'is' : 'are'} ${listed(names)}.`
@@ -148,6 +148,16 @@ export function checkNames(known: Known, add: Add): void {
     if (link.when) field(from, ['when', 'field'], link.from.object, link.when.field)
   }
 
+  for (const [id, { object }] of Object.entries(pkg.numbers)) file(filePath('numbers', id), ['object'], 'objects', object)
+  for (const [id, { questions }] of Object.entries(pkg.objects)) {
+    if (questions === undefined) continue
+    const { connection } = questions
+    const from = filePath('objects', id)
+    const kind = inside(from, ['questions', 'connection'], 'connections', connection)
+    if (kind === null || kind === 'sql') continue
+    add({ code: 'WRONG_CONNECTION', file: from, path: ['questions', 'connection'], message: `Agents are asked about tables of a database, and the connection "${connection}" is of the kind "${kind}".`, fix: `Name a connection of the kind "sql" ${HERE}, or take "questions" out.` })
+  }
+
   // the shapes of a read, an action and a rule are checked when their files are read
   for (const [id, { fields }] of Object.entries(pkg.objects)) {
     const from = filePath('objects', id)
@@ -254,7 +264,7 @@ function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
   if ('method' in call) return ['http']
   if ('tool' in call || 'resource' in call || 'prompt' in call) return ['mcp']
   if ('function' in call) return ['worker']
-  if ('search' in call) return ['documents', 'sharepoint']
+  if ('search' in call) return ['documents', 'knowledge', 'sharepoint']
   if ('facts' in call) return ['documents']
   if ('action' in call) return ['app']
   if ('change' in call) return ['servicenow']
@@ -271,4 +281,5 @@ const CALL_OF: Record<ConnectionKind, string> = {
   worker: '"function" and "version"',
   documents: '"search" or "facts"',
   app: '"action" and "version"',
+  knowledge: '"search"',
 }

@@ -13,7 +13,7 @@ import { digestOf } from './digest.ts'
 /** What the first byte of the part says. */
 const HERE = 0
 const IN_OBJECT_STORE = 1
-/** The part was deleted, and its digest stands in its place (`forget_runs` in 0086_conversation_summaries.sql). */
+/** The part was deleted, and its digest stands in its place (`forget_runs` in 0094_conversation_summaries.sql). */
 const DELETED = 2
 const DIGEST_BYTES = 32
 const REFERENCE_BYTES = 1 + 32 + 8

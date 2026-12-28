@@ -358,6 +358,9 @@ export interface HttpMetrics {
   feedbackFormRejected: Counter
   /** BTN-1: messages of customers' own applications refused, by reason. */
   feedbackApplicationRejected: Counter
+  /** BTN-4: what became of each alarm, and the calls that were refused. */
+  feedbackAlarms: Counter
+  feedbackAlarmsRejected: Counter
   feedbackFormSeconds: Histogram
   /** SAG-01: organisations refused at the day's agent cost limit in the last hour, on this instance. */
   specsAgentDailyCostOrgs: Gauge
@@ -371,6 +374,7 @@ export interface HttpMetrics {
   handoffCloudRunStartSeconds: Histogram
   handoffSyncEvents: Counter
   handoffStepEvents: Counter
+  handoffTries: Counter
   handoffBudgetRefusals: Counter
   /** SPC-05: comments created by source, threads orphaned, comments refused by reason. */
   specsCommentsCreated: Counter
@@ -643,10 +647,12 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsStatusProposals: registry.counter('specs_status_proposals_total', 'Status proposals of agent checks against code, by state: open when made, then accepted, rejected or stale when decided (SAG-08).', ['state']),
     driftChecks: registry.counter('drift_checks_total', 'Drift checks of pull requests completed on GitHub, by conclusion (success, neutral, failure, cancelled, skipped) and outcome (verdict, could_not_run, limited, off, cancelled; SAG-06).', ['conclusion', 'outcome']),
     driftCheckSeconds: registry.histogram('drift_check_seconds', 'Seconds from a drift check being queued to its check run completed (SAG-06).', [], DRIFT_CHECK_BUCKETS),
-    feedbackItems: registry.counter('feedback_items_total', 'Feedback items stored, by source (web_form, api, mcp, member, application; SAG-05).', ['source']),
+    feedbackItems: registry.counter('feedback_items_total', 'Feedback items stored, by source (web_form, api, mcp, member, application, alarm; SAG-05).', ['source']),
     feedbackFormRejected: registry.counter('feedback_form_rejected_total', 'Public feedback form posts refused or dropped, by reason (honeypot, rate_limited, disabled, origin, validation, csrf, sign_in; SAG-05).', ['reason']),
     feedbackApplicationRejected: registry.counter('feedback_application_rejected_total', "Messages of customers' own applications refused or dropped, by reason (key, origin, signature, off, rate_limited, honeypot, validation; BTN-1).", ['reason']),
-    feedbackFormSeconds: registry.histogram('feedback_form_request_seconds', 'Seconds the public feedback routes took to answer, by route (read, post: the form; send, file: a customer\'s own application; SAG-05, BTN-1).', ['route'], FEEDBACK_FORM_BUCKETS),
+    feedbackAlarms: registry.counter('feedback_alarms_total', 'Alarms of monitoring tools, by tool (alertmanager, grafana, sentry, datadog, pagerduty, own) and outcome (new, again, back, resolved, many, repeated, unknown; BTN-4).', ['tool', 'outcome']),
+    feedbackAlarmsRejected: registry.counter('feedback_alarm_rejected_total', "Calls to a project's address for alarms refused, by reason (secret, off, rate_limited, json, form; BTN-4).", ['reason']),
+    feedbackFormSeconds: registry.histogram('feedback_form_request_seconds', 'Seconds the public feedback routes took to answer, by route (read, post: the form; send, file: a customer\'s own application; alarm: a monitoring tool; SAG-05, BTN-1, BTN-4).', ['route'], FEEDBACK_FORM_BUCKETS),
     driftGithubRequests: registry.counter('drift_github_requests_total', 'GitHub calls of drift checks, by op (create, update, comment_create, comment_update, read_pull) and status (the HTTP status, or error; SAG-06).', ['op', 'status']),
     codeIndexRefreshJobs: registry.counter('code_index_refresh_jobs_total', 'Code index refresh jobs, by result (refreshed, failed, deferred, disabled, gone, refused, timeout, unreachable, retry, invalid; SAG-07).', ['result']),
     codeIndexSearches: registry.counter('code_index_search_total', 'Code index searches of platform features, by result (hits, empty, asleep, indexing, disabled, error; SAG-07).', ['result']),
@@ -660,6 +666,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     handoffCloudRunStartSeconds: registry.histogram('handoff_cloud_run_start_seconds', 'Seconds from Run in cloud to the thread running on the runner (HND-02).', [], HANDOFF_START_BUCKETS),
     handoffSyncEvents: registry.counter('handoff_sync_events_total', 'Thread changes of cloud runs (work_item_thread.changed events, and re-reads of quiet runs), by result (applied, duplicate, unknown_run, wrong_workspace, resynced; HND-02).', ['result']),
     handoffStepEvents: registry.counter('handoff_step_events_total', 'Reports of the steps of cloud runs (work_item_thread.steps events), by result (applied, duplicate, no_steps, unknown_run, wrong_workspace; CWK-2).', ['result']),
+    handoffTries: registry.counter('handoff_tries_total', 'How the changes of cloud runs were tried out in the running application (work_item_thread.tried events), by result (tried, not_started, not_tried, or why the event was ignored: duplicate, no_steps, unknown_run, wrong_workspace; CWK-4).', ['result']),
     handoffBudgetRefusals: registry.counter('handoff_budget_refusals_total', 'Cloud run requests refused at a limit (person_rate, active_runs, daily_budget; HND-02).', ['limit']),
     specsCommentsCreated: registry.counter('specs_comments_created_total', 'Comments written (new threads and replies), by source (person, agent, automation, mcp, api; SPC-05).', ['source']),
     specsCommentThreadsOrphaned: registry.counter('specs_comment_threads_orphaned_total', 'Comment threads whose anchored text was removed from the document (SPC-05).'),

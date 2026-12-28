@@ -15,10 +15,11 @@ export const release = (more: Partial<StudioRelease> = {}): StudioRelease => Stu
 })
 
 const ALL_THERE = {
-  check: { code: 'check', ok: true, message: '', errors: 0, findings: [], warnings: 0, warned: [] }, map: { code: 'map', ok: true, message: '', waiting: [], left: 0, total: 5 }, tests: { code: 'tests', ok: true, message: '', reasons: [] },
+  check: { code: 'check', ok: true, message: '', errors: 0, findings: [], warnings: 0, warned: [] }, map: { code: 'map', ok: true, message: '', waiting: [], left: 0, total: 5 },
+  known_answers: { code: 'known_answers', ok: true, message: '', wrong: [], left: 0, unchecked: 0, total: 3, at: AT }, tests: { code: 'tests', ok: true, message: '', reasons: [] },
   number: { code: 'number', ok: true, message: '', problem: 'none', lowerThan: null, elsewhere: null }, owners: { code: 'owners', ok: true, message: '', waiting: [], left: 0, total: 2 }, second_person: { code: 'second_person', ok: true, message: '', people: 2 }, key: { code: 'key', ok: true, message: '' },
 }
-/** All seven, of which some say something else. */
+/** All eight, of which some say something else. */
 export const needs = (more: Partial<Record<StudioReleaseNeed['code'], object>> = {}): StudioReleaseNeed[] =>
   (Object.keys(ALL_THERE) as StudioReleaseNeed['code'][]).map((code) => StudioReleaseNeed.parse({ ...ALL_THERE[code], ...(more[code] && { ok: false, message: 'Missing.', ...more[code] }) }))
 

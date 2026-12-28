@@ -1,7 +1,8 @@
 /** THR-03 (#144): the coordinator's start_thread and list_threads handlers. */
 
 import { describe, expect, it } from 'bun:test';
-import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handleMessageThread, handleRemoveFolder, handleResolveThread, handleStopThread, handlePlanThreads, handleProposeThreads, handleReportToProject, handleStartAttempts, handleStartThread } from './threads.ts';
+import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handleMessageThread, handleRemoveFolder, handleResolveThread, handleStopThread, handlePlanThreads, handleProposeThreads, handleReportToProject, handleStartAttempts, handleStartThread, handleTryCommand, handleTryItOut, handleTryResult } from './threads.ts';
+import { handleAttemptCompletion } from './delegation.ts';
 import type { SessionToolContext, StartThreadToolInput, ThreadsToolCallbacks } from '../context.ts';
 import { getSessionToolDefs, SESSION_TOOL_DEFS } from '../tool-defs.ts';
 
@@ -190,5 +191,48 @@ describe('threads handlers', () => {
     expect(change.safeMode).toBe('block');
     expect(change.inputSchema.safeParse({ text: 'x'.repeat(16_001), why: 'y' }).success).toBe(false);
     expect(SESSION_TOOL_DEFS.find(d => d.name === 'list_threads')!.inputSchema.safeParse({ detail: true }).success).toBe(true);
+  });
+
+  it('CWK-4: try_it_out waits for the other agent and hands its words on; elsewhere it is refused', async () => {
+    const seen: unknown[] = [];
+    const ctx = { threadReport: { report: async () => ({ message: '' }), tryOut: async (input: unknown) => { seen.push(input); return { message: 'All 3 lines hold.' }; } } } as unknown as SessionToolContext;
+    const result = await handleTryItOut(ctx, { start: 'npm run dev', look_at: 'the basket' });
+    expect(result.isError).toBeFalsy();
+    expect(result.content[0]!.text).toBe('All 3 lines hold.');
+    expect(seen).toEqual([{ start: 'npm run dev', look_at: 'the basket' }]);
+    expect((await handleTryItOut({ threadReport: { report: async () => ({ message: '' }) } } as unknown as SessionToolContext, {})).isError).toBe(true);
+    const failed = await handleTryItOut({ threadReport: { tryOut: async () => { throw new Error('The project is gone.'); } } } as unknown as SessionToolContext, {});
+    expect(failed.isError).toBe(true);
+    expect(failed.content[0]!.text).toContain('The project is gone.');
+  });
+
+  it('CWK-4: try_result and try_command belong to the agent that tries, and a refusal reads as an error', async () => {
+    const seen: unknown[] = [];
+    const tryOut = {
+      result: async (input: unknown) => { seen.push(input); return { ok: seen.length === 1, message: seen.length === 1 ? 'Recorded.' : 'You did nothing in the application.' }; },
+      command: async ({ command }: { command: string }) => ({ ok: true, message: `ran ${command}` }),
+    };
+    const ctx = { tryOut } as unknown as SessionToolContext;
+    expect((await handleTryResult(ctx, { line: 1, result: 'holds', sentence: 'It did.' })).isError).toBeFalsy();
+    const refused = await handleTryResult(ctx, { also: 'Paid twice', result: 'does_not_hold', sentence: 'Two orders.' });
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0]!.text).toContain('You did nothing');
+    expect(seen).toHaveLength(2);
+    expect((await handleTryCommand(ctx, { command: 'shop --list' })).content[0]!.text).toBe('ran shop --list');
+    expect((await handleTryCommand({ tryOut: { result: tryOut.result } } as unknown as SessionToolContext, { command: 'x' })).isError).toBe(true);
+    for (const result of [await handleTryResult({} as SessionToolContext, { line: 1, result: 'holds', sentence: 'x' }), await handleTryCommand({} as SessionToolContext, { command: 'x' })]) expect(result.isError).toBe(true);
+  });
+
+  it('CWK-4: the agent that tries may not end before it said something about every line', async () => {
+    let open: string | undefined = 'Lines 2, 3 have no result yet.';
+    const completed: string[] = [];
+    const ctx = { tryOut: { result: async () => ({ ok: true, message: '' }), unfinished: () => open }, delegatedCompletion: { complete: async (result: string) => { completed.push(result); return { message: 'Recorded.' }; } } } as unknown as SessionToolContext;
+    const held = await handleAttemptCompletion(ctx, { result: 'Tried it.' });
+    expect(held.isError).toBe(true);
+    expect(held.content[0]!.text).toContain('Lines 2, 3');
+    expect(completed).toEqual([]);
+    open = undefined;
+    expect((await handleAttemptCompletion(ctx, { result: 'Tried it.' })).isError).toBeFalsy();
+    expect(completed).toEqual(['Tried it.']);
   });
 });

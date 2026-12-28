@@ -2,7 +2,7 @@
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import type { BoxCall, BoxFile, ContentChecks, ContentPlace, Json, RunScope } from '../contracts/index.ts'
 
-export type NoteOfContent = Pick<ContentNote, 'verdict' | 'found' | 'marks' | 'gaps' | 'raisesApproval'> & { place: Exclude<ContentPlace, 'to_model'> }
+export type NoteOfContent = Pick<ContentNote, 'verdict' | 'found' | 'harms' | 'marks' | 'gaps' | 'raisesApproval'> & { place: Exclude<ContentPlace, 'to_model'> }
 
 /** The text of a file, or null for a picture, a workbook and everything else that is none. */
 function textOf(bytes: Uint8Array): string | null {
@@ -32,7 +32,7 @@ async function look(content: ContentChecks, { areaId, caseId }: RunScope, place:
     files: files.map(({ bytes }, index) => ({ name: names[index]!.name, bytes: names[index]!.text === read[index]!.text ? bytes : new TextEncoder().encode(names[index]!.text!) })),
     // nobody is asked for a program, so what a person would have to allow does not go on
     isHeld: note.verdict !== 'pass',
-    note: saysSomething(note) ? { place, verdict: note.verdict, found: note.found, marks: note.marks, gaps: note.gaps, raisesApproval: note.raisesApproval } : null,
+    note: saysSomething(note) ? { place, verdict: note.verdict, found: note.found, ...(note.harms && { harms: note.harms }), marks: note.marks, gaps: note.gaps, raisesApproval: note.raisesApproval } : null,
   }
 }
 

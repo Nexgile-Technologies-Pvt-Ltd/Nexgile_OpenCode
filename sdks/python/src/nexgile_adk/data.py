@@ -17,10 +17,10 @@ from typing import Literal, TypeAlias
 
 from nexgile_adk._yaml import Json
 from nexgile_adk.errors import WrongPackage
-from nexgile_adk.part import Amount, amount_text, written
+from nexgile_adk.part import Amount, maybe_amount, written
 
 __all__ = [
-    "Fields", "Group", "Shape", "boolean", "choice", "date", "decimal", "email", "field", "file", "integer", "list", "moment", "object", "openapi", "sql", "text", "time", "uri",
+    "ColumnRight", "Fields", "Group", "Shape", "boolean", "choice", "date", "decimal", "email", "field", "file", "integer", "list", "moment", "object", "openapi", "sql", "text", "time", "uri",
 ]  # fmt: skip
 
 
@@ -85,7 +85,7 @@ def decimal(
     """
     return _shape(
         "string", optional, title, description, nullable, format="decimal",
-        minimum=None if minimum is None else amount_text(minimum), maximum=None if maximum is None else amount_text(maximum),
+        minimum=maybe_amount(minimum), maximum=maybe_amount(maximum),
         currency=currency, currency_field=currency_field, sent_as="number" if sent_as_number else None,
     )  # fmt: skip
 
@@ -228,12 +228,47 @@ def object(
     return Group(group.value, group.optional)
 
 
-def field(shape: Shape, *, column: str | None = None, personal: bool | None = None, ignore_changes: bool | None = None) -> Shape:
+ColumnRight: TypeAlias = Literal["show", "group", "add_up", "join"]
+"""What agents may do with a column in an answer: show its values, group by it, add its amounts up, join two tables by it."""
+
+
+def field(
+    shape: Shape,
+    *,
+    column: str | None = None,
+    personal: bool | None = None,
+    ignore_changes: bool | None = None,
+    also: Sequence[str] | None = None,
+    agents_may: Literal["never"] | Sequence[ColumnRight] | None = None,
+    examples: Sequence[str] | Sequence[int] | None = None,
+    value_words: Mapping[str, Sequence[str] | Sequence[int]] | None = None,
+) -> Shape:
     """A field of a business object, with what its source says about it: ``data.field(data.text(), column="KUNNR", personal=True)``.
 
     ``personal``: it says something about a person. ``ignore_changes``: it changes all the time and decides nothing.
+
+    For questions in plain language: ``agents_may`` says what agents may do with it, such as ``["show", "group"]``. ``"never"``, and nothing at
+    all, keeps it out of every question. ``also`` has other words that people use for it, ``examples`` a few values that it can have, and
+    ``value_words`` words for its values: ``{"DACH": ["DE", "AT", "CH"]}``.
     """
-    return Shape({**shape.value, **written(column=column, personal=personal, ignore_changes=ignore_changes)}, shape.optional)
+    words = None if value_words is None else [{"word": word, "values": values} for word, values in value_words.items()]
+    if isinstance(agents_may, str) and agents_may != "never":
+        raise WrongPackage(f'agents_may is "never", or a list such as ["show", "group"]. Here it is {agents_may!r}.')
+    return Shape(
+        {
+            **shape.value,
+            **written(
+                column=column,
+                personal=personal,
+                ignore_changes=ignore_changes,
+                also=also,
+                agents_may=agents_may,
+                examples=examples,
+                value_words=words,
+            ),
+        },
+        shape.optional,
+    )
 
 
 def _checked(shape: Shape) -> Shape:

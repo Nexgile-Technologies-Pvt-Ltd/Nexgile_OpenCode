@@ -3,9 +3,11 @@
 import type { DocumentUse, ObjectData } from '@nexgile/agent-spec/schema'
 import type {
   ActionGateway,
+  ContentAllowed,
   ContentChecks,
   Decimal,
   DurableContext,
+  HarmFinding,
   Json,
   JsonObject,
   ModelClient,
@@ -21,6 +23,7 @@ import type {
 import type { Budgets, SharedBudget } from './budget.ts'
 import type { StepHelper } from './helper-step.ts'
 import type { CaseFiles, InputFile } from './input-files.ts'
+import type { CasePictures } from './pictures.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { LimitCode, StepLimits, StepUse } from './limits.ts'
 import type { RulesInUse, RunTime, StepRule, StepSkill } from './own-tools.ts'
@@ -100,7 +103,8 @@ export interface StoredSummary {
 }
 
 /** What the step gives in a conversation. */
-export type ChatAnswer = { text: string; sources: AnswerSource[] }
+/** `by`: the area has written it, and no model (SAF-4). A later answer does not hear of the message that it was for. */
+export type ChatAnswer = { text: string; sources: AnswerSource[]; by?: 'area' }
 
 /** A prompt of a server that belongs to the instructions of the agent. People have approved it with a sign in place of each value. */
 export interface StepPrompt {
@@ -140,6 +144,11 @@ export interface AgentStepRequest {
     /** The same as the package writes it: it also knows amounts, which a JSON Schema cannot compare. */
     output?: ObjectData
     maxOutputTokens: number
+    /** What its file asks for in place of what the role has. The area says how far that goes. */
+    temperature?: number
+    topP?: number
+    /** What has to hold for the connection of every model that it asks. */
+    modelLabels?: readonly string[]
     limits: StepLimits
   }
   /** The person in whose name the agent acts, or null. */
@@ -175,6 +184,8 @@ export interface AgentStepRequest {
   waitsForModel?: boolean
   /** So it waits too for whoever repairs one of these. The step fails at once with every other one, and without this with each of them. */
   waitsForRepair?: readonly ToRepair[]
+  /** What a person let through already for this run, before it began. */
+  allowed?: readonly ContentAllowed[]
   /** A person waits for the answer at this moment: they hear early that a model does not answer. */
   isWatched?: boolean
   /** Reads the answer in a conversation while the model writes it, and hears of the tools, also of those of a helper. Left out: nobody does. */
@@ -206,6 +217,8 @@ export interface AgentStepServices {
   sources: SourceAnswers
   /** The files that people gave with an answer in this case. */
   files: CaseFiles
+  /** The same files as pictures, for a model that can see. Without it, and in an area that does not allow it, an agent reads only their text. */
+  pictures?: CasePictures
   /** What agents remember from one case for the next one. */
   memory: AgentMemory
   /** Hears of what went wrong beside the work, such as an answer that could not be shown while it came. The work goes on. */
@@ -250,5 +263,6 @@ export type AgentStepResult = {
 } & (
   | { kind: 'done'; output: Json }
   /** `attemptId` is set for `action_unknown`. */
-  | { kind: 'failed'; code: AgentStepFailure; message: string; attemptId: string | null }
+  /** `harms`: what can hurt people in the messages, when the area did not let them go to a model for that. */
+  | { kind: 'failed'; code: AgentStepFailure; message: string; attemptId: string | null; harms?: readonly HarmFinding[] }
 )

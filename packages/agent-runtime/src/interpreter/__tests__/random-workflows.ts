@@ -38,6 +38,9 @@ export interface MadeUp {
   workflow: Workflow
 }
 
+/** A result with this name fails: letters are no number. */
+const NO_NUMBER = 'no_number'
+
 class Maker {
   private count = 0
   constructor(
@@ -64,7 +67,7 @@ class Maker {
     const { random } = this
     this.left--
     const id = `s${++this.count}`
-    const kinds = ['read', 'read', 'action', 'rule', 'ask', 'code', 'wait', 'event', 'workflow', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat', 'choose', 'parallel', 'each', 'repeat'] : []), ...(random.below(3) === 0 ? ['end'] : [])]
+    const kinds = ['read', 'read', 'action', 'rule', 'ask', 'code', 'data', 'wait', 'event', 'workflow', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat', 'choose', 'parallel', 'each', 'repeat'] : []), ...(random.below(3) === 0 ? ['end'] : [])]
     if (this.doesMore) kinds.push('read', 'read', 'action', 'action', 'action', 'action')
     const step: JsonObject = { id, title: id, ...this.kind(random.pick(kinds), depth, id) }
     const luck = random.below(10)
@@ -87,6 +90,8 @@ class Maker {
       case 'action': return { kind, action: 'book-refund', with: { invoiceId: id, amount: '40.00' } }
       case 'rule': return { kind, rule: 'refund-allowed', with: { amount: '40.00', status: 'paid' } }
       case 'code': return { kind, connection: 'own', function: 'f', version: '1', output: { type: 'integer' } }
+      // it does nothing outside, so what it finds in its lists decides how it goes
+      case 'data': return { kind, results: { twice: `\${steps.${id}.output.count} * 2`, count: `len(\${input.${random.pick(['none', 'some', 'many'])}})`, ...(random.below(8) === 0 && { [NO_NUMBER]: 'parse_number(join(${input.some}, ""), "en")' }) } }
       case 'workflow': return { kind, workflow: 'inner' }
       case 'ask': return { kind, to: 'role:finance-lead', question: 'Why?', form: [{ id: 'why', label: 'Why', kind: 'text' }], deadline: '1h' }
       case 'wait': return { kind, for: random.pick(['1m', '30m', '3h']) }
@@ -230,6 +235,7 @@ export function expected({ seed, workflow }: MadeUp, of: FateOf = name => fateOf
     switch (step.kind) {
       case 'read': case 'code': case 'ask': return outside()
       case 'action': return outside(RUN + step.id)
+      case 'data': return NO_NUMBER in step.results ? 'failed' : 'finished'
       case 'wait': return step.event ? outside() : 'finished'
       case 'workflow': return outside(`${RUN}>${key}look`)
       case 'end': return { ended: step.state ?? 'done' }

@@ -60,13 +60,13 @@ actions:
         type: object
         properties: &fields
           task: { type: string, title: Number of the task }
-          title: { type: string }
-          text: { type: string }
+          title: { type: string, title: Title }
+          text: { type: string, title: Text }
           due: { type: string, title: Due, nullable: true }
-          priority: { type: string, enum: [urgent, high, medium, normal] }
-          labels: { type: array, items: { type: string } }
+          priority: { type: string, title: Priority, enum: [urgent, high, medium, normal] }
+          labels: { type: array, title: Labels, items: { type: string } }
           project: { type: string, title: Number of the project }
-          link: { type: string, format: uri }
+          link: { type: string, title: Link to the task, format: uri }
         required: [task, title, priority]
     codes: &codes { priority: { urgent: 4, high: 3, medium: 2, normal: 1 } }
     request: { method: GET, path: /tasks/filter, query: { query: "${input.filter}", project_id: "${input.project}" } }
@@ -110,7 +110,7 @@ actions:
     input: { type: object, properties: {} }
     output:
       type: array
-      items: { type: object, properties: { project: { type: string }, name: { type: string } }, required: [project, name] }
+      items: { type: object, properties: { project: { type: string, title: Number of the project }, name: { type: string, title: Name } }, required: [project, name] }
     request: { method: GET, path: /projects }
     answer: { list: results, next: *next, size: *size, fields: { project: id } }
 
@@ -139,7 +139,7 @@ actions:
       required: [title]
     output:
       type: object
-      properties: { task: { type: string, title: Number of the task }, link: { type: string, format: uri } }
+      properties: { task: { type: string, title: Number of the task }, link: { type: string, title: Link to the task, format: uri } }
       required: [task]
     codes: *codes
     bounds: { project: { of: values } }
@@ -274,7 +274,7 @@ actions:
       type: object
       properties: { task: { type: string, title: Number of the task }, text: { type: string, title: Text, maxLength: 15000 } }
       required: [task, text]
-    output: { type: object, properties: { comment: { type: string } }, required: [comment] }
+    output: { type: object, properties: { comment: { type: string, title: Number of the comment } }, required: [comment] }
     request:
       method: POST
       path: /sync
@@ -294,7 +294,7 @@ starts:
     input: { type: object, properties: { project: { type: string, title: Only this project } } }
     output:
       type: object
-      properties: { <<: *fields, finishedAt: { type: string, format: date-time } }
+      properties: { <<: *fields, finishedAt: { type: string, title: Finished at, format: date-time } }
       required: [task, title, finishedAt]
     codes: *codes
     fields: &finished { <<: *from, finishedAt: completed_at }

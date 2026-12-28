@@ -103,7 +103,7 @@ It opens every run of every area with `encryptionKeys` and reads what came in, w
 
 - **Spelling:** capitals, accents, spaces and dashes do not count, `ß` is `ss`, and a first and a last name can stand in two fields. Another spelling is another text: give `Mueller` beside `Müller`, and `0170…` beside `+49 170…`.
 - **Look at each case before you go on.** Two people can have the same name. A case that has only text 1 may be about somebody else. Better one case too many here than one that you never hear of.
-- **It does not read** the inside of files that people sent, such as a scan. The cases with files that belong to the person are mostly found by something else. A case in which nothing but a scan names her is not.
+- **Files:** it reads their names, and [what was read from scans and photos](files.md#scans-and-photos). It does not open the files themselves: a case in which nothing but the inside of a PDF names her, and no agent has written down what stood there, is not found.
 - **It ends with 1** when something could not be read, such as a value that the object store lost, and names it. Then nobody knows whether there is more.
 - **Who reads along:** a list of the processes and the log of a cluster can show the texts. Without `--text` they come from the standard input, one on each line: `record find < texts.txt`.
 - **What is running** can bring a new case in the meantime. Ask once more at the end.

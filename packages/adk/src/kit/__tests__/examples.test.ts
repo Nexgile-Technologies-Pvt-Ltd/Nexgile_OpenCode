@@ -73,10 +73,12 @@ describe('the examples of the functions', () => {
   const declaredIn = (name: string) => FILES.find((file) => new RegExp(`^export (?:function|class) ${name}\\b`, 'm').test(source(file)))
   const builder = [...bodyOf(source('workflow.ts'), 'StepBuilder').matchAll(/^  ([a-z]+)[<(]/gm)].map((match) => match[1]!)
 
-  test('the kit exports its functions, and the builder of a workflow has its thirteen kinds of step', () => {
+  const RESULTS = [...new Set([...bodyOf(source('workflow.ts'), 'ResultBuilder').matchAll(/^  ([a-z]+)[<(]/gm)].map((match) => match[1]!))]
+
+  test('the kit exports its functions, and the builder of a workflow has its fourteen kinds of step', () => {
     expect(exported.length).toBeGreaterThanOrEqual(39)
     for (const name of ['action', 'agent', 'agentPackage', 'build', 'money', 'not', 'testCase', 'text', 'workflow', 'DescriptionError']) expect(exported).toContain(name)
-    expect([...new Set(builder)].sort()).toEqual(['action', 'agent', 'ask', 'choose', 'code', 'each', 'end', 'parallel', 'read', 'repeat', 'rule', 'wait', 'workflow'])
+    expect([...new Set(builder)].sort()).toEqual(['action', 'agent', 'ask', 'choose', 'code', 'data', 'each', 'end', 'parallel', 'read', 'repeat', 'rule', 'wait', 'workflow'])
   })
 
   for (const name of exported) {
@@ -107,15 +109,22 @@ describe('the examples of the functions', () => {
     expect(seen.get('choose')).toBe(2)
   })
 
+  test('each function that writes a result of a step "data" shows one too', () => {
+    for (const name of RESULTS) {
+      const [comment] = commentsAbove(bodyOf(source('workflow.ts'), 'ResultBuilder'), new RegExp(`${name}[<(]`))
+      expect([name, examplesIn(comment!)]).toEqual([name, inCode.get(`workflow.ts ResultBuilder.${name}`) as string[][]])
+    }
+  })
+
   test('no example in the code is left without its comment', () => {
-    const used = new Set([...exported.map((name) => `${declaredIn(name)} ${name}`), ...builder.map((name) => `workflow.ts StepBuilder.${name}`), 'entry.ts Ref'])
+    const used = new Set([...exported.map((name) => `${declaredIn(name)} ${name}`), ...builder.map((name) => `workflow.ts StepBuilder.${name}`), ...RESULTS.map((name) => `workflow.ts ResultBuilder.${name}`), 'entry.ts Ref'])
     expect([...inCode.keys()].filter((name) => !used.has(name))).toEqual([])
     // the one type with an example
     expect(examplesIn(commentsAbove(source('entry.ts'), /export type Ref\b/)[0]!)).toEqual(inCode.get('entry.ts Ref')!)
   })
 
   test('the examples build: the package that the comment of agentPackage() shows, and one with every example in it', () => {
-    for (const [description, files, workflow] of [[refundPackage, 14, 'workflows/refund.yaml'], [everyExample, 21, 'workflows/steps.yaml']] as const) {
+    for (const [description, files, workflow] of [[refundPackage, 14, 'workflows/refund.yaml'], [everyExample, 23, 'workflows/steps.yaml']] as const) {
       const built = kit.build(description)
       if (!built.ok) throw new Error(JSON.stringify(built.problems))
       expect(built.files.size).toBe(files)

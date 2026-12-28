@@ -11,6 +11,7 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
+import { FileUp, FolderGit2, Pencil, Trash2 } from 'lucide-react'
 import type { SpecContract } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
@@ -19,6 +20,7 @@ import { ApiCallersView } from '../api-callers/ApiCallersView'
 import { ShellLink } from '../components/parts'
 import { showThreadText } from '../comments/attach'
 import { commentStoreFor } from '../comments/store'
+import { useInDocumentMenu } from '../editor/document-menu'
 import { reportEditorProblem } from '../editor/report'
 import { revealRange } from '../editor/reveal'
 import { SpecDocumentEditor, type EditorParts, type SpecDocumentEditorProps } from '../editor/SpecDocumentEditor'
@@ -75,6 +77,12 @@ export function ContractDocument({ client, orgSlug, projectKey, spec, contract, 
     setSaid(null)
     setDialog(name)
   }
+  const isInMenu = useInDocumentMenu('contract', [
+    mayEdit && { id: 'contract-replace', group: 'work', order: 40, icon: FileUp, label: t('specs.frame.menu.contractReplace'), data: { 'data-contract-action': 'replace' }, onSelect: () => open('replace') },
+    mayChooseFile && { id: 'contract-repository', group: 'repository', order: 10, icon: FolderGit2, label: t('specs.frame.menu.contractRepository'), data: { 'data-contract-action': 'repository' }, onSelect: () => open('repository') },
+    mayEdit && { id: 'contract-rename', group: 'place', order: 5, icon: Pencil, label: t('specs.frame.menu.contractRename'), data: { 'data-contract-action': 'rename' }, onSelect: () => open('rename') },
+    mayEdit && { id: 'contract-delete', group: 'danger', order: 5, icon: Trash2, danger: true, label: t('specs.frame.menu.contractDelete'), data: { 'data-contract-action': 'delete' }, onSelect: () => open('delete') },
+  ])
   const { orgId, projectId } = editorProps
   // the same result chosen again changes no address, and is shown again
   const [turn, setTurn] = useState(0)
@@ -114,7 +122,7 @@ export function ContractDocument({ client, orgSlug, projectKey, spec, contract, 
             ))}
           </ul>
         </nav>
-        {(mayEdit || mayChooseFile) && (
+        {!isInMenu && (mayEdit || mayChooseFile) && (
           <div className="flex flex-wrap gap-2" data-contract-actions="">
             {mayEdit && <SecondaryButton onClick={() => open('replace')} data-contract-action="replace">{t('specs.contracts.replace.action')}</SecondaryButton>}
             {mayChooseFile && <SecondaryButton onClick={() => open('repository')} data-contract-action="repository">{t('specs.contracts.path.action')}</SecondaryButton>}

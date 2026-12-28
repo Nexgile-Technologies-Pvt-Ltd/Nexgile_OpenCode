@@ -13,12 +13,14 @@ export interface PageProps {
   of?: string | undefined
   /** What the page shows, as `useAnswer` gives it. With several, the one that the others belong to. */
   known?: Pick<Known<unknown>, 'data' | 'at' | 'error'> & Partial<Pick<Shown<unknown>, 'refresh'>>
+  /** Above the heading, such as the way back to the list that this page belongs to. */
+  above?: ReactNode
   /** Beside the heading. */
   actions?: ReactNode
   children?: ReactNode
 }
 
-export function Page({ title, of = PRODUCT, known, actions, children }: PageProps) {
+export function Page({ title, of = PRODUCT, known, above, actions, children }: PageProps) {
   const { address } = useConsole()
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -34,6 +36,7 @@ export function Page({ title, of = PRODUCT, known, actions, children }: PageProp
   }, [address])
   return (
     <>
+      {above}
       <div className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-3 sm:mb-7">
         <h1 ref={heading} tabIndex={-1} className="min-w-0 text-3xl font-semibold tracking-tight wrap-anywhere">
           {title}

@@ -50,6 +50,11 @@ function* textsOf({ instructions, messages, tools }: ModelRequest): Generator<st
   for (const { description } of tools) yield description
 }
 
+/** A piece of a picture in Base64. No word, key or address is so long. */
+const PICTURE = /[A-Za-z0-9+/]{200,}={0,2}/g
+/** What a vendor says, without the pictures that it sends back with it. */
+export const withoutPictures = (said: string): string => said.replaceAll(PICTURE, '…')
+
 /** `said` without the parts of the question that it repeats, and whether there were any. */
 export function withoutQuestion(said: string, request: ModelRequest): { words: string; repeats: boolean } {
   const text = plain(said.slice(0, LONGEST_SAID))

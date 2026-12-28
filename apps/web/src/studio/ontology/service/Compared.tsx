@@ -13,7 +13,6 @@ import { changeLines, withSide } from '../entry-changes'
 import { entryName, kindWord } from '../entry-words'
 import { Changes, KIND_ICON, LINK } from '../parts'
 import { keyText } from '../place'
-import type { ServiceDrafted } from './answers'
 import type { Known } from './service-store'
 
 type One = StudioMapCompared['entries'][number]
@@ -25,7 +24,7 @@ export const newIn = ({ entries }: StudioMapCompared): One[] => entries.filter((
 
 export interface ComparedProps {
   compared: StudioMapCompared
-  finds: ServiceDrafted['finds']
+  finds: readonly { content: Readonly<Record<string, unknown>> }[]
   gone: readonly Known[]
   heading: Ref<HTMLHeadingElement>
   hrefOf(key: StudioMapKey): string
@@ -33,9 +32,13 @@ export interface ComparedProps {
   /** The place of the entry that is being taken over by itself. */
   takingOne: number | null
   onTake(entry: One | null): void
+  /** What nothing being different is called, when the finds do not come from a file. */
+  nothing?: string
+  /** One line about a find that is new: how many columns, or how a number is worked out. */
+  aboutNew?(entry: One, content: Readonly<Record<string, unknown>>): string | null
 }
 
-export function Compared({ compared, finds, gone, heading, hrefOf, busy, takingOne, onTake }: ComparedProps) {
+export function Compared({ compared, finds, gone, heading, hrefOf, busy, takingOne, onTake, nothing, aboutNew }: ComparedProps) {
   const { t } = useTranslation()
   const id = useId()
   const [rows, setRows] = useState(ROWS)
@@ -52,13 +55,13 @@ export function Compared({ compared, finds, gone, heading, hrefOf, busy, takingO
   return (
     <section aria-labelledby={`${id}-title`} className={CARD} data-service-compared={all.length}>
       <h2 id={`${id}-title`} ref={heading} tabIndex={-1} className={SECTION_TITLE}>{t('studio.map.service.compared.title')}</h2>
-      {all.length === 0 && gone.length === 0 && <p className="flex items-start gap-2" data-service-same=""><Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />{t('studio.map.service.compared.nothing')}</p>}
+      {all.length === 0 && gone.length === 0 && <p className="flex items-start gap-2" data-service-same=""><Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />{nothing ?? t('studio.map.service.compared.nothing')}</p>}
       {all.length > 0 && <p className="text-label">{t('studio.map.service.compared.about')}</p>}
       {lists.map(({ name, count, entries }) => count > 0 && entries.length > 0 && (
         <div key={name} className="flex min-w-0 flex-col gap-2" data-compared-list={name}>
           <h3 className="text-label font-semibold">{t(`studio.map.service.compared.${name}`, { count, number: formatNumber(count) })}</h3>
           <ul role="list" className="flex min-w-0 flex-col gap-2">
-            {entries.map((entry) => <Line key={entry.at} entry={entry} content={finds[entry.at]?.content ?? {}} brings={entry.brings.flatMap((at) => titleAt.get(at) ?? [])} href={entry.state === null ? null : hrefOf(entry)} busy={busy} isTaking={takingOne === entry.at} onTake={() => onTake(entry)} />)}
+            {entries.map((entry) => <Line key={entry.at} entry={entry} content={finds[entry.at]?.content ?? {}} brings={entry.brings.flatMap((at) => titleAt.get(at) ?? [])} href={entry.state === null ? null : hrefOf(entry)} busy={busy} isTaking={takingOne === entry.at} onTake={() => onTake(entry)} about={(entry.becomes === 'added' && aboutNew?.(entry, finds[entry.at]?.content ?? {})) || null} />)}
           </ul>
         </div>
       ))}
@@ -86,7 +89,7 @@ export function Compared({ compared, finds, gone, heading, hrefOf, busy, takingO
   )
 }
 
-function Line({ entry, content, brings, href, busy, isTaking, onTake }: { entry: One; content: Readonly<Record<string, unknown>>; brings: readonly string[]; href: string | null; busy: boolean; isTaking: boolean; onTake(): void }) {
+function Line({ entry, content, brings, href, busy, isTaking, onTake, about }: { entry: One; content: Readonly<Record<string, unknown>>; brings: readonly string[]; href: string | null; busy: boolean; isTaking: boolean; onTake(): void; about: string | null }) {
   const { t } = useTranslation()
   const { kind, becomes, changes, title } = entry
   const Icon = KIND_ICON[kind]
@@ -98,6 +101,7 @@ function Line({ entry, content, brings, href, busy, isTaking, onTake }: { entry:
         <p className="min-w-0 flex-1 basis-56 wrap-anywhere">
           <Icon aria-hidden="true" className="me-1.5 inline size-4 align-[-0.1875rem] text-secondary" /><span className="text-label-sm text-secondary">{kindWord(t, kind)}</span>{' '}
           {href === null ? <bdi className="font-medium">{written(title)}</bdi> : <ShellLink href={href} className={LINK}><bdi>{name}</bdi></ShellLink>}
+          {about !== null && <span dir="auto" className="mt-1 block text-label-sm text-secondary" data-about-new="">{about}</span>}
           {becomes === 'proposed' && <span className="mt-1 block text-label-sm text-secondary">{t('studio.map.service.compared.proposed')}</span>}
           {brings.length > 0 && <span className="mt-1 block text-label-sm text-secondary" data-brings={brings.length}>{t('studio.map.service.compared.brings', { names: brings.map((one) => written(one)).join(', ') })}</span>}
         </p>

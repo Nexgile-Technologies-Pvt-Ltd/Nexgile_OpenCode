@@ -55,9 +55,9 @@ function digest(parts: readonly Uint8Array[]): Uint8Array {
 
 export const sha256Of = (text: string): Uint8Array => digest([utf8.encode(text)])
 
-export function hmacOf(text: string, secret: string): Uint8Array {
-  let key = utf8.encode(secret)
-  if (key.length > 64) key = digest([key]) as typeof key
+export function hmacOf(text: string, secret: string | Uint8Array): Uint8Array {
+  let key: Uint8Array = typeof secret === 'string' ? utf8.encode(secret) : secret
+  if (key.length > 64) key = digest([key])
   const pad = (value: number) => Uint8Array.from({ length: 64 }, (_, i) => (key[i] ?? 0) ^ value)
   return digest([pad(0x5c), digest([pad(0x36), utf8.encode(text)])])
 }

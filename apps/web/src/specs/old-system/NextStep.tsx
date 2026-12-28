@@ -5,6 +5,7 @@
 import { useTranslation } from 'react-i18next'
 import type { OldSystem, OldSystemNext, OldSystemStepName } from '@nexgile/platform-client'
 import { AlertCard } from '../components/AlertCard'
+import { SENTENCE_LIMIT } from '../components/piece-text'
 import { usd } from '../recovery/model'
 import { AUTO_ERROR_KEYS, reasonWords, STEP_KEYS, stepOf } from './model'
 
@@ -27,6 +28,13 @@ const NEXT_KEYS = {
   },
 } as const
 export const nextKeys = ({ step, action }: Pick<OldSystemNext, 'step' | 'action'>) => NEXT_KEYS[step][action === 'plan' ? 'plan' : 'start']
+
+/** A card cuts a long text, so what does not fit in it whole stands under it: who has to say something first, or what is spent. */
+export function inCard(sentences: readonly string[]): { text: string; below: string } {
+  let fit = 1
+  while (fit < sentences.length && Array.from(sentences.slice(0, fit + 1).join(' ')).length <= SENTENCE_LIMIT) fit++
+  return { text: sentences.slice(0, fit).join(' '), below: sentences.slice(fit).join(' ') }
+}
 
 export function NextStep({ system, mayStart, mayBudget, acceptHref, onGo, onShow, onAuto }: {
   system: Pick<OldSystem, 'steps' | 'next' | 'auto'>
@@ -55,20 +63,21 @@ export function NextStep({ system, mayStart, mayBudget, acceptHref, onGo, onShow
     // only who manages the project says what a recovery run may cost, and its own page asks for it
     const waitsForAmount = (next.step === 'write' || next.step === 'check') && next.action === 'start' && !mayBudget && next.money !== null && next.money.budgetUsd === null
     const again = next.action !== 'plan' ? reasonWords(stepOf(system, next.step)) : null
-    const text = [
+    const sentences = [
       again && stepOf(system, next.step).state === 'needs_you' ? t(again.key, again.values) : t(keys.text),
       ...(estimate ? [t('specs.oldSystem.next.cost', { low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })] : []),
       ...(spentUsd > 0 ? [t('specs.oldSystem.next.spent', { spent: usd(spentUsd) })] : []),
       ...(waitsForAmount && mayStart ? [t('specs.oldSystem.next.amountFirst')] : []),
-    ].join(' ')
+    ]
     if (!mayStart) {
       return (
         <div className="flex min-w-0 flex-col gap-1" data-old-next={`${next.step} ${next.action}`}>
-          <p className="text-label-sm wrap-anywhere"><span className="font-semibold">{t(keys.title)}</span> {text} {t('specs.oldSystem.next.reader')}</p>
+          <p className="text-label-sm wrap-anywhere"><span className="font-semibold">{t(keys.title)}</span> {sentences.join(' ')} {t('specs.oldSystem.next.reader')}</p>
           {autoLine}
         </div>
       )
     }
+    const { text, below } = inCard(sentences)
     return (
       <div className="flex min-w-0 flex-col gap-1.5" data-old-next={`${next.step} ${next.action}`}>
         <AlertCard
@@ -78,6 +87,7 @@ export function NextStep({ system, mayStart, mayBudget, acceptHref, onGo, onShow
           main={waitsForAmount ? { label: t('specs.oldSystem.next.show'), onPress: () => onShow(next.step) } : { label: t(next.action === 'plan' || (next.action === 'start' && stepOf(system, next.step).state === 'not_begun') ? keys.button : 'specs.oldSystem.next.goOn'), onPress: () => onGo(next) }}
           {...(mayBudget && !goesOn ? { quiet: { label: t('specs.oldSystem.auto.button'), onPress: onAuto } } : {})}
         />
+        {below !== '' && <p className="text-label-sm text-foreground/70 wrap-anywhere" data-old-next-more="">{below}</p>}
         {autoLine}
       </div>
     )

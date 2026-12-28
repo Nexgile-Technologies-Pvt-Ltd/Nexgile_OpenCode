@@ -10,6 +10,7 @@ from nexgile_adk._yaml import Json
 from nexgile_adk.data import Fields, maybe_shape, shape_of
 from nexgile_adk.entries import Action, BusinessObject, Read, Rule
 from nexgile_adk.part import (
+    Amount,
     Duration,
     Money,
     Part,
@@ -18,6 +19,7 @@ from nexgile_adk.part import (
     Used,
     Value,
     checked_id,
+    maybe_amount,
     maybe_duration,
     money_fields,
     place_of_caller,
@@ -156,6 +158,9 @@ def agent(
     instructions: str,
     prompts: Sequence[Prompt | Read | str] | None = None,
     model: Model | str,
+    model_labels: Sequence[str] | str | None = None,
+    temperature: Amount | None = None,
+    top_p: Amount | None = None,
     mode: Literal["read", "act"],
     tools: Sequence[Read | Action | Rule | str] = (),
     knows: Sequence[BusinessObject | Rule | str] | None = None,
@@ -189,12 +194,16 @@ def agent(
     step; the step ends before the call that would pass the budget, which is also for its helpers. ``team`` says whom it can ask,
     ``memory`` what it remembers from one case for the next one, and ``chat`` who may talk with it. ``sign_of_life`` is a question that changes
     nothing, such as "Which refunds do you take care of?": the agent is asked it from time to time, without a tool, to see that it answers.
+    Each model of the agent and of its helpers has the ``model_labels``, such as "eu": one without them never answers for it. ``temperature`` ("0" to
+    "2") and ``top_p`` ("0" to "1") say how different the answers may be, as far as the area lets an agent go; choose one of the two.
     ``prompts`` are prompts of MCP servers that belong to the instructions: a read with ``call.prompt``, or ``prompt(read, values)``.
     """
     used = Used()
     asked = None if prompts is None else [one if isinstance(one, Prompt) else prompt(one) for one in prompts]
     value = written(
         id=checked_id(id, "an agent"), title=title_from(id, title), description=description, role=role, instructions=instructions, model=used.id(model),
+        model_labels=None if model_labels is None else [model_labels] if isinstance(model_labels, str) else list(model_labels),
+        temperature=maybe_amount(temperature), top_p=maybe_amount(top_p),
         mode=mode, tools=[used.ref(tool) for tool in tools], prompts=None if asked is None else [one.value for one in asked],
         knows=None if knows is None else [used.ref(entry) for entry in knows],
         skills=None if skills is None else [used.id(one) for one in skills], memory=None if memory is None else memory.value,

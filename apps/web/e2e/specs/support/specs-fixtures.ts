@@ -153,7 +153,7 @@ export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPr
         if (me.id !== userId) throw new Error(`specsTeam: ${member.email} signed in as ${me.id}, accepted the invitation as ${userId}`)
         team.people[member.email] = person
       }
-      if (process.env.NEXGILE_E2E_NEW_SCREENS === '1') await setNewScreens(team, true)
+      if (HAS_NEW_SCREENS) await setNewScreens(team, true)
       return team
     })
     for (const person of opened) await person.context.close().catch(() => {})
@@ -229,6 +229,9 @@ export async function apiTokenOf(team: Pick<SpecsTeam, 'orgId'>, email: string, 
   }
 }
 
+/** Whether this run has the new screens on for every team. */
+export const HAS_NEW_SCREENS = process.env.NEXGILE_E2E_NEW_SCREENS === '1'
+
 /** Switches the new screens on or off for the team's organisation, and waits until its people are told so. An open page follows within a minute, a loaded one at once. */
 export async function setNewScreens(team: SpecsTeam, isOn: boolean): Promise<void> {
   await setFlag('specs.new_screens', ...(isOn ? ['--enabled', 'true', '--allow-org', team.orgSlug] : ['--deny-org', team.orgSlug]))
@@ -284,6 +287,14 @@ export async function openSpec(page: Page, team: Pick<SpecsTeam, 'orgSlug'> & Gu
   await showThisPage(page)
 }
 
+/** The search over the tree. On the new screens the tree of a document is folded in a narrow window: then the keys open it. */
+export async function searchBox(page: Page): Promise<Locator> {
+  const box = page.locator('[data-search-input]')
+  if (!(await box.isVisible())) await page.keyboard.press('Control+Shift+F')
+  await expect(box).toBeVisible()
+  return box
+}
+
 /**
  * On a document's page of the new screens (PGE-1) the agent stands beside the text until somebody chooses otherwise. The
  * tools and panels of the page are on the tab This page. Does nothing on a page of before, and on a phone.
@@ -291,4 +302,14 @@ export async function openSpec(page: Page, team: Pick<SpecsTeam, 'orgSlug'> & Gu
 export async function showThisPage(page: Page): Promise<void> {
   const tab = page.locator('[data-frame-tab="page"]')
   if (await tab.isVisible()) await tab.click()
+}
+
+/** The same in a narrow window, where the panel lies over the text: `look` sees it, and then it is closed again. */
+export async function inPanel(page: Page, look: () => Promise<void>): Promise<void> {
+  const open = page.locator('.frame-bar [data-frame-open]')
+  const isOver = await open.isVisible()
+  if (isOver) await open.click()
+  await showThisPage(page)
+  await look()
+  if (isOver) await page.locator('[data-frame-close-panel]').click()
 }

@@ -25,11 +25,11 @@ const TRIES = 2
 export function modelJudge(models: Pick<ModelClient, 'call'>, areaId: () => string, modelOf?: (role: string) => string | null): Judge {
   return {
     rate: (input, signal) => rate(input, { models, areaId: areaId(), modelOf }, signal),
-    async ask({ question, input, output }, signal) {
+    async ask({ question, input, output, labels }, signal) {
       const messages: ModelMessage[] = [{ role: 'user', text: [`The question: ${question}`, markAsData('what the program had to work with', JSON.stringify(input, null, 2)), markAsData('what the program wrote', JSON.stringify(output, null, 2))].join('\n\n') }]
       const costs: string[] = []
       for (let left = TRIES; ; left--) {
-        const answer = await models.call({ areaId: areaId(), releaseDigest: '', role: JUDGE_ROLE, instructions: INSTRUCTIONS, messages, tools: [], maxOutputTokens: MOST_TOKENS }, signal)
+        const answer = await models.call({ areaId: areaId(), releaseDigest: '', role: JUDGE_ROLE, instructions: INSTRUCTIONS, messages, tools: [], maxOutputTokens: MOST_TOKENS, ...(labels?.length && { labels }) }, signal)
         if (answer.kind === 'failed') throw new Error(`The model that judges did not answer. ${answer.message}`)
         costs.push(answer.costUsd ?? '0')
         const read = readAnswer(answer.message.text, VERDICT)

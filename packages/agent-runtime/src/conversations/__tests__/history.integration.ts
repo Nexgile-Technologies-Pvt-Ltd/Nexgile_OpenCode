@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaul
 import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import type { ModelRequest } from '../../contracts/index.ts'
 import { cleanUp, verifyRecord } from '../../record/index.ts'
-import { listAreaEvents, listSummaries, sha256 } from '../../store/index.ts'
+import { addSummary, listAreaEvents, listSummaries, sha256 } from '../../store/index.ts'
 import { MemoryGateway, type Reply, type ScriptedAnswer, type ScriptedModel } from '../../testing/index.ts'
 import { conversationAsMarkdown, type MessageTaken } from '../index.ts'
 import { DAY_MS, MIA, placesWith, TalkWorld, textOf, TOM } from './world.ts'
@@ -86,8 +86,9 @@ describe('a long conversation', () => {
       type: 'conversation.heard', v: 1, step: 'answer', turn: 13, from: 5, leftOut: null, noSummary: null, summary: { number: 1, digest: sha256(summary!.body), upTo: 4, isCorrected: false, isNew: true },
     })])
     // both calls stand in the record, and count for the answer
-    expect((await t.w.events(thirteen.runId)).filter(({ type }) => type === 'model.called')).toHaveLength(2)
-    expect((await t.answerNow(thirteen)).tokens).toBeGreaterThan((await t.answerNow(twelve)).tokens)
+    const calls = (await t.w.events(thirteen.runId, 'model.called')) as Array<{ usage: { input: number; output: number } }>
+    expect(calls).toHaveLength(2)
+    expect((await t.answerNow(thirteen)).tokens).toBe(calls.reduce((sum, { usage: { input, output } }) => sum + input + output, 0))
   })
 
   test('has a new summary only when four more messages have no room, and each goes on from the one before', async () => {
@@ -160,9 +161,11 @@ describe('a long conversation', () => {
   })
 
   test('is summed up by the model that the package names', async () => {
-    await t.activate((agent) => agent.replace(HISTORY, 'history: { last: 1, model: small }'))
+    await t.activate((agent) => agent.replace(HISTORY, 'history: { last: 1, model: small }').replace('\nmodel: main\n', '\nmodel: main\ntemperature: "0.9"\nmodel_labels: [eu]\n'))
     const model = talks('Noted.')
     await talk(some(1, 6))
+    // it reads what the agent reads, and is no answer that may go far from the usual words
+    expect(model.requests.map(({ temperature, labels }) => [temperature, labels])).toEqual([...Array(5).fill([0.9, ['eu']]), [undefined, ['eu']], [0.9, ['eu']]])
     expect(model.requests.map((request) => [isSummary(request), request.role])).toEqual([[false, 'main'], [false, 'main'], [false, 'main'], [false, 'main'], [false, 'main'], [true, 'small'], [false, 'main']])
   })
 })
@@ -543,6 +546,11 @@ describe('when something stops in the middle', () => {
     expect([summaries, answers]).toEqual([2, 2])
     expect(await summariesOf(next.conversation)).toHaveLength(1)
     expect(await heardEvents(next.runId)).toHaveLength(1)
+    // stopped between the row and the note of the engine, the run writes it once more: the first one counts
+    const [first] = await summariesOf(next.conversation)
+    const again = { ...first!, body: new Uint8Array([1]), at: first!.madeAt }
+    expect(await t.w.t.store.inArea('finance', (tx) => addSummary(tx, again))).toEqual(first!)
+    expect(await t.w.t.store.inArea('finance', (tx) => addSummary(tx, { ...again, runId: twelve.runId }))).toBeNull()
   })
 
   test('killed fifty times at any moment: every message has one answer, no summary is lost and none is there twice', async () => {
@@ -687,6 +695,23 @@ describe('after the days of the area', () => {
     expect(textOf(await t.answer(waits))).toBe('Done.')
     expect(await clean()).toEqual([1, 0, 0])
     expect((await verify(waits.runId)).problem).toBeNull()
+  })
+  test('nor does anything leave a summary meanwhile', async () => {
+    talks('Noted.')
+    const eight = await talk(some(1, 8))
+    at(20)
+    const seventeen = await talk(some(9, 17), eight)
+    let go = (): void => {}
+    const gate = new Promise<void>((resolve) => (go = resolve))
+    talks(async () => (await gate, 'Done.'))
+    const waits = await t.send(seventeen.conversation, 'The next one')
+    await t.w.until(async () => (await t.answerNow(waits)).state === 'works')
+    ;[t.messageDays, t.summaryDays] = [10, 15]
+    expect(await clean()).toEqual([0, 0, 0])
+    expect(await summariesOf(waits.conversation)).toHaveLength(2)
+    go()
+    await t.answer(waits)
+    expect(await clean()).toEqual([8, 2, 0])
   })
   test('what the engine keeps of a summary that nobody uses goes too, and an answer that has read a deleted file is not tried again', async () => {
     let conversation = ''

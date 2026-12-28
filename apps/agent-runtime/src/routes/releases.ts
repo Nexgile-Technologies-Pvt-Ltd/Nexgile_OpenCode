@@ -51,6 +51,8 @@ const Missing = {
   missingConnections: z.array(z.string()),
   /** Roles of models that it needs and the settings of the area do not name. Until they do, it cannot be activated. */
   missingModels: z.array(z.string()),
+  /** Roles whose models all lack a label that an agent asks for in its file: none of them would answer for it. Until one has it, the release cannot be activated. Not there when it lacks none. */
+  missingLabels: z.array(z.object({ role: z.string(), agent: z.string(), labels: z.array(z.string()) })).optional(),
   /** Roles that stand in for a model. It works without them, until that model is away. */
   missingReserves: z.array(z.string()),
   /** Its agents and workflows that call a system and may not. Each of these calls is refused until an administrator gives the access. Empty in an area for tests. */
@@ -73,9 +75,14 @@ const Missing = {
     /** It asks people outside, and the area names no domain yet. */
     hasNoDomain: z.boolean(),
   }).nullable(),
+  /**
+   * Knowledge bases of the area in which the package searches and that it cannot use as it needs. `not_there`: nobody has made it. `not_open`:
+   * it does not name this package. `not_approved`: it does not decide yet, because its owner has approved no version, or not for these days.
+   */
+  missingBases: z.array(z.object({ base: z.string(), connections: z.array(z.string()), why: z.enum(['not_there', 'not_open', 'not_approved']) })).optional(),
 }
 /** What of `Missing` is not there when nothing is missing. */
-const lacking = ({ features, accounts }: ReleaseMissing) => ({ ...(features.length > 0 && { missingFeatures: features }), ...(accounts.length > 0 && { missingAccounts: accounts }) })
+const lacking = ({ labels, features, accounts, bases }: ReleaseMissing) => ({ ...(labels.length > 0 && { missingLabels: labels }), ...(features.length > 0 && { missingFeatures: features }), ...(accounts.length > 0 && { missingAccounts: accounts }), ...(bases.length > 0 && { missingBases: bases }) })
 
 /** Why the tests of a release are no proof in this area: `failed`, `too_old`, `another_model`, `no_report`. `docs/agents/test-report.md` has all of them. */
 const TestsReason = z.object({ code: z.string(), message: z.string() })
@@ -129,7 +136,9 @@ const CODES: Record<Reason, HttpErrorCode> = {
   release_revoked: 'conflict',
   missing_connections: 'conflict',
   missing_models: 'conflict',
+  missing_labels: 'conflict',
   missing_features: 'conflict',
+  missing_bases: 'conflict',
   tests_not_passed: 'conflict',
   another_is_active: 'conflict',
   release_unusable: 'conflict',
@@ -275,13 +284,13 @@ export const releaseRoutes = [
     path: '/api/v1/areas/:area/releases/:release/activate',
     summary: 'New runs of the package take this release from now on, and open runs stay with theirs. An older one is activated in the same way. `instead` is the id of the release that you saw as the active one, or null for none: when it is another one by now, nothing changes.',
     body: z.strictObject({ reason: Why, instead: Id.nullable().optional() }),
-    answer: z.object({ release: Release, /** The one that was active before. */ before: Release.nullable(), missingReserves: Missing.missingReserves, missingAccess: Missing.missingAccess, missingAsks: Missing.missingAsks, missingAccounts: Missing.missingAccounts, /** When you step back to a release whose tests have become too old, or whose exception has ended: it works all the same. */ warnings: z.array(TestsReason) }),
+    answer: z.object({ release: Release, /** The one that was active before. */ before: Release.nullable(), missingReserves: Missing.missingReserves, missingAccess: Missing.missingAccess, missingAsks: Missing.missingAsks, missingAccounts: Missing.missingAccounts, missingBases: Missing.missingBases, /** When you step back to a release whose tests have become too old, or whose exception has ended: it works all the same. */ warnings: z.array(TestsReason) }),
     handle: async ({ runtime, area, caller, params, body }) => {
       const result = await runtime.releases.activate({ areaId: area, releaseId: params.release, actor: actorOf(caller), ...body })
       if (result.kind === 'refused') throw refused(result)
       const { before, missing } = result
       const [release, previous] = await runtime.store.inArea(area, (tx) => described(tx, [result.release, ...(before ? [before] : [])]), 'releases.get')
-      return { release: release!, before: previous ?? null, missingReserves: missing.reserves, missingAccess: missing.access, missingAsks: missing.asks, ...(missing.accounts.length > 0 && { missingAccounts: missing.accounts }), warnings: result.warnings }
+      return { release: release!, before: previous ?? null, missingReserves: missing.reserves, missingAccess: missing.access, missingAsks: missing.asks, ...lacking({ ...missing, features: [] }), warnings: result.warnings }
     },
   }),
   route({

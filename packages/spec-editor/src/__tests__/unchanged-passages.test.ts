@@ -124,6 +124,127 @@ describe('the words are others', () => {
   })
 })
 
+describe('what stands in the place of changed words', () => {
+  /** The words that something else would be written for. */
+  const place = (doc: Y.Doc, anchor: SpecAnchor): string | null => {
+    const [at] = A.passagesNow(doc, KIND, [JSON.parse(JSON.stringify(anchor)) as SpecAnchor])
+    return at ? A.read(doc, KIND).textBetween(at.from, at.to, '\n') : null
+  }
+  /** As a person types: the first letter takes the place of what is marked, and the others follow it. */
+  const retype = (doc: Y.Doc, anchor: SpecAnchor, text: string) => {
+    let at = A.resolveAnchor(doc, KIND, anchor)!.from
+    change(doc, anchor, (tr, { from, to }) => tr.insertText(text[0]!, from, to))
+    for (const letter of text.slice(1)) A.edit(doc, KIND, (tr) => tr.insertText(letter, ++at), 'test')
+  }
+
+  test('unchanged words are the passage itself', () => {
+    const doc = open()
+    const anchor = anchorOf(doc, 'fast enough', 'check the prices ')
+    expect(A.passagesNow(doc, KIND, [anchor])).toEqual(A.unchangedPassages(doc, KIND, [anchor]))
+    expect(A.passagesNow(doc, KIND, [])).toEqual([])
+  })
+
+  test('words typed anew, with one letter in common: all of the new words, not that letter', () => {
+    const doc = open()
+    const anchor = anchorOf(doc, 'check the prices', 'THE SYSTEM SHALL ', ' fast enough\nTHE')
+    retype(doc, anchor, 'compare all prices')
+    // what a comment points at
+    const at = A.resolveAnchor(doc, KIND, anchor)!
+    expect(A.read(doc, KIND).textBetween(at.from, at.to)).toBe('c')
+    expect(place(doc, anchor)).toBe('compare all prices')
+  })
+
+  test('at the start and at the end of a paragraph, and all of a cell', () => {
+    for (const [exact, prefix, text] of [
+      ['WHEN a price has changed', '', 'Whenever a price goes up'],
+      ['fast enough', 'check the prices ', 'fairly soon'],
+      ['say so', 'price has changed THE SYSTEM SHALL ', 'show it'],
+      ['retries', '', 'repeats'],
+      ['10', 'timeout\n', '1 second'],
+      ['Requirements Document', '', 'Rules'],
+    ] as const) {
+      const doc = open()
+      const anchor = anchorOf(doc, exact, prefix)
+      retype(doc, anchor, text)
+      expect([exact, place(doc, anchor)]).toEqual([exact, text])
+    }
+  })
+
+  test('its first words taken away and others written in front of the rest: they belong to it', () => {
+    for (const [exact, prefix, gone, text, words] of [
+      ['check the prices', 'THE SYSTEM SHALL ', 'check the', 'compare all', 'compare all prices'],
+      ['WHEN a price has changed', '', 'WHEN a', 'As soon as the', 'As soon as the price has changed'],
+      // half a word
+      ['check the prices', 'THE SYSTEM SHALL ', 'ch', 'cross-ch', 'cross-check the prices'],
+    ] as const) {
+      const doc = open()
+      const anchor = anchorOf(doc, exact, prefix, exact.startsWith('check') ? ' fast enough\nTHE' : '')
+      const at = A.resolveAnchor(doc, KIND, anchor)!.from
+      A.edit(doc, KIND, (tr) => tr.delete(at, at + gone.length), 'test')
+      A.edit(doc, KIND, (tr) => tr.insertText(text, at), 'test')
+      expect([exact, place(doc, anchor)]).toEqual([exact, words])
+    }
+  })
+
+  test('beside a few letters, which stand in many places: they count at the start and at the end of the paragraph', () => {
+    const line = 'The old price, the new price and the list go out.'
+    for (const [exact, edits, words] of [
+      // `The ` stands before it: words in front of what is left of it
+      ['old price', [[4, 8, ''], [4, 4, 'one ']], 'one price'],
+      ['old price', [[4, 13, 'o'], [5, 5, 'ne of the prices']], 'one of the prices'],
+      // ` out.` stands behind it
+      ['go', [[42, 44, 'g'], [43, 43, 'et all of it']], 'get all of it'],
+    ] as const) {
+      const few = A.fromMarkdown(`# Rules\n\n${line}\n`, 'product')
+      const { from, to } = A.findQuote(few, 'product', { exact, prefix: '', suffix: '' })
+      const start = from! - line.indexOf(exact)
+      const anchor = A.anchorAt(few, 'product', from!, to!)
+      for (const [a, b, text] of edits) A.edit(few, 'product', (tr) => (text ? tr.insertText(text, start + a, start + b) : tr.delete(start + a, start + b)), 'test')
+      const [at] = A.passagesNow(few, 'product', [anchor])
+      expect(A.read(few, 'product').textBetween(at!.from, at!.to)).toBe(words)
+    }
+  })
+
+  test('the words beside it changed too: as far as they still stand, and never half a word', () => {
+    const doc = open()
+    const anchor = anchorOf(doc, 'check the prices', 'THE SYSTEM SHALL ', ' fast enough\nTHE')
+    change(doc, anchorOf(doc, 'fast enough', 'check the prices '), (tr, at) => tr.insertText('soon', at.from, at.to))
+    change(doc, anchorOf(doc, 'THE SYSTEM', 'write it to the log\n', ' SHALL check the prices soon'), (tr, at) => tr.insertText('IT', at.from, at.to))
+    retype(doc, anchor, 'compare prices')
+    expect(place(doc, anchor)).toBe('compare')
+  })
+
+  test('its first letters taken away together with what stood before it: no half word is left', () => {
+    const doc = open()
+    const anchor = anchorOf(doc, 'check the prices', 'THE SYSTEM SHALL ', ' fast enough\nTHE')
+    change(doc, anchor, (tr, { from }) => tr.delete(from - 2, from + 2))
+    expect(place(doc, anchor)).toBe('SHALeck the prices')
+  })
+
+  test('what somebody else wrote in front of it is not a part of it', () => {
+    const doc = open()
+    const anchor = anchorOf(doc, 'check the prices', 'THE SYSTEM SHALL ', ' fast enough\nTHE')
+    change(doc, anchor, (tr, { from }) => tr.insertText('always ', from))
+    change(doc, anchor, (tr, { from }) => tr.insertText('ly', from + 5))
+    expect(place(doc, anchor)).toBe('checkly the prices')
+  })
+
+  test('a paragraph that was cut in two: the part that is left on its line', () => {
+    const doc = open()
+    const anchor = anchorOf(doc, 'check the prices', 'THE SYSTEM SHALL ', ' fast enough\nTHE')
+    change(doc, anchor, (tr, { from }) => tr.split(from + 6, 2))
+    expect(place(doc, anchor)).toBe('check ')
+  })
+
+  test('words that went are null', () => {
+    const doc = open()
+    const anchor = anchorOf(doc, 'fast enough', 'check the prices ')
+    change(doc, anchor, (tr, { from, to }) => tr.delete(from, to))
+    expect(place(doc, anchor)).toBeNull()
+    expect(place(A.fromMarkdown('# Other\n', KIND), anchor)).toBeNull()
+  })
+})
+
 test('300 passages after 30 random edits each: found where they went, or not at all', () => {
   let found = 0
   for (let seed = 1; seed <= 300; seed++) {

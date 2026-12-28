@@ -273,6 +273,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   sourceQuestions: 'specs',
   // The page where a spec begins with one question (docs/cloud/home.md).
   start: 'specs',
+  // HLP-2 (#1888). The page New change of a project, and the one card with which the agent answers
+  newChange: 'specs',
   // A spec as epic, stories and tasks (docs/specs/work-items.md).
   plan: 'specs',
   // Specs product: DBR epic (imported databases, DBR-1.2).
@@ -483,7 +485,9 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // LIV-4: the cards of an answer's helpers, by their state and by why one did not simply finish.
   'specs.agent.chat.helpers.*': 'apps/web/src/specs/agent/chat/helpers.ts',
   // DFT-3: the names of the sides of a difference in a sentence, what a side says when it says nothing, and why an answer was not kept.
+  'specs.differences.again.*': 'apps/web/src/specs/differences/follows.ts',
   'specs.differences.answers.change.*': 'apps/web/src/specs/differences/DifferenceView.tsx',
+  'specs.differences.changes.part.*': 'apps/web/src/specs/differences/follows.ts',
   'specs.differences.chip.from.*': 'apps/web/src/specs/differences/model.ts',
   'specs.differences.lost.*': 'apps/web/src/specs/differences/DifferenceView.tsx',
   'specs.differences.side.*': 'apps/web/src/specs/differences/model.ts',
@@ -552,6 +556,16 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.store.delete.*': 'apps/web/src/studio/store/Decide.tsx',
   'studio.store.takeBack.*': 'apps/web/src/studio/store/Decide.tsx',
   'studio.store.withdraw.*': 'apps/web/src/studio/store/Decide.tsx',
+  // FLW-8: why a file or a part of it did not come in, what a drawing says that a workflow cannot, and what was done with a note.
+  'studio.notes.colours.*': 'apps/web/src/studio/notes/NotePanel.tsx',
+  'studio.asFile.as.*': 'apps/web/src/studio/as-file/SaveAsFileDialog.tsx',
+  'studio.asFile.left.*': 'apps/web/src/studio/as-file/TakeInFile.tsx',
+  'studio.asFile.other.*': 'apps/web/src/studio/as-file/taking.ts',
+  'studio.asFile.refused.*': 'apps/web/src/studio/as-file/taking.ts',
+  'studio.asFile.bpmn.left.*': 'apps/web/src/studio/as-file/taking.ts',
+  'studio.asFile.bpmn.note.*': 'apps/web/src/studio/as-file/taking.ts',
+  'studio.asFile.bpmn.refused.*': 'apps/web/src/studio/as-file/taking.ts',
+  'studio.changes.notes.*': 'apps/web/src/studio/changes/NoteLines.tsx',
   'studio.changes.count.*': 'apps/web/src/studio/changes/values.ts',
   'studio.changes.part.*': 'apps/web/src/studio/changes/places.ts',
   'studio.changes.inside.*': 'apps/web/src/studio/changes/places.ts',
@@ -577,6 +591,11 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.code.mark.*': 'apps/web/src/studio/code/FileList.tsx',
   'studio.code.newFile.about.*': 'apps/web/src/studio/code/NewFile.tsx',
   'studio.code.newFile.kinds.*': 'apps/web/src/studio/code/NewFile.tsx',
+  'studio.ready.about.*': 'apps/web/src/studio/ready/ReadyDialog.tsx',
+  'studio.ready.group.*': 'apps/web/src/studio/ready/ReadyDialog.tsx',
+  'studio.reshape.days.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
+  'studio.reshape.merge.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
+  'studio.reshape.sums.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
   'studio.judges.check.*': 'apps/web/src/studio/changes/values.ts',
   'studio.judges.lines.*': 'apps/web/src/studio/judges/JudgeForm.tsx',
   'studio.judges.sees.*': 'apps/web/src/studio/judges/JudgeForm.tsx',
@@ -595,6 +614,15 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.map.history.*': 'apps/web/src/studio/ontology/EntryView.tsx',
   'studio.map.kind.*': 'apps/web/src/studio/ontology/entry-words.ts',
   'studio.map.point.*': 'apps/web/src/studio/ontology/EntryView.tsx',
+  'studio.map.questions.condition.op.*': 'apps/web/src/studio/ontology/questions/form-parts.tsx',
+  'studio.map.questions.condition.person.*': 'apps/web/src/studio/ontology/questions/form-parts.tsx',
+  'studio.map.questions.database.why.*': 'apps/web/src/studio/ontology/questions/DatabasePage.tsx',
+  'studio.map.questions.form.how.*': 'apps/web/src/studio/ontology/questions/NumberFields.tsx',
+  'studio.map.questions.may.*': 'apps/web/src/studio/ontology/questions/TableFields.tsx',
+  'studio.map.questions.mayToo.*': 'apps/web/src/studio/ontology/questions/AskedCards.tsx',
+  'studio.map.questions.newNumber.lacks.*': 'apps/web/src/studio/ontology/questions/NumberPage.tsx',
+  'studio.map.questions.views.*': 'apps/web/src/studio/ontology/MapView.tsx',
+  'studio.map.questions.work.*': 'apps/web/src/studio/ontology/questions/Working.tsx',
   'studio.map.refused.*': 'apps/web/src/studio/ontology/map-words.ts',
   'studio.map.results.count.*': 'apps/web/src/studio/ontology/FilePage.tsx',
   'studio.map.results.leftOut.*': 'apps/web/src/studio/ontology/FilePage.tsx',

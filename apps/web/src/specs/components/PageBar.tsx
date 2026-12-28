@@ -8,15 +8,20 @@
  * top of the menu, because a finger has no tooltip.
  *
  * On a phone the menu is a sheet from below, and still the same menu: arrow keys, Home, End, a letter, Escape.
+ *
+ * With more entries than fit a look the menu has a search over them (PGE-2): whatever is typed goes there, and Enter does the
+ * first entry that is left. Shift+F10 on the name of the page (`data-names-page`), which is where a keyboard stands after a
+ * page has opened, opens the menu too.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
-import { Check, Ellipsis, type LucideIcon } from 'lucide-react'
+import { Check, Ellipsis, Search, type LucideIcon } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatList } from '../../format'
 import { initialsOf } from '../../initials'
+import { holdsWords } from '../../shell/find-words'
 import { navigateShell } from '../../shell/router'
 import { fitBar, wholeBar, type BarFit } from './page-bar-fit'
 import { RingAround } from './RingAround'
@@ -96,6 +101,8 @@ export interface PageBarProps {
 
 /** More faces than this are a number. */
 export const PAGE_BAR_FACES = 3
+/** A menu with more entries than this can be searched. */
+export const PAGE_BAR_SEARCH_FROM = 12
 /** The menu names this many people. */
 const NAMED_PEOPLE = 20
 const PHONE = '(max-width: 39.99rem)'
@@ -166,7 +173,7 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
 
   return (
     <header ref={bar} className="page-bar" data-page-bar="">
-      <Name ref={isHeading ? headingRef : undefined} tabIndex={isHeading ? -1 : undefined} dir="auto" className="page-bar-title" title={title} data-cut={fit.title === 'cut' ? '' : undefined} data-bar-part="title">{title}</Name>
+      <Name ref={isHeading ? headingRef : undefined} tabIndex={isHeading ? -1 : undefined} data-names-page={isHeading ? '' : undefined} dir="auto" className="page-bar-title" title={title} data-cut={fit.title === 'cut' ? '' : undefined} data-bar-part="title">{title}</Name>
       {state && (
         <span className="page-bar-state" data-tone={state.tone ?? 'neutral'} title={state.label} data-cut={fit.state === 'cut' ? '' : undefined} data-bar-part="state">
           {state.icon && <state.icon aria-hidden="true" className="size-3.5 shrink-0" />}
@@ -193,16 +200,11 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
         )}
         {buttons.map((action, index) => <BarButton key={action.id} action={action} isOut={index >= fit.actions} />)}
         {fit.menu && (
-          <MoreMenu dots={dots} menu={menu} label={menuWords} goesOn={goesOn !== undefined} data={{ 'data-bar-part': 'menu', 'data-page-bar-menu': '' }}>
+          <MoreMenu dots={dots} menu={menu} first={inMenu} isOfPage label={menuWords} goesOn={goesOn !== undefined} data={{ 'data-bar-part': 'menu', 'data-page-bar-menu': '' }}>
             {about.length > 0 && (
               <div className="page-bar-about">
                 {about.map(line => <span key={line.id} dir="auto" data-about={line.id}>{line.words}</span>)}
               </div>
-            )}
-            {inMenu.length > 0 && (
-              <Menu.Group data-bar-group="bar">
-                {inMenu.map(action => <BarEntry key={action.id} entry={action} from={dots.current} />)}
-              </Menu.Group>
             )}
           </MoreMenu>
         )}
@@ -215,6 +217,10 @@ const groupsOf = (menu: readonly PageBarGroup[]) => menu.map(group => ({ ...grou
 
 export interface MoreMenuProps {
   menu: readonly PageBarGroup[]
+  /** Entries before the groups: the buttons that a line has no room for. */
+  first?: readonly PageBarAction[]
+  /** It is the menu of the page: Shift+F10 on the page's name opens it too. */
+  isOfPage?: boolean
   /** Its button. */
   dots?: RefObject<HTMLButtonElement>
   className?: string
@@ -228,14 +234,38 @@ export interface MoreMenuProps {
 }
 
 /** The menu with three dots: of a page's line, and of a side sheet, which has a line of its own. */
-export function MoreMenu({ menu, dots, className = 'page-bar-button page-bar-dots', label, goesOn = false, data, children }: MoreMenuProps) {
+export function MoreMenu({ menu, first = [], isOfPage = false, dots, className = 'page-bar-button page-bar-dots', label, goesOn = false, data, children }: MoreMenuProps) {
   const { t } = useTranslation()
   const words = label ?? t('specs.pageBar.more')
   const own = useRef<HTMLButtonElement>(null)
   const button = dots ?? own
+  const [isOpen, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  /** The menu was opened from the name of the page: the focus goes back there. */
+  const openedFrom = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    if (!isOfPage) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!((event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu') || !(event.target instanceof HTMLElement) || !event.target.hasAttribute('data-names-page')) return
+      event.preventDefault()
+      openedFrom.current = event.target
+      setOpen(true)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [isOfPage])
+
+  const groups = groupsOf(menu)
+  const hasSearch = first.length + groups.reduce((sum, group) => sum + group.entries.length, 0) > PAGE_BAR_SEARCH_FROM
+  const found = (group?: string) => (entry: PageBarEntry | PageBarAction) => !hasSearch || holdsWords(query, entry.label, group ?? '')
+  const foundFirst = first.filter(found())
+  const foundGroups = groups.map(group => ({ ...group, entries: group.entries.filter(found(group.label)) })).filter(group => group.entries.length > 0)
   return (
-    <Menu.Root modal={useIsPhone()}>
-      <Menu.Trigger ref={button} className={className} aria-label={words} title={words} {...data}>
+    <Menu.Root modal={useIsPhone()} open={isOpen} onOpenChange={next => {
+      if (next) openedFrom.current = null
+      setOpen(next)
+    }}>
+      <Menu.Trigger ref={button} aria-haspopup={hasSearch ? 'dialog' : undefined} className={className} aria-label={words} title={words} {...data}>
         {goesOn ? <RingAround><Ellipsis className="size-4" /></RingAround> : <Ellipsis aria-hidden="true" />}
       </Menu.Trigger>
       <Menu.Portal>
@@ -246,22 +276,78 @@ export function MoreMenu({ menu, dots, className = 'page-bar-button page-bar-dot
           loop
           className="page-bar-menu"
           data-page-bar-entries=""
+          // A menu holds nothing but its entries: with a field over them it is a box with a menu in it
+          {...(hasSearch ? { role: 'dialog', 'aria-orientation': undefined, onKeyDownCapture: searchKeys } : {})}
           onCloseAutoFocus={event => {
+            setQuery('')
+            const name = openedFrom.current
+            openedFrom.current = null
+            if (name?.isConnected && (isFocusLost() || event.currentTarget instanceof HTMLElement && event.currentTarget.contains(document.activeElement))) {
+              event.preventDefault()
+              return name.focus({ preventScroll: true })
+            }
             // What was chosen has put the focus where the person goes on (a window, the agent's box)
             if (!isFocusLost() && event.currentTarget instanceof HTMLElement && !event.currentTarget.contains(document.activeElement)) event.preventDefault()
           }}
         >
           {children}
-          {groupsOf(menu).map(group => (
-            <Menu.Group key={group.id} aria-label={group.label} data-bar-group={group.id}>
-              {group.label && <div aria-hidden="true" className="page-bar-group">{group.label}</div>}
-              {group.entries.map(entry => <BarEntry key={entry.id} entry={entry} from={button.current} />)}
-            </Menu.Group>
-          ))}
+          {hasSearch && (
+            <label className="page-bar-search">
+              <Search aria-hidden="true" />
+              <input type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label={t('specs.pageBar.search')} placeholder={t('specs.pageBar.search')} autoComplete="off" spellCheck={false} data-page-bar-search="" />
+            </label>
+          )}
+          <div className="page-bar-groups" role={hasSearch ? 'menu' : 'none'} aria-label={hasSearch ? words : undefined}>
+            {foundFirst.length > 0 && (
+              <Menu.Group data-bar-group="bar">
+                {foundFirst.map(action => <BarEntry key={action.id} entry={action} from={button.current} />)}
+              </Menu.Group>
+            )}
+            {foundGroups.map(group => (
+              <Menu.Group key={group.id} aria-label={group.label} data-bar-group={group.id}>
+                {group.label && <div aria-hidden="true" className="page-bar-group">{group.label}</div>}
+                {group.entries.map(entry => <BarEntry key={entry.id} entry={entry} from={button.current} />)}
+              </Menu.Group>
+            ))}
+          </div>
+          {hasSearch && <p role="status" className="page-bar-none">{foundFirst.length + foundGroups.length === 0 && t('specs.pageBar.searchNone', { words: query.trim() })}</p>}
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>
   )
+}
+
+const ENTRIES = '[role="menuitem"]:not([data-disabled]), [role="menuitemcheckbox"]'
+
+/**
+ * The keys of a menu with a search. The menu would read a letter as the start of an entry, also one typed into the field: it goes
+ * into the field from everywhere. The arrows go on from the field to the entries.
+ */
+function searchKeys(event: ReactKeyboardEvent<HTMLElement>): void {
+  const box = event.currentTarget
+  const field = box.querySelector<HTMLInputElement>('[data-page-bar-search]')
+  if (!field || event.nativeEvent.isComposing) return
+  const isInField = event.target === field
+  const entries = [...box.querySelectorAll<HTMLElement>(ENTRIES)]
+  const goTo = event.key === 'ArrowDown' || (event.key === 'Tab' && !event.shiftKey) ? entries[0] : event.key === 'ArrowUp' ? entries.at(-1) : undefined
+  if (isInField && goTo) {
+    event.preventDefault()
+    event.stopPropagation()
+    goTo.focus()
+  } else if (isInField && event.key === 'Enter') {
+    event.preventDefault()
+    event.stopPropagation()
+    if (field.value.trim() !== '') entries[0]?.click()
+  } else if (isInField && event.key !== 'Escape') {
+    event.stopPropagation()
+  } else if (!isInField && ((event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey) || event.key === 'Backspace')) {
+    event.stopPropagation()
+    field.focus()
+  } else if (!isInField && event.key === 'ArrowUp' && event.target === entries[0]) {
+    event.preventDefault()
+    event.stopPropagation()
+    field.focus()
+  }
 }
 
 function widthsOf(bar: HTMLElement) {

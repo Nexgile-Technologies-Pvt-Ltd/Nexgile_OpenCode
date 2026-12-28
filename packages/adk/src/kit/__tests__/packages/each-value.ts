@@ -4,7 +4,7 @@
  * The types of the kit are written by hand. That this file compiles shows that they take each value that the format takes.
  * It is no sensible process: the format can read it, and its checks find a lot in it (an action on a draft, no policy).
  */
-import { action, agent, agentPackage, date, dateTime, email, file, judge, link, list, money, object, read, role, rule, sql, testCase, time, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, date, dateTime, email, fields, file, judge, link, list, money, number, object, read, role, rule, sql, testCase, time, workflow } from '@nexgile/adk'
 import { JUDGE_LANGUAGES, READY_JUDGES } from '@nexgile/agent-spec/schema'
 
 const LEAD = role('store-lead')
@@ -19,6 +19,16 @@ export const part = object('part', {
   ...OWNED,
   source: { ...FOUND, foundBy: { method: 'key' } },
 })
+
+// a column of each kind that no question ever touches
+const NEVER = { agentsMay: 'never' } as const
+export const box = object('box', {
+  table: 'store.boxes', key: ['id'],
+  fields: { id: 'text', count: 'integer', open: 'boolean', labels: list('text'), size: fields({ width: 'integer' }) },
+  questions: { connection: 'warehouse', columns: { id: NEVER, count: NEVER, open: NEVER, labels: NEVER, size: NEVER }, rows: [] },
+  state: 'approved', ...OWNED, source: FOUND,
+})
+export const boxes = number('boxes', { object: box, formula: ({ count }) => count(), state: 'approved', ...OWNED, source: [FOUND, { ...FOUND, place: 'boxes' }] })
 
 export const shelf = object('shelf', { key: ['shelfId'], fields: { shelfId: 'text', partId: 'text', cold: 'boolean' }, state: 'outdated', ...OWNED, source: { ...FOUND, foundBy: { method: 'description' } } })
 
@@ -180,5 +190,5 @@ export default agentPackage({
   owner: LEAD,
   connections: { stock: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [store, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, waits, judged],
+  contents: [store, boxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, waits, judged],
 })

@@ -25,7 +25,7 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and cloud.git_relay (RPO-9, off until its steps outside are done) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.run_steps (CWK-2, off until the screens that show the steps are there) and specs.new_screens (UIK-1, off until every new screen is there) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic)', () => {
+  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and cloud.git_relay (RPO-9, off until its steps outside are done) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.new_screens (UIK-1, off until every new screen is there) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
       ['cloud.git_relay', false, '2027-06-20'],
@@ -35,7 +35,6 @@ describe('the registry', () => {
       ['specs.knowledge_relay', false, '2027-06-20'],
       ['specs.knowledge_connected_sources', false, '2027-06-20'],
       ['specs.knowledge_recordings', false, '2027-06-20'],
-      ['specs.run_steps', false, '2027-06-25'],
       ['specs.new_screens', false, '2027-06-25'],
       ['studio.enabled', false, '2027-06-20'],
       // BAS-1: one for each group of "Studio without gaps"
@@ -160,6 +159,8 @@ describe('the registry', () => {
       'specs.differences.decide': 'specs.drift_differences',
       'specs.differences.handOver': 'specs.drift_differences',
       'specs.differences.reopen': 'specs.drift_differences',
+      'specs.differences.work': 'specs.drift_differences',
+      'specs.differences.takeTest': 'specs.drift_differences',
       'specs.releaseFixes.makeItem': 'specs.release_fixes',
       'specs.releaseFixes.close': 'specs.release_fixes',
       'specs.releaseFixes.open': 'specs.release_fixes',
@@ -278,6 +279,8 @@ describe('the registry', () => {
       // BTN-1: a customer's own application, with a sender's key
       'specs.feedback.send': 'specs.feedback_button',
       'specs.feedback.sendFile': 'specs.feedback_button',
+      // BTN-4: the alarms of a monitoring tool
+      'specs.feedback.alarm': 'specs.feedback_alarms',
       'specs.feedback.addAttachment': 'cloud.uploads',
       // AGT-4.2: a file attached to an Ask the agent question (its own switch specs.agent_chat_attachments is checked in the route)
       'specs.agentChats.createAttachment': 'cloud.uploads',
@@ -310,6 +313,9 @@ describe('the registry', () => {
       'specs.testCases.create': 'specs.tests',
       'specs.testCases.bulk': 'specs.tests',
       'specs.testCases.criteria': 'specs.tests',
+      // WRK-3: the tests at each line of a work item
+      'specs.lineTests.list': 'specs.tests',
+      'specs.lineTests.change': 'specs.tests',
       // DBR-7: cases from a file of another tool
       'specs.testCases.import': ['specs.test_case_import', 'specs.tests'],
       'specs.testCases.importTools': ['specs.test_case_import', 'specs.tests'],

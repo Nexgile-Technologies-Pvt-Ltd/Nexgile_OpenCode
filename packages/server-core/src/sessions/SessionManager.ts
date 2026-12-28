@@ -1,6 +1,6 @@
 import type { EventSink, RpcServer } from '@nexgile/server-core/transport'
 import { artifactSessionFacts } from '../artifacts/session-facts'
-import type { ISessionManager, IBrowserPaneManager, ExecutePromptAutomationInput, WorkflowCommandHandler, SessionActivityEvent, SessionSubtask, AdmittedMessage, MessageAdmission } from '@nexgile/server-core/handlers'
+import type { ISessionManager, IBrowserPaneManager, ExecutePromptAutomationInput, WorkflowCommandHandler, SessionActivityEvent, SessionSubtask, TryOutChildInput, TryOutChildResult, AdmittedMessage, MessageAdmission } from '@nexgile/server-core/handlers'
 import { RemoteBrowserPaneManager } from './RemoteBrowserPaneManager'
 import {
   type AgentEvent,
@@ -105,7 +105,7 @@ import * as hookChats from './session-manager/hook-chats'
 import * as skillProposals from './session-manager/skill-proposals'
 import * as promptSuggestions from './session-manager/prompt-suggestions'
 import * as eventStream from './session-manager/event-stream'
-import { costWithSubtasks, subtasksOf, waitedSubtasksOf } from './session-manager/delegation'
+import { costWithSubtasks, subtasksOf, tryOutInChild, waitedSubtasksOf } from './session-manager/delegation'
 import type { PendingPermissionAsk } from '../handlers/session-manager-interface'
 import * as transfer from './session-manager/transfer'
 import * as computerUse from './session-manager/computer-use'
@@ -1337,6 +1337,10 @@ export class SessionManager implements ISessionManager {
     return subtasksOf.call(this, sessionId)
   }
 
+  tryOutInChild(parentId: string, input: TryOutChildInput): Promise<TryOutChildResult> {
+    return tryOutInChild.call(this, parentId, input)
+  }
+
   costWithSubtasks(sessionId: string): number | undefined {
     return costWithSubtasks.call(this, sessionId)
   }
@@ -1625,7 +1629,7 @@ export class SessionManager implements ISessionManager {
   }
 
   /** THR-06: one plain request on the session's connection (the prompt-hook model), for a check of its work. */
-  askSessionModel(sessionId: string, request: { systemPrompt: string; prompt: string; signal?: AbortSignal; purpose?: string; timeoutMs?: number; maxTokens?: number; onText?: (delta: string) => void }): Promise<string> {
+  askSessionModel(sessionId: string, request: miniCompletion.SessionModelRequest): Promise<string> {
     return miniCompletion.askSessionModel.call(this, sessionId, request)
   }
 

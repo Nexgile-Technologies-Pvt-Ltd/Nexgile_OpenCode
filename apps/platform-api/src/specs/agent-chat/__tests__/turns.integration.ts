@@ -2532,10 +2532,10 @@ describe('TST-2.1: the agent drafts test cases', () => {
   })
 
   /** A turn of `who` that calls `calls` with its token, then ends done; answers the tool results and the ended answer. */
-  async function draftTurn(who: Person, calls: Array<Record<string, unknown>>, question = 'Draft test cases for the Lockout spec', opts: { context?: Record<string, unknown>; extra?: Record<string, unknown> } = {}) {
+  async function draftTurn(who: Person, calls: Array<Record<string, unknown>>, question = 'Draft test cases for the Lockout spec', opts: { context?: Record<string, unknown>; extra?: Record<string, unknown>; tool?: string; chatId?: string } = {}) {
     let token = ''
     let release: () => void = () => {}
-    const chatId = await newChat(who, opts.context ? { context: opts.context } : {})
+    const chatId = opts.chatId ?? (await newChat(who, opts.context ? { context: opts.context } : {}))
     script = (t) => {
       if (token || t.req.chatId !== chatId) return defaultScript(t)
       token = t.req.mcp?.token ?? ''
@@ -2552,7 +2552,7 @@ describe('TST-2.1: the agent drafts test cases', () => {
       const client = await mcpClient(token)
       try {
         names = (await lister.listTools()).tools.map((x) => x.name)
-        for (const args of calls) results.push((await client.callTool({ name: 'propose_test_cases', arguments: args })) as (typeof results)[number])
+        for (const args of calls) results.push((await client.callTool({ name: opts.tool ?? 'propose_test_cases', arguments: args })) as (typeof results)[number])
       } finally {
         await Promise.all([lister.close(), client.close()])
         release()
@@ -2714,6 +2714,36 @@ describe('TST-2.1: the agent drafts test cases', () => {
     expect(readOnly.names).not.toContain('propose_test_cases')
   })
 
+  test('HLP-2: a new change is asked for its one card, then for the first draft of the page; another question of the chat has neither', async () => {
+    const CARD = 'answer with the one card of propose_document, and with nothing else'
+    const DRAFT = 'You are at step 6 of the instructions below'
+    const card = { type: 'spec', title: `Kept basket ${Date.now().toString(36)}`, summary: 'A page for it', markdown: '', specType: 'feature', change: { why: 'No page is about it.' } }
+    const change = { tool: 'propose_document', extra: { task: 'new_change' } }
+    flags.writes = true
+    const asked = await draftTurn(P.editor, [card], 'Customers find their basket again on every device.', change)
+    expect(asked.req.prompt).toContain(CARD)
+    expect(asked.req.prompt).toContain('**2. Choose the kind from what they say.**')
+    expect(asked.req.prompt).not.toContain(DRAFT)
+    expect(asked.results.map((r) => r.structuredContent?.proposal?.kind)).toEqual(['document'])
+    const applied = await api.call(P.editor, 'POST', asked.path, { proposalId: 'p1' })
+    expect(applied.status).toBe(200)
+    const { id } = applied.body.proposal.applied.created
+    // the page is there now, and is what the question is about
+    const drafted = await draftTurn(P.editor, [], 'Yes. Please write the first draft.', { ...change, chatId: asked.chatId, extra: { ...change.extra, context: { kind: 'document', documentId: id } } })
+    for (const said of [drafted.req.prompt, drafted.req.followUp]) {
+      expect(said).toContain(DRAFT)
+      expect(said).not.toContain(CARD)
+    }
+    const plain = await draftTurn(P.editor, [], 'What is a basket?', { chatId: asked.chatId })
+    for (const words of [CARD, DRAFT]) expect(plain.req.prompt).not.toContain(words)
+    // whoever may only read, and a platform whose agent may not write, are not told of a tool that they do not have
+    const reader = await draftTurn(P.viewer, [card], 'Customers find their basket again.', change)
+    expect(reader.results.map((r) => r.structuredContent?.code)).toEqual(['forbidden'])
+    flags.writes = false
+    const readOnly = await draftTurn(P.editor, [], 'Customers find their basket again.', change)
+    expect(readOnly.req.prompt).not.toContain(CARD)
+  })
+
   describe('RUL-8: cases for the rules of a feature', () => {
     const R = { id: '', rules: {} as Record<string, string> }
     const TEXT = (rules: readonly string[]) => `# Orders of the old shop\n\n## Requirements\n\n${rules.map((r) => `- ${r}`).join('\n')}\n`
@@ -2795,6 +2825,74 @@ describe('TST-2.1: the agent drafts test cases', () => {
       expect(turn.results[0]!.isError).toBeUndefined()
       expect((await api.call(P.editor, 'POST', turn.path, { proposalId: 'p1' })).status).toBe(200)
       expect(await rulesOfCase(first!.id)).toEqual([['REQ-DRF-001', 'below 50 EUR', false], ['REQ-DRF-002', null, false]])
+    })
+  })
+
+  describe('WRK-3: cases for the lines of a work item', () => {
+    const LINES = ['Every item of both baskets is there', 'The higher number wins', 'It takes less than a second']
+    const itemOf = async (acceptance: string[], more: Record<string, unknown> = {}) => {
+      const made = await api.call(P.editor, 'POST', `/api/v1/orgs/${A}/spec-projects/${projectId}/work-items`, { title: 'Merge the older basket', description: { acceptance }, ...more })
+      expect(made.status).toBe(201)
+      return made.body as { id: string; key: string; version: number }
+    }
+    const reword = async (key: string, acceptance: string[]) => {
+      const { version } = (await api.call(P.editor, 'GET', `/api/v1/orgs/${A}/work-items/${key}`)).body
+      expect((await api.call(P.editor, 'PATCH', `/api/v1/orgs/${A}/work-items/${key}`, { version, description: { acceptance } })).status).toBe(200)
+    }
+    const linesNow = async (key: string) =>
+      ((await api.call(P.viewer, 'GET', `/api/v1/orgs/${A}/spec-projects/${projectId}/line-tests?item=${key}`)).body.items[0].lines as Array<{ criterion: string | null; text: string; state: string; tests: Array<{ title: string }> }>).map((l) => [l.criterion ?? l.text, l.state, l.tests.map((c) => c.title)])
+    const aCase = (title: string, more: Record<string, unknown>) => ({ title, steps: [step(1)], ...more })
+
+    test("the agent names the item's lines, and the criteria of its spec in the same proposal; Create drafts links each case to its line", async () => {
+      flags.writes = true
+      const item = await itemOf(LINES, { specId: T.specId, requirementIds: ['1.1'] })
+      const proposal = { workItem: item.key, spec: T.slug, summary: 'Two lines and a criterion', cases: [aCase('Both are there', { lines: ['every item of  both baskets IS there'] }), aCase('Quick, and the number', { lines: [LINES[1]!, LINES[2]!, LINES[2]!] }), aCase('Locked', { criteria: ['1.1'] })] }
+      const turn = await draftTurn(P.editor, [proposal], 'Draft one test case for each of these lines')
+      expect(turn.results[0]!.structuredContent).toEqual({ proposal: { id: 'p1', kind: 'test_cases' } })
+      const [stored] = turn.done.proposals as Array<{ item: unknown; cases: Array<{ lines?: string[]; criteria: string[] }> }>
+      expect(stored!.item).toEqual({ id: item.id, key: item.key, title: 'Merge the older basket' })
+      // In the item's own words, each once
+      expect(stored!.cases.map((c) => c.lines)).toEqual([[LINES[0]!], [LINES[1]!, LINES[2]!], undefined])
+      // Nothing is made until a person presses
+      expect(await linesNow(item.key)).toEqual([...LINES.map((text) => [text, 'none', []]), ['1.1', expect.any(String), expect.any(Array)]])
+      expect((await api.call(P.editor, 'POST', turn.path, { proposalId: 'p1' })).status).toBe(200)
+      expect((await casesOf(turn.chatId)).map((c) => [c.title, c.status, c.source, c.criteria])).toEqual([['Both are there', 'draft', 'agent', []], ['Quick, and the number', 'draft', 'agent', []], ['Locked', 'draft', 'agent', ['1.1']]])
+      expect((await linesNow(item.key)).slice(0, 3)).toEqual([[LINES[0], 'draft', ['Both are there']], [LINES[1], 'draft', ['Quick, and the number']], [LINES[2], 'draft', ['Quick, and the number']]])
+      // The proposal ticks nothing and leaves the state of the item
+      const after = (await api.call(P.viewer, 'GET', `/api/v1/orgs/${A}/work-items/${item.key}`)).body
+      expect([after.ticks, after.status]).toEqual([undefined, 'backlog'])
+    })
+
+    test('a line that the item does not have, lines without an item, an item with a feature, and an item of another project: refused with what to do, nothing is proposed', async () => {
+      flags.writes = true
+      const item = await itemOf(LINES.slice(0, 1))
+      const empty = await itemOf([])
+      const one = (more: Record<string, unknown>, top: Record<string, unknown>) => ({ summary: 'One', cases: [aCase('One', more)], ...top })
+      const turn = await draftTurn(P.editor, [
+        one({ lines: ['Something else'] }, { workItem: item.key }),
+        one({ lines: ['Something else'] }, { workItem: empty.key }),
+        one({ lines: LINES.slice(0, 1) }, {}),
+        one({ rules: [{ rule: 'REQ-1' }] }, { workItem: item.key, feature: T.specId }),
+        one({ lines: LINES.slice(0, 1) }, { workItem: 'NOPE-1' }),
+      ])
+      expect(turn.results.map((r) => [r.isError, r.structuredContent!.code])).toEqual([[true, 'invalid_input'], [true, 'invalid_input'], [true, 'invalid_input'], [true, 'invalid_input'], [true, 'not_found']])
+      expect(turn.results[0]!.structuredContent!.message).toBe(`lines: "Something else" (cases[0]) is not a line of ${item.key} (its lines are: "${LINES[0]}"). Correct them and propose again: nothing was proposed.`)
+      expect(turn.results[1]!.structuredContent!.message).toContain('it has no lines of its own')
+      expect(turn.done.proposals ?? []).toEqual([])
+    })
+
+    test('a line that somebody worded anew or took out before Create drafts: nothing is made; put back, it works; a Viewer cannot press', async () => {
+      flags.writes = true
+      const item = await itemOf(LINES.slice(0, 2))
+      const turn = await draftTurn(P.editor, [{ workItem: item.key, summary: 'Two', cases: [aCase('One', { lines: [LINES[0]] }), aCase('Two', { lines: [LINES[1]] })] }])
+      await reword(item.key, [LINES[0]!, 'The lower number wins'])
+      const gone = await api.call(P.editor, 'POST', turn.path, { proposalId: 'p1' })
+      expect([gone.status, gone.body.error.code, gone.body.error.details, gone.body.error.message]).toEqual([422, 'invalid_test_case', { field: 'cases.1.lines', rule: 'not_a_line' }, `${item.key} does not have the line "${LINES[1]}" any more: nothing was created. Ask the agent to draft the cases again.`])
+      expect(await casesOf(turn.chatId)).toEqual([])
+      await reword(item.key, LINES.slice(0, 2))
+      expect((await api.call(P.viewer, 'POST', turn.path, { proposalId: 'p1' })).status).toBeGreaterThanOrEqual(403)
+      expect((await api.call(P.editor, 'POST', turn.path, { proposalId: 'p1' })).status).toBe(200)
+      expect(await casesOf(turn.chatId)).toHaveLength(2)
     })
   })
 

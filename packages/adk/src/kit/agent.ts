@@ -6,9 +6,9 @@ import type { ActionEntry, ObjectEntry, ReadEntry, RuleEntry } from './map.ts'
 import type { BuildProblem } from './build.ts'
 import type { CodePlace, NotedPlace } from './place.ts'
 
-export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'chat', 'team', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
+export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'chat', 'team', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
 export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'connections', 'models', 'contents'] as const
-export const CONNECTION_FIELDS = ['kind', 'app', 'title', 'description', 'access'] as const
+export const CONNECTION_FIELDS = ['kind', 'app', 'base', 'testDocuments', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
 
 export type SkillEntry = Entry<'skills'>
@@ -84,6 +84,12 @@ interface AgentBase<I extends Shape, O extends Shape> {
   prompts?: readonly PromptSpec<NoInfer<I>>[]
   /** The role of the model in the models of the package, such as "main". */
   model: string
+  /** Labels that each model of this agent and of its helpers must have, such as "eu". A model without one of them never answers for it. */
+  modelLabels?: readonly string[]
+  /** How different the answers may be, from `'0'` to `'2'`, as far as the area lets an agent go: `'0.2'`. Without it, the setting of the area holds. */
+  temperature?: string
+  /** From how many of the likely next words the model chooses, from `'0'` to `'1'`: `'0.9'`. Choose this or `temperature`: many models take only one of them. */
+  topP?: string
   /** Objects and rules that the agent is told about, without a tool for them. */
   knows?: readonly Ref<ObjectEntry | RuleEntry>[]
   /** Know-how that the model reads when it needs it. */
@@ -180,6 +186,7 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
       instructions: spec.instructions,
       ...said({ prompts: spec.prompts && promptsOf(spec.prompts, spec.input, id, compiler) }),
       model: spec.model,
+      ...said({ model_labels: spec.modelLabels, temperature: spec.temperature, top_p: spec.topP }),
       mode: spec.mode,
       tools,
       ...said({
@@ -330,11 +337,15 @@ export function policy(id: string, cedar: string): Entry<'policies'> {
 export interface ConnectionSpec {
   /**
    * How the system is reached. "worker" runs own functions of the company. "documents" are those of this package. "app" is a system of the
-   * catalogue of ready connections.
+   * catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share.
    */
-  kind: 'http' | 'mcp' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents' | 'app'
+  kind: 'http' | 'mcp' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents' | 'app' | 'knowledge'
   /** Only for "app": which system of the catalogue it is, such as "todoist". */
   app?: string
+  /** Only for "knowledge": the name of the knowledge base in the area, such as "refund-rules". */
+  base?: string
+  /** Only for "knowledge": what stands in for the knowledge base when somebody tries a draft, and in tests: `[refundRules]`, from `document()`. */
+  testDocuments?: readonly Ref<Entry<'documents'>>[]
   title?: string
   description?: string
   /** "person": with the rights of the person for whom the agent works. "itself": with an account of the agent. */

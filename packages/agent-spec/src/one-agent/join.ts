@@ -1,5 +1,5 @@
 /** What several agents have, given to one. */
-import { type Agent, type DataSchema, durationMs, PACKAGE_LIMITS, promptReadsOf } from '../schema/index.ts'
+import { type Agent, type DataSchema, durationMs, modelLabelsOf, PACKAGE_LIMITS, promptReadsOf } from '../schema/index.ts'
 import { Impossible } from './impossible.ts'
 
 /** What counts when the file of an agent says nothing (docs/agents/agent-step.md). */
@@ -54,8 +54,18 @@ export function words(role: string, instructions: string): Pick<Agent, 'role' | 
   return { role, instructions }
 }
 
-/** The role of the models that this work needs: that of the agent with the most to spend. */
-export const modelOf = (agents: readonly Agent[]): string => [...agents].sort((a, b) => Number(b.budget.money.amount) - Number(a.budget.money.amount))[0]!.model
+/** The role of the models that this work needs, and how they answer: that of the agent with the most to spend. */
+export function modelOf(agents: readonly Agent[]): Pick<Agent, 'model' | 'temperature' | 'top_p'> {
+  const { model, temperature, top_p } = [...agents].sort((a, b) => Number(b.budget.money.amount) - Number(a.budget.money.amount))[0]!
+  return { model, ...(temperature !== undefined && { temperature }), ...(top_p !== undefined && { top_p }) }
+}
+
+/** The one agent reads what each of them read, so its models need the labels of all. */
+export function labelsOf(agents: readonly Agent[]): Pick<Agent, 'model_labels'> {
+  const labels = modelLabelsOf(agents)
+  if (labels.length > PACKAGE_LIMITS.modelLabels) throw new Impossible('too_long', `Together their models need ${labels.length} labels, and one agent asks for at most ${PACKAGE_LIMITS.modelLabels}.`)
+  return labels.length === 0 ? {} : { model_labels: labels }
+}
 
 /** What to say when the others work with another model than the one agent. */
 export function notesOnModel(model: string, agents: readonly Agent[]): string[] {

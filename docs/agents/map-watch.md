@@ -10,7 +10,7 @@ The entries of the active releases, and of older releases as long as a run of th
 
 | Source | What is asked | What an entry needs of it |
 | --- | --- | --- |
-| A database (`sql`) | Its catalogue, with the account of the connection. No row is read ([databases.md](databases.md#the-look-at-the-tables-themselves)) | The tables and columns of an object, a link or a read. Of a query that a person wrote: that the database still knows everything in it, and [the columns that the read takes](#a-query-that-a-person-wrote) |
+| A database (`sql`) | Its catalogue, with the account of the connection. No row is read ([databases.md](databases.md#the-look-at-the-tables-themselves)) | The tables and columns of an object, a link or a read, and the columns that the formula and the conditions of a [number](questions.md#a-number-with-one-meaning) name. Of a query that a person wrote: that the database still knows everything in it, and [the columns that the read takes](#a-query-that-a-person-wrote) |
 | A service (`http`) | Its OpenAPI file, at the `openapi` of the connection ([http.md](http.md)) | The operation of a read or an action, the fields that the entry sends, and those that it takes from the answer. For a link, the field that names the other thing |
 | A document | Its text in the [folder for documents](#the-folder-for-documents) | The sentence or the row that a rule quotes |
 | The entry itself | `valid.until` | The entry holds until the end of this day in the time zone of the area |

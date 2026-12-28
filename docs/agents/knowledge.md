@@ -2,7 +2,7 @@
 
 Half of what a search finds is old, and two documents say different things. An agent that takes the first hit is wrong with a good quote. So a read of documents says what it is for, and for a decision it gives only what somebody has approved ([#1400](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1400)).
 
-What stands in the business map has its own approval ([map-review.md](map-review.md)): an agent gets only entries that are approved and hold today. This page is about documents, such as those in [SharePoint](sharepoint.md).
+What stands in the business map has its own approval ([map-review.md](map-review.md)): an agent gets only entries that are approved and hold today. This page is about documents, such as those in [SharePoint](sharepoint.md). Documents that an area keeps itself for many agents stand in [knowledge bases](knowledge-bases.md), which their owners approve as a whole.
 
 ## Who approves a page
 

@@ -16,6 +16,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, type Browser, type LaunchOptions } from 'playwright-core'
+import { setTryOutBrowsing } from '@nexgile/server-core/browser/try-out-sessions'
 import { startEgressProxy, type EgressProxy } from '@nexgile/shared/sandbox/egress-proxy'
 import { keepBunChildPipes } from '../chromium'
 import { HeadlessBrowserPaneManager } from '../manager'
@@ -229,6 +230,55 @@ describeChromium('the network\'s second look and each chat\'s proxy user (RUN-17
       expect(devHits[0]).toBe('/')
     } finally {
       await throwing.shutdown()
+    }
+  })
+
+  test('a chat that tries a change out: the page, its pictures, calls and WebSockets stay inside the workspace (CWK-4)', async () => {
+    const asked: string[] = []
+    // Names that resolve to nothing: the block answers before a name is looked up
+    const outside = 'http://outside.test'
+    const app = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch(request) {
+        const url = new URL(request.url)
+        asked.push(url.pathname)
+        if (url.pathname === '/away') return new Response(null, { status: 302, headers: { location: `${outside}/landing` } })
+        if (url.pathname !== '/') return new Response('ok', { headers: { 'access-control-allow-origin': '*' } })
+        return html(`<title>Shop</title><img id="img" src="${outside}/pixel.gif"><script>
+          window.results = {}
+          fetch('/inside').then(r => r.text()).then(t => { window.results.inside = t })
+          fetch('${outside}/api', { mode: 'no-cors' }).then(() => { window.results.call = 'went out' }, () => { window.results.call = 'failed' })
+          fetch('http://fonts.test/a.css', { mode: 'no-cors' }).then(() => { window.results.font = 'went out' }, () => { window.results.font = 'failed' })
+          document.getElementById('img').onerror = () => { window.results.img = 'error' }
+          const ws = new WebSocket('ws://outside.test/live')
+          ws.onclose = e => { window.results.ws = 'closed ' + e.code }
+        </script>`)
+      },
+    })
+    const address = `http://127.0.0.1:${app.port}`
+    const refused: string[] = []
+    setTryOutBrowsing('trying', { appOwner: 'app', folder: configDir, address, sites: ['fonts.test'], production: [], made: new Map(), refused: host => { refused.push(host) } })
+    const free = new HeadlessBrowserPaneManager({ configDir, network: { ...loopbackOnlyNetwork(), check: () => ({ allowed: true }) }, launch, sweep: false, sitePolicy })
+    try {
+      const id = await free.createForSessionAsync('trying')
+      expect(await free.navigate(id, `${address}/`)).toMatchObject({ title: 'Shop' })
+      const results = await waitFor(async () => {
+        const value = JSON.parse(await free.evaluate(id, 'JSON.stringify(window.results)') as string) as Record<string, string>
+        return value.inside && value.call && value.img && value.ws && value.font ? value : null
+      })
+      expect(results).toMatchObject({ inside: 'ok', call: 'failed', img: 'error' })
+      expect(results.ws).toMatch(/^closed /)
+      expect(refused.sort()).toEqual(['outside.test', 'outside.test', 'outside.test'])
+      // A page outside, and a page of the application that sends there
+      await expect(free.navigate(id, `${outside}/`)).rejects.toThrow('outside this workspace')
+      await free.navigate(id, `${address}/away`).then(at => { expect(at.url).not.toContain('outside.test') }, () => {})
+      expect(asked).toContain('/away')
+      expect(refused.length).toBeGreaterThan(4)
+    } finally {
+      setTryOutBrowsing('trying', undefined)
+      await free.shutdown()
+      app.stop(true)
     }
   })
 

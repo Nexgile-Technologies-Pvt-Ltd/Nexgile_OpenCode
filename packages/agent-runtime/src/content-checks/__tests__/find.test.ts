@@ -85,6 +85,13 @@ describe('bank accounts', () => {
   test('not one with a wrong check digit, length or country', () => {
     expect(kinds('DE58647436734820990788 DE5964743673482099078 ZZ59647436734820990788 DE596474367348209907881')).toEqual([])
   })
+
+  test('behind its word also with a sign that is wrong, missing or too many, as somebody mistypes it or a photo is misread', () => {
+    for (const written of ['DE58 6474 3673 4820 9907 88', 'DE59 6474 3G73 4820 9907 88', 'DE59 6474 3673 4820 9907 8', 'DE59 6474 3673 4820 9907 888', 'DE59 6474 3673 4820 990 78']) expect([written, found(`Bank: IBAN: ${written}, BIC NEXGDEFFXXX`)]).toEqual([written, [['iban', written, written.replaceAll(' ', '')]]])
+    expect(found('| IBAN | DE58 6474 3673 4820 9907 88 |')).toHaveLength(1)
+    // far too short or too long, another word, or a sentence about one
+    expect(kinds('IBAN DE58 6474 3673, IBAN DE596474367348209907880000, Ihre Nummer DE58 6474 3673 4820 9907 88, my IBAN is on page DE12 of the letter that came')).not.toContain('iban')
+  })
 })
 
 describe('US social security numbers', () => {

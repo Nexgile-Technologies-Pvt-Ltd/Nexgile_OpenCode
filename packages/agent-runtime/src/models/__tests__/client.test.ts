@@ -66,7 +66,7 @@ describe('the reserve model', () => {
     const answer = (await client.call(request())) as Failed
     expect(answer).toMatchObject({ kind: 'failed', code: 'server_error', retryAfterMs: 9_000, costUsd: '0' })
     expect(vendors.seen).toHaveLength(3)
-    expect(asked).toEqual([{ areaId: 'finance', releaseDigest: 'sha256:made-up', connection: 'chat', model: 'made-up-reserve' }])
+    expect(asked).toEqual([{ areaId: 'finance', releaseDigest: 'sha256:made-up', role: 'main', connection: 'chat', model: 'made-up-reserve', values: { thinking: 'off' }, isInList: false }])
   })
 
   test.each([

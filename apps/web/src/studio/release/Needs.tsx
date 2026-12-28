@@ -3,7 +3,8 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, KeyRound, Minus, Server, Users } from 'lucide-react'
 import type { StudioReleaseNeed, StudioTestPlace } from '@nexgile/platform-client'
-import { formatList, formatNumber } from '../../format'
+import { written } from '@nexgile/agent-spec/signs'
+import { formatDay, formatList, formatNumber } from '../../format'
 import { ShellLink } from '../../shell/ShellLink'
 import { FindingLine } from '../canvas/Findings'
 import { InCode } from '../canvas/in-code'
@@ -14,13 +15,15 @@ import { elsewhereWords } from './words'
 import './release.css'
 
 const TITLES: Readonly<Record<StudioReleaseNeed['code'], string>> = {
-  check: 'studio.releases.need.check.title', map: 'studio.releases.need.map.title', tests: 'studio.releases.need.tests.title',
+  check: 'studio.releases.need.check.title', map: 'studio.releases.need.map.title', known_answers: 'studio.releases.need.known.title', tests: 'studio.releases.need.tests.title',
   number: 'studio.releases.need.number.title', owners: 'studio.releases.need.owners.title', second_person: 'studio.releases.need.person.title', key: 'studio.releases.need.key.title',
 }
 const NUMBERS = { none: 'studio.releases.need.number.ok', taken: 'studio.releases.need.number.taken', draft: 'studio.releases.need.number.draft', missing: 'studio.releases.need.number.missing' } as const
 
 /** So many agents without somebody who answers for them are named. */
 const NAMED = 5
+/** So many numbers that are wrong. The others stand in the list to which the link leads. */
+const WRONG = 10
 
 export interface NeedsProps {
   needs: readonly StudioReleaseNeed[]
@@ -52,6 +55,15 @@ function More({ need, orgSlug, projectId, keyHref }: { need: StudioReleaseNeed }
       )
     case 'map':
       return link(studioProjectPath(orgSlug, projectId, 'map'), t('studio.releases.need.map.link'), 'map')
+    case 'known_answers':
+      return (
+        <>
+          <ul role="list" className="flex min-w-0 flex-col gap-1" data-need-wrong={need.left}>
+            {need.wrong.slice(0, WRONG).map(({ id, title, note }) => <li key={id} dir="auto" className="min-w-0 wrap-anywhere"><ShellLink href={studioProjectPath(orgSlug, projectId, 'map', { view: 'questions', entry: `number/${id}` })} className={LINK}>{written(title)}</ShellLink> <span className="text-secondary">{written(note)}</span></li>)}
+          </ul>
+          {link(studioProjectPath(orgSlug, projectId, 'map', { view: 'questions' }), t('studio.releases.need.known.link'), 'known_answers')}
+        </>
+      )
     case 'tests':
       return need.reasons.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-1" data-need-reasons="">{need.reasons.map(({ message }, index) => <li key={index} dir="auto" className="min-w-0 wrap-anywhere">{message}</li>)}</ul>
     case 'number':
@@ -95,6 +107,11 @@ export function Needs({ needs, named, orgSlug, projectId, isPersonal, isOfSome =
         return need.ok
           ? need.total === 0 ? t('studio.releases.need.map.none') : t('studio.releases.need.map.ok', { count: need.total, number: formatNumber(need.total) })
           : t('studio.releases.need.map.missing', { count: need.left, number: formatNumber(need.left), all: formatNumber(need.total) })
+      case 'known_answers':
+        return !need.ok
+          ? t('studio.releases.need.known.wrong', { count: need.left, number: formatNumber(need.left), all: formatNumber(need.total) })
+          : need.unchecked === need.total || need.at === null ? t('studio.releases.need.known.never', { count: need.total, number: formatNumber(need.total) })
+          : `${t('studio.releases.need.known.ok', { count: need.total - need.unchecked, number: formatNumber(need.total - need.unchecked), day: formatDay(need.at) })}${need.unchecked === 0 ? '' : ` ${t('studio.releases.need.known.some', { count: need.unchecked, number: formatNumber(need.unchecked) })}`}`
       case 'tests': return need.ok ? t('studio.releases.need.tests.ok') : need.reasons.length === 0 ? t('studio.releases.need.tests.missing') : t('studio.releases.need.tests.not')
       case 'number': {
         const { name = '', version = '' } = named ?? {}

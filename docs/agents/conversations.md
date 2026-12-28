@@ -22,7 +22,7 @@ chat:
 | `keep` | How long a conversation is kept after its last message. After it, it is deleted with everything that was said |
 | `max_turns` | The most messages of the person in one conversation. After them, a new one begins |
 | `budget` | What one conversation may cost, from its first message to its last. The `budget` of the agent holds for each answer beside it |
-| `history` | What the agent [still knows of a long conversation](#a-long-conversation). `last`: so many messages before the new one it hears word for word (1 to 50, 8 without it). `older`: it hears a `summary` of those before them, or they are `left_out`. `model`: the role of the model that writes the summary; without it, the one of the agent |
+| `history` | What the agent [still knows of a long conversation](#a-long-conversation). `last`: so many messages before the new one it hears word for word (1 to 50, 8 without it). `older`: it hears a `summary` of those before them, or they are `left_out`. `model`: the role of the model that writes the summary; without it, the one of the agent. The [labels](models.md#labels) that the agent asks for hold for it too |
 
 - **Nobody gives an input.** An agent with `input` can be talked with too. It has to ask for what it needs. Only a [memory](memory.md) that is about a field of the input is not possible there: nobody could say whose memory it is.
 - **It answers in words.** The shape in `output` holds in a workflow, not in a conversation.
@@ -58,7 +58,7 @@ Each message of the person is one run of the agent, with one step. So stops, bud
 
 | `state` of an answer | Means |
 | --- | --- |
-| `in_line` | An earlier message is answered first |
+| `in_line` | An earlier message is answered first, or a [budget](budgets.md) of the area has nothing free: then `waitsFor` says which, and since the answer begins by itself nobody has to write again |
 | `works` | The agent is at work |
 | `waits` | A person has to approve or to answer something. The part `approval` says what, and who is asked |
 | `held` | An operator has [stopped](stops.md) the agent or the area. The answer comes when the stop is taken away |
@@ -117,7 +117,7 @@ A model that cannot send its answer in pieces sends it whole, and it appears at 
 
 Where the area has [`files`](files.md) switched on beside `chat`, a message can bring up to 10 files of at most 25 MB, also without a word. The person [hands each one in first](files.md#hand-in-a-file) and names its number in `files`. Whoever may talk with an agent of the area may hand in files.
 
-- **The agent reads their text** with the message, and again with every later one, as long as it hears that message [word for word](#a-long-conversation), the newest files first. After that it knows the name of the file, and has to ask for it once more. It reads 10 files and 100,000 characters at most, 40,000 of one. It hears when something is left out, and when a file holds no text, such as a photo. Each time it is read, it costs money.
+- **The agent reads their text** with the message, and again with every later one, as long as it hears that message [word for word](#a-long-conversation), the newest files first. After that it knows the name of the file, and has to ask for it once more. It reads 10 files and 100,000 characters at most, 40,000 of one. It hears when something is left out, and when a file holds no text, such as a photo of a damage. [Scans and photos](files.md#scans-and-photos) are read too. Each time it is read, it costs money.
 - **The file belongs to the conversation.** The person gets it back as `files/<file>/content`, and nobody else does, also not the roles in `textsFor`: they read its name. Whoever decides about an action that names the file can open it. It is deleted with the conversation.
 - **The same checks hold** as for [every file](files.md): what it is by its content, the look for viruses, and the content checks of the area when the agent reads it.
 
@@ -179,7 +179,7 @@ A message that is refused is not written down. The error has a sentence for the 
 | `reason` | Means |
 | --- | --- |
 | `empty`, `too_long` | There is no letter and no file in it, or it has more than 100,000 characters. A summary has more than 8,000 |
-| `content_refused` | The content checks of the area do not let it in |
+| `content_refused` | The content checks of the area do not let it in. When it is [a text that hurts people](harmful-content.md), `say` holds the words of the area for whoever wrote it |
 | `header_wrong` | A header of the request that [goes on to a system](starts.md#headers-that-go-on-to-the-systems) cannot go through. Each message brings its own |
 | `files_wrong` | A file cannot come with it. `fields` names each of them, such as `files.0`, with a sentence and one of [these codes](files.md#what-a-start-says-about-its-files) |
 | `files_wait` | 503: the program that looks for viruses is not done yet. Send it again after the seconds in `Retry-After` |
@@ -222,7 +222,7 @@ One person can have 20 streams open, and one program 2,000. Whoever wants more g
 
 - `packages/agent-runtime/src/conversations`: `Conversations` has everything that a person can do, and `Talks` (`talks.ts`) is the smaller part that a [channel](channels.md) needs. `StoredChatTurns` (`turns.ts`) gives the interpreter what was said before, and writes the answer.
 - `apps/agent-runtime/src/conversations-part.ts` puts them together with the program, `routes/conversations.ts` has the routes.
-- The tables `conversations` and `conversation_turns` are in `migrations/0077_conversations.sql`, all their SQL in `src/store/conversations.ts`. The events are in `conversation_events` (`migrations/0084_conversation_events.sql`, `src/store/conversation-events.ts`), the summaries in `conversation_summaries` (`migrations/0086_conversation_summaries.sql`, `src/store/conversation-summaries.ts`).
+- The tables `conversations` and `conversation_turns` are in `migrations/0077_conversations.sql`, all their SQL in `src/store/conversations.ts`. The events are in `conversation_events` (`migrations/0084_conversation_events.sql`, `src/store/conversation-events.ts`), the summaries in `conversation_summaries` (`migrations/0094_conversation_summaries.sql`, `src/store/conversation-summaries.ts`).
 - A long conversation: `window.ts` says which messages go to the model word for word, `src/agent-step/summary-step.ts` asks the model for the summary, `older-messages.ts` beside it copies the numbers and writes what the agent reads, `summaries.ts` is what the person reads and corrects, and `old-messages.ts` deletes after the days of the area. The first step of the run writes down what it hears, so that an answer that is made again hears the same.
 - From the model to the page: `src/models/client.ts` gives the pieces to whoever watches a call, `src/content-checks/settled.ts` says how much of them can be shown, `live-answer.ts` of the [agent step](agent-step.md) does so every 40 milliseconds at most, `answer-reader.ts` turns it into events and writes these down, and `live-talks.ts` (`LiveTalks`) brings them to the windows of every program: PostgreSQL tells each one with `NOTIFY` that there is something new, and one that missed it looks every 5 seconds.
 - `apps/agent-runtime/src/http/event-streams.ts` (`EventStreams`) is for every route whose answer stays open: signs of life, limits, and an end when the sign-in ends.

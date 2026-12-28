@@ -7,8 +7,11 @@ export type Trouble = Answer<'troubles.list'>['troubles'][number]
 /** Each has a text `problems.about.<code>`. One that is not here yet is shown too, with its code. */
 export const TROUBLES = [
   'area.recovering',
+  'budget.near',
+  'budget.used_up',
   'connection.account',
   'connection.refused',
+  'content.harm',
   'event.refused',
   'files.scanner_away',
   'files.virus',
@@ -24,9 +27,12 @@ export const TROUBLES = [
   'map.unclear',
   'model.away',
   'model.model_gone',
+  'model.no_pictures',
   'model.no_price',
   'model.not_allowed',
+  'model.not_for_agent',
   'model.not_set_up',
+  'model.not_tested',
   'pages.nobody',
   'record.not_kept',
   'record.wrong',
@@ -61,10 +67,12 @@ export const titleOf = (code: string): TextKey => {
 /** The page on which somebody repairs it, as its parts below the area. Null: that is done in the settings, or at another system. */
 export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): { parts: string[]; text: TextKey } | null {
   const [group] = code.split('.')
-  if (code === 'record.wrong' && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
+  if ((code === 'record.wrong' || code === 'content.harm') && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
   if (group === 'release') return about.release ? { parts: ['releases', about.release], text: 'problems.to.release' } : { parts: ['releases'], text: 'problems.to.releases' }
+  if (group === 'budget') return { parts: ['cost'], text: 'problems.to.cost' }
   if (group === 'key') return { parts: ['access'], text: 'problems.to.access' }
   if (group === 'map') return { parts: ['sources'], text: 'problems.to.sources' }
+  if (group === 'model') return { parts: ['models'], text: 'problems.to.models' }
   if (group === 'pages') return { parts: ['pages'], text: 'problems.to.pages' }
   if (group === 'tools') return { parts: ['tools'], text: 'problems.to.tools' }
   if (group === 'event' || group === 'start' || group === 'schedule') return { parts: ['starts'], text: 'problems.to.starts' }

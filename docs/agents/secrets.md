@@ -39,11 +39,12 @@ areas:
 - A changed secret works without a restart and without a new release.
 - A line break at the end of a value is a common mistake with files. It is cut, and the operators of the area are told.
 - A stored secret opens only under its name and in its area. Somebody who copies its bytes to another row of the database gets nothing. When a key of `encryptionKeys` is changed, [`keys renew`](change-secrets.md#the-encryption-key) encrypts it anew.
+- When a [connection that a page saved](mcp.md#a-connection-that-a-page-saves) leads elsewhere or is taken away, its stored secret is deleted.
 - Only the settings say where a secret lies and to which address it goes. The database repeats both, so that people can see it. Somebody who changes a row there does not change what the Runtime does, and the log says which row it is (`connection_is_not_as_set`).
 
 The secrets that [your own functions](workers.md#secrets-for-a-function) get lie in the same places, except `stored`, and so do their rows in the database.
 
-The secrets with which other systems sign their events lie in the same places, but not in the database ([starts.md](starts.md#with-a-signature)).
+The secrets with which other systems sign their events lie in the same places, but not in the database ([starts.md](starts.md#with-a-signature)). So do the [hash keys](reshape-data.md#sign-a-text-for-a-partner) with which steps sign a text for a partner.
 
 ## Give a secret to the Runtime
 

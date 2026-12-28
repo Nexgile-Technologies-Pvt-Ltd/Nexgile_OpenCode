@@ -9,10 +9,8 @@
 import { z } from 'zod'
 import { DataSchemaSchema, DateSchema, DurationSchema, FieldNameSchema, HeaderNameSchema, IdSchema, ObjectDataSchema, text, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
 import { FieldsSchema, PlaceSchema, type Place } from './places.ts'
+import { entryOf, GROUPS, LANGUAGES, rightsOf } from './parts.ts'
 import { type AppRequest, referencesIn, RequestSchema, RUN_NAMES } from './request.ts'
-
-export const LANGUAGES = ['en', 'de'] as const
-export type Language = (typeof LANGUAGES)[number]
 
 const inBoth = <T extends z.ZodType>(one: T) => z.strictObject({ en: one, de: one })
 const line = (max: number) => text({ max, lines: 'one' })
@@ -22,10 +20,6 @@ const SearchWordsSchema = inBoth(z.array(line(60)).max(40)).describe('Words that
 
 const address = line(2_000).refine((value) => /^https:\/\/[^\s/?#]+/.test(value.replace(/\$\{settings\.\w+\}/g, 'x')), { error: 'Write a full address that begins with "https:".' })
 const link = address.describe('An address for a person.')
-
-/** The groups of the catalogue, in the order of the page. */
-export const GROUPS = ['office', 'tickets', 'customers', 'finance', 'files', 'messages'] as const
-export type Group = (typeof GROUPS)[number]
 
 const SettingSchema = z.strictObject({
   title: WordsSchema,
@@ -197,6 +191,8 @@ export const StartDescriptionSchema = z
     if (start.ask.answer.list === undefined && start.ask.answer.value !== undefined) ctx.addIssue({ code: 'custom', path: ['ask', 'answer'], message: 'The answer is a list. Write "list".' })
     for (const name of Object.keys(start.only ?? {})) if (!Object.hasOwn(start.input.properties, name)) ctx.addIssue({ code: 'custom', path: ['only', name], message: `The input has no field "${name}".` })
     fieldsAreThere(start.output, start.fields, ['fields'], ctx)
+    titlesAreThere(start.input, ['input'], ctx)
+    titlesAreThere(start.output, ['output'], ctx)
   })
 export type StartDescription = z.infer<typeof StartDescriptionSchema>
 
@@ -227,10 +223,6 @@ export type AppDescription = z.infer<typeof AppDescriptionSchema>
 
 type Report = { addIssue(issue: { code: 'custom'; message: string; path: Array<string | number> }): void }
 
-/** Whether an action gives a list, page by page. */
-export const isList = ({ output }: Pick<ActionDescription, 'output'>): boolean => output.type === 'array'
-export const rightsOf = ({ right }: { right: string | string[] }): string[] => (typeof right === 'string' ? [right] : right)
-
 function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Report): void {
   const say = (path: Array<string | number>, message: string) => ctx.addIssue({ code: 'custom', path, message })
   const { changes, undo, repeat, input, output, request, code, answer, look, codes, bounds, record } = action
@@ -255,15 +247,16 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
   if (isMany && answer?.value !== undefined) say(['answer', 'value'], 'The output is a list. Write "list".')
   if (isMany && changes) say(['output'], 'One that changes something gives one entry, not a list.')
   fieldsAreThere(output, answer?.fields, ['answer', 'fields'], ctx)
+  titlesAreThere(input, ['input'], ctx)
+  titlesAreThere(output, ['output'], ctx)
   for (const name of Object.keys(codes ?? {})) if (!Object.hasOwn((input).properties, name) && !Object.hasOwn(entryOf(output), name)) say(['codes', name], `Neither the input nor the output has a field "${name}".`)
   for (const name of Object.keys(bounds ?? {})) if (!Object.hasOwn((input).properties, name)) say(['bounds', name], `The input has no field "${name}".`)
   for (const [, name] of (record ?? '').matchAll(/\{([^{}]*)\}/g)) if (!Object.hasOwn((input).properties, name!)) say(['record'], `The input has no field "${name}".`)
 }
 
-/** The fields of one entry of an output. */
-export function entryOf(output: DataSchema): ObjectData['properties'] {
-  const one = output.type === 'array' ? output.items : output
-  return one.type === 'object' ? one.properties : {}
+/** People choose the fields by their titles, on a page. */
+function titlesAreThere(data: DataSchema, path: string[], ctx: Report): void {
+  for (const [name, field] of Object.entries(entryOf(data))) if (field.title === undefined) ctx.addIssue({ code: 'custom', path: [...path, name], message: `Say in "title" what "${name}" is called. People choose the fields by it.` })
 }
 
 function fieldsAreThere(output: DataSchema, fields: Record<string, unknown> | undefined, path: string[], ctx: Report): void {

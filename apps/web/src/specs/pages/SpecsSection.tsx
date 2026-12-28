@@ -38,7 +38,8 @@ import { useViewState, type SpecsView } from '../contents/view-state'
 import { ViewSwitcher } from '../contents/ViewSwitcher'
 import type { SpecsClient, useProjectSpecs } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
-import { specPath } from '../paths'
+import { useNewScreens } from '../hooks/useNewScreens'
+import { specPath, startChangePath } from '../paths'
 import { canCreateProject, projectAllows, seesLess } from '../permissions'
 import { flowWords, phaseChoices, phaseOf, phaseWords, PHASE_FILTER_KEYS, TYPE_KEYS, type PhaseFilter } from '../phase'
 import { SpecsCombinedDownload } from '../repo/CombinedDownload'
@@ -99,6 +100,7 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, action
   const problem = snapshot.error ? specsProblem(snapshot.error) : null
   const showNewSpec = mayCreate && snapshot.status === 'ready' && snapshot.items.length > 0
   const locale = i18n.language || 'en'
+  const newWords = t(useNewScreens() ? 'specs.newChange.title' : 'specs.project.specs.newSpec')
   const cell = 'px-3 py-2 align-top max-md:block max-md:px-0 max-md:py-0.5'
   const head = 'px-3 py-2 text-left text-label-sm font-medium text-foreground/70'
   return (
@@ -111,7 +113,7 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, action
             {showNewSpec && (
               <PrimaryButton className={`${SPECS_CONTROL} gap-2`} onClick={onNewSpec} data-new-spec="">
                 <Plus aria-hidden="true" className="size-4 shrink-0" />
-                {t('specs.project.specs.newSpec')}
+                {newWords}
               </PrimaryButton>
             )}
           </div>
@@ -125,7 +127,7 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, action
         <ProjectEmpty icon={FileText} data-specs-empty="specs">
           <h3 className="text-label-lg font-semibold">{t('specs.project.specs.emptyTitle')}</h3>
           <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.project.specs.emptyCreate') : t('specs.project.specs.emptyReadOnly')}</p>
-          {mayCreate && <PrimaryButton onClick={onNewSpec} data-new-spec="">{t('specs.project.specs.newSpec')}</PrimaryButton>}
+          {mayCreate && <PrimaryButton onClick={onNewSpec} data-new-spec="">{newWords}</PrimaryButton>}
         </ProjectEmpty>
       )}
       {!contents && snapshot.status === 'ready' && snapshot.items.length > 0 && (
@@ -242,6 +244,9 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
     onChanged()
     void reloadContents()
   }
+  // HLP-2: one door for a new change; the dialog stays on the screens of before
+  const newScreens = useNewScreens()
+  const create = (folderId: string | null) => (newScreens ? navigateShell(startChangePath(org.slug, project.key, { folderId })) : onCreating({ folderId }))
   return (
     <>
       <SpecList
@@ -262,7 +267,7 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
             )}
           </>
         )}
-        onNewSpec={() => onCreating({ folderId: null })}
+        onNewSpec={() => create(null)}
         onRetry={() => void store.refresh()}
         switcher={(
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 empty:hidden">
@@ -286,7 +291,7 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
             view={view}
             onView={setView}
             onRetry={() => void reloadContents()}
-            onNewSpec={folderId => onCreating({ folderId })}
+            onNewSpec={create}
             onSetUp={part ? undefined : () => setSettingUp(true)}
             agent={specsAgent}
             downloads={part ? null : downloads}
@@ -349,7 +354,7 @@ function NewSpec({ org, project, client, folders, folderId = null, onClose, onCr
 }
 
 /** The same on a page that does not show the specs: it reads their folders itself. */
-export function NewSpecInFolders({ org, project, client, onClose }: OfProject & { onClose(): void }) {
+export function NewSpecInFolders({ org, project, client, folderId = null, onClose }: OfProject & { folderId?: string | null; onClose(): void }) {
   const { state } = useContents(client, org.orgId, project.id)
-  return <NewSpec org={org} project={project} client={client} folders={useMemo(() => foldersToChoose(state), [state])} onClose={onClose} />
+  return <NewSpec org={org} project={project} client={client} folders={useMemo(() => foldersToChoose(state), [state])} folderId={folderId} onClose={onClose} />
 }

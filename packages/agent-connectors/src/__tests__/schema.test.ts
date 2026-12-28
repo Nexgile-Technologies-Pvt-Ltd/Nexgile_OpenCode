@@ -47,6 +47,8 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a way to a field that the output does not have', (a) => { a.actions['read-task'].answer.fields = { name: 'content' } }, 'The output has no field "name".'],
   ['pages for one entry', (a) => { a.actions['read-task'].answer = { next: { cursor: 'next', as: 'cursor' } } }, 'belong to an output that is a list'],
   ['a change that gives a list', (a) => { a.actions['finish-task'].output = { type: 'array', items: { type: 'string' } } }, 'gives one entry, not a list'],
+  ['a field without a title for people', (a) => { delete a.actions['find-tasks'].output.items.properties.link.title }, 'Say in "title" what "link" is called.'],
+  ['a field of a start without a title', (a) => { delete a.starts['task-finished'].output.properties.finishedAt.title }, 'Say in "title" what "finishedAt" is called.'],
   ['two words for one sign', (a) => { a.actions['find-tasks'].codes.priority.high = 4 }, 'Two words mean the same sign'],
   ['a code for a field that is not there', (a) => { a.actions['finish-task'].codes = { size: { big: 1 } } }, 'Neither the input nor the output has a field "size".'],
   ['a bound for a field that is not there', (a) => { a.actions['make-task'].bounds = { channel: { of: 'values' } } }, 'The input has no field "channel".'],

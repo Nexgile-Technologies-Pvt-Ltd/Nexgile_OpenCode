@@ -60,7 +60,7 @@ export const STUDIO_ASSISTANT_LIMITS = {
 const L = STUDIO_ASSISTANT_LIMITS
 
 /** The parts of the guide to the files of a package (docs/agents/package-format.md, expressions.md) that the assistant's model can read. */
-export const STUDIO_FORMAT_PARTS = ['basics', 'agents', 'workflows', 'steps', 'map', 'reads', 'documents', 'actions', 'calls', 'tests', 'judges', 'expressions', 'functions', 'lists'] as const
+export const STUDIO_FORMAT_PARTS = ['basics', 'agents', 'workflows', 'steps', 'map', 'reads', 'questions', 'numbers', 'documents', 'actions', 'calls', 'tests', 'judges', 'expressions', 'functions', 'lists'] as const
 export type StudioFormatPart = (typeof STUDIO_FORMAT_PARTS)[number]
 
 const Count = z.number().int().min(0)

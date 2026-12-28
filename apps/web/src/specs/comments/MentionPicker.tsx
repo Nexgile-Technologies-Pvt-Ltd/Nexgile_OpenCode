@@ -8,6 +8,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { useTranslation } from 'react-i18next'
 import { emptyAtOnce } from '@nexgile/ui/after-sending'
 import { useChosenIndex } from '@nexgile/ui/chosen-index'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { COMMENT_LIMITS } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
@@ -57,6 +58,8 @@ export interface CommentComposerProps {
   /** The send button's words. */
   sendLabel: string
   people: readonly MentionCandidate[]
+  /** The letters behind an "@", for who asks the server for `people`. */
+  onMention?(query: string): void
   drafts: DraftStore
   draftKey: string
   /** The text it starts with when no draft is kept (an edit's body). */
@@ -89,6 +92,11 @@ export function CommentComposer(props: CommentComposerProps) {
   const query = useMemo(() => mentionTyped(shown, caret), [shown, caret])
   const candidates = useMemo(() => (query ? mentionCandidates(props.people, query.query) : []), [props.people, query])
   const open = query !== null && closed !== query.start
+  const { onMention } = props
+  const asked = open ? query.query : null
+  useEffect(() => {
+    if (asked !== null) onMention?.(asked)
+  }, [asked, onMention])
   const [chosen, choose] = useChosenIndex(query?.query)
   const active = chosen < candidates.length ? chosen : 0
   const left = charactersLeft(body)
@@ -103,6 +111,12 @@ export function CommentComposer(props: CommentComposerProps) {
     },
     [draftKey, drafts, props.initial],
   )
+
+  // it may be drawn in a tab that is not shown yet, where nothing takes the focus
+  const wantsFocus = props.autoFocus === true
+  useEffect(() => {
+    if (wantsFocus && document.activeElement !== box.current) focusSoon(() => box.current)
+  }, [wantsFocus])
 
   // after a pick the caret goes behind the name, with the render that shows it: a key pressed next finds it there
   const caretTo = useRef<number | null>(null)

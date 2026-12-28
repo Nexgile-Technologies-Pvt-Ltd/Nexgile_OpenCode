@@ -195,7 +195,7 @@ describe('pull requests', () => {
     expect((await s.host.listPullRequestFiles(pr.id, 100)).files).toMatchObject([{ path: 'w.md', status: 'added', patch: '@@ -0,0 +1 @@\n+w' }])
     expect(await s.host.pullRequest(s.repository.pullRequest({ source: 'work', fork: '~MIA/order-service' }).id)).toMatchObject({ fork: true })
     s.repository.merge(pr.id)
-    const end = { state: 'merged' as const, branch: 'work', headSha: head, mergeCommitSha: s.git.head('main')! }
+    const end = { state: 'merged' as const, branch: 'work', headSha: head, mergeCommitSha: s.git.head('main')!, body: read.description }
     expect(await s.host.readPullRequest(s.ref, pr.id)).toEqual(end)
     // what comes to the branch later was not merged
     s.repository.write('work', { 'w.md': 'later\n' })

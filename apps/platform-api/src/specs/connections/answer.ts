@@ -129,6 +129,8 @@ function codeNode(ref: string, rows: readonly CodeRow[]): OpenConnectionNode {
   })
   const places = new Map(rows.flatMap((x) => (number(x, 'lineFrom') === null ? [] : [[`${number(x, 'lineFrom')}-${number(x, 'lineTo')}`, { from: number(x, 'lineFrom')!, to: number(x, 'lineTo') }]])))
   const [one] = places.values()
+  // lines that were read at several commits have none in common
+  const commits = new Set(rows.flatMap((x) => (x.evidence === true && x.commitGone !== true ? (text(x, 'commit') ?? []) : [])))
   return {
     ref,
     kind: 'code',
@@ -136,7 +138,7 @@ function codeNode(ref: string, rows: readonly CodeRow[]): OpenConnectionNode {
     title: cut(path.split('/').filter(Boolean).at(-1) ?? path, TITLE_CHARS),
     state: WORST.find((s) => states.includes(s)) ?? null,
     fact: places.size > 1 ? { code: 'places', count: places.size } : one ? { code: 'lines', ...one } : null,
-    place: { ...(urls[0] ? { url: urls[0] } : {}), ...(text(first, 'repository') ? { repository: text(first, 'repository')! } : {}), path: cut(path, 400) },
+    place: { ...(urls[0] ? { url: urls[0] } : {}), ...(text(first, 'repository') ? { repository: text(first, 'repository')! } : {}), path: cut(path, 400), ...(commits.size === 1 ? { commit: [...commits][0]! } : {}) },
   }
 }
 

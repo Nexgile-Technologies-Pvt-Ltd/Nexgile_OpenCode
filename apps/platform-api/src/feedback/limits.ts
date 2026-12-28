@@ -8,7 +8,7 @@
  * items per form a UTC day, counted from the project's `web_form` items of the day. The route's own rule is a wider
  * flood guard per address.
  */
-import { FEEDBACK_ATTACHMENT_LIMITS, FEEDBACK_LIMITS, FEEDBACK_SENDER_LIMITS } from '@nexgile/platform-client'
+import { FEEDBACK_ALARM_LIMITS, FEEDBACK_ATTACHMENT_LIMITS, FEEDBACK_LIMITS, FEEDBACK_SENDER_LIMITS } from '@nexgile/platform-client'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 
 export { FEEDBACK_LIMITS }
@@ -31,6 +31,14 @@ export const FORM_READS: RateLimitRule = { key: 'ip', limit: 60, windowSeconds: 
 export const SENDER_MESSAGES: RateLimitRule = { key: 'ip', limit: FEEDBACK_SENDER_LIMITS.perAddressAnHour, windowSeconds: 3600 }
 export const SENDER_FLOOD: RateLimitRule = { key: 'ip', limit: 120, windowSeconds: 60 }
 export const SENDER_FILES_FLOOD: RateLimitRule = { key: 'ip', limit: 60, windowSeconds: 60 }
+
+/**
+ * BTN-4: calls that one address for alarms takes in a minute, counted in the handler by the address. The route's own rule is a flood
+ * guard before anything is looked up: Datadog, PagerDuty and Sentry send the alarms of all their customers from a few addresses,
+ * so it is wide, and all that one refused request costs is a hash.
+ */
+export const ALARM_CALLS: RateLimitRule = { key: 'ip', limit: FEEDBACK_ALARM_LIMITS.callsPerMinute, windowSeconds: 60 }
+export const ALARM_FLOOD: RateLimitRule = { key: 'ip', limit: 3000, windowSeconds: 60 }
 
 /** API and MCP intake per token an hour; members through the app per person an hour. */
 export const TOKEN_POSTS: RateLimitRule = { key: 'token', limit: 120, windowSeconds: 3600 }

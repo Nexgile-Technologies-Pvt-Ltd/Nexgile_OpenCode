@@ -6,11 +6,13 @@
  */
 import { createHash } from 'node:crypto'
 import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
+import type { OpenedDatabase } from '../../sql-reader/index.ts'
 import type { JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { LARGE_BYTES, roomForLarge } from '../../engine/large.ts'
 import { withoutSecrets } from '../../secrets/without.ts'
 import { whyNoSettings } from '../failure.ts'
 import { outputSchemaOf } from '../output.ts'
+import { askOver } from './asking.ts'
 import { MAX_READ_MS, type AccountReport, type RawAnswer, type Session } from './driver.ts'
 import { SqlFailure } from './failure.ts'
 import { lookWith, type DatabaseLook, type DatabaseQuestions } from './look.ts'
@@ -18,7 +20,7 @@ import { SessionPool } from './pool.ts'
 import { behindInWords, operationOf, questionOf, secondsInWords, type Operation } from './question.ts'
 import { shapeRows } from './rows.ts'
 import { secretOf, secretsIn, type DatabaseSecret } from './secret.ts'
-import { SqlSettingsSchema, settingsProblem, type SqlSettings } from './settings.ts'
+import { SqlSettingsSchema, settingsProblem, type SqlSettings, type SystemName } from './settings.ts'
 import { refusalOf, systemOf } from './systems.ts'
 import { testConnection, type ConnectionTest } from './test.ts'
 
@@ -53,8 +55,21 @@ export interface SqlConnector extends ToolConnector {
   test(areaId: string, connection: string): Promise<ConnectionTest>
   /** For the watch: what the database says now about the tables, columns and queries that entries of the map rest on. No row is read. */
   look(areaId: string, connection: string, questions: DatabaseQuestions, signal?: AbortSignal): Promise<DatabaseLook>
+  /**
+   * What the database says about itself, and the questions of the checks of the map: for the drafts of an area for tests. Its questions share
+   * the connections of the reads. They throw `ConnectionLost` and `SqlFailed`. Rejects with a `SqlFailure` when the settings are not right.
+   */
+  catalogue(areaId: string, connection: string, signal?: AbortSignal): Promise<ConnectedCatalogue>
   /** Ends all connections. Reads that run end first. */
   close(): void
+}
+
+export type ConnectedCatalogue = Pick<OpenedDatabase, 'reader' | 'rows'> & {
+  system: SystemName
+  /** Such as `PostgreSQL`. */
+  title: string
+  /** By which clock the database writes times without a zone. Null: the settings do not say it. */
+  zone: string | null
 }
 
 /** The first try and two more. */
@@ -63,6 +78,9 @@ const WAIT_MS = 150
 const DEFAULT_AT_ONCE = 5
 /** A look at a database with thousands of tables. Each question of it has the time of a read. */
 const LOOK_MS = 120_000
+/** One question of a draft. */
+const QUESTION_MS = 15_000
+const WAY_MS = 10_000
 
 class OverError extends Error {
   constructor(readonly code: 'timeout' | 'canceled') {
@@ -215,6 +233,12 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         if (error instanceof ConnectionLost) return { ok: false, code: 'connection_lost', message: error.message }
         throw error
       }
+    },
+    async catalogue(areaId, name, signal) {
+      const { pool, settings, secrets } = await poolOf(areaId, name)
+      const system = systemOf(settings)
+      const connection = askOver(pool, { connections: settings.at_once ?? DEFAULT_AT_ONCE, timeoutMs: QUESTION_MS, waitMs: WAY_MS, title: system.title, secrets, ...(signal && { signal }) })
+      return { system: settings.system, title: system.title, zone: settings.time_zone ?? null, reader: system.reader(connection, name), rows: system.rows(connection) }
     },
     close() {
       for (const { pool } of pools.values()) pool.close()

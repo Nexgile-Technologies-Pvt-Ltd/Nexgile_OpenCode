@@ -2119,6 +2119,8 @@ export function shouldAllowToolInMode(
         includeThreadReport: true,
         // …and so does a step of its cloud run (CWK-2).
         includeRunSteps: true,
+        // What a try says is only recorded, and its commands run without a network in a folder they cannot change (CWK-4).
+        includeTryOut: 'commands',
         // A team's messages and shared list (Agent Teams) change only the team's in-memory state.
         includeTeamTools: true,
         // attempt_completion only hands the result on (to the user, or the chat that delegated).

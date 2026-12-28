@@ -1,0 +1,74 @@
+{
+  "receiver": "nexgile",
+  "status": "firing",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "DiskAlmostFull",
+        "app": "warehouse",
+        "env": "production",
+        "severity": "warning",
+        "node": "web-01",
+        "mountpoint": "/var/lib/data"
+      },
+      "annotations": {
+        "summary": "Disk 91 % full on web-01"
+      },
+      "startsAt": "2026-12-28T11:02:00+02:00",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "https://metrics.shop.example/graph?g0.expr=disk_used_percent",
+      "fingerprint": "1a2b3c4d5e6f7081"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "DiskAlmostFull",
+        "app": "warehouse",
+        "env": "production",
+        "severity": "warning",
+        "node": "web-02",
+        "mountpoint": "/var/lib/data"
+      },
+      "annotations": {
+        "summary": "Disk 93 % full on web-02"
+      },
+      "startsAt": "2026-12-28T11:02:00+02:00",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "https://metrics.shop.example/graph?g0.expr=disk_used_percent",
+      "fingerprint": "8f7e6d5c4b3a2910"
+    },
+    {
+      "status": "resolved",
+      "labels": {
+        "alertname": "DiskAlmostFull",
+        "app": "warehouse",
+        "env": "production",
+        "severity": "warning",
+        "node": "web-03",
+        "mountpoint": "/var/lib/data"
+      },
+      "annotations": {
+        "summary": "Disk 72 % full on web-03"
+      },
+      "startsAt": "2026-12-28T11:02:00+02:00",
+      "endsAt": "2026-12-28T11:40:00+02:00",
+      "generatorURL": "https://metrics.shop.example/graph?g0.expr=disk_used_percent",
+      "fingerprint": "a1b2c3d4e5f60718"
+    }
+  ],
+  "groupLabels": {
+    "alertname": "DiskAlmostFull"
+  },
+  "commonLabels": {
+    "alertname": "DiskAlmostFull",
+    "app": "warehouse",
+    "env": "production",
+    "severity": "warning"
+  },
+  "commonAnnotations": {},
+  "externalURL": "http://alertmanager-0:9093",
+  "version": "4",
+  "groupKey": "{}:{alertname=\"DiskAlmostFull\"}",
+  "truncatedAlerts": 0
+}

@@ -1,0 +1,35 @@
+# .github/workflows/studio.yml
+#
+# Settings, Secrets and variables, Actions: the variables STUDIO_URL and STUDIO_PROJECT, and the secret STUDIO_TOKEN.
+name: Refunds to Studio
+
+on:
+  push:
+    branches: [main]
+    paths: ["agents/refunds/**"]
+  pull_request:
+    paths: ["agents/refunds/**"]
+
+permissions:
+  contents: read
+
+# one build after the other: the second one is made from what the first one sent
+concurrency:
+  group: studio-refunds-${{ github.ref }}
+
+jobs:
+  studio:
+    # a fork gets no secrets
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Send the package
+        run: sh ci/send-to-studio.sh agents/refunds "github-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "$MESSAGE"
+        env:
+          STUDIO_URL: ${{ vars.STUDIO_URL }}
+          STUDIO_PROJECT: ${{ vars.STUDIO_PROJECT }}
+          STUDIO_TOKEN: ${{ secrets.STUDIO_TOKEN }}
+          STUDIO_UNTIL: ${{ github.event_name == 'pull_request' && 'check' || 'release' }}
+          MESSAGE: ${{ github.event.head_commit.message }}

@@ -35,8 +35,10 @@ export interface ConsolePage {
   needs: RouteId
   /** And only when there is something on it for them. The page opens all the same by its address. */
   sees?: keyof AreaOfMe['sees']
-  /** And only in an area where this part is on. Elsewhere the page is not there, also not by its address. */
-  feature?: Feature
+  /** And only in an area where this part is on, or one of these. Elsewhere the page is not there, also not by its address. */
+  feature?: Feature | readonly Feature[]
+  /** Links lead to it, and the navigation does not have it. */
+  isByLink?: true
   load(): Promise<ComponentType<ConsolePageProps>>
 }
 
@@ -51,8 +53,11 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'starts', title: 'starts.title', needs: 'starts.list', sees: 'starts', load: async () => (await import('./Starts.tsx')).Starts },
   { path: 'tools', title: 'tools.title', needs: 'tools.list_changes', load: async () => (await import('./Tools.tsx')).Tools },
   { path: 'sources', title: 'sources.title', needs: 'sources.list_changes', load: async () => (await import('./Sources.tsx')).Sources },
+  { path: 'connections', title: 'connections.title', needs: 'connections.list', feature: ['connections', 'mcp'], load: async () => (await import('./Connections.tsx')).Connections },
   { path: 'pages', title: 'documents.title', needs: 'pages.list', load: async () => (await import('./Documents.tsx')).Documents },
+  { path: 'knowledge-bases', title: 'bases.title', needs: 'knowledge_bases.document', feature: 'knowledge', isByLink: true, load: async () => (await import('./KnowledgeBases.tsx')).KnowledgeBases },
   { path: 'memory', title: 'memory.title', needs: 'memory.list', load: async () => (await import('./Memory.tsx')).Memory },
+  { path: 'models', title: 'models.title', needs: 'models.list', feature: 'models', load: async () => (await import('./Models.tsx')).Models },
   { path: 'channels', title: 'channels.title', needs: 'my_channel_links.list', feature: 'channels', load: async () => (await import('./Channels.tsx')).Channels },
   { path: 'outside', title: 'outside.title', needs: 'outside_rules.get', feature: 'flows', load: async () => (await import('./Outside.tsx')).Outside },
   { path: 'sealed-box', title: 'box.title', needs: 'box.get', feature: 'sealed_box', load: async () => (await import('./SealedBox.tsx')).SealedBox },
@@ -66,9 +71,9 @@ export function maySee(page: Pick<ConsolePage, 'needs'>, roles: readonly string[
   return needed === null || needed.some((role) => (role === '*' ? roles.length > 0 : roles.includes(role)))
 }
 
-export const isHere = ({ feature }: Pick<ConsolePage, 'feature'>, { features }: Pick<AreaOfMe, 'features'>): boolean => feature === undefined || (features?.includes(feature) ?? false)
+export const isHere = ({ feature }: Pick<ConsolePage, 'feature'>, { features }: Pick<AreaOfMe, 'features'>): boolean => feature === undefined || [feature].flat().some((one) => features?.includes(one))
 
-export const isInNavigation = (page: Pick<ConsolePage, 'needs' | 'sees' | 'feature'>, area: Pick<AreaOfMe, 'roles' | 'sees' | 'features'>): boolean => maySee(page, area.roles) && isHere(page, area) && (page.sees === undefined || area.sees[page.sees])
+export const isInNavigation = (page: Pick<ConsolePage, 'needs' | 'sees' | 'feature' | 'isByLink'>, area: Pick<AreaOfMe, 'roles' | 'sees' | 'features'>): boolean => page.isByLink !== true && maySee(page, area.roles) && isHere(page, area) && (page.sees === undefined || area.sees[page.sees])
 
 /** Whoever has a role of the Runtime sees all runs of the area and everything that starts them. A role that only a package names shows the runs in the name of its person. */
 export const seesAllRuns = (roles: readonly string[]): boolean => maySee({ needs: 'area.get' }, roles)

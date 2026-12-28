@@ -13,6 +13,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Split } from 'lucide-react'
 import type { ProjectAreas, ProjectAreaStep } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatList } from '../../format'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -60,7 +61,7 @@ export function AreaSteps({ areas, place, mayDismiss, onStart, onChange, onDismi
     button?.focus()
     // done, or the person went on to something else meanwhile
     const at = document.activeElement
-    if (button || (at && at !== document.body && !row?.contains(at))) setFocus(null)
+    if (button || (!isFocusLost() && !row?.contains(at))) setFocus(null)
   })
 
   const rows = areaRows(areas?.steps ?? [], dismissed)

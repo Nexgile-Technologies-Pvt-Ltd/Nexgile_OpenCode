@@ -8,7 +8,8 @@
  * moment it was frozen. Neither: nothing says that it is live.
  *
  * A **report** is an item of the theme, or one quoted in it (a message with two wishes stands in one theme and is quoted in
- * the other), that was not declined. Who sent it is never read here.
+ * the other), that was not declined. Who sent it is never read here. An alarm (BTN-4) is one item however often it comes: it
+ * counts from when it last came back, and one that goes on for an hour after a fix came again too.
  *
  * `base` is a digest of all that: while it stays the same, and what the verdict rests on too, there is nothing to work out
  * again. `links` is the part about the linked work items and specs.
@@ -17,6 +18,7 @@ import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import { feedbackKey } from '@nexgile/platform-client'
 import { reportVersion, VERDICT_PROMPT_LIMITS, type VerdictReport, type VerdictWorkItem } from '@nexgile/spec-model/feedback-verdict'
+import { alarmFactsOf } from './alarms/view.ts'
 import { uuidArray, type ThemeRow } from './store.ts'
 
 const DAY_MS = 86_400_000
@@ -45,6 +47,8 @@ export interface GivenReport {
   title: string
   text: string
   at: number
+  /** BTN-4: what is known of it besides its words, for one that a monitoring tool sent. */
+  alarm?: string
 }
 
 export interface ThemeFacts {
@@ -158,9 +162,11 @@ async function linkedTo(tx: OrgTx, themeId: string): Promise<{ workItems: string
 
 /** The reports of a theme (see the file comment): its own items, and those quoted in it with the words quoted. */
 const reportsOf = (tx: OrgTx, themeId: string) => tx.fragment`
-  select i.id, i.number, i.title, i.created_at, i.metadata,
+  select i.id, i.number, i.title, i.metadata, a.merges, a.item_id is not null as is_alarm,
+    greatest(i.created_at, a.back_at, case when a.item_id is not null then i.last_at - interval '1 hour' end) as came_at,
     case when i.theme_id = ${themeId} then left(i.body, ${VERDICT_PROMPT_LIMITS.itemChars * 2}) else q.words end as text
   from feedback_items i
+  left join feedback_alarms a on i.source = 'alarm' and a.org_id = i.org_id and a.item_id = i.id
   left join lateral (
     select string_agg(o.text, E'\n' order by o.start_offset) as words from feedback_quotes o where o.org_id = i.org_id and o.theme_id = ${themeId} and o.item_id = i.id
   ) q on true
@@ -181,29 +187,35 @@ export async function themeFacts(tx: OrgTx, theme: ThemeFacts['theme'], now: num
           from specs s left join spec_documents d on d.org_id = s.org_id and d.spec_id = s.id and d.kind in ('requirements', 'bugfix') and d.deleted_at is null
           where s.org_id = ${tx.orgId} and s.project_id = ${theme.projectId} and s.deleted_at is null and s.id = any(${uuidArray(linked.specs)}::uuid[])
           order by s.created_at desc, s.id limit ${LINKED_SPECS}`
-  const [counted] = await tx.named('feedback.verdict.reports')<{ total: number; lastWeek: number; ids: string | null }>`
-    select count(*)::int as total, (count(*) filter (where r.created_at > ${new Date(now - 7 * DAY_MS)}))::int as "lastWeek",
-      md5(string_agg(r.id::text, ',' order by r.id)) as ids
+  const [counted] = await tx.named('feedback.verdict.reports')<{ total: number; lastWeek: number; ids: string | null; merges: string | null }>`
+    select count(*)::int as total, (count(*) filter (where r.came_at > ${new Date(now - 7 * DAY_MS)}))::int as "lastWeek",
+      md5(string_agg(r.id::text, ',' order by r.id)) as ids,
+      md5(string_agg((select string_agg(m ->> 'repository' || '#' || (m ->> 'number'), ',') from jsonb_array_elements(r.merges) m), ' ' order by r.id)) as merges
     from (${reportsOf(tx, theme.id)}) r`
-  const newest = await tx.named('feedback.verdict.newest')<{ number: number; title: string; text: string; at: Date }>`
-    select r.number, r.title, r.text, r.created_at as at from (${reportsOf(tx, theme.id)}) r order by r.created_at desc, r.number desc limit ${VERDICT_PROMPT_LIMITS.items}`
+  const newest = await tx.named('feedback.verdict.newest')<{ id: string; number: number; title: string; text: string; at: Date; isAlarm: boolean }>`
+    select r.id, r.number, r.title, r.text, r.came_at as at, r.is_alarm as "isAlarm" from (${reportsOf(tx, theme.id)}) r order by r.came_at desc, r.number desc limit ${VERDICT_PROMPT_LIMITS.items}`
+  const alarms = await alarmFactsOf(tx, theme.projectId, newest.flatMap((r) => (r.isAlarm ? [r.id] : [])))
   const finished = workItems.flatMap((w) => (w.doneAt === null ? [] : [w.doneAt]))
   const later =
     finished.length === 0
       ? []
-      : await tx.named('feedback.verdict.later')<{ number: number; metadata: Record<string, unknown>; at: Date }>`
-          select r.number, r.metadata, r.created_at as at from (${reportsOf(tx, theme.id)}) r
-          where r.created_at > ${new Date(Math.min(...finished))} order by r.created_at, r.number limit ${DATED_REPORTS}`
+      : await tx.named('feedback.verdict.later')<{ number: number; metadata: Record<string, unknown>; at: Date; isAlarm: boolean }>`
+          select r.number, r.metadata, r.came_at as at, r.is_alarm as "isAlarm" from (${reportsOf(tx, theme.id)}) r
+          where r.came_at > ${new Date(Math.min(...finished))} order by r.came_at, r.number limit ${DATED_REPORTS}`
   const links = digest([workItems.map((w) => [w.id, w.status, w.title, w.type, w.priority === 'urgent', w.doneAt, w.liveAt, w.release?.id ?? null]).sort(), specs.map((s) => [s.id, s.title, s.documentId, s.approved]).sort()])
+  // an alarm that came again after everything was live says something new; that it goes on after that does not
+  const since = Math.max(0, ...workItems.map((w) => Math.max(w.liveAt ?? 0, w.doneAt ?? 0)))
+  const again = later.flatMap((r) => (r.isAlarm && new Date(r.at).getTime() > since ? [r.number] : [])).sort((a, b) => a - b)
+  const ofAlarms = again.length > 0 || counted?.merges ? [again, counted?.merges ?? null] : []
   return {
     theme,
     total: counted?.total ?? 0,
     lastWeek: counted?.lastWeek ?? 0,
-    newest: newest.map((r) => ({ key: feedbackKey(r.number), title: r.title, text: r.text, at: new Date(r.at).getTime() })),
+    newest: newest.map((r) => ({ key: feedbackKey(r.number), title: r.title, text: r.text, at: new Date(r.at).getTime(), ...(alarms.has(r.id) ? { alarm: alarms.get(r.id)! } : {}) })),
     later: later.map((r) => ({ key: feedbackKey(r.number), at: new Date(r.at).getTime(), version: reportVersion(r.metadata) })),
     workItems,
     specs,
-    base: digest([theme.title, theme.description, theme.featureId, counted?.ids ?? null, links]),
+    base: digest([theme.title, theme.description, theme.featureId, counted?.ids ?? null, links, ...ofAlarms]),
     links,
   }
 }

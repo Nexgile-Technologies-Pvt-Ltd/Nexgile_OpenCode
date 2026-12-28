@@ -223,8 +223,10 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
       async call(who, method, path, body, headers = {}) {
         const unsafe = method !== 'GET' && method !== 'HEAD'
         const h: Record<string, string> = { ...(who ? (unsafe ? authHeaders(who, origin) : { cookie: who.cookie }) : unsafe ? { origin } : {}), ...headers }
-        if (body !== undefined) h['content-type'] = 'application/json'
-        const out = await answer(await f(`${BASE}${path}`, { method, headers: h, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }))
+        // a form names its own type, with the boundary in it (OPN-1)
+        const isForm = body instanceof FormData
+        if (body !== undefined && !isForm) h['content-type'] = 'application/json'
+        const out = await answer(await f(`${BASE}${path}`, { method, headers: h, ...(body !== undefined ? { body: isForm ? body : JSON.stringify(body) } : {}) }))
         answers.push(out.text)
         return out
       },

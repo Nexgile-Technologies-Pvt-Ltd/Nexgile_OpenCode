@@ -19,6 +19,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { editorSpec, openDocument, seedDocument, SPEC_NAME, type EditorSpec } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createSpec, expect, guardOf, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { homeSays, waitsAtHome, wayFromHome } from './support/waits.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -134,11 +135,11 @@ test('a clause: what is handed over and by when, on the home of its owner while 
   await expect(row(page, '2.10').locator('[data-clause-delivery="in_work"]')).toBeVisible({ timeout: 15_000 })
 
   // its owner is told on the project's home, 14 days before
-  const home = editor.locator('[data-attention="contractClauses"]')
+  const home = waitsAtHome(editor, 'contract_clause')
   await openShown(editor, team, specsPaths.project(team.orgSlug, 'CON'), home)
-  await expect(home).toHaveAttribute('data-attention-count', '1')
+  await expect(home).toHaveCount(1)
   await expect(home).toContainText(`${en('specs.demands.delivery.inWork')} · Contract`)
-  await home.locator('[data-attention-link]').click()
+  await wayFromHome(editor, 'contract_clause').click()
   await expect(dialog(editor).locator('[data-clause-work="1"]')).toHaveText(en('specs.demands.delivery.work_one', { count: 1, done: 0 }))
 
   // accepted: a day needs a proof, and no day is still to come
@@ -159,7 +160,7 @@ test('a clause: what is handed over and by when, on the home of its owner while 
   await row(page, '2.10').locator('[data-demand-open]').click()
   await expect(dialog(page).locator('[data-clause-accepted]')).toContainText('Record of the acceptance, 12')
   await page.keyboard.press('Escape')
-  await openShown(editor, team, specsPaths.project(team.orgSlug, 'CON'), editor.locator('[data-home-attention][data-attention-total]'))
+  await openShown(editor, team, specsPaths.project(team.orgSlug, 'CON'), homeSays(editor))
   await expect(home).toHaveCount(0)
 })
 

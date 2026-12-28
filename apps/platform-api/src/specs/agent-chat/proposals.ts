@@ -19,7 +19,7 @@
  *   WI-2's `work_item_changes` sets phases and cancels or merges items (`applyItemChanges`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTarget, type AgentChatTargetType } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTarget, type AgentChatTargetType, type SpecStarterTemplate } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { agentChatDocumentSections, type AgentChatPastProposal } from '@nexgile/shared/specs/agent-chat-prompt'
 import { MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
@@ -46,10 +46,12 @@ import type { CheckedCode } from '../rule-evidence/rows.ts'
 import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../project-docs.ts'
 import { getSpecBySlug } from '../reads.ts'
 import { createSpec, deleteSpec, getSpecRow, updateSpec, type SpecsChangeActor, type SpecsContext } from '../store.ts'
+import { wordingKey } from '../rule-certainty.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { createBlockSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { readBug } from '../../testing/bug-store.ts'
 import { linkBugCase } from '../../testing/regression.ts'
+import { changeLineTests, linesOf } from '../../testing/line-tests.ts'
 import { draftableFeature, ruleName } from '../../testing/rule-drafts.ts'
 import { linkDraftedRules } from '../../testing/rules.ts'
 import { createTestCase, linksNow, updateTestCase, type TestsActor, type TestsEnv } from '../../testing/service.ts'
@@ -57,8 +59,9 @@ import { criteriaTextOf, readCase } from '../../testing/store.ts'
 import { bulkUpdateWorkItems } from '../work-items/bulk.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { planItems, projectPhases } from '../work-items/planning.ts'
-import { findItem, keyOf } from '../work-items/records.ts'
+import { findItem, keyOf, readItem } from '../work-items/records.ts'
 import { addComment, cancelWorkItem, deleteWorkItem, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
+import { openChange } from './new-change.ts'
 import { eachSpecOnce, inFolders } from './planned-specs.ts'
 import { readMessage } from './store.ts'
 
@@ -97,6 +100,9 @@ export const nextProposalNumber = (proposals: readonly Pick<AgentChatProposal, '
 const isSameDocument = (a: NewAgentChatProposal, b: NewAgentChatProposal): boolean =>
   a.kind === 'document' && b.kind === 'document' && a.documentType === b.documentType && a.documentType !== 'spec' && (a.name ?? a.title) === (b.name ?? b.title)
 
+/** HLP-2: an answer has one card for a new change: the one that comes later is the corrected one. */
+const isSameChange = (a: NewAgentChatProposal, b: NewAgentChatProposal): boolean => a.kind === 'document' && b.kind === 'document' && a.change !== undefined && b.change !== undefined
+
 /** DOC-7: an answer proposes one structure: one it proposes again is the corrected one. */
 const isSameStructure = (a: NewAgentChatProposal, b: NewAgentChatProposal): boolean => a.kind === 'structure' && b.kind === 'structure'
 
@@ -111,7 +117,7 @@ export async function addTurnProposal(tx: OrgTx, messageId: string, proposal: Ne
   const message = await readMessage(tx, messageId, { lock: true })
   if (!message || message.role !== 'agent' || message.status !== 'streaming') throw new ApiError('forbidden', 'This answer has ended; nothing more can be proposed from it.')
   const max = AGENT_CHAT_LIMITS.proposalsPerMessage
-  const kept = message.proposals.filter((p) => !isSameDocument(p, proposal) && !isSameStructure(p, proposal))
+  const kept = message.proposals.filter((p) => !isSameDocument(p, proposal) && !isSameChange(p, proposal) && !isSameStructure(p, proposal))
   if (kept.length >= max) {
     throw new ApiError('limit_reached', `An answer carries at most ${max} proposals: say what else you would change in the answer instead.`, { details: { limit: 'proposals_per_message', max } })
   }
@@ -328,6 +334,8 @@ export interface ProposalServices {
   comments?: CommentsEnv
   /** DOC-7: the kill switch `specs.folders`. */
   foldersEnabled?: (ctx: { orgId: string; userId: string }) => boolean
+  /** HLP-2: a template that is not the usual one can be turned off for an organisation. */
+  templateOn?: (ctx: { orgId: string; userId: string }, template: SpecStarterTemplate) => boolean
   knowledge?: {
     objects: ObjectsService
     context: KnowledgeContext
@@ -362,6 +370,7 @@ export async function createProposedDocument(
   proposal: DocumentProposal,
   answer: readonly AgentChatProposal[] = [],
 ): Promise<NonNullable<AgentChatApplied['created']>> {
+  if (proposal.change) return openChange(tx, s, person, projectId, { ...proposal, change: proposal.change })
   if (proposal.documentType === 'spec') {
     await s.checkSpecs(tx, person, 'spec.create', { projectId })
     // DOC-7: made since from a structure that planned it, or by somebody: a second one would be beside it under `<name>-2`
@@ -679,6 +688,22 @@ async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projec
     }
   }
   const specSlug = slug
+  // WRK-3: a line of the item that somebody took out or worded anew since: draft again rather than link to other words
+  const itemRow = proposal.item ? await readItem(tx, proposal.item.id) : null
+  if (proposal.item && itemRow?.projectId !== projectId) throw new ApiError('not_found', 'The work item this proposal names is gone.')
+  const ownLines = new Set(itemRow?.acceptance.map(wordingKey))
+  for (const [i, c] of proposal.cases.entries()) {
+    const gone = c.lines?.find((text) => !ownLines.has(wordingKey(text)))
+    if (gone !== undefined) {
+      throw new ApiError('invalid_test_case', `${proposal.item!.key} does not have the line "${gone.length > 100 ? `${gone.slice(0, 100)}…` : gone}" any more: nothing was created. Ask the agent to draft the cases again.`, {
+        details: { field: `cases.${i}.lines`, rule: 'not_a_line' },
+      })
+    }
+  }
+  const linkLines = async (caseId: string, c: AgentChatProposedTestCase) => {
+    if (!itemRow) return
+    for (const text of c.lines ?? []) await changeLineTests(tx, env, actor, projectId, itemRow.id, async () => linesOf(itemRow), { criterion: null, text }, { add: [caseId], remove: [] })
+  }
   const rulesOf = (c: AgentChatProposedTestCase) => (c.rules ?? []).map(({ ruleId, key, limit, side }) => ({ ruleId, key, ...(limit !== undefined && side !== undefined ? { limit, side } : {}) }))
   if (proposal.update) {
     const [c] = proposal.cases
@@ -698,6 +723,7 @@ async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projec
       steps: c.steps,
       ...(added.length > 0 ? { criteria: [...own, ...added] } : {}),
     })
+    await linkLines(row.id, c)
     await linkDraftedRules(tx, env, actor, row, rulesOf(c))
     return [{ id: changed.id, number: changed.number }]
   }
@@ -711,6 +737,7 @@ async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projec
       status: 'draft',
       ...(specSlug && c.criteria.length > 0 ? { criteria: c.criteria.map((id) => criterionRef(specSlug, id)) } : {}),
     })
+    await linkLines(row.id, c)
     await linkDraftedRules(tx, env, actor, row, rulesOf(c))
     made.push({ id: row.id, number: row.number })
   }

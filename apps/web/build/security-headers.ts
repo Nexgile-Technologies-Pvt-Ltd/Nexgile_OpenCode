@@ -56,6 +56,18 @@ export const HSTS = 'max-age=31536000; includeSubDomains'
 export const DOCUMENT_CACHE_CONTROL = 'no-cache'
 export const ASSET_CACHE_CONTROL = 'public, max-age=31536000, immutable'
 
+/** The feedback button's files (BTN-2, build/feedback-button.ts), the only ones that other people's pages load. */
+export const FEEDBACK_BUTTON_PATH = '/button/'
+/**
+ * Any page may load and read them, which its integrity check needs. They hold nothing but our script, and no cookie goes with
+ * such a request. Each has its version in its name and never changes.
+ */
+export const FEEDBACK_BUTTON_HEADERS: Readonly<Record<string, string>> = {
+  'Access-Control-Allow-Origin': '*',
+  'Cross-Origin-Resource-Policy': 'cross-origin',
+  'Cache-Control': ASSET_CACHE_CONTROL,
+}
+
 /** `sha256-…` → `'sha256-…'`; a value already quoted stays as it is. Anything else is refused. */
 function hashSource(hash: string): string {
   const bare = hash.replace(/^'|'$/g, '')
@@ -150,6 +162,7 @@ export function webHeadersTable(o: WebSecurityOptions): HeadersTable {
   return {
     '/*': webSecurityHeaders(o),
     '/assets/*': { 'Cache-Control': ASSET_CACHE_CONTROL },
+    [`${FEEDBACK_BUTTON_PATH}*.js`]: FEEDBACK_BUTTON_HEADERS,
   }
 }
 

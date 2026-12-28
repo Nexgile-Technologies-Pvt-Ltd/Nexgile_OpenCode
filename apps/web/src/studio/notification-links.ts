@@ -1,6 +1,7 @@
 /**
  * Where Studio's notifications lead (#1580): the page of the release that waits, or that was decided; the agents for which nobody
- * answers (LIB-1); and the members page of a project when somebody let themselves into it (ORG-1), or asks to unlock it (ORG-4). Imported by
+ * answers (LIB-1); and the members page of a project when somebody let themselves into it (ORG-1), or asks to unlock it (ORG-4); and the note that names
+ * somebody (FLW-8). Imported by
  * `notifications/runtime.ts`, so every alert and inbox row has the link before the area ever loaded.
  */
 import type { InboxItem } from '../notifications/inbox-store'
@@ -21,7 +22,14 @@ export function studioAccessLink(item: Pick<InboxItem, 'payload'>, org: { slug: 
   return route.page === 'project' ? studioProjectPath(org.slug, route.projectId, route.view) : studioPath(org.slug)
 }
 
+/** The picture with the note open. The page finds the workflow that it stands on. */
+export function studioNoteLink(item: Pick<InboxItem, 'payload'>, org: { slug: string }): string {
+  const route = matchStudioRoute(`projects/${payloadString(item, 'projectId') ?? ''}`)
+  return route.page === 'project' ? studioProjectPath(org.slug, route.projectId, 'picture', { note: payloadString(item, 'noteId') }) : studioPath(org.slug)
+}
+
 registerNotificationLink('studio.release.', studioReleaseLink)
 registerNotificationLink('studio.agents.nobody', (_, org) => studioAgentsPath(org.slug, { owner: 'nobody' }))
 registerNotificationLink('studio.access.', studioAccessLink)
 registerNotificationLink('studio.lock.', studioAccessLink)
+registerNotificationLink('studio.note.', studioNoteLink)

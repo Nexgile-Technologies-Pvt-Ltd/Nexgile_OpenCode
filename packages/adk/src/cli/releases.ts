@@ -46,6 +46,28 @@ export const accountNote = (missing: readonly MissingAccount[] = [], area: strin
         ...missing.map(({ connection, system, state, rights, page }) =>
           state === 'ready' ? `  ${connection}: its account lacks ${rights.map(({ right, title }) => `"${title.en}" (${right})`).join(', ')}. An administrator of ${system} gives that here: ${page}` : `  ${connection}: ${ACCOUNT_IS[state]}. An administrator of the area connects one of ${system}.`),
       ]
+
+/** A knowledge base of the area in which a release searches, and that it cannot use as it needs. */
+export interface MissingBase {
+  base: string
+  connections: string[]
+  why: 'not_there' | 'not_open' | 'not_approved'
+}
+const BASE_IS: Readonly<Record<MissingBase['why'], (base: string, name: string) => string>> = {
+  not_there: (base) => `"${base}" is not there. An administrator or a builder of the area makes it.`,
+  not_open: (base, name) => `"${base}" is not open to the package "${name}". Whoever owns the base puts the package on its list.`,
+  not_approved: (base) => `"${base}" is not approved for decisions. Its owner approves the version that is there.`,
+}
+/** Knowledge bases that stop an activation. */
+export const closedBases = (missing: readonly MissingBase[] = [], name: string, area: string): string[] => {
+  const closed = missing.filter(({ why }) => why !== 'not_approved')
+  return closed.length === 0 ? [] : [`Before it can be activated, somebody has to see to ${closed.length === 1 ? 'a knowledge base' : 'the knowledge bases'} of ${area}:`, ...closed.map(({ base, why }) => `  ${BASE_IS[why](base, name)}`)]
+}
+/** Those that stop nothing: the release works, and nobody decides by them. */
+export const baseNote = (missing: readonly MissingBase[] = [], name: string, area: string): string[] => {
+  const waiting = missing.filter(({ why }) => why === 'not_approved')
+  return waiting.length === 0 ? [] : [`Its agents decide nothing by ${waiting.length === 1 ? 'this knowledge base' : 'these knowledge bases'} of ${area} yet:`, ...waiting.map(({ base, why }) => `  ${BASE_IS[why](base, name)}`)]
+}
 export const stateOf = ({ isActive, state }: Release): string => (isActive ? 'active' : state)
 
 async function everyRelease(runtime: Runtime, name: string): Promise<ListedRelease[]> {

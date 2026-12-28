@@ -9,6 +9,7 @@
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { pressStep } from './support/document-actions.ts'
 import { editorArea, seedDocument, selectText, untilStored } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -81,7 +82,7 @@ test('IMP-6: the line on both specs within 10 seconds; the notice; We have agree
   await expect.poll(async () => (await notices('specs.overlap.conflict')).map((n) => (n.payload as { specSlug?: string }).specSlug), { timeout: 15_000 }).toEqual([fast.slug])
 
   // the Approve dialog names it, and lets approve
-  await team.owner.page.locator('[data-workflow-phase="requirements"] [data-step-action="approve"]').click()
+  await pressStep(team.owner.page, 'requirements', 'approve')
   await expect(team.owner.page.locator('[data-approve-overlaps="1"]')).toContainText('Slow refunds')
   await expect(team.owner.page.locator('[data-approve-confirm]')).toBeEnabled()
   await team.owner.page.keyboard.press('Escape')

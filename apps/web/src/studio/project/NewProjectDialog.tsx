@@ -1,9 +1,10 @@
-/** Makes a project: its name, and what it begins with, which is nothing or a template (STU-4, TMS-2). */
-import { useCallback, useId, useRef, useState } from 'react'
+/** Makes a project: its name, and what it begins with, which is nothing, a template (STU-4, TMS-2) or a file (FLW-8). */
+import { lazy, Suspense, useCallback, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_PROJECT_LIMITS, type StudioProjectAccessKind } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { LoadingRows } from '../../shell/LoadingState'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
@@ -18,29 +19,41 @@ import { FIELD } from '../release/parts'
 import { studioProblem } from '../studio-errors'
 import { BEGINNINGS, filesOf, type Beginning } from './beginning'
 import { nameOf } from './name'
+import type { FileToBeginWith } from '../as-file/FileBeginning'
 
-export function BeginningChoice({ chosen, disabled, onChoose }: { chosen: Beginning; disabled: boolean; onChoose(beginning: Beginning): void }) {
+/** Few projects begin with a file, so its readers are loaded when somebody asks for them. */
+const FileBeginning = lazy(() => import('../as-file/FileBeginning').then(({ FileBeginning: choice }) => ({ default: choice })))
+
+const OPTION = 'flex min-w-0 cursor-pointer items-start gap-2.5 rounded-lg border border-border p-3 text-label-sm hover:bg-fill-hover has-checked:border-accent has-checked:bg-fill-selected has-focus-visible:ring-2 has-focus-visible:ring-accent'
+
+/** `file`: what a person sees who begins with a file. Without it there is no such beginning. */
+export function BeginningChoice<Chosen extends Beginning | 'file'>({ chosen, disabled, onChoose, file }: { chosen: Chosen; disabled: boolean; onChoose(beginning: Chosen): void; file?: ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
+  const option = (one: Beginning | 'file', title: string, about: ReactNode) => (
+    <label key={one} className={OPTION}>
+      <input type="radio" name={`${id}-beginning`} value={one} checked={chosen === one} onChange={() => onChoose(one as Chosen)} aria-labelledby={`${id}-${one}`} aria-describedby={`${id}-${one}-text`} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)] outline-none" />
+      <span className="min-w-0 wrap-anywhere">
+        <span id={`${id}-${one}`} className="block font-medium">{title}</span>
+        <span id={`${id}-${one}-text`} className="block text-secondary">{about}</span>
+      </span>
+    </label>
+  )
   return (
     <fieldset className="flex min-w-0 flex-col gap-2" aria-describedby={`${id}-hint`} disabled={disabled} data-studio-beginning={chosen}>
       <legend className="text-label-sm font-medium">{t('studio.templates.heading')}</legend>
       <p id={`${id}-hint`} className="text-label-sm text-secondary">{t('studio.templates.hint')}</p>
       {(Object.keys(BEGINNINGS) as Beginning[]).map((one) => {
         const { title, text, when, whenNot } = BEGINNINGS[one]
-        return (
-          <label key={one} className="flex min-w-0 cursor-pointer items-start gap-2.5 rounded-lg border border-border p-3 text-label-sm hover:bg-fill-hover has-checked:border-accent has-checked:bg-fill-selected has-focus-visible:ring-2 has-focus-visible:ring-accent">
-            <input type="radio" name={`${id}-beginning`} value={one} checked={chosen === one} onChange={() => onChoose(one)} aria-labelledby={`${id}-${one}`} aria-describedby={`${id}-${one}-text`} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)] outline-none" />
-            <span className="min-w-0 wrap-anywhere">
-              <span id={`${id}-${one}`} className="block font-medium">{t(title)}</span>
-              <span id={`${id}-${one}-text`} className="block text-secondary">
-                {t(text)}
-                {when && <span className="mt-1 block"><span className="font-medium text-foreground">{t('studio.templates.when')}</span> {t(when)}</span>}
-                {whenNot && <span className="block"><span className="font-medium text-foreground">{t('studio.templates.whenNot')}</span> {t(whenNot)}</span>}
-              </span>
-            </span>
-          </label>
+        const words = (
+          <>
+            {t(text)}
+            {when && <span className="mt-1 block"><span className="font-medium text-foreground">{t('studio.templates.when')}</span> {t(when)}</span>}
+            {whenNot && <span className="block"><span className="font-medium text-foreground">{t('studio.templates.whenNot')}</span> {t(whenNot)}</span>}
+          </>
         )
+        if (one !== 'empty' || file === undefined) return option(one, t(title), words)
+        return [option(one, t(title), words), option('file', t('studio.templates.file.title'), t('studio.templates.file.text')), chosen === 'file' && <div key="chosen-file" className="min-w-0 ps-3 sm:ps-9">{file}</div>]
       })}
     </fieldset>
   )
@@ -69,7 +82,13 @@ function WhoSees({ client, orgId, chosen, disabled, onChoose }: { client: Studio
 export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: StudioClient; orgId: string; orgSlug: string; onClose(): void }) {
   const { t } = useTranslation()
   const [title, setTitle] = useState('')
-  const [beginning, setBeginning] = useState<Beginning>('empty')
+  const [beginning, setBeginning] = useState<Beginning | 'file'>('empty')
+  const canTakeIn = useGap('flw', orgId)
+  const [file, setFile] = useState<FileToBeginWith | null>(null)
+  /** Why it cannot begin with the file, or that there is none yet. */
+  const [fileProblem, setFileProblem] = useState<string | null>(null)
+  /** The name that came with a file: another file brings another one, and what the person wrote stays. */
+  const suggested = useRef('')
   const [access, setAccess] = useState<StudioProjectAccessKind | null>(null)
   const { personal } = useCurrentOrg()
   const hasAccess = useGap('org', orgId) && !personal
@@ -80,20 +99,40 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
   // The same project for a second press after a lost answer, and a new one for another name or beginning
   const once = useOnce()
   const press = usePress()
+  const begin = (next: FileToBeginWith | null) => {
+    setFile(next)
+    setFileProblem(null)
+    const name = nameOf(next?.title ?? '').slice(0, STUDIO_PROJECT_LIMITS.title)
+    if (name === '') return
+    // The state is set later than this line, and the last suggestion is another one by then
+    const last = suggested.current
+    setTitle((now) => (now === last ? name : now))
+    suggested.current = name
+    setIsMissing(false)
+  }
   const make = async () => {
     const wanted = nameOf(title)
     if (busy) return
+    const withFile = beginning === 'file'
     setIsMissing(wanted === '')
+    setFileProblem(withFile && !file ? t('studio.asFile.missing') : null)
+    if (withFile && !file) return document.querySelector<HTMLElement>('[data-take-in-choose]')?.focus()
     if (wanted === '') return field.current?.focus()
     const now = press()
     setBusy(true)
     setError(null)
     try {
-      const files = await filesOf(beginning, wanted)
-      const message = beginning === 'empty' ? '' : t('studio.templates.message', { template: t(BEGINNINGS[beginning].title) })
+      const refused = withFile ? await file!.refused?.() : null
+      if (refused) {
+        setFileProblem(refused)
+        return setBusy(false)
+      }
+      const files = beginning === 'file' ? file!.files(wanted) : await filesOf(beginning, wanted)
+      const message = beginning === 'file' ? t('studio.asFile.take.message', { name: file!.name }).slice(0, 500) : beginning === 'empty' ? '' : t('studio.templates.message', { template: t(BEGINNINGS[beginning].title) })
       const body = { title: wanted, files, message, ...(access && { access }) }
       const { id } = await once(body, (idempotencyKey) => client.call('studio.projects.create', { params: { orgId }, body }, { idempotencyKey }))
-      if (now.isThere()) navigateShell(studioProjectPath(orgSlug, id))
+      const view = beginning === 'file' ? await file!.made(id) : undefined
+      if (now.isThere()) navigateShell(studioProjectPath(orgSlug, id, view))
     } catch (caught) {
       setError(caught)
       setBusy(false)
@@ -118,7 +157,15 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
       />
       {hasAccess && <WhoSees client={client} orgId={orgId} chosen={access} disabled={busy} onChoose={setAccess} />}
       <p className="text-label-sm text-secondary">{t('studio.templates.more')} <ShellLink href={studioStorePath(orgSlug)} className="font-medium text-accent underline underline-offset-2" data-new-project-store="">{t('studio.home.toStore')}</ShellLink></p>
-      <BeginningChoice chosen={beginning} disabled={busy} onChoose={setBeginning} />
+      <BeginningChoice
+        chosen={beginning} disabled={busy} onChoose={(next) => { setBeginning(next); setFile(null); setFileProblem(null) }}
+        file={canTakeIn ? (
+          <div className="flex min-w-0 flex-col gap-2">
+            <Suspense fallback={<LoadingRows label={t('studio.asFile.opening')} />}><FileBeginning disabled={busy} onReady={begin} /></Suspense>
+            {fileProblem && <p role="alert" className="text-label-sm text-destructive" data-file-problem="">{fileProblem}</p>}
+          </div>
+        ) : undefined}
+      />
       {problem && !problem.silent && <RequestError problem={problem} />}
     </SettingsDialog>
   )

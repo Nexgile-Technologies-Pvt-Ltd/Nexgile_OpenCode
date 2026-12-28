@@ -1,0 +1,46 @@
+/** From what the index of the search has found to the answer of a call: for the documents of a package, and for those of a knowledge base. */
+import type { SearchWay } from '@nexgile/agent-spec/schema'
+import type { FoundPart, SearchAnswer, WithoutMeaning } from '../search/index.ts'
+import type { FoundDocumentRow } from '../store/index.ts'
+import { answerWith, type Found, type ReadDocument } from './found-documents.ts'
+
+/** What an answer names of a document, as it lies beside its parts in the index. */
+export type AboutRow = Pick<ReadDocument, 'page' | 'address' | 'version' | 'changedAt' | 'notes'>
+
+const TRY_OTHER_WORDS = 'Search once more with other words for the same thing, and once with the words translated (try English), because the documents can be in another language than the question. When that finds nothing either, say that you do not know.'
+
+const WHY_ONLY_WORDS: Record<Exclude<WithoutMeaning, 'only_codes'>, string> = {
+  no_model: 'no model is set up for that',
+  not_ready: 'the documents are still being read for that',
+  away: 'the model that does it did not answer',
+  late: 'the model that does it did not answer in time',
+  kept: 'the rules of this area keep this question from the model that does it',
+  no_vector: 'the model that does it gave nothing for this question',
+}
+/**
+ * For a read that asks for the meaning, and got the words alone. Null: it got what it asked for. A number of a part means nothing but itself, so
+ * nothing is missing there. Without an answer, the index has nothing of this release yet, or the search by meaning is not switched on here.
+ */
+function whyOnlyWords(answer: SearchAnswer | null): string | null {
+  if (answer && (answer.without === null || answer.without === 'only_codes')) return null
+  return `Only words were compared this time, not meanings, because ${answer?.without ? WHY_ONLY_WORDS[answer.without as keyof typeof WHY_ONLY_WORDS] : 'these documents are not read for that here'}.`
+}
+
+/** What whoever reads the answer has to know. `nothing`: that nothing was found, and where. */
+export function notesOf(nothing: string, by: SearchWay, answer: SearchAnswer | null, found: Found): string[] {
+  const why = by === 'words' ? null : whyOnlyWords(answer)
+  if (found.shown.size > 0) return why === null ? found.notes : [...found.notes, `${why} What says the same in other words can be missing.`]
+  if (by === 'words') return [`${nothing} The search compares words, not meanings. ${TRY_OTHER_WORDS}`]
+  return [why === null ? `${nothing} Neither its words nor what it means are in there. Ask once more in a whole sentence and in other words. When that finds nothing either, say that you do not know.` : `${nothing} ${why} ${TRY_OTHER_WORDS}`]
+}
+
+/** The best part first. `aboutOf`: what the answer says of a document, when that does not lie beside its parts as it is. */
+export function fromIndex(parts: ReadonlyArray<Pick<FoundPart, 'of' | 'alsoIn' | 'place' | 'text'>>, more: boolean, schema: Parameters<typeof answerWith>[2], aboutOf = ({ about }: FoundDocumentRow): AboutRow => about as unknown as AboutRow): Found {
+  const known = new Map<string, ReadDocument>()
+  const documentOf = (row: FoundDocumentRow): ReadDocument => {
+    let one = known.get(row.id)
+    if (!one) known.set(row.id, (one = { ...aboutOf(row), title: row.title, parts: [] }))
+    return one
+  }
+  return answerWith(parts.map(({ of, alsoIn, place, text }) => ({ of: documentOf(of), alsoIn: alsoIn.map(documentOf), place, text })), more, schema)
+}

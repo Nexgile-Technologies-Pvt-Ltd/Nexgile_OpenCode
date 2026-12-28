@@ -42,15 +42,20 @@ function partsOf(texts: readonly string[]): string[] {
 export interface TopicCheckOptions {
   models: Pick<ModelClient, 'call'>
   policyOf(areaId: string): Pick<ContentPolicy, 'topics' | 'outsideCheckFails'>
+  /**
+   * The labels that the models of the agents of this area need. A text comes in before it is known which agent will read it, so the model that
+   * looks for topics needs those of all of them.
+   */
+  labelsOf?(areaId: string): Promise<readonly string[]>
   timeoutMs?: number
 }
 
-export function topicCheck({ models, policyOf, timeoutMs = 60_000 }: TopicCheckOptions): OutsideCheck {
-  async function about(areaId: string, topics: readonly Topic[], text: string, signal: AbortSignal): Promise<Topic[]> {
+export function topicCheck({ models, policyOf, labelsOf, timeoutMs = 60_000 }: TopicCheckOptions): OutsideCheck {
+  async function about(areaId: string, topics: readonly Topic[], text: string, labels: readonly string[], signal: AbortSignal): Promise<Topic[]> {
     const list = topics.map(({ name, about }, index) => `${index + 1}. ${name}: ${about}`).join('\n')
     const messages: ModelMessage[] = [{ role: 'user', text: `The subjects:\n${list}\n\n${markAsData('the text', text)}` }]
     for (let left = TRIES; ; left--) {
-      const answer = await models.call({ areaId, releaseDigest: '', role: JUDGE_ROLE, instructions: INSTRUCTIONS, messages, tools: [], maxOutputTokens: MOST_TOKENS }, signal)
+      const answer = await models.call({ areaId, releaseDigest: '', role: JUDGE_ROLE, instructions: INSTRUCTIONS, messages, tools: [], maxOutputTokens: MOST_TOKENS, ...(labels.length > 0 && { labels }) }, signal)
       if (answer.kind === 'failed') throw new Error(`The model that looks for topics did not answer. ${answer.message}`)
       const read = readAnswer(answer.message.text, ANSWER)
       const numbers = read.ok ? (read.value as { subjects: number[] }).subjects : []
@@ -67,11 +72,12 @@ export function topicCheck({ models, policyOf, timeoutMs = 60_000 }: TopicCheckO
     isOwn: true,
     isFor: (areaId, place) => policyOf(areaId).topics.some(({ places }) => places.includes(place)),
     onlyMarks: (areaId, place) => policyOf(areaId).outsideCheckFails !== 'refuse' && !policyOf(areaId).topics.some(({ places, then }) => places.includes(place) && then === 'refuse'),
-    async check({ areaId, place, texts, signal }): Promise<OutsideCheckAnswer> {
+    async check({ areaId, place, texts, modelLabels, signal }): Promise<OutsideCheckAnswer> {
       const topics = policyOf(areaId).topics.filter(({ places }) => places.includes(place))
       const parts = partsOf(texts)
       if (parts.length > MOST_PARTS) throw new Error('The text is too long to look for topics.')
-      const found = new Set((await Promise.all(parts.map((part) => about(areaId, topics, part, signal)))).flat())
+      const labels = parts.length === 0 ? [] : [...new Set([...modelLabels, ...((await labelsOf?.(areaId)) ?? [])])]
+      const found = new Set((await Promise.all(parts.map((part) => about(areaId, topics, part, labels, signal)))).flat())
       const refused = [...found].filter(({ then }) => then === 'refuse')
       return {
         ...(refused.length > 0 && { refuse: { reason: `it is about ${refused.map(({ name }) => `"${name}"`).join(' and ')}, and the area does not want that.` } }),

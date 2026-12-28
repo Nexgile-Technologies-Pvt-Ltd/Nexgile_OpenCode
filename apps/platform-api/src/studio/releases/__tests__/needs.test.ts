@@ -5,7 +5,7 @@ import { compareNumbers, missingFor, needsFor, type ReleaseFacts } from '../need
 const digest = 'a'.repeat(64)
 const finding = (file: string) => ({ code: 'WRITE_NOT_APPROVED', severity: 'error' as const, file, path: ['state'], message: 'This action is a draft.', fix: 'Let its owner approve it.' })
 const READY: ReleaseFacts = {
-  digest, package: { name: 'refund', version: '1.4.0' }, errors: 0, findings: [], warnings: 0, warned: [], notApproved: [], map: { approved: ['ontology/rules/one.yaml'], notApproved: [] }, reasons: [], numbers: [], owners: { nobody: [], total: 2 }, isOfSome: false, isPersonal: false, others: 1, isApproved: false, hasKey: true,
+  digest, package: { name: 'refund', version: '1.4.0' }, errors: 0, findings: [], warnings: 0, warned: [], notApproved: [], map: { approved: ['ontology/rules/one.yaml'], notApproved: [] }, known: { wrong: [], unchecked: 0, total: 1, at: '2026-12-28T07:00:00.000Z' }, reasons: [], numbers: [], owners: { nobody: [], total: 2 }, isOfSome: false, isPersonal: false, others: 1, isApproved: false, hasKey: true,
 }
 const needs = (change: Partial<ReleaseFacts> = {}, forTests = false) => needsFor({ ...READY, ...change }, forTests)
 const missing = (change: Partial<ReleaseFacts>, forTests = false) => needs(change, forTests).filter(({ ok }) => !ok).map((need) => (StudioReleaseNeed.parse(need), expect(need.message).toMatch(/\.$/), need.code))
@@ -39,6 +39,17 @@ describe('what a release needs', () => {
     expect(missing({ others: 0, isApproved: true })).toEqual([])
     expect(missing({ isPersonal: true })).toEqual(['second_person'])
     expect(missing({ hasKey: false })).toEqual(['key'])
+  })
+
+  test('a number that no longer gives its known answer stops a release, and one that nobody compared does not', () => {
+    const known = (of: ReleaseFacts['known'], forTests = false) => needs({ known: of }, forTests).find(({ code }) => code === 'known_answers')
+    const wrong = (many: number) => Array.from({ length: many }, (_, n) => ({ id: `n-${n}`, title: `Number ${n}`, note: 'It is 5 now.' }))
+    expect([known(null), known({ wrong: [], unchecked: 0, total: 0, at: null }), known({ wrong: wrong(1), unchecked: 0, total: 1, at: null }, true)]).toEqual([undefined, undefined, undefined])
+    expect(known({ wrong: [], unchecked: 2, total: 2, at: null })).toMatchObject({ ok: true, message: '', unchecked: 2, total: 2 })
+    expect(missing({ known: { wrong: wrong(1), unchecked: 0, total: 3, at: '2026-12-28T07:00:00.000Z' } })).toEqual(['known_answers'])
+    const need = known({ wrong: wrong(1_000), unchecked: 0, total: 1_000, at: null })!
+    expect(StudioReleaseNeed.parse(need)).toMatchObject({ ok: false, left: 1_000, total: 1_000 })
+    expect(need.message.length).toBeLessThan(1_000)
   })
 
   test('somebody has to answer for each agent only where the organisation wants it', () => {

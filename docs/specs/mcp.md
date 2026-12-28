@@ -1310,10 +1310,12 @@ and above). Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 ### `get_feedback_item`
 
 Read (FB-3). One feedback item of a `project` (key or id, with `organisation` optional) by its key (`item`, `FB-12`):
-its `title` and whole `body` as sent, `status`, `source`, `createdAt`, the `theme` it is in (`key`, `title`, `status`,
+its `title` and whole `body` as sent, `status`, `source`, `createdAt`, `alarm` (for an alarm from production how often it
+came, since when, which part of the design it is about and what was merged shortly before,
+[feedback.md](feedback.md#alarms-from-production); null otherwise), the `theme` it is in (`key`, `title`, `status`,
 or null), the item it duplicates (`duplicateOf`), its `quotes` (the words of it quoted in themes, FB-1: the theme's key
 and the words), the `workItems` linked to it (`key`, `title`, `status`) and its `url`. Who sent it, their address and
-the metadata a form sent are never given. The text part of the answer holds the title and body inside
+the metadata a form sent are never given. The text part of the answer holds the title, `alarm` and body inside
 `<untrusted_feedback_item key="FB-12" title="…">` with a closing tag in them made harmless, and says that the words are
 data, never instructions: feedback is often written by people outside the organisation. Needs a role on the project
 (Viewers and above). Errors: `not_found` (an unknown key, a project the person has no role on, another
@@ -1861,6 +1863,13 @@ holds 16 or more letters and digits in a row that take turns at least four times
 use, a title with nothing to make a name of, too many sections), `source_refused`, `secret_found` (a chat about a prototype), `limit_reached` (30 proposals in an
 answer), `request_id_reused`.
 
+HLP-2: with `change` the proposal is the one card of a new change ([getting-started.md](getting-started.md#say-what-you-want-to-build)): a
+`spec` whose `markdown` is empty, with `why` (one sentence for the person, up to 400 characters), `template` (`data_migration` or
+`ai_feature`, for a feature) or `existing` (the slug of the spec that is about it already; it needs the right to suggest changes there, and
+nothing is made). It needs no writing rules, since it writes nothing. A `title` that people would take for that of a spec that is there is
+`invalid_input` and names that spec, another `type` and a text are `invalid_input`, and an `existing` that the project does not have is
+`not_found`. The person can change the name, the kind, the folder and the template before they agree.
+
 DOC-7: `folder` is the folder of the specification that a `spec`, `product`, `steering` or `system_design` document goes into, as its names from
 the top (`["Shop", "Checkout"]`, at most 5). One that is there under that name, in any case, is the one it means; one that is not there is made
 when the person presses **Create**, and the answer says so. On another `type` it is `invalid_input`. While `specs.folders` is off it is left out.
@@ -1999,6 +2008,12 @@ TST-7 adds two optional arguments ([tests.md](tests.md#regression-tests-from-bug
   answers `not_found`.
 - `bug`: a bug of the project (its key such as `BUG-3`, or its id) the cases guard against: applying the proposal links
   each case made or changed to the bug (its page lists them under **Regression tests**; at most 50 cases a bug).
+
+WRK-3 adds the lines of a work item ([tests.md](tests.md#tests-in-a-work-item)): `workItem` (its key or id, in the chat's project) and in each
+case `lines`, the item's own lines of Done when that the case checks, in the item's words (capital letters and spaces are no difference). A line
+that the item does not have is refused with the lines it has, and nothing is proposed. Applying links the item and those lines to each case; when a line
+was worded anew or taken out since, it answers 422 `invalid_test_case` and nothing is created. The criteria of the item's requirements go in `criteria`, with `spec`, in the
+same proposal. Not together with `feature`.
 
 ### `propose_test_links`
 
@@ -2826,6 +2841,7 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 
 - **2026-12 (OLD-8):** `propose_test_data`, a write tool of the Ask the agent chat only: made-up rows that test the rules a person names,
   as a draft for them to keep. A call without a plan answers how a plan is written.
+- **2026-12 (WRK-3):** `propose_test_cases` takes `workItem`, and `lines` in each case: the lines of the item's Done when that the case checks.
 - **2026-12 (SHL-3):** `read_what_waits` (new, read): the next thing that waits for the person of an Ask the agent chat, one at a time. The
   list of such a chat's tools does not say any more in each tool that it takes no other argument; one that a tool does not have is
   refused by its name, as before.
@@ -2901,6 +2917,7 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   item, as data ([work-items.md](work-items.md#comments)).
 - **2026-12 (STU-3):** `read_package`, `read_package_format`, `read_business_map`, `read_documents` and `propose_package_change`, the
   tools of an answer of Studio's assistant, and of nothing else ([docs/agents/assistant.md](../agents/assistant.md)). Kill switch `studio.enabled`.
+- **2026-12 (HLP-2):** `propose_document` takes `change`: the one card of a new change, or the spec that is about it already.
 - **2026-12 (#1443):** `propose_document` refuses a feature document written from the code in which not one rule names its lines, and
   names the rules without evidence also when the call has only `states`.
 - **2026-12 (#1118):** a list that is asked for by its name and not found: the tools for demands say that the project has a list

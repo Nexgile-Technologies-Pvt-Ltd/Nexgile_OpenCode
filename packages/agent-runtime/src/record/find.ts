@@ -13,8 +13,11 @@ import { spokenIn, summariesIn } from './talk.ts'
 import { createSealer, type Sealer } from '../content-checks/seal.ts'
 import { signOf } from '../content-checks/signs.ts'
 import { openHiddenValue } from '../content-checks/stored-hidden-values.ts'
+import { openPage } from '../recognition/kept.ts'
+import { linesOf } from '../recognition/text.ts'
+import { wordsOf } from '../recognition/words.ts'
 import {
-  countRuns, followAreaEvents, type HeldIn, type HeldOfRun, type HeldValue, listHeldEvents, listHeldNotes, listHeldValues, listHiddenValues, listRunEvents, listRunsByCase, type RunEventRow, type RunOfCase, type Store, StoreError,
+  countRuns, followAreaEvents, type HeldIn, type HeldOfRun, type HeldValue, listHeldEvents, listHeldNotes, listHeldValues, listHiddenValues, listReadPagesOfRun, listRunEvents, listRunsByCase, type RunEventRow, type RunOfCase, type Store, StoreError,
 } from '../store/index.ts'
 
 /** Where it stands. `row`: only there, and in no event of the run. */
@@ -23,7 +26,7 @@ export type FoundPlace =
   | { in: 'hidden'; sign: string }
   | { in: 'name'; runId: string }
   | { in: 'event'; runId: string; number: number; type: string }
-  | { in: 'row'; runId: string; what: HeldIn | 'sender' | 'note' | 'title' | 'message' | 'reply' | 'summary'; name: string }
+  | { in: 'row'; runId: string; what: HeldIn | 'sender' | 'note' | 'title' | 'message' | 'reply' | 'scan' | 'summary'; name: string }
 
 export interface FoundCase {
   areaId: string
@@ -176,6 +179,17 @@ async function lookInto({ store, keys }: FindOptions, areaId: string, run: RunOf
       if (text !== null) add(seen, texts, [text, ...sources.map((source) => source.title)], { in: 'row', runId, what, name: `${number}` })
       // without the key of the case it was said above
       else if (caseKey) seen.notRead.push({ ...about(`${what} ${number} of the conversation ${name}`), message: 'its bytes are lost' })
+    }
+  }
+
+  // what a program has read from the scans and photos that belong to the run
+  if (caseKey) {
+    for (const row of await store.inArea(areaId, (tx) => listReadPagesOfRun(tx, runId), 'record.find')) {
+      const name = `${row.fileId}, page ${row.page}`
+      await orSay(seen, about(`the scan ${name}`), () => {
+        const page = openPage(areaId, row, caseKey).content!
+        add(seen, texts, [...linesOf(page, { saysUnsure: false }), ...wordsOf(page).flatMap(({ corrected }) => corrected?.was ?? [])], { in: 'row', runId, what: 'scan', name })
+      })
     }
   }
 

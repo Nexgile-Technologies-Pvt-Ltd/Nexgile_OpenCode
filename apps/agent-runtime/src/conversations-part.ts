@@ -1,11 +1,13 @@
 /** Conversations of people with the agents of an area (CHT-1, CHT-2): how the parts of the program take part in them. docs/agents/conversations.md is the page. */
+import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Talks } from '@nexgile/agent-runtime/channels'
+import type { HarmDesk } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
 import { Conversations, type ConversationsOptions, LiveTalks, talksOf } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Store } from '@nexgile/agent-runtime/store'
-import { headersPassedOn } from './connectors-part.ts'
+import { type ConnectionsNow, headersPassedOn } from './connectors-part.ts'
 import { hasFeature } from './features.ts'
 import type { FileDesk } from './files-part.ts'
 import type { Workflows } from './interpreter-part.ts'
@@ -32,9 +34,11 @@ export const createLiveTalks = ({ settings, areaSettings, store, content, log }:
 export interface ConversationsBase {
   settings: Pick<Settings, 'areas' | 'development' | 'encryptionKeys'>
   areaSettings: AreaSettingsNow
+  connectionsNow: ConnectionsNow
   store: Store
   releases: ConversationsOptions['releases']
   content: ContentChecks
+  harm: HarmDesk
   engine: PostgresEngine
   workflows: Pick<Workflows, 'cancel'>
   line: StartLine
@@ -42,15 +46,16 @@ export interface ConversationsBase {
   files: FileDesk
   live: LiveTalks
   log: Log
+  budgets: BudgetDesk
   /** There as soon as somebody asks for an answer once more. */
   runtime(): Runtime
 }
 
-export function createConversations({ settings, areaSettings, store, releases, content, engine, workflows, line, clock, files, live, log, runtime }: ConversationsBase): { conversations: Conversations; part: Part } {
+export function createConversations({ settings, areaSettings, connectionsNow, store, releases, content, harm, engine, workflows, line, clock, files, live, budgets, log, runtime }: ConversationsBase): { conversations: Conversations; part: Part } {
   const areas = new Map(settings.areas.map((area) => [area.id, area]))
   const conversations = new Conversations({
-    store, releases, content, keys: settings.encryptionKeys, clock, engine, files, ...line,
-    passesOn: headersPassedOn(settings),
+    store, releases, content, harm, keys: settings.encryptionKeys, clock, engine, files, budgets, ...line,
+    passesOn: headersPassedOn(connectionsNow),
     // an area that was closed keeps what it has until its time is over
     settingsOf: (id) => ({ ...(areas.get(id)?.conversations ?? { releaseDays: CONVERSATION_DAYS, messageDays: null, summaryDays: null }), recordDays: areas.get(id)?.recordDays ?? null, shownToPeople: areaSettings.of(id, 'content').shownToPeople }),
     cancel: (run) => workflows.cancel(run),

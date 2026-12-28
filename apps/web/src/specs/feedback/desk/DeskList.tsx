@@ -6,7 +6,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
-import { AppWindow, ArrowRightLeft, ClipboardList, Headset, ListChecks, Plug, UserRound, X, Zap, type LucideIcon } from 'lucide-react'
+import { AppWindow, ArrowRightLeft, ClipboardList, Headset, ListChecks, Plug, Siren, UserRound, X, Zap, type LucideIcon } from 'lucide-react'
 import type { FeedbackSource, FeedbackSummary, Theme } from '@nexgile/platform-client'
 import { relativeTime } from '../../../cloud/agents/relative-time'
 import { formatNumber } from '../../../format'
@@ -16,6 +16,8 @@ import type { RowAction } from '../../components/ListRow'
 import { ShellLink, SkeletonRows } from '../../components/parts'
 import { SPECS_LINK_ACTION } from '../../components/specs-styles'
 import { automationsPath, feedbackItemPath, themePath } from '../../paths'
+import { alarmLine } from '../alarm-model'
+import { HourLine } from '../FromProduction'
 import { feedbackProblem, SOURCE_KEYS } from '../model'
 import { FeedbackProblemNotice } from '../parts'
 import { growingThemes, peopleWords, themeChip, THEMES_SHOWN } from './model'
@@ -23,7 +25,7 @@ import { movableItem, type Movable } from './moves'
 import { DeskChip, DotsMenu } from './parts'
 
 /** By which way a message came. Support desks and other systems send through the API. */
-const WAY_ICONS: Readonly<Record<FeedbackSource, LucideIcon>> = { web_form: ClipboardList, application: AppWindow, api: Headset, mcp: Plug, member: UserRound }
+const WAY_ICONS: Readonly<Record<FeedbackSource, LucideIcon>> = { web_form: ClipboardList, application: AppWindow, api: Headset, mcp: Plug, member: UserRound, alarm: Siren }
 
 export interface DeskPlace {
   orgSlug: string
@@ -111,8 +113,12 @@ function NewRow({ item, props }: { item: FeedbackSummary; props: DeskListProps }
         <span className="line-clamp-2 text-label wrap-anywhere" dir="auto">{item.title}</span>
         <span className="text-label-sm text-secondary" data-desk-way={item.source}>
           {canTriage && <Icon aria-hidden="true" className="me-1 hidden size-3.5 align-[-0.125em] pointer-coarse:inline" />}
-          {t(SOURCE_KEYS[item.source])}, {relativeTime(item.lastAt, now, i18n.language)}
-          {item.times > 1 && <>, {t('specs.feedback.desk.said.times', { count: item.times, n: formatNumber(item.times) })}</>}
+          {item.source === 'alarm' ? <>{alarmLine(item, now, i18n.language, t)} {item.alarm && <HourLine lastHour={item.alarm.lastHour} />}</> : (
+            <>
+              {t(SOURCE_KEYS[item.source])}, {relativeTime(item.lastAt, now, i18n.language)}
+              {item.times > 1 && <>, {t('specs.feedback.desk.said.times', { count: item.times, n: formatNumber(item.times) })}</>}
+            </>
+          )}
         </span>
       </ShellLink>
       {canTriage && <span className="pt-1.5"><DotsMenu label={t('specs.rows.menuOf', { name: item.title })} actions={actions} isBusy={isSaving} isQuiet data-desk-new-menu={item.key} /></span>}
@@ -130,7 +136,7 @@ export function DeskList(props: DeskListProps) {
   const { place, news, openKey, canTriage, sorts } = props
   const { t } = useTranslation()
   const [showsAll, setShowsAll] = useState(false)
-  const themes = props.themes && growingThemes(props.themes)
+  const themes = props.themes && growingThemes(props.themes, props.now)
   const isOpenHidden = themes?.slice(THEMES_SHOWN).some((theme) => theme.key === openKey) ?? false
   const shown = themes && (showsAll || isOpenHidden ? themes : themes.slice(0, THEMES_SHOWN))
   const newsProblem = news.error ? feedbackProblem(news.error) : null

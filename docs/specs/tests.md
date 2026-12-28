@@ -21,6 +21,7 @@ build on these cases.
 | Rules | Rules of the project's [feature documents](features.md), each with the limit of the rule that the case is below, at or above ([Cases and rules](#cases-and-rules)) | 20 per case, with the proposals |
 | Variants | Where the project has [variants](variants.md#tests): for all, only for some countries, customers or editions, or not for some | those of the project |
 | Attachments | Images and files, as on work items ([attachments.md](attachments.md)) | 20 per case |
+| Test data | Rows of the project's sets of test data: made up, made harmless or real ([test-data.md](test-data.md)) | 50 rows of a table, 10 tables |
 
 A project holds at most 5,000 test cases (deleted ones not counted). A case also has a **history** (one entry per
 field a change touched, with who made it and how: a person, an agent, an automation, an MCP client or the API; the
@@ -57,7 +58,7 @@ their notifications (`specs.test_case.assigned`); a mention tells the person men
 The **Tests** tab of a spec project (`/o/<organisation>/specs/<project>/tests`, `apps/web/src/specs/tests/`) is shown
 to everyone with a role on the project while the organisation's Tests are on. Its sub-tabs are **Test cases**,
 **Test runs** ([Test runs](#test-runs)), **Bugs** ([Bugs in the web app](#bugs-in-the-web-app)), **Rules**
-([Cases and rules](#cases-and-rules)), and **AI test sets** for features that use AI ([ai-features.md](ai-features.md#test-sets)): the
+([Cases and rules](#cases-and-rules)), **Test data** ([test-data.md](test-data.md)), and **AI test sets** for features that use AI ([ai-features.md](ai-features.md#test-sets)): the
 last run of a test set is a completed test run here, with a test case for each target that names it.
 
 **The list** (`TestCasesPage.tsx`):
@@ -198,6 +199,34 @@ reviewer sees the criteria without a test at a glance. Draft and deprecated case
 
 The page reads `GET /spec-projects/:projectId/test-criteria?specId=` (above); the link and the screen reader's words
 ("2 tests check criterion 2.3") come with each count.
+
+## Tests in a work item
+
+With the [new screens](screen-pieces.md#the-switch), each line of an item's **Done when** ([work-items.md](work-items.md)) shows its tests at
+its right end, on the item's page and in the sheet:
+
+- **1 test** (green): every test passed when it ran last. **2 tests, 1 failed** or **1 blocked** (red). **1 to check**: the line has other
+  words than when somebody linked the test. **1 not run yet**: no result yet, or it was skipped. **1 draft**: nobody made it Active. **No
+  test**: nothing checks the line. When several are true, the worst is said. The number is the one that the Tests area and the requirements
+  show; a draft, a deprecated case, a deleted run and a result on the old system do not count.
+- A press on it lists the tests under the line, each with its last result, when, where and in which version. **Evidence, 2 files** and **See the
+  result** open the run at that result. Whoever may write tests has **Link a test**, **Draft a test**, **Take off** and **It still fits** there.
+- The circle is a person's. When all tests of a line passed, the line says **Test passed today** and offers **Tick the line**; nothing ticks it by
+  itself, no agent and no token can, and the history says who did. A line that is worded anew loses its tick and keeps its tests, which are
+  **to check** then. Capital letters and spaces are no difference.
+- **Draft tests for the rest**, under the lines, opens the agent with a request for one case for each line without a test (20 at a time). The person sends it, and
+  presses **Create drafts** under the answer: the cases are linked to their lines and stay drafts until somebody makes them Active.
+- Before an item is set to Done, the lines without a test that nobody ticked and the lines with a failed test are named; the person may go on
+  ([work-items.md](work-items.md#the-work-items-tab)).
+
+A line of the item's own has no number. It is known by its words, so the same words in two items are two lines, and a line that is taken out and
+put back has its tests again. The criteria of the requirements have the tests that the requirements page counts, for every item that they are
+in. Results come without a reload when a run goes on. Somebody with a part of the project sees how many tests there are and no result, since runs are
+the whole project's. While `specs.tests` is off, the lines stand without all of this.
+
+`GET /spec-projects/:projectId/line-tests?item=SHOP-1` reads the lines of up to 50 items, `POST` to the same address links cases to a line
+(`{ item, line: { criterion, text }, add, remove }`; adding a case again says that it still fits), and `PUT /work-items/:key/ticks`
+(`{ line, ticked }`) is for a signed-in person only. A line that has other words by now answers 409 `conflict` with `reason: reworded`.
 
 ## Cases from another tool
 
@@ -706,7 +735,8 @@ a time with its `propose_test_cases` tool ([mcp.md](mcp.md#propose_test_cases)),
 with their expected results and the criterion ids it checks. Every id must be one of the spec's when the agent
 proposes; an unknown one is refused and the agent corrects it. **Create drafts** under the answer makes them here as
 **Draft** cases, with the person who pressed it as their creator, the agent as their source and the chat as their
-reference, linked to their criteria. The agent never makes a case Active: review each one (does it check its
+reference, linked to their criteria, or to the lines of a work item that it names in `lines`
+([Tests in a work item](#tests-in-a-work-item)). The agent never makes a case Active: review each one (does it check its
 criterion, are the preconditions and data there, does each step have an observable result) and set it Active. Anyone
 who reads the project's tests may have the agent draft cases; Create drafts needs an Editor, Admin or Owner.
 
