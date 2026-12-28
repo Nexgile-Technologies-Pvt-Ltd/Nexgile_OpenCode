@@ -221,12 +221,12 @@
   @media (forced-colors: active) { background: Highlight; }
 }
 
-/* On a button of an icon it stands at the corner */
+/* On a button of an icon it stands at the corner of the icon, also where the button is larger for a finger */
 .frame-button { position: relative; }
 .frame-button > .frame-mark {
   position: absolute;
-  inset-block-start: -.0625rem;
-  inset-inline-end: -.0625rem;
+  inset-block-start: max(-.0625rem, calc(50% - .9375rem));
+  inset-inline-end: max(-.0625rem, calc(50% - .9375rem));
 
   & > .frame-mark-count { min-width: .9375rem; padding-inline: .1875rem; background: var(--accent-tint); color: var(--accent-text); line-height: .9375rem; }
 }
