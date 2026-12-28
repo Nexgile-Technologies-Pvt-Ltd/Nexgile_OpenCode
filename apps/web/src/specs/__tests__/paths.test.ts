@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, differencePath, featurePath, featuresPath, feedbackItemPath, feedbackPath, goalsPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, mergePath, oldSystemPath, lostProgramPath, lostProgramsPath, measurementsPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, ownDocPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specPlanPath, epicsPath, specOfPath, specPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, testBugPath, testBugsPath, testCasePath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
+import { aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, cloudRunPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, differencePath, featurePath, featuresPath, feedbackItemPath, feedbackPath, goalsPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, mergePath, oldSystemPath, lostProgramPath, lostProgramsPath, measurementsPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, ownDocPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specPlanPath, epicsPath, specOfPath, specPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, testBugPath, testBugsPath, testCasePath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -73,6 +73,13 @@ describe('matchSpecsRoute', () => {
     ['NEX/items/board', { page: 'items', key: 'NEX', view: 'board' }],
     ['NEX/items/roadmap', { page: 'items', key: 'NEX', view: 'roadmap' }],
     ['NEX/items/NEX-12', { page: 'item', key: 'NEX', itemKey: 'NEX-12' }],
+    // CWK-2: one cloud run of an item
+    ['NEX/items/NEX-12/runs/01A2273D-97a2-7000-9e62-918f72541cb0', { page: 'itemRun', key: 'NEX', itemKey: 'NEX-12', runId: '01a2273d-97a2-7000-9e62-918f72541cb0' }],
+    ['NEX/items/NEX-12/runs', { page: 'notFound' }],
+    ['NEX/items/NEX-12/runs/12', { page: 'notFound' }],
+    ['NEX/items/NEX-12/runs/01a2273d-97a2-7000-9e62-918f72541cb0/x', { page: 'notFound' }],
+    ['NEX/items/OLD-12/runs/01a2273d-97a2-7000-9e62-918f72541cb0', { page: 'notFound' }],
+    ['NEX/items/board/runs/01a2273d-97a2-7000-9e62-918f72541cb0', { page: 'notFound' }],
     // SPC-08: product and steering documents by name
     ['NEX/product', { page: 'product', key: 'NEX' }],
     ['NEX/product/tech', { page: 'projectDoc', key: 'NEX', name: 'tech' }],
@@ -261,6 +268,7 @@ describe('paths', () => {
     expect(specPath('acme-dev', 'NEX', 'demo', 'design')).toBe('/o/acme-dev/specs/NEX/s/demo/design')
     expect(specPath('acme-dev', 'NEX', 'demo', 'design', 'th_1')).toBe('/o/acme-dev/specs/NEX/s/demo/design?thread=th_1')
     expect(workItemPath('acme-dev', 'NEX', 'NEX-7')).toBe('/o/acme-dev/specs/NEX/items/NEX-7')
+    expect(cloudRunPath('acme-dev', 'NEX', 'NEX-7', '01a2273d-97a2-7000-9e62-918f72541cb0')).toBe('/o/acme-dev/specs/NEX/items/NEX-7/runs/01a2273d-97a2-7000-9e62-918f72541cb0')
     expect(workItemsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/items')
     expect(workItemsPath('acme-dev', 'NEX', 'board')).toBe('/o/acme-dev/specs/NEX/items/board')
     expect(workItemsPath('acme-dev', 'NEX', 'roadmap')).toBe('/o/acme-dev/specs/NEX/items/roadmap')

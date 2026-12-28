@@ -14,7 +14,7 @@ type ProjectPage = Extract<SpecsRoute, { key: string }>['page']
 const pagePlaces: Record<ProjectPage, PlaceId | null> = {
   project: 'specs', requirements: 'specs', tools: 'specs', contents: 'specs', spec: 'specs', contract: 'specs', specImpact: 'specs', specPlan: 'specs',
   programme: 'programme', programmeReleases: 'programme', programmeRelease: 'programme', programmeWeeks: 'programme', programmeWeek: 'programme',
-  items: 'items', epics: 'items', item: 'items', projectRequests: 'items', projectRequest: 'items', urgentFixes: 'items', urgentFix: 'items',
+  items: 'items', epics: 'items', item: 'items', itemRun: 'items', projectRequests: 'items', projectRequest: 'items', urgentFixes: 'items', urgentFix: 'items',
   tests: 'tests', testCase: 'tests', testRuns: 'tests', testRun: 'tests', testBugs: 'tests', testBug: 'tests',
   testLinks: 'tests', aiTestSets: 'tests', aiTestSet: 'tests',
   feedback: 'feedback', feedbackItem: 'feedback', themes: 'feedback', theme: 'feedback', compareCases: 'feedback',

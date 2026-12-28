@@ -85,6 +85,7 @@ const IndexPage = lazy(() => import('./contents/IndexPage'))
 const FeaturesPage = lazy(() => import('./features/FeaturesPage'))
 const ProjectHistoryPage = lazy(() => import('./versions/ProjectHistoryPage'))
 const WorkItemPage = lazy(() => import('./items/WorkItemPage'))
+const CloudRunPage = lazy(() => import('./items/run/CloudRunPage'))
 const TestCasePage = lazy(() => import('./tests/TestCasePage'))
 const TestCasesPage = lazy(() => import('./tests/TestCasesPage'))
 const TestBugPage = lazy(() => import('./tests/TestBugPage'))
@@ -297,6 +298,9 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <EpicsPage key={`${route.key}/epics`} projectKey={route.key} />
     case 'item':
       return <WorkItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
+    case 'itemRun':
+      // The screens of before have no page for a run: its item shows it
+      return newScreens ? <CloudRunPage key={`${route.key}/${route.itemKey}/${route.runId}`} projectKey={route.key} itemKey={route.itemKey} runId={route.runId} /> : <WorkItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
     case 'tests':
       return <TestCasesPage key={`${route.key}/tests`} projectKey={route.key} />
     case 'testCase':
