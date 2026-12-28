@@ -151,7 +151,7 @@ test('an agent of another platform: from its card and by hand, changed by two pe
   await addMember(org, EDITOR, 'editor')
   await openRegistry(page, org)
   await page.locator('[data-add-outside]').click()
-  await expect(page.getByRole('heading', { level: 1, name: en('studio.registry.addOutside') })).toBeFocused()
+  await expect(page.getByRole('heading', { level: 1, name: en('studio.registry.newOutside') })).toBeFocused()
   await page.locator('[data-outside-save]').click()
   await expect(field(page, 'name')).toBeFocused()
   await expect(page.getByText(en('studio.registry.outside.missing'))).toHaveCount(2)

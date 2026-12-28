@@ -51,7 +51,7 @@ export function NewOutsidePage({ client = platform }: { client?: StudioClient })
   const org = useCurrentOrg()
   const { orgId, slug } = org
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.registry.addOutside')
+  useShellTitle('studio.registry.newOutside')
   const [fields, setFields] = useState<NewFields>(() => ({ ...EMPTY_NEW, ...keptOf(null) }))
   const [ownerMissing, setOwnerMissing] = useState(false)
   const [tagWrong, setTagWrong] = useState<string | null>(null)
@@ -86,9 +86,9 @@ export function NewOutsidePage({ client = platform }: { client?: StudioClient })
   const folders = choices.value?.choices.folders ?? []
   return (
     <div className={STUDIO_PAGE} data-studio-outside="new" data-ready="">
-      <Header heading={heading} title={t('studio.registry.addOutside')} orgSlug={slug} />
+      <Header heading={heading} title={t('studio.registry.newOutside')} orgSlug={slug} />
       {!memberAllows(org, 'studio.package.edit') ? <Notice tone="info">{t('studio.errors.notAllowed')}</Notice> : (
-        <section aria-label={t('studio.registry.addOutside')} className={`${CARD} max-w-4xl`}>
+        <section aria-label={t('studio.registry.newOutside')} className={`${CARD} max-w-4xl`}>
           <p className="text-label-sm text-secondary">{t('studio.registry.outside.about')}</p>
           <OutsideForm
             client={client} orgId={orgId} value={fields} busy={busy !== null} onChange={change} onSend={send}

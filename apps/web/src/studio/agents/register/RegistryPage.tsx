@@ -126,7 +126,7 @@ export function RegistryView({ client, orgId, orgSlug, list, views, onViews, fil
     saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), 'agents.csv'))
   })
   const add = mayEdit && (
-    <ShellLink href={studioNewOutsideAgentPath(orgSlug)} className={`${HEADER_ACTION} inline-flex items-center justify-center border border-border bg-background px-4 py-1.5 text-label hover:bg-fill-hover`} data-add-outside=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('studio.registry.addOutside')}</ShellLink>
+    <ShellLink href={studioNewOutsideAgentPath(orgSlug)} className={`${HEADER_ACTION} inline-flex items-center justify-center border border-border bg-background px-4 py-1.5 text-label hover:bg-fill-hover`} data-add-outside=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('studio.registry.newOutside')}</ShellLink>
   )
   return (
     <div className={STUDIO_PAGE} data-studio-registry="" data-ready={said && !reading ? '' : undefined}>
