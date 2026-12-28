@@ -93,6 +93,19 @@ describe('one administrator', () => {
     expect(events.map(({ type }) => type)).toEqual(['setting.changed', 'setting.changed', 'setting.proposed', 'setting.changed'])
   })
 
+  test('what a page shows of a setting can be saved again as it is: a page changes one thing in it and sends the whole', async () => {
+    const { program, ada } = w
+    for (const { name, value, may, change } of Object.values(await list(program, ada))) {
+      if (value === null || may === 'locked') continue
+      const { status, body } = await call(program, ada, 'PUT', `${FINANCE}/${name}`, { value, replaces: change?.number ?? null, reason: 'x' })
+      if (status !== 409) expect([name, body]).toEqual([name, expect.objectContaining({ state: 'changed' })])
+    }
+    const { content } = await list(program, ada)
+    const stricter = { ...content.value, places: { ...content.value.places, to_model: { ...content.value.places.to_model, secret: 'refuse' } } }
+    expect((await set(program, ada, 'content', stricter)).body).toMatchObject({ state: 'changed' })
+    expect((await list(program, ada)).content.value.places.to_model.secret).toBe('refuse')
+  })
+
   test('is refused with the reason and the field, and nothing changes', async () => {
     const { program, ada } = w
     const before = await numberOf(program, ada, 'content')
@@ -389,7 +402,7 @@ test('no secret stands in the tables, in the log, in an answer or in an error', 
   const answers: string[] = []
   const wrong: Array<[string, unknown]> = [
     ['models.main', { connection: 'house', model: SECRET }], ['models.main', { connection: 'house', model: 'x', key: SECRET }], ['content', { own: [{ name: 'Key', words: [SECRET], then: 'refuse' }] }],
-    ['content', { password: 'made-up-hidden-word' }], ['pageOwners', [SECRET]],
+    ['content', { password: 'made-up-hidden-word' }], ['content', { places: { to_model: { secret: SECRET } } }], ['pageOwners', [SECRET]],
   ]
   for (const [name, value] of wrong) {
     const answer = await set(program, ada, name, value)
