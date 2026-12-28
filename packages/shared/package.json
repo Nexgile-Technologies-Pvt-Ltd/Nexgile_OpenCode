@@ -465,6 +465,7 @@
     "@nexgile/protocol": "workspace:*",
     "@nexgile/redaction": "workspace:*",
     "@nexgile/session-tools-core": "workspace:*",
+    "@nexgile/sheet-cells": "workspace:*",
     "@nexgile/spec-model": "workspace:*",
     "@isaacs/ttlcache": "^2.1.4",
     "@leeoniya/ufuzzy": "^1.0.19",

@@ -1,6 +1,6 @@
 /** The confirmed descriptions of a file's pictures in its text (DRD-8): `[Picture 2: not read]` gives way to the words. */
 import type { KnowledgeReadingNote } from '@nexgile/platform-client'
-import { pictureNote, pictureWords, UNREAD_PICTURES, type FilePicture } from '../convert/pictures.ts'
+import { pictureNote, pictureWords, UNREAD_PICTURES, type FilePicture } from '@nexgile/file-readers/pictures'
 
 export interface ConfirmedDescription {
   text: string

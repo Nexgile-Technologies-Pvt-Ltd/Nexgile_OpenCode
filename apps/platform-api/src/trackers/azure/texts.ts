@@ -7,7 +7,7 @@
  * - A mention becomes the person's name. In Markdown it holds only an id, which says nothing here: `@somebody`.
  * - A picture is its name: the files of a work item are read by themselves (JSY-3).
  */
-import { convertHtml } from '../../knowledge/convert/html.ts'
+import { convertHtml } from '@nexgile/file-readers/html'
 import { readMarkdown, type Block, type Inline } from '../markdown.ts'
 
 export type TextFormat = 'html' | 'markdown'

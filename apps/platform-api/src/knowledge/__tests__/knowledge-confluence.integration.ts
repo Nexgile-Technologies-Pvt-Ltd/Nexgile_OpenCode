@@ -541,7 +541,7 @@ describe.each(['confluence_cloud', 'confluence_datacenter'] as const)('%s', (kin
     const space = newSpace(kind)
     const travel = space.addPage({ title: 'Travel' })
     const rates = space.addPage({ title: 'Rates', parent: travel })
-    const xlsx = wiki.attach(rates, 'Fees 2026.xlsx', new Uint8Array(await Bun.file(new URL('./fixtures/pricing.xlsx', import.meta.url)).arrayBuffer()), { mediaType: 'application/octet-stream' })
+    const xlsx = wiki.attach(rates, 'Fees 2026.xlsx', new Uint8Array(await Bun.file(new URL('../../../../../packages/file-readers/src/__tests__/fixtures/pricing.xlsx', import.meta.url)).arrayBuffer()), { mediaType: 'application/octet-stream' })
     const flow = wiki.attach(rates, 'Order flow', '<mxfile><diagram name="A"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" value="Pack" vertex="1" parent="0"/></root></mxGraphModel></diagram></mxfile>', { mediaType: 'application/vnd.jgraph.mxfile' })
     wiki.attach(rates, 'Order flow.png', new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]))
     wiki.attach(rates, '~Order flow.tmp', '<mxfile/>', { mediaType: 'application/vnd.jgraph.mxfile' })

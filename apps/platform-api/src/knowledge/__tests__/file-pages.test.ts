@@ -1,22 +1,22 @@
 /**
- * The pages of a file with scans (DRD-5.2, file-pages.ts and convert/pdf-scans.ts): which pages of a PDF are scans, where
+ * The pages of a file with scans (DRD-5.2, file-pages.ts and file-readers/pdf-scans.ts): which pages of a PDF are scans, where
  * each page starts in the text, and the text and the notes that are put together from pages in every state.
  */
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chunkMarkdown } from '../chunker.ts'
-import { convertPdf } from '../convert/pdf.ts'
-import { ScanFinder } from '../convert/pdf-scans.ts'
+import { ScanFinder } from '@nexgile/file-readers/pdf-scans'
 import { parseExtractAnswer } from '../extractor.ts'
 import { FILE_PAGES_MAX, ownPages, parseFilePages, readPages, recognisedText, reportOfPages, textOfPages, type KnowledgePage } from '../file-pages.ts'
 import { convertFile } from '../ingest-worker.ts'
 import { describePages } from '../pictures/text.ts'
 import { readingNoteTexts } from '../reading-report.ts'
-import { pdfFile } from './pdf-file.ts'
+import { pdfFile } from '@nexgile/file-readers/testing/pdf-file'
+import { convertPdf } from './convert-pdf.ts'
 
 const PDF = 'application/pdf'
-const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, 'fixtures', name)))
+const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures', name)))
 /** The scans among the first pages of a file, which have this many letters and digits each. */
 async function scannedPages(bytes: Uint8Array, characters: readonly number[]): Promise<number[]> {
   const finder = new ScanFinder(async () => bytes, null)

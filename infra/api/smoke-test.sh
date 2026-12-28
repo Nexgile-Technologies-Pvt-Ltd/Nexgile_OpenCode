@@ -92,7 +92,7 @@ case "$body" in
 esac
 
 echo "== a scanned page, without a network"
-scan="$ROOT/apps/platform-api/src/knowledge/__tests__/fixtures/scans/rotated-en.pdf"
+scan="$ROOT/packages/file-readers/src/__tests__/fixtures/scans/rotated-en.pdf"
 read_page="$(docker run --rm -i --network none "$IMAGE" bun src/knowledge/recognise/worker.ts application/pdf '{"pages":[1],"languages":["eng","deu"],"languageDir":null}' < "$scan")" \
   || fail "the image cannot read a scanned page"
 case "$read_page" in

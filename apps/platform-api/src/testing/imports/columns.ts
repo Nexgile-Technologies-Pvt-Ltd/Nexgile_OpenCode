@@ -4,7 +4,7 @@
  * compared without case, spaces and signs. Pure.
  */
 import { TEST_IMPORT_COLUMNS, TEST_IMPORT_TOOLS, type TestImportColumn, type TestImportMapping, type TestImportTool } from '@nexgile/platform-client'
-import { foldTitle } from '../../knowledge/convert/table-file.ts'
+import { foldTitle } from '@nexgile/file-readers/table-file'
 
 type Names = Partial<Record<TestImportColumn, readonly string[]>>
 

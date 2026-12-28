@@ -37,15 +37,15 @@ import { createRecogniseHandler } from '../recognise-job.ts'
 import type { PageResult } from '../recognise/pages.ts'
 import { createReconvertHandler } from '../reconvert.ts'
 import { knowledgeFileText } from '../text.ts'
-import { pdfFile } from './pdf-file.ts'
-import { heading, p as paragraph, wordFile } from './word-file.ts'
+import { pdfFile } from '@nexgile/file-readers/testing/pdf-file'
+import { heading, p as paragraph, wordFile } from '@nexgile/file-readers/testing/word-file'
 
 setDefaultTimeout(120_000)
 
 const PDF = 'application/pdf'
 const MD = 'text/markdown'
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, 'fixtures', name)))
+const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures', name)))
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 
 // Key shapes, joined at run time so that no scanner sees one in the source. Each has a middle of its own to search for.

@@ -12,8 +12,8 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import type { Locator, Page } from '@playwright/test'
-import { excelFile } from '../../../platform-api/src/knowledge/__tests__/excel-file.ts'
-import { pdfFile } from '../../../platform-api/src/knowledge/__tests__/pdf-file.ts'
+import { excelFile } from '../../../../packages/file-readers/src/testing/excel-file.ts'
+import { pdfFile } from '../../../../packages/file-readers/src/testing/pdf-file.ts'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'

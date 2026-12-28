@@ -26,15 +26,15 @@ import { conversionPlaces, createIngestHandler } from '../ingest.ts'
 import { ATTACHMENTS_JOB, INGEST_JOB } from '../queue.ts'
 import { NOT_READ_YET, readerList, setFileAccess, storePrincipals } from '../readers/store.ts'
 import { createReconvertHandler } from '../reconvert.ts'
-import { emlFile, msgFile, type MadeMessage } from './message-file.ts'
-import { OLD_OFFICE } from './old-office-files.ts'
+import { emlFile, msgFile, type MadeMessage } from '@nexgile/file-readers/testing/message-file'
+import { OLD_OFFICE } from '@nexgile/file-readers/testing/old-office-files'
 
 setDefaultTimeout(60_000)
 
 const MSG = 'application/vnd.ms-outlook'
 const EML = 'message/rfc822'
 const DOC = 'application/msword'
-const pdf = new Uint8Array(readFileSync(join(import.meta.dir, 'fixtures', 'rate-limits.pdf')))
+const pdf = new Uint8Array(readFileSync(join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures', 'rate-limits.pdf')))
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 
 let w: OrgsWorld

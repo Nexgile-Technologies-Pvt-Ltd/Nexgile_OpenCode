@@ -19,11 +19,11 @@ import { ExtractError, ExtractUnavailable, PAGES_HEADER, PICTURE_HEADER, process
 import { KNOWLEDGE_CONVERTER_VERSION } from '../reading-report.ts'
 import type { PageResult } from '../recognise/pages.ts'
 import { FIXTURE_TYPES, notesOf } from './fixture-types.ts'
-import { emlFile } from './message-file.ts'
-import { OLD_OFFICE } from './old-office-files.ts'
-import { pdfFile } from './pdf-file.ts'
+import { emlFile } from '@nexgile/file-readers/testing/message-file'
+import { OLD_OFFICE } from '@nexgile/file-readers/testing/old-office-files'
+import { pdfFile } from '@nexgile/file-readers/testing/pdf-file'
 
-const FIXTURES = join(import.meta.dir, 'fixtures')
+const FIXTURES = join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures')
 const CONVERTERS = join(import.meta.dir, 'converters')
 const SERVICE = join(import.meta.dir, '..', 'extract-service.ts')
 const fixture = (name: string) => new Uint8Array(readFileSync(join(FIXTURES, name)))

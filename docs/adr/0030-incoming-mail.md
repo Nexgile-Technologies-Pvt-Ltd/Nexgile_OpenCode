@@ -8,7 +8,7 @@
 
 ## Context
 
-Many decisions stand in emails only. Knowledge reads a saved email (`.eml`, `.msg`; DRD-11, `apps/platform-api/src/knowledge/convert/message.ts`), but a person has to save and upload it. SRC-13 (#916) gives a project an address: what a person forwards to it becomes a file.
+Many decisions stand in emails only. Knowledge reads a saved email (`.eml`, `.msg`; DRD-11, `packages/file-readers/src/message.ts`), but a person has to save and upload it. SRC-13 (#916) gives a project an address: what a person forwards to it becomes a file.
 
 Until now the product sent emails and received none (`docs/cloud/notifications.md`). Receiving them needs a mail server for a domain: one that is always there, tells a forged sender from a real one, and refuses during the conversation with the sender's server. A server that takes everything and answers later sends its refusals to whoever was named as the sender, which with a forged sender is a stranger.
 

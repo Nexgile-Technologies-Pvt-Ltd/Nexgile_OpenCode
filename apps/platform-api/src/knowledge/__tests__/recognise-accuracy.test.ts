@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { processExtractor } from '../extractor.ts'
 
-const SCANS = join(import.meta.dir, 'fixtures', 'scans')
+const SCANS = join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures', 'scans')
 const CLEAN_MINIMUM = 97
 
 interface TruePage {

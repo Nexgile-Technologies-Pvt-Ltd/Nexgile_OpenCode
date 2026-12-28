@@ -3,7 +3,7 @@
  * of their reading report (DRD-1; none unless named), one of each unless a number follows, and with places in full. word-*.docx are written by
  * word-file.ts, excel-*.xlsx by excel-file.ts, flow.* by drawing-file.ts.
  */
-import { RETURNS_LINKS } from './drawing-file.ts'
+import { RETURNS_LINKS } from '@nexgile/file-readers/testing/drawing-file'
 
 export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]; not?: string[]; notes?: Array<string | [code: string, count: number] | { code: string; count: number; places: string[] }> }> = [
   { file: 'requirements-3mb.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', expect: ['# Sign-in requirements', '## Link expiry', 'magnetic lantern policy', '## Audit', '[Picture 1: not read]'], notes: [{ code: 'pictures', count: 1, places: ['picture 1 under "Link expiry"'] }] },

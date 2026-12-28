@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { UNSEEN_END, UNSEEN_START } from '../../convert/marks.ts'
+import { UNSEEN_END, UNSEEN_START } from '@nexgile/file-readers/marks'
 import { leaveOut, wordsIn } from '../leave-out.ts'
 
 const unseen = (words: string) => `${UNSEEN_START}${words}${UNSEEN_END}`

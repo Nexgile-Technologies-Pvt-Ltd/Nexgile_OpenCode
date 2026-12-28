@@ -52,6 +52,7 @@ COPY packages/core/package.json packages/core/
 COPY packages/curry/package.json packages/curry/
 COPY packages/db/package.json packages/db/
 COPY packages/feedback-button/package.json packages/feedback-button/
+COPY packages/file-readers/package.json packages/file-readers/
 COPY packages/pi-agent-server/package.json packages/pi-agent-server/
 COPY packages/platform-client/package.json packages/platform-client/
 COPY packages/protocol/package.json packages/protocol/
@@ -61,6 +62,7 @@ COPY packages/server-core/package.json packages/server-core/
 COPY packages/session-mcp-server/package.json packages/session-mcp-server/
 COPY packages/session-tools-core/package.json packages/session-tools-core/
 COPY packages/shared/package.json packages/shared/
+COPY packages/sheet-cells/package.json packages/sheet-cells/
 COPY packages/spec-editor/package.json packages/spec-editor/
 COPY packages/spec-model/package.json packages/spec-model/
 COPY packages/text-recognition/package.json packages/text-recognition/

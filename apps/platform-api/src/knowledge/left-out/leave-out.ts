@@ -13,8 +13,8 @@
  */
 import { KNOWLEDGE_LEFT_OUT_CHARS, knowledgeLeftOutMark, type KnowledgeLeftOut, type KnowledgeLeftOutWhy, type KnowledgeReadingNote } from '@nexgile/platform-client'
 import { KNOWLEDGE_READING_PLACES_MAX } from '@nexgile/platform-client/schemas/specs-knowledge'
-import { UNSEEN_END, UNSEEN_START } from '../convert/marks.ts'
-import { PICTURE_WORDS } from '../convert/pictures.ts'
+import { UNSEEN_END, UNSEEN_START } from '@nexgile/file-readers/marks'
+import { PICTURE_WORDS } from '@nexgile/file-readers/pictures'
 import { cutTo } from '../limits.ts'
 import { aiPassages, speaksToAi } from './patterns.ts'
 

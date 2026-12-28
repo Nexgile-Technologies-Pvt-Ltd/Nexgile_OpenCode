@@ -49,11 +49,11 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { holds } from '../support/waits.ts'
 import { stack } from '../support/stack.ts'
-import { pdfFile, type PdfPage } from '../../../platform-api/src/knowledge/__tests__/pdf-file.ts'
+import { pdfFile, type PdfPage } from '../../../../packages/file-readers/src/testing/pdf-file.ts'
 import { addProjectMember, apiTokenOf, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
 import { expectOpenTab } from './support/project-tabs.ts'
 
-const FIXTURES = join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures')
+const FIXTURES = join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures')
 /** An AWS access key shape, joined at run time so no scanner sees one in the source (as SAG-02's tests do). */
 const AWS_KEY = ['AKIA', 'Z7QW3RTY', 'UIOP4ASD'].join('')
 const VIEWER = 'viewer@acme.test'

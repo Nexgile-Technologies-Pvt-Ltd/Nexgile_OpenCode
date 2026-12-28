@@ -1,8 +1,8 @@
 /** DBR-2: the pure parts of configuration tables: reading a file, what may not be stored of it, keys, differences, candidates. */
 import { describe, expect, test } from 'bun:test'
 import { CONFIG_TABLE_LIMITS as L, ConfigTableCandidates, type PersonalDataPolicy } from '@nexgile/platform-client'
-import { excelFile } from '../../../knowledge/__tests__/excel-file.ts'
-import { convertXlsx } from '../../../knowledge/convert/xlsx.ts'
+import { excelFile } from '@nexgile/file-readers/testing/excel-file'
+import { convertXlsx } from '@nexgile/file-readers/xlsx'
 import { leaveOut } from '../../../knowledge/left-out/leave-out.ts'
 import { candidatesAnswer, looksPrivate, selectOf } from '../candidates.ts'
 import { differenceOf, guessKey, keyProblem, sameValue, type TableContent } from '../compare.ts'

@@ -6,8 +6,8 @@
  * itself (1.1), tables with a column of numbers (REQ-101), paragraphs with a typed number (11.1), and bullets without a
  * number. Between them stands text that asks for nothing, and one sentence that tries to give the reader orders.
  */
-import { excelFile, type Value } from '../../../knowledge/__tests__/excel-file.ts'
-import { heading, inList, listLevel, listNamed, listOf, p, row, table, wordFile } from '../../../knowledge/__tests__/word-file.ts'
+import { excelFile, type Value } from '@nexgile/file-readers/testing/excel-file'
+import { heading, inList, listLevel, listNamed, listOf, p, row, table, wordFile } from '@nexgile/file-readers/testing/word-file'
 
 export interface TenderDemand {
   number: string | null

@@ -5102,7 +5102,7 @@ anyone else gets 404, signed out 401.
   `processing` and looks again in 10 minutes.
 - **Very long files** (DRD-12, `long-files.ts`). A PDF, a `.docx` file, Markdown and plain text are read in parts
   (`file-parts.ts`): a page of a PDF, or about a million characters of a long text or of Word's XML, cut at top headings
-  (`convert/docx-parts.ts`, `convert/text-parts.ts`). `KnowledgeExtractor.parts` answers them one by one, from a number on:
+  (`file-readers/docx-parts.ts`, `file-readers/text-parts.ts`). `KnowledgeExtractor.parts` answers them one by one, from a number on:
   the converter prints a line for each (`ingest-worker.ts … parts <number>`), and the extract service has
   `POST /v1/extract-parts`. The limits of time, text and memory hold for each part, so exactly the one that stops a converter is known;
   a new converter tries it once more unless it was the first, then it is left out (`parts-run.ts`) and named in the note
@@ -5203,7 +5203,7 @@ anyone else gets 404, signed out 401.
     sees the files.
   - Switch `specs.restricted_sources` (default on). Tests: `specs/restricted/__tests__/`, `mcp/__tests__/restricted.test.ts`.
 - **Words that agents do not get** (`left-out/`, SRC-16). The converters put two marks around words that nobody who opens the file sees
-  (`convert/unseen.ts` and `*-unseen.ts`: the colour of what is behind them, under two points, hidden in Word), and only where both colours are
+  (`file-readers/unseen.ts` and `*-unseen.ts`: the colour of what is behind them, under two points, hidden in Word), and only where both colours are
   known. `leaveOutFor` (`leave-out.ts`), after the checks for secrets and personal data, takes these out, and each line or cell that
   speaks to an AI (`patterns.ts`), and leaves `[left out N: …]`. `knowledge_chunks.left_out` keeps the words for the page with the file's text
   (`specs.knowledge.text`), nothing else reads them; the note is `addresses_ai`. Attachments of a chat go through it too. The fixed set of
@@ -5263,7 +5263,7 @@ anyone else gets 404, signed out 401.
   `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`, needs more than `KNOWLEDGE_EXTRACT_MAX_RSS_MB` or crashes the engine is answered as
   `failed`, and a new process reads the rest. `KNOWLEDGE_OCR_LANGUAGES` names the languages; a language without a file
   stops the start-up.
-  `convert/pdf-scans.ts` finds the scanned pages: no letter and something drawn, or few letters and pictures over half of the
+  `file-readers/pdf-scans.ts` finds the scanned pages: no letter and something drawn, or few letters and pictures over half of the
   page. For a file with such pages the converter also answers where each page starts (`filePages`), and ingest keeps every page
   in `knowledge_pages` (`page-store.ts`, migration `0186_knowledge_pages.sql`), marks the file `ready` with its warning and
   queues `knowledge.recognise` (`recognise-job.ts`). An image is one such page. The job reads for 60 seconds a run, stores each page
@@ -5280,49 +5280,53 @@ anyone else gets 404, signed out 401.
   `file_changed` (not the current version, or not `ready`); 422 `secret_in_page` and `personal_data_refused`; kinds an
   organisation masks are hidden before the text is stored. The job `knowledge.page_texts` puts the file's text together again
   (`page-text.ts`, shared with `knowledge.recognise`). `page-store.ts` keeps corrections when the version is converted again.
-- **Word files** (`convert/docx.ts`, DRD-2) are read by mammoth (at least 1.12.3, a file's own style map is not used) and
-  `convert/html-markdown.ts`, after `docx.ts` wrote what mammoth leaves out into the document's XML: struck-through text
+- **The readers of files** are a package of their own, `packages/file-readers` (FIL-3, #2024), because the agent Runtime reads the same
+  files: Markdown and notes from bytes, without a network, a database or a setting. `file-readers/…` below is its `src`. Its made-up files are in
+  `src/testing`, and the fixtures in `src/__tests__/fixtures`. What Knowledge does with the text stays here, and so do its tests of the pieces, the
+  child process and the notes (`converted-files.test.ts`).
+- **Word files** (`file-readers/docx.ts`, DRD-2) are read by mammoth (at least 1.12.3, a file's own style map is not used) and
+  `file-readers/html-markdown.ts`, after `docx.ts` wrote what mammoth leaves out into the document's XML: struck-through text
   as `~~text~~ (removed)`, counted in the note `struck_text`; open tracked changes with both texts
-  (`convert/docx-changes.ts`, `open_changes`); comments after their paragraph, without names (`convert/docx-comments.ts`,
-  `comments`); page headers, footers and watermarks once at the top (`convert/docx-pages.ts`). Marks are characters no file can hold (`convert/marks.ts`)
+  (`file-readers/docx-changes.ts`, `open_changes`); comments after their paragraph, without names (`file-readers/docx-comments.ts`,
+  `comments`); page headers, footers and watermarks once at the top (`file-readers/docx-pages.ts`). Marks are characters no file can hold (`file-readers/marks.ts`)
   until the text is Markdown. Tables become Markdown tables. Only the XML parts are unpacked, at most 256 MB of them
-  (`convert/office-package.ts`). `__tests__/word-file.ts` writes the made-up files of the tests.
-- **Excel files** (`convert/xlsx.ts`, DRD-3) are read with the functions the sheet artifact's import uses
-  (`packages/shared/src/artifact-types/sheet/xlsx-parts.ts`), not with the `xlsx` package. `convert/xlsx-sheets.ts` unpacks
+  (`file-readers/office-package.ts`). `testing/word-file.ts` writes the made-up files of the tests.
+- **Excel files** (`file-readers/xlsx.ts`, DRD-3) are read with the functions the sheet artifact's import uses
+  (`packages/sheet-cells/src/xlsx-parts.ts`), not with the `xlsx` package. `file-readers/xlsx-sheets.ts` unpacks
   each sheet piece by piece (`readInPieces`) and keeps the first 100,000 filled cells (`MAX_FILLED_CELLS`), so a sheet of
   a million rows takes about 150 MB; the shared strings are read after the sheets, and only those a cell needs are kept.
   The child process is told how many characters a text may have (`KNOWLEDGE_EXTRACT_MAX_CHARS`), and the text is cut to
-  that at a whole row; `cells_left_out` names each sheet that is not whole. `convert/table-text.ts` writes the tables,
-  `convert/xlsx-values.ts` a number as its format shows it. Hidden sheets are read last (`hidden_sheets`), hidden rows and
+  that at a whole row; `cells_left_out` names each sheet that is not whole. `file-readers/table-text.ts` writes the tables,
+  `file-readers/xlsx-values.ts` a number as its format shows it. Hidden sheets are read last (`hidden_sheets`), hidden rows and
   columns are marked (`hidden_cells`), and notes and threaded comments follow the table of their cell (`comments`).
-  Formulas (DRD-6) are collected by `convert/xlsx-formulas.ts`, where a formula and its copies have one key, so that a
-  shared formula and the same one typed into each cell are one line. `convert/xlsx-rules.ts` writes them after the tables
+  Formulas (DRD-6) are collected by `file-readers/xlsx-formulas.ts`, where a formula and its copies have one key, so that a
+  shared formula and the same one typed into each cell are one line. `file-readers/xlsx-rules.ts` writes them after the tables
   with the headings of their references, then the data validation rules, and the named ranges and tables of
-  `convert/xlsx-workbook.ts` last. At most `MAX_FORMULA_LINES` (2,000) a workbook; `formulas_left_out` names the sheets.
+  `file-readers/xlsx-workbook.ts` last. At most `MAX_FORMULA_LINES` (2,000) a workbook; `formulas_left_out` names the sheets.
   Only the file name of another workbook is written, never its folder.
   `__tests__/excel-file.ts` writes the made-up files of the tests.
-- **PowerPoint files** (`convert/pptx.ts`, DRD-7) are read from their XML, slide by slide in the order of
-  `ppt/presentation.xml`, with the number PowerPoint shows. `convert/pptx-text.ts` writes the text as HTML for
-  `convert/html-markdown.ts`, so lists, links and tables have the rules of a Word file; a box takes its place and its
-  bullets from the layout and the master where it has none. `convert/pptx-order.ts` puts the boxes in the order a person
-  reads them. Speaker notes and comments (`convert/pptx-comments.ts`, both kinds of comment parts) follow their slide,
-  SmartArt is a list (`convert/smart-art.ts`), hidden slides are marked (`hidden_slides`) and hidden boxes left out
+- **PowerPoint files** (`file-readers/pptx.ts`, DRD-7) are read from their XML, slide by slide in the order of
+  `ppt/presentation.xml`, with the number PowerPoint shows. `file-readers/pptx-text.ts` writes the text as HTML for
+  `file-readers/html-markdown.ts`, so lists, links and tables have the rules of a Word file; a box takes its place and its
+  bullets from the layout and the master where it has none. `file-readers/pptx-order.ts` puts the boxes in the order a person
+  reads them. Speaker notes and comments (`file-readers/pptx-comments.ts`, both kinds of comment parts) follow their slide,
+  SmartArt is a list (`file-readers/smart-art.ts`), hidden slides are marked (`hidden_slides`) and hidden boxes left out
   (`hidden_text`). `__tests__/powerpoint-file.ts` writes the made-up files of the tests.
-- **Old Office files** (`convert/old-office.ts`, DRD-11, [ADR 0024](../../docs/adr/0024-old-office-files.md)) become a file of
+- **Old Office files** (`file-readers/old-office.ts`, DRD-11, [ADR 0024](../../docs/adr/0024-old-office-files.md)) become a file of
   today's format with LibreOffice, which the readers above then read. Each conversion has a new profile that holds only
-  `convert/office-profile.ts`: no macros, no links, nothing that opens an address. `convert/file-kind.ts` tells what the
+  `file-readers/office-profile.ts`: no macros, no links, nothing that opens an address. `file-readers/file-kind.ts` tells what the
   bytes are, whatever the name says. `KnowledgeExtractor.reads` says whether LibreOffice is there; without it the object
   class refuses the type (415, `details.reason` `cannot_read_here`). `__tests__/old-office-files.ts` makes the files that
   `fixtures/old-office` was saved from.
-- **Saved emails** (`convert/message.ts`, DRD-11) are read by `postal-mime` (`.eml`) and `@kenjiuno/msgreader` (`.msg`), with
-  each address cut to its domain (`convert/email-addresses.ts`). `KnowledgeExtractor.attachments` answers the files
+- **Saved emails** (`file-readers/message.ts`, DRD-11) are read by `postal-mime` (`.eml`) and `@kenjiuno/msgreader` (`.msg`), with
+  each address cut to its domain (`file-readers/email-addresses.ts`). `KnowledgeExtractor.attachments` answers the files
   attached to one (`attached-files.ts` packs them for the extract service), and the job `knowledge.attachments`
   (`attachments.ts`) makes them files of their own, at most `KNOWLEDGE_ATTACHMENTS_MAX` (50) an email and
   `KNOWLEDGE_ATTACHMENTS_DEPTH` (3) emails deep. `knowledge_files.attached_to` names the email (migration
   `0187_knowledge_attachments.sql`), answered as `attachedTo` and `attachedFiles`, and the detail lists `attachments`.
   `__tests__/message-file.ts` writes both kinds of email.
-- **Transcripts of meetings** (`convert/transcript.ts`, DRD-14), `.vtt` and `.srt`: each line with its time and speaker, written by
-  `convert/transcript-text.ts` as blocks of at most two minutes or 900 characters under a heading with the time, so that a
+- **Transcripts of meetings** (`file-readers/transcript.ts`, DRD-14), `.vtt` and `.srt`: each line with its time and speaker, written by
+  `file-readers/transcript-text.ts` as blocks of at most two minutes or 900 characters under a heading with the time, so that a
   passage has a question with its answer. `KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES` are the types.
 - **Recorded meetings** (`recordings/`, DRD-14, [ADR 0029](../../docs/adr/0029-recorded-meetings.md)), behind the flag
   `specs.knowledge_recordings`. `uploads.ts` refuses one while the flag is off (415), without the speech models (415,
@@ -5365,15 +5369,15 @@ anyone else gets 404, signed out 401.
   - *The text*: `render.ts` for any chat; `slack/text.ts` turns Slack's own signs and blocks into Markdown, `teams/text.ts` Teams' HTML.
   - Tests: `threads/__tests__/`, `connections/connections-slack.test.ts` and `-teams.test.ts`, on the made-up Slack and Teams of
     `test/fakes/`, which are compared with the documentation of both. No test ran against a real workspace or tenant yet (#1104).
-- **Quoted replies once** (`convert/quotes.ts`, SRC-13): a quote whose every sentence stands elsewhere in the conversation becomes
+- **Quoted replies once** (`file-readers/quotes.ts`, SRC-13): a quote whose every sentence stands elsewhere in the conversation becomes
   `> …`; one with an answer right below it stays.
-- **Drawings and pictures** (DRD-8). `convert/flow.ts` turns boxes and lines into steps (`A -> [yes] -> B`): a line leads to
+- **Drawings and pictures** (DRD-8). `file-readers/flow.ts` turns boxes and lines into steps (`A -> [yes] -> B`): a line leads to
   the box it is fastened to, or to the one its end lies at, and a small text box beside it is its label.
-  `convert/drawing-shapes.ts` reads the shapes of PowerPoint, Word (`convert/docx-drawings.ts`, VML too) and Excel
-  (`convert/xlsx-drawings.ts`), with groups inside groups, turns and flips; `convert/vsdx.ts` and `convert/drawio.ts` read whole
-  files, written by `convert/drawing-text.ts`. `convert/pictures.ts` puts `[Picture 2: not read]` where a picture stands, counts
+  `file-readers/drawing-shapes.ts` reads the shapes of PowerPoint, Word (`file-readers/docx-drawings.ts`, VML too) and Excel
+  (`file-readers/xlsx-drawings.ts`), with groups inside groups, turns and flips; `file-readers/vsdx.ts` and `file-readers/drawio.ts` read whole
+  files, written by `file-readers/drawing-text.ts`. `file-readers/pictures.ts` puts `[Picture 2: not read]` where a picture stands, counts
   them in the note `pictures`, and answers `pictures` beside the text: each with a key (the hash of its bytes), its place,
-  and where its mark is. `convert/pdf.ts` finds those of a PDF by unpacking them with pdf.js, for at most 10 seconds a file.
+  and where its mark is. `file-readers/pdf.ts` finds those of a PDF by unpacking them with pdf.js, for at most 10 seconds a file.
   `__tests__/drawing-file.ts` writes one flow chart in every format.
 - **Descriptions of pictures** (DRD-8, `pictures/`). `knowledge_versions.pictures` keeps the pictures of a version, and
   `knowledge_picture_descriptions` at most one description of each, by the picture's key: `proposed` by the agent or
@@ -5382,20 +5386,20 @@ anyone else gets 404, signed out 401.
   `specs/describe-drawings.ts`), and confirms or takes away. A confirmed one becomes text in `storeConversion`
   (`ingest.ts`), which every conversion runs, and in the job `knowledge.pictures` (`pictures/apply.ts`), which converts the
   file again for it. The bytes of a picture come out of the stored file each time (`KnowledgeExtractor.picture`, in the
-  converter process or by the extract service's `POST /v1/picture`; `convert/picture-bytes.ts`), and are kept nowhere.
+  converter process or by the extract service's `POST /v1/picture`; `file-readers/picture-bytes.ts`), and are kept nowhere.
   The agent may look only while the organisation allows it (`orgs.describePictures`, `settings.specs.describePictures`).
-- **Web pages and Confluence pages** (`convert/html.ts`, DRD-4) are parsed by domino, turndown's HTML parser
-  (`convert/html-dom.ts`), changed as a tree and written by `convert/html-markdown.ts` with the tables of a Word file.
+- **Web pages and Confluence pages** (`file-readers/html.ts`, DRD-4) are parsed by domino, turndown's HTML parser
+  (`file-readers/html-dom.ts`), changed as a tree and written by `file-readers/html-markdown.ts` with the tables of a Word file.
   `convertHtml(html)` also reads Confluence's storage format, so a connected source gives it a page's body as it is
-  (`convert/confluence.ts`). Struck-through text is marked and counted (`struck_text`); parts with `hidden`,
+  (`file-readers/confluence.ts`). Struck-through text is marked and counted (`struck_text`); parts with `hidden`,
   `aria-hidden="true"` or an inline `display: none` are left out and counted (`hidden_text`); a macro without content in the
-  page is named in its place and in the note (`macros`). `convert/markdown-writer.ts` writes the Markdown with turndown's
+  page is named in its place and in the note (`macros`). `file-readers/markdown-writer.ts` writes the Markdown with turndown's
   rules in one pass, because turndown needs half a minute for a page of 5 MB; a test compares both. Nothing is fetched
   (`__tests__/converters/no-network.ts` runs the converter without a way out).
-- **Text and CSV files** (DRD-10). `convert/encoding.ts` decodes the bytes of every text type: a byte order mark, valid
+- **Text and CSV files** (DRD-10). `file-readers/encoding.ts` decodes the bytes of every text type: a byte order mark, valid
   UTF-8, a page's own `<meta charset>`, then `chardet` with rules of ours for Central European languages and for short
   lists of Chinese, Japanese and Korean names; what was guessed is named in the note `encoding_guessed`. Bytes that are no
-  text fail with `convert_error`. `convert/csv.ts` finds the separator and writes the rows with `convert/table-text.ts`,
+  text fail with `convert_error`. `file-readers/csv.ts` finds the separator and writes the rows with `file-readers/table-text.ts`,
   which writes the tables of a workbook too, up to the same `MAX_FILLED_CELLS` (`cells_left_out`). The web app's preview
   decodes a page or a Markdown file by its report (`KnowledgePreview.tsx`).
 - **Reading files again** (`reconvert.ts`, `knowledge.reconvert`, DRD-1). After `KNOWLEDGE_CONVERTER_VERSION` went up,
@@ -5900,7 +5904,7 @@ anyone else gets 404, signed out 401.
   - *Not listed*: drafts, archived and trashed pages, blog posts, comments, whiteboards and databases. A page below a
     whiteboard, a database or a folder that cannot be read stands at the top. A space that was closed to the account
     ends the run as `unauthorized` before anything counts as gone.
-  - *A page* becomes an HTML file with its body in storage format (`convert/confluence-pages.ts`), which the converter
+  - *A page* becomes an HTML file with its body in storage format (`connectors/confluence-pages.ts`), which the converter
     reads (DRD-4). An "include" macro, like every link to a page, gets the page's address and not its text. *Attached
     files* of the types we read are files of their own, named `<page> - <file>` and attached to the page's file; a draw.io
     drawing is one of them, and the picture draw.io keeps beside it is not.

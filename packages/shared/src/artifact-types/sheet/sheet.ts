@@ -11,21 +11,27 @@
 import { z } from 'zod'
 import { mergeEntries, mergeValue } from '../merge-edits.ts'
 import {
+  cellKey,
+  columnLetter,
   computeWorkbook,
   dateToSerial,
   formatGeneralNumber,
   formulaForFile,
   isBrokenFormula,
   isSheetError,
+  parseCellKey,
   serialToDate,
+  SHEET_MAX_COLS,
+  SHEET_MAX_ROWS,
   shiftFormula,
+  type CellAddress,
+  type CellRange,
   type CellValue,
   type ComputedSheet,
   type Scalar,
   type SheetErrorCode,
-} from './formula.ts'
+} from '@nexgile/sheet-cells'
 import { currencyFormatCode, DEFAULT_CURRENCY, formatMoney, parseMoney, parseTypedNumber } from '../../utils/currency.ts'
-import { cellKey, columnLetter, parseCellKey, SHEET_MAX_COLS, SHEET_MAX_ROWS, type CellAddress, type CellRange } from './refs.ts'
 
 // ── Content ──────────────────────────────────────────────────────────────────
 

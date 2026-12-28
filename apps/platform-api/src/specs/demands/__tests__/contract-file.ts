@@ -3,7 +3,7 @@
  * do not. Days are written in four ways, as contracts by several hands do. Its amendment (version 2) moves one day, says one
  * clause in other words, and adds one.
  */
-import { heading, p, wordFile } from '../../../knowledge/__tests__/word-file.ts'
+import { heading, p, wordFile } from '@nexgile/file-readers/testing/word-file'
 
 export interface ContractClauseFixture {
   number: string

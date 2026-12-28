@@ -4,9 +4,9 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { excelFile } from '../../knowledge/__tests__/excel-file.ts'
-import { convertCsv } from '../../knowledge/convert/csv.ts'
-import { convertXlsx } from '../../knowledge/convert/xlsx.ts'
+import { excelFile } from '@nexgile/file-readers/testing/excel-file'
+import { convertCsv } from '@nexgile/file-readers/csv'
+import { convertXlsx } from '@nexgile/file-readers/xlsx'
 import { ticketExportLine, ticketExportOf } from '../exports.ts'
 
 const FIXTURES = new URL('../../../../../infra/dev/fixtures/ticket-exports/', import.meta.url)

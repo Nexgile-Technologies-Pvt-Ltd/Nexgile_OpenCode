@@ -53,16 +53,16 @@ import { useOwnersSwitch } from '../owners/switch.ts'
 import { usePersonalDataSwitch } from '../personal-data/policy.ts'
 import { INGEST_JOB } from '../queue.ts'
 import { noteChecked, readerList, setFileAccess, storePrincipals } from '../readers/store.ts'
-import { wordPicture, wordRelationships } from './drawing-file.ts'
+import { wordPicture, wordRelationships } from '@nexgile/file-readers/testing/drawing-file'
 import { MemoryConnector } from './memory-connector.ts'
 import { A, connected, depsWith, openSyncWorld, P, project, w } from './sync-world.ts'
-import { heading, p, run, wordFile } from './word-file.ts'
+import { heading, p, run, wordFile } from '@nexgile/file-readers/testing/word-file'
 
 setDefaultTimeout(120_000)
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
-const PNG = new Uint8Array(readFileSync(join(import.meta.dir, 'fixtures', 'checkout-screen.png')))
+const PNG = new Uint8Array(readFileSync(join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures', 'checkout-screen.png')))
 
 /** What only the restricted files have: in a word of their text, their names, their folder, and where they come from. */
 const WORD = 'quokkaberry'

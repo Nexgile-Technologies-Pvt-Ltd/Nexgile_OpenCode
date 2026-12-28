@@ -1,5 +1,5 @@
 /** Made-up emails as our mail service hands them in (SRC-13): `emlFile` with what mail servers write above it. */
-import { emlFile, type MadeMessage } from '../../__tests__/message-file.ts'
+import { emlFile, type MadeMessage } from '@nexgile/file-readers/testing/message-file'
 
 export interface MadeResults {
   /** The domain of the envelope's sender, and what SPF says of it. */

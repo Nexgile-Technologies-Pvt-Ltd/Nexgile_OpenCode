@@ -168,7 +168,7 @@ function fillConfluence(wiki: FakeConfluence): void {
   wiki.space('SPECS', 'Approved specs', { readers: [{ person: publisher }, { person: wide }, { person: olivia }, { person: eddie }] }).addPage({ title: 'Approved specs', body: '<p>What was agreed. Nexgile changes these pages after each approval.</p>', by: olivia })
 }
 
-const PRICE_LIST = join(import.meta.dir, '../../apps/platform-api/src/knowledge/__tests__/fixtures/word-draft.docx')
+const PRICE_LIST = join(import.meta.dir, '../../packages/file-readers/src/__tests__/fixtures/word-draft.docx')
 const CRITERIA = 'customfield_10042'
 const POINTS = 'customfield_10016'
 /** The tickets of a made-up shop, some of them in German: a type and a status have the names the customer gave them. */
@@ -249,7 +249,7 @@ function fillFigma(figma: FakeFigma): Map<string, FakeFigmaFile> {
 /** What Google's programs write: the files that the tests of reading Office files use. */
 const OFFICE_FILES = { document: 'word-table.docx', spreadsheet: 'excel-hidden.xlsx', presentation: 'slides-notes.pptx' } as const
 const isOfGoogle = (kind: unknown): kind is keyof typeof OFFICE_FILES => typeof kind === 'string' && Object.hasOwn(OFFICE_FILES, kind)
-const officeFile = (kind: keyof typeof OFFICE_FILES) => new Uint8Array(readFileSync(join(import.meta.dir, '../../apps/platform-api/src/knowledge/__tests__/fixtures', OFFICE_FILES[kind])))
+const officeFile = (kind: keyof typeof OFFICE_FILES) => new Uint8Array(readFileSync(join(import.meta.dir, '../../packages/file-readers/src/__tests__/fixtures', OFFICE_FILES[kind])))
 
 /**
  * Shared drives: the shop's rules with a Doc, a Sheet and Slides, one whose readers the account is told (a group, and a folder and a

@@ -21,7 +21,7 @@ const VIEWER = 'viewer@acme.test'
 const READY_MS = 60_000
 /** Made up: its page header is "DRAFT", its text says "not a draft agreement". */
 const DRAFT = 'word-draft.docx'
-const FIXTURES = join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures')
+const FIXTURES = join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures')
 const PRICE = 'A licence costs 40 euros for each person and year.'
 
 const panel = (page: Page) => page.locator('[data-knowledge-panel]')

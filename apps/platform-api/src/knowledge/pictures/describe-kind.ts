@@ -23,7 +23,7 @@ import { refuseOtherFields, saveReport } from '../../specs/agent-jobs/kinds/repo
 import { registerAgentJobKind, type AgentJobKind, type AgentJobsEnv } from '../../specs/agent-jobs/service.ts'
 import { unbreakTags } from '../../text-search/breaks.ts'
 import { mayOnKnowledgeFile } from '../authz.ts'
-import { pictureWords } from '../convert/pictures.ts'
+import { pictureWords } from '@nexgile/file-readers/pictures'
 import { checkedDescription, describePicturesAllowed, pictureFile, type PictureFile, type StoredPicture } from './store.ts'
 
 export const DESCRIBE_DRAWINGS_KIND = 'describe_drawings'

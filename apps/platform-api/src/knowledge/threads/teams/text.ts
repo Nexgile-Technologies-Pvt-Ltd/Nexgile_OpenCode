@@ -3,7 +3,7 @@
  * (https://learn.microsoft.com/en-us/graph/api/resources/chatmessage).
  *
  * A message is HTML, with a few elements of Teams' own: `<at id="0">` for who is mentioned, `<attachment id="…">` for where something
- * attached stands, `<emoji alt="👍">` and `<codeblock>`. Any other is read as in every web page (convert/html.ts).
+ * attached stands, `<emoji alt="👍">` and `<codeblock>`. Any other is read as in every web page (file-readers/html.ts).
  *
  * - **Who is mentioned** is named by their initials, like whoever writes. The two parts of a name that Teams keeps as two mentions
  *   are one.
@@ -12,10 +12,10 @@
  * - A heading is bold, because nothing in an entry begins a part of the file (render.ts).
  * - Files and pictures are named and not copied. Of the card of a program its words are.
  */
-import { convertHtml } from '../../convert/html.ts'
-import { childrenOf, element, elementsOf, parseHtml, remove, replace, textNode, type HtmlElement } from '../../convert/html-dom.ts'
+import { convertHtml } from '@nexgile/file-readers/html'
+import { childrenOf, element, elementsOf, parseHtml, remove, replace, textNode, type HtmlElement } from '@nexgile/file-readers/html-dom'
 import { withoutUnseenMarks } from '../../left-out/leave-out.ts'
-import { UNSEEN_END, UNSEEN_START } from '../../convert/marks.ts'
+import { UNSEEN_END, UNSEEN_START } from '@nexgile/file-readers/marks'
 import { listOf, momentOf, recordOf, textOf, type Json } from '../../connectors/connection-reader.ts'
 import type { MessagePart, Thread, ThreadMessage, ThreadPerson } from '../render.ts'
 

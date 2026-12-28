@@ -4,7 +4,7 @@
  * right as Word's tabs put them. Its fonts are not in the file and not on the server, so the type is ours.
  */
 import type { DocFileHead } from './content.ts'
-import { attribute, child, children, descendants, parseXml, type XmlElement } from '../knowledge/convert/xml.ts'
+import { attribute, child, children, descendants, parseXml, type XmlElement } from '@nexgile/file-readers/xml'
 import { A4, type PageSetup } from './page-layout.ts'
 import { builtInEdges, INK, type EdgeLine, type EdgePiece, type PdfLook } from './pdf-look.ts'
 import { pictureOf } from './pictures.ts'

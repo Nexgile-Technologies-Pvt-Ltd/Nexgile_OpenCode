@@ -17,32 +17,11 @@ import {
   type KnowledgeReadingNote,
   type KnowledgeReadingNoteCode,
 } from '@nexgile/platform-client/schemas/specs-knowledge'
-import { PICTURE_KEY, PICTURES_MAX, UNREAD_PICTURES, pictureWords, type FilePicture } from './convert/pictures.ts'
+import { PICTURE_KEY, PICTURES_MAX, pictureWords, type FilePicture } from '@nexgile/file-readers/pictures'
 
 /** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). 3: a Word file's open changes, comments and page headers (DRD-2.2). 4: our own Excel reader (DRD-3.1). 5: a workbook's hidden parts, notes and number formats (DRD-3.2). 6: our own reader of web pages and Confluence pages (DRD-4). 7: the encoding of text files, and CSV files as tables (DRD-10). 8: our own PowerPoint reader (DRD-7). 9: formulas, simple fields, ruby and the text of every shape in Word files (DRD-2). 10: a workbook's formulas, named ranges and rules for what may be entered (DRD-6). 11: the arrows of drawings, what is drawn on a sheet, and a mark for each picture (DRD-8). 12: the pictures are kept with the version, so that they can be described (DRD-8). 13: the scanned pages of a PDF, and image files with text (DRD-5). 14: a Confluence page's links to other pages, and the names of its drawings (SRC-4). 15: the numbers Word works out for headings and lists (SCP-1). 16: long PDF, Word and text files part by part, and a note about pages that cannot be read (DRD-12). 17: the status in the properties of Word, PowerPoint and Excel files (REG-3). 18: words that nobody who opens a Word file, a presentation, a workbook or a web page sees (SRC-16). 19: a quoted reply that an email holds several times stands in its text once (SRC-13). 20: the confidentiality label that a file carries inside (SRC-15). */
 export const KNOWLEDGE_CONVERTER_VERSION = 20
 
-const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
-const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-const VSDX = 'application/vnd.ms-visio.drawing.main+xml'
-const DRAWIO = 'application/vnd.jgraph.mxfile'
-
-/** What the converter writes itself: a deck of pictures and a workbook of empty sheets have no text, whatever their sheets are called. */
-const OWN_HEADINGS: Readonly<Record<string, RegExp>> = {
-  [PPTX]: /^Document status: .*$|^## Slide \d+(?=:| \(|$)| \(hidden slide\)$/gm,
-  [XLSX]: /^(Document status: .*|## .*|### Drawn on this sheet|This sheet is (empty|hidden in Excel and may be out of date)\.)$/gm,
-  [VSDX]: /^## .*$/gm,
-  [DRAWIO]: /^## .*$/gm,
-  // the lines above an email's text; its subject is the writer's own
-  'message/rfc822': /^- (?:From|To|Cc|Date|Attached): .*$/gm,
-  'application/vnd.ms-outlook': /^- (?:From|To|Cc|Date|Attached): .*$/gm,
-}
-
-/** Letters and digits of the file's own text, of any script. */
-export function contentCharacters(markdown: string, contentType: string): number {
-  const own = OWN_HEADINGS[contentType]
-  return (own ? markdown.replace(own, '') : markdown).replace(UNREAD_PICTURES, '').match(/[\p{L}\p{N}]/gu)?.length ?? 0
-}
 
 /** The report of a file with this many `contentCharacters`; `pages` is a PDF's number of pages. */
 export function readingReport({ characters, pages }: { characters: number; pages?: number | undefined }): KnowledgeReadingNote[] {

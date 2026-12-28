@@ -8,9 +8,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { DEFAULT_KNOWLEDGE_CONFIG, MiB } from '../config.ts'
-import { openDocx } from '../convert/docx.ts'
-import { cutBody } from '../convert/docx-parts.ts'
-import { cutText } from '../convert/text-parts.ts'
+import { openDocx } from '@nexgile/file-readers/docx'
+import { cutBody } from '@nexgile/file-readers/docx-parts'
+import { cutText } from '@nexgile/file-readers/text-parts'
 import type { ExtractFailure } from '../converter-process.ts'
 import { createExtractService } from '../extract-service.ts'
 import { ExtractError, ExtractUnavailable, processExtractor, serviceExtractor, type KnowledgeExtractor } from '../extractor.ts'
@@ -18,8 +18,8 @@ import { leftOutNote, parsePartLine, partLeftOut, wholeFile, type FilePart } fro
 import { convertFile } from '../ingest-worker.ts'
 import { fileLimit, isReadInParts, readAgain, readInParts, STOPPED_MAX, storedLimit, type LongFileSettings, type ReadInParts } from '../long-files.ts'
 import type { FileReading } from '../parts-run.ts'
-import { pdfFile } from './pdf-file.ts'
-import { heading, inList, listLevel, listNamed, listOf, p, run, section, wordFile } from './word-file.ts'
+import { pdfFile } from '@nexgile/file-readers/testing/pdf-file'
+import { heading, inList, listLevel, listNamed, listOf, p, run, section, wordFile } from '@nexgile/file-readers/testing/word-file'
 
 const PDF = 'application/pdf'
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
@@ -302,7 +302,7 @@ describe('files through the real converter', () => {
   }, 60_000)
 
   test('a file with a password is read part by part with it, through the service too', async () => {
-    const bytes = new Uint8Array(await Bun.file(join(import.meta.dir, 'fixtures', 'locked', 'rate-limits.pdf')).arrayBuffer())
+    const bytes = new Uint8Array(await Bun.file(join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures', 'locked', 'rate-limits.pdf')).arrayBuffer())
     const ask = (from: KnowledgeExtractor, password?: string) => readInParts(from, bytes, PDF, { maxChars: 1_000_000, signal, password }).then((r) => r.markdown.includes('600 requests a minute'), (err: unknown) => (err as ExtractError).reason)
     expect(await Promise.all([ask(extractor), ask(extractor, 'maple-43'), ask(extractor, 'maple-42'), ask(remote), ask(remote, 'maple-43'), ask(remote, 'maple-42')])).toEqual(['needs_password', 'wrong_password', true, 'needs_password', 'wrong_password', true])
   }, 60_000)

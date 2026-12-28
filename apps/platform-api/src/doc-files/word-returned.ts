@@ -15,9 +15,9 @@
  * block (`marks`): neither can become a suggestion.
  */
 import { PICTURE_CHARACTER, placeFingerprint } from '@nexgile/spec-editor'
-import { partText, relationships, type Parts, type Relationship } from '../knowledge/convert/office-package.ts'
-import { allOf, isWord, runsOf } from '../knowledge/convert/word-xml.ts'
-import { attribute, child, children, parseXml, type XmlElement, type XmlNode } from '../knowledge/convert/xml.ts'
+import { partText, relationships, type Parts, type Relationship } from '@nexgile/file-readers/office-package'
+import { allOf, isWord, runsOf } from '@nexgile/file-readers/word-xml'
+import { attribute, child, children, parseXml, type XmlElement, type XmlNode } from '@nexgile/file-readers/xml'
 import { placeOfBookmark } from './word-body.ts'
 import { documentOfProperty, openWordFile, readable, WordRefused } from './word-package.ts'
 

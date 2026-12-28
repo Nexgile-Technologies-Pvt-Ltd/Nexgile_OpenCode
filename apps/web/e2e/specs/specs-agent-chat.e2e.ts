@@ -171,7 +171,7 @@ function allowNetworkChanges(team: SpecsTeam, ownerGuard: ConsoleGuard): void {
 }
 
 /** KB-1: the screenshot fixture, and the description its uploader typed. */
-const SCREEN = readFileSync(join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures/checkout-screen.png'))
+const SCREEN = readFileSync(join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures/checkout-screen.png'))
 const SCREEN_DESCRIPTION = 'The checkout screen: the card number field, and the green Pay now button under the total.'
 const SCREEN_QUESTION = 'What does the checkout screen show?'
 

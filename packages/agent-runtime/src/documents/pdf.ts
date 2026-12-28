@@ -1,6 +1,6 @@
 /**
  * From a PDF to text, page by page, with PDFium as WebAssembly: a file that was made to do harm stays inside its memory. A page that is a
- * picture of text is told and not read. How that is found (`picturesOn`) is taken over from `apps/platform-api/src/knowledge/convert/pdf-scans.ts`.
+ * picture of text is told and not read. How that is found (`picturesOn`) is taken over from `packages/file-readers/src/pdf-scans.ts`.
  */
 import { PDFiumLibrary } from '@hyzyla/pdfium'
 import { Blocks, type Converted, pagesOf, plainWords, unreadable } from '@nexgile/agent-spec/documents'

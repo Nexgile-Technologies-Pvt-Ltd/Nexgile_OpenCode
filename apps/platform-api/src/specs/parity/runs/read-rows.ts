@@ -13,7 +13,7 @@
 import { PARITY_RUN_COLUMNS, PARITY_RUN_LIMITS as LIMITS, type ParityRunColumn, type ParityRunFault } from '@nexgile/platform-client'
 import { personalColumn } from '@nexgile/shared/personal-data'
 import { sameValue } from '@nexgile/spec-model/run-differences'
-import { csvRows } from '../../../knowledge/convert/csv.ts'
+import { csvRows } from '@nexgile/file-readers/csv'
 
 export interface RunRow {
   case: string

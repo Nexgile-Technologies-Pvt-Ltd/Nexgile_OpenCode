@@ -57,7 +57,7 @@ beforeEach(async () => {
 const RULE = 'Refunds over €500 need the approval of the head of the shop.'
 const LIMITED = 'The margin of the supplier is 31 percent.'
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-const word = new Uint8Array(readFileSync(join(import.meta.dir, '../../knowledge/__tests__/fixtures/word-draft.docx')))
+const word = new Uint8Array(readFileSync(join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures/word-draft.docx')))
 const WORDS = 'A licence costs 40 euros for each person and year.'
 
 type Item = z.output<(typeof SPECS_MCP_TOOLS)['read_tracker_item']['output']>

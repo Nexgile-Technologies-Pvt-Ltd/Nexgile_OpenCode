@@ -9,7 +9,7 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { PROJECT_COPY_PARTS } from '@nexgile/platform-client'
-import { emlFile } from '../../../knowledge/__tests__/message-file.ts'
+import { emlFile } from '@nexgile/file-readers/testing/message-file'
 import { runCompare } from '../../../knowledge/copies/compare-job.ts'
 import { conversionPlaces, createIngestHandler } from '../../../knowledge/ingest.ts'
 import { processExtractor } from '../../../knowledge/extractor.ts'
