@@ -118,6 +118,9 @@ test('write a judge, mark 20 letters, look at the one that differs, ask more cle
     await expect(line(page, await idOf()).locator('[data-judge-agrees]')).toHaveText('95%')
     // the whole page on one picture
     await page.setViewportSize({ width: 1440, height: 1900 })
+    await part(page, 'list').evaluate((list) => {
+      for (let box: Element | null = list; box; box = box.parentElement) box.scrollTop = 0
+    })
     await page.screenshot({ path: test.info().outputPath('judges.png') })
     await page.setViewportSize({ width: 1440, height: 1000 })
     await part(page, 'as-people').locator('[data-segment="differ"]').click()
