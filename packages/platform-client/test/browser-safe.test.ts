@@ -1128,6 +1128,9 @@
  * and 320,698 gzip. Both plans still go on, so the budget is now 1,376 KB minified and 332 KB gzip.
  *
  * OLD-5 (2026-12-28): the random sample that experts grade adds 5,671 bytes, 1,549 gzip: within that budget.
+ *
+ * KNW-2 (2026-12-28): a page of Knowledge that is deleted, brought back and copied with everything below it (seven routes) comes after
+ * the designs of features: 2,918 bytes and 569 gzip, inside the budget of MAP-4.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

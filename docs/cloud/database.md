@@ -1907,6 +1907,12 @@ The base tables:
   each have their share of it. `rule_sample_rules`: the drawn rules in their order, with the words they had; never changed. `rule_sample_people`: who
   grades, and the rule each has before them. `rule_sample_grades`: every answer; one that was changed keeps its row with `replaced_at`. All go with the
   project. The rule, its feature, the check and the people are set to null, a grader's row goes with the account. Expand only.
+- `0488_knowledge_deletions.sql` (KNW-2, [../specs/knowledge.md](../specs/knowledge.md#delete-and-bring-back)) adds `knowledge_deletions` on the
+  tenant convention, with `area_limit` and `private_area`: a row for each page, folder or file that was deleted with everything below it, with
+  the folders that went with it, until it is brought back or 30 days are over. `knowledge_files.deletion_id` and `deleted_from` say to which one a
+  file belongs that is `deleted` meanwhile, and what its row said before. Both are null for every other file; their constraints are
+  added `not valid`, then validated. Expand only.
+- `0489_knowledge_deletions_index.sql` is the partial index of `deletion_id`, built concurrently.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

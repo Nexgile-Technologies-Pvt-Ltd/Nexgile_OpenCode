@@ -5549,6 +5549,31 @@ export const AUDIT_ACTIONS = {
     description: 'KB-2: an empty knowledge folder was deleted (a folder that holds files or folders is refused).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
   },
+  // KNW-2: what was deleted together with everything below it. Numbers, never a name.
+  'specs.knowledge.tree_deleted': {
+    targetType: 'knowledge_deletion',
+    details: z.strictObject({ project_id: Uuid.nullable(), pages: Count, files: Count, folders: Count }),
+    description: "KNW-2: a page, a folder or a file was deleted with everything below it: so many pages, files and folders without text, in a project or in the organisation's own knowledge (`project_id` null). All of it can be brought back together for 30 days.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', pages: 13, files: 2, folders: 1 },
+  },
+  'specs.knowledge.tree_restored': {
+    targetType: 'knowledge_deletion',
+    details: z.strictObject({ project_id: Uuid.nullable(), pages: Count, files: Count, folders: Count, to_top: z.boolean() }),
+    description: 'KNW-2: what was deleted together was brought back, to the folder it was in, or to the top (`to_top`), because that folder is gone or cannot hold it any more.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', pages: 13, files: 2, folders: 1, to_top: false },
+  },
+  'specs.knowledge.tree_copied': {
+    targetType: null,
+    details: z.strictObject({ project_id: Uuid.nullable(), pages: Count, files: Count, folders: Count, left_out: Count }),
+    description: 'KNW-2: a page, a folder or a file was copied with everything below it: so many pages, files and folders without text; `left_out` is what stayed behind, because only some people may open it, a source brought it, or it was not read yet. The target is the copy: its folder (`knowledge_folder`), or the page or file (`knowledge_file`) when nothing is below it.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', pages: 13, files: 2, folders: 1, left_out: 0 },
+  },
+  'specs.knowledge.tree_purged': {
+    targetType: 'knowledge_deletion',
+    details: z.strictObject({ project_id: Uuid.nullable(), pages: Count, files: Count, folders: Count }),
+    description: 'KNW-2: somebody deleted for good what was deleted together before its 30 days were over: its text and stored versions go within minutes. What goes when its time is over is not recorded.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', pages: 13, files: 2, folders: 1 },
+  },
   'specs.knowledge.file_filed': {
     targetType: 'knowledge_file',
     details: z.strictObject({ project_id: Uuid.nullable(), from_folder_id: Uuid.nullable(), to_folder_id: Uuid.nullable() }),

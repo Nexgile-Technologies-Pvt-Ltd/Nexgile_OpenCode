@@ -633,7 +633,8 @@ text.
   editor, its comments and its versions. The others are told how many pages there are that they cannot open, and nothing else: "1 page you
   cannot open". Moving a page below such a page closes it for the others at once, also where one of them has it open; moving it out
   opens it again. In a [private area](private-area.md) the tree is its person's alone.
-- **Deleting one page** leaves its folder behind, as a folder without text, with what was below.
+- **Deleting one page** over the route of a file leaves its folder behind, as a folder without text, with what was below. Deleting it in
+  the tree takes everything below it along, [and brings it back](#delete-and-bring-back).
 - **Over the API** ([rest-api.md](../cloud/rest-api.md)): `GET /api/v1/orgs/:orgId/knowledge-places/:placeId/tree` reads one level, up to
   200 at a time, where the place is a project, a private area or `org`; `POST …/tree/pages` makes a page below another, `PUT
   …/tree/folders/:folderId/page` gives a folder its page, and `POST …/tree/moves` moves something. What is refused says why in
@@ -645,6 +646,54 @@ text.
   nobody has decided about, or that the organisation does not take) or `old` (withdrawn, replaced, or past its last day). The first page
   of the top also counts them, with the files that are being read, in `place`; `GET …/knowledge?needs=<reason>` lists them. All of it
   counts only what the caller may read.
+
+## Copy a page with what is below it
+
+A page, a folder or a file is copied in the tree with everything below it, to the same place or to another page or folder of its project,
+area or organisation (KNW-2).
+
+- **What the copy has.** The text of this moment, also what somebody typed a second ago, the files as they are now, and the same order. Every page has a document of
+  its own, and its pictures are its own too, so nothing you do in one of them changes the other. Where a page of the copy
+  names another one of it, it names the copy of that one. Names that are taken get a number: "Research (2)".
+- **What it does not have.** Older versions, comments, suggestions, and links from requirements and work items.
+- **What protects it goes along:** the [label](#confidentiality-labels), that it is [withdrawn](#withdrawn-files), until when it
+  [holds](#when-a-rule-holds), that something else counts instead of it, who [keeps](#who-keeps-a-file) it, and why personal data in a page was kept. That an Admin
+  approved it does not: they approved the other one. [Personal data](personal-data.md) in a copied file is asked about again.
+- **A copy opens nothing.** What only [some people](#files-for-named-people) may open, with what is below it, and what a source or a script brought stays
+  behind, and the answer says how many. What is below such a page is copied only to a place below that page. So does what is still being
+  read, could not be read or waits for a decision. When the thing itself is one of these, the copy is refused with the reason.
+- **All of it or nothing.** When the store of files is away, the organisation has no room, or somebody changes something in it at the same time, no half
+  copy stays. At most 200 pages, files and folders with 200 MB are copied together.
+- **Over the API**: `POST …/tree/copies` with `item`, `under` and `after`, as for a move. The answer has the new item, `counts`, `leftOut` and `hidden`
+  (pages in it that you cannot open). Refused in `details.reason`: `limited`, `not_ready`, `connected`, `neighbour_moved`, `too_deep` or `changed`. The log has
+  `specs.knowledge.tree_copied` with the numbers.
+
+## Delete and bring back
+
+A page, a folder or a file is deleted in the tree with everything below it, and for 30 days it can be brought back as it was (KNW-2).
+
+- **Before it is deleted** you are told how many pages, files and folders go with it. When that changed until you confirm, nothing is
+  deleted and you are told the new number.
+- **At once** nothing of it is found or opened any more: not in the tree, by the search, by an agent or over a link, and its names are
+  free. A requirement that quotes a file of it keeps the words with the file's name, as after the deletion of that file alone.
+- **Brought back**, every page, file and folder has its id, its place, its order, its text, its versions, its links and its readers again.
+  When the folder it was in is gone, holds a connected source now or would have more than five levels, it goes to the top. A name that something
+  else got meanwhile gets a number. What was sent, read or changed when it was deleted is read again.
+- **It stays closed.** A page for [named people](#files-for-named-people) is closed when it is back, with everything below it. What was
+  below such a page that is gone by now goes to the top, where everybody can open it, only after you said so. A deletion that holds
+  something you may not open, or that was below such a page, is not in your list, and you are not told that there is one.
+- **What is refused.** Something in it that only other people may open (`hidden`, with how many), what a [source keeps](#files-a-source-keeps)
+  (`connected`), and a file that proves an entry of a document's [earlier history](past-versions.md) (`file_is_proof`).
+- **Who.** Whoever may manage the files of the place deletes, sees the list and brings back, also what somebody else deleted.
+- **After 30 days**, or when somebody deletes it for good before that, the rows and the stored files are gone within a day. Until then
+  they count in the organisation's space.
+- **What does not wait.** A [legal deletion](removed-files.md) takes the copies of the original and what is attached to the file also from what can still be
+  brought back. A label that lets [nothing be kept here](confidentiality-labels.md) takes the text and the stored files, and [personal
+  data](personal-data.md) that nobody decided about goes on its day.
+- **Over the API**: `GET …/tree/inside?folderId=` (or `fileId=`) tells the numbers, `POST …/tree/deletions` deletes, with those numbers in `counts`,
+  `GET …/tree/deletions` lists what can be brought back, the last first, `POST …/tree/deletions/:deletionId/restore` brings it back and
+  `DELETE …/tree/deletions/:deletionId` deletes it for good. The reasons in `details.reason` are `changed`, `hidden`, `connected` and `would_open`.
+  The log has `specs.knowledge.tree_deleted`, `tree_restored` and `tree_purged` with the numbers, never a name.
 
 ## Previews
 

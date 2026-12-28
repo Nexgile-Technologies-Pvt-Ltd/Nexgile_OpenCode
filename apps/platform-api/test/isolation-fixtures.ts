@@ -92,6 +92,8 @@ import { createNoteDocument } from '../src/knowledge/documents.ts'
 import { createUploads, updateFile as updateKnowledgeFile } from '../src/knowledge/files.ts'
 import { createFolder as createKnowledgeFolder } from '../src/knowledge/folders.ts'
 import { createLink } from '../src/knowledge/links.ts'
+import { deleteTogether } from '../src/knowledge/tree/deleting.ts'
+import { lookInside } from '../src/knowledge/tree/inside.ts'
 import { insertConnection as insertDocumentConnection } from '../src/knowledge/connections/store.ts'
 import { setSystem, storeTools } from '../src/knowledge/systems/store.ts'
 import { markDue, storePublishing } from '../src/specs/publishing/store.ts'
@@ -3378,6 +3380,27 @@ function knowledgeFolderFixture(make: (f: { projectId: string; folderId: string;
   }
 }
 
+/** KNW-2: a folder of A's knowledge that was deleted with its file, and can be brought back. */
+function knowledgeDeletionFixture(make: (d: { projectId: string; deletionId: string }, orgId: string) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const f = await aKnowledgeFolder(ctx)
+      const owner = { userId: ctx.members.A.owner.userId }
+      const kctx = { audit: ctx.world.deps.auditSink, config: { projectMaxFiles: 1000, orgMaxBytes: 5 * 1024 ** 3 } }
+      const deletion = await ctx.world.t.db.withOrg(
+        A(ctx),
+        async (tx) => {
+          const item = { folderId: f.folderId }
+          return deleteTogether(tx, kctx, owner, f.projectId, item, (await lookInside(tx, f.projectId, item)).counts, new Date(ctx.world.clock.now))
+        },
+        owner,
+      )
+      const d = { projectId: f.projectId, deletionId: deletion.id }
+      return { input: make(d, A(ctx)), ids: [...f.ids, deletion.id], mixed: make(d, B(ctx)) }
+    },
+  }
+}
+
 /** SRC-1: a source of A's project (or of A's own files), its secret name, and a file it pushed with a secret id and address. */
 async function aKnowledgeSource(ctx: TwoOrgContext, own = false): Promise<{ projectId: string; sourceId: string; fileId: string; externalId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
@@ -6120,6 +6143,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.tree.createPage': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, placeId: f.projectId }, body: { name: 'Made by B', markdown: '# By B', under: { folderId: f.folderId } } })),
   'specs.knowledge.tree.write': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, placeId: f.projectId, folderId: f.folderId }, body: { markdown: '# By B' } })),
   'specs.knowledge.tree.move': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, placeId: f.projectId }, body: { item: { fileId: f.fileId }, under: null } })),
+  'specs.knowledge.tree.copy': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, placeId: f.projectId }, body: { item: { folderId: f.folderId }, under: null } })),
+  'specs.knowledge.tree.inside': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, placeId: f.projectId }, query: { folderId: f.folderId } })),
+  'specs.knowledge.tree.deleted': knowledgeDeletionFixture((d, orgId) => ({ params: { orgId, placeId: d.projectId } })),
+  'specs.knowledge.tree.delete': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, placeId: f.projectId }, body: { item: { fileId: f.fileId }, counts: { pages: 0, files: 1, folders: 0 } } })),
+  'specs.knowledge.tree.restore': knowledgeDeletionFixture((d, orgId) => ({ params: { orgId, placeId: d.projectId, deletionId: d.deletionId }, body: {} })),
+  'specs.knowledge.tree.purge': knowledgeDeletionFixture((d, orgId) => ({ params: { orgId, placeId: d.projectId, deletionId: d.deletionId } })),
   // SRC-1: sources of A's project and of A's own files; B's owner (and B's tokens) get 404 and change nothing
   'specs.knowledge.completeUpload': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, fileId: s.fileId, version: '1' } })),
   'specs.knowledge.org.sources.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aKnowledgeSource(ctx, true)).ids }) },

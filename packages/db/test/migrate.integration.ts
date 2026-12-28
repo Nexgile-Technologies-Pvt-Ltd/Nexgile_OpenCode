@@ -191,6 +191,7 @@ describe('bun run db:migrate', () => {
       'knowledge_chunks',
       'knowledge_connection_tools',
       'knowledge_connections',
+      'knowledge_deletions',
       'knowledge_files',
       'knowledge_fingerprints',
       'knowledge_folders',

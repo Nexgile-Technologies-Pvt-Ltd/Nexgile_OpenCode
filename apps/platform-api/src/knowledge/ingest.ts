@@ -369,7 +369,7 @@ export async function storeConversion(
 /** The version cannot be read: the file is `failed` with the reason, and nothing of it is found. The caller locked the file. */
 export async function failVersion(tx: OrgTx, audit: Pick<AuditSink, 'record'> | undefined, at: { fileId: string; version: number }, reason: ExtractFailure | 'source_unavailable' | KnowledgeRecordingReason, job: string): Promise<void> {
   await keepText(tx, at)
-  await replacedDue(tx, at.fileId)
+  await replacedDue(tx, [at.fileId])
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${at.fileId} and org_id = ${tx.orgId}`
   await forgetCopies(tx, at.fileId)
   await forgetOwnWords(tx, at.fileId)

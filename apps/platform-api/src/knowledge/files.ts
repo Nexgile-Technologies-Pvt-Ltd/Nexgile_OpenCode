@@ -325,7 +325,8 @@ export async function requirePlaceFolder(tx: OrgTx, projectId: string | null, fo
 /**
  * What counts toward the limits of uploaded files: those people and scripts added. The files of a connected source count
  * toward that source's own limits (SRC-5, `KNOWLEDGE_SOURCE_MAX_FILES` and `KNOWLEDGE_SOURCE_MAX_BYTES`). SRC-11: of a file whose
- * bytes are not kept, attached to an email of such a source, the text counts.
+ * bytes are not kept, attached to an email of such a source, the text counts. KNW-2: what is deleted and can still be brought back takes its
+ * room until it is gone for good, and is no file any more.
  */
 export async function usageOf(tx: OrgTx, projectId: string | null): Promise<{ files: number; orgBytes: number }> {
   // KNW-3: what is in private areas takes room too; only whether there is enough left is answered
@@ -335,7 +336,7 @@ export async function usageOf(tx: OrgTx, projectId: string | null): Promise<{ fi
       (select count(*)::int from knowledge_files f where f.org_id = ${tx.orgId} and f.status <> 'deleted' and f.project_id is not distinct from ${projectId}::uuid
         and (f.source_id is null or f.source_id not in (select id from connected))) as files,
       (select coalesce(sum(case when v.object_id is null and v.personal_data is distinct from 'refused' then coalesce(v.text_bytes, 0) else v.size_bytes end), 0)::float8 from knowledge_versions v join knowledge_files f on f.id = v.file_id and f.org_id = v.org_id
-        where v.org_id = ${tx.orgId} and f.status <> 'deleted' and (f.source_id is null or f.source_id not in (select id from connected)))
+        where v.org_id = ${tx.orgId} and (f.status <> 'deleted' or f.deletion_id is not null) and (f.source_id is null or f.source_id not in (select id from connected)))
       + (select coalesce(sum(r.size_bytes), 0)::float8 from knowledge_recordings r where r.org_id = ${tx.orgId} and r.object_id is not null) as "orgBytes"`))
   return { files: rows[0]?.files ?? 0, orgBytes: Number(rows[0]?.orgBytes ?? 0) }
 }
@@ -967,6 +968,20 @@ export async function updateFile(
 }
 
 /**
+ * These files are deleted: the requirements (TRC-1) and the sides of open points (REG-1) that rest on them keep the names they had, with the
+ * words they quote. SRC-6: nobody can be asked any more who might read a file with readers of its own, so what rests on it stays without its name.
+ */
+export async function keepNames(tx: OrgTx, files: ReadonlyArray<{ id: string; name: string }>): Promise<void> {
+  const restricted = await restrictedFiles(tx, files.map((f) => f.id))
+  const rows = files.filter((f) => !restricted.has(f.id)).map(({ id, name }) => ({ id, name }))
+  if (rows.length === 0) return
+  const named = tx.fragment`jsonb_to_recordset((${{ rows }}::jsonb) -> 'rows') as g (id uuid, name text)`
+  await tx.named('knowledge.requirement_sources.name')`
+    update requirement_sources r set label = left(g.name, ${REQUIREMENT_SOURCE_LIMITS.labelChars}) from ${named} where r.org_id = ${tx.orgId} and r.file_id = g.id`
+  await tx.named('knowledge.open_point_sides.name')`update open_point_sides s set label = left(g.name, 300) from ${named} where s.org_id = ${tx.orgId} and s.file_id = g.id`
+}
+
+/**
  * Step 3's `DELETE`: in one transaction the file is `deleted` (its name freed), its chunks and links are removed, so
  * it leaves search at once (and its source, SRC-1: the next push makes a new file), and `knowledge.purge` is queued to delete its stored versions. A note's document (KB-3) is
  * deleted with it: open editors lose it at their next rights check.
@@ -978,7 +993,7 @@ export async function updateFile(
 export async function deleteFile(tx: OrgTx, fileId: string, how: { required?: boolean } = {}): Promise<{ projectId: string | null; versions: number }> {
   const file = await requireFile(tx, fileId, { lock: true })
   // JSY-5: what a person took over from this file as a document's history rests on it
-  const entries = how.required ? 0 : await provenBy(tx, fileId)
+  const entries = how.required ? 0 : await provenBy(tx, [fileId])
   if (entries > 0) throw new ApiError('file_is_proof', undefined, { details: { entries } })
   await forgetProposalsOf(tx, fileId)
   await forgetThread(tx, fileId)
@@ -990,20 +1005,13 @@ export async function deleteFile(tx: OrgTx, fileId: string, how: { required?: bo
   await forgetOwnWords(tx, fileId)
   if (how.required) {
     await forgetPassages(tx, fileId)
-    await replacedDue(tx, fileId)
+    await replacedDue(tx, [fileId])
   } else {
     await forgetCopies(tx, fileId)
     await forgetTexts(tx, fileId)
   }
   await tx.named('knowledge.links.delete')`delete from knowledge_links where file_id = ${fileId} and org_id = ${tx.orgId}`
-  // SRC-6: nobody can be asked any more who might read a file with readers of its own, so what rests on it stays without its name
-  if (!how.required && (await restrictedFiles(tx, [fileId])).size === 0) {
-    // TRC-1: the requirements that rest on the file keep the name it had, with the words they quote
-    await tx.named('knowledge.requirement_sources.name')`
-      update requirement_sources set label = left(${file.name}, ${REQUIREMENT_SOURCE_LIMITS.labelChars}) where file_id = ${fileId} and org_id = ${tx.orgId}`
-    // REG-1: and so do the sides of open points
-    await tx.named('knowledge.open_point_sides.name')`update open_point_sides set label = left(${file.name}, 300) where file_id = ${fileId} and org_id = ${tx.orgId}`
-  }
+  if (!how.required) await keepNames(tx, [{ id: fileId, name: file.name }])
   // KB-3: the note's document goes with it (soft: SPC-01's purge removes it, its comments and versions later)
   if (file.documentId) await tx.named('knowledge.documents.delete')`update spec_documents set deleted_at = now() where id = ${file.documentId} and org_id = ${tx.orgId} and deleted_at is null`
   const versions = await tx.named('knowledge.versions.count')<{ n: number }>`select count(*)::int as n from knowledge_versions where file_id = ${fileId} and org_id = ${tx.orgId}`

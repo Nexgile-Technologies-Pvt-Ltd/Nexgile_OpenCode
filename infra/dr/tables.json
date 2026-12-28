@@ -425,6 +425,9 @@
   "knowledge_connections": {
     "optional": true
   },
+  "knowledge_deletions": {
+    "optional": true
+  },
   "knowledge_files": {
     "optional": true
   },

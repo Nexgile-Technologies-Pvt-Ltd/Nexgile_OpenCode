@@ -12,7 +12,7 @@
  * Both find their versions across organisations (`db.system('knowledge.personal_data')`: ids and content types only) and
  * change each in its organisation's transaction. Logs hold ids, kinds and counts, never a value or a file name.
  */
-import type { Db } from '@nexgile/db'
+import type { Db, OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_HELD_DAYS } from '@nexgile/platform-client'
 import { findPersonalData, type PersonalDataFinding } from '@nexgile/shared/personal-data'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -26,6 +26,7 @@ import { LARGE_FILE_BYTES, withRecognised, type ConversionPlaces, type IngestDep
 import { readAgain, storedLimit } from '../long-files.ts'
 import { OriginalAway, readOriginal } from '../originals.ts'
 import { pagesOf } from '../page-store.ts'
+import { takeOut, waitingFile } from '../tree/deletions.ts'
 import { lookedFor, personalDataOn, personalDataPolicy } from './policy.ts'
 import { discardVersion, listFound, setPersonalData } from './store.ts'
 
@@ -57,6 +58,12 @@ export interface SweepDeps {
   auditSink?: AuditSink
 }
 
+/** KNW-2: also a file that somebody deleted and can still bring back. */
+async function deleteForGood(tx: OrgTx, fileId: string): Promise<void> {
+  await takeOut(tx, fileId)
+  await deleteFile(tx, fileId)
+}
+
 /** Deletes the versions that waited too long; answers how many. */
 export async function sweepHeld(deps: SweepDeps, ctx: JobCtx): Promise<number> {
   const cutoff = new Date(ctx.now().getTime() - KNOWLEDGE_HELD_DAYS * DAY_MS)
@@ -73,7 +80,7 @@ export async function sweepHeld(deps: SweepDeps, ctx: JobCtx): Promise<number> {
     const purge = await ctx.db.withOrg(
       v.orgId,
       async (tx) => {
-        const file = await findFile(tx, v.fileId, { lock: true })
+        const file = (await findFile(tx, v.fileId, { lock: true })) ?? (await waitingFile(tx, v.fileId))
         const [still] = await tx.named('knowledge.personal_data.still_due')`
           select 1 from knowledge_versions where file_id = ${v.fileId} and version = ${v.version} and org_id = ${v.orgId} and personal_data = 'held' and personal_data_at < ${cutoff}`
         if (!file || !still) return null
@@ -81,7 +88,7 @@ export async function sweepHeld(deps: SweepDeps, ctx: JobCtx): Promise<number> {
           { action: 'specs.knowledge.personal_data_expired', orgId: v.orgId, actor: { type: 'system', id: PERSONAL_DATA_SWEEP_JOB }, target: { type: 'knowledge_file', id: v.fileId }, outcome: 'success', details: { version: v.version, days: KNOWLEDGE_HELD_DAYS } },
           tx,
         )
-        return (await discardVersion(tx, { objects: deps.objects, deleteFile }, file, v.version, ctx.now().getTime())).purge
+        return (await discardVersion(tx, { objects: deps.objects, deleteFile: deleteForGood }, file, v.version, ctx.now().getTime())).purge
       },
       { name: 'knowledge.personal_data.expire', files: 'platform' },
     )

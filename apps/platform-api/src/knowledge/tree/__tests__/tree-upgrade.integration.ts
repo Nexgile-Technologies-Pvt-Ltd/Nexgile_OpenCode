@@ -48,12 +48,18 @@ test('folders, files and links of before are the same rows after it, and stand b
     await sql`insert into knowledge_links (id, org_id, file_id, target_type, target_id) values (${Bun.randomUUIDv7()}, ${org}, ${files[0]!}, 'work_item', ${Bun.randomUUIDv7()})`
 
     const tables = ['knowledge_folders', 'knowledge_files', 'knowledge_versions', 'knowledge_links'] as const
-    const rows = async () => Object.fromEntries(await Promise.all(tables.map(async (table) => [table, ((await sql.unsafe(`select (to_jsonb(t) - 'page_id' - 'position')::text as row from ${table} t order by 1`)) as Array<{ row: string }>).map((r) => r.row)] as const)))
+    // later migrations add columns: the rows are compared in those of before
+    const columns = Object.fromEntries(
+      ((await sql`select table_name as "table", array_to_json(array_agg(column_name order by column_name)) as names from information_schema.columns where table_schema = 'public' and table_name in ${sql([...tables])} group by 1`) as Array<{ table: string; names: string[] }>).map((c) => [c.table, c.names]),
+    )
+    const rowsOf = async (table: (typeof tables)[number]) =>
+      ((await sql.unsafe(`select ${columns[table]!.map((name) => `t."${name}"`).join(', ')} from ${table} t`)) as unknown[]).map((row) => JSON.stringify(row)).sort()
+    const rows = async () => Object.fromEntries(await Promise.all(tables.map(async (table) => [table, await rowsOf(table)] as const)))
     const before = await rows()
     const result = await runMigrations({ url: old.url, dir: MIGRATIONS_DIR, env: 'test', print: () => {} })
     expect(result.applied).toContain(first)
     expect(await rows()).toEqual(before)
-    expect(((await sql`select count(*)::int as n from knowledge_folders k, knowledge_files f where k.page_id is not null or k.position is not null or f.position is not null`) as [{ n: number }])[0].n).toBe(0)
+    expect(((await sql`select count(*)::int as n from knowledge_folders k, knowledge_files f where k.page_id is not null or k.position is not null or f.position is not null or f.deletion_id is not null`) as [{ n: number }])[0].n).toBe(0)
 
     await old.db.withOrg(
       org,

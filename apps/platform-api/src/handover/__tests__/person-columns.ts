@@ -127,6 +127,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'invitations.accepted_by',
     'invitations.invited_by',
     'figma_files.created_by',
+    'knowledge_deletions.deleted_by',
     'knowledge_files.created_by',
     'knowledge_files.label_set_by',
     'knowledge_files.owner_set_by',

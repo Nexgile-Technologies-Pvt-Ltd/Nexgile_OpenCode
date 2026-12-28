@@ -10,6 +10,7 @@
  *   their own that are attached to a page;
  * - a legal deletion takes every copy of the original in the organisation, through whichever source it came, and
  *   `never-copied.ts` keeps it from coming back;
+ * - of the copies and the attached files, also those that were deleted by hand and could still be brought back (KNW-2) go;
  * - each file has a row in `knowledge_removals`, without its name.
  *
  * SRC-6: an Admin deletes a file that they may read; one they may not read is not there for them. What goes with it goes whoever
@@ -20,6 +21,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { ApiError } from '../../http/errors.ts'
 import { changeAuditActor, deleteFile, type KnowledgeContext, type SourceActor } from '../files.ts'
+import { isKept, said, takeOut } from '../tree/deletions.ts'
 import { neverCopyAgain, systemOf, type OriginalSystem } from './never-copied.ts'
 
 /** Files deeper than an email in an email in an email are not made (DRD-11); a page's files are one level. */
@@ -36,6 +38,8 @@ interface GoingFile {
   attachedTo: string | null
   /** A note written in the editor: a document, with its own versions and comments. */
   isDocument: boolean
+  /** Deleted by hand, and can still be brought back. */
+  waits: boolean
   versions: number
   bytes: number
 }
@@ -46,16 +50,16 @@ const idList = (ids: readonly string[]) => `{${ids.join(',')}}`
 async function goingWith(tx: OrgTx, fileIds: readonly string[], own: boolean): Promise<GoingFile[]> {
   const rows = await tx.named('knowledge.removal.files')<GoingFile & { depth: number }>`
     with recursive going as (
-      select id, 0 as depth from knowledge_files where org_id = ${tx.orgId} and id = any(${idList(fileIds)}::uuid[]) and status <> 'deleted'
+      select f.id, 0 as depth from knowledge_files f where f.org_id = ${tx.orgId} and f.id = any(${idList(fileIds)}::uuid[]) and ${isKept(tx)}
       union
       select f.id, g.depth + 1 from going g join knowledge_files f on f.attached_to = g.id and f.org_id = ${tx.orgId}
-      where f.status <> 'deleted' and g.depth < ${ATTACHED_DEPTH} and (${own} or f.source_id is null)
+      where ${isKept(tx)} and g.depth < ${ATTACHED_DEPTH} and (${own} or f.source_id is null and f.deleted_from ->> 'source_id' is null)
     ),
     deepest as (select id, max(depth) as depth from going group by id)
-    select f.id, f.project_id as "projectId", f.source_id as "sourceId", f.external_id as "externalId", f.source_gone_at as "goneAt", f.attached_to as "attachedTo", f.document_id is not null as "isDocument", d.depth,
+    select f.id, f.project_id as "projectId", coalesce(f.source_id, said.source_id) as "sourceId", coalesce(f.external_id, said.external_id) as "externalId", f.source_gone_at as "goneAt", f.attached_to as "attachedTo", f.document_id is not null as "isDocument", f.deletion_id is not null as waits, d.depth,
       (select count(*)::int from knowledge_versions v where v.org_id = f.org_id and v.file_id = f.id) as versions,
       (select coalesce(sum(case when v.object_id is not null then v.size_bytes else v.text_bytes end), 0)::float8 from knowledge_versions v where v.org_id = f.org_id and v.file_id = f.id) as bytes
-    from deepest d join knowledge_files f on f.id = d.id and f.org_id = ${tx.orgId}
+    from deepest d join knowledge_files f on f.id = d.id and f.org_id = ${tx.orgId} left join lateral ${said(tx)} on true
     order by d.depth desc, f.id
     for update of f`
   return rows.map((r) => ({ ...r, bytes: Number(r.bytes) }))
@@ -65,7 +69,10 @@ async function goingWith(tx: OrgTx, fileIds: readonly string[], own: boolean): P
 async function sameOriginals(tx: OrgTx, of: OriginalSystem, externalId: string): Promise<string[]> {
   const rows = await tx.named('knowledge.removal.same_original')<{ id: string; sourceId: string }>`
     select f.id, f.source_id as "sourceId" from knowledge_files f join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
-    where f.org_id = ${tx.orgId} and f.external_id = ${externalId} and s.kind = ${of.kind} and f.status <> 'deleted'`
+    where f.org_id = ${tx.orgId} and f.external_id = ${externalId} and s.kind = ${of.kind} and f.status <> 'deleted'
+    union all
+    select f.id, s.id from knowledge_files f cross join lateral ${said(tx)} join knowledge_sources s on s.id = said.source_id and s.org_id = f.org_id
+    where f.org_id = ${tx.orgId} and f.deletion_id is not null and said.external_id = ${externalId} and s.kind = ${of.kind}`
   const out: string[] = []
   for (const row of rows) {
     const there = await systemOf(tx, row.sourceId)
@@ -139,7 +146,7 @@ export interface Removed {
  */
 export async function removeFile(tx: OrgTx, ctx: Pick<KnowledgeContext, 'audit'>, actor: SourceActor, fileId: string, why: RemovalReason, now: Date): Promise<Removed> {
   const [file] = await goingWith(tx, [fileId], false).then((files) => files.filter((f) => f.id === fileId))
-  if (!file) throw new ApiError('not_found')
+  if (!file || file.waits) throw new ApiError('not_found')
   if (file.isDocument) throw noteIsDocument()
   return tx.readFilesAs('platform', () => removeAll(tx, ctx, actor, file, why, now))
 }
@@ -161,6 +168,7 @@ async function removeAll(tx: OrgTx, ctx: Pick<KnowledgeContext, 'audit'>, actor:
       on conflict (file_id, version) do update set passages = excluded.passages`
     const quotes = await clearQuotes(tx, f.id, now)
     if (f.sourceId && f.externalId) await forgetListed(tx, f.sourceId, [f.externalId])
+    await takeOut(tx, f.id)
     await deleteFile(tx, f.id, { required: true })
     await tx.named('knowledge.removal.add')`
       insert into knowledge_removals (id, org_id, project_id, file_id, reason, source_id, source_kind, with_file_id, gone_at, after_days, asked_by, asked_at, versions, bytes, quotes_cleared)

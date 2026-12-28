@@ -814,9 +814,15 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.speakers.name` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/speakers) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.state.set` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/state) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.text` (GET /api/v1/orgs/:orgId/knowledge/:fileId/text) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-6 |
+| `specs.knowledge.tree.copy` (POST /api/v1/orgs/:orgId/knowledge-places/:placeId/tree/copies) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-2 |
 | `specs.knowledge.tree.createPage` (POST /api/v1/orgs/:orgId/knowledge-places/:placeId/tree/pages) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-2 |
+| `specs.knowledge.tree.delete` (POST /api/v1/orgs/:orgId/knowledge-places/:placeId/tree/deletions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-2 |
+| `specs.knowledge.tree.deleted` (GET /api/v1/orgs/:orgId/knowledge-places/:placeId/tree/deletions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-2 |
+| `specs.knowledge.tree.inside` (GET /api/v1/orgs/:orgId/knowledge-places/:placeId/tree/inside) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-2 |
 | `specs.knowledge.tree.level` (GET /api/v1/orgs/:orgId/knowledge-places/:placeId/tree) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-2 |
 | `specs.knowledge.tree.move` (POST /api/v1/orgs/:orgId/knowledge-places/:placeId/tree/moves) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-2 |
+| `specs.knowledge.tree.purge` (DELETE /api/v1/orgs/:orgId/knowledge-places/:placeId/tree/deletions/:deletionId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-2 |
+| `specs.knowledge.tree.restore` (POST /api/v1/orgs/:orgId/knowledge-places/:placeId/tree/deletions/:deletionId/restore) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-2 |
 | `specs.knowledge.tree.write` (PUT /api/v1/orgs/:orgId/knowledge-places/:placeId/tree/folders/:folderId/page) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-2 |
 | `specs.knowledge.trust.set` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/trust) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.unlock` (POST /api/v1/orgs/:orgId/knowledge/:fileId/password) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | DRD-13 |
@@ -2589,6 +2595,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Name of a confidentiality label | label | 200 characters | — | 400 `validation_failed`; a longer one of a source is cut | SRC-15 |
 | Knowledge folders (KB-2) | project (and the organisation's own files) | 500 | — | 422 `limit_reached` (`details.limit`: `knowledge_folders`) | KB-2 |
 | Levels of knowledge folders, the top one included | folder | 5 | — | 409 `tree_invalid` (`details.reason`: `too_deep`) | KB-2 |
+| How long knowledge that was deleted with everything below it can be brought back | deletion | 30 days | from the deletion | its rows and stored files are deleted for good | KNW-2 |
 | A knowledge folder's name | folder | 100 characters | — | 400 `validation_failed` | KB-2 |
 | Knowledge files a script sends with an API token (SRC-1; files whose bytes are here already do not count) | source | 600 | 1 hour from the first | 429 `rate_limited` with `Retry-After`; nothing of the request is changed | SRC-1 |
 | Sources of knowledge files | project (and the organisation's own files) | 50 | — | 422 `limit_reached` (`details.limit`: `knowledge_sources`) | SRC-1 |

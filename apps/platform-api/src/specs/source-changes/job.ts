@@ -197,7 +197,7 @@ async function store(tx: OrgTx, env: TellEnv, fileId: string, texts: Texts, resu
 /** Compares what requirements quote from one file with its text of today; null when there was nothing to do, or it changed meanwhile. */
 export async function compareSources(db: Database, orgId: string, fileId: string, env: TellEnv = {}): Promise<Compared | null> {
   // what this file counts instead of is looked at after it, each file in its own turn
-  await db.withOrg(orgId, (tx) => replacedDue(tx, fileId), { name: 'knowledge.source_changes.replaced', files: 'platform' })
+  await db.withOrg(orgId, (tx) => replacedDue(tx, [fileId]), { name: 'knowledge.source_changes.replaced', files: 'platform' })
   const texts = await db.withOrg(orgId, (tx) => readTexts(tx, fileId), { name: 'knowledge.source_changes.texts', files: 'platform' })
   if (texts === null) return null
   const out: Compared = { same: 0, changed: 0, gone: 0 }
