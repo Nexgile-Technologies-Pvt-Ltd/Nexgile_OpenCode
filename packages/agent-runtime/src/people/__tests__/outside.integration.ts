@@ -3,7 +3,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { untilWords } from '@nexgile/agent-spec/mails'
 import type { AskedOutside, ContentAnswer, Json, OutsidePerson } from '../../contracts/index.ts'
 import { Files, USUAL_FILE_RULES } from '../../files/index.ts'
-import { addStop, endStop, giveFilesToRun, listOutside, listTroubles, type OutsideRow } from '../../store/index.ts'
+import { addStop, endStop, giveFilesToRun, listOutside, listTroubles, putReceivers, type OutsideRow } from '../../store/index.ts'
+import { eventCounter, Follower, MetricsSender, traces } from '../../telemetry/index.ts'
+import { startReceiver } from '../../telemetry/testing/index.ts'
 import { CODE_MS, CODES_PER_HOUR, InboxClockwork, MailDelayed, MailRefused, MOST_CODE_TRIES, MOST_TRIES, OPEN_MS, OutsideDesk, OutsideRules, type Mail, type Mailer } from '../index.ts'
 import { HOUR, MINUTE, peopleWorld, reasonQuestion, refundRequest, type PeopleWorld } from './world.ts'
 
@@ -751,6 +753,34 @@ describe('what people here do about it', () => {
     w.clock.forward(3 * HOUR)
     expect(await desk.renew({ areaId: 'finance', id: one!.id, number: 2, ...by })).toEqual({ kind: 'late' })
   })
+})
+
+test('the collector gets no word of somebody outside: no address, no name, no email, no page, no answer', async () => {
+  const { store } = w.t
+  const collector = startReceiver()
+  const known = await store.asAdministrator((tx) => putReceivers(tx, ['traces', 'metrics'], w.clock.now()))
+  const target = { url: collector.url, headers: {}, tls: {} }
+  const service = { version: '1', instance: 'one' }
+  const saying = { onAway: () => {}, onBack: () => {}, onGivenUp: () => {}, onError: (err: unknown) => { throw err } }
+  const asked: Asked[] = []
+  for (const next of [askQuestion, askApproval]) {
+    const a = await next()
+    asked.push(a)
+    await round()
+    const session = await enter()
+    expect((await desk.answer(session, a.about === 'question' ? { form: { reason: 'broken', note: 'Too heavy for our Zoe.' } } : { answer: 'no', reason: 'Too late for our Zoe.' })).kind).toBe('taken')
+    await w.sql`update runs set state = 'done', ended_at = now() where id = ${a.runId}`
+  }
+  const spans = traces({ store, target, service, keys: KEYS, salt: known.get('traces')!.salt, onRefused: () => {} })
+  for (const receiver of [spans, eventCounter(store)]) await new Follower({ store, clock, program: 'one', receiver, ...saying }).sendAll()
+  await new MetricsSender({ store, clock, target, version: '1', counter: { isTaken: true }, since: known.get('metrics')!.since, ...saying }).sendOnce()
+  await collector.stop()
+  // the values were there, and something was sent
+  const kept = JSON.stringify(await Promise.all(asked.map(({ runId }) => w.events(runId))))
+  for (const word of ['jonas@weber.test', 'Jonas Weber', '4711', 'We hope that it fits.', 'our Zoe']) expect(kept).toContain(word)
+  const sent = collector.got.map(({ body, path }) => `${path} ${body}`).join('\n')
+  for (const path of ['/v1/traces', '/v1/metrics']) expect(sent).toContain(path)
+  expect(sent).not.toMatch(/weber|jonas|4711|hope that|zoe|too heavy|too late/i)
 })
 
 describe('the email to people here', () => {

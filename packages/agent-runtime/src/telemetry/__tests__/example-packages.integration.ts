@@ -170,8 +170,9 @@ async function send(): Promise<void> {
 
 describe('the example packages', () => {
   test('are those that this test runs', () => {
-    // these three add nothing that is sent: a chat, judges, which only the tests ask, and a ready connection, which is one over HTTP by then
-    const others = ['helpdesk', 'judges', 'tasks']
+    // These add nothing that is sent: a chat, judges, which only the tests ask, a ready connection, which is one over HTTP by then, notes, which
+    // no Runtime gets, and MCP servers, which are connections. `offer` asks somebody outside: people/__tests__/outside.integration.ts has that
+    const others = ['helpdesk', 'judges', 'notes', 'offer', 'servers', 'tasks']
     expect(EXAMPLES).toEqual(['complaints', 'credit', 'everything', 'refund', 'smallest', ...others].sort())
   })
 
