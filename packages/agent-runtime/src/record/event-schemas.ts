@@ -115,6 +115,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       recognised: z.strictObject({ pages: count, words: count, unsure: count, unread: count }).nullable(),
     }),
   },
+  'file.rows': { 1: z.strictObject({ type: z.literal('file.rows'), v: v1, step: name, file: name, result: name, sheet: name.nullable(), rows: count }) },
   'file.corrected': { 1: z.strictObject({ type: z.literal('file.corrected'), v: v1, file: name, page: count, word: count, was: personal(words), now: personal(words) }) },
   'file.shown': { 1: z.strictObject({ type: z.literal('file.shown'), v: v1, step: name, file: name, pages: z.array(count).max(100), unread: z.array(count).max(100), covered: count }) },
   'step.started': { 1: z.strictObject({ type: z.literal('step.started'), v: v1, step: name, kind: name }) },

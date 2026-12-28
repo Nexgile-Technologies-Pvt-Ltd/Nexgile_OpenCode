@@ -13,6 +13,7 @@
  *   nobody gave). Without it, the run stops as failed. PKG-4 asks for it at every action.
  */
 import { z } from 'zod'
+import { LANGUAGE_NAMES } from '../expr/languages.ts'
 import { type AskMail, mailForOutside, type Outside, OutsideSchema, QuestionMailSchema } from './asks.ts'
 import { checkData } from './data-check.ts'
 import { ObjectDataSchema, DataSchemaSchema, type DataSchema, type ObjectData } from './data.ts'
@@ -90,8 +91,30 @@ export interface WaitStep extends Failing {
   /** For an event: what it brings. */
   output?: ObjectData
 }
-/** One result: what an expression gives, that with its shape, or a list in which each item gets fields. */
-export type DataResult = string | { value: string; schema: DataSchema } | { each: string; fields: Record<string, string>; only?: true }
+/** What a cell of a table can be. A `time` is a day with a time by the clock of the workflow. */
+export const COLUMN_TYPES = ['text', 'whole', 'decimal', 'date', 'time', 'boolean'] as const
+export type ColumnType = (typeof COLUMN_TYPES)[number]
+/** One column of a table in a file. Found by its heading, which is the name of the field when nothing is written, or by its letter. */
+export interface TableColumn {
+  heading?: string
+  column?: string
+  /** `text` when nothing is written. */
+  type?: ColumnType
+  /** A cell of it may be empty. */
+  optional?: true
+}
+/** Which rows of a file are wanted, and what stands in them. */
+export interface FileTable {
+  /** Its name, or its number among those that are shown: 1 is the first, and the usual one. */
+  sheet?: string | number
+  /** The number of the row with the headings. Without it, the first row that has all of them. */
+  header?: number
+  /** How numbers are written that stand in the file as a text. */
+  language?: string
+  columns: Record<string, TableColumn>
+}
+/** One result: what an expression gives, that with its shape, a list in which each item gets fields, or the rows of a file. */
+export type DataResult = string | { value: string; schema: DataSchema } | { each: string; fields: Record<string, string>; only?: true } | ({ rows_of: string } & FileTable)
 /** Reshapes what is there: joins lists, groups them, turns dates and numbers into another form. It reads and changes nothing outside. */
 export interface DataStep extends Failing { kind: 'data'; results: Record<string, DataResult> }
 /** The languages of the programs that a package can bring. Each is a part of the package: `scripts/<id>.py` and `scripts/<id>.js`. */
@@ -198,6 +221,16 @@ const atMost = <T extends z.ZodType<Record<string, unknown>>>(map: T, least: num
     if (count > most) ctx.addIssue({ code: 'custom', message: `These are ${count} ${what}. At most ${most} are possible.` })
   }).meta({ minProperties: least, maxProperties: most })
 
+/** The rows of a sheet of Excel, which has no more. */
+const MOST_SHEET_ROWS = 1_048_576
+
+const TableColumnSchema: z.ZodType<TableColumn> = z.strictObject({
+  heading: z.string().trim().min(1).max(255).describe('What stands above the column. The name of the field when nothing is written.').optional(),
+  column: z.string().regex(/^[A-Z]{1,3}$/, 'The letter of a column is written like "C" or "AB".').describe('Its letter, where a heading is missing or is there twice.').optional(),
+  type: z.enum(COLUMN_TYPES).describe('What stands in its cells: text (when nothing is written), whole, decimal, date, time (a day with a time) or boolean.').optional(),
+  optional: z.literal(true).describe('True: a cell may be empty. The field is left out then.').optional(),
+}).refine(({ heading, column }) => heading === undefined || column === undefined, 'A column is found by its heading or by its letter. Write one of them.')
+
 const DataResultSchema: z.ZodType<DataResult> = z
   .union(
     [
@@ -211,8 +244,15 @@ const DataResultSchema: z.ZodType<DataResult> = z
         fields: atMost(z.record(FieldNameSchema, ExpressionSchema), 1, PACKAGE_LIMITS.resultFields, 'fields').describe('What each item gets: a new field, or one that is written in another way.'),
         only: z.literal(true).describe('True: an item has these fields and no others.').optional(),
       }),
+      z.strictObject({
+        rows_of: ExpressionSchema.describe('A file: "${input.order}". Its rows become a list. It is an Excel workbook, or a table that is written as text (CSV).'),
+        sheet: z.union([z.string().trim().min(1).max(31), z.int().min(1).max(1000)], { error: 'A sheet is its name, or its number: 1 is the first.' }).describe('The name of the sheet, or its number among those that Excel shows. The first one when nothing is written.').optional(),
+        header: z.int().min(1).max(MOST_SHEET_ROWS).describe('The number of the row with the headings. Without it, the first row that has all of them.').optional(),
+        language: z.enum(LANGUAGE_NAMES as [string, ...string[]]).describe('How numbers are written that stand in the file as a text: "de" for 1.234,50. Without it: 1234.50.').optional(),
+        columns: atMost(z.record(FieldNameSchema, TableColumnSchema), 1, PACKAGE_LIMITS.resultFields, 'columns').describe('The columns that are needed. Each one becomes a field of the item.'),
+      }),
     ],
-    { error: 'A result is an expression, { value, schema } for something whose shape has to be said, or { each, fields } for a list whose items get new fields.' },
+    { error: 'A result is an expression, { value, schema } for something whose shape has to be said, { each, fields } for a list whose items get new fields, or { rows_of, columns } for the rows of a file.' },
   )
   .meta({ id: 'DataResult' })
 

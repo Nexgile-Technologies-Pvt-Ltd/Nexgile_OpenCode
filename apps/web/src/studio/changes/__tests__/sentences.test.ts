@@ -113,6 +113,17 @@ describe('a sentence for each kind of change', () => {
     expect(wrong).toEqual([])
   })
 
+  test('of two long values that begin with the same, the sentence shows where they are different', () => {
+    const [same, end] = [Array.from({ length: 60 }, (_, index) => `word${index}`).join(' '), ' and more'.repeat(60)]
+    const sentence = sentenceOf(change('agent.title', 'changed', { before: `${same} 50 pieces${end}`, after: `${same} 500 pieces${end}` }), t)
+    const [before, after] = ['before', 'after'].map((name) => sentence.pieces.find(({ value }) => value === name)!.text)
+    expect(before).toMatch(/^…word5\d .*word59 50 pieces and more.*…$/)
+    expect(after).toMatch(/^…word5\d .*word59 500 pieces and more.*…$/)
+    expect(after!.length).toBeLessThanOrEqual(LONGEST_VALUE + 2)
+    // and both stand below it as a whole
+    expect(sentence.below).toEqual({ form: 'text', before: `${same} 50 pieces${end}`, after: `${same} 500 pieces${end}` })
+  })
+
   test('each word of the format has its own', () => {
     const groups: Record<string, readonly string[]> = {
       effect: EFFECTS, is: CONDITION_KINDS, connection: CONNECTION_KINDS, fault: FAULTS, many: LINK_MANY, format: TEXT_FORMATS, source: SOURCE_KINDS, step: STEP_KINDS, state: ENTRY_STATES,

@@ -31,7 +31,7 @@ export interface ThingFormProps extends Pick<FieldFormProps, 'first' | 'last' | 
 const NEXT_TO_LAST = ['description'] as const
 export function ThingForm({ editing, file, path, step, title, onOpen, onNew, onRenamed, first = ['title'], last = NEXT_TO_LAST, opened, isHidden, asksWay }: ThingFormProps) {
   const { t } = useTranslation()
-  const { files, findings, run, isLocked, hasMails, hasConnections, hasBases, systems } = editing
+  const { files, findings, run, isLocked, hasMails, hasConnections, hasBases, hasFiles, systems } = editing
   const { part } = partOfPath(file)!
   // The path is a new list each time the page is drawn
   const place = path.join('.')
@@ -56,7 +56,7 @@ export function ThingForm({ editing, file, path, step, title, onOpen, onNew, onR
   }
   return (
     <FieldForm
-      field={field} title={title} files={files} file={file} part={part} titles={titles} hasConnections={hasConnections} hasBases={hasBases} systems={systems} disabled={isLocked} first={first} last={[...last, 'id']} opened={kind === undefined ? opened : [...(opened ?? []), ...fieldOfKind(kind)]} onSet={onSet} onOpen={onOpen} onNew={onNew} asksWay={asksWay}
+      field={field} title={title} files={files} file={file} part={part} titles={titles} hasConnections={hasConnections} hasBases={hasBases} hasFiles={hasFiles} systems={systems} disabled={isLocked} first={first} last={[...last, 'id']} opened={kind === undefined ? opened : [...(opened ?? []), ...fieldOfKind(kind)]} onSet={onSet} onOpen={onOpen} onNew={onNew} asksWay={asksWay}
       // What the package has shows in any case: it holds, whatever is offered here
       isHidden={(at, one) => (isHidden?.(at, one) ?? false) || (one.value === undefined && ((!hasMails && isAboutMail(part, at, path)) || (kind !== undefined && isOfOtherKind(at.at(-1), kind))))}
       below={(at) => hasMails && at.at(-1) === 'mail' && isAboutMail(part, at, path) && <MailPreview model={editing.model} file={file} path={at} />}

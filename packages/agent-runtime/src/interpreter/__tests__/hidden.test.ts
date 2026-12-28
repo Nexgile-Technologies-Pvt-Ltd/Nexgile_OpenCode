@@ -228,6 +228,20 @@ describe('a step that reshapes data', () => {
     expect(JSON.stringify(output)).not.toMatch(new RegExp(`${GERMAN}|${FRENCH}`))
   })
 
+  test('what stands in the rows of a file is looked at too, and hidden or refused as the area wants it', async () => {
+    const rows = '{ lines: { rows_of: "${input.file}", columns: { iban: {}, who: {} } }, same: "pick(${steps.made.output.lines}, \\"iban\\")", count: "len(${steps.made.output.lines})" }'
+    const tables = { 'file-1': `iban,who\n${GERMAN},Ada\n${FRENCH},Bo\n` }
+    const { workflows, output, problem } = await run(rows, { file: 'file-1' }, { tables })
+    expect(problem).toBeNull()
+    expect(output).toEqual({ lines: [{ iban: '[iban 1 kfzqt]', who: 'Ada' }, { iban: '[iban 2 kfzqt]', who: 'Bo' }], same: ['[iban 1 kfzqt]', '[iban 2 kfzqt]'], count: 2 })
+    expect(workflows.record.of(RUN, 'content.checked')).toMatchObject([{ step: 'made', place: 'from_outside' }])
+    for (const secret of [GERMAN, FRENCH]) expect(left(workflows)).not.toContain(secret)
+
+    const { places } = DEFAULT_CONTENT_POLICY
+    const content = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => ({ ...DEFAULT_CONTENT_POLICY, places: { ...places, from_outside: { ...places.from_outside, iban: 'refuse' } } }) })
+    expect((await run(rows, { file: 'file-1' }, { tables, content })).problem).toMatchObject({ code: 'content_refused' })
+  })
+
   test('what was hidden before a text was opened is hidden in the names of its fields too, also where the area would let it in from outside', async () => {
     const { workflows, output, problem } = await run('{ open: "parse_json(${input.invoiceId})", part: { value: "${steps.made.output.open}", schema: { type: object, properties: { by: { type: string } } } }, lower: "lower(${steps.made.output.part.by})" }', { invoiceId: JSON.stringify({ [WHO]: 1, by: WHO, iban: GERMAN }) })
     expect(problem).toBeNull()

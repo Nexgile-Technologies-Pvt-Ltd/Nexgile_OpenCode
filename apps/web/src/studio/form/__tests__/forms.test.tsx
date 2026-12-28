@@ -15,7 +15,7 @@ import { takenText, withLastBreak } from '../inputs'
 
 setupI18n()
 
-test.each(['refund', 'credit', 'everything', 'offer'] as const)('the forms of "%s"', (name) => {
+test.each(['refund', 'credit', 'everything', 'offer', 'bulk-order'] as const)('the forms of "%s"', (name) => {
   const said: unknown[][] = []
   const watch = spyOn(console, 'error').mockImplementation((...words: unknown[]) => { said.push(words) })
   const files = example(name)
@@ -40,7 +40,7 @@ test.each(['refund', 'credit', 'everything', 'offer'] as const)('the forms of "%
       for (const [, id] of html.matchAll(/aria-(?:labelledby|describedby)="([^"]*)"/g)) for (const one of id!.split(' ')) expect({ where, one, there: ids.includes(one) }).toMatchObject({ there: true })
       expect([where, /studio\.form\.[a-z]|\{\{/i.exec(html)?.[0]]).toEqual([where, undefined])
     }
-    expect(places.length).toBeGreaterThan(15)
+    expect(places.length).toBeGreaterThan(name === 'bulk-order' ? 4 : 15)
     expect(said).toEqual([])
   } finally {
     watch.mockRestore()
@@ -119,6 +119,13 @@ test('a file in a test has its own field where files can be given, and shows as 
   const odd = new Map(files).set(FILE, new TextEncoder().encode('id: a-photo\ntitle: A photo\nagent: helper\ninput: { orderId: o-1, photo: scan.pdf }\nexpect: { state: done }\n'))
   expect(show(desk, odd)).not.toContain('data-files-field')
   expect(show(desk, odd)).toContain('scan.pdf')
+})
+
+test('the rows of a file are offered as a result only where files are switched on, and what a file has already stays', () => {
+  const offers = (hasFiles: boolean, files: ReturnType<typeof example>, flow: string, path: (string | number)[]) =>
+    /<option value="rows_of"/.test(renderToStaticMarkup(<I18nextProvider i18n={i18n}><FieldForm field={formAt(files, flow, path)!} title="Results" files={files} file={flow} part="workflows" hasFiles={hasFiles} asksWay disabled={false} onSet={() => {}} /></I18nextProvider>))
+  expect([true, false].map((isOn) => offers(isOn, example('orders'), 'workflows/price-order.yaml', ['steps', 2, 'results', 'all']))).toEqual([true, false])
+  expect(offers(false, example('bulk-order'), 'workflows/take-order.yaml', ['steps', 0, 'results', 'lines'])).toBe(true)
 })
 
 test('what comes with the ready connections is offered only where they are switched on, and what a file has already stays', () => {

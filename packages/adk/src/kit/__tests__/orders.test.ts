@@ -2,23 +2,27 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { agentPackage, build, decimal, list, optional, role, workflow } from '@nexgile/adk'
-import type { ListExpr, ResultBuilder, StepBuilder, TextExpr } from '@nexgile/adk'
+import { agentPackage, build, decimal, file, list, optional, role, workflow, type PackageDescription } from '@nexgile/adk'
+import type { IntegerExpr, ListExpr, ResultBuilder, StepBuilder, TextExpr } from '@nexgile/adk'
 import { describeChanges } from '@nexgile/agent-spec/changes'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import { readPackage } from '@nexgile/agent-spec/files'
+import bulkOrder from './packages/bulk-order.ts'
 import orders from './packages/orders.ts'
 
-const YAML = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/orders')
+const FIXTURES = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1')
 
-test('the step on the page of the guide is the one of this package', () => {
+test('the steps on the page of the guide are those of the packages', () => {
   const read = (path: string) => readFileSync(resolve(import.meta.dir, '../../../../..', path), 'utf8').replaceAll('\r\n', '\n')
-  const step = /```ts\n([\s\S]*?)```/.exec(read('docs/agents/reshape-data.md'))![1]!
-  expect(read('packages/adk/src/kit/__tests__/packages/orders.ts')).toContain(step.trimEnd().split('\n').map((line) => `    ${line}`).join('\n'))
+  const steps = [...read('docs/agents/reshape-data.md').matchAll(/```ts\n([\s\S]*?)```/g)].map(([, step]) => step!.trimEnd().split('\n').map((line) => `    ${line}`).join('\n'))
+  expect(steps).toHaveLength(2)
+  for (const [index, name] of ['orders', 'bulk-order'].entries()) expect(read(`packages/adk/src/kit/__tests__/packages/${name}.ts`)).toContain(steps[index]!)
 })
 
-test('lists that are put together, their sums, days and a table are the same in TypeScript and in YAML', () => {
-  const built = build(orders)
+const TWINS: [string, PackageDescription, string][] = [['lists that are put together, their sums, days and a table', orders, 'orders'], ['the rows of an Excel file', bulkOrder, 'bulk-order']]
+test.each(TWINS)('%s are the same in TypeScript and in YAML', (_, twin, name) => {
+  const YAML = join(FIXTURES, name)
+  const built = build(twin)
   if (!built.ok) throw new Error(built.problems.map(({ file, path, message }) => `${file} ${path.join('.')}: ${message}`).join('\n'))
   expect(checkPackage(built.files).findings).toEqual([])
   const paths = [...new Bun.Glob('**/*').scanSync(YAML)].map((path) => path.replaceAll('\\', '/')).sort()
@@ -31,7 +35,7 @@ test('lists that are put together, their sums, days and a table are the same in 
   expect(mine.package.model.tests).toEqual(theirs.package.model.tests)
 })
 
-const INPUT = { lines: list({ part: 'text', quantity: 'integer', price: decimal({ currency: 'EUR' }), note: optional('text') }), names: list('text'), answer: 'text' } as const
+const INPUT = { lines: list({ part: 'text', quantity: 'integer', price: decimal({ currency: 'EUR' }), note: optional('text') }), names: list('text'), answer: 'text', order: file() } as const
 type W = StepBuilder<typeof INPUT>
 /** What a function that writes one step down gives: the steps of the file, or what is wrong. */
 function written(describe: (w: W) => unknown): { steps?: any[]; messages: string[] } {
@@ -93,6 +97,35 @@ describe('the step data', () => {
     expect(messages).toEqual([expect.stringContaining('There is no field "row" in the output of the step "rows" (its results). Its fields are: rows, answer, size.')])
   })
 
+  test('the rows of a file have the kinds of their columns, and what is optional may be missing', () => {
+    const { steps, messages } = written((w) => {
+      const step = w.data('order', (data) => {
+        const lines = data.rows('lines', w.input.order, { part: {}, pieces: { type: 'whole' }, price: { heading: 'Price, net', type: 'decimal' }, due: { column: 'D', type: 'date' }, called: { type: 'time' }, gift: { type: 'boolean' }, note: { optional: true } }, { sheet: 1 })
+        const pieces: ListExpr<'integer'> = lines.pick('pieces')
+        const most: IntegerExpr = pieces.largest()
+        // @ts-expect-error a column that nobody took
+        const lost: unknown = lines.pick('colour')
+        expect(lost).toBeDefined()
+        return { lines, most, gifts: data.each('gifts', lines.where('gift', '==', true), (line) => ({ late: line.due.above('2027-01-01'), total: line.pieces.times(line.price), hour: line.called.written('HH:mm', { zone: 'UTC' }), noted: line.note.isMissing() })) }
+      })
+      w.data('more', () => ({ few: step.output.lines.where('pieces', '<', 7), sevens: step.output.lines.where('part', '==', '7') }))
+    })
+    // the line with the column that nobody took is what somebody who writes no types would see
+    expect(steps).toBeUndefined()
+    expect(messages).toEqual([expect.stringContaining('"colour"')])
+  })
+
+  test('the rows of a file are written as in YAML, also with a file that nobody knows the kind of', () => {
+    expect(resultsOf((w) => w.data('order', (data) => {
+      const lines = data.rows('lines', w.input.order, { part: {}, pieces: { heading: 'Pieces', type: 'whole', optional: true } }, { sheet: 'Order', header: 3, language: 'de' })
+      return { lines, same: data.rows('same', '${input.order}', { part: { column: 'AB' } }), parts: lines.pick('part') }
+    }))).toEqual({
+      lines: { rows_of: '${input.order}', sheet: 'Order', header: 3, language: 'de', columns: { part: {}, pieces: { heading: 'Pieces', type: 'whole', optional: true } } },
+      same: { rows_of: '${input.order}', columns: { part: { column: 'AB' } } },
+      parts: 'pick(${steps.order.output.lines}, "part")',
+    })
+  })
+
   test('a number beside a field is a number, and a text a text', () => {
     const { steps } = written((w) => {
       const step = w.data('rows', (data) => ({ rows: data.each('rows', w.input.lines, (line) => ({ total: line.price.times(line.quantity) })), size: w.input.names.length() }))
@@ -110,6 +143,11 @@ describe('the step data', () => {
     ['no function for the fields', (w, data) => ({ a: data.each('a', w.input.lines, { b: 'x' } as never) }), 'a function says what is calculated for each item'],
     ['fields without names', (w, data) => ({ a: data.each('a', w.input.lines, (line) => line.price as never) }), 'gives back fields by name'],
     ['an option that is not there', (w, data) => ({ a: data.each('a', w.input.lines, (line) => ({ b: line.price }), { onlyNew: true } as never) }), 'has no field "onlyNew"'],
+    ['columns without their names', (w, data) => ({ a: data.rows('a', w.input.order, ['part'] as never) }), 'needs its columns by the names of their fields'],
+    ['an option of a table that is not there', (w, data) => ({ a: data.rows('a', w.input.order, { part: {} }, { page: 2 } as never) }), 'has no field "page"'],
+    ['something about a column that is not there', (w, data) => ({ a: data.rows('a', w.input.order, { part: { name: 'Part' } as never }) }), 'has no field "name"'],
+    ['a kind of a column that is not there', (w, data) => ({ a: data.rows('a', w.input.order, { part: { type: 'integer' as never } }) }), '"whole"'],
+    ['the rows of a text', (w, data) => ({ a: data.rows('a', w.input.answer, { part: {} }) }), 'This has to be a file'],
     ['a promise', async (w) => ({ a: w.input.names }), 'is "async" or gives a promise'],
     ['something that is looked at and lost', (w) => ({ a: w.input.names.length(), ...(w.input.answer.is('x') && {}) }), 'was looked at here and is not part of the result'],
   ]

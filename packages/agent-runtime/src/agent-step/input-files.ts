@@ -2,9 +2,10 @@
  * The files that people gave with an answer, as an agent reads them (#1656). A field of the format `file` holds only the number of the file. When
  * the input of an agent has such a field, the text of the file stands below the input in the first message, marked as data.
  */
+import type { RowsRead } from '@nexgile/agent-spec/data-step'
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
 import type { Json, RunEvent, RunScope } from '../contracts/index.ts'
-import { type AboutFile, type Part, type Unreadable, WHY_UNREADABLE } from '../documents/index.ts'
+import { type AboutFile, type Part, type RowsOrder, type Unreadable, WHY_UNREADABLE } from '../documents/index.ts'
 import type { SourceText } from './prompt.ts'
 
 /** What a package can count on: a letter, a contract, a long email with all that was quoted in it. */
@@ -55,6 +56,15 @@ export interface CaseFiles {
    * - Cancel: rejects with the reason of `signal`.
    */
   read(scope: Pick<RunScope, 'areaId' | 'caseId'>, id: string, signal?: AbortSignal): Promise<FileOfCase | null>
+
+  /**
+   * The rows of a table in such a file as data, for a step that takes them (FIL-3), or why there are none. Null: nobody gave this case such a file.
+   *
+   * - Repeat: the same rows. A file never changes.
+   * - Restart: it is read again.
+   * - Cancel: rejects with the reason of `signal`.
+   */
+  rows(scope: Pick<RunScope, 'areaId' | 'caseId'>, id: string, order: RowsOrder, signal?: AbortSignal): Promise<RowsRead | null>
 }
 
 /** What the record says when an agent has got a file: how much is in it and how much is missing, and no word of it. */

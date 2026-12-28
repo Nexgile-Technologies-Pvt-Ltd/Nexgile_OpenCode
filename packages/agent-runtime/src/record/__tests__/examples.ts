@@ -12,6 +12,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'file.given', v: 1, file: 'file-1', field: 'papers.2', name: 'Invoice of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-of-ada', lookedBy: 'ClamAV' },
   { type: 'file.read', v: 1, file: 'file-1', pages: 2, words: 245, unsure: 1, unread: 1 },
   { type: 'file.read', v: 2, file: 'file-2', why: null, holds: [{ what: 'sheets', count: 4 }, { what: 'rows', count: 212 }], noticed: [{ code: 'hidden_sheets', count: 1 }], recognised: null },
+  { type: 'file.rows', v: 1, step: 'lines', file: 'file-1', result: 'ordered', sheet: 'Order', rows: 212 },
   { type: 'file.corrected', v: 1, file: 'file-1', page: 2, word: 17, was: 'Exarnple', now: 'Example' },
   { type: 'file.shown', v: 1, step: 'check-order', file: 'file-1', pages: [1, 2], unread: [2], covered: 3 },
   { type: 'step.started', v: 1, step: 'check-order', kind: 'agent' },

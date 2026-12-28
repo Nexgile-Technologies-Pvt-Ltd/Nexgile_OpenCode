@@ -68,7 +68,7 @@ export interface Workbook extends WorkbookFacts {
  * Hands on each element of the names, whole and without a prefix (`x:row` is `row`), while the part is unpacked. None
  * of the names may stand inside another one.
  */
-function eachElement(bytes: Uint8Array, path: string, names: string[], onElement: (name: string, xml: string) => void): boolean {
+export function eachElement(bytes: Uint8Array, path: string, names: string[], onElement: (name: string, xml: string) => void): boolean {
   const begin = new RegExp(`<((?:[\\w.-]+:)?)(${names.join('|')})(?=[\\s/>])`, 'g')
   let text = ''
   return readInPieces(bytes, path, (piece) => {

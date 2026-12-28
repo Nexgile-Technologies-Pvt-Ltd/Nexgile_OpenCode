@@ -18,7 +18,7 @@ import { isGiven, isMadeUp } from '../given/given'
 import { useFileDesk } from '../given/kept-files'
 import { AnyInput, ChoiceInput, CONTROL, NumberInput, TextInput, type ControlProps } from './inputs'
 import { partWord } from '../edit/things'
-import { choiceWord, fieldWord, isOfConnections, kindNeeds, wayWord } from './labels'
+import { choiceWord, fieldWord, isOfferedWay, kindNeeds, wayWord } from './labels'
 import { ValueChoice } from './ValueChoice'
 
 export interface FormContext {
@@ -40,6 +40,8 @@ export interface FormContext {
   hasConnections?: boolean
   /** The same for knowledge bases. */
   hasBases?: boolean
+  /** The same for the rows of a file. */
+  hasFiles?: boolean
   /** What is known about the ready connections: their names, and what the systems of this package can do. */
   systems?: KnownSystems
   /** Fields that the page shows in its own way, or not at all. */
@@ -202,7 +204,7 @@ interface InputProps extends Omit<ControlProps, 'id'> {
 /** The control of a field. Where it can have several forms, the person says first which one. */
 function Input({ field, label, id = '', first, last, opened, isRoot, asksWay, describedBy, isWrong }: InputProps) {
   const { t } = useTranslation()
-  const { files, file, disabled, onSet, hasConnections } = useForm()
+  const { files, file, disabled, onSet, hasConnections, hasFiles } = useForm()
   const { ways, way, path, value } = field
   if (ways.length === 0 || (isRoot && !asksWay)) return <Value field={field} label={label} id={id} first={first} last={last} opened={opened} describedBy={describedBy} isWrong={isWrong} />
   const ids = ways.map((one) => one.id)
@@ -211,7 +213,7 @@ function Input({ field, label, id = '', first, last, opened, isRoot, asksWay, de
       <div data-ways="">
         <ChoiceInput
           id={id} label={isRoot ? label : undefined} value={way ?? null} isRequired={field.isRequired || value !== undefined} describedBy={describedBy} isWrong={isWrong} disabled={disabled}
-          options={ids.filter((one) => hasConnections || one === way || !isOfConnections(ids, one, path)).map((one) => ({ value: one, label: wayWord(t, ids, one, path) }))}
+          options={ids.filter((one) => one === way || isOfferedWay(ids, one, path, { hasConnections, hasFiles })).map((one) => ({ value: one, label: wayWord(t, ids, one, path) }))}
           onCommit={(next) => onSet(path, next === null ? undefined : valueInWay(files, file, path, next), label)}
         />
       </div>
@@ -402,7 +404,7 @@ function Entry({ title, about, isOpen, onOpen, buttons, children, path }: { titl
 
 function List({ field, input, label }: { field: FormField; input: Extract<FormField['input'], { kind: 'list' }>; label: string }) {
   const { t } = useTranslation()
-  const { files, file, disabled, onSet, hasConnections } = useForm()
+  const { files, file, disabled, onSet, hasConnections, hasFiles } = useForm()
   const keyOf = useKeyOf()
   const { root, focusOn } = useFocusOn()
   const { path } = field
@@ -465,7 +467,7 @@ function List({ field, input, label }: { field: FormField; input: Extract<FormFi
       {!disabled && !isFull && !isAdding && (
         <div className="flex min-w-0 flex-wrap gap-1.5">
           {isOfGroups && ways.length > 1
-            ? ways.filter((way) => hasConnections || !isOfConnections(ways, way, next)).map((way) => <button key={way} type="button" className={CHIP} aria-label={t('studio.form.addToAs', { name: label, way: wayWord(t, ways, way, next) })} onClick={once(() => add(way))} data-add={way}><Plus aria-hidden="true" className="size-3.5 shrink-0" />{wayWord(t, ways, way, next)}</button>)
+            ? ways.filter((way) => isOfferedWay(ways, way, next, { hasConnections, hasFiles })).map((way) => <button key={way} type="button" className={CHIP} aria-label={t('studio.form.addToAs', { name: label, way: wayWord(t, ways, way, next) })} onClick={once(() => add(way))} data-add={way}><Plus aria-hidden="true" className="size-3.5 shrink-0" />{wayWord(t, ways, way, next)}</button>)
             : <button type="button" className={CHIP} aria-label={t('studio.form.addTo', { name: label })} onClick={once(() => (isOfGroups ? add() : (setIsAdding(true), focusOn(next))))} data-add=""><Plus aria-hidden="true" className="size-3.5 shrink-0" />{t('studio.form.addShort')}</button>}
         </div>
       )}

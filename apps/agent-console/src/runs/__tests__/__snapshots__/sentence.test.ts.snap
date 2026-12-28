@@ -69,6 +69,23 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"file.rows: “Read the letter” took 212 rows of a file as data.
+    (plain)
+    Result: ordered
+    Sheet: Order"
+,
+  
+"file.rows: “Read the letter” took one row of a file as data.
+    (plain)
+    Result: ordered"
+,
+  
+"file.rows: “Read the letter” took 0 rows of a file as data.
+    (plain)
+    Result: ordered
+    Sheet: 2"
+,
+  
 "file.corrected: Mia Member checked a word on page 2 of a file.
     (plain)
     What was read: l2
@@ -1155,6 +1172,23 @@ exports[`every event has a sentence in every language de 1`] = `
   
 "file.read: Zum Lauf gehört eine Datei, von der kein Agent einen Text bekommt: öffnet sich nur mit einem Passwort.
     (plain)"
+,
+  
+"file.rows: „Read the letter“ hat 212 Zeilen einer Datei als Daten übernommen.
+    (plain)
+    Ergebnis: ordered
+    Blatt: Order"
+,
+  
+"file.rows: „Read the letter“ hat eine Zeile einer Datei als Daten übernommen.
+    (plain)
+    Ergebnis: ordered"
+,
+  
+"file.rows: „Read the letter“ hat 0 Zeilen einer Datei als Daten übernommen.
+    (plain)
+    Ergebnis: ordered
+    Blatt: 2"
 ,
   
 "file.corrected: Mia Member hat ein Wort auf Seite 2 einer Datei geprüft.

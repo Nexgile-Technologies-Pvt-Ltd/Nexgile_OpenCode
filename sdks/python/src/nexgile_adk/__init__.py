@@ -42,11 +42,11 @@ from nexgile_adk.package import AgentPackage, Built, agent_package, build
 from nexgile_adk.part import Money, Place, Value, money, person, role
 from nexgile_adk.resources import Connection, Document, Model, Policy, Skill, connection, document, model, policy, skill
 from nexgile_adk.scripts import Script, script
-from nexgile_adk.workflows import Step, Steps, Workflow, decides_about, retry, workflow
+from nexgile_adk.workflows import Column, Step, Steps, Workflow, column, decides_about, retry, workflow
 
 __all__ = [
-    "Action", "Agent", "AgentPackage", "Built", "BusinessObject", "Connection", "Document", "DocumentFacts", "Fact", "Finding", "Judge", "Kept", "KnownAnswer", "Link", "Model", "Money", "Number", "Place", "Policy", "Questions",
+    "Action", "Agent", "AgentPackage", "Built", "BusinessObject", "Column", "Connection", "Document", "DocumentFacts", "Fact", "Finding", "Judge", "Kept", "KnownAnswer", "Link", "Model", "Money", "Number", "Place", "Policy", "Questions",
     "Read", "Rule", "Script", "Skill", "Step", "Steps", "Thing", "Value", "Workflow", "WrongExpression", "WrongPackage", "action", "agent", "agent_package", "all_rows", "approval", "approved", "build", "business_object", "call",
-    "chat", "check", "connection", "data", "decide", "decides_about", "document", "expr", "fact", "facts", "form", "found_by", "helper", "history", "judge", "judging", "kept", "known", "limit", "link", "mail", "memory", "model", "money",
+    "chat", "check", "column", "connection", "data", "decide", "decides_about", "document", "expr", "fact", "facts", "form", "found_by", "helper", "history", "judge", "judging", "kept", "known", "limit", "link", "mail", "memory", "model", "money",
     "number", "outside", "person", "policy", "prompt", "questions", "read", "retry", "role", "rows", "rule", "script", "sent_in_field", "sent_in_header", "skill", "source", "start", "team", "testing", "thing", "workflow",
 ]  # fmt: skip

@@ -197,6 +197,7 @@ In an area with `files` among its `features`, an agent gets the text of every fi
 - **A file that cannot be read has a reason:** it needs a password, it is damaged, it is not what its name says, or nothing here reads this kind. The agent hears the reason, and gets no text.
 - **A sheet that is protected against changes** is read as a whole: everybody who opens it can read it. Only a file that opens with a password is not read.
 - **Nothing in a file runs.** Macros are not started, links to other files and to the internet are not followed, and a cell that says `=1+1` as a text stays that text.
+- **A table can go to a step instead of an agent:** its rows become a list whose fields have their kinds, and no model takes part ([the rows of an Excel or CSV file](reshape-data.md#the-rows-of-an-excel-or-csv-file)).
 - **It goes the same way as every text from outside:** through the [content checks](content-checks.md) of the area, with the same limits for length, and never into the log.
 - **How long it takes:** a tenth of a second to a second for most files. A file is read in a process of its own that has no secret, and that ends after 60 seconds or 1 GB of memory. The agent hears then that the file is too large.
 

@@ -5,7 +5,9 @@
  * It is no sensible process: the format can read it, and its checks find a lot in it (an action on a draft, no policy).
  */
 import { action, agent, agentPackage, date, dateTime, email, fields, file, judge, kept, link, list, money, number, object, read, role, rule, sql, testCase, time, workflow } from '@nexgile/adk'
-import { JUDGE_LANGUAGES, READY_JUDGES } from '@nexgile/agent-spec/schema'
+import type { ColumnSpec, Language } from '@nexgile/adk'
+import { LANGUAGE_NAMES } from '@nexgile/agent-spec/expr'
+import { COLUMN_TYPES, JUDGE_LANGUAGES, READY_JUDGES } from '@nexgile/agent-spec/schema'
 
 const LEAD = role('store-lead')
 const OWNED = { owner: LEAD, valid: { from: '2027-01-01', until: null } } as const
@@ -156,6 +158,10 @@ export const store = workflow(
     w.action('put', putPart, with_, { onFailure: 'stop' })
     w.action('drop', dropPart, with_, { onFailure: 'continue' })
     w.action('note', notePart, with_)
+    w.data('rows', (data) => {
+      const columns: Record<string, ColumnSpec> = Object.fromEntries(COLUMN_TYPES.map((type, at) => [type, { type, ...(at % 2 ? { column: 'A' } : { heading: 'Part', optional: true }) }]))
+      for (const [at, language] of LANGUAGE_NAMES.entries()) data.rows(`in_${at}`, '${input.photo}', columns, { language: language as Language, header: 1, sheet: at || 'Parts' })
+    })
     w.ask('ask', {
       to: LEAD, question: 'Is the part there?', form: [{ id: 'there', label: 'There', kind: 'choice', options: [{ value: 'yes', label: 'Yes' }] }], deadline: '1d',
       mail: { texts: { en: { subject: 'Is the part there?', text: 'Please look.', fields: { there: { label: 'Is it there?', help: 'In your store.', options: { yes: 'Yes, it is' } } } } }, allow: ['amount', 'person', 'text'] },

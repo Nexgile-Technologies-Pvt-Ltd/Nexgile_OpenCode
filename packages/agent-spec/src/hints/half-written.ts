@@ -3,7 +3,7 @@
  * the rest of the file still says which steps and which fields there are.
  */
 import type { DataSchema, ObjectData } from '../schema/data.ts'
-import type { DataResult, KeptValue, Step, Workflow } from '../schema/workflows.ts'
+import { COLUMN_TYPES, type ColumnType, type DataResult, type KeptValue, type Step, type TableColumn, type Workflow } from '../schema/workflows.ts'
 import { isFields } from './json-schema.ts'
 
 type Fields = Readonly<Record<string, unknown>>
@@ -102,9 +102,25 @@ function stepOf(value: Fields, name: string): Step {
 function resultOf(value: unknown): DataResult {
   if (!isFields(value)) return textOf(value)
   if ('each' in value || 'fields' in value) return { each: textOf(value.each), fields: onlyTexts(fieldsOf(value.fields), ...Object.keys(fieldsOf(value.fields))), ...(value.only === true && { only: true }) }
+  if ('rows_of' in value || 'columns' in value) return fileRowsOf(value)
   const schema = dataOf(value.schema)
   // without a shape its type is unknown, as for the text alone
   return schema ? { value: textOf(value.value), schema } : textOf(value.value)
+}
+
+/** Of the columns, those that are written well enough to say what their field will be. */
+function fileRowsOf({ rows_of, columns, sheet, header, language }: Fields): DataResult {
+  const known = Object.entries(fieldsOf(columns)).map(([field, column]): [string, TableColumn] => {
+    const { heading, column: letter, type, optional } = fieldsOf(column)
+    return [field, {
+      ...(typeof letter === 'string' && /^[A-Z]{1,3}$/.test(letter) ? { column: letter } : typeof heading === 'string' && { heading }),
+      ...((COLUMN_TYPES as readonly unknown[]).includes(type) && { type: type as ColumnType }), ...(optional === true && { optional }),
+    }]
+  })
+  return {
+    rows_of: textOf(rows_of), columns: Object.fromEntries(known), ...((typeof sheet === 'string' || typeof sheet === 'number') && { sheet }), ...(typeof header === 'number' && { header }),
+    ...(typeof language === 'string' && { language }),
+  }
 }
 
 /** What it keeps, as far as its shape is known. */

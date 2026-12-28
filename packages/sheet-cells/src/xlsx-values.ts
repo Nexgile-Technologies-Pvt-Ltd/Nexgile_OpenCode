@@ -47,7 +47,8 @@ const isBuiltinDate = (id: number) => (id >= 27 && id <= 36) || (id >= 50 && id 
 
 const PLAIN = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 15, useGrouping: false })
 /** Every digit Excel keeps (15), without an exponent. */
-const plain = (value: number) => PLAIN.format(value)
+const plain = (value: number) => (Number.isInteger(value) && Math.abs(value) < 1e15 ? String(value) : PLAIN.format(value))
+export { plain as plainNumber }
 
 /** The parts of a format for positive, negative and other numbers; a `;` in quotes parts nothing. */
 const sectionsOf = (code: string) => code.match(/(?:"[^"]*"?|\\.|\[[^\]]*\]|[^;])+|(?<=;|^)(?=;|$)/gs) ?? ['']
@@ -81,6 +82,13 @@ function dayOf(serial: number, since1904: boolean): string | null {
   if (!since1904 && serial === 60) return '1900-02-29'
   const start = since1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, serial < 60 ? 31 : 30)
   return new Date(start + serial * 86_400_000).toISOString().slice(0, 10)
+}
+
+/** The day and the time in a number that shows one of them, to the second. `day` is null for one Excel has no day for, such as a time alone. */
+export function dayAndTimeOf(value: number, since1904 = false): { day: string | null; time: string } {
+  const seconds = Math.round(value * 86_400)
+  const rest = ((seconds % 86_400) + 86_400) % 86_400
+  return { day: dayOf((seconds - rest) / 86_400, since1904), time: `${two(Math.floor(rest / 3600))}:${two(Math.floor(rest / 60) % 60)}:${two(rest % 60)}` }
 }
 
 function dateText(value: number, section: string, since1904: boolean): string | null {

@@ -41,6 +41,8 @@ export interface Editing {
   hasConnections: boolean
   /** Knowledge bases are offered (KBS-2). */
   hasBases: boolean
+  /** The rows of a file are offered as a result of a step (FIL-3). */
+  hasFiles: boolean
   /** What the forms know about the ready connections. */
   systems: KnownSystems | undefined
   /** Whether steps with code, and scripts for them, are offered here (SBX-2). */
@@ -77,6 +79,7 @@ export function useEditing({ client, project, version, files: saved, findings: f
   const hasMails = useGap('flw', orgId)
   const hasConnections = useGap('cnx', orgId)
   const hasBases = useGap('kbs', orgId)
+  const hasFiles = useGap('fil', orgId)
   const hasScripts = useGap('sbx', orgId)
   const userId = useKnownSession().session?.user.id ?? ''
   const start = useRef({ version, files: saved })
@@ -156,5 +159,5 @@ export function useEditing({ client, project, version, files: saved, findings: f
   }, [store, t])
   const undo = useCallback(() => takeBack('undo'), [takeBack])
   const redo = useCallback(() => takeBack('redo'), [takeBack])
-  return { client, project, store, now, files, model, findings: checked.findings, isLocked: toDecide.size > 0, hasMails, hasConnections, hasBases, systems, hasScripts, refusal, setRefusal, said, run, write, attempt, undo, redo }
+  return { client, project, store, now, files, model, findings: checked.findings, isLocked: toDecide.size > 0, hasMails, hasConnections, hasBases, hasFiles, systems, hasScripts, refusal, setRefusal, said, run, write, attempt, undo, redo }
 }

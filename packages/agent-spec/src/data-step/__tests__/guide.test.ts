@@ -38,11 +38,13 @@ test('each function has an example, and its result is right', () => {
   expect([...new Set(examples.map(({ name }) => name))].sort()).toEqual(FUNCTION_NAMES.filter((name) => !ELSEWHERE.includes(name)).sort())
 })
 
-test('the step on the page is the one of the example package, and the limits are those of the format', () => {
-  const step = /```yaml\n(- id: together\n[\s\S]*?)```/.exec(page)![1]!
-  const inFile = step.trimEnd().split('\n').map((line) => `  ${line}`).join('\n')
-  expect(read('packages/agent-spec/fixtures/v1/orders/workflows/price-order.yaml')).toContain(`\n${inFile}\n`)
-  for (const [what, most] of [['Results of one step', PACKAGE_LIMITS.results], ['Fields of `each`', PACKAGE_LIMITS.resultFields], ['Items of a list that a function or a result gives', MOST_RESULT_ITEMS]] as const) {
+test('the steps on the page are those of the example packages, and the limits are those of the format', () => {
+  for (const [id, file] of [['together', 'orders/workflows/price-order.yaml'], ['order', 'bulk-order/workflows/take-order.yaml']]) {
+    const step = new RegExp(`\`\`\`yaml\\n(- id: ${id}\\n[\\s\\S]*?)\`\`\``).exec(page)![1]!
+    const inFile = step.trimEnd().split('\n').map((line) => (line === '' ? '' : `  ${line}`)).join('\n')
+    expect(read(`packages/agent-spec/fixtures/v1/${file}`)).toContain(`\n${inFile}\n`)
+  }
+  for (const [what, most] of [['Results of one step', PACKAGE_LIMITS.results], ['Fields of `each`', PACKAGE_LIMITS.resultFields], ['Items of a list that a function or a result gives, and rows of a file', MOST_RESULT_ITEMS]] as const) {
     expect(page).toContain(`| ${what} | ${most.toLocaleString('en-US')} |`)
   }
 })

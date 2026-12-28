@@ -361,7 +361,7 @@ export const refund = workflow('refund', { timeZone: 'Europe/Berlin', case: { ke
 // @end
 
 /** One step of each kind. It is no sensible process: it is here for the examples of the steps. */
-export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', customerId: 'text', letter: 'text' }, deadline: '10d' }, (w) => {
+export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', customerId: 'text', letter: 'text', file: file() }, deadline: '10d' }, (w) => {
   // @example workflow.ts StepBuilder.agent
   const facts = w.agent('read-letter', reader, { letter: w.input.letter }, { retry: { attempts: 2, wait: '10s', errors: 'any_error' } })
   // @end
@@ -428,6 +428,12 @@ export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key:
     // @end
     return { half: halves.sum('half') }
   }, { when: open.output.total.above('1000') })
+  w.data('order', (data) => {
+    // @example workflow.ts ResultBuilder.rows
+    const lines = data.rows('lines', w.input.file, { part: { heading: 'Part number' }, pieces: { heading: 'Pieces', type: 'whole' } }, { sheet: 'Order' })
+    // @end
+    return { lines }
+  })
   const delivery = w.read('delivery', getDelivery, { deliveryId: facts.output.invoiceId })
   // @example workflow.ts StepBuilder.script
   const late = w.script('days-late', daysLate, { due: delivery.output.due, came: delivery.output.came })

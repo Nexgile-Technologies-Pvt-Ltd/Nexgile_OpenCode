@@ -10,7 +10,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from types import TracebackType
-from typing import ClassVar, Literal, TypeAlias
+from typing import ClassVar, Literal, NamedTuple, TypeAlias
 
 from nexgile_adk._yaml import Json
 from nexgile_adk.agents import Agent
@@ -49,6 +49,7 @@ from nexgile_adk.start import Trigger
 
 __all__ = [
     "Choose",
+    "Column",
     "Data",
     "DecidesAbout",
     "Each",
@@ -58,6 +59,7 @@ __all__ = [
     "Step",
     "Steps",
     "Workflow",
+    "column",
     "decides_about",
     "retry",
     "workflow",
@@ -234,6 +236,28 @@ class Repeat(_Loop):
         self._value["until"] = expression_text(condition, Given())
 
 
+class Column(NamedTuple):
+    """One column of a table in a file. `column` makes it."""
+
+    value: StepValue
+
+
+def column(
+    heading: str | None = None,
+    *,
+    letter: str | None = None,
+    type: Literal["text", "whole", "decimal", "date", "time", "boolean"] | None = None,
+    optional: bool | None = None,
+) -> Column:
+    """A column of a table in a file, for `Data.rows`.
+
+    It is found by its ``heading``, which is the name of the field when nothing is said, or by its ``letter``: ``column(letter="C")``. ``type``
+    says what stands in its cells: a text when nothing is said. A ``time`` is a day with a time by the clock of the workflow. A cell of an
+    ``optional`` column may be empty, and the field is missing then.
+    """
+    return Column(written(heading=heading, column=letter, type=type, optional=optional or None))
+
+
 class Data(Step):
     """A step that reshapes data. ``result`` and ``each`` write one result down, for the results after it and for later steps."""
 
@@ -278,6 +302,31 @@ class Data(Step):
         """
         calculated: StepValue = {field: expression_text(value, Given()) for field, value in fields.items()}
         return self._write(name, {"each": expression_text(items, Given()), "fields": calculated, **written(only=only)})
+
+    def rows(
+        self,
+        name: str,
+        file: Expr | str,
+        columns: Mapping[str, Column],
+        *,
+        sheet: str | int | None = None,
+        header: int | None = None,
+        language: str | None = None,
+    ) -> Reference:
+        """The rows of an Excel or CSV file as a list, with a field for each column.
+
+        ``sheet`` is its name, or its number among those that Excel shows, and ``header`` the number of the row with the headings. With
+        ``language``, numbers that stand in the file as a text are read as it writes them: ``"de"`` for 1.234,50. A cell that is not what its
+        column says stops the step, with its place.
+
+        ::
+
+            lines = order.rows("lines", w.input.file, {"part": column("Part number"), "pieces": column(type="whole")}, sheet="Order")
+        """
+        described: StepValue = {field: one.value for field, one in columns.items()}
+        return self._write(
+            name, written(rows_of=expression_text(file, Given()), sheet=sheet, header=header, language=language, columns=described)
+        )
 
 
 class Steps:

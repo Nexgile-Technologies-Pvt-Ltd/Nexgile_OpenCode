@@ -16,8 +16,8 @@ import type { Value } from './values.ts'
 export type ListType = Extract<ExprType, { kind: 'list' }>
 export const ANY_LIST: ListType = { kind: 'list', of: { kind: 'unknown' } }
 
-/** The most items of a list that a function makes, and the most characters of a text that it reads or writes: as many as the longest `each` has. */
-export const MOST_ITEMS = 100_000
+/** The most items of a list that a function makes, as many as a file can bring, and the most characters of a text that it reads or writes. */
+export const MOST_ITEMS = 200_000
 export const MOST_TEXT = 5_000_000
 
 const OPS: readonly string[] = ['==', '!=', '<', '<=', '>', '>='] satisfies readonly CompareOp[]

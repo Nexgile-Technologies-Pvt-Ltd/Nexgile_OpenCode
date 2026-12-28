@@ -3,7 +3,7 @@ import {
   type ActionStep, type AgentStep, type AskStep, checkData, type ChooseStep, type CodeStep, type DataSchema, type DataStep, type EachStep, type EndStep, filePath, fitData, formDetails, formShape, itemsOfKept, type ObjectData, type ParallelStep, type ReadStep,
   type RepeatStep, type RememberStep, REMEMBER_WAYS, type Retry, type RuleStep, type ScriptStep, type Step, USUAL_SCRIPT_LIMITS, VALUE_LIMIT, type WaitStep, type WorkflowStep,
 } from '@nexgile/agent-spec/schema'
-import { behindResult, calculateResults, resultPlaces, type ResultPath } from '@nexgile/agent-spec/data-step'
+import { behindResult, calculateResults, resultPlaces, resultsOfFiles, type Calculated, type Calculation, type ResultPath, type RowsRead, type RowsWanted } from '@nexgile/agent-spec/data-step'
 import { hashKeysIn, opensText, sizeOf } from '@nexgile/agent-spec/expr'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
 import { type AgentStepResult, type AnswerReader, type ChatAnswer, memoryProblem, personalReadsOf, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
@@ -521,13 +521,13 @@ async function data(run: WorkflowRun, work: Work<DataStep>): Promise<Done> {
   const { values, signs, rests } = run.taken(step, frame, places)
   const checkedAt = (path: ResultPath) => run.checked.partOf('expression', step, ...path)!.checked
   const behind = behindResult(step)
-  /** The results that hold something out of an opened text, also those that use such a one. */
-  const fromOpened = new Set(places.filter(path => opensText(checkedAt(path).expr)).flatMap(([, name]) => [...behind(name!)]))
+  /** The results that hold something out of an opened text or a file, also those that use such a one. */
+  const fromOpened = new Set([...places.filter(path => opensText(checkedAt(path).expr)).map(([, name]) => name!), ...resultsOfFiles(step)].flatMap(name => [...behind(name)]))
   const done = await run.first(work, { value: null, rests }, async signal => {
     const known = signs && (await knownValues(run.services.content, run.scope, signs))
     const keys = await hashKeysOf(run, places.flatMap(path => hashKeysIn(checkedAt(path).expr)))
     const all = { ...values, ...known?.value, ...(known?.hides && { hides: known.hides }), hashKey: (name: string) => keys.get(name) }
-    const outcome = await inTurns(calculateResults(step, checkedAt, all), signal)
+    const outcome = await inTurns(calculateResults(step, checkedAt, all), signal, wanted => rowsOf(run, work, wanted, signal))
     if (!outcome.ok) throw notReadable(outcome.problem.path, outcome.problem)
     const those = (areOpened: boolean): JsonObject => Object.fromEntries(Object.entries(outcome.value).filter(([name]) => fromOpened.has(name) === areOpened))
     // Nobody has looked at what stood in an opened text. It is looked at with the true values: a sign that stands in it is somebody else's.
@@ -539,11 +539,30 @@ async function data(run: WorkflowRun, work: Work<DataStep>): Promise<Done> {
   return done === null ? OVERDUE : { kind: 'done', ...done.value }
 }
 
+/** The rows of a file of this case. The record says that they were taken, and what they are is in what the step gives. */
+async function rowsOf(run: WorkflowRun, { name }: Work<DataStep>, { result, file, table }: RowsWanted, signal: AbortSignal): Promise<RowsRead> {
+  const { files, record } = run.services
+  const read = await files.rows(run.scope, file, { table, timeZone: run.checked.workflow.time_zone }, signal)
+  if (read === null) return { ok: false, code: 'wrong_value', message: 'Nobody has given this case such a file.' }
+  if (read.ok) {
+    const sheet = table.sheet === undefined ? null : String(table.sheet)
+    await record.append({ scope: run.scope, eventKey: `file.rows:${name.key}:${name.retries}:${result}`, actor: run.actor, event: { type: 'file.rows', v: 1, step: name.key, file, result, sheet, rows: read.rows.length } })
+  }
+  return read
+}
+
 /** Does a calculation in pieces, so that a long list holds up no other run, and a run that is canceled ends. */
-async function inTurns<T>(work: Generator<void, T, void>, signal: AbortSignal): Promise<T> {
+async function inTurns(work: Calculation, signal: AbortSignal, rowsOf: (wanted: RowsWanted) => Promise<RowsRead>): Promise<Calculated> {
+  let rows: RowsRead | undefined
   for (let began = performance.now(); ;) {
-    const next = work.next()
+    const next = work.next(rows)
+    rows = undefined
     if (next.done) return next.value
+    if (next.value) {
+      rows = await rowsOf(next.value)
+      began = performance.now()
+      continue
+    }
     if (performance.now() - began < TURN_MS) continue
     await new Promise<void>(done => setImmediate(done))
     signal.throwIfAborted()

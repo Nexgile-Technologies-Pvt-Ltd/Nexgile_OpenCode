@@ -90,6 +90,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
       return true
     // how many words, and none of them
     case 'file.read':
+    case 'file.rows':
     case 'file.shown':
     case 'step.started':
     case 'step.retried':

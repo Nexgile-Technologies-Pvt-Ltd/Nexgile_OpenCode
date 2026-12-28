@@ -35,6 +35,8 @@ export interface MemoryWorkflowsOptions {
   agents?: InterpreterServices['agents']
   /** What people gave with an answer, by the number of the file. */
   files?: MemoryCaseFiles['all']
+  /** Files whose rows a step takes, written as CSV. */
+  tables?: MemoryCaseFiles['tables']
   /** Before a release is read, for one that cannot be read at the moment. */
   onOpen?: () => void
 }
@@ -70,7 +72,7 @@ export class MemoryWorkflows {
     readonly pkg: AgentPackage,
     options: MemoryWorkflowsOptions = {},
   ) {
-    this.files = new MemoryCaseFiles(options.files)
+    this.files = new MemoryCaseFiles(options.files, options.tables)
     this.gateway = options.gateway ?? new MemoryGateway({ clock: this.clock })
     this.engine = new MemoryEngine({ clock: this.clock })
     this.services = {

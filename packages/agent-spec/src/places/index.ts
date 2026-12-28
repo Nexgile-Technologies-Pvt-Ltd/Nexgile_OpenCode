@@ -8,7 +8,7 @@
  * the steps inside, and for the steps behind when the run ends where the value is missing.
  */
 import { appOf, startOf, type AppCatalogue } from '../apps/index.ts'
-import { behindResult, MOST_RESULT_ITEMS, orderOfResults } from '../data-step/index.ts'
+import { behindResult, MOST_FILE_ROWS, MOST_RESULT_ITEMS, orderOfResults } from '../data-step/index.ts'
 import { checkExpression, checkTemplate, checkValue, fieldOfData, parseExpression, typeOfData, whyNotInto, whyNotOpened, whyTooLong, writeReference } from '../expr/index.ts'
 import type { CheckedExpression, CheckedTemplate, CheckedValue, ExprField, ExprProblem, ExprReference, ExprType, ExprTypes, Json } from '../expr/index.ts'
 import type { Action } from '../schema/actions.ts'
@@ -29,7 +29,7 @@ import { testedBy } from '../schema/tests.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { PackageJudge } from '../schema/judges.ts'
 import { finishedBefore, itemsOfKept, listsInside, stepsBefore, walkSteps, workflowsOf } from '../schema/workflows.ts'
-import type { AppTrigger, DataStep, KeptValue, RememberStep, Step, StepPath, Workflow } from '../schema/workflows.ts'
+import type { AppTrigger, DataStep, KeptValue, RememberStep, Step, StepPath, TableColumn, Workflow } from '../schema/workflows.ts'
 import { checkRule } from '../tables/index.ts'
 import { checkAddress } from './address.ts'
 import { checkHttpCall } from './http.ts'
@@ -59,7 +59,8 @@ export type Place = PlaceBase &
     /** `most`: how many items the list may have here. */
     /** `mayLack`: that a value is missing stops nothing here. In a template, the field is left out then. */
     /** `opens`: what an opened text holds may be handed on, because the area looks at it there. */
-    | { form: 'expression'; text: string; result: ReadonlyArray<ExprType['kind']>; currency?: string; most?: number; mayLack?: true; into?: DataSchema; opens?: true }
+    /** `isFile`: only the number of a file fits, and no other text. */
+    | { form: 'expression'; text: string; result: ReadonlyArray<ExprType['kind']>; currency?: string; most?: number; mayLack?: true; into?: DataSchema; opens?: true; isFile?: true }
     | { form: 'template'; text: string; result: ReadonlyArray<ExprType['kind']>; mayLack?: true }
     /** `into`: the shape of the one who receives it. */
     /** `kinds`: what each field can be alone, where no schema says it. */
@@ -362,7 +363,7 @@ class WorkflowPlaces {
     // those in a circle stay unknown, and the check of the order says why
     for (const name of orderOfResults(step).order) {
       const types: ExprTypes = { ...this.types({ ...around, steps: { ...around.steps, [step.id]: surely({ kind: 'object', fields: withCurrencies(fields) }) } }), hasHashKeys: true }
-      const place = (at: PlacePath, text: string, inside: ExprTypes, more: Pick<Extract<Place, { form: 'expression' }>, 'into' | 'most' | 'mayLack'> & { result?: ReadonlyArray<ExprType['kind']> } = {}): ExprField => {
+      const place = (at: PlacePath, text: string, inside: ExprTypes, more: Pick<Extract<Place, { form: 'expression' }>, 'into' | 'most' | 'mayLack' | 'isFile'> & { result?: ReadonlyArray<ExprType['kind']> } = {}): ExprField => {
         const { type, warnings, references, expression } = checkExpression(text, inside)
         // what is one reference and nothing else is left out when there is no value
         const mayLack = more.into === undefined && more.result === undefined && expression?.expr.kind === 'reference' && warnings.some(({ code }) => code === 'may_be_missing')
@@ -376,6 +377,9 @@ class WorkflowPlaces {
       else if ('value' in result) {
         place(['value'], result.value, types, { into: result.schema })
         fields[name] = fieldOfData(result.schema, true)
+      } else if ('rows_of' in result) {
+        place(['rows_of'], result.rows_of, types, { result: ['text'], isFile: true })
+        fields[name] = surely({ kind: 'list', of: rowOfTable(result.columns), most: MOST_FILE_ROWS })
       } else {
         const { type: list } = place(['each'], result.each, types, { result: ['list'], most: MOST_RESULT_ITEMS })
         const item = list.kind === 'list' ? { type: list.of, ...(list.gaps && { optional: true }) } : surely(UNKNOWN)
@@ -452,6 +456,11 @@ function rememberGives(step: RememberStep, kept: KeptValue): Record<string, Expr
   if (step.look === true) return { value: asKept(schema, kept) }
   return { ...(step.forget === undefined && { value: fieldOfData(schema, true) }), before: asKept(schema, kept) }
 }
+
+/** What a row of a file is, once it is read. */
+const rowOfTable = (columns: Readonly<Record<string, TableColumn>>): ExprType => ({
+  kind: 'object', fields: Object.fromEntries(Object.entries(columns).map(([field, { type = 'text', optional }]) => [field, { type: { kind: type }, ...(optional && { optional }) }])),
+})
 
 /** An amount whose currency stands beside it, as it was taken from there: `lost` names that place until the new object has it too. */
 function withoutCurrency(type: ExprType, references: readonly ExprReference[]): ExprType {
@@ -746,6 +755,7 @@ export function checkPlace(place: Place): PlaceCheck {
         if (why !== null) errors.push({ code: 'wrong_type', message: why, from: 0, to: place.text.length })
         if (tooLong !== null) warnings.push({ code: 'may_be_too_long', message: tooLong, from: 0, to: place.text.length })
       }
+      if (place.isFile && type?.kind === 'text' && !type.isFile) errors.push({ code: 'wrong_type', message: 'This has to be a file, and it is a text. Take a field with "format: file" in its schema, or read the text with parse_csv.', from: 0, to: place.text.length })
       if (type?.kind === 'list' && type.most !== undefined && place.most !== undefined && type.most > place.most) {
         warnings.push({ code: 'may_be_too_long', message: `This list can have ${type.most} items, and "max" is ${place.most}. A longer one stops the run. Write "maxItems: ${place.most}" in the schema where it comes from, or a larger "max".`, from: 0, to: place.text.length })
       }

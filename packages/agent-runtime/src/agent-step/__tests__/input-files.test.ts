@@ -85,7 +85,7 @@ describe('in a step', () => {
 
   test('without a file in the input there is no step more, and the message is as it was', async () => {
     const model = new PlayedModel([says(GOOD)])
-    const parts = services(model, undefined, { files: { read: () => Promise.reject(new Error('Nobody asks for a file here')) } })
+    const parts = services(model, undefined, { files: { read: () => Promise.reject(new Error('Nobody asks for a file here')), rows: async () => null } })
     await runAgentStep(stepRequest(), parts)
     expect(model.requests[0]!.messages[0]!.text).toMatch(/^<data-([0-9a-f]{16}) source="input">[^]*<\/data-\1>$/)
   })
@@ -94,7 +94,7 @@ describe('in a step', () => {
     const play = async (stopAfter: number | null) => {
       const kept = nothingKept()
       let reads = 0
-      const files: CaseFiles = { read: async () => (reads++, file(LETTER)) }
+      const files: CaseFiles = { read: async () => (reads++, file(LETTER)), rows: async () => null }
       const texts = new Set<string>()
       let steps = 0
       for (let life = 0; ; life++) {

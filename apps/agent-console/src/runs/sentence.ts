@@ -93,6 +93,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       const values = { words: count, unsure, unread }
       return say('plain', count === 0 ? sentence(unread === 0 ? 'runs.story.fileEmpty' : 'runs.story.fileUnread') : unread === 0 ? sentence('runs.story.fileRead', values) : sentence('runs.story.fileReadPartly', values), ...about)
     }
+    case 'file.rows':
+      return say('plain', sentence('runs.story.fileRows', { step: words.step(event.step), count: event.rows }), fact('runs.fact.result', event.result), fact('runs.fact.sheet', event.sheet))
     case 'file.corrected': {
       const { page, was, now } = event
       const noWord = was === '' && now === '' ? null : words.t('runs.value.noWord')

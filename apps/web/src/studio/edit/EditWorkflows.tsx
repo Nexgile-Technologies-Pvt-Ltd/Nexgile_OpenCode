@@ -84,9 +84,8 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const choice = useId()
   const [offersData, offersRemember] = [useGap('flw', org.orgId), useGap('mem', org.orgId)]
   const editing = useEditing({ client, project, version, files: saved, findings: first, onReload, history, keeper })
-  const { files, model, findings, isLocked, now, store, run, attempt, undo, redo, hasScripts: offersScripts } = editing
+  const { files, model, findings, isLocked, now, store, run, attempt, undo, redo, hasScripts: offersScripts, hasFiles } = editing
   // a test holds only made-up files
-  const hasFiles = useGap('fil', org.orgId)
   const desk = useMemo(() => (hasFiles ? deskOf(null, model) : null), [hasFiles, model])
 
   // --- What is open ----------------------------------------------------------------------------------------------------------------------

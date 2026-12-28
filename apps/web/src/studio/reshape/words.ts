@@ -159,13 +159,21 @@ function expressionsOf(results: unknown): string[] {
   }).filter((one) => typeof one === 'string')
 }
 
+/** `rows of “Order” and “Prices”`: which sheets of a file the results are. */
+function rowsOf(t: TFunction, results: unknown): string[] {
+  if (typeof results !== 'object' || results === null) return []
+  const tables = Object.values(results).flatMap((result): { sheet?: unknown }[] => (typeof result === 'object' && result !== null && 'rows_of' in result ? [result] : []))
+  const sheets = [...new Set(tables.flatMap(({ sheet }) => (typeof sheet === 'string' && sheet !== '' ? [inQuotes(t, sheet)] : [])))]
+  return tables.length === 0 ? [] : [sheets.length > 0 ? t('studio.words.reshape.rowsOfSheet', { sheets: formatList(sheets) }) : t('studio.words.reshape.rowsOf')]
+}
+
 /** What a step `data` does, in a few words: `merge by “part” · group by plant · dates in Berlin time`. */
 export function reshapeFact(t: TFunction, results: unknown): string {
   const calls = expressionsOf(results).flatMap((source) => {
     const parsed = parseExpression(source)
     return parsed.ok ? [...callsIn(parsed.expr)] : []
   })
-  const said = calls.sort((a, b) => rankOf(a) - rankOf(b)).flatMap((call) => partWords(t, call) || [])
+  const said = [...rowsOf(t, results), ...calls.sort((a, b) => rankOf(a) - rankOf(b)).flatMap((call) => partWords(t, call) || [])]
   if (said.length > 0) return [...new Set(said)].join(' · ')
   const names = typeof results === 'object' && results !== null && !Array.isArray(results) ? Object.keys(results) : []
   return names.length > 0 ? t('studio.words.reshape.gives', { names: formatList(names) }) : '…'

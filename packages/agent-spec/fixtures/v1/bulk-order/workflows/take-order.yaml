@@ -1,0 +1,53 @@
+id: take-order
+title: Take an order
+time_zone: Europe/Berlin
+case: { key: "${input.number}" }
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-shop, kind: api }
+deadline: 1h
+input:
+  type: object
+  properties:
+    number: { type: string, minLength: 1, maxLength: 40, title: Order number }
+    file: { type: string, format: file, title: The order as an Excel file }
+  required: [number, file]
+steps:
+  - id: order
+    title: Take the rows of the order
+    kind: data
+    results:
+      # The first row that has these headings. A title and an address may stand above it.
+      lines:
+        rows_of: ${input.file}
+        sheet: Order
+        # some customers write numbers as text, and they do it as in German
+        language: de
+        columns:
+          part: { heading: Part number }
+          pieces: { heading: Pieces, type: whole }
+          needed: { heading: Needed by, type: date, optional: true }
+          remark: { heading: Remark, optional: true }
+      # This sheet has two rows with headings, and no name above the numbers of the parts.
+      prices:
+        rows_of: ${input.file}
+        sheet: 2
+        header: 2
+        columns:
+          number: { column: A }
+          price: { heading: "Price, net", type: decimal }
+      priced:
+        each: 'merge(${steps.order.output.lines}, ${steps.order.output.prices}, "part = number", "both")'
+        fields: { total: "${item.pieces} * ${item.price}" }
+      total: 'sum(${steps.order.output.priced}, "total")'
+      without_price: len(${steps.order.output.lines}) - len(${steps.order.output.priced})
+    on_failure: stop
+
+  - id: done
+    title: Done
+    kind: end
+    result: taken
+output:
+  lines: ${steps.order.output.priced}
+  total: ${steps.order.output.total}
+  without_price: ${steps.order.output.without_price}

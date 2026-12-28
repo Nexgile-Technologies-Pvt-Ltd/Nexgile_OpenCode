@@ -19,6 +19,7 @@ export type RunEvent =
   | FileGiven
   | FileRead
   | FileReadWhole
+  | FileRows
   | FileCorrected
   | FileShown
   | StepStarted
@@ -137,6 +138,19 @@ interface FileReadWhole {
   noticed: Array<{ code: string; count: number }>
   /** What a program has recognised in the pictures. Null: it has none. */
   recognised: { pages: number; words: number; unsure: number; unread: number } | null
+}
+
+/** A step has taken the rows of a table in a file as data (FIL-3). They are in what the step gives, and not here. */
+interface FileRows {
+  type: 'file.rows'
+  v: 1
+  step: string
+  file: string
+  /** The name of the result that holds them. */
+  result: string
+  /** The name of the sheet or its number, as the package says it. Null: the first one. */
+  sheet: string | null
+  rows: number
 }
 
 /** A person has looked at a word that was recognised in a picture (FIL-2). Agents read it as it is `now` from then on. `was` and `now` are the same when it was read rightly, and `now` is empty when no word stands there. */
@@ -736,6 +750,7 @@ export const RUN_EVENTS = {
   'run.started': [1, 2],
   'file.given': [1],
   'file.read': [1, 2],
+  'file.rows': [1],
   'file.corrected': [1],
   'file.shown': [1],
   'step.started': [1],
