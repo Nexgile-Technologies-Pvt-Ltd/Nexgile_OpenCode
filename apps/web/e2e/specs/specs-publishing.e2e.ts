@@ -144,7 +144,8 @@ test('an Owner adds a space, the requirements are approved, and their page is th
     await openShown(page, team, settings(team, 'PUB'), page.locator('[data-choice="target:nowhere"]'))
     const save = page.locator('[data-publishing-save]')
     await expect(save).toHaveAttribute('aria-disabled', 'true')
-    await page.locator('[data-choice="target:nowhere"]').press('ArrowDown')
+    // upwards: from the last of a group only Chromium and Firefox go on with the first one, Safari stays
+    await page.locator('[data-choice="target:nowhere"]').press('ArrowUp')
     await expect(page.locator('[data-choice="specs:all"]')).toBeChecked()
     await expectNoSeriousViolations(page)
     await save.press('Enter')
