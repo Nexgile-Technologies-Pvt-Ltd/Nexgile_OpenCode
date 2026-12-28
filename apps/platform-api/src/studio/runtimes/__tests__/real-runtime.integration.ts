@@ -724,14 +724,29 @@ test.skipIf(!hasOpenssl)('a judge looks at the answers that people marked, also 
     isOpen = true
     const second = await startRuntime()
     await pass(3 * MINUTE)
-    await untilShown('the result came', async () => (await now()).state !== 'running' && (await now()).state !== 'waiting', 60_000)
+    const isOver = async () => (await now()).state !== 'running' && (await now()).state !== 'waiting'
+    await untilShown('the result came', isOver, 60_000)
     expect(await now()).toMatchObject({ id: started.id, state: 'done', message: null, model: 'careful-model-3', answers: 3, times: 2, compared: 3, agreed: 2, none: 0, steady: 3, costUsd: expect.stringMatching(/^0\.0*[1-9]/) })
     expect((await studio('GET', `/judges/${judge.id}/answers/${answers[1].id}`)).said).toEqual(Array(2).fill({ result: 1, reason: expect.stringContaining('The time is missing.') }))
     // the judge got the question, its points and the answer, and nothing of the marks
     expect(prompts.every((prompt) => prompt.includes('It says by when.') && prompt.includes('euros'))).toBe(true)
     expect(arrived.filter(({ text }) => text.includes('/package'))).toEqual([])
     expect(second.log.filter(({ level }) => level === 'error')).toEqual([])
-    expect(await second.stop()).toBe(0)
+
+    // ── killed at any moment, again and again: each measurement has one whole result. By hand with NEXGILE_KILLS=50
+    let running = second
+    for (let round = 0; round < Number(process.env.NEXGILE_KILLS ?? 2); round++) {
+      const { id } = await studio('POST', `/projects/${draft}/judges/${judge.id}/measure`, { version: 1, runtimeId: place.runtimeId, area: 'try-out', times: 1 + (round % 2) }, 201)
+      await Bun.sleep(Math.random() * 1_500)
+      expect(await running.stop('SIGKILL')).not.toBe(0)
+      running = await startRuntime()
+      if (!(await isOver())) await pass(3 * MINUTE)
+      await untilShown(`the result of round ${round + 1}`, isOver, 60_000)
+      expect(await now()).toMatchObject({ id, state: 'done', answers: 3, compared: 3, agreed: 2, none: 0 })
+      const orders: unknown = await w.t.admin`select state, count(*)::int as n from studio_runtime_orders where kind = 'judge' group by state`
+      expect(orders).toEqual([{ state: 'done', n: round + 2 }])
+    }
+    expect(await running.stop()).toBe(0)
   } finally {
     await model.stop()
   }
