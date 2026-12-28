@@ -397,7 +397,8 @@ describe('which repositories are kept checked out', () => {
         { fullName: names[3]!, state: 'waiting', files: null, total: null },
       ],
     })
-    for (const text of [first.req.prompt, first.req.promptWithoutTools, first.req.followUp]) {
+    // LIV-3: its helpers read the same code
+    for (const text of [first.req.prompt, first.req.promptWithoutTools, first.req.followUp, first.req.helpers!.prompt]) {
       expect(text).toContain(`- ${names[1]}: still being read (214 of 542 files so far).\n- ${names[2]}: read in part only (50000 of 60000 files), because it is very large.\n- ${names[3]}: not read yet.\n`)
       expect(text).toContain('that you have read only a part of the code so far')
       expect(text).not.toContain(`- ${names[0]}: `)
@@ -406,7 +407,7 @@ describe('which repositories are kept checked out', () => {
     statuses = () => names.map((_, i) => done(i))
     const later = await ask()
     expect(later.answer).not.toHaveProperty('codeRead')
-    expect(later.req.followUp).not.toContain('not read whole')
+    for (const text of [later.req.followUp, later.req.helpers!.prompt]) expect(text).not.toContain('not read whole')
 
     // a runner that does not answer about its index: what is kept counts, and what nobody ever knew is not claimed
     await w.t.admin`update workspace_repositories set index_status = null, index_commit = null where workspace_id = ${own.ws}`
