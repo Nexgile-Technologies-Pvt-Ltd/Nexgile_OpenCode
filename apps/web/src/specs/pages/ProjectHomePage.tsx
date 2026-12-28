@@ -305,7 +305,7 @@ function LoadingBelowBar({ orgSlug, projectKey }: { orgSlug: string; projectKey:
 }
 
 /** The project's page while it loads or when it failed (the key is known, the project not yet). */
-export function ProjectLoading({ orgSlug, projectKey, problem, onRetry }: { orgSlug: string; projectKey: string; problem?: ReturnType<typeof specsProblem> | null; onRetry?: () => void }) {
+export function ProjectLoading({ orgSlug, projectKey, problem, onRetry, comesBack }: { orgSlug: string; projectKey: string; problem?: ReturnType<typeof specsProblem> | null; onRetry?: () => void; comesBack?: () => Promise<unknown> }) {
   const { t } = useTranslation()
   const newScreens = useNewScreens()
   const placeholder = useContext(ProjectPlaceholder)
@@ -319,7 +319,7 @@ export function ProjectLoading({ orgSlug, projectKey, problem, onRetry }: { orgS
         </nav>
         <div className="w-full min-w-0 sm:w-80"><SpecsSearchBar embedded /></div>
       </div>
-      {problem ? <SpecsProblemNotice problem={problem} onRetry={onRetry} /> : <SkeletonRows rows={4} label={t('specs.project.loadingProject')} />}
+      {problem ? <SpecsProblemNotice problem={problem} onRetry={onRetry} comesBack={comesBack} /> : <SkeletonRows rows={4} label={t('specs.project.loadingProject')} />}
     </div>
   )
 }
@@ -368,20 +368,12 @@ export function WithProject({ projectKey, client = platform, render }: { project
         : <ProjectFrame orgSlug={org.slug} project={project} current={current} loading />,
     })
   }, [publish, org, state, denied, client])
-  // SHL-6: the network is back: nobody has to press Retry on a page that shows nothing yet
-  const hasFailed = state.status === 'error'
-  useEffect(() => {
-    if (!hasFailed) return
-    const again = () => void reload()
-    window.addEventListener('online', again)
-    return () => window.removeEventListener('online', again)
-  }, [hasFailed, reload])
   if (state.status === 'notFound' || denied) return <NotFoundPage />
   if (state.status === 'loading') return <ProjectLoading orgSlug={org.slug} projectKey={projectKey} />
   if (state.status === 'error') {
     const problem = specsProblem(state.error)
     if (isHidden(problem)) return <NotFoundPage />
-    return <ProjectLoading orgSlug={org.slug} projectKey={projectKey} problem={problem} onRetry={() => void reload()} />
+    return <ProjectLoading orgSlug={org.slug} projectKey={projectKey} problem={problem} onRetry={() => void reload()} comesBack={reload} />
   }
   return <OpenPagesContext.Provider value={pages}>{render(org, state.project, { reload, replace })}</OpenPagesContext.Provider>
 }

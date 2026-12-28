@@ -103,7 +103,7 @@ export function ProjectDocScreen({ org, project, client, tab, doc, onReload, onR
         {/* a document brings the bar itself, with the people who are in it */}
         {!ready && <InFrame part="bar"><DocumentPageBar bar={bar} /></InFrame>}
         {doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.productDocs.document.loading')} />}
-        {doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void onReload(false)} />}
+        {doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void onReload(false)} comesBack={() => onReload(true)} />}
         {ready && (
           <>
             <CopyLinkEntry />

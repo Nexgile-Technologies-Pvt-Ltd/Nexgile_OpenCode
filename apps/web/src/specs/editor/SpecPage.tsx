@@ -527,7 +527,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
               />
             )}
             {contractId && contracts.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loadingDocument')} />}
-            {contractId && contracts.status === 'error' && <SpecsProblemNotice problem={specsProblem(contracts.error)} onRetry={() => void loadContracts()} />}
+            {contractId && contracts.status === 'error' && <SpecsProblemNotice problem={specsProblem(contracts.error)} onRetry={() => void loadContracts()} comesBack={loadContracts} />}
             {deletedHere && <Notice tone="info"><span data-contract-deleted={deletedHere}>{t('specs.contracts.deletedByOther', { name: deletedHere })}</span></Notice>}
             {contract && session && (
               <div data-spec-contract={contract.name}>
@@ -568,7 +568,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
             )}
             {!aside && doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loadingDocument')} />}
             {!aside && doc.status === 'notFound' && <SpecsProblemNotice problem={{ key: 'specs.project.errors.notFound' }} onRetry={() => void loadSpec(false)} />}
-            {!aside && doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void loadDocument(false)} />}
+            {!aside && doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void loadDocument(false)} comesBack={() => loadDocument(true)} />}
             {!aside && doc.status === 'ready' && session && (
               <div data-spec-document={doc.value.kind}>
                 <SpecDocumentEditor
@@ -610,7 +610,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
       <DocumentFrame label={ready?.title ?? t('specs.project.spec.loadingDocument')} tree={<DocumentTree client={client} orgId={org.orgId} orgSlug={org.slug} project={project} />} isWide={aside}>
         {spec.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loading')} />}
         <InFrame part="phases"><PhaseLine phases={phases} isLoading={spec.status === 'loading'} /></InFrame>
-        {spec.status === 'error' && <SpecsProblemNotice problem={specsProblem(spec.error)} onRetry={() => void loadSpec(false)} />}
+        {spec.status === 'error' && <SpecsProblemNotice problem={specsProblem(spec.error)} onRetry={() => void loadSpec(false)} comesBack={() => loadSpec(true)} />}
         {ready && (
           <>
             {/* a document brings the bar itself, with the people who are in it */}
@@ -646,7 +646,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="specs" title={title} band={band} specDetails>
       {spec.status === 'loading' && <SkeletonRows rows={6} label={t('specs.project.spec.loading')} />}
-      {spec.status === 'error' && <SpecsProblemNotice problem={specsProblem(spec.error)} onRetry={() => void loadSpec(false)} />}
+      {spec.status === 'error' && <SpecsProblemNotice problem={specsProblem(spec.error)} onRetry={() => void loadSpec(false)} comesBack={() => loadSpec(true)} />}
       {/* DOC-2.2: the feature tree in the left rail, this spec marked under the features it changes */}
       <WithFeatureNavigator client={client} orgId={org.orgId} orgSlug={org.slug} project={project} currentSpecId={ready?.id ?? null}>
         {ready && (

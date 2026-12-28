@@ -2,7 +2,8 @@
  * SHL-6 (#1883): the new screens when things do not go well.
  *
  * - Without a network: the project's menu stays beside a page that did not arrive, each place says what is wrong, and with the network
- *   the page is there without a press. The same for a page that was open before, and one that falls over.
+ *   the page is there without a press. The same for a page that was open before, one that falls over, and one whose question the server
+ *   did not answer once.
  * - Every answer takes three seconds: a place says at once where one is and that it waits, the last press counts, and a button that makes
  *   something makes it once, however often it is pressed.
  * - Who was taken out of the project, or of the organisation, a minute ago sees nothing of it any more: not on the open page, not after a
@@ -81,6 +82,35 @@ test('without a network the menu stays and each place says so; with it the pages
   }
   await context.setOffline(false)
   await isThere(page, PLACES.at(-1)!)
+  await context.close()
+})
+
+test('the server was out of reach for a moment while a page opened: the page is there without a press, and without the network having been away', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  await setNewScreens(shop.team, true)
+  const { context, page, base } = await ownTab(shop)
+  /** The one question of each page that it cannot do without. */
+  let isAway: RegExp | null = null
+  await page.route(API, (route) => (isAway?.test(new URL(route.request().url()).pathname) ? route.abort('timedout') : route.fallback()))
+  const editor = page.locator('[data-editor-ready="true"]')
+  const pages = [
+    ['a requirement', `${base}/s/${shop.specs[0]!.slug}/requirements`, /\/documents\/[^/]+$/, editor],
+    ['its spec', `${base}/s/${shop.specs[0]!.slug}/design`, /\/specs\/by-slug\//, editor],
+    ['a feature', `${base}/features/saved-basket`, /\/documents$/, editor],
+    ['a work item', `${base}/items/${shop.items[0]!}`, /\/work-items\/[^/]+$/, page.locator('[data-work-item]')],
+    ['a file', `${base}/knowledge/${shop.files[0]!}`, /\/knowledge\/[^/]+$/, page.locator('[data-knowledge-file-page]')],
+    ['the project', base, /\/spec-projects\/by-key\//, page.locator('[data-stages="ready"]')],
+  ] as const
+  for (const [name, path, question, shown] of pages) {
+    isAway = question
+    await page.goto(path)
+    await expect(cannotReach(page).first(), name).toBeVisible({ timeout: 20_000 })
+    await expect(shown, name).toHaveCount(0)
+    isAway = null
+    await expect(shown.first(), name).toBeVisible({ timeout: 20_000 })
+    await expect(cannotReach(page), name).toHaveCount(0)
+  }
   await context.close()
 })
 
