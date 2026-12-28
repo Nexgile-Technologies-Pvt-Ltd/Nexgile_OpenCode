@@ -188,6 +188,7 @@ Beside this list: its page in `docs/agents`, with what an administrator sets up 
 - [ ] `packages/agent-runtime` or `apps/agent-runtime`: what the Runtime does with it, and what it does without it: exactly what it did before.
 - [ ] `packages/adk/src/kit/__tests__/packages/each-value.ts` and `sdks/python/tests/packages/`: both kits write it, and `map-to-code` reads it back.
 - [ ] `agents.change.<part>.<field>` in the words of the Console, `apps/agent-console/src/i18n/locales`, in English and in German, when the comparison of two versions names the field itself. Its test `changes.test.ts` says which name is missing.
+- [ ] `apps/web/src/studio/changes/sentences.ts`: how Studio shows the two sides of a change of it, in the sentence or, for a long text and for data, below it.
 - [ ] Write it only when somebody has chosen something. A default that is written down changes the digest of old packages.
 - [ ] A Runtime from before refuses a package with the field and names it. Say so where the field is explained.
 
