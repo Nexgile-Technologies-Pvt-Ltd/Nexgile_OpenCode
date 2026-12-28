@@ -34,7 +34,7 @@ function storeOf(place: ObjectSettings, field: string, folder: string, { network
     }
     case 'azure': {
       const { address, container, prefix } = place
-      const login = azureLogin({ ...place, setting: `${field}.azure.access` }, { fetch, now, own: localSecrets(env, folder) })
+      const login = azureLogin({ ...place, setting: `${field}.azure.access` }, { fetch, now, own: localSecrets(env, folder), env })
       return new AzureObjects({ address, container, prefix, fetch, token: (refused) => orSay(login.token(refused)) })
     }
   }

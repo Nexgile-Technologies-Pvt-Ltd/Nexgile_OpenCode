@@ -23,6 +23,7 @@ import { inDocumentMenu, pressStep } from './support/document-actions.ts'
 import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { closeGuests, letIn } from './support/specs-guests.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const REQUIREMENTS = ['# Requirements Document', '', '## Requirements', '', '### Requirement 1', '', '#### Acceptance Criteria', '', '1. WHEN a batch is released THEN the system SHALL keep its record', ''].join('\n')
 
@@ -141,7 +142,7 @@ test('SGN-11: an Owner asks for signatures, and an Editor approves with one: the
 
   // the Owner reads the same without a reload, and the history says it too
   await expect(owner.locator('[data-signature] [data-signature-name]')).toHaveText(name)
-  await owner.locator('[data-side-panel-tab="approvals"]').click()
+  await openPanel(owner, 'approvals')
   await expect(owner.locator('[data-history-signature]')).toContainText('Approver')
   // loading the page again asks for nothing
   await page.reload()

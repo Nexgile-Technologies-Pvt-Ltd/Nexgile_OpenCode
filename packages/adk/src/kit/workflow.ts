@@ -10,14 +10,15 @@ import { formShape, type DataSchema, type FormField } from '@nexgile/agent-spec/
 import type { AgentEntry } from './agent.ts'
 import { askingOf, type MailSpec, type OutsideSpec, type QuestionMailWords } from './asks.ts'
 import { dataOf, objectOf, type DecimalText, type Day, type Described, type Duration, type Fields, type FieldSpec, type OptionalNames, type Shape } from './data.ts'
-import { DescriptionError, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type Money, type Ref, type Role } from './entry.ts'
+import { DescriptionError, inWords, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type Money, type Ref, type Role } from './entry.ts'
 import { conditionText, describing, expressionText, isExpr, itemsOf, namedValue, passedOn, pathOf, root, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type Condition, type ExprOf, type IntegerExpr, type ListExpr, type NamedExpr, type ObjectExpr, type RunExpr, type SpecOf, type UnknownExpr, type ValueFor } from './expr.ts'
+import { isKept, keptOf, WAY_FIELDS, type GivenByWay, type Kept, type KeptWay } from './kept.ts'
 import type { With as WithMore } from './list-types.ts'
 import type { ActionEntry, ReadEntry, RuleEntry, Sent } from './map.ts'
 import type { ScriptEntry } from './scripts.ts'
 import { callerPlace, sayPlace, type CodePlace } from './place.ts'
 
-export const WORKFLOW_FIELDS = ['title', 'description', 'timeZone', 'case', 'triggers', 'input', 'deadline', 'budget', 'onFailure', 'decidesAbout'] as const
+export const WORKFLOW_FIELDS = ['title', 'description', 'timeZone', 'case', 'triggers', 'input', 'kept', 'deadline', 'budget', 'onFailure', 'decidesAbout'] as const
 export const TRIGGER_FIELDS = ['id', 'title', 'kind', 'openTo', 'caseKey', 'limit', 'proof', 'cron', 'timeZone', 'whenMissed', 'connection', 'start', 'version', 'with', 'input'] as const
 /** What every step can say beside what it does. */
 export const STEP_OPTIONS = ['title', 'description', 'after', 'when', 'onFailure', 'retry', 'timeout'] as const
@@ -31,6 +32,7 @@ export const STEP_FIELDS = {
   wait: ['for', 'until', 'event', 'key', 'deadline', 'output'],
   data: ['only'],
   code: ['connection', 'function', 'version', 'with', 'output'],
+  remember: WAY_FIELDS,
   end: ['id', 'title', 'description', 'after', 'when', 'state', 'message'],
   retry: ['attempts', 'wait', 'errors'],
   formField: ['id', 'label', 'kind', 'help', 'required', 'options', 'min', 'max', 'maxLength', 'maxBytes', 'types'],
@@ -303,6 +305,18 @@ export interface StepBuilder<I extends Shape = Shape> {
    */
   code<const O extends FieldSpec>(id: string, call: { connection: string; function: string; version: string; with?: { readonly [name: string]: Sent }; output: O } & WorkOptions<I>): Step<ExprOf<O>>
   /**
+   * Works with one value that the workflow keeps from one run for the next one: writes it, adds to it, puts something into a list, looks at
+   * it as it is now, or forgets it. It does one of these at one moment, however many runs do it at the same time.
+   *
+   * @example
+   * const seenBefore = w.remember('seen-before', seen, { put: w.input.letterId })
+   * w.end('done-already', { when: seenBefore.output.wasThere })
+   * const now = w.remember('now', lastLetter, { look: true })
+   * // only when no other run has written it meanwhile
+   * w.remember('keep-last', lastLetter, { set: w.input.number, onlyIf: now.output.value })
+   */
+  remember<K extends Kept, const W extends KeptWay<K>>(id: string, what: K, way: W & StepOptions<I>): Step<GivenByWay<K, W>>
+  /**
    * Does another workflow of the package as one step.
    *
    * @example
@@ -330,6 +344,8 @@ export interface WorkflowSpec<I extends Shape> {
   triggers?: readonly Trigger[]
   /** What is known at the start. */
   input: Described<I>
+  /** What it keeps from one run for the next one: `kept('last-letter', …)`. The step `remember` works with it. */
+  kept?: readonly Kept[]
   /** After this time the case is overdue: the run ends, and "onFailure" is done. */
   deadline: Duration
   /** What all agents of one case may cost together. Without it, only the budget of each agent counts. */
@@ -367,8 +383,9 @@ export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I
     needs(spec, 'timeZone', 'case', 'input', 'deadline')
     only(spec, 'A workflow', WORKFLOW_FIELDS)
     if (typeof steps !== 'function') throw new DescriptionError('The third argument of workflow() is the function that writes the steps down: (w) => { w.agent(…); w.end(…) }.')
-    const whole = new Whole(id, spec.input, compiler)
     const input = () => root('input', spec.input, `the input of the workflow "${id}"`)
+    const remembered = keptOf(spec.kept, id, input)
+    const whole = new Whole(id, spec.input, compiler, remembered.all)
     if (!isGroup(spec.case)) throw new DescriptionError('"case" says what makes two starts the same case: { key: ({ input }) => input.letterId }.')
     only(spec.case, '"case"', ['key', 'keep'])
     const key = typeof spec.case.key === 'function' ? expressionText(describing(() => (spec.case.key as (values: object) => unknown)({ input: input() }), touch), 'case.key') : spec.case.key
@@ -386,6 +403,7 @@ export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I
       case: said({ key, keep: spec.case.keep }),
       triggers: (spec.triggers ?? []).map(triggerOf),
       input: objectOf(spec.input),
+      kept: remembered.written,
       steps: main.steps,
       output: main.result === undefined ? undefined : passedOn(main.result, 'the output of the workflow'),
       deadline: spec.deadline,
@@ -425,11 +443,13 @@ class Whole {
   readonly id: string
   readonly input: Fields
   readonly compiler: Compiler
+  readonly kept: ReadonlyMap<string, Kept>
 
-  constructor(id: string, input: Fields, compiler: Compiler) {
+  constructor(id: string, input: Fields, compiler: Compiler, kept: ReadonlyMap<string, Kept>) {
     this.id = id
     this.input = input
     this.compiler = compiler
+    this.kept = kept
   }
 
   /** Calls a function of the project that writes steps down, and gives the steps and what the function gave back. */
@@ -691,12 +711,45 @@ class Builder {
     return this.add(id, 'code', options, () => said({ connection, function: name, version, output: schema, with: input === undefined ? undefined : passedOn(input, `the input of the step "${id}"`) }), () => this.out(id, schema, `the function "${String(name)}"`))
   }
 
+  remember(id: string, what: unknown, way: Record<string, unknown> & StepOptions) {
+    const named = isKept(what) ? `"${what.name}"` : 'it'
+    if (!isKept(what)) throw new DescriptionError(`The step "${id}" works with something that the workflow keeps, and this is ${inWords(what)}. Describe it before the workflow: const lastLetter = kept('last-letter', { holds: 'integer', keep: '400d' }). Then: w.remember('${id}', lastLetter, { look: true }).`)
+    if (this.whole.kept.get(what.name) !== what) throw new DescriptionError(`The step "${id}" works with ${named}, and the workflow "${this.whole.id}" does not keep it. Name it in the workflow: kept: [${[...this.whole.kept.keys(), what.name].map(asVariable).join(', ')}].`)
+    if (!isGroup(way)) throw new DescriptionError(`The step "${id}" says what it does with ${named}: { look: true }, { set: value }, { add: 1 }, { put: value } or { forget: true }.`)
+    only(way, `The step "${id}" (remember)`, [...WAY_FIELDS, ...FAILING])
+    const { key, set, onlyIf, add, put, look, forget, ...options } = way
+    const ways = Object.entries({ set, add, put, look, forget }).filter(([, value]) => value !== undefined)
+    if (ways.length !== 1) throw new DescriptionError(`The step "${id}" does one thing with ${named}: { look: true }, { set: value }, { add: 1 }, { put: value } or { forget: true }. ${ways.length === 0 ? 'None is there.' : `Here are ${ways.map(([name]) => `"${name}"`).join(' and ')}.`}`)
+    const given = (name: string, value: unknown) => (value === undefined ? undefined : passedOn(value, `"${name}" of the step "${id}"`))
+    return this.add(id, 'remember', options, () => said({
+      name: what.name,
+      key: key === undefined ? undefined : expressionText(key, `"key" of the step "${id}"`),
+      set: given('set', set),
+      only_if: given('onlyIf', onlyIf),
+      add: given('add', add),
+      put: given('put', put),
+      look: given('look', look),
+      forget: given('forget', forget),
+    }), () => this.out(id, givenByRemember(what, { put, look, forget }), `what it did with ${named}`), FAILING)
+  }
+
   end(result: string, options: Record<string, unknown> = {}) {
     if (!isGroup(options)) throw new DescriptionError(`The options of an end are an object: b.end('refused', { message: 'You do not get the money back.' }).`)
     only(options, `The end "${result}"`, STEP_FIELDS.end)
     const { id = result, state, message, ...rest } = options
     this.add(id as string, 'end', rest, () => said({ result, state, message: message === undefined ? undefined : templateText(message, `"message" of the end "${result}"`) }), () => undefined, STEP_FIELDS.end)
   }
+}
+
+/** `last-letter` as the name of a constant: `lastLetter`. */
+const asVariable = (name: string) => name.replace(/-+([a-z0-9]?)/g, (_, letter: string) => letter.toUpperCase())
+
+/** The shape of what a step `remember` gives. */
+function givenByRemember(what: Kept, { put, look, forget }: { put?: unknown; look?: unknown; forget?: unknown }): Fields {
+  const isWhole = (look ?? forget ?? true) === true
+  if (!('holds' in what) || !(put !== undefined || isWhole)) return { wasThere: 'boolean' }
+  if (put !== undefined) return { value: what.holds, wasThere: 'boolean' }
+  return { ...(forget === undefined && { value: what.holds }), ...(look === undefined && { before: what.holds }) }
 }
 
 /** The results of one step `data`, in the order in which they are written down. */

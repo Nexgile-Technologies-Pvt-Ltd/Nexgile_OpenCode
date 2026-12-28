@@ -31,7 +31,7 @@
 @media (forced-colors: none) {
   :where([data-shell-frame], dialog, [role="dialog"], [role="alertdialog"], [popover])
     :is(a[href], button, summary, [role="button"], [role="link"]):is(.underline, .hover\:underline, .focus-visible\:underline):not(
-      .spec-editor-content *, [data-legal-text] *, [data-knowledge-preview-markdown] *, .markdown-content *, .prose *, p a
+      .spec-editor-content :not(.spec-under-title *), [data-legal-text] *, [data-knowledge-preview-markdown] *, .markdown-content *, .prose *, p a
     ) {
     text-decoration-line: none;
 

@@ -1,0 +1,13 @@
+id: two-numbers-become-one
+title: The letters of the old number are counted too
+workflow: one-letter
+kept:
+  - { name: letters-of-customer, key: C-7, is: 6 }
+  - { name: customers, is: [C-7, C-1] }
+input: { number: 12, customer: C-1, formerly: C-7 }
+expect:
+  result: known-customer
+  output: ["${output.letters} == 7"]
+  kept:
+    - { name: letters-of-customer, key: C-7, is: null }
+    - { name: letters-of-customer, key: C-1, is: 7 }

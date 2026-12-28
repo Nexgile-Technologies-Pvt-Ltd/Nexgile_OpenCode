@@ -6,6 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import type { DriftCheck, DriftSettings } from '@nexgile/platform-client'
 import { DriftSettingsView, type DriftSettingsViewProps } from '../DriftSettings'
 import { countsWords, driftFilterOf, linkedCheckOf, pullRequestLabel, reasonWords, safeGitHubUrl, shortSha, stateTone, stateWords } from '../model'
+import { daysOf, NobodyAnswers } from '../NobodyAnswers'
 import { driftSuggestionsPath } from '../../paths'
 import { en, render, textOf } from '../../__tests__/fixtures'
 
@@ -37,6 +38,9 @@ function check(overrides: Partial<DriftCheck> = {}): DriftCheck {
 const SETTINGS: DriftSettings = {
   checks: 'linked_prs',
   conclusionOnDifference: 'neutral',
+  secondAfterDays: 3,
+  adminsAfterDays: 7,
+  timeZone: 'UTC',
   comment: false,
   forkPullRequests: false,
   responsible: { userId: '00000000-0000-4000-8000-0000000000b1', displayName: 'Ann Owner', canSuggest: true },
@@ -45,6 +49,38 @@ const SETTINGS: DriftSettings = {
 function props(overrides: Partial<DriftSettingsViewProps> = {}): DriftSettingsViewProps {
   return { settings: SETTINGS, checks: [check()], hasMore: false, canManage: true, now: NOW, onChange: () => undefined, onRetry: () => undefined, onMore: () => undefined, reviewHref: (id, to) => driftSuggestionsPath('acme-dev', 'NEX', id, to), ...overrides }
 }
+
+describe('when nobody answers (DFT-5)', () => {
+  const form = { second: { on: true, days: '3' }, admins: { on: true, days: '7' }, timeZone: 'UTC' }
+
+  test('only what was changed is sent; a step that is off is null, and its number is not looked at', () => {
+    expect(daysOf(form, SETTINGS)).toEqual({ change: {}, faults: [] })
+    expect(daysOf({ ...form, second: { on: true, days: ' 5 ' } }, SETTINGS)).toEqual({ change: { secondAfterDays: 5 }, faults: [] })
+    expect(daysOf({ ...form, admins: { on: false, days: 'x' }, timeZone: 'Europe/Berlin' }, SETTINGS)).toEqual({ change: { adminsAfterDays: null, timeZone: 'Europe/Berlin' }, faults: [] })
+    expect(daysOf({ ...form, second: { on: false, days: '' } }, { ...SETTINGS, secondAfterDays: null })).toEqual({ change: {}, faults: [] })
+    expect(daysOf(form, { ...SETTINGS, adminsAfterDays: null })).toEqual({ change: { adminsAfterDays: 7 }, faults: [] })
+  })
+
+  test('a number that no step takes is wrong, and the first and the last one are not', () => {
+    const second = (days: string) => daysOf({ ...form, second: { on: true, days } }, SETTINGS)
+    for (const days of ['', ' ', '0', '31', '-1', '2.5', '1e1', '0003', 'three', '٣']) expect([days, second(days)]).toEqual([days, { change: {}, faults: ['second'] }])
+    for (const days of ['1', '30', '030']) expect([days, second(days)]).toEqual([days, { change: { secondAfterDays: Number(days) }, faults: [] }])
+    const admins = (days: string) => daysOf({ ...form, admins: { on: true, days } }, SETTINGS)
+    expect([admins('60').change, admins('61').faults]).toEqual([{ adminsAfterDays: 60 }, ['admins']])
+  })
+
+  test('who manages the project changes them, the others read them', () => {
+    const edit = render(<NobodyAnswers settings={SETTINGS} canManage onSave={async () => SETTINGS} />)
+    expect(textOf(edit)).toStartWith('When nobody answers One person is asked which side of a difference is right.')
+    expect(edit).toContain('data-drift-days-save')
+    expect(edit.match(/ disabled=""/g)).toHaveLength(1) // Save, while nothing is changed
+    const read = render(<NobodyAnswers settings={{ ...SETTINGS, secondAfterDays: null, timeZone: 'America/New_York' }} canManage={false} onSave={async () => SETTINGS} />)
+    expect(read).not.toContain('data-drift-days-save')
+    expect(read).not.toContain('data-drift-days="second"')
+    expect(read.match(/ disabled=""/g)).toHaveLength(4) // two steps, one number, the zone
+    expect(read).toMatch(/<option value="America\/New_York" selected="">America\/New York<\/option>/)
+  })
+})
 
 describe('the words of a check', () => {
   test('every reason the server writes has its sentence; an unknown code reads "could not run (<code>)"', () => {

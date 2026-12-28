@@ -193,6 +193,7 @@ export const FLAG_KEYS = [
   'specs.feedback_form',
   'specs.feedback_button',
   'specs.feedback_alarms',
+  'specs.feedback_told',
   'specs.feedback_agent',
   'specs.skill_learning',
   'specs.skills_library',
@@ -216,8 +217,10 @@ export const FLAG_KEYS = [
   'specs.rule_tests',
   'specs.ai_features',
   'specs.old_specs',
+  'specs.old_specs_from_code',
   'specs.code_sorts',
   'specs.rule_verdicts',
+  'specs.rule_samples',
   // RPO-11: submodules and large files kept in Git LFS
   'specs.submodules',
   'specs.gitlab_code',

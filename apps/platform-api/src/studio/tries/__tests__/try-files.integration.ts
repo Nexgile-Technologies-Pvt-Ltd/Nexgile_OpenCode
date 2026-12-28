@@ -32,7 +32,7 @@ const refusal = (sent: { status: number; body: any }) => [sent.status, sent.body
 async function connected(orgId = A, who: Person = c.members.A.admin): Promise<MadeUpRuntime> {
   const { pairing } = StudioRuntimeMade.parse((await w.call(who, 'POST', `/api/v1/orgs/${orgId}/studio/runtimes`, { name: `Plant ${++n}` })).body)
   const made = new MadeUpRuntime(w, w.clock)
-  made.areas = [REAL_AREA, { ...TEST_AREA, files: true }, { ...TEST_AREA, id: 'without', files: false }, { ...TEST_AREA, id: 'older' }]
+  made.areas = [REAL_AREA, { ...TEST_AREA, files: true, code: 'on' }, { ...TEST_AREA, id: 'without', files: false, code: 'off' }, { ...TEST_AREA, id: 'older' }]
   expect((await made.pair(pairing.code, {}, `10.8.0.${n}`)).status).toBe(200)
   await made.news()
   return made
@@ -266,7 +266,7 @@ describe('a try with files', () => {
   test('what a page is told of the areas', async () => {
     const { runtimes } = (await w.call(c.members.A.viewer, 'GET', `/api/v1/orgs/${A}/studio/runtimes`)).body
     const { areas } = runtimes.find(({ id }: { id: string }) => id === program.id)
-    expect(areas.map(({ id, files }: { id: string; files: boolean }) => [id, files])).toEqual([[REAL_AREA.id, false], ['try-out', true], ['without', false], ['older', false]])
+    expect(areas.map(({ id, files, code }: { id: string; files: boolean; code: string }) => [id, files, code])).toEqual([[REAL_AREA.id, false, 'not_here'], ['try-out', true, 'on'], ['without', false, 'off'], ['older', false, 'not_here']])
   })
 })
 

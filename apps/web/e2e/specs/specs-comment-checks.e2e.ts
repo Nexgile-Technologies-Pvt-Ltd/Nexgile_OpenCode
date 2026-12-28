@@ -22,8 +22,9 @@ import { holds } from '../support/waits.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { answered, askButton, checksReply, commentsAsked, looking, putAnswer, threadView, type AskedComment, type ScriptedCheck } from './support/comment-checks.ts'
 import { cards, comment, findingsPage, type FindingsPage } from './support/findings.ts'
+import { openPanel } from './support/side-panel.ts'
 import { editorContent, openDocument, selectText, storedMarkdown, untilStored, writeFromOutside } from './support/spec-editor.ts'
-import { clientOf, expect, setNewScreens, showThisPage, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -35,7 +36,6 @@ const ROLES = { [EDITOR]: 'editor', [COMMENTER]: 'commenter', [VIEWER]: 'viewer'
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64')
 
 const soon = (timeout = 15_000) => ({ timeout, intervals: [20, 50, 100] })
-const commentsTab = (page: Page) => page.locator('[data-side-panel-tab="comments"]')
 const problem = (page: Page) => threadView(page).locator('[data-ask-problem]')
 const allSaid = (page: Page) => page.locator('[data-ask-all-said]')
 const box = (page: Page) => threadView(page).locator('textarea')
@@ -54,8 +54,7 @@ async function openThread(page: Page, team: SpecsTeam, { target }: FindingsPage,
 async function openList(page: Page, team: SpecsTeam, { target }: FindingsPage): Promise<void> {
   await closeMessages(page)
   await openDocument(page, team, target, 'requirements')
-  await showThisPage(page)
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
 }
 
 /** The buttons of this task that are too small, cut off, or outside of the window. */
@@ -458,8 +457,7 @@ test.describe('the agent answers, with runner containers', () => {
     await expect(cards(page).first().locator('[data-ask-agent]')).toHaveAttribute('aria-busy', 'true')
     await expectNoSeriousViolations(page)
     await page.reload()
-    await showThisPage(page)
-    await commentsTab(page).click()
+    await openPanel(page, 'comments')
     await expect(allSaid(page), 'also after a reload').toContainText('The agent looks at 11 comments.', { timeout: 30_000 })
     await expect(allSaid(page)).toBeEmpty({ timeout: 240_000 })
     await expect(cards(page).locator('[data-verdict="right"]')).toHaveCount(6)

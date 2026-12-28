@@ -14,13 +14,17 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { SpecsSubNav } from '../components/SpecsSubNav'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { knowledgeFilePath, oldSpecsPath, oldSpecsPlanPath } from '../paths'
 import { usd } from '../recovery/model'
+import { Differences } from './Differences'
 import { Findings } from './Findings'
-import { CODE_KEYS, CODE_STATES, doneOf, errorWords, filesOf, filesShown, LEFT_OUT_KEYS, oldSpecsProblem, oldSpecsSearch, planWords, readOldSpecsQuery, VERDICT_KEYS, type OldSpecsProblem, type OldSpecsQuery } from './model'
+import { KindBars, type DifferencesHref } from './KindBars'
+import { CODE_KEYS, CODE_STATES, doneOf, errorWords, filesOf, filesShown, LEFT_OUT_KEYS, leftWords, oldSpecsProblem, oldSpecsSearch, planWords, readOldSpecsQuery, VERDICT_KEYS, type OldSpecsProblem, type OldSpecsQuery } from './model'
 import { LINK, Plain, PlanBadge, VerdictBadge, type Place } from './parts'
 import { StartDialog } from './StartDialog'
+import { useDifferences } from './useDifferences'
 
 const AT_WORK_MS = 5_000
 const FILES_AT_ONCE = 50
@@ -111,12 +115,18 @@ export function PlanSummary({ plan, busy, onStart, onStop, onDelete }: { plan: O
       <div className="flex min-w-0 flex-col gap-1.5" role="status">
         {planWords(plan).map((w) => <p key={w.key} className="min-w-0 text-label wrap-anywhere">{t(w.key, w.values)}</p>)}
         {plan.state !== 'draft' && <p className="text-label-sm" data-old-specs-done={`${done}/${all}`}>{t('specs.oldSpecs.now.files', { done: formatNumber(done, { locale }), ...n(all) })}</p>}
+        {plan.rules && plan.rules.looked + plan.rules.failed > 0 && (
+          <p className="text-label-sm" data-old-specs-rules={`${plan.rules.looked}/${plan.rules.all}`}>
+            {t('specs.oldSpecs.now.rules', { looked: formatNumber(plan.rules.looked, { locale }), ...n(plan.rules.all) })}
+            {plan.rules.failed > 0 && <> {t('specs.oldSpecs.now.rulesFailed', n(plan.rules.failed))}</>}
+          </p>
+        )}
         {plan.newFiles > 0 && plan.state !== 'draft' && <p className="text-label-sm" data-old-specs-new={plan.newFiles}>{t('specs.oldSpecs.now.newFiles', n(plan.newFiles))}</p>}
         {plan.withoutPoint > 0 && <p className="text-label-sm" data-old-specs-no-point={plan.withoutPoint}>{t('specs.oldSpecs.now.withoutPoint', n(plan.withoutPoint))}</p>}
         {plan.tooMany > 0 && <p className="text-label-sm">{t('specs.oldSpecs.now.tooMany', n(plan.tooMany))}</p>}
         {estimate && (
           <p className="max-w-3xl text-label-sm" data-old-specs-estimate={`${estimate.files} ${estimate.runs}`}>
-            {t('specs.oldSpecs.now.left', n(estimate.files))} {t('specs.oldSpecs.now.cost', { ...n(estimate.runs), low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })}
+            {leftWords(estimate, (count) => formatNumber(count, { locale })).map((w) => t(w.key, w.values)).join(' ')} {t('specs.oldSpecs.now.cost', { ...n(estimate.runs), low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })}
           </p>
         )}
         {plan.budgetUsd !== null && <p className="text-label-sm text-foreground/70" data-old-specs-spent={plan.spentUsd}>{t('specs.oldSpecs.now.spent', { spent: usd(plan.spentUsd), budget: usd(plan.budgetUsd), ...n(plan.runs) })}</p>}
@@ -152,6 +162,8 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
   const [dialog, setDialog] = useState<'start' | 'delete' | null>(null)
   const [said, setSaid] = useState<string | null>(null)
   const round = useRef(0)
+  /** Somebody deleted the plan: nothing asks for it any more. */
+  const isGone = useRef(false)
   // while this person deletes it, the project's event about that would have the page read what is gone
   const deleting = useRef(false)
 
@@ -161,6 +173,7 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
     try {
       const answer = await client.call('specs.oldSpecs.get', { params })
       if (mine !== round.current) return
+      isGone.current = false
       setPlan(answer)
       setUnread(null)
     } catch (error) {
@@ -168,6 +181,7 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
       const problem = oldSpecsProblem(error)
       setUnread(problem)
       // somebody deleted it: what the page has is nothing to act on any more
+      isGone.current = problem.stale === true
       if (problem.stale) setPlan(null)
     }
   }, [client, params])
@@ -179,7 +193,15 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
     }
   }, [read])
   const readAgain = useCallback(() => void read(), [read])
-  useProjectEvents(org.orgId, project.id, readAgain)
+  // OLD-4: somebody can decide about a difference, or a rule can get other words, and the plan's own numbers stay
+  const [seq, setSeq] = useState(0)
+  const onEvent = useCallback(() => {
+    // what is deleted does not come back, whatever else happens in the project
+    if (isGone.current) return
+    setSeq((now) => now + 1)
+    readAgain()
+  }, [readAgain])
+  useProjectEvents(org.orgId, project.id, onEvent)
   const atWork = plan?.state === 'running'
   useEffect(() => {
     if (!atWork) return
@@ -216,6 +238,12 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
       await read()
     })
 
+  // what the lists show comes from the runs: another number of them, or another state, and they are read again
+  const version = plan && JSON.stringify([plan.runs, plan.counts, plan.onlyOld, plan.withoutPoint, plan.files.reduce((sum, f) => sum + f.differs, 0)])
+  const isNew = useNewScreens()
+  const state = query.state ?? 'open'
+  const differences = useDifferences(client, params, { kind: query.kind, state }, { version: `${version} ${JSON.stringify(plan?.rules)} ${seq}`, isOn: isNew && plan !== null })
+
   const path = oldSpecsPlanPath(org.slug, project.key, planId)
   const hrefOf = (q: Partial<OldSpecsQuery>) => `${path}${oldSpecsSearch(q, search)}`
   const n = (count: number) => ({ count, number: formatNumber(count, { locale }) })
@@ -223,8 +251,9 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
   const { found, otherwise, notFound, notLooked } = plan.onlyOld
   const only = { found, otherwise, not_found: notFound, not_looked: notLooked }
   const ofFile = query.file === null ? null : (plan.files.find((f) => f.id === query.file) ?? null)
-  // what the lists show comes from the runs: another number of them, or another state, and they are read again
-  const version = JSON.stringify([plan.runs, plan.counts, plan.onlyOld, plan.withoutPoint, plan.files.reduce((sum, f) => sum + f.differs, 0)])
+  // what one file says otherwise is a list of its own, with the open point of each
+  const ofKinds = isNew && query.show === 'differs' && query.file === null
+  const differencesHref: DifferencesHref = (kind, s) => hrefOf({ show: 'differs', kind, state: s })
   return (
     <div className="flex min-w-0 flex-col gap-5" data-old-specs-plan={plan.id}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
@@ -235,6 +264,9 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
       {refused && <SpecsProblemNotice problem={refused} />}
       <p role="status" className="rounded-md bg-accent/10 px-3 py-2 text-label-sm wrap-anywhere empty:hidden" data-old-specs-said="">{said ?? ''}</p>
       <PlanSummary plan={plan} busy={busy} onStart={() => setDialog('start')} onStop={onStop} onDelete={() => setDialog('delete')} />
+      {isNew && plan.state !== 'draft' && differences.numbers && (
+        <KindBars kinds={differences.numbers.kinds} same={differences.numbers.same} kind={ofKinds ? query.kind : null} hrefOf={differencesHref} />
+      )}
       <SpecsSubNav
         name="old-specs"
         label={t('specs.oldSpecs.show.label')}
@@ -242,7 +274,14 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
         links={(['files', 'differs', 'only_old'] as const).map((show) => ({ id: show, label: t(show === 'files' ? 'specs.oldSpecs.show.files' : show === 'differs' ? 'specs.oldSpecs.show.differs' : 'specs.oldSpecs.show.onlyOld'), href: hrefOf({ show }), icon: SHOW_ICONS[show] }))}
       />
       {query.show === 'files' && <Files key={query.verdict ?? ''} plan={plan} at={at} query={query} hrefOf={hrefOf} busy={busy} onReplaced={onReplaced} />}
-      {query.show !== 'files' && (
+      {ofKinds && (differences.numbers ? (
+        <Differences client={client} params={params} at={at} kind={query.kind} state={state} numbers={differences.numbers} read={differences} hrefOf={differencesHref} mayDecide={differences.numbers.mayDecide} onChanged={readAgain} />
+      ) : differences.problem ? (
+        <SpecsProblemNotice problem={differences.problem} onRetry={() => void differences.load(null)} />
+      ) : (
+        <SkeletonRows rows={4} label={t('specs.oldSpecs.loading')} />
+      ))}
+      {query.show !== 'files' && !ofKinds && (
         <section className="flex min-w-0 flex-col gap-3" aria-label={t(query.show === 'differs' ? 'specs.oldSpecs.show.differs' : 'specs.oldSpecs.show.onlyOld')}>
           <p className="max-w-3xl text-label-sm text-foreground/70">{t(query.show === 'differs' ? 'specs.oldSpecs.differs.help' : 'specs.oldSpecs.onlyOld.help')}</p>
           {query.file !== null && (
@@ -259,7 +298,7 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
               ))}
             </ul>
           )}
-          <Findings key={`${query.show} ${query.file} ${query.code}`} client={client} params={params} query={query} at={at} version={version} />
+          <Findings key={`${query.show} ${query.file} ${query.code}`} client={client} params={params} query={query} at={at} version={version!} />
         </section>
       )}
       {dialog === 'start' && (

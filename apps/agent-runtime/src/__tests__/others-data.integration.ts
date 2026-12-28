@@ -3,14 +3,14 @@
  * release, the real store and the real record.
  */
 import type { JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { moveRun } from '@nexgile/agent-runtime/store'
+import { moveRun, startStep } from '@nexgile/agent-runtime/store'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { askApproval, readBefore, unknownResult } from './inbox-things.ts'
 import { installedRelease } from './installed-release.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
-import { createInstallation, type TestInstallation } from './test-program.ts'
+import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 
 /** What stood in the mailbox of Ivan. Nobody but Ivan and an auditor may find it in any answer. */
 const MAIL = 'MARKER-MAIL'
@@ -22,7 +22,7 @@ let program: Program
 let release: { id: string; package: string }
 const who = {} as Record<'operator' | 'auditor' | 'builder' | 'ivan' | 'key of an operator' | 'key of an auditor' | 'finance-lead' | 'finance-head', TestCaller>
 beforeAll(async () => {
-  t = await createInstallation()
+  t = await createInstallation(withFeatures('runs'))
   program = await t.start({ parts: () => [] })
   for (const role of ['operator', 'auditor', 'builder', 'finance-lead', 'finance-head'] as const) who[role] = await addPerson(program, role, { finance: [role] })
   who.ivan = await addPerson(program, 'Ivan', { finance: ['operator'] })
@@ -116,6 +116,12 @@ describe('a run that has read something with the own access of a person', () => 
     for (const path of ['events', 'export']) expect((await wholeOf([`/runs/${run}/${path}`], who[name])).match(new RegExp(MAIL, 'g'))).toHaveLength(6)
   })
 
+  test('what a step was given is in the picture of the run (#2048) for this person and for an auditor alone', async () => {
+    await program.runtime.store.inArea('finance', (tx) => startStep(tx, { runId: run, key: 'both', step: 'both', kind: 'rule', input: { inline: { mail: MAIL } }, at: new Date() }))
+    const given = async (caller: TestCaller) => (await get(`/runs/${run}/step-input?step=both`, caller)).body
+    for (const name of ['operator', 'key of an operator'] as const) expect(await given(who[name])).toEqual({ input: null, values: 'other_person' })
+    for (const name of ['ivan', 'auditor', 'key of an auditor'] as const) expect(await given(who[name])).toEqual({ input: { mail: MAIL }, values: 'shown' })
+  })
   test('who sees no values at all reads that it is their role', async () => {
     expect(new Set((await told(run, who.builder)).map((line) => line.split(' ').at(-1)))).toEqual(new Set(['hidden']))
     expect(await wholeOf([`/runs/${run}/events`, `/runs/${run}/export`], who.builder)).not.toMatch(/MARKER/)

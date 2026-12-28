@@ -1,0 +1,92 @@
+/**
+ * Any file as an agent reads it (FIL-3): with the readers that Specs has too (`@nexgile/file-readers`), so that a file has the same text in
+ * both, and with what was not read said in words. A PDF is read by PDFium, page by page, because the pages that are pictures are read by a
+ * program for them (FIL-2). This runs only in the process of `child.ts`.
+ */
+import { convertText, type Converted, cut, type ReadFile, unreadable } from '@nexgile/agent-spec/documents'
+import { isOldOfficeType, OFFICE_COMMAND, type ReadableContentType } from '@nexgile/file-readers/file-types'
+import { FileLocked } from '@nexgile/file-readers/locked'
+import type { Holds } from '@nexgile/file-readers/notes'
+import type { OpenFile } from '@nexgile/file-readers/parts'
+import { openFile, readableFile } from '@nexgile/file-readers/read-file'
+import { withoutUnseen } from '@nexgile/file-readers/unseen-words'
+import { WholeText } from '@nexgile/file-readers/whole'
+import { ZipParts } from '@nexgile/file-readers/zip-parts'
+import { countPdf } from '../pdf.ts'
+import type { Paper } from './papers.ts'
+import { hasSigns, plainText } from './plain-text.ts'
+import { type Noticed, sentenceOf } from './said.ts'
+
+/** As much as the parts of a text can hold. */
+const MOST_CHARACTERS = 6_000_000
+
+/** What a list and the record say about a file. It holds numbers, and no word of the file. */
+export interface AboutFile {
+  holds: Holds & { pages?: number }
+  noticed: Array<Pick<Noticed, 'code' | 'count'>>
+}
+export type WholeFile = ReadFile & {
+  about: AboutFile
+  /** Of an archive, and of an email with files: how many of the parts belong to which file, in their order. The email itself has no name. */
+  files?: Array<{ name: string; parts: number }>
+  /** Those of an archive or an email of which somebody can see the pages. */
+  papers?: Paper[]
+}
+
+/** The files on an email are read one by one (`look-inside.ts`), so the email leaves none out but an empty one. */
+const READ_BESIDE = { typeOf: () => 'file', max: Infinity }
+const NOTHING: AboutFile = { holds: {}, noticed: [] }
+const not = (why: Parameters<typeof unreadable>[0]): WholeFile => ({ ...unreadable(why), about: NOTHING })
+
+export async function readWhole(file: Uint8Array, type: ReadableContentType): Promise<WholeFile> {
+  if (type === 'application/pdf') {
+    const { read, pages, pictures } = await countPdf(file)
+    const noticed: Noticed[] = pictures.length > 0 ? [{ code: 'pictures', count: pictures.length, places: [...new Set(pictures)].map((page) => `page ${page}`) }] : []
+    return told(read, noticed, pages > 0 ? { pages } : {})
+  }
+  let opened: OpenFile
+  let modern: Awaited<ReturnType<typeof readableFile>>
+  try {
+    modern = await readableFile(file, type)
+    opened = await openFile(modern.bytes, modern.contentType, { attachments: READ_BESIDE, maxChars: MOST_CHARACTERS, isMine: true })
+  } catch (error) {
+    if (error instanceof FileLocked) return not('password')
+    // without LibreOffice nothing here opens such a file, and nobody knows whether it is damaged
+    if (isOldOfficeType(type) && Bun.which(OFFICE_COMMAND, { PATH: process.env.PATH ?? '' }) === null) return not(type === 'application/msword' ? 'old_word' : 'old_office')
+    return not('damaged')
+  }
+  const whole = new WholeText()
+  const holds: Holds = {}
+  for await (const part of opened.parts(1)) {
+    // a part of a Word file that cannot be read: a contract with a chapter missing is no contract
+    if (part === null) return not('damaged')
+    whole.add(part)
+    Object.assign(holds, part.holds)
+  }
+  const { text, places } = withoutUnseen(whole.markdown)
+  const charts = isOfficeType(modern.contentType) ? chartsIn(modern.bytes) : 0
+  const noticed: Noticed[] = [...whole.notes, ...(charts > 0 ? [{ code: 'charts' as const, count: charts, places: [] }] : []), ...(places > 0 ? [{ code: 'unseen' as const, count: places, places: [] }] : [])]
+  return told(blocksOf(text, modern.contentType), noticed, holds)
+}
+
+function blocksOf(text: string, type: string): Converted {
+  if (type === 'text/plain') return convertText(text, 'text')
+  // the text says that something is struck out by itself
+  const read = convertText(text.replaceAll('~~ (removed)', '~~'), 'markdown')
+  if (type === 'text/markdown' || read.kind !== 'text') return read
+  const plain = hasSigns(type) ? plainText : (words: string) => words
+  // the lines are those of the converted text, which nobody sees who opens the file
+  return { ...read, blocks: read.blocks.map(({ line: _, ...block }) => ({ ...block, text: plain(block.text) })), ...(read.tables && { tables: read.tables.map(plain) }) }
+}
+
+function told(read: Converted, noticed: readonly Noticed[], holds: AboutFile['holds']): WholeFile {
+  const about = { holds, noticed: noticed.map(({ code, count }) => ({ code, count })) }
+  if (read.kind !== 'text') return { ...read, about }
+  return { ...cut({ ...read, notes: [...noticed.map(sentenceOf), ...read.notes] }), about }
+}
+
+const isOfficeType = (type: string): boolean => type.startsWith('application/vnd.openxmlformats-officedocument.')
+/** Charts of an Office file: drawings of their own, beside the pictures. */
+function chartsIn(bytes: Uint8Array): number {
+  return new ZipParts(bytes).names.filter((name) => /^(?:xl|ppt|word)\/charts\/chart(?:Ex)?\d*\.xml$/i.test(name)).length
+}

@@ -17,7 +17,7 @@ export const versionOf = (model: Partial<AgentPackage>): Version => ({
   broken: new Set(),
 })
 /** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, people outside who answer, a step that reshapes data, steps with code, tables that agents may ask, one whose models have to be in a region, a system of the catalogue, and systems that speak XML. */
-export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/offer', 'v1/orders', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
+export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/letters', 'v1/offer', 'v1/orders', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
 
 /** Other values that fit where the first one stands. */
 const LIKE: [RegExp, string[]][] = [
@@ -68,7 +68,7 @@ const MORE: Record<string, unknown[]> = {
   by: ['role:z'], late: ['1h'], with: [{ id: 'x' }], depends_on: [['status']], note: ['A note.'], fits: ['first'], tokens: [5], max_tool_calls: [3], knows: [['object:x', 'rule:y']], skills: [['s']], proof: ['access_key'], open_to: [['role:employee']], case_key: ['${input.other}'], time_zone: ['UTC'], when_missed: ['never'], input: [{ id: 'x' }, { type: 'object', properties: { extra: { type: 'array', items: { type: 'string' } } } }],
   about: ['other_id'], keep: ['5d'], output: [{ refund: '${input.x}' }, { type: 'object', properties: { extra: { type: 'string' } } }, ['true']], person: ['row_rules', { column: 'OWNER' }], where: [[{ column: 'A', is: 'equals', value: 1 }]], order: [[{ column: 'A', direction: 'up' }]], behind: ['5m'], headers: [{ 'X-A': 'b' }], query: [{ a: 'b' }], body: [{ a: 1 }], is_error: ['true'], record: ['${input.id}'],
   help: ['Help.'], required: [true, ['id']], min: ['1', '2027-01-01'], max: ['2', '2028-01-01'], max_length: [7], max_bytes: [7], types: [['text/plain']], at_once: [3], key: ['${input.k}'], deadline: ['3h'], state: ['failed'], message: ['Done.'], must: [false], at: ['2027-01-01T10:00:00Z'], start: [{ shop: {} }], answers: [[{ step: 'ask', answer: 'yes' }]],
-  faults: [[{ connection: 'shop', fault: 'late' }]], result: ['other'], systems: [[{ read: 'r', expect: 'true' }]], actions: [[{ action: 'a', times: 1 }]], judge: [['Is it polite?']], other_changes: [[{ connection: 'shop', place: 'x', reason: 'Because.' }]], tested_with: ['model-1'], reserve: ['main'], table: ['shop.x', { rows: [{ id: 'r', when: {}, then: {} }] }], decided_by: ['role:z'], expressions: [{}],
+  faults: [[{ connection: 'shop', fault: 'late' }]], recorded: [[{ read: 'r', gave: { a: 1 } }]], result: ['other'], systems: [[{ read: 'r', expect: 'true' }]], actions: [[{ action: 'a', times: 1 }]], judge: [['Is it polite?']], other_changes: [[{ connection: 'shop', place: 'x', reason: 'Because.' }]], tested_with: ['model-1'], reserve: ['main'], table: ['shop.x', { rows: [{ id: 'r', when: {}, then: {} }] }], decided_by: ['role:z'], expressions: [{}],
   approved: [{ by: 'person:mia@acme.test', at: '2027-01-01T10:00:00Z', digest: `sha256:${'1'.repeat(64)}`, tested: true }], object: ['another-one'], errors: ['any_error'], share: [5], own: [{ reason: 'Few.' }],
   sees: [['sources']], scale: ['percent', { points: ['It names the sum.'] }, { levels: ['Bad.', 'Good.'] }], good_from: [2], judges: [2, { new: { id: 'new', title: 'New', check: { kind: 'language', language: 'fr' } } }, [{ judge: 'j', known: 'The answer.' }, { check: { kind: 'length', of: 'words', max: 9 } }]], own_model: ['allowed'],
   examples: [[{ answer: 'You get 5 euros.', result: 1 }]], of: ['${output.other}'], for: ['every_test'], check: [{ kind: 'contains', words: ['a'], how: 'any' }], question: ['Is it kind?'], ready: ['tone'], version: [7], model: ['second'], together: [{ max_amount: { amount: '5.00', currency: 'EUR' }, reason: 'Many.' }], people: [2],
@@ -153,6 +153,12 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('it waits for a day', wait({ for: '2d' }), wait({ until: '${input.a}' }))
   yield pair('another kind of step', wait({ for: '2d' }), step({ kind: 'end', result: 'x' }))
   yield pair('another kind of field', step({ kind: 'ask', deadline: '1d', form: [{ id: 'a', label: 'A', kind: 'text' }] }), step({ kind: 'ask', deadline: '1d', form: [{ id: 'a', label: 'A', kind: 'date' }] }))
+  const remember = (one: object) => step({ kind: 'remember', name: 'k', ...one })
+  yield pair('it counts instead', remember({ set: '${input.a}' }), remember({ add: '1' }))
+  yield pair('it asks whether it was there', remember({ look: true }), remember({ put: '${input.a}' }))
+  yield pair('it forgets', remember({ look: true }), remember({ forget: true }))
+  const kept = (one: object) => versionOf({ workflows: { w: { id: 'w', title: 'W', kept: { k: { keep: '9d', ...one } }, steps: [] as Step[], triggers: [] } as unknown as Workflow } })
+  yield pair('it keeps a long list', kept({ schema: { type: 'string' } }), kept({ entries: { type: 'string', maxLength: 9 } }))
   const action = (call: object) => versionOf({ actions: { a: { ...whole.actions['open-order'], call } } as unknown as AgentPackage['actions'] })
   yield pair('another way to call', action({ method: 'POST', path: '/a' }), action({ function: 'a', version: '1' }))
   yield pair('it changes a record', action({ table: 't', change: 'create', values: {} }), action({ table: 't', change: 'update', record: '${input.id}', values: {} }))

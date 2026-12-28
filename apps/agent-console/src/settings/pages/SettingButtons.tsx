@@ -166,6 +166,8 @@ export function ChangeSetting(props: SettingButtonProps) {
 }
 
 interface GoBackProps extends SettingButtonProps {
+  onOpen?(): void
+  onClose?(): void
   to: number
   /** Where the settings file has nothing to go back to, such as for a connection that a page has made: what the button does there, and what is said when it was done. */
   words?: { label: string; title: string; confirm: string; more: ReactNode; said: string }
@@ -173,7 +175,7 @@ interface GoBackProps extends SettingButtonProps {
 }
 
 /** Back to the value of the change `to`, or with 0 to what the settings file says. */
-export function GoBack({ to, words, onDone, ...props }: GoBackProps) {
+export function GoBack({ to, words, onOpen, onClose, onDone, ...props }: GoBackProps) {
   const { area, setting, at, refresh } = props
   const texts = useTexts()
   const { t } = texts
@@ -189,7 +191,11 @@ export function GoBack({ to, words, onDone, ...props }: GoBackProps) {
       confirmLook="main"
       leave={t('changes.back.leave')}
       reasonLabel={t('changes.reason')}
-      onOpen={sending.open}
+      onOpen={() => {
+        sending.open()
+        onOpen?.()
+      }}
+      onClose={onClose}
       send={(reason) => sending.send((replaces) => client('settings.back', { params: { area, name: setting.name }, body: { to, replaces, reason } }))}
       failed={sending.failed}
       refresh={refresh}

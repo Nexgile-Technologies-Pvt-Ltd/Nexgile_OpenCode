@@ -25,6 +25,7 @@ import { stack } from '../support/stack.ts'
 import { inDocumentMenu, isInDocumentMenu } from './support/document-actions.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const FLAG = 'cloud.azure_devops'
 const VIEWER = 'viewer@azure-code.test'
@@ -34,7 +35,6 @@ const REQUIREMENTS = ['# Requirements Document', '', '## Requirements', '', '###
 const TASKS = ['# Implementation Plan', '', '- [ ] 1. Build the sign-in link', '  - _Requirements: 1.1_', '- [ ] 2. Refuse old links', '  - _Requirements: 1.1_', ''].join('\n')
 
 const ready = (page: Page) => page.locator('[data-editor-ready="true"]')
-const sideTab = (page: Page, id: string) => page.locator(`[data-side-panel-tab="${id}"]`)
 const linksPanel = (page: Page) => page.locator('[data-links-panel]')
 const query = (page: Page) => page.locator('[data-link-picker-query]')
 const picker = (page: Page) => page.locator('[data-link-picker]')
@@ -177,7 +177,7 @@ test('an Azure DevOps repository in Specs: the path search, link checks, coverag
   await query(page).press('Enter')
   await expect(picker(page)).toHaveCount(0)
   await untilStored(team, doc.id, (md) => md.includes('(../../src/orders.ts)'), 'the relative link into the Azure DevOps repository')
-  await sideTab(page, 'design-docs.links').click()
+  await openPanel(page, 'design-docs.links')
   const links = linksPanel(page)
   await expect(links.locator('[data-link-row="ok"]')).toHaveCount(2, { timeout: 120_000 })
   await expect(links.locator('[data-link-row="missing"]')).toHaveCount(1)
@@ -189,7 +189,7 @@ test('an Azure DevOps repository in Specs: the path search, link checks, coverag
 
   // the coverage; a Viewer reads the same
   const own = card(page, repo.fullName)
-  await openShown(page, team, design, own.locator('[data-coverage-summary]'))
+  await openShown(page, team, `${design}?view=text`, own.locator('[data-coverage-summary]'))
   const summary = await own.locator('[data-coverage-summary]').getAttribute('data-coverage-summary')
   expect(summary).toMatch(/^2\/\d+\/1$/)
   await expect(own).not.toContainText(/GitHub|GitLab/)
@@ -200,7 +200,7 @@ test('an Azure DevOps repository in Specs: the path search, link checks, coverag
   await page.locator('[data-code-coverage]').screenshot({ path: test.info().outputPath('azure-coverage-320.png') })
   await page.setViewportSize({ width: 1280, height: 800 })
   const viewer = team.people[VIEWER]!.page
-  await openShown(viewer, team, design, card(viewer, repo.fullName).locator('[data-coverage-summary]'))
+  await openShown(viewer, team, `${design}?view=text`, card(viewer, repo.fullName).locator('[data-coverage-summary]'))
   await expect(card(viewer, repo.fullName).locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', summary!)
 
   // the folders of the repository with their reasons, and a choice
@@ -226,11 +226,11 @@ test('an Azure DevOps repository in Specs: the path search, link checks, coverag
 
   // a push moves the file and changes a line of it: the page that is open shows it, and the new path is suggested
   await openShown(page, team, `${design}/orders`, ready(page))
-  await sideTab(page, 'design-docs.links').click()
+  await openPanel(page, 'design-docs.links')
   await expect(links.locator('[data-link-row="missing"]')).toHaveCount(1)
   await repo.push({ 'src/orders.ts': null, 'shop/orders.ts': `${'export const orders = 1\n'.repeat(29)}export const more = 2\n` })
   await expect(links.locator('[data-link-row="missing"]')).toHaveCount(2, { timeout: 60_000 })
-  await sideTab(page, 'suggestions').click()
+  await openPanel(page, 'suggestions')
   const pending = page.locator('[data-suggestions-pending] > li')
   await expect(pending).toHaveCount(1, { timeout: 60_000 })
   await pending.first().locator('[data-suggestion-accept]').click()
@@ -243,7 +243,7 @@ test('an Azure DevOps repository in Specs: the path search, link checks, coverag
     const state = own.locator('[data-coverage-error]')
     await expect
       .poll(async () => {
-        await openShown(page, team, design, counted)
+        await openShown(page, team, `${design}?view=text`, counted)
         return await state.count()
       }, { timeout: 60_000, intervals: [2_000] })
       .toBe(1)
@@ -261,7 +261,7 @@ test('an Azure DevOps repository in Specs: the path search, link checks, coverag
   }
   await expect
     .poll(async () => {
-      await openShown(page, team, design, counted)
+      await openShown(page, team, `${design}?view=text`, counted)
       return await own.locator('[data-coverage-summary]').count()
     }, { timeout: 60_000, intervals: [2_000] })
     .toBe(1)

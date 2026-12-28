@@ -41,14 +41,20 @@ export async function keepText(tx: OrgTx, next: VersionRef): Promise<void> {
 export async function forgetText(tx: OrgTx, at: VersionRef): Promise<void> {
   await tx.named('knowledge.version_texts.forget')`delete from knowledge_version_texts where org_id = ${tx.orgId} and file_id = ${at.fileId} and version = ${at.version}`
   await forgetPassages(tx, at.fileId)
-  await replacedDue(tx, at.fileId)
+  await replacedDue(tx, [at.fileId])
 }
 
 /** The passages of the file that are kept with the sources of requirements, and what is kept of its chapters. */
 export async function forgetPassages(tx: OrgTx, fileId: string): Promise<void> {
   await forgetCited(tx, fileId)
   await forgetOutline(tx, fileId)
-  await tx.named('knowledge.source_passages.forget')`delete from requirement_source_files where org_id = ${tx.orgId} and (file_id = ${fileId} or now_file_id = ${fileId})`
+  await forgetFollowed(tx, [fileId])
+}
+
+/** What became of the words that requirements quote from these files: `sourcesDue` has it found out again. */
+export async function forgetFollowed(tx: OrgTx, fileIds: readonly string[]): Promise<void> {
+  await tx.named('knowledge.source_passages.forget')`
+    delete from requirement_source_files where org_id = ${tx.orgId} and (file_id = any(${ids(fileIds)}::uuid[]) or now_file_id = any(${ids(fileIds)}::uuid[]))`
 }
 
 /** The file is deleted: nothing of its text stays, and the files it counted instead of count again. */
@@ -56,7 +62,7 @@ export async function forgetTexts(tx: OrgTx, fileId: string): Promise<void> {
   await tx.readFilesAs('platform', async () => {
     await tx.named('knowledge.version_texts.forget_all')`delete from knowledge_version_texts where org_id = ${tx.orgId} and file_id = ${fileId}`
     await forgetPassages(tx, fileId)
-    await replacedDue(tx, fileId)
+    await replacedDue(tx, [fileId])
   })
 }
 
@@ -100,10 +106,10 @@ export async function sourcesDue(tx: OrgTx, fileIds: readonly string[]): Promise
         or exists (select 1 from knowledge_files o where o.org_id = f.org_id and o.superseded_by = f.id))`)
 }
 
-/** The same for the files this one counts instead of. */
-export async function replacedDue(tx: OrgTx, fileId: string): Promise<void> {
+/** The same for the files that these count instead of. */
+export async function replacedDue(tx: OrgTx, fileIds: readonly string[]): Promise<void> {
   const replaced = await tx.readFilesAs('platform', () => tx.named('knowledge.sources_due.replaced')<{ id: string }>`
-    select id from knowledge_files where org_id = ${tx.orgId} and superseded_by = ${fileId} and status <> 'deleted' order by id for no key update`)
+    select id from knowledge_files where org_id = ${tx.orgId} and superseded_by = any(${ids(fileIds)}::uuid[]) and status <> 'deleted' order by id for no key update`)
   await sourcesDue(tx, replaced.map((f) => f.id))
 }
 

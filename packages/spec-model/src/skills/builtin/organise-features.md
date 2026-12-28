@@ -2,7 +2,7 @@
 name: organise-features
 description: "Use when the person asks to organise, regroup, restructure or clean up the project's features, or to find features that overlap: reads the feature tree and each feature document, shows a proposed tree (merges, nesting, splits, renames, new parents) and asks before it changes anything; then makes each change as a proposal or suggestion a person applies, with a delete only as its own proposal, confirmed when it is applied."
 category: requirements
-version: 1
+version: 2
 ---
 
 # Organise features
@@ -63,7 +63,7 @@ Then end with one `ask_questions` card holding one question, "Shall I propose th
 In this order, so that each one applies on what comes before it:
 
 1. **New features** (a new parent, or a feature split from another), parents first: `propose_document` with type `feature`, its title, and `parent`: the name of the feature it goes under (a name from the list in your prompt, or one you proposed before it), none for the top. Its Markdown starts at `## Overview` and holds the feature sections: Overview, Terminology, Requirements, Behaviour and rules, Out of scope. For a split, the requirements that move into it; then, on the feature it is split from, `suggest_spec_change` deleting each passage that moved.
-2. **Merges**: on the feature you keep, `suggest_spec_change` inserting what only the merged feature says, each in the section it belongs to (insert after the line it follows, quoted exactly as `read_spec_document` shows it). Do not copy what the kept feature already says in other words. When the merged feature has features under it, `propose_move` each of them under the feature you keep. Then `propose_delete` with the merged feature's id as `document`, its summary "Delete <title>: merged into <title of the kept feature>".
+2. **Merges**: on the feature you keep, `suggest_spec_change` inserting what only the merged feature says, each in the section it belongs to (insert after the line it follows, quoted exactly as `read_spec_document` shows it). Do not copy what the kept feature already says in other words. When the merged feature has features under it, `propose_move` each of them under the feature you keep. When both have a design of their own (a system design document with `scope: feature` and the feature's name in its front matter; `search_specs` finds it), suggest what only the merged one's says into the other in the same way, and name the design that is left over in your answer. Then `propose_delete` with the merged feature's id as `document`, its summary "Delete <title>: merged into <title of the kept feature>".
 3. **Moves**: `propose_move` with `feature` (the id of the feature that moves) and `parent` (the id of its new parent, or null for the top), with `before` or `after` (the id of a feature under the same parent) when its place among them matters. A move under a feature proposed in this same answer cannot be made yet, since that feature has no id until it is created: list it, and say that the person creates the new feature first and then asks "continue organising features" to get the move.
 4. **Renames**: `propose_rename` with `document` (the feature's id) and the new title.
 

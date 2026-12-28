@@ -26,6 +26,7 @@ export const SCOPE_KEYS: Record<DesignScopeName, string> = {
   module: 'specs.designDocs.scope.module',
   decision: 'specs.designDocs.scope.decision',
   category: 'specs.designDocs.scope.category',
+  feature: 'specs.designDocs.scope.feature',
 }
 export const SCOPE_HINT_KEYS: Record<DesignScopeName, string> = {
   overview: 'specs.designDocs.new.scopeHint.overview',
@@ -33,6 +34,7 @@ export const SCOPE_HINT_KEYS: Record<DesignScopeName, string> = {
   module: 'specs.designDocs.new.scopeHint.module',
   decision: 'specs.designDocs.new.scopeHint.decision',
   category: 'specs.designDocs.new.scopeHint.category',
+  feature: 'specs.designDocs.new.scopeHint.feature',
 }
 /** What the Design page says of a document's links: how many of its code links were found, and how many lead nowhere here. */
 export function linkCounts(t: (key: string, values?: Record<string, unknown>) => string, c: DocumentLinkCounts): string {

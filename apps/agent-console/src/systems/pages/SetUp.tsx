@@ -3,7 +3,7 @@ import type { AppDescription } from '@nexgile/agent-connectors/schema'
 import { settingsText, type SignInWay, waysOf } from '@nexgile/agent-connectors/settings'
 import { useId, useState } from 'react'
 import { useConsole, useTexts } from '../../state/console.tsx'
-import { CopyText } from '../parts.tsx'
+import { CopyText } from '../../ui/CopyText.tsx'
 
 /** `taken`: the names that the area has already. */
 export function SetUp({ app, taken }: { app: AppDescription; taken: readonly string[] }) {

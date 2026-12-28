@@ -8,7 +8,7 @@ import { codeOf, detailString, invalidFields, isHandledBySession, reasonOf, retr
 import { agentProblem, DAY_COST_RAISABLE, raisable, type AgentProblem } from '../model'
 
 /** The chat routes' own refusals, with the sentence `ERROR_CODES` names for each. */
-const CHAT_CODES = ['turn_in_progress', 'chat_full', 'proposal_applied', 'confirmation_required', 'questions_closed'] as const
+const CHAT_CODES = ['turn_in_progress', 'chat_full', 'proposal_applied', 'confirmation_required', 'questions_closed', 'chat_empty', 'summary_closed'] as const
 
 /**
  * AGT-7: a model the chat may no longer name (the organisation's Allowed models or its shared connections changed
@@ -177,7 +177,7 @@ export function answerProblemKey(message: Pick<AgentChatMessage, 'status' | 'err
  */
 export function questionToAskAgain(messages: readonly AgentChatMessage[], answerId: string): AgentChatMessage | null {
   const answer = messages.at(-1)
-  if (!answer || answer.id !== answerId || answer.role !== 'agent' || answer.status !== 'failed' || answer.errorCode === 'feature_disabled') return null
+  if (!answer || answer.id !== answerId || answer.role !== 'agent' || answer.status !== 'failed' || answer.errorCode === 'feature_disabled' || answer.summary) return null
   const asked = messages.findLast((m) => m.role === 'person' && !m.steeredInto)
   return asked && asked.status === 'done' && !asked.answers ? asked : null
 }

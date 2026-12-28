@@ -1,0 +1,317 @@
+/**
+ * ORG-3 on PostgreSQL through platform-api: Runtimes, shared texts and entries of the app store that belong to a unit. Who sees and changes
+ * them, which releases a Runtime hears of, and what does not go from one unit into another. Run by `bun run test:platform studio/units` with
+ * TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import {
+  StudioProject, StudioProjectOrigin, StudioProjectTexts, StudioRuntime, StudioRuntimeList, StudioStoreEntry, StudioStoreList, StudioText, StudioTextList, StudioTryList, StudioUnitCloseLook, StudioUnitList,
+} from '@nexgile/platform-client'
+import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { FILE } from '../../access/__tests__/access-world.ts'
+import { MadeUpRuntime } from '../../runtimes/__tests__/made-up-runtime.ts'
+import { unitsWorld, type UnitsWorld } from './units-world.ts'
+
+setDefaultTimeout(120_000)
+
+let s: UnitsWorld
+let [olivia, adam, victor, erik, fiona, amir] = [] as Person[]
+/** Europe with Finance below it, and Asia beside. Erik manages Europe, Fiona changes things in Finance, Amir manages Asia. */
+let [europe, finance, asia] = ['', '', '']
+beforeAll(async () => {
+  s = await unitsWorld('units-things')
+  ;({ owner: olivia, admin: adam, viewer: victor } = s.c.members.A)
+  ;[erik, fiona, amir] = [await s.member('erik', 'editor'), await s.member('fiona', 'editor'), await s.member('amir', 'editor')]
+})
+afterAll(() => s?.close())
+beforeEach(async () => {
+  s.w.clock.now += 61_000
+  await s.clear()
+  europe = await s.unit('Europe', null, [[erik, 'manage']])
+  finance = await s.unit('Finance', europe, [[fiona, 'change']])
+  asia = await s.unit('Asia', null, [[amir, 'manage']])
+})
+
+const reasonOf = (answer: { status: number; body: any }) => [answer.status, answer.body?.error?.details?.reason ?? answer.body?.error?.code]
+const approver = (who: Person, yes = true) => s.w.t.admin`update memberships set studio_approver = ${yes} where org_id = ${s.A} and user_id = ${who.userId}`
+
+describe('Runtimes', () => {
+  const made = async (name: string, unitId?: string | null) => (await s.ok(adam, 'POST', '/runtimes', { name, ...(unitId !== undefined && { unitId }) })) as { runtime: StudioRuntime; pairing: { code: string } }
+  async function connected(name: string, unitId: string | null): Promise<MadeUpRuntime> {
+    const { pairing } = await made(name, unitId)
+    const program = new MadeUpRuntime(s.w, s.w.clock)
+    expect((await program.pair(pairing.code)).status).toBe(200)
+    await program.news()
+    return program
+  }
+  const names = async (who: Person) => StudioRuntimeList.parse(await s.ok(who, 'GET', '/runtimes')).runtimes.map(({ name }) => name).sort()
+  const heard = async (program: MadeUpRuntime) => ((await program.news()).releases?.releases ?? []).map((release) => release.package).sort()
+
+  test('a Runtime of a unit is there for the people of the unit alone, with its numbers and its agents', async () => {
+    const [ofAll, ofEurope, ofAsia] = [await connected('All', null), await connected('Europe', europe), await connected('Asia', asia)]
+    for (const program of [ofAll, ofEurope, ofAsia]) {
+      await program.numbers({ package: 'refunds', started: 3, done: 3, costUsd: '1.25' })
+      await program.agents({ days: [{ runs: 3 }], areas: { finance: [{}] } })
+    }
+    expect([await names(victor), await names(fiona), await names(amir), await names(adam)]).toEqual([['All'], ['All', 'Europe'], ['All', 'Asia'], ['All', 'Asia', 'Europe']])
+    expect(StudioRuntime.parse(await s.ok(fiona, 'GET', `/runtimes/${ofEurope.id}`)).unit).toEqual({ id: europe, name: 'Europe', may: 'look' })
+    expect(StudioRuntime.parse(await s.ok(fiona, 'GET', `/runtimes/${ofAll.id}`)).unit).toBeUndefined()
+    for (const rest of ['', '/numbers']) expect((await s.call(fiona, 'GET', `/runtimes/${ofAsia.id}${rest}`)).status).toBe(404)
+    // a unit costs what its Runtimes and those below it do
+    expect([(await s.look(europe)).costUsd, (await s.look(finance)).costUsd]).toEqual(['1.25', '0'])
+    expect((await s.look(europe)).has.runtimes).toBe(1)
+    // the role holds: a Runtime is managed by Owners and Admins, also in a unit that somebody else manages
+    expect(reasonOf(await s.call(erik, 'PATCH', `/runtimes/${ofEurope.id}`, { name: 'Mine' }))).toEqual([403, 'forbidden'])
+    expect(reasonOf(await s.call(erik, 'PUT', `/runtimes/${ofEurope.id}/unit`, { unitId: null, was: europe }))).toEqual([403, 'forbidden'])
+    expect((await s.call(adam, 'PUT', `/runtimes/${ofEurope.id}/unit`, { unitId: finance, was: europe })).body).toEqual({ unit: { id: finance, name: 'Finance' } })
+    expect([(await s.look(europe)).costUsd, (await s.look(finance)).costUsd]).toEqual(['1.25', '1.25'])
+  })
+
+  test('a Runtime hears of the releases of its unit, below and above it, and of nothing from beside; what is taken back reaches all of them', async () => {
+    const projects: Record<string, string> = {}
+    for (const [name, unitId] of [['of-all', null], ['of-europe', europe], ['of-finance', finance], ['of-asia', asia]] as const) {
+      projects[name] = await s.project(name, olivia, { unitId })
+      await s.release(projects[name], name)
+    }
+    const [ofAll, ofEurope, ofFinance, ofAsia] = [await connected('All', null), await connected('Europe', europe), await connected('Finance', finance), await connected('Asia', asia)]
+    const all = ['of-all', 'of-asia', 'of-europe', 'of-finance']
+    expect([await heard(ofAll), await heard(ofEurope), await heard(ofFinance), await heard(ofAsia)]).toEqual([all, ['of-all', 'of-europe', 'of-finance'], ['of-all', 'of-europe', 'of-finance'], ['of-all', 'of-asia']])
+    // neither does it get the file of one that it does not hear of
+    const digestOf = (name: string) => new Bun.CryptoHasher('sha256').update(name).digest('hex')
+    expect([(await ofAsia.send('GET', `/releases/${digestOf('of-asia')}`)).status, (await ofAsia.send('GET', `/releases/${digestOf('of-europe')}`)).status]).toEqual([200, 404])
+    // the project goes to Asia: the list is another one at once, although it is as long as before
+    const known = (await ofAsia.news()).releases!.digest
+    await s.ok(olivia, 'PUT', `/projects/${projects['of-asia']}/unit`, { unitId: europe, was: asia })
+    await s.ok(olivia, 'PUT', `/projects/${projects['of-europe']}/unit`, { unitId: asia, was: europe })
+    expect((await ofAsia.news({ releases: known })).releases!.releases.map((release) => release.package).sort()).toEqual(['of-all', 'of-europe'])
+    // Asia may still work with what it had, so it hears when that is taken back
+    await s.w.t.admin`update studio_releases set state = 'taken_back', taken_back_at = now(), taken_back_words = 'Wrong' where org_id = ${s.A} and package = 'of-asia'`
+    const list = (await ofAsia.news({ releases: known })).releases!.releases
+    expect(list.map((release) => [release.package, release.state]).sort()).toEqual([['of-all', 'published'], ['of-asia', 'taken_back'], ['of-europe', 'published']])
+  })
+
+  test('a draft is tried in a Runtime of its line, and not in one of another unit', async () => {
+    const [ofEurope, ofAsia] = [await connected('Europe', europe), await connected('Asia', asia)]
+    const inFinance = await s.project('Bills', olivia, { unitId: finance })
+    const ofAll = await s.project('Travel', olivia)
+    const start = (projectId: string, runtimeId: string, who = olivia) => s.call(who, 'POST', `/projects/${projectId}/tries`, { version: 1, runtimeId, area: 'try-out', start: { kind: 'workflow', id: 'pay' }, input: {}, models: [null] })
+    expect(reasonOf(await start(inFinance, ofAsia.id))).toEqual([409, 'other_unit'])
+    expect((await start(inFinance, ofEurope.id, fiona)).status).toBe(201)
+    expect((await start(ofAll, ofAsia.id, amir)).status).toBe(201)
+    // Fiona sees the project and not the Runtime, so she finds no try that names it
+    expect(StudioTryList.parse(await s.ok(fiona, 'GET', `/projects/${ofAll}/tries`)).tries).toEqual([])
+    expect(StudioTryList.parse(await s.ok(amir, 'GET', `/projects/${ofAll}/tries`)).tries).toHaveLength(1)
+    // the same holds for a run of the tests, which the page of the releases asks for
+    await s.w.t.admin`
+      insert into studio_runtime_orders (id, org_id, runtime_id, kind, link, area, project_id, project_version, created_by, order_encrypted, created_at, expires_at)
+      select gen_random_uuid(), org_id, runtime_id, 'tests', link, area, project_id, 1, ${fiona.userId}, 'x', now(), now() + interval '1 hour' from studio_runtime_orders where project_id = ${ofAll}`
+    const [{ id: run }] = await s.w.t.admin`select id from studio_runtime_orders where project_id = ${ofAll} and kind = 'tests'`
+    const last = async (who: Person) => (await s.ok(who, 'GET', `/projects/${ofAll}/release`)).tests.last
+    expect([await last(fiona), (await last(amir)).runtime.name]).toEqual([null, 'Asia'])
+    const stop = (who: Person) => s.call(who, 'POST', `/projects/${ofAll}/test-runs/${run}/stop`)
+    expect([(await stop(fiona)).status, (await stop(amir)).status]).toEqual([404, 200])
+  })
+})
+
+describe('shared texts', () => {
+  const WORDS = { title: 'House rules', description: 'When somebody asks about the house.', body: 'Close the door.' }
+  const write = async (who: Person, unitId?: string | null, title = WORDS.title) => StudioText.parse(await s.ok(who, 'POST', '/texts', { ...WORDS, title, ...(unitId !== undefined && { unitId }) })).text
+  const titles = async (who: Person) => StudioTextList.parse(await s.ok(who, 'GET', '/texts')).texts.map(({ title }) => title).sort()
+
+  test('a text of a unit is read by its people and written by those who may change things there', async () => {
+    const text = await write(erik)
+    // Erik works in Europe alone, so his text belongs there
+    expect(text.unit).toEqual({ id: europe, name: 'Europe', may: 'manage' })
+    expect([await titles(fiona), await titles(amir), await titles(victor)]).toEqual([['House rules'], [], []])
+    const change = (who: Person) => s.call(who, 'POST', `/texts/${text.id}/versions`, { ...WORDS, base: 1, body: 'Close the window.' })
+    expect(reasonOf(await change(fiona))).toEqual([403, 'unit_right'])
+    expect((await change(amir)).status).toBe(404)
+    expect((await change(erik)).status).toBe(200)
+    expect(reasonOf(await s.call(fiona, 'DELETE', `/texts/${text.id}`))).toEqual([403, 'unit_right'])
+    expect(reasonOf(await s.call(fiona, 'PUT', `/texts/${text.id}/unit`, { unitId: finance, was: europe }))).toEqual([403, 'unit_right'])
+    expect((await s.call(erik, 'PUT', `/texts/${text.id}/unit`, { unitId: finance, was: europe })).status).toBe(200)
+    expect(StudioText.parse(await s.ok(fiona, 'GET', `/texts/${text.id}`)).text.unit).toEqual({ id: finance, name: 'Finance', may: 'change' })
+    expect((await s.call(fiona, 'DELETE', `/texts/${text.id}`)).status).toBe(204)
+    expect(reasonOf(await s.call(erik, 'POST', '/texts', { ...WORDS, unitId: asia }))).toEqual([404, 'not_found'])
+  })
+
+  test('two units may write a text of the same title, and neither hears of the other', async () => {
+    const [one, two] = [await write(erik), await write(amir)]
+    expect(one.name).not.toBe(two.name)
+    expect([await titles(erik), await titles(amir), await titles(olivia)]).toEqual([['House rules'], ['House rules'], ['House rules', 'House rules']])
+  })
+
+  test('a project takes the texts of the whole organisation, of its unit and of those above, and of no other', async () => {
+    const [ofAll, ofEurope, ofFinance, ofAsia] = [await write(olivia, null, 'All'), await write(erik, europe, 'Europe'), await write(fiona, finance, 'Finance'), await write(amir, asia, 'Asia')]
+    const project = await s.project('Bills', olivia, { unitId: europe })
+    const offered = async () => StudioProjectTexts.parse(await s.ok(olivia, 'GET', `/projects/${project}/texts`)).texts.map(({ text }) => text.title).sort()
+    expect(await offered()).toEqual(['All', 'Europe'])
+    let base = 1
+    const take = async (textId: string) => s.call(olivia, 'POST', `/projects/${project}/texts/take`, { textId, version: 1, base, agents: [], message: '' })
+    for (const { id } of [ofFinance, ofAsia]) expect(reasonOf(await take(id))).toEqual([409, 'other_unit'])
+    for (const { id } of [ofAll, ofEurope]) {
+      expect((await take(id)).status).toBe(200)
+      base++
+    }
+    // the project goes to Asia with what it has: the text of Europe stays in it and is still named
+    await s.ok(olivia, 'PUT', `/projects/${project}/unit`, { unitId: asia, was: europe })
+    expect(await offered()).toEqual(['All', 'Asia', 'Europe'])
+    // whoever is in Asia alone does not see that text, and the project has the skill
+    expect(StudioProjectTexts.parse(await s.ok(amir, 'GET', `/projects/${project}/texts`)).texts.map(({ text }) => text.title).sort()).toEqual(['All', 'Asia'])
+  })
+})
+
+describe('the app store', () => {
+  const ABOUT = { title: 'Bills', description: 'Pays bills as we do it.', area: 'finance' }
+  /** A ready project that has no mistake, so that the store takes it. */
+  const packageOf = async (unitId: string | null, who = olivia, more: Record<string, unknown> = {}) => StudioProject.parse(await s.ok(olivia, 'POST', '/store/use', { from: { ready: 'leave-request' }, title: 'Leave', unitId, ...more })).id
+  const putIn = (who: Person, projectId: string, more: Record<string, unknown> = {}) => s.call(who, 'POST', '/store', { ...ABOUT, projectId, version: 1, ...more })
+  const shown = async (who: Person) => StudioStoreList.parse(await s.ok(who, 'GET', '/store')).entries.map(({ newest, open }) => [(newest ?? open)!.title, newest ? 'approved' : open!.state])
+  const decide = (who: Person, id: string, number = 1) => s.call(who, 'POST', `/store/${id}/versions/${number}/decide`, { decision: 'approve' })
+
+  test('what a unit puts in is for the unit, and an approver needs the right to release there', async () => {
+    const project = await packageOf(europe)
+    // Fiona sees the project from below and changes nothing in Europe
+    expect(reasonOf(await putIn(fiona, project))).toEqual([403, 'unit_right'])
+    const entry = StudioStoreEntry.parse((await putIn(erik, project)).body)
+    expect(entry.unit).toEqual({ id: europe, name: 'Europe', may: 'manage' })
+    await approver(amir)
+    await approver(fiona)
+    try {
+      expect((await decide(amir, entry.id)).status).toBe(404)
+      // an approver of the organisation who only looks here does not even see what waits
+      expect((await decide(fiona, entry.id)).status).toBe(404)
+      expect(await shown(fiona)).toEqual([])
+      expect((await decide(adam, entry.id)).status).toBe(200)
+      expect(await shown(fiona)).toEqual([['Bills', 'approved']])
+      for (const [method, rest] of [['POST', '/withdraw'], ['DELETE', '']] as const) expect(reasonOf(await s.call(fiona, method, `/store/${entry.id}${rest}`))).toEqual([403, 'unit_right'])
+      expect(reasonOf(await s.call(fiona, 'PUT', `/store/${entry.id}/unit`, { unitId: finance, was: europe }))).toEqual([403, 'unit_right'])
+    } finally {
+      await approver(amir, false)
+      await approver(fiona, false)
+    }
+    expect([await shown(amir), await shown(victor)]).toEqual([[], []])
+    for (const rest of ['/versions/1/package', '/compare?from=1&to=1']) expect((await s.call(amir, 'GET', `/store/${entry.id}${rest}`)).status).toBe(404)
+    // for everybody, when somebody says so
+    expect((await s.call(adam, 'PUT', `/store/${entry.id}/unit`, { unitId: null, was: europe })).status).toBe(200)
+    expect([await shown(amir), await shown(victor)]).toEqual([[['Bills', 'approved']], [['Bills', 'approved']]])
+  })
+
+  test('what brings a project of a unit to more people is for whoever manages it, who says so', async () => {
+    const forAll = StudioStoreEntry.parse((await putIn(olivia, await packageOf(null))).body)
+    expect((await decide(adam, forAll.id)).status).toBe(200)
+    const project = await packageOf(europe)
+    const version = (who: Person, more = {}) => putIn(who, project, { entryId: forAll.id, title: 'Bills of Europe', ...more })
+    expect(reasonOf(await version(fiona, { ofPrivate: true }))).toEqual([403, 'project_right'])
+    const refused = await version(erik)
+    expect(reasonOf(refused)).toEqual([409, 'private_project'])
+    expect(refused.body.error.message).toContain('Everybody in the organisation')
+    expect((await version(erik, { ofPrivate: true })).status).toBe(201)
+    // an entry of a unit below is for fewer people, and asks nothing
+    const below = StudioStoreEntry.parse((await putIn(olivia, await packageOf(finance))).body)
+    expect((await putIn(olivia, project, { entryId: below.id })).status).toBe(201)
+  })
+
+  test('a project that is made from an entry belongs where its maker works, or where the entry is', async () => {
+    const entry = StudioStoreEntry.parse((await putIn(erik, await packageOf(europe))).body)
+    await decide(adam, entry.id)
+    const use = (who: Person, more = {}) => s.call(who, 'POST', '/store/use', { from: { entryId: entry.id, number: 1 }, title: 'Ours', ...more })
+    expect([(await use(fiona)).body.unit.name, (await use(olivia)).body.unit.name, (await use(erik)).body.unit.name]).toEqual(['Finance', 'Europe', 'Europe'])
+    expect((await use(olivia, { unitId: null })).body.unit).toBeUndefined()
+    // somebody who only looks has no place for it
+    const lena = await s.member('lena', 'editor')
+    await s.give(europe, lena, 'look')
+    expect(reasonOf(await use(lena))).toEqual([400, 'which_unit'])
+    // a project that goes to another unit no longer says from what it was made to those who do not see that
+    const made = StudioProject.parse((await use(olivia)).body)
+    await s.ok(olivia, 'PUT', `/projects/${made.id}/unit`, { unitId: asia, was: europe })
+    expect(StudioProjectOrigin.parse(await s.ok(amir, 'GET', `/projects/${made.id}/store`))).toEqual({ origin: null })
+    expect(StudioProjectOrigin.parse(await s.ok(olivia, 'GET', `/projects/${made.id}/store`)).origin).toMatchObject({ entryId: entry.id })
+  })
+})
+
+test('everything of a unit moves up when it closes', async () => {
+  await s.ok(olivia, 'POST', '/projects', { title: 'P', files: [FILE], unitId: finance })
+  await s.ok(adam, 'POST', '/runtimes', { name: 'R', unitId: finance })
+  await s.ok(fiona, 'POST', '/texts', { title: 'T', description: 'Always.', body: 'T' })
+  await s.w.t.admin`insert into studio_store_entries (id, org_id, last_number, unit_id) values (${Bun.randomUUIDv7()}, ${s.A}, 0, ${finance})`
+  expect(StudioUnitCloseLook.parse(await s.ok(erik, 'GET', `/units/${finance}/close`)).has).toEqual({ units: 0, projects: 1, runtimes: 1, texts: 1, storeEntries: 1 })
+  expect((await s.call(erik, 'POST', `/units/${finance}/close`, { projects: 'up', saw: 1 })).status).toBe(204)
+  expect((await s.look(europe)).has).toEqual({ units: 0, projects: 1, runtimes: 1, texts: 1, storeEntries: 1 })
+  expect((await s.call(olivia, 'POST', `/units/${europe}/close`, { projects: 'up', saw: 1 })).status).toBe(204)
+  expect(StudioRuntimeList.parse(await s.ok(victor, 'GET', '/runtimes')).runtimes.map(({ name, unit }) => [name, unit])).toEqual([['R', undefined]])
+  expect((await s.w.t.admin`select 1 from org_unit_people where org_id = ${s.A} and unit_id in (${europe}, ${finance})`)).toHaveLength(0)
+})
+
+test('with the switch off nobody changes a unit, and what is there stays where it is', async () => {
+  const id = await s.project('Bills', olivia, { unitId: europe })
+  await s.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('studio.gaps.org', ${{ enabled: false }}::jsonb, now(), 'test')`
+  await s.w.deps.flags.refresh()
+  try {
+    for (const [method, path, body] of [['GET', '/units'], ['POST', '/units', { name: 'New', parentId: null }], ['PUT', `/projects/${id}/unit`, { unitId: null, was: europe }]] as const) {
+      expect(reasonOf(await s.call(olivia, method, path, body))).toEqual([403, 'feature_disabled'])
+    }
+    expect((await s.call(amir, 'GET', `/projects/${id}`)).status).toBe(404)
+    expect((await s.call(fiona, 'GET', `/projects/${id}`)).status).toBe(200)
+    // Fiona goes on in her unit
+    expect(StudioProject.parse(await s.ok(fiona, 'POST', '/projects', { title: 'More', files: [] })).unit!.name).toBe('Finance')
+  } finally {
+    await s.w.t.admin`delete from feature_flags where key = 'studio.gaps.org'`
+    await s.w.deps.flags.refresh()
+  }
+})
+
+test('with 500 units every page asks the database as often as with none, or once more, and answers within a second', async () => {
+  const { deps } = s.w
+  const db = deps.db
+  let asked: string[] = []
+  const counting = Object.create(db, {
+    withOrg: {
+      value: ((orgId, fn, options) => db.withOrg(orgId, (tx) => fn(Object.create(tx, {
+        named: { value: (name: string) => { asked.push(name); return tx.named(name) } },
+      }) as typeof tx), options)) as typeof db.withOrg,
+    },
+  }) as typeof db
+  const id = await s.project('Bills', olivia)
+  const times: number[] = []
+  /** The queries of each page that the web app opens, for an Owner and for somebody of one unit. */
+  const askedBy = async (pages: string[]): Promise<Record<string, string[]>> => {
+    const by: Record<string, string[]> = {}
+    for (const [name, who] of [['Olivia', olivia], ['Erik', erik]] as const) {
+      for (const page of pages) {
+        await s.ok(who, 'GET', page)
+        asked = []
+        const began = performance.now()
+        await s.ok(who, 'GET', page)
+        times.push(performance.now() - began)
+        by[`${name} ${page}`] = [...asked]
+      }
+    }
+    return by
+  }
+  const pages = ['', '/projects', `/projects/${id}`, '/texts', '/runtimes', '/store', '/agents', '/registry']
+  deps.db = counting
+  try {
+    const few = await askedBy(['/units', `/units/${europe}`, `/units/${europe}/people?which=administrators`, `/units/${europe}/people`])
+    await s.w.t.admin`delete from org_units where org_id = ${s.A}`
+    const none = await askedBy(pages)
+    europe = await s.unit('Europe', null, [[erik, 'manage']])
+    await s.w.t.admin`
+      with top as (insert into org_units (id, org_id, parent_id, path, name) select id, ${s.A}, null, array[id], 'Part ' || n from (select gen_random_uuid() as id, n from generate_series(1, 24) n) x returning id)
+      insert into org_units (id, org_id, parent_id, path, name) select id, ${s.A}, top, array[top, id], 'Office ' || n from (select gen_random_uuid() as id, t.id as top, n from (select id from top union all select ${europe}::uuid) t, generate_series(1, 19) n) x`
+    expect((await s.w.t.admin`select count(*)::int as n from org_units where org_id = ${s.A}`)[0].n).toBe(500)
+    await s.w.t.admin`
+      insert into studio_projects (id, org_id, title, version, file_count, size_bytes, stored_bytes, unit_id)
+      select gen_random_uuid(), org_id, 'Project of ' || name, 1, 0, 0, 0, id from org_units where org_id = ${s.A}`
+    const many = await askedBy(pages)
+    for (const [page, names] of Object.entries(none)) expect({ page, asked: many[page]!.slice(0, names.length + 1) }).toEqual({ page, asked: many[page]! })
+    times.length = 0
+    const ofUnits = await askedBy(['/units', `/units/${europe}`, `/units/${europe}/people?which=administrators`, `/units/${europe}/people`])
+    expect(Object.values(ofUnits)).toEqual(Object.values(few))
+    expect(StudioUnitList.parse(await s.ok(olivia, 'GET', '/units')).units).toHaveLength(500)
+    expect(StudioUnitList.parse(await s.ok(erik, 'GET', '/units')).units).toHaveLength(20)
+    expect(Math.max(...times)).toBeLessThan(1_000)
+  } finally {
+    deps.db = db
+  }
+})

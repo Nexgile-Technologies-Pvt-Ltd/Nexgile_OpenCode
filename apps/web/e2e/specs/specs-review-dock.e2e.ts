@@ -22,6 +22,7 @@ import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { answerPlayer } from './support/answer-progress.ts'
 import { agentAtWork, aShop, nineChanges, waitingIn, type Shop } from './support/changed-documents.ts'
+import { openPanel } from './support/side-panel.ts'
 import { editorMarkdown, p95, seedDocuments, selectText } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -41,10 +42,7 @@ const box = (page: Page) => page.locator('[data-changed]')
 const line = (page: Page, documentId: string) => box(page).locator(`[data-changed-document="${documentId}"]`)
 const words = (page: Page) => page.locator('[data-spec-editor-content]')
 /** The words of the change that is shown, as they stand in the text. */
-const showPanel = async (page: Page) => {
-  await page.getByRole('tab', { name: 'This page' }).click()
-  await page.locator('[data-side-panel-tab="suggestions"]').click()
-}
+const showPanel = (page: Page) => openPanel(page, 'suggestions')
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 /** What of the bar, the card or the box is wider than the place it has. */
 const cut = (page: Page) =>
@@ -458,6 +456,17 @@ test('LIV-5: two people decide thirty changes at random at the same time; box, b
   }))
   const statuses: number[] = []
   for (const page of [ana, ben]) page.on('response', (r) => void (/\/(accept|reject)$/.test(new URL(r.url()).pathname) && statuses.push(r.status())))
+  // neither request leaves before both people pressed: else the screen of the slower one may already show the next change
+  let pressed = 0
+  let letGo: () => void
+  const both = new Promise<void>((resolve) => (letGo = resolve))
+  for (const page of [ana, ben]) {
+    await page.route(/\/(accept|reject)$/, async (route) => {
+      if (++pressed === 2) letGo()
+      await both
+      await route.continue()
+    })
+  }
   await Promise.all([accept(ana).click(), reject(ben).click()])
   await expect.poll(() => waitingIn(team, merge).then((ids) => ids.includes(target!))).toBe(false)
   await expect.poll(() => numbers(ana, merge)).toEqual(same(left - 1))

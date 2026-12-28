@@ -70,6 +70,8 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'studio.project.share': WRITERS,
   // ORG-4: on a project that they manage, or whose releases they approve (studio/locks/service.ts)
   'studio.project.lock': WRITERS,
+  // ORG-3: a unit that they manage (studio/units/service.ts)
+  'studio.unit.manage': WRITERS,
   'studio.people.manage': ADMINS,
   ...SPECS_RESOURCE_POLICY,
   // SAG-02: a project's files follow the project role, the organisation's files the organisation role (src/knowledge/authz.ts).

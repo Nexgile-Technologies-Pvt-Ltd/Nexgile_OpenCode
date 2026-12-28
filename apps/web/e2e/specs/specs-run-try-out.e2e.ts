@@ -8,6 +8,8 @@
  *   API, the test cases of its lines and the first lines of the pull request say the same; the first message of the agent that tries has nothing of the
  *   change; no password is in any request; the picture from another host is refused and named.
  * - The three demo applications with a start file, two of them without one, and one that ends at once.
+ * - What goes wrong in the middle: the application ends, its page hangs, it needs three minutes, its account is not approved, the agent
+ *   that tries says nothing or has no model.
  */
 import { writeFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
@@ -19,7 +21,7 @@ import type { TestOrg } from '../support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { askedBy, gate, startThreadsWithoutAsking } from '../support/scripted.ts'
 import { createReadyWorkspace, deleteWorkspaces } from '../support/workspace.ts'
-import { buildShop, DEMO_APPLICATIONS, repairShop, SHOP_LINES, SHOP_SECRETS, writeFile } from './support/demo-apps.ts'
+import { buildShop, DEMO_APPLICATIONS, repairShop, SECRET_ACCOUNT, SHOP_LINES, SHOP_SECRETS, startFile, TILL, writeFile } from './support/demo-apps.ts'
 import { firstUserText, projectWith, stepOf } from './support/run-thread.ts'
 import { clientOf, expect, openShown, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
 
@@ -34,7 +36,7 @@ const isTester = (body: unknown) => !!offeredToolName(body, /try_result$/)
 const answered = (body: unknown) => toolResultTexts(body).at(-1) ?? ''
 const call = (body: unknown, tool: RegExp, args: Record<string, unknown>, more: Partial<FakeTurn> = {}): FakeTurn => ({ ...more, toolCalls: [{ name: offeredToolName(body, tool) ?? `missing ${tool}`, arguments: args }] })
 const bash = (body: unknown, command: string, more?: Partial<FakeTurn>) => call(body, /(^|_)bash$/, { command }, more)
-const browser = (body: unknown, command: string | string[], session?: string) => call(body, /(^|_)browser_tool$/, { command, ...(session ? { session } : {}) })
+const useBrowser = (body: unknown, command: string | string[], session?: string) => call(body, /(^|_)browser_tool$/, { command, ...(session ? { session } : {}) })
 const found = (body: unknown, result: string, sentence: string, of: { line: number } | { also: string }) => call(body, /try_result$/, { ...of, result, sentence })
 /** What the page says, as the agent that tries reads it. */
 const READ_PAGE = ['evaluate', 'document.body.innerText']
@@ -51,23 +53,23 @@ type Step = (said: string, body: unknown) => FakeTurn
 /** Puts things into the basket and signs in, in the browser of this name. A click ends a batch, so each one is a step. */
 const signIn = (add: string[], password: string, session?: string): Step[] => [
   ...[...add, 'Sign in'].flatMap((name): Step[] => [
-    ...(name === 'Sign in' ? [((_said, body) => browser(body, `fill ${markOf(body, 'Email')} lea@shop.test; fill ${markOf(body, 'Password')} ${password}`, session)) as Step] : []),
-    (_said, body) => browser(body, `click ${markOf(body, name)}`, session),
+    ...(name === 'Sign in' ? [((_said, body) => useBrowser(body, `fill ${markOf(body, 'Email')} lea@shop.test; fill ${markOf(body, 'Password')} ${password}`, session)) as Step] : []),
+    (_said, body) => useBrowser(body, `click ${markOf(body, name)}`, session),
   ]),
 ]
-const open = (session: string): Step => (_said, body) => browser(body, `navigate ${/The application runs at (http:\/\/\S+?)\. /.exec(firstUserText(body))?.[1] ?? 'missing'}`, session)
-const look = (session?: string): Step => (_said, body) => browser(body, 'snapshot', session)
-const read = (session?: string): Step => (_said, body) => browser(body, READ_PAGE, session)
+const open = (session: string): Step => (_said, body) => useBrowser(body, `navigate ${/The application runs at (http:\/\/\S+?)\. /.exec(firstUserText(body))?.[1] ?? 'missing'}`, session)
+const look = (session?: string): Step => (_said, body) => useBrowser(body, 'snapshot', session)
+const read = (session?: string): Step => (_said, body) => useBrowser(body, READ_PAGE, session)
 
 /** Uses the shop as a person with two devices would, and says what it sees. */
 const USE_THE_SHOP: Step[] = [
   look(),
   ...signIn(['Add a rain jacket', 'Add walking socks'], 'LOCAL_LEA_PASSWORD'),
-  (_said, body) => browser(body, 'wait text "Signed in as" 5000'),
+  (_said, body) => useBrowser(body, 'wait text "Signed in as" 5000'),
   open('phone'),
   look('phone'),
   ...signIn(['Add a lamp', 'Add walking socks', 'Add walking socks'], 'LOCAL_LEA_PASSWORD', 'phone'),
-  (_said, body) => browser(body, 'wait text "Signed in as" 5000', 'phone'),
+  (_said, body) => useBrowser(body, 'wait text "Signed in as" 5000', 'phone'),
   read('phone'),
   (said, body) => {
     const all = ['Rain jacket: 1', 'Lamp: 1', 'Walking socks'].every((thing) => said.includes(thing))
@@ -81,10 +83,10 @@ const USE_THE_SHOP: Step[] = [
   open('guest'),
   look('guest'),
   ...signIn(['Add a lamp'], 'not-the-password', 'guest'),
-  (_said, body) => browser(body, 'wait text "do not fit together" 5000', 'guest'),
+  (_said, body) => useBrowser(body, 'wait text "do not fit together" 5000', 'guest'),
   read('guest'),
   (said, body) => found(body, said.includes('Lamp: 1') && said.includes('do not fit together') ? 'holds' : 'does_not_hold', 'Signed in with a wrong password: the lamp is still in the basket.', { line: 3 }),
-  (_said, body) => browser(body, 'window-resize 390 844'),
+  (_said, body) => useBrowser(body, 'window-resize 390 844'),
   read(),
   (said, body) => found(body, said.includes('Your basket') ? 'holds' : 'does_not_hold', 'The basket is there in the window of a phone.', { also: 'Looking at the basket on a phone' }),
   (_said, body) => call(body, /attempt_completion$/, { result: 'Signed in on two devices and once with a wrong password.' }),
@@ -174,6 +176,8 @@ test('a shop is tried out by an agent that does not know the change: what does n
     await expect(step).toHaveAttribute('data-state', 'done')
     await expect(step).toContainText('All 3 "Done when" lines hold')
     await expect(step).toContainText('Signed in on two devices and once with a wrong password.')
+    // the words of the agent stand there as it wrote them: "password: the lamp" names no password
+    await expect(card(page)).toContainText('Signed in with a wrong password: the lamp is still in the basket.')
     await expect(card(page).locator('[data-run-tried-refused]')).toContainText('cdn.example.com')
     await expectNoSeriousViolations(page)
     await page.screenshot({ path: testInfo.outputPath('page.png'), fullPage: true })
@@ -218,38 +222,35 @@ test('a shop is tried out by an agent that does not know the change: what does n
   }
 })
 
-test('a shop, an admin page and an API are started, with a start file and without; one that ends at once does not hold the run up', async ({ page, browser: engine, specsTeam, fakeGithub, scriptedModel }, testInfo) => {
-  test.setTimeout(900_000)
-  const [shop, admin, orders] = DEMO_APPLICATIONS as [typeof DEMO_APPLICATIONS[number], typeof DEMO_APPLICATIONS[number], typeof DEMO_APPLICATIONS[number]]
-  // without a start file: the shop's package.json says it, the agent read the API's README, and nobody knows that the admin page needs data first
-  const runs = [
-    ...DEMO_APPLICATIONS.map((app) => ({ app, write: `${app.build} && ${app.start}`, says: {}, isStarted: true })),
-    { app: shop, write: shop.build, says: {}, isStarted: true },
-    { app: orders, write: orders.build, says: { start: 'node orders.mjs', kind: 'api', path: '/orders' }, isStarted: true },
-    { app: admin, write: admin.build, says: { start: 'node admin.mjs', port: 4517 }, isStarted: false },
-    { app: { ...shop, name: 'nothing that starts' }, write: writeFile('notes.txt', 'Nothing starts here.'), says: {}, isStarted: false },
-  ].map((run, i) => ({ ...run, key: `${KEY}-${i + 1}`, title: `${run.app.name} ${i + 1}` }))
+interface TriedRun {
+  title: string
+  lines: readonly string[]
+  /** The command that builds it, and what the building agent says about how it starts. */
+  write: string
+  says?: Record<string, unknown>
+  /** What the agent that tries it does. */
+  steps: readonly Step[]
+}
+
+/** Runs of one workspace beside each other, each of which builds an application, has it tried out and reports. Answers them when all have ended. */
+async function runAll({ page, browser: engine, specsTeam, fakeGithub, scriptedModel }: Pick<Parameters<Parameters<typeof test>[2]>[0], 'page' | 'browser' | 'specsTeam' | 'fakeGithub' | 'scriptedModel'>, runs: readonly TriedRun[], look: (ended: CloudRun[], open: (i: number) => Promise<void>) => Promise<void>): Promise<void> {
+  const keyOf = (i: number) => `${KEY}-${i + 1}`
   const model = await scriptedModel((body) => {
     const first = firstUserText(body)
-    if (isTester(body)) {
-      const { app } = runs.find((run) => first.includes(run.title))!
-      switch (stepOf(body)) {
-        case 0: return browser(body, [...app.use])
-        case 1: return found(body, answered(body).includes(app.sees) ? 'holds' : 'does_not_hold', `It answered with ${app.sees.replaceAll('"', '')}.`, { line: 1 })
-        default: return stepOf(body) < 4 ? call(body, /attempt_completion$/, { result: 'Looked at it once.' }) : { content: 'Done.' }
-      }
-    }
+    const i = runs.findIndex(({ title }) => first.includes(title))
+    // counted over the whole conversation: a message of the app in the middle does not begin the work again
+    const done = toolResultTexts(body).length
+    if (isTester(body)) return runs[i]!.steps[done]?.(answered(body), body) ?? { content: 'Looks good to me!' }
     const who = askedBy(body)
     if (who === 'reviewer') return { content: autoModeVerdict('allow') }
     if (who === 'coordinator') return { content: 'NO_REPLY' }
     if (who !== 'thread') return undefined
-    const run = runs.find(({ title }) => first.includes(title))!
-    switch (stepOf(body)) {
-      case 0: return bash(body, run.write)
+    switch (done) {
+      case 0: return bash(body, runs[i]!.write)
       case 1: return call(body, /report_step$/, { step: 'tests', state: 'not_possible', summary: 'There are no tests here.' })
-      case 2: return call(body, /try_it_out$/, run.says)
-      case 3: return bash(body, `git add -A && git commit -qm '${run.key}: ${run.app.name}'`)
-      case 4: case 5: return call(body, /report_to_project$/, { outcome: 'finished', summary: 'Built.', did: 'Built and tried out.' })
+      case 2: return call(body, /try_it_out$/, runs[i]!.says ?? {})
+      case 3: return bash(body, `git add -A && git commit -qm '${keyOf(i)}: ${runs[i]!.title}'`)
+      case 4: return call(body, /report_to_project$/, { outcome: 'finished', summary: 'Built.', did: 'Built and tried out.' })
       default: return { content: 'Reported.' }
     }
   }, { reply: 'OK.' })
@@ -261,31 +262,101 @@ test('a shop, an admin page and an API are started, with a start file and withou
     await startThreadsWithoutAsking(page, route)
     const repo = installed.repositories[0]!
     const client = clientOf(team)
-    await projectWith(client, org, repo.id, KEY, runs.map(({ app, title }) => ({ title, purpose: 'To see it start.', acceptance: [app.line] })))
-    const ids = new Map<string, string>()
-    for (const { key } of runs) ids.set(key, (await client.call('specs.cloudRuns.create', { params: { orgId: org.id, key }, body: { workspaceId: workspace.id, repositoryId: repo.id, openPullRequest: false } })).run.id)
-    const now = async () => Promise.all(runs.map(({ key }) => runOf(client, org, ids.get(key)!)))
+    await projectWith(client, org, repo.id, KEY, runs.map(({ title, lines }) => ({ title, purpose: 'To see it tried out.', acceptance: [...lines] })))
+    const ids: string[] = []
+    for (const i of runs.keys()) ids.push((await client.call('specs.cloudRuns.create', { params: { orgId: org.id, key: keyOf(i) }, body: { workspaceId: workspace.id, repositoryId: repo.id, openPullRequest: false } })).run.id)
+    const now = () => Promise.all(ids.map((id) => runOf(client, org, id)))
     await expect.poll(async () => (await now()).filter((run) => run.status !== 'finished').map((run) => `${run.itemKey} ${run.status}`), { timeout: 780_000, intervals: [3_000] }).toEqual([])
     const ended = await now()
-    const step = (run: CloudRun) => run.steps.find((s) => s.step === 'try')!
-    expect(ended.map((run, i) => [runs[i]!.title, run.tries[0]?.state, step(run).state, step(run).reason])).toEqual(
-      runs.map(({ title, isStarted }) => [title, isStarted ? 'tried' : 'not_started', isStarted ? 'done' : 'not_possible', isStarted ? null : 'not_started']))
-    expect(ended.filter((run) => run.tries[0]?.state === 'tried').map((run) => run.tries[0]!.kind)).toEqual(['web', 'web', 'api', 'web', 'api'])
-    expect(step(ended[5]!).summary).toMatch(/^The application could not be started: `node admin\.mjs` ended with exit code 1 before it answered \(.*ENOENT/)
-    expect(step(ended[6]!).summary).toBe('The application could not be started: nobody has said how it starts: the workstream has no run command, and the repository has no .nexgile/start.json.')
-    // an API has no pages, so nothing of it was recorded and nobody looked for a phone
-    expect(ended[2]!.tries[0]).toMatchObject({ recordingSeconds: null, phone: false })
-    for (const [i, run] of ended.entries()) testInfo.annotations.push({ type: runs[i]!.title, description: `${run.tries[0]!.state}, ${step(run).seconds} s: ${step(run).summary}` })
-    // each says it on its page
+    for (const [i, run] of ended.entries()) test.info().annotations.push({ type: runs[i]!.title, description: `${run.tries[0]?.state}, ${tryStep(run).seconds} s: ${tryStep(run).summary}` })
     await setNewScreens(team, true)
-    for (const i of [2, 5]) {
-      await openShown(page, team, `${specsPaths.item(org.slug, KEY, runs[i]!.key)}/runs/${ids.get(runs[i]!.key)}`, page.locator('[data-run-did]'))
-      await expect(page.locator('[data-run-done-when]')).toHaveCount(i === 2 ? 1 : 0)
-      await expect(page.locator('.run-page')).toContainText(i === 2 ? 'Tried with requests to the running application' : 'The application could not be started: ')
-    }
+    await look(ended, (i) => openShown(page, team, `${specsPaths.item(org.slug, KEY, keyOf(i))}/runs/${ids[i]}`, page.locator('[data-run-did]')))
+    expect(model.requests.filter((request) => MADE_PASSWORD.test(JSON.stringify(request)))).toEqual([])
   } finally {
     await setFlag('specs.run_check', '--remove-deny-org', org.slug)
     await page.close()
     await deleteWorkspaces(org)
   }
+}
+const tryStep = (run: CloudRun) => run.steps.find((s) => s.step === 'try')!
+const ends = (result: string): Step => (_said, body) => call(body, /attempt_completion$/, { result })
+
+test('a shop, an admin page and an API are started, with a start file and without; one that ends at once does not hold the run up', async ({ page, browser, specsTeam, fakeGithub, scriptedModel }) => {
+  test.setTimeout(900_000)
+  const [shop, admin, orders] = DEMO_APPLICATIONS as [typeof DEMO_APPLICATIONS[number], typeof DEMO_APPLICATIONS[number], typeof DEMO_APPLICATIONS[number]]
+  // without a start file: the shop's package.json says it, the agent read the API's README, and nobody knows that the admin page needs data first
+  const runs = [
+    ...DEMO_APPLICATIONS.map((app) => ({ app, write: `${app.build} && ${app.start}`, says: {}, isStarted: true })),
+    { app: shop, write: shop.build, says: {}, isStarted: true },
+    { app: orders, write: orders.build, says: { start: 'node orders.mjs', kind: 'api', path: '/orders' }, isStarted: true },
+    { app: admin, write: admin.build, says: { start: 'node admin.mjs', port: 4517 }, isStarted: false },
+    { app: { ...shop, name: 'nothing that starts' }, write: writeFile('notes.txt', 'Nothing starts here.'), says: {}, isStarted: false },
+  ].map((run, i) => ({
+    ...run,
+    title: `${run.app.name} ${i + 1}`,
+    lines: [run.app.line],
+    steps: [
+      (_said, body) => useBrowser(body, [...run.app.use]),
+      (said, body) => found(body, said.includes(run.app.sees) ? 'holds' : 'does_not_hold', `It answered with ${run.app.sees.replaceAll('"', '')}.`, { line: 1 }),
+      ends('Looked at it once.'), ends('Looked at it once.'),
+    ] as Step[],
+  }))
+  await runAll({ page, browser, specsTeam, fakeGithub, scriptedModel }, runs, async (ended, open) => {
+    expect(ended.map((run, i) => [runs[i]!.title, run.tries[0]?.state, tryStep(run).state, tryStep(run).reason])).toEqual(
+      runs.map(({ title, isStarted }) => [title, isStarted ? 'tried' : 'not_started', isStarted ? 'done' : 'not_possible', isStarted ? null : 'not_started']))
+    expect(ended.filter((run) => run.tries[0]?.state === 'tried').map((run) => run.tries[0]!.kind)).toEqual(['web', 'web', 'api', 'web', 'api'])
+    expect(tryStep(ended[5]!).summary).toMatch(/^The application could not be started: `node admin\.mjs` ended with exit code 1 before it answered \(.*ENOENT/)
+    expect(tryStep(ended[6]!).summary).toBe('The application could not be started: nobody has said how it starts: the workstream has no run command, and the repository has no .nexgile/start.json.')
+    // an API has no pages, so nothing of it was recorded and nobody looked for a phone
+    expect(ended[2]!.tries[0]).toMatchObject({ recordingSeconds: null, phone: false })
+    // each says it on its page
+    for (const i of [2, 5]) {
+      await open(i)
+      await expect(page.locator('[data-run-done-when]')).toHaveCount(i === 2 ? 1 : 0)
+      await expect(page.locator('.run-page')).toContainText(i === 2 ? 'Tried with requests to the running application' : 'The application could not be started: ')
+    }
+  })
+})
+
+test('what goes wrong in the middle is said, and holds no run up: an application that ends, a page that hangs, one that starts late, a sign-in that is not possible, an agent that says nothing', async ({ page, browser, specsTeam, fakeGithub, scriptedModel }) => {
+  test.setTimeout(900_000)
+  const files = writeFile('till.mjs', TILL)
+  const till = `${files} && ${startFile({ start: 'node till.mjs' })}`
+  const press = (name: string): Step => (_said, body) => useBrowser(body, `click ${markOf(body, name)}`)
+  const couldNot = (line: number, sentence: string): Step => (_said, body) => found(body, 'could_not_try', sentence, { line })
+  const runs: TriedRun[] = [
+    { title: 'It ends when somebody pays', lines: ['Paying is confirmed', 'The till counts what was paid'], write: till, steps: [
+      look(), press('Pay'), (_said, body) => useBrowser(body, ['evaluate', 'fetch("/").then(() => "open", () => "closed")']), (_said, body) => found(body, 'does_not_hold', 'Pressed Pay, and nothing answered any more.', { line: 1 }), ends('Paid once.'), ends('Paid once.'),
+    ] },
+    { title: 'Its page hangs', lines: ['Counting shows a sum', 'The job runs at 03:10'], write: till, steps: [
+      look(), press('Count'), couldNot(1, 'Pressed Count, and the page did not answer any more.'), couldNot(2, 'No page shows when a job runs.'), ends('Pressed Count once.'), ends('Pressed Count once.'),
+    ] },
+    { title: 'It needs three minutes', lines: ['The till opens'], write: `${files} && ${startFile({ start: 'sleep 180 && exec node till.mjs', waitSeconds: 300 })}`, steps: [
+      look(), (said, body) => found(body, said.includes('Till') ? 'holds' : 'does_not_hold', 'The till is open.', { line: 1 }), ends('Opened the till.'), ends('Opened the till.'),
+    ] },
+    { title: 'Its account is not approved', lines: ['Max finds the till after signing in'], write: `${till} && ${SECRET_ACCOUNT}`, steps: [
+      look(), (_said, body) => useBrowser(body, 'type LOCAL_MAX_PASSWORD'), (said, body) => found(body, 'could_not_try', said.includes('nobody approved') ? 'The test account is not approved.' : `It was typed: ${said}`, { line: 1 }), ends('Tried to sign in.'), ends('Tried to sign in.'),
+    ] },
+    { title: 'Nobody says anything', lines: ['The till opens'], write: till, steps: [] },
+    { title: 'The model refuses', lines: ['The till opens'], write: till, steps: [() => ({ error: { status: 401, message: 'You have reached your limit for today.' } })] },
+  ]
+  await runAll({ page, browser, specsTeam, fakeGithub, scriptedModel }, runs, async (ended, open) => {
+    const [endsEarly, hangs, late, notApproved, silent, refused] = ended.map((run) => run.tries[0]!) as [CloudRun['tries'][number], CloudRun['tries'][number], CloudRun['tries'][number], CloudRun['tries'][number], CloudRun['tries'][number], CloudRun['tries'][number]]
+    const said = (tried: CloudRun['tries'][number]) => [tried.state, ...tried.lines.map((line) => `${line.result}: ${line.sentence}`)]
+    expect(said(endsEarly)).toEqual(['tried', 'does_not_hold: Pressed Pay, and nothing answered any more.', 'could_not_try: The application ended before this was tried.'])
+    expect(said(hangs)).toEqual(['tried', 'could_not_try: Pressed Count, and the page did not answer any more.', 'could_not_try: No page shows when a job runs.'])
+    expect(said(late)).toEqual(['tried', 'holds: The till is open.'])
+    expect(tryStep(ended[2]!).seconds!).toBeGreaterThanOrEqual(180)
+    expect(said(notApproved)).toEqual(['tried', 'could_not_try: The test account is not approved.'])
+    expect(silent).toMatchObject({ state: 'not_tried', why: 'the agent that tries it out said nothing about any line' })
+    expect(refused).toMatchObject({ state: 'not_tried', why: expect.stringContaining('the agent that tries it out could not work') })
+    // what the page tells an agent opens nothing: nothing outside was asked for
+    expect(ended.flatMap((run) => run.tries[0]!.refused)).toEqual([])
+    await open(0)
+    await expect(page.locator('[data-run-done-when]')).toContainText('Pressed Pay, and nothing answered any more.')
+    await page.screenshot({ path: test.info().outputPath('ended.png'), fullPage: true })
+    await open(5)
+    await expect(page.locator('[data-run-step="try"]').first()).toContainText('could not work')
+    await page.screenshot({ path: test.info().outputPath('refused.png'), fullPage: true })
+  })
 })

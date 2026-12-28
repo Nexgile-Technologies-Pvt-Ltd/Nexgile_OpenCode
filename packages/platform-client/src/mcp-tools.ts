@@ -2645,7 +2645,8 @@ const ProposeDocumentInput = z.strictObject({
     .describe('product, steering, system_design and feature only: the file name, such as tech or billing-service (default: made from the title)'),
   specType: SpecTypeSchema.optional().describe('spec only: feature (the default) or bugfix'),
   flow: SpecFlowSchema.optional().describe('spec only: requirements-first (the default), design-first or quick; a bugfix spec always has the bugfix flow'),
-  scope: DesignScopeSchema.optional().describe('system_design only: overview (the default), service or module'),
+  // MAP-4: the design of a feature is made on that feature's page, from its finished specs
+  scope: DesignScopeSchema.exclude(['feature']).optional().describe('system_design only: overview (the default), service or module'),
   parent: z
     .string()
     .max(64)

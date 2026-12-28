@@ -65,6 +65,8 @@ export function noteDocumentTitle(name: string): string {
 const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
 
 export interface NoteDocumentInput {
+  /** The document's id, for whoever named it already; else a new one. */
+  id?: string
   fileId: string
   /** The note's project; null for one of the organisation's own notes. */
   projectId: string | null
@@ -85,7 +87,7 @@ export async function createNoteDocument(tx: OrgTx, audit: AuditSink | undefined
   const markdown = input.markdown.replace(/\u0000/g, '')
   const sha = sha256Hex(markdown)
   const size = Buffer.byteLength(markdown, 'utf8')
-  const id = Bun.randomUUIDv7()
+  const id = input.id ?? Bun.randomUUIDv7()
   await tx.named('knowledge.documents.insert')`
     insert into spec_documents (id, org_id, project_id, spec_id, kind, name, title, markdown, markdown_sha256, size_bytes, created_at, updated_at)
     values (${id}, ${tx.orgId}, ${projectId}, null, 'knowledge', ${noteDocumentName(input.fileId)}, ${noteDocumentTitle(input.name)}, ${markdown}, ${sha}, ${size}, ${input.now}, ${input.now})`

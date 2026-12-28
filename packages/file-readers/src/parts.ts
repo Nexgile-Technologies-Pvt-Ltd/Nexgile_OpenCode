@@ -1,5 +1,5 @@
 /** What a reader gives of a file that it reads part by part (DRD-12): a page of a PDF, a chapter of a long Word file, a piece of a long text. */
-import type { ReadingNote } from './notes.ts'
+import type { Holds, ReadingNote } from './notes.ts'
 import type { FilePicture } from './pictures.ts'
 
 export interface ReadPart {
@@ -9,6 +9,7 @@ export interface ReadPart {
   pictures: FilePicture[]
   /** Letters and digits of the file's own text (`contentCharacters`). */
   characters: number
+  holds?: Holds
   /** A page of a PDF that is a picture of text (DRD-5). */
   scanned?: boolean
   /** The text with what `markdown` leaves out, for whoever looks for personal data only (`Converted.whole`). */

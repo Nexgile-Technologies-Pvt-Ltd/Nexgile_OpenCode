@@ -5,6 +5,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { OLD_SPEC_LIMITS, type OldSpecPause, type OldSpecPlanState } from '@nexgile/platform-client'
 import { KNOWLEDGE_IMAGE_CONTENT_TYPES } from '@nexgile/platform-client/schemas/specs-knowledge'
+import type { SaidDifference } from '@nexgile/spec-model/old-spec-kinds'
 import { knowledgeReadScopes } from '../../knowledge/authz.ts'
 import type { SimilarPair } from '../../knowledge/copies/groups.ts'
 import { keptAmong } from '../../knowledge/labels/kept.ts'
@@ -75,6 +76,16 @@ export interface FindingRow {
   codeState: 'found' | 'otherwise' | 'not_found' | 'not_looked' | null
   code: CodePlace[]
   agentJobId: string | null
+  /** OLD-4: of which kind the difference is; null when neither a document nor the code says otherwise. */
+  difference: SaidDifference | null
+  /** What the old file says nothing about. */
+  silent: string | null
+  page: number | null
+  /** The largest amount of money that either side names. */
+  amount: number | null
+  /** SHA-256 of the sentences that the two sides stand on, by which a decision finds them again (known.ts). */
+  oldKeys: string[]
+  nowKeys: string[]
 }
 
 // ---- plans ----
@@ -229,7 +240,8 @@ export async function similarPairs(tx: OrgTx, ids: readonly string[]): Promise<S
 
 const FINDING = (tx: OrgTx) => tx.fragment`
   x.id, x.plan_file_id as "planFileId", x.same_id as "sameId", x.kind, x.title, x.quote, x.heading_path as "headingPath", x.document_id as "documentId", x.rule_id as "ruleId", x.document_quote as "documentQuote",
-  x.document_heading as "documentHeading", x.point_id as "pointId", x.point_state as "pointState", x.point_error as "pointError", x.code_state as "codeState", x.code, x.agent_job_id as "agentJobId"`
+  x.document_heading as "documentHeading", x.point_id as "pointId", x.point_state as "pointState", x.point_error as "pointError", x.code_state as "codeState", x.code, x.agent_job_id as "agentJobId",
+  x.difference, x.silent, x.page, x.amount::float8 as amount, x.old_keys as "oldKeys", x.now_keys as "nowKeys"`
 
 /** The findings of some files of a plan, the oldest first. */
 export async function findingsOf(tx: OrgTx, planFileIds: readonly string[]): Promise<FindingRow[]> {
@@ -241,12 +253,13 @@ export async function insertFindings(tx: OrgTx, plan: Pick<PlanRow, 'id' | 'proj
   if (findings.length === 0) return
   await tx.named('specs.old_specs.findings_insert')`
     insert into old_spec_findings (id, org_id, project_id, plan_id, plan_file_id, same_id, kind, title, quote, heading_path, document_id, rule_id, document_quote, document_heading, point_id, point_state, point_error,
-      code_state, code, agent_job_id, created_at)
+      code_state, code, agent_job_id, difference, silent, page, amount, old_keys, now_keys, created_at)
     select w.id, ${tx.orgId}, ${plan.projectId}, ${plan.id}, w."planFileId", w."sameId", w.kind, w.title, w.quote, array(select jsonb_array_elements_text(w."headingPath")), w."documentId", w."ruleId", w."documentQuote",
-      w."documentHeading", w."pointId", w."pointState", w."pointError", w."codeState", w.code, w."agentJobId", ${at}
+      w."documentHeading", w."pointId", w."pointState", w."pointError", w."codeState", w.code, w."agentJobId", w.difference, w.silent, w.page, w.amount,
+      array(select jsonb_array_elements_text(w."oldKeys")), array(select jsonb_array_elements_text(w."nowKeys")), ${at}
     from jsonb_to_recordset((${{ v: findings }}::jsonb) -> 'v')
       as w(id uuid, "planFileId" uuid, "sameId" uuid, kind text, title text, quote text, "headingPath" jsonb, "documentId" uuid, "ruleId" uuid, "documentQuote" text, "documentHeading" text, "pointId" uuid, "pointState" text,
-           "pointError" text, "codeState" text, code jsonb, "agentJobId" uuid)`
+           "pointError" text, "codeState" text, code jsonb, "agentJobId" uuid, difference text, silent text, page int, amount numeric, "oldKeys" jsonb, "nowKeys" jsonb)`
 }
 
 /** The findings of a file that is compared again, or those of its first part. */
@@ -261,6 +274,9 @@ export async function deleteFindings(tx: OrgTx, planFileId: string): Promise<voi
 export async function forgetOldSpec(tx: OrgTx, fileId: string): Promise<void> {
   await tx.named('specs.old_specs.findings_forget')`
     delete from old_spec_findings x using old_spec_files o where o.org_id = ${tx.orgId} and o.file_id = ${fileId} and x.org_id = o.org_id and x.plan_file_id = o.id`
+  // OLD-4: a rule that only this file has too is looked for in the others again
+  await tx.named('specs.old_specs.rules_forget')`
+    delete from old_spec_rules k using old_spec_files o where o.org_id = ${tx.orgId} and o.file_id = ${fileId} and k.org_id = o.org_id and k.plan_file_id = o.id`
   await tx.named('specs.old_specs.file_forget')`
     update old_spec_files set state = 'left_out', reason = 'label', copy_of = null, version = null, read_to = 0, characters = 0, covered = null, unproven = 0, tries = 0, error = null, compared_at = null, updated_at = now()
     where org_id = ${tx.orgId} and file_id = ${fileId} and state <> 'comparing'`

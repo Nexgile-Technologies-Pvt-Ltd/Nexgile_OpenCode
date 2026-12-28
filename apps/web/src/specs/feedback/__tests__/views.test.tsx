@@ -121,7 +121,9 @@ describe('the public form', () => {
 
   test("the post carries name and email only on a form open to everyone, and a filled honeypot as it was", () => {
     const values = { title: 'T', body: 'B', name: ' Rae ', email: ' rae@example.com ', website: '' }
-    expect(publicFormBody(values, true)).toEqual({ title: 'T', body: 'B', name: 'Rae', email: 'rae@example.com' })
+    expect(publicFormBody(values, true)).toEqual({ title: 'T', body: 'B', name: 'Rae', email: 'rae@example.com', agreed: true })
+    // FDB-3: without an address there is nothing to agree to
+    expect(publicFormBody({ ...values, email: '  ' }, true)).toEqual({ title: 'T', body: 'B', name: 'Rae' })
     expect(publicFormBody(values, false)).toEqual({ title: 'T', body: 'B' })
     expect(publicFormBody({ ...values, website: 'http://spam' }, false)).toEqual({ title: 'T', body: 'B', website: 'http://spam' })
   })

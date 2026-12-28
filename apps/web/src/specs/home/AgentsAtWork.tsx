@@ -85,8 +85,9 @@ function Line({ work, place, now, locale }: { work: AgentWork; place: HomePlace;
   const { t } = useTranslation()
   const { icon: Icon, look } = STATE_ICONS[work.state]
   const parts = workParts(work, t, locale)
-  // The pull request stands at the end, behind the words that lead to the run
-  const at = parts.findIndex((part) => part.is === 'pullRequest')
+  // The pull request stands at the end, behind the words that lead to the run; the comma between them is of neither link
+  const pullRequest = parts.findIndex((part) => part.is === 'pullRequest')
+  const at = pullRequest > 1 && parts[pullRequest - 1]!.is === 'plain' ? pullRequest - 1 : pullRequest
   const [own, behind] = at < 0 ? [parts, []] : [parts.slice(0, at), parts.slice(at)]
   const href = workHref(work, place)
   const below = belowWords(work, t, locale)
@@ -94,9 +95,9 @@ function Line({ work, place, now, locale }: { work: AgentWork; place: HomePlace;
   // "Built SHOP-1" leaves out what SHOP-1 is, which the name of the link still says
   const whole = work.kind === 'cloud_run' && work.item ? `${work.item.key} ${work.item.title}` : undefined
   return (
-    <li className="relative flex min-w-0 items-start gap-2.5 py-2" data-work={work.id} data-work-kind={work.kind} data-work-state={work.state}>
+    <li className={`relative flex min-w-0 items-start gap-2.5 py-2 ${THUMB}`} data-work={work.id} data-work-kind={work.kind} data-work-state={work.state}>
       <Icon aria-hidden="true" className={`mt-1 size-4 shrink-0 ${look}`} />
-      <div className={`flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 ${THUMB}`}>
+      <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
         <p className="min-w-0 max-w-full text-label wrap-anywhere" data-work-words="">
           {href === null
             ? <Words parts={own} />

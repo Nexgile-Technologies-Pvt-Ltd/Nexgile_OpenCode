@@ -11,6 +11,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { nameOfRun } from '../name.ts'
+import { Cost } from './Cost.tsx'
 import { PartOf } from './PartOf.tsx'
 import { StateMark } from './StateMark.tsx'
 import { useTimes } from './useTimes.ts'
@@ -100,7 +101,7 @@ export function RunList({ area }: Pick<ConsolePageProps, 'area'>) {
               <li key={run.id} className="grid gap-x-4 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_9rem_12rem]">
                 <div className="min-w-0">
                   <Link to={areaPath(area.id, 'runs', run.id)} className="font-medium break-words underline-offset-2 hover:underline">
-                    {nameOfRun(run)}
+                    {visible(nameOfRun(run))}
                   </Link>
                   <p className="text-label break-words text-secondary">
                     {visible(run.workflowTitle ?? run.workflow)} · {run.package}
@@ -131,11 +132,4 @@ export function RunList({ area }: Pick<ConsolePageProps, 'area'>) {
       </KnownPart>
     </Page>
   )
-}
-
-export function Cost({ usd }: { usd: string }) {
-  const { t, language } = useTexts()
-  if (Number(usd) === 0) return null
-  const amount = new Intl.NumberFormat(language === 'en' ? 'en-GB' : 'de-DE', { style: 'currency', currency: 'USD', currencyDisplay: 'code', minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(Number(usd))
-  return <p>{t('runs.cost', { amount })}</p>
 }

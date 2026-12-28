@@ -87,7 +87,7 @@ export const PLACES: readonly Place[] = [
   { id: 'product', name: 'specs.project.tabs.product', icon: Boxes, path: (org, { key }) => productPath(org, key), tab: { words: 'specs.project.tabs.product', icon: Boxes } },
   // DOC-1: the project's living feature documents
   { id: 'features', name: 'specs.project.tabs.features', icon: Layers3, path: (org, { key }) => featuresPath(org, key), tab: { words: 'specs.project.tabs.features', icon: Layers3 } },
-  { id: 'design', name: 'specs.menu.place.designs', icon: Palette, letter: 'd', path: (org, { key }) => designPath(org, key), tab: { words: 'specs.project.tabs.design', icon: Palette } },
+  { id: 'design', name: 'specs.menu.place.designs', icon: Network, letter: 'd', path: (org, { key }) => designPath(org, key), tab: { words: 'specs.project.tabs.design', icon: Palette } },
   // SSK-1: the project's skills for its agent
   { id: 'skills', name: 'specs.project.tabs.skills', icon: Sparkles, letter: 's', path: (org, { key }) => skillsPath(org, key), tab: { words: 'specs.project.tabs.skills', icon: Sparkles } },
   // SAG-09: the person's own chats with the project's agent, and those shared with them

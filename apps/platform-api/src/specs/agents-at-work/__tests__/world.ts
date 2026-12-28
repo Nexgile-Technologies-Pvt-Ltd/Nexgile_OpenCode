@@ -59,8 +59,9 @@ export interface CloudOf extends Of {
   story?: string
   /** The steps of its round, as `<step>:<state>`. */
   steps?: string[]
-  /** It was tried out in the running application, with a recording this long. */
+  /** It was tried out in the running application, with a video this long that can be watched, or that is `gone` after its days. */
   recorded?: number
+  isVideoGone?: boolean
 }
 export async function aCloudRun(sql: Admin, o: WorkFor, at: { workspaceId: string; repositoryId: string }, of: CloudOf = {}): Promise<string> {
   const run = id()
@@ -80,6 +81,11 @@ export async function aCloudRun(sql: Admin, o: WorkFor, at: { workspaceId: strin
   if (of.recorded !== undefined) {
     await sql`insert into work_item_run_tries (org_id, run_id, round, time, state, kind, lines, recording_seconds, tried_at)
       values (${o.orgId}, ${run}, 1, 1, 'tried', 'web', ${[{ n: 1, text: SECRET, result: 'yes' }]}::jsonb, ${of.recorded}, ${began})`
+    const [film, video] = [id(), id()]
+    await sql`insert into objects (id, org_id, class, bucket, key, file_name, content_type, size_bytes, state, created_at, ready_at)
+      values (${video}, ${o.orgId}, 'run_film', 'objects', ${`orgs/${o.orgId}/run_film/${video}`}, 'video.webm', 'video/webm', 10, 'ready', ${began}, ${began})`
+    await sql`insert into work_item_run_films (id, org_id, run_id, round, time, tried_at, width, height, seconds, video_bytes, video_sha256, video_id, picture_token, created_at, arrived_at)
+      values (${film}, ${o.orgId}, ${run}, 1, 1, ${began}, 1280, 720, ${of.recorded}, 10, ${'0'.repeat(64)}, ${video}, ${`a-token-of-the-film-${film}`}, ${began}, ${of.isVideoGone ? new Date(began.getTime() - 90 * 86_400_000) : began})`
   }
   return run
 }

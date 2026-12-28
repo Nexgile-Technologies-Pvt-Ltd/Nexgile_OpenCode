@@ -90,7 +90,7 @@ describe('the step that tries it out', () => {
     const thread = { id: 'thr_1', workItem: { runId: 'run_1' }, runSteps: r }
     expect(workItemThreadTry(thread)).toBeNull()
     r.tries = 2
-    r.tryOut = tried({ tree: 'abc', sessionId: 's1', refused: ['shop.example'], recording: { file: '/x/a.webm', seconds: 61.4 } })
+    r.tryOut = tried({ tree: 'abc', sessionId: 's1', refused: ['shop.example'], film: { width: 1280, height: 720, video: { file: '1-2.webm', seconds: 61.4, bytes: 9 }, pictures: [], steps: [] } })
     const told = workItemThreadTry(thread)!
     expect(told).toEqual({
       runId: 'run_1', threadId: 'thr_1', round: 1, time: 2, state: 'tried', kind: 'web', phone: true, refused: ['shop.example'], recordingSeconds: 61, at: at(20), extras: [],

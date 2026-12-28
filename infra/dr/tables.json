@@ -215,6 +215,9 @@
   "drift_checks": {
     "optional": true
   },
+  "drift_difference_asks": {
+    "optional": true
+  },
   "drift_difference_findings": {
     "optional": true
   },
@@ -343,7 +346,16 @@
   "feedback_theme_labels": {
     "optional": true
   },
+  "feedback_theme_lives": {
+    "optional": true
+  },
   "feedback_theme_verdicts": {
+    "optional": true
+  },
+  "feedback_told": {
+    "optional": true
+  },
+  "feedback_told_items": {
     "optional": true
   },
   "feedback_themes": {
@@ -411,6 +423,9 @@
     "optional": true
   },
   "knowledge_connections": {
+    "optional": true
+  },
+  "knowledge_deletions": {
     "optional": true
   },
   "knowledge_files": {
@@ -582,6 +597,9 @@
   "objects": {
     "optional": true
   },
+  "old_spec_decisions": {
+    "optional": true
+  },
   "old_spec_files": {
     "optional": true
   },
@@ -589,6 +607,9 @@
     "optional": true
   },
   "old_spec_plans": {
+    "optional": true
+  },
+  "old_spec_rules": {
     "optional": true
   },
   "old_system_repositories": {
@@ -661,6 +682,15 @@
     "optional": true
   },
   "org_slugs": {
+    "optional": true
+  },
+  "org_unit_people": {
+    "optional": true
+  },
+  "org_unit_rules": {
+    "optional": true
+  },
+  "org_units": {
     "optional": true
   },
   "org_word_templates": {
@@ -902,6 +932,21 @@
   "rule_verdicts": {
     "optional": true
   },
+  "rule_sample_grades": {
+    "optional": true
+  },
+  "rule_sample_layers": {
+    "optional": true
+  },
+  "rule_sample_people": {
+    "optional": true
+  },
+  "rule_sample_rules": {
+    "optional": true
+  },
+  "rule_samples": {
+    "optional": true
+  },
   "rule_sightings": {
     "optional": true
   },
@@ -1032,6 +1077,9 @@
     "optional": true
   },
   "spec_design_files": {
+    "optional": true
+  },
+  "spec_design_updates": {
     "optional": true
   },
   "spec_doc_clients": {
@@ -1185,6 +1233,9 @@
     "optional": true
   },
   "spec_security_contacts": {
+    "optional": true
+  },
+  "spec_skill_uses": {
     "optional": true
   },
   "spec_suggestions": {
@@ -1544,6 +1595,12 @@
     "optional": true
   },
   "work_item_run_changes": {
+    "optional": true
+  },
+  "work_item_run_film_pictures": {
+    "optional": true
+  },
+  "work_item_run_films": {
     "optional": true
   },
   "work_item_run_items": {

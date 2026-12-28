@@ -43,6 +43,7 @@ stands in for somebody is looked up at the moment they press Approve.
 | Review requests, "your turn", reminders | go to both; the deputy's says "You stand in for Kim." |
 | [Change requests](change-requests.md) | the deputy decides those that wait for the person, with both names |
 | Open points | the deputy finds the person's points under Owner: **Me** too, and what the person is told about a point given to them or due soon goes to both |
+| [Differences between code and documents](drift-checks.md#who-is-asked) | the person's differences are also on the deputy's list, and the deputy is the first one who is asked too when nobody answers |
 | The project's home page | what waits for the person's approval is also on the deputy's list, with whose it is |
 
 - **One vote.** What the deputy approves for a person takes the turn of both. When the person comes back and presses

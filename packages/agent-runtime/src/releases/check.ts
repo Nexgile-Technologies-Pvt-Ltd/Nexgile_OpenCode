@@ -85,6 +85,8 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   knowledge: ({ reads, connections }) => Object.values(reads).some(isByMeaning) || Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'knowledge'),
   // a ready connection, or a call that sends XML or reads something else than JSON (docs/agents/xml.md)
   connections: ({ connections, reads, actions }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app') || [...Object.values(reads), ...Object.values(actions)].some(({ call }) => ['xml', 'soap', 'answer'].some((field) => field in call)),
+  // nobody could look at what they keep, or put it right
+  memory: ({ workflows }) => Object.values(workflows).some(({ kept }) => kept !== undefined),
   // without it nobody has said which connection has a label, or how far an agent may go
   models: ({ agents }) => Object.values(agents).some((agent) => agent.model_labels !== undefined || agent.temperature !== undefined || agent.top_p !== undefined),
   sealed_box: bringsCode,

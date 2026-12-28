@@ -112,6 +112,10 @@ export interface TalkAgentView {
   agent: string
   title: string
   description: string | null
+  /** Questions with which people can begin, as its file has them. */
+  examples: readonly string[]
+  /** How long a conversation with it is kept after its last message. Null: its release cannot be read. */
+  keepMs: number | null
 }
 
 export interface ConversationView {

@@ -1,0 +1,5 @@
+export { type KeptProblem, type KeptRefusal, type KeptResult } from './change.ts'
+export { KeptDesk, type KeptDeed as KeptDeskDeed, type KeptDeskOptions, type KeptQuestion, type ShownKept } from './desk.ts'
+export { type AskedKept, fillKept, type GivenKept, type KeptAtTheEnd, keptAtTheEnd, type NamedKept } from './in-tests.ts'
+export { stepOfRequest, takeKeptOver } from './of-a-try.ts'
+export { type KeptDeed, type KeptPlace, type KeptValues, type KeptValuesOptions, type OneKept, StoredKeptValues } from './kept.ts'

@@ -26,10 +26,13 @@ const IN_TX = createJobQueue(
   }),
 )
 
-/** Looks at each theme again soon (`after` ms from `now`). */
-export async function queueThemeVerdicts(tx: OrgTx, themeIds: ReadonlyArray<string | null | undefined>, now: number, after = VERDICT_SETTLE_MS): Promise<number> {
+/**
+ * Looks at each theme again soon (`after` ms from `now`). `moment` names a time to come that several looks can find (the day of
+ * a release, FDB-3): one job waits for it.
+ */
+export async function queueThemeVerdicts(tx: OrgTx, themeIds: ReadonlyArray<string | null | undefined>, now: number, after = VERDICT_SETTLE_MS, moment?: string): Promise<number> {
   const ids = [...new Set(themeIds.filter((id): id is string => Boolean(id)))]
-  for (const themeId of ids) await IN_TX.enqueue({ kind: THEME_VERDICT_JOB, payload: { themeId }, runAt: new Date(now + after), maxAttempts: 3 }, tx)
+  for (const themeId of ids) await IN_TX.enqueue({ kind: THEME_VERDICT_JOB, payload: { themeId }, runAt: new Date(now + after), maxAttempts: 3, ...(moment ? { dedupeKey: `${THEME_VERDICT_JOB}:${themeId}:${moment}` } : {}) }, tx)
   return ids.length
 }
 

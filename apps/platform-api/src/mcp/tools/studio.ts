@@ -29,7 +29,7 @@ type Work<N extends SpecsMcpToolName> = (env: McpToolDeps['app'] & LocksEnv, tur
 const inAnswer =
   <N extends SpecsMcpToolName>(work: Work<N>) =>
   (deps: McpToolDeps, input: SpecsMcpToolInput<N>, ctx: McpToolContext): Promise<ToolAnswer<N>> =>
-    said(work({ ...deps.app, locksHold: studioEnv(deps.app).locksHold }, requireStudioTurn(deps, ctx), input))
+    said(work({ ...deps.app, orgRulesHold: studioEnv(deps.app).orgRulesHold }, requireStudioTurn(deps, ctx), input))
 /** The same for one that reads a whole package: it waits for a place before it takes a connection (#1544). */
 const withPlace =
   <N extends SpecsMcpToolName>(work: Work<N>): Work<N> =>

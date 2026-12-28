@@ -22,13 +22,13 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { caretAtEndOf, editorContent, seedDocument, untilStored } from './support/spec-editor.ts'
 import { clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const VIEWER = 'viewer@gitlab-code.test'
 
 const ready = (page: Page) => page.locator('[data-editor-ready="true"]')
 const picker = (page: Page) => page.locator('[data-link-picker]')
 const query = (page: Page) => page.locator('[data-link-picker-query]')
-const sideTab = (page: Page, id: string) => page.locator(`[data-side-panel-tab="${id}"]`)
 const linksPanel = (page: Page) => page.locator('[data-links-panel]')
 const card = (page: Page, repo: string) => page.locator(`[data-coverage-repo="${repo}"]`)
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
@@ -94,7 +94,7 @@ test('a GitLab repository in Specs: what its token can do, the path search, link
   await query(page).press('Enter')
   await expect(picker(page)).toHaveCount(0)
   await untilStored(team, doc.id, (md) => md.includes(`(../../${run}/src/orders-${run}.ts)`), 'the relative link into the GitLab repository')
-  await sideTab(page, 'design-docs.links').click()
+  await openPanel(page, 'design-docs.links')
   const links = linksPanel(page)
   await expect(links.locator('[data-link-row="ok"]')).toHaveCount(2, { timeout: 120_000 })
   await expect(links.locator('[data-link-row="missing"]')).toHaveCount(1)
@@ -106,14 +106,14 @@ test('a GitLab repository in Specs: what its token can do, the path search, link
 
   // coverage counts both; the Viewer reads the same
   const own = card(page, FAKE_GITLAB_PROJECT)
-  await openShown(page, team, designPage(team), own.locator('[data-coverage-summary]'))
+  await openShown(page, team, `${designPage(team)}?view=text`, own.locator('[data-coverage-summary]'))
   await expect(own.locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', /^2\/\d+\/1$/)
   await expect(card(page, billing.fullName).locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', /^0\/\d+\/0$/)
   await expect(own).not.toContainText('GitHub')
   await expectNoSeriousViolations(page)
   await page.locator('[data-code-coverage]').screenshot({ path: test.info().outputPath('gitlab-coverage.png') })
   const viewer = team.people[VIEWER]!.page
-  await openShown(viewer, team, designPage(team), card(viewer, FAKE_GITLAB_PROJECT).locator('[data-coverage-summary]'))
+  await openShown(viewer, team, `${designPage(team)}?view=text`, card(viewer, FAKE_GITLAB_PROJECT).locator('[data-coverage-summary]'))
   await expect(card(viewer, FAKE_GITLAB_PROJECT).locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', /^2\/\d+\/1$/)
 
   // the project's settings: the folders of the GitLab repository with their reasons, and a choice
@@ -137,10 +137,10 @@ test('a GitLab repository in Specs: what its token can do, the path search, link
     { action: 'create', file_path: `${run}/shop/orders-${run}.ts`, content: 'export const orders = 1\n'.repeat(30) },
   ])
   await openShown(page, team, `${designPage(team)}/orders`, ready(page))
-  await sideTab(page, 'design-docs.links').click()
+  await openPanel(page, 'design-docs.links')
   await links.locator('[data-link-check-again]').click()
   await expect(links.locator('[data-link-row="missing"]')).toHaveCount(2, { timeout: 120_000 })
-  await sideTab(page, 'suggestions').click()
+  await openPanel(page, 'suggestions')
   const pending = page.locator('[data-suggestions-pending] > li')
   await expect(pending).toHaveCount(1, { timeout: 60_000 })
   await expect(pending.first()).toContainText(`${run}/shop/orders-${run}.ts`)
@@ -153,7 +153,7 @@ test('a GitLab repository in Specs: what its token can do, the path search, link
     const state = own.locator('[data-coverage-error]')
     await expect
       .poll(async () => {
-        await openShown(page, team, designPage(team), card(page, billing.fullName).locator('[data-coverage-summary]'))
+        await openShown(page, team, `${designPage(team)}?view=text`, card(page, billing.fullName).locator('[data-coverage-summary]'))
         return await state.count()
       }, { timeout: 60_000, intervals: [2_000] })
       .toBe(1)
@@ -171,7 +171,7 @@ test('a GitLab repository in Specs: what its token can do, the path search, link
   }
   await expect
     .poll(async () => {
-      await openShown(page, team, designPage(team), own.locator('[data-coverage-summary], [data-coverage-error]'))
+      await openShown(page, team, `${designPage(team)}?view=text`, own.locator('[data-coverage-summary], [data-coverage-error]'))
       return await own.locator('[data-coverage-summary]').count()
     }, { timeout: 60_000, intervals: [2_000] })
     .toBe(1)

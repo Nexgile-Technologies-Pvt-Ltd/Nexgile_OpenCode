@@ -30,6 +30,7 @@ import { documentActions, expectDocumentAction, expectFocusAt, expectNoDocumentA
 import { literal, systemSql } from './support/chat-turns.ts'
 import { editorContent, editorSpec, openDocument, untilStored, seedDocument } from './support/spec-editor.ts'
 import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -57,7 +58,6 @@ async function chipPressedIfShown(page: Page, name: string): Promise<void> {
   if ((await own.count()) > 0) await expect(own).toHaveAttribute('aria-pressed', 'true')
 }
 const ACTION = 'agent.link-code'
-const sideTab = (page: Page, id: string) => page.locator(`[data-side-panel-tab="${id}"]`)
 const linksPanel = (page: Page) => page.locator('[data-links-panel]')
 
 /** The organisation's shared AI connection: the drawer shows its question box only with one it can use. */
@@ -161,7 +161,7 @@ test('BRN-3.3: Link to code with agent on the Billing design: the drawer with th
   await expect(drawer(editor)).toHaveCount(0)
 
   // accepted in the Suggestions tab: the line is the section's text, not a line of guidance in italics
-  await sideTab(editor, 'suggestions').click()
+  await openPanel(editor, 'suggestions')
   const suggestions = editor.locator('[data-suggestions-panel]')
   await expect(suggestions.locator('[data-suggestions-pending] > li')).toHaveCount(1, { timeout: 15_000 })
   await suggestions.locator('[data-suggestions-pending] > li').first().locator('[data-suggestion-accept]').click()
@@ -171,7 +171,7 @@ test('BRN-3.3: Link to code with agent on the Billing design: the drawer with th
   expect(stored).not.toContain(GUIDANCE)
 
   // the Links tab and the editor: the folder and both main files ok, with the person's link (the check after a change)
-  await sideTab(editor, 'design-docs.links').click()
+  await openPanel(editor, 'design-docs.links')
   const links = linksPanel(editor)
   for (const path of ['src/billing', 'src/billing/invoice.ts', 'src/billing/charges.ts']) await expect(links.locator('[data-link-row="ok"]').filter({ hasText: path }).first()).toBeVisible({ timeout: 90_000 })
   await expect(links.locator('[data-link-row="ok"]')).toHaveCount(4)

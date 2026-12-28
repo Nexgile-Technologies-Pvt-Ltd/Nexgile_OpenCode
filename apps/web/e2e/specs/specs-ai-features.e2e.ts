@@ -17,6 +17,7 @@ import { en } from '../support/session-checks.ts'
 import { chooseMode, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, untilStored } from './support/spec-editor.ts'
 import { clientOf, expect, guardOf, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDDIE = 'editor@acme.test'
 const ADA = 'admin@acme.test'
@@ -68,7 +69,7 @@ test('from a new spec to a target with a test set: the checks say what is missin
   const { page: eddie } = team.people[EDDIE]!
   const { project } = await editorSpec(team, { [EDDIE]: 'editor' }, 'AIA')
   const checks = async () => {
-    await eddie.locator('[data-side-panel-tab="checks"]').click()
+    await openPanel(eddie, 'checks')
     return eddie.locator('[data-checks-panel] [data-check-code^="SPEC_AI_"]')
   }
 
@@ -189,7 +190,7 @@ test('a run under its target fails the criterion, and the group that got worse i
 
   await test.step('the document says it, and that the last run was with another model once it names one', async () => {
     await openDocument(eddie, team, target, 'requirements')
-    await eddie.locator('[data-side-panel-tab="checks"]').click()
+    await openPanel(eddie, 'checks')
     await expect(eddie.locator('[data-checks-panel] [data-check-code="SPEC_AI_MISSED"]')).toContainText('93 of 100, not 95')
     await runDocumentAction(eddie, ACTION)
     await eddie.locator('[data-ai-add-section]').click()

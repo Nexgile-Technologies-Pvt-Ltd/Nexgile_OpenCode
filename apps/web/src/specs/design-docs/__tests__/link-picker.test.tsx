@@ -9,7 +9,7 @@ import { EditorState, Plugin } from '@tiptap/pm/state'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { N, parseSpecMarkdown, serializeSpecDoc, specSchema, type SpecDocumentKind } from '@nexgile/spec-editor'
-import { PlatformApiError, type DocumentLink, type LinkCheckState } from '@nexgile/platform-client'
+import { PlatformApiError, type DesignDocumentSummary, type DocumentLink, type LinkCheckState } from '@nexgile/platform-client'
 import { i18n, render } from '../../__tests__/fixtures'
 import { LinkPickerDialog, linkPickerKeysPlugin, searchErrorKey } from '../CodeLinkPicker'
 import { DesignLists } from '../DesignPage'
@@ -210,17 +210,15 @@ describe('unsafe addresses are text (AC12)', () => {
       expect(html).toContain('data-link-text')
     }
     expect(render(<LinkAddress link={{ kind: 'external', href: 'https://example.com/x' }} />)).toContain('rel="noopener noreferrer nofollow"')
-    const page = render(
-      <DesignLists
-        orgSlug="acme"
-        projectKey="NEX"
-        orgId="o"
-        client={{ call: async () => ({}) } as never}
-        items={[{ id: '00000000-0000-4000-8000-000000000001', projectId: 'p', name: 'auth', title: 'Auth service', scope: 'service', exportPath: '.nexgile/steering/design-auth.md', repositoryId: null, categoryId: null, categoryName: null, decision: null, revision: 1, links: { code: 1, document: 0, external: 2, ok: 1, missing: 0, outsideRepo: 0, unchecked: 2 }, checkedAt: null, createdAt: '2026-12-03T10:00:00.000Z', updatedAt: '2026-12-03T10:00:00.000Z' }]}
-      />,
-    )
+    const listed = (...items: DesignDocumentSummary[]) => render(<DesignLists orgSlug="acme" projectKey="NEX" orgId="o" client={{ call: async () => ({}) } as never} items={items} />)
+    const auth: DesignDocumentSummary = { id: '00000000-0000-4000-8000-000000000001', projectId: 'p', name: 'auth', title: 'Auth service', scope: 'service', exportPath: '.nexgile/steering/design-auth.md', repositoryId: null, categoryId: null, categoryName: null, decision: null, revision: 1, links: { code: 1, document: 0, external: 2, ok: 1, missing: 0, outsideRepo: 0, unchecked: 2 }, checkedAt: null, createdAt: '2026-12-03T10:00:00.000Z', updatedAt: '2026-12-03T10:00:00.000Z' }
+    const page = listed(auth)
     expect(page).toContain('data-design-scope="service"')
     expect(page).toContain('href="/o/acme/specs/NEX/design/auth"')
     expect(page).not.toContain('javascript:')
+    // MAP-4: the designs of features have a group once there is one
+    expect(page).not.toContain('data-design-scope="feature"')
+    const both = listed(auth, { ...auth, id: '00000000-0000-4000-8000-000000000002', name: 'sign-in', title: 'Sign in', scope: 'feature', featureId: '00000000-0000-4000-8000-000000000003', featureTitle: 'Sign in' })
+    expect(both.slice(both.indexOf('data-design-scope="feature"'))).toContain('href="/o/acme/specs/NEX/design/sign-in"')
   })
 })

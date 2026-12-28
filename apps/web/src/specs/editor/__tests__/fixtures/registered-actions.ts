@@ -1,13 +1,16 @@
 /**
- * Fixture of ../document-bar.test.tsx, run in a process of its own: loads every part of the document page as a browser does,
- * and prints the actions they register and, for each case on the standard input, which of them show at each place.
+ * Fixture of ../document-bar.test.tsx and ../side-panel-places.test.ts, run in a process of its own: loads every part of the
+ * document page as a browser does, and prints the actions and the panels they register and, for each case on the standard input,
+ * which of them show, and where.
  */
 import { EditorState } from '@tiptap/pm/state'
 import { kindIsSource, parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
-import { actionsAt, DOCUMENT_ACTION_PLACES, documentActions, type SpecDocumentContext } from '../../registries'
+import { actionsAt, DOCUMENT_ACTION_PLACES, documentActions, sidePanels, type SpecDocumentContext } from '../../registries'
 
 Object.assign(globalThis, { window: Object.assign(new EventTarget(), { location: new URL('http://localhost/') }) })
 await import('../../document-parts')
+const { shownPanels } = await import('../../SidePanel')
+const { panelsOfTab, SIDE_TABS } = await import('../../side-panel-places')
 const { imageUploadsPlugin } = await import('../../attachments/image-uploads')
 
 const cases = JSON.parse(await Bun.stdin.text()) as SpecDocumentContext[]
@@ -27,6 +30,11 @@ const shown = cases.map((ctx) => {
 await Bun.write(Bun.stdout, JSON.stringify({
   actions: actions.map(({ id, place, group, labelKey, menuKey, icon }) => ({ id, place, group, labelKey, menuKey, hasIcon: icon !== undefined })),
   shown,
+  panels: sidePanels.list().map(({ id }) => id),
+  shownPanels: cases.map((ctx) => {
+    const panels = shownPanels(sidePanels.list(), ctx)
+    return { all: panels.map(({ id }) => id), ...Object.fromEntries(SIDE_TABS.map((tab) => [tab, panelsOfTab(panels, tab).map(({ id }) => id)])) }
+  }),
   problems,
 }))
 process.exit(0)

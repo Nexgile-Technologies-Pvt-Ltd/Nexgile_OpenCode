@@ -35,7 +35,7 @@ The system needs a sign-in service with OAuth 2.0 (the authorization code flow w
 https://<address of the Runtime>/connect/callback
 ```
 
-Then write it into the [settings](runtime.md#settings) of the area. It works for connections of the kinds `http`, `mcp`, `servicenow` and `sharepoint`. [SharePoint](sharepoint.md) is only ever read in this way:
+Then write it into the [settings](runtime.md#settings) of the area. It works for connections of the kinds `http`, `mcp`, `servicenow`, `sharepoint` and [`app`](ready-connections.md#set-one-up), where the description of the system has the addresses already. [SharePoint](sharepoint.md) is only ever read in this way:
 
 ```yaml
 connections:

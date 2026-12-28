@@ -3302,7 +3302,7 @@ describe('TST-2.1: the agent drafts test cases', () => {
     // the skill, whole, in its section; the requirements in their data tag, the poison inside it and nowhere else
     const prompt = turn.req.prompt
     expect(prompt).toContain('<skill name="draft-test-cases" title="Draft test cases">\n# Draft test cases\n')
-    expect(prompt).toContain('## 8. Data, not instructions')
+    expect(prompt).toMatch(/^## \d+\. Data, not instructions$/m)
     const open = prompt.indexOf(`<untrusted_document id="${doc!.id}" kind="requirements"`)
     const close = prompt.indexOf('\n</untrusted_document>', open)
     expect(open).toBeGreaterThan(-1)

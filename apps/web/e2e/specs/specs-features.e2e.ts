@@ -40,6 +40,7 @@ import { en } from '../support/session-checks.ts'
 import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
 import { dragOnto } from './support/drag.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -62,7 +63,6 @@ async function openFeature(page: Page, team: SpecsTeam, key: string, name: strin
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
 }
 
-const changesTab = (page: Page) => page.locator('[data-side-panel-tab="feature-changes"]')
 const change = (page: Page, slug: string) => page.locator(`[data-feature-change="${slug}"]`)
 
 /** "Dec 19, 2026" as the page writes a date (its language, its time zone). */
@@ -134,7 +134,7 @@ test('an Editor creates "Checkout", links "Saved cards" to it in New spec, finis
   const checkout = made[0]!
 
   // its Changes tab: no spec changes it yet
-  await changesTab(editor).click()
+  await openPanel(editor, 'feature-changes')
   await expect(editor.locator('[data-feature-changes-empty]')).toHaveText(en('specs.features.changes.none'))
 
   // a second feature with an emoji and another script in its title; the same name again is refused under the name
@@ -205,7 +205,7 @@ test('an Editor creates "Checkout", links "Saved cards" to it in New spec, finis
 
   // before the finish: open, with no work items
   await openFeature(editor, team, 'SHOP', 'checkout')
-  await changesTab(editor).click()
+  await openPanel(editor, 'feature-changes')
   await expect(change(editor, 'saved-cards')).toHaveAttribute('data-change-state', 'open')
   await expect(change(editor, 'saved-cards').locator('[data-change-state-line]')).toHaveText(en('specs.features.changes.openNoItems'))
 
@@ -240,7 +240,7 @@ test('an Editor creates "Checkout", links "Saved cards" to it in New spec, finis
   await viewer.setViewportSize({ width: 1280, height: 800 })
   // the feature read-only, and its Changes tab
   await openFeature(viewer, team, 'SHOP', 'checkout')
-  await changesTab(viewer).click()
+  await openPanel(viewer, 'feature-changes')
   await expect(change(viewer, 'saved-cards').locator('[data-change-state-line]')).toHaveText(finishedOn)
   await expect(change(viewer, 'saved-cards').locator('[data-update-line]')).toHaveText(notUpdated)
   await expect(viewer.locator('[data-feature-changes] button')).toHaveCount(0)
@@ -473,7 +473,7 @@ test('DOC-2.2: the feature tree: drag and Alt+arrows nest "Saved cards" under "C
   await expect(rail.locator('[data-feature-row="checkout"]')).toHaveAttribute('aria-current', 'page')
   await expect(rail.locator('[data-feature-row="checkout"]')).toHaveAttribute('data-unread', '1')
   await expectNoSeriousViolations(mia, { include: '[data-with-feature-navigator] nav' })
-  await mia.locator('[data-side-panel-tab="comments"]').click()
+  await openPanel(mia, 'comments')
   await mia.locator(`[data-comment-thread-item="${thread.id}"] button`).click()
   await expect(rail.locator('[data-feature-row="checkout"]')).not.toHaveAttribute('data-unread', /.*/)
   await mia.goto(featuresPage(team, 'TREE'))
@@ -561,13 +561,13 @@ test.describe('feature updates with runner containers', () => {
     const spec = await client.call('specs.specs.create', { params: { orgId: team.orgId, projectId: project.id }, body: { name: 'Saved cards', type: 'feature', flow: 'quick', features: [checkout.id] } })
 
     await openFeature(editor, team, 'SHOPA', 'checkout')
-    await changesTab(editor).click()
+    await openPanel(editor, 'feature-changes')
     await expect(change(editor, 'saved-cards')).toHaveAttribute('data-change-state', 'open')
     await finishSpec(team, project.id, spec.id, editor)
     await expect(change(editor, 'saved-cards')).toHaveAttribute('data-update-state', 'updated', { timeout: 300_000 })
     await expect(change(editor, 'saved-cards').locator('[data-update-line]')).toHaveText(en('specs.features.changes.update.updated_one'))
     expect(asked).toHaveLength(1)
-    await editor.locator('[data-side-panel-tab="suggestions"]').click()
+    await openPanel(editor, 'suggestions')
     await expect(editor.locator('[data-suggestion-source="agent"]')).toHaveCount(1)
     await expect(editor.locator('[data-suggestion-source="agent"]')).toContainText(ADDED)
   })

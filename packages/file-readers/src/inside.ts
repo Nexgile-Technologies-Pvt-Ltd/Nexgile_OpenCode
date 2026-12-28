@@ -1,0 +1,128 @@
+/**
+ * The files inside of a file from outside (FIL-3): in a zip archive, and attached to a saved email. Each has its way, such as
+ * `claim.zip/photos/1.jpg`, and a place by which it is opened again. An archive in an archive is opened, and a third one in it refuses all.
+ */
+import { ARCHIVE_LIMITS, type ArchiveFile, ArchiveRefused, filesOfArchive, unpacked } from './archive.ts'
+import { isMessageType, type MessageContentType } from './file-types.ts'
+import { attachedFiles } from './message-parts.ts'
+
+export const ZIP = 'application/zip'
+export type ContainerType = typeof ZIP | MessageContentType
+export const isContainer = (type: string): type is ContainerType => type === ZIP || isMessageType(type)
+
+/**
+ * - `password`: it is locked with one
+ * - `damaged`: what comes out is not what the list of the archive says
+ * - `other_way`: packed in a way that nothing here unpacks, or it is only a pointer to a file
+ * - `too_large`: alone it is larger than one file may be
+ * - `too_deep`: attached to an email that is attached to an email, and so on
+ */
+export type WhyNotOpened = 'password' | 'damaged' | 'other_way' | 'too_large' | 'too_deep'
+
+export interface FileInside {
+  /** Its way, with `/` between the folders and behind an archive or an email in which it lies. */
+  name: string
+  /** For `open`: its number in each archive or email on the way to it. */
+  at: number[]
+  /** What it is, as `kindOf` says. */
+  type: string
+  size: number
+  /** Null: it can be opened. */
+  why: WhyNotOpened | null
+}
+
+/** An email can hold an email, which holds an email: so many steps are gone. */
+const MOST_STEPS = 6
+
+interface Container {
+  files: ReadonlyArray<{ name: string; size: number; why: 'password' | 'other_way' | null }>
+  bytesOf(index: number): Uint8Array
+}
+
+export class Inside {
+  /** Those on the way to the file that was opened last. */
+  private readonly opened = new Map<string, Container>()
+  private left: number = ARCHIVE_LIMITS.allBytes
+  private count = 0
+  private lookAt: ((file: FileInside, bytes: Uint8Array) => Promise<void>) | undefined
+
+  /** `kindOf`: what a file is by its bytes, and by its name where they do not say it. */
+  constructor(private readonly bytes: Uint8Array, private readonly type: ContainerType, private readonly kindOf: (bytes: Uint8Array, name: string) => Promise<string>) {}
+
+  /** All of them, in the order of their archive. Throws `ArchiveRefused` when nothing of it may be read, and another error when it is damaged. `look`: gets each one that can be opened. */
+  async list(look?: (file: FileInside, bytes: Uint8Array) => Promise<void>): Promise<FileInside[]> {
+    const files: FileInside[] = []
+    this.lookAt = look
+    this.left = ARCHIVE_LIMITS.allBytes
+    this.count = 0
+    await this.walk(await this.container(this.bytes, this.type), '', [], this.type === ZIP ? 1 : 0, files)
+    return files
+  }
+
+  /** `at`: from the list. Nothing: the file itself. */
+  async open(at: readonly number[]): Promise<{ bytes: Uint8Array; type: string }> {
+    let [bytes, type]: [Uint8Array, string] = [this.bytes, this.type]
+    for (const [step, index] of at.entries()) {
+      const key = at.slice(0, step).join('.')
+      let container = this.opened.get(key)
+      if (!container) {
+        if (!isContainer(type)) throw new TypeError('no file lies in this one')
+        for (const other of this.opened.keys()) if (!key.startsWith(other)) this.opened.delete(other)
+        this.opened.set(key, (container = await this.container(bytes, type)))
+      }
+      bytes = container.bytesOf(index)
+      type = await this.kindOf(bytes, container.files[index]!.name)
+    }
+    return { bytes, type }
+  }
+
+  private async container(bytes: Uint8Array, type: ContainerType, left?: number): Promise<Container> {
+    if (type === ZIP) {
+      const files: ArchiveFile[] = filesOfArchive(bytes, left)
+      return { files, bytesOf: (index) => unpacked(bytes, files[index]!) }
+    }
+    const files = await attachedFiles(bytes, type, { typeOf: () => 'file', max: Infinity })
+    return { files: files.map(({ name, bytes: { byteLength: size } }) => ({ name, size, why: null })), bytesOf: (index) => files[index]!.bytes }
+  }
+
+  private async walk(container: Container, way: string, at: readonly number[], archives: number, into: FileInside[]): Promise<void> {
+    this.count += container.files.length
+    if (this.count > ARCHIVE_LIMITS.lines) throw new ArchiveRefused('archive_size')
+    for (const [index, { name: own, size, why }] of container.files.entries()) {
+      const file: FileInside = { name: `${way}${own}`, at: [...at, index], type: '', size, why: why ?? (size > ARCHIVE_LIMITS.fileBytes ? 'too_large' : at.length >= MOST_STEPS ? 'too_deep' : null) }
+      if (file.why === null) await this.look(container, file, archives, into)
+      else into.push(file)
+    }
+  }
+
+  private async look(container: Container, file: FileInside, archives: number, into: FileInside[]): Promise<void> {
+    let bytes: Uint8Array
+    try {
+      bytes = container.bytesOf(file.at.at(-1)!)
+    } catch {
+      into.push({ ...file, why: 'damaged' })
+      return
+    }
+    const type = await this.kindOf(bytes, file.name)
+    const isArchive = type === ZIP
+    if (isArchive && archives >= ARCHIVE_LIMITS.depth) throw new ArchiveRefused('archive_depth')
+    // an archive says nothing by itself, and an email does
+    if (!isArchive) {
+      const found = { ...file, type }
+      await this.lookAt?.(found, bytes)
+      into.push(found)
+    }
+    if (!isContainer(type)) return
+    let inner: Container
+    try {
+      inner = await this.container(bytes, type, this.left)
+    } catch (error) {
+      if (error instanceof ArchiveRefused) throw error
+      // who reads the email finds the same
+      if (isArchive) into.push({ ...file, type, why: 'damaged' })
+      return
+    }
+    if (isArchive) this.left -= inner.files.reduce((sum, { size }) => sum + size, 0)
+    await this.walk(inner, `${file.name}/`, file.at, archives + (isArchive ? 1 : 0), into)
+  }
+}

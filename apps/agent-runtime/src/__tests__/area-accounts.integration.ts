@@ -10,58 +10,13 @@ import { AccountsWorld, pageOf } from './accounts-world.ts'
 import { TestBrowser, type Visit } from './browser.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { installedRelease } from './installed-release.ts'
+import { TASK_FILES } from './task-files.ts'
 import type { TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
 const AREA = '/api/v1/areas/finance'
 const LIST = `${AREA}/connections`
 const RIGHTS_PAGE = 'https://app.todoist.com/app/settings/integrations/app-management'
-
-const head = (id: string) => `id: ${id}
-title: A task of the team
-connection: to-dos
-state: approved
-source: { kind: service, ref: todoist }
-owner: role:shop-lead
-valid: { from: 2026-01-01, until: null }
-`
-/** The package `orders` with a workflow that writes a task down, and nothing that a model does. */
-const FILES: Record<string, string> = {
-  'workflows/note.yaml': `id: note
-title: Write a task down
-time_zone: Europe/Berlin
-case: { key: "\${input.order}" }
-triggers: [{ id: by-hand, kind: manual }]
-input: { type: object, properties: { order: { type: string, maxLength: 100 } }, required: [order] }
-steps:
-  - { id: add, title: Write it down, kind: action, action: add-task, with: { title: "\${input.order}" }, on_failure: stop }
-  - { id: done, title: Done, kind: end, result: taken }
-deadline: 1d
-`,
-  'connections.yaml': 'connections:\n  to-dos: { kind: app, app: todoist, title: Tasks of the team, access: itself }\n',
-  'ontology/objects/task.yaml': `${head('task').replace('connection: to-dos\n', '')}description: Something to do.
-key: [task]
-fields: { task: { type: string }, title: { type: string } }
-`,
-  'ontology/reads/open-tasks.yaml': `${head('open-tasks')}object: task
-call: { action: find-tasks, version: "1", values: { filter: "search: \${input.title}" }, limit: 10 }
-input: { type: object, properties: { title: { type: string, maxLength: 100 } }, required: [title] }
-output: { type: array, items: { type: object, properties: { task: { type: string }, title: { type: string } }, required: [task, title] } }
-`,
-  'ontology/actions/add-task.yaml': `${head('add-task')}object: task
-call: { action: make-task, version: "1" }
-input: { type: object, properties: { title: { type: string, maxLength: 100 } }, required: [title] }
-output: { type: object, properties: { task: { type: string } }, required: [task] }
-effect: final
-undo: null
-key: ["\${input.title}"]
-key_sent_as: connection
-check: { read: open-tasks, expect: "len(\${output}) > 0" }
-limit: { max: none, reason: The team counts them itself }
-approval: { when: never, reason: Everybody may write one down }
-`,
-  'policies/tasks.cedar': 'permit (principal is Workflow, action, resource);\n',
-}
 
 let world: AccountsWorld
 let apps: FakeApps
@@ -100,7 +55,7 @@ const troubles = async (browser: TestBrowser) => (await ask(browser, 'GET', `${A
 const written = (title: string) => (apps.state('todoist').tasks as Array<{ content: string }>).filter(({ content }) => content === title).length
 
 test('from a release that says what is missing, over the pages, to a run that works with the account, and back', async () => {
-  const release = await installedRelease(program, { files: packageOf(FILES) })
+  const release = await installedRelease(program, { files: packageOf(TASK_FILES) })
   const { browser: otto } = await openAs('otto', '/sign-in')
   const { browser: olivia, visit } = await openAs('olivia')
   const missing = async () => (await ask(otto, 'GET', `${AREA}/releases/${release}`)).body.missingAccounts
@@ -293,4 +248,16 @@ test('the test of a connection: whose account it is, why it does not work, and w
   expect(over.message).not.toContain('made-up-todoist')
   // nothing was changed over there by all these questions
   expect(t.lines.some(({ event }) => event === 'connection_tested')).toBe(true)
+})
+
+test('after all of this no code, no token and no secret of the client stands in a table, in the log or in an answer', async () => {
+  const secrets = [...world.secrets, DEV_TODOIST.clientSecret, DEV_TODOIST.personalToken('eddie')]
+  expect(world.secrets.size).toBeGreaterThan(10)
+  const { browser: olivia } = await openAs('olivia', '/sign-in')
+  const answers = JSON.stringify(await Promise.all([LIST, `${LIST}/to-dos/uses`, `${LIST}/to-dos/changes`, `${AREA}/my-connections`, `${AREA}/troubles`].map((path) => ask(olivia, 'GET', path))))
+  const log = JSON.stringify(t.lines)
+  const tables = (await t.owner`select table_schema as s, table_name as n from information_schema.tables where table_schema not in ('pg_catalog', 'information_schema') and table_type = 'BASE TABLE'`) as Array<{ s: string; n: string }>
+  expect(tables.length).toBeGreaterThan(50)
+  expect(secrets.filter((secret) => log.includes(secret) || answers.includes(secret))).toEqual([])
+  for (const { s, n } of tables) expect([n, (await t.owner.unsafe(`select count(*)::int as n from "${s}"."${n}" x where x::text like any ($1)`, [t.owner.array(secrets.map((secret) => `%${secret}%`), 'TEXT')]))[0].n]).toEqual([n, 0])
 })

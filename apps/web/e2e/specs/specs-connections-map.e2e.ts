@@ -192,7 +192,10 @@ test.describe('everything connected', () => {
       await expect(map(page).locator('[data-map-kind="work_item"]')).toHaveAttribute('aria-label', new RegExp(`${LONG.slice(-30)}$`))
     })
 
-    await test.step('with the keys alone', async () => {
+    await test.step('with the keys alone: an arrow leads from the name of the sheet into the map, and Tab does too', async () => {
+      await page.locator('[data-sheet-title]').focus()
+      await page.keyboard.press('ArrowDown')
+      await expect(map(page).locator('[aria-current="true"]')).toBeFocused()
       await page.locator('[data-sheet-title]').focus()
       for (let i = 0; i < 12 && !(await page.evaluate(() => document.activeElement?.matches('[data-map-box]'))); i++) await page.keyboard.press('Tab')
       await expect(map(page).locator('[aria-current="true"]')).toBeFocused()

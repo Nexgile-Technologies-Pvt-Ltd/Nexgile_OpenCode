@@ -18,6 +18,7 @@ import { ApiError } from '../../http/errors.ts'
 import { nameTaken, nameTakenError, recordFolder } from '../folders.ts'
 import { recordFiled, requireFile, updateFile, type FileRow, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 import { hiddenFolders } from '../readers/folders.ts'
+import { unchecked } from '../readers/fresh.ts'
 import { API_SOURCE } from '../source-kind.ts'
 import { folderOfPage, freeFolderName, renameFolderOf } from './page-folder.ts'
 import { allowed, treeRefusal } from './refusals.ts'
@@ -26,32 +27,35 @@ import { placeTree, setPositions, standing, type PlaceFolder, type Standing } fr
 type Tree = KnowledgeTree<PlaceFolder>
 
 /** More than this in one folder is not put in an order by hand. */
-const ORDERED_MAX = 5_000
+export const ORDERED_MAX = 5_000
 
-const refuse = (reason: string, message: string) => new ApiError('conflict', message, { details: { reason } })
-const isConnected = () => refuse('connected', 'A connected source keeps this folder as it is there, so it cannot hold pages of your own, and nothing in it is moved here.')
+export const refuse = (reason: string, message: string, more: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...more } })
+export const isConnected = () => refuse('connected', 'A connected source keeps this folder as it is there, so it cannot hold pages of your own, and nothing in it is moved here.')
 
 /** What a reference names in this place, as the transaction's reader may know it; 404 for anything else. */
-type Node = { kind: 'folder'; folder: PlaceFolder } | { kind: 'file'; file: FileRow }
+export type Node = { kind: 'folder'; folder: PlaceFolder } | { kind: 'file'; file: FileRow }
 
-async function find(tx: OrgTx, projectId: string | null, tree: Tree, ref: KnowledgeTreeRef): Promise<Node> {
+/** `lock`: nobody else changes the file until the transaction ends. Who only looks makes nobody wait. */
+export async function find(tx: OrgTx, projectId: string | null, tree: Tree, ref: KnowledgeTreeRef, { lock = true } = {}): Promise<Node> {
   const folderOf = async (id: string): Promise<Node> => {
     const folder = tree.get(id)
     if (!folder || (await hiddenFolders(tx, projectId)).has(id)) throw new ApiError('not_found')
     return { kind: 'folder', folder }
   }
   if ('folderId' in ref) return folderOf(ref.folderId)
-  const file = await requireFile(tx, ref.fileId, { lock: true })
+  const file = await requireFile(tx, ref.fileId, { lock })
   if (file.projectId !== projectId) throw new ApiError('not_found')
+  // as for every answer about one file: whether the reader may still open it is asked for again first (readers/fresh.ts)
+  await unchecked(tx, [file.id], 'refuse')
   const own = await folderOfPage(tx, file.id)
   return own ? folderOf(own.id) : { kind: 'file', file }
 }
 
-const isFromSource = (file: FileRow): boolean => file.sourceId !== null && file.sourceKind !== API_SOURCE
+export const isFromSource = (file: Pick<FileRow, 'sourceId' | 'sourceKind'>): boolean => file.sourceId !== null && file.sourceKind !== API_SOURCE
 
-/** Takes room for one more folder in the place, or 422. */
-function checkFolders(ctx: KnowledgeContext, tree: Tree): void {
-  if (tree.size < KNOWLEDGE_FOLDERS_PER_PLACE) return
+/** There is room for `more` folders in the place, or 422. */
+export function checkFolders(ctx: KnowledgeContext, tree: Tree, more = 1): void {
+  if (tree.size + more <= KNOWLEDGE_FOLDERS_PER_PLACE) return
   ctx.onLimit?.('knowledge_folders')
   throw new ApiError('limit_reached', `The limit knowledge_folders (${KNOWLEDGE_FOLDERS_PER_PLACE}) is reached.`, { details: { limit: 'knowledge_folders', max: KNOWLEDGE_FOLDERS_PER_PLACE } })
 }
@@ -69,31 +73,58 @@ async function giveFolder(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActo
   return id
 }
 
-/** Which folder something goes into when it goes below `under`, after `fits` said that it may go into that folder, or into a first one of the page in it. */
-async function folderUnder(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, projectId: string | null, tree: Tree, under: KnowledgeTreeRef | null, fits: { into(folderId: string | null): TreeRefusal | null; below(page: FileRow): TreeRefusal | null }): Promise<string | null> {
+/** What says whether something may go into a folder, or into a first one of a page that holds nothing yet. */
+interface Fits {
+  into(folderId: string | null): TreeRefusal | null
+  below(page: FileRow): TreeRefusal | null
+}
+
+/** A folder (null: the top), or a page there that gets a folder of its own once something goes below it. */
+type Under = { folderId: string | null; page: FileRow | null }
+
+/** Where something goes when it goes below `under`. Nothing is changed yet. */
+async function lookUnder(tx: OrgTx, projectId: string | null, tree: Tree, under: KnowledgeTreeRef | null, fits: Fits, opts?: { lock: boolean }): Promise<Under> {
   if (under === null) {
     allowed(fits.into(null))
-    return null
+    return { folderId: null, page: null }
   }
-  const node = await find(tx, projectId, tree, under)
+  const node = await find(tx, projectId, tree, under, opts)
   if (node.kind === 'folder') {
     if (node.folder.connected) throw isConnected()
     allowed(fits.into(node.folder.id))
-    return node.folder.id
+    return { folderId: node.folder.id, page: null }
   }
   const { file } = node
   if (isFromSource(file)) throw isConnected()
   if (file.kind !== 'note') throw refuse('not_a_page', 'Only a page or a folder can hold pages: this is a file.')
   if (file.folderId !== null && tree.get(file.folderId)?.connected) throw isConnected()
   allowed(fits.below(file))
-  return giveFolder(tx, ctx, actor, tree, file)
+  return { folderId: file.folderId, page: file }
 }
+
+/** The folder for what goes below `under`: a page that has none gets it now. */
+async function folderUnder(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, projectId: string | null, tree: Tree, under: KnowledgeTreeRef | null, fits: Fits): Promise<string | null> {
+  const { folderId, page } = await lookUnder(tx, projectId, tree, under, fits)
+  return page ? giveFolder(tx, ctx, actor, tree, page) : folderId
+}
+
+/** Whether something new that takes `height` levels fits; 0: a page or a file that holds nothing. */
+const newOne = (tree: Tree, height: number): Fits => {
+  const reaches = (level: number): TreeRefusal | null => (level + height > KNOWLEDGE_TREE_LEVELS ? 'too_deep' : null)
+  return {
+    into: (id) => (height === 0 ? tree.refusesLeaf(id) : reaches(tree.level(id))),
+    below: (page) => (height === 0 ? tree.refusesFirstBelow(page.folderId) : reaches(tree.level(page.folderId) + 1)),
+  }
+}
+
+/** Where something new that takes `height` levels would go. Nothing is changed, and nothing locked. */
+export const placeFor = (tx: OrgTx, projectId: string | null, tree: Tree, under: KnowledgeTreeRef | null, height: number): Promise<Under> => lookUnder(tx, projectId, tree, under, newOne(tree, height), { lock: false })
 
 /**
  * The key of something new in the folder. `after` null: the first; absent: the last where people have put things in an order, and
  * without a key, by its name, where nobody has. What stands before it and has no key gets one.
  */
-async function keyIn(tx: OrgTx, projectId: string | null, folderId: string | null, moving: string | null, after: { id: string } | null | undefined): Promise<string | null> {
+export async function keyIn(tx: OrgTx, projectId: string | null, folderId: string | null, moving: string | null, after: { id: string } | null | undefined): Promise<string | null> {
   const there = (await standing(tx, projectId, folderId, ORDERED_MAX + 1)).filter((s) => s.id !== moving)
   const ordered = there.filter((s) => s.position !== null)
   if (after === undefined && ordered.length === 0) return null
@@ -156,10 +187,10 @@ export async function moveInTree(tx: OrgTx, ctx: KnowledgeContext, actor: Knowle
   return { folderId: into }
 }
 
-/** Where a new page goes: the folder, made when the page above it holds nothing yet, and its key there. */
-export async function roomForPage(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, projectId: string | null, at: { under: KnowledgeTreeRef | null; after?: KnowledgeTreeRef | null | undefined }): Promise<{ folderId: string | null; position: string | null }> {
+/** Where something new that takes `height` levels goes: the folder, made when the page above it holds nothing yet, and its key there. */
+export async function roomFor(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, projectId: string | null, at: { under: KnowledgeTreeRef | null; after?: KnowledgeTreeRef | null | undefined }, height = 0): Promise<{ folderId: string | null; position: string | null }> {
   const tree = await placeTree(tx, projectId)
-  const folderId = await folderUnder(tx, ctx, actor, projectId, tree, at.under, { into: (id) => tree.refusesLeaf(id), below: (page) => tree.refusesFirstBelow(page.folderId) })
+  const folderId = await folderUnder(tx, ctx, actor, projectId, tree, at.under, newOne(tree, height))
   const after = at.after == null ? at.after : { id: idOf(await find(tx, projectId, await placeTree(tx, projectId), at.after)) }
   return { folderId, position: await keyIn(tx, projectId, folderId, null, after) }
 }

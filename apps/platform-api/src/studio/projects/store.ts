@@ -34,10 +34,13 @@ export interface ProjectRow {
   deletedAt: Date | null
   deletedBy: string | null
   deletedByName: string | null
-  /** Who sees it (ORG-1), and what the reader of the transaction has there: an entry of its members page, 1 to 4, and a role in the organisation. */
+  /** Who sees it (ORG-1), and what the reader of the transaction has there: a right by its members page or in its unit, 1 to 4, and a role in the organisation. */
   access: StudioProjectAccessKind
   entry: number | null
   role: OrgRole | null
+  /** The unit that it belongs to (ORG-3). Null: the whole organisation. The name is null for whoever does not see the unit. */
+  unitId: string | null
+  unitName: string | null
 }
 
 export const projectJson = (p: ProjectRow): StudioProject => ({
@@ -52,15 +55,16 @@ export const projectJson = (p: ProjectRow): StudioProject => ({
   updatedAt: p.updatedAt.toISOString(),
   updatedBy: person(p.updatedBy, p.updatedByName),
   deleted: p.deletedAt ? { at: p.deletedAt.toISOString(), by: person(p.deletedBy, p.deletedByName), goneAt: new Date(p.deletedAt.getTime() + L.deletedDays * DAY_MS).toISOString() } : null,
-  ...(p.role && grantOf(p.access, p.entry, p.role)),
+  ...(p.role && grantOf({ access: p.access, inUnit: p.unitId !== null }, p.entry, p.role)),
+  ...(p.unitId !== null && { unit: { id: p.unitId, name: p.unitName } }),
 })
 
 const projectsWith = (tx: OrgTx) => tx.fragment`
   p.id, p.title, p.description, p.version, p.file_count as "fileCount", p.size_bytes as "sizeBytes", p.stored_bytes::float8 as "storedBytes",
   p.created_at as "createdAt", p.created_by as "createdBy", c.display_name as "createdByName", p.updated_at as "updatedAt",
   v.created_by as "updatedBy", u.display_name as "updatedByName", p.deleted_at as "deletedAt", p.deleted_by as "deletedBy", d.display_name as "deletedByName",
-  p.access, mine.may::int as entry, (select m.role from memberships m where m.org_id = ${tx.orgId} and m.user_id = studio_reader()) as role
-  from studio_projects p left join studio_project_rights(${tx.orgId}, studio_reader()) mine on mine.project_id = p.id join studio_versions v on v.org_id = p.org_id and v.project_id = p.id and v.version = p.version
+  p.access, mine.may::int as entry, (select m.role from memberships m where m.org_id = ${tx.orgId} and m.user_id = studio_reader()) as role, p.unit_id as "unitId", unit.name::text as "unitName"
+  from studio_projects p left join org_units unit on unit.org_id = p.org_id and unit.id = p.unit_id left join studio_project_rights(${tx.orgId}, studio_reader()) mine on mine.project_id = p.id join studio_versions v on v.org_id = p.org_id and v.project_id = p.id and v.version = p.version
     left join users c on c.id = p.created_by left join users u on u.id = v.created_by left join users d on d.id = p.deleted_by`
 
 /** What was deleted before this goes for good (`jobs.ts`). Nobody can bring it back, because parts of it may be gone already. */
@@ -121,10 +125,10 @@ export interface PackageSize {
   sizeBytes: number
 }
 
-export async function insertProject(tx: OrgTx, p: { id: string; title: string; description: string; userId: string | null; at: Date; access: StudioProjectAccessKind }, size: PackageSize): Promise<void> {
+export async function insertProject(tx: OrgTx, p: { id: string; title: string; description: string; userId: string | null; at: Date; access: StudioProjectAccessKind; unitId: string | null }, size: PackageSize): Promise<void> {
   await tx.named('studio.projects.insert')`
-    insert into studio_projects (id, org_id, title, description, version, file_count, size_bytes, stored_bytes, created_by, created_at, updated_at, access)
-    values (${p.id}, ${tx.orgId}, ${p.title}, ${p.description}, 1, ${size.count}, ${size.sizeBytes}, ${size.sizeBytes}, ${p.userId}, ${p.at}, ${p.at}, ${p.access})`
+    insert into studio_projects (id, org_id, title, description, version, file_count, size_bytes, stored_bytes, created_by, created_at, updated_at, access, unit_id)
+    values (${p.id}, ${tx.orgId}, ${p.title}, ${p.description}, 1, ${size.count}, ${size.sizeBytes}, ${size.sizeBytes}, ${p.userId}, ${p.at}, ${p.at}, ${p.access}, ${p.unitId})`
 }
 
 /** Another name is no new version: when the project changed last, and by whom, stays what the newest version says. */

@@ -8,7 +8,7 @@ import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { type Filter, queryOf, withFields, withPart } from '../filter.ts'
-import { lengthIn } from '../find-words.ts'
+import { lengthIn } from '../lengths.ts'
 
 type Use = Answer<'runs.uses'>['uses'][number]
 

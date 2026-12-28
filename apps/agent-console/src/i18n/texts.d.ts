@@ -1,5 +1,5 @@
-/** The late texts of a language: `scripts/late-texts.ts` answers for `?late`. */
-declare module '*.json?late' {
+/** The late texts of a language with one beginning, `en.json?budgets&late`: `scripts/late-texts.ts` answers for it. */
+declare module '*&late' {
   const texts: Record<string, string>
   export default texts
 }

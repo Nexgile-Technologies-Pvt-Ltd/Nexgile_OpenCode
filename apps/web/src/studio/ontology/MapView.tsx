@@ -7,6 +7,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useS
 import { EmptyState } from '../EmptyState'
 import { Map as MapIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { written } from '@nexgile/agent-spec/signs'
 import type { StudioMapDecide, StudioMapEntry, StudioMapItem, StudioMapKey } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
@@ -34,7 +35,7 @@ import { LINK, Problem } from './parts'
 import { PeoplePage } from './PeoplePage'
 import { keyText, MAP_VIEWS, NO_FILTERS, placeOf, queryOf, sameKey, type MapFilters, type MapPlace } from './place'
 import { AskedList } from './questions/AskedList'
-import { AskedStore, nextAsked, waitingIn } from './questions/asked-store'
+import { AskedStore, isWaiting, nextAsked, waitingIn } from './questions/asked-store'
 import { isAsked } from './questions/asked-words'
 import { CheckNow } from './questions/CheckNow'
 import { NumberPage } from './questions/NumberPage'
@@ -160,8 +161,8 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
     const { entry } = decided
     const isWaiting = body.decision === 'approve' && entry.state !== 'approved'
     setDone({ words: t(isWaiting ? 'studio.map.done.needsMore' : `studio.map.done.${body.decision}`, { title: entry.title.trim() || entry.id }), key: { kind: entry.kind, id: entry.id } })
-    // Whoever corrects a table or a number wants to see it as it is now, with its columns, its rows and its button Approve
-    const goesOn = GOES_ON.has(body.decision) && !(view === 'questions' && body.decision === 'change')
+    // Whoever corrects or approves a table or a number sees it as it is now. The next one looks much the same, and has the same button at the same place
+    const goesOn = GOES_ON.has(body.decision) && !(view === 'questions' && (body.decision === 'change' || body.decision === 'approve'))
     if (goesOn) await goOn(entry, focus)
     took(entry, decided.version)
     if (!goesOn && isAt(entry)) arrive(heading.current)
@@ -203,6 +204,10 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   const waiting = isAboutQuestions ? waitingIn(asked).length : listed.about ? listed.about.states.draft + listed.about.states.tested + listed.about.states.outdated : 0
   const first = isAboutQuestions ? waitingIn(asked)[0] : filters.state === 'open' ? listed.entries[0] : undefined
   const isBeside = openKey !== null || page !== null || isFinished
+  /** Where the person can go on after a decision that left them at the entry. */
+  const following = done?.key && isAboutQuestions && openText === keyText(done.key) ? nextAsked(asked, done.key) : null
+  const followingTitle = following && (following.kind === 'number' ? asked!.numbers : asked!.tables).find(({ id }) => id === following.id)?.title
+  const waitingLinks = isAboutQuestions ? asked.links.filter(isWaiting).length : 0
   const back = <ShellLink href={path({})} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-map-back="">{t('studio.map.back')}</ShellLink>
   if (page === 'service') {
     return (
@@ -219,7 +224,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
     return (
       <Suspense fallback={<LoadingRows label={t('studio.map.loading')} className="p-4" />}>
         <DatabasePage
-          client={client} params={params} orgSlug={org.slug} mayEdit={mayEdit} work={work} asked={asked} roles={roles} backHref={path({})} hrefOf={hrefOf} lookHref={path({ view: 'questions' })}
+          client={client} params={params} orgSlug={org.slug} title={project.title} files={files} version={version} onReload={onReload} mayEdit={mayEdit} work={work} asked={asked} roles={roles} backHref={path({})} hrefOf={hrefOf} lookHref={path({ view: 'questions' })}
           onWork={(id) => navigateShell(path({ page: 'database', work: id }), { replace: true })} onDone={() => { void list.read(filters); void tables.read() }}
         />
       </Suspense>
@@ -267,6 +272,8 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
           {done && !isFinished && (
             <p className="flex min-w-0 flex-wrap items-center gap-x-3 border-b border-border bg-fill-selected px-4 py-2 text-label-sm" data-map-done="">
               <span className="min-w-0 wrap-anywhere">{done.words}</span>
+              {done.key && openKey && openText !== keyText(done.key) && <span className="text-secondary" data-map-next="">{t('studio.map.done.next')}</span>}
+              {following && <ShellLink href={hrefOf(following)} onClick={() => { move(); setDone(null) }} className={LINK} data-map-follow={keyText(following)}>{t('studio.map.done.follow', { title: written(followingTitle || following.id) })}</ShellLink>}
               {done.key && openText !== keyText(done.key) && <ShellLink href={hrefOf(done.key)} onClick={() => { move(); setDone(null) }} className={LINK}>{t('studio.map.done.again')}</ShellLink>}
             </p>
           )}
@@ -314,6 +321,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
           <EmptyState icon={MapIcon} data-map-start={waiting}>
             <h2 ref={finished} tabIndex={-1} className="text-label-lg font-semibold outline-none">{done ? done.words : t(isAboutQuestions ? 'studio.map.questions.start.title' : 'studio.map.start.title')}</h2>
             <p className="max-w-md text-label text-secondary">{waiting > 0 ? t(mayDecide ? 'studio.map.start.waiting' : 'studio.map.start.waitingView', { count: waiting, number: formatNumber(waiting) }) : t('studio.map.start.nothing')}</p>
+            {waitingLinks > 0 && <p className="max-w-md text-label-sm text-secondary" data-waiting-links={waitingLinks}>{t('studio.map.questions.start.links', { count: waitingLinks, number: formatNumber(waitingLinks) })} <ShellLink href={path({ view: 'all' })} className={LINK}>{t('studio.map.questions.views.all')}</ShellLink></p>}
             {!done && <p className="max-w-md text-label-sm text-secondary">{t(isAboutQuestions ? 'studio.map.questions.start.about' : 'studio.map.start.about')}</p>}
             {first && waiting > 0 && <PrimaryButton onClick={() => { move(); setDone(null); navigateShell(hrefOf(first)) }} data-map-begin="">{t(mayDecide ? 'studio.map.start.begin' : 'studio.map.start.look')}</PrimaryButton>}
             {isFinished && <p className="min-[50rem]:hidden">{back}</p>}

@@ -9,6 +9,7 @@ import { STUDIO_RELEASE_LIMITS as L, type OrgRole, type StudioRelease, type Stud
 import { uuidList } from '../lists.ts'
 import { filesOf, person, type ProjectRow } from '../projects/store.ts'
 import { approvesIn } from '../rights.ts'
+import { peopleOf } from '../units/people-store.ts'
 import type { CameBack, ChangedBy } from './editors.ts'
 
 // ── releases ─────────────────────────────────────────────────────────────────
@@ -131,13 +132,8 @@ export async function numbersOf(tx: OrgTx, name: string, projectId: string): Pro
 
 /** Releases of projects that are shut to the person who asks: the digests, and the names of packages that nothing else has. For what Runtimes say of the packages that they have. */
 export async function shutReleases(tx: OrgTx): Promise<{ digests: ReadonlySet<string>; packages: ReadonlySet<string> }> {
-  const all = () => tx.named('studio.releases.known')<{ digest: string; package: string }>`select distinct digest, package from studio_releases where org_id = ${tx.orgId} and state in ('published', 'taken_back')`
-  const [some] = await forNobody(tx, () => tx.named('studio.releases.any_shut')`
-    select 1 from studio_projects where org_id = ${tx.orgId} and access = 'people' union all select 1 from studio_releases where org_id = ${tx.orgId} and was_private limit 1`)
-  if (!some) return { digests: new Set(), packages: new Set() }
-  const [whole, seen] = [await forNobody(tx, all), await all()]
-  const [digests, packages] = [new Set(seen.map(({ digest }) => digest)), new Set(seen.map((one) => one.package))]
-  return { digests: new Set(whole.flatMap(({ digest }) => (digests.has(digest) ? [] : digest))), packages: new Set(whole.flatMap((one) => (packages.has(one.package) ? [] : one.package))) }
+  const [shut] = await tx.named('studio.releases.shut')<{ digests: string[]; packages: string[] }>`select to_jsonb(digests) as digests, to_jsonb(packages) as packages from studio_releases_shut()`
+  return { digests: new Set(shut!.digests), packages: new Set(shut!.packages) }
 }
 
 /** One signature at a time in an organisation, so that two projects never give one number to different files. */
@@ -204,18 +200,29 @@ export async function readArchive(tx: OrgTx, id: string): Promise<Uint8Array | n
 export const LISTED_TAKEN_BACK = 1_500
 
 /**
- * The list for the connected Runtimes, always in the same order. The same files can be released twice, first for tests: the release for
+ * The releases `r` that a Runtime hears of (ORG-3). One of a unit gets what the projects of its unit, below it and above it have published,
+ * those of the whole organisation among them; one of the whole organisation gets everything. What was taken back is told to each of them: a
+ * project or a Runtime may have been in another unit when the release was put to work.
+ */
+const heardBy = (tx: OrgTx, runtimeId: string) => tx.fragment`
+  r.org_id = ${tx.orgId} and (r.state = 'taken_back' or (r.state = 'published' and r.project_id not in (
+    select p.id from studio_runtimes t join org_units its on its.org_id = t.org_id and its.id = t.unit_id
+      join studio_projects p on p.org_id = t.org_id join org_units u on u.org_id = p.org_id and u.id = p.unit_id
+    where t.org_id = ${tx.orgId} and t.id = ${runtimeId} and u.id <> all(its.path) and its.id <> all(u.path))))`
+
+/**
+ * The list for one of the connected Runtimes, always in the same order. The same files can be released twice, first for tests: the release for
  * the real work is the one that they get then.
  *
  * A Runtime refuses a longer list than `STUDIO_LINK_LIMITS` says, and an organisation can have more releases. What was taken back comes
  * first, or a Runtime would go on with it: all of it, or the last `LISTED_TAKEN_BACK`. Then the newest release of each package, so that a
  * package with many releases pushes out no other one. Then what is left: first the releases for the real work, and of those the newest.
  */
-export function listForRuntimes(tx: OrgTx): Promise<StudioLinkRelease[]> {
+export function listForRuntimes(tx: OrgTx, runtimeId: string): Promise<StudioLinkRelease[]> {
   return tx.named('studio.releases.for_runtimes')<StudioLinkRelease>`
     with one as (
-      select distinct on (digest) id, package, version, digest, for_tests, state, published_at, taken_back_at, file_digest, file_bytes from studio_releases
-      where org_id = ${tx.orgId} and state in ('published', 'taken_back') order by digest, for_tests, id),
+      select distinct on (digest) id, package, version, digest, for_tests, state, published_at, taken_back_at, file_digest, file_bytes from studio_releases r
+      where ${heardBy(tx, runtimeId)} order by digest, for_tests, id),
     ranked as (
       select *, row_number() over (partition by state order by taken_back_at desc, id desc) as nth,
         row_number() over (partition by state, package, for_tests order by published_at desc, id desc) > 1 as has_newer from one),
@@ -225,17 +232,20 @@ export function listForRuntimes(tx: OrgTx): Promise<StudioLinkRelease[]> {
     select package, version, digest, json_build_object('digest', file_digest, 'bytes', file_bytes) as file, state from listed order by id`
 }
 
-/** A release that was signed stays, and one that was taken back stays taken back. So the two numbers say whether the list is another one. */
-export async function markOfList(tx: OrgTx): Promise<string> {
-  const [row] = await tx.named('studio.releases.mark')<{ all: number; back: number }>`
-    select count(*)::int as all, count(*) filter (where state = 'taken_back')::int as back from studio_releases where org_id = ${tx.orgId} and state in ('published', 'taken_back')`
-  return `${row!.all} ${row!.back}`
+/**
+ * A release that was signed stays, and one that was taken back stays taken back. So the two numbers say whether the list is another one, with
+ * the sum of the ids for a project that comes into the unit while another one leaves it.
+ */
+export async function markOfList(tx: OrgTx, runtimeId: string): Promise<string> {
+  const [row] = await tx.named('studio.releases.mark')<{ all: number; back: number; ids: string }>`
+    select count(*)::int as all, count(*) filter (where r.state = 'taken_back')::int as back, coalesce(sum(hashtextextended(r.id::text, 0)), 0)::text as ids from studio_releases r where ${heardBy(tx, runtimeId)}`
+  return `${row!.all} ${row!.back} ${row!.ids}`
 }
 
-export async function archiveForRuntimes(tx: OrgTx, digest: string): Promise<Uint8Array | null> {
+export async function archiveForRuntimes(tx: OrgTx, runtimeId: string, digest: string): Promise<Uint8Array | null> {
   const [row] = await tx.named('studio.releases.file_for_runtimes')<{ archive: Uint8Array | null }>`
     select f.archive from studio_releases r left join studio_release_files f on f.org_id = r.org_id and f.release_id = r.id
-    where r.org_id = ${tx.orgId} and r.digest = ${digest} and r.state in ('published', 'taken_back') order by r.for_tests, r.id limit 1`
+    where r.digest = ${digest} and ${heardBy(tx, runtimeId)} order by r.for_tests, r.id limit 1`
   return row?.archive ? new Uint8Array(row.archive) : null
 }
 
@@ -276,18 +286,21 @@ export async function namesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<st
   return new Map(rows.map(({ id, name }) => [id, name]))
 }
 
-/** Who may approve a release of the project and is none of `without`. */
-export async function othersOf(tx: OrgTx, projectId: string, without: readonly string[]): Promise<string[]> {
+/** The rule of a unit that somebody of it approves (ORG-3): those with a place in it or below it. */
+const andOf = (tx: OrgTx, unitId: string | null) => (unitId === null ? tx.fragment`` : tx.fragment`and m.user_id in ${peopleOf(tx, unitId)}`)
+
+/** Who may approve a release of the project and is none of `without`. `of`: the unit of which it has to be somebody. */
+export async function othersOf(tx: OrgTx, projectId: string, without: readonly string[], of: string | null): Promise<string[]> {
   const rows = await tx.named('studio.releases.others')<{ id: string }>`
-    select m.user_id as id from memberships m where m.org_id = ${tx.orgId} and ${approvesIn(tx, projectId, 'studio.release.approve')}
+    select m.user_id as id from memberships m where m.org_id = ${tx.orgId} and ${approvesIn(tx, projectId, 'studio.release.approve')} ${andOf(tx, of)}
       and m.user_id <> all(${uuidList(tx, without)})`
   return rows.map(({ id }) => id)
 }
 
 /** Who may approve a release of the project, by name. Those of `last` come behind all others. */
-export function approversByName(tx: OrgTx, projectId: string, last: readonly string[], limit: number): Promise<Array<{ id: string; name: string | null; role: OrgRole }>> {
+export function approversByName(tx: OrgTx, projectId: string, last: readonly string[], of: string | null, limit: number): Promise<Array<{ id: string; name: string | null; role: OrgRole }>> {
   return tx.named('studio.releases.approvers')<{ id: string; name: string | null; role: OrgRole }>`
-    select m.user_id as id, u.display_name as name, m.role from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and ${approvesIn(tx, projectId, 'studio.release.approve')}
+    select m.user_id as id, u.display_name as name, m.role from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and ${approvesIn(tx, projectId, 'studio.release.approve')} ${andOf(tx, of)}
     order by m.user_id = any(${uuidList(tx, last)}), lower(u.display_name), m.user_id limit ${limit}`
 }
 

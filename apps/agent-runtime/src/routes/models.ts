@@ -151,7 +151,7 @@ export const modelRoutes = [
     async handle({ runtime, area, caller, body }) {
       const { connections } = runtime.settings.models
       const connection = Object.hasOwn(connections, body.connection) ? connections[body.connection]! : null
-      const problem = connection === null ? { at: 'connection', message: 'is no connection of "models.connections" in the settings file' } : roleProblem('main', connection.kind, body)
+      const problem = connection === null ? { at: 'connection', message: 'is no connection of "models.connections" in the settings file' } : roleProblem('main', connection, body)
       if (problem) throw new HttpError('bad_request', `The model cannot be tested: ${problem.at} ${problem.message}.`, { fields: [{ field: problem.at, message: problem.message }] })
       const { id } = actorOf(caller)
       if (!rolesOf(caller, area).has('administrator') && !isInSettings(runtime, area, runtime.modelTests.digestOf(body, connections)!)) {

@@ -175,6 +175,25 @@ describe('an action', () => {
     expect(places).not.toContain(-1)
   })
 
+  test('goes on waiting when the person stops what is being written, and is withdrawn when they stop its own answer', async () => {
+    const shown = Promise.withResolvers<void>()
+    world.script = ({ asked, answers }) => (asked.length > 1 ? { pieces: ['We are open', () => (shown.resolve(), Bun.sleep(3000)), ' until six.'] } : answers.length === 0 ? book(invoice, '700.00', 'book-large-refund') : 'It is booked.')
+    const took = await mia.begin(`Please pay 700 back for ${invoice}.`)
+    const id = await asksFor(mia, took)
+    const next = await mia.send(took, 'How long are you open?')
+    await shown.promise
+    expect((await mia.ask('POST', `/conversations/${took.conversation}/stop`, {})).body).toEqual({ turns: [next.turn] })
+    expect((await mia.answer(next)).state).toBe('stopped')
+    expect((await mia.ask('POST', `/conversations/${took.conversation}/stop`, {})).body).toEqual({ turns: [] })
+    expect((await lena.ask('GET', `/approvals/${id}`)).body.state).toBe('open')
+
+    expect((await mia.ask('POST', `/conversations/${took.conversation}/stop`, { turn: took.turn })).body).toEqual({ turns: [took.turn] })
+    await until('nobody is asked any more', async () => (await lena.ask('GET', `/approvals/${id}`)).body.state === 'withdrawn')
+    expect((await decide(lena, id, { answer: 'yes' })).body.outcome).not.toBe('taken')
+    expect(partsOf(await mia.answer(took), 'approval')).toMatchObject([{ id, state: 'withdrawn' }])
+    expect(booked()).toEqual([])
+  })
+
   test('that nobody has approved in time, while the window was closed, is over, and the answer says it', async () => {
     world.script = ({ answers }) => (answers.length === 0 ? book(invoice, '10.00') : `Nothing is booked. ${answers[0]!.includes('said no') ? '' : 'Nobody has answered.'}`)
     const took = await mia.begin(`Please pay 10 back for ${invoice}.`)

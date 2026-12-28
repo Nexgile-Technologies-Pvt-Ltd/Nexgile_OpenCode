@@ -19,6 +19,7 @@ import { OFF } from '../not-now'
 import { SUMMARY } from '../tests/parts'
 import { keepUnsent, unsentOf } from '../unsent'
 import { Ask } from './Asks'
+import { CodeRuns } from './CodeRuns'
 import { draftOf, isKeptInput, isToKeep, readInput, type FilesHere, type InputDraft, type ReadInput } from './input'
 import { InputForm } from './InputForm'
 import { Refused, Shown } from './parts'
@@ -133,6 +134,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, onMove, id 
         </div>
       )}
       {step.models.length > 0 && <p className="text-secondary" data-step-models={step.models.length}>{modelWords(t, step.models)}{step.models.some(({ failure }) => failure !== null) && ` ${t('studio.try.step.modelFailures', { count: step.models.filter(({ failure }) => failure !== null).length })}`}</p>}
+      <CodeRuns runs={step.code ?? []} />
       <Shown label={t('studio.try.step.output')} value={step.output} fields={fields.output} name="output" files={step.files} />
       {over.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={null} />)}
       {step.leftOut > 0 && <p className="text-secondary" data-left-out={step.leftOut}>{t('studio.try.step.leftOut', { count: step.leftOut })}</p>}

@@ -1,0 +1,49 @@
+/** A text to take along, such as an address that belongs into another program, with the button that copies it. */
+import { useRef, useState } from 'react'
+import type { TextKey } from '../i18n/index.ts'
+import { useTexts } from '../state/console.tsx'
+import { Button } from './Button.tsx'
+import { visible } from './outside.ts'
+import { Said } from './Voice.tsx'
+
+export interface CopyTextProps {
+  text: string
+  /** What the text is, for a person who does not see the page. */
+  name: string
+  label: string
+  copied: TextKey
+  /** The browser did not let the page do it: the text is marked, and the person copies it. */
+  notCopied: TextKey
+  look?: 'main' | 'usual'
+}
+
+export function CopyText({ text, name, label, copied, notCopied, look }: CopyTextProps) {
+  const { t } = useTexts()
+  const box = useRef<HTMLElement>(null)
+  const [said, setSaid] = useState<{ text: TextKey } | null>(null)
+  const copy = async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setSaid({ text: copied })
+    } catch {
+      if (box.current) globalThis.getSelection()?.selectAllChildren(box.current)
+      setSaid({ text: notCopied })
+    }
+  }
+  return (
+    <div className="space-y-2">
+      {/* long lines go on below: a box that scrolls sideways would need a stop for the keyboard */}
+      <pre aria-label={name} role="group" className="rounded-md border bg-paper px-3 py-2 font-mono text-mono-ui whitespace-pre-wrap wrap-anywhere">
+        <code ref={box}>{visible(text)}</code>
+      </pre>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button look={look} onClick={() => void copy()}>
+          {label}
+        </Button>
+        <Said when={said} className="text-label">
+          {said && t(said.text)}
+        </Said>
+      </div>
+    </div>
+  )
+}

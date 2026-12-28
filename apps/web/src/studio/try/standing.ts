@@ -63,7 +63,8 @@ export function standingsIn(model: PackageModel, start: StudioTryStart): (key: s
     return steps.get(id)
   }
   return (key) => {
-    let workflow = start.kind === 'workflow' ? start.id : null
+    // An agent that is tried alone is in no workflow
+    let workflow = start.kind === 'workflow' || start.kind === 'step' ? start.id : null
     let depth = 0
     const runs = firstTime(key).split(INSIDE)
     const outer = runs.slice(0, -1)
@@ -80,7 +81,7 @@ export function standingsIn(model: PackageModel, start: StudioTryStart): (key: s
     const isHelper = end > 1
     return {
       startedBy: outer.length === 0 ? null : outer.join(INSIDE), askedBy: isHelper ? [...outer, parts.slice(0, end - 1).join('/')].join(INSIDE) : null,
-      places: parts.slice(end).map(Number), again: Number(AGAIN.exec(key)?.[1] ?? Number(ATTEMPT.exec(own)?.[1] ?? 1) - 1), depth: depth + (at?.around.length ?? 0) + (isHelper ? 1 : 0), step: at?.step ?? null, around: at?.around ?? [],
+      places: parts.slice(end).map(Number), again: Number(AGAIN.exec(key)?.[1] ?? Number(ATTEMPT.exec(own)?.[1] ?? 1) - 1), depth: start.kind === 'step' ? 0 : depth + (at?.around.length ?? 0) + (isHelper ? 1 : 0), step: at?.step ?? null, around: at?.around ?? [],
     }
   }
 }

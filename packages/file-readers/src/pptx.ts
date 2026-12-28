@@ -255,7 +255,7 @@ export function convertPptx(bytes: Uint8Array): Converted {
   const top = new Set<string>()
   const sections: string[] = []
   const hiddenSlides: number[] = []
-  let comments = 0
+  let [comments, spoken] = [0, 0]
   slides.forEach((path, i) => {
     const slide = deck.page(path)
     if (!slide) throw new Error('a slide is missing')
@@ -277,6 +277,7 @@ export function convertPptx(bytes: Uint8Array): Converted {
       const written = new PageReader(deck, notes, undefined).shapes(shapesOf(deck.page(notes)).filter((shape) => shape.localName !== 'pic' && !AT_THE_EDGE.has(placeholderOf(shape)?.type ?? '')))
       if (written) after += written.startsWith('<p>') ? `<p>Speaker notes: ${written.slice(3)}` : `<p>Speaker notes:</p>${written}`
     }
+    if (after !== '') spoken += 1
     const lines = deck.pathsOf(path, 'comments').flatMap((part) => commentsOf(deck.page(part)!)).map(({ text, replies, resolved }) => {
       comments += 1
       return `[Comment ${comments}: ${text}]${replies.map((reply) => ` [Reply to comment ${comments}: ${reply}]`).join('')}${resolved ? ' (resolved)' : ''}`
@@ -290,5 +291,5 @@ export function convertPptx(bytes: Uint8Array): Converted {
   if (deck.found.hidden > 0) notes.push({ code: 'hidden_text', count: deck.found.hidden, places: [] })
   if (comments > 0) notes.push({ code: 'comments', count: comments, places: [] })
   const placed = pictures.place(renderMarks([...statusLine(bytes), ...top, ...sections].join('\n\n')))
-  return { ...placed, notes: [...notes, ...placed.notes] }
+  return { ...placed, notes: [...notes, ...placed.notes], holds: { slides: slides.length, notes: spoken } }
 }

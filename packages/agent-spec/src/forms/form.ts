@@ -13,7 +13,7 @@ import { AnsweredBySchema } from '../schema/tests.ts'
 import { FIELD_NAME_PATTERN, ID_PATTERN, RoleSchema, OwnerSchema } from '../schema/text.ts'
 import { DecimalSchema, DurationSchema, PositiveDecimalSchema } from '../schema/values.ts'
 import type { Json } from '../schema/values.ts'
-import type { StepPath } from '../schema/workflows.ts'
+import { REMEMBER_WAYS, type StepPath } from '../schema/workflows.ts'
 import { XML_PATTERN } from '../schema/xml.ts'
 import { namedAt } from './names.ts'
 import { choicesOf, formsOf, inWay, wayOf, waysOf, type Way } from './ways.ts'
@@ -152,6 +152,11 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
   }
   // a system of the catalogue is named by the kind "app" and by no other, and so is a knowledge base by its kind
   if (part === 'connections' && path.length === 2) return [...(value.kind === 'app' ? [] : ['app']), ...(value.kind === 'knowledge' ? [] : ['base', 'test_documents'])]
+  if (part === 'workflows' && path.length === 2 && path[0] === 'kept') return has(value, 'entries') ? ['schema', 'begin'] : has(value, 'schema') ? ['entries'] : []
+  if (value.kind === 'remember') {
+    const ways: readonly string[] = REMEMBER_WAYS
+    return [...(ways.some((name) => has(value, name)) ? ways.filter((name) => !has(value, name)) : []), ...(has(value, 'set') ? [] : ['only_if'])]
+  }
   if (part === 'tests' && path.length === 0) {
     const tested = ['workflow', 'agent', 'rule', 'action']
     return tested.some((name) => has(value, name)) ? tested : []

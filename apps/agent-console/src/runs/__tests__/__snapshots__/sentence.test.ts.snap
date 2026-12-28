@@ -54,6 +54,21 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"file.read: An agent got the text of a file.
+    (plain)
+    In the file: 4 sheets, 212 rows, formulas read as values
+    To know about it: 1 hidden sheet, 2 pictures without a text"
+,
+  
+"file.read: The text in a picture was recognised. Words: 245, not sure: 1.
+    (plain)
+    In the file: 3 pages"
+,
+  
+"file.read: A file came with the run, and no agent gets a text of it: opens only with a password.
+    (plain)"
+,
+  
 "file.corrected: Mia Member checked a word on page 2 of a file.
     (plain)
     What was read: l2
@@ -94,6 +109,21 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)
     With: customer Ada Example
     For the systems that it calls: x-acme-tenant Ada Example"
+,
+  
+"kept.found: The run looked for what earlier runs have kept. There was nothing yet under: “last-letter” and “customers”.
+    (plain)
+    Values at the start: customers Ada Example"
+,
+  
+"kept.found: The run took over what earlier runs have kept: “last-letter”.
+    (plain)
+    Values at the start: customers Ada Example"
+,
+  
+"kept.found: The run took over what earlier runs have kept: “last-letter” and “customers”.
+    (plain)
+    Values at the start: customers Ada Example"
 ,
   
 "step.started: “Read the letter” began.
@@ -1098,6 +1128,21 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)"
 ,
   
+"file.read: Ein Agent hat den Text einer Datei bekommen.
+    (plain)
+    In der Datei: 4 Blätter, 212 Zeilen, Formeln als Werte gelesen
+    Dazu zu wissen: 1 ausgeblendetes Blatt, 2 Bilder ohne Text"
+,
+  
+"file.read: Der Text in einem Bild wurde erkannt. Wörter: 245, unsicher: 1.
+    (plain)
+    In der Datei: 3 Seiten"
+,
+  
+"file.read: Zum Lauf gehört eine Datei, von der kein Agent einen Text bekommt: öffnet sich nur mit einem Passwort.
+    (plain)"
+,
+  
 "file.corrected: Mia Member hat ein Wort auf Seite 2 einer Datei geprüft.
     (plain)
     Was gelesen wurde: l2
@@ -1138,6 +1183,21 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: customer Ada Example
     Für die Systeme, die er aufruft: x-acme-tenant Ada Example"
+,
+  
+"kept.found: Der Lauf hat nachgesehen, was frühere Läufe behalten haben. Es gab noch nichts unter: „last-letter“ und „customers“.
+    (plain)
+    Werte am Anfang: customers Ada Example"
+,
+  
+"kept.found: Der Lauf hat übernommen, was frühere Läufe behalten haben: „last-letter“.
+    (plain)
+    Werte am Anfang: customers Ada Example"
+,
+  
+"kept.found: Der Lauf hat übernommen, was frühere Läufe behalten haben: „last-letter“ und „customers“.
+    (plain)
+    Werte am Anfang: customers Ada Example"
 ,
   
 "step.started: „Read the letter“ hat begonnen.

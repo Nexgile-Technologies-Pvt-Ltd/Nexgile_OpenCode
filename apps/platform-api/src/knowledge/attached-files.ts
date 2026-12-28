@@ -2,7 +2,7 @@
  * The files attached to a saved email (DRD-11), as the converter gives them back: a line of JSON with each one's name,
  * type and size, and then their bytes one after the other.
  */
-import type { AttachedFile as AttachedTo, AttachmentRules } from '@nexgile/file-readers/message'
+import type { AttachedFile as AttachedTo, AttachmentRules } from '@nexgile/file-readers/message-parts'
 import { knowledgeNameProblem, knowledgeTypeOfName, KNOWLEDGE_ATTACHMENTS_MAX, type KnowledgeContentType } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { isKnowledgeContentType } from './limits.ts'
 

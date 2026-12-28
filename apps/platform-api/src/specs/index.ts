@@ -13,6 +13,7 @@ import type {
   SPECS_CHECKS_ROUTES,
   SPECS_COLLAB_ROUTES,
   SPECS_COMMENT_CHECK_ROUTES,
+  SPECS_FEATURE_DESIGN_ROUTES,
   SPECS_COMMENTS_ROUTES,
   SPECS_CONTRACT_ROUTES,
   SPECS_DESIGN_DOCS_ROUTES,
@@ -81,6 +82,7 @@ import type {
   SPECS_OLD_SPECS_ROUTES,
   SPECS_CODE_SORTS_ROUTES,
   SPECS_RULE_VERDICT_ROUTES,
+  SPECS_RULE_SAMPLE_ROUTES,
   SPECS_OLD_SYSTEM_ROUTES,
   SPECS_FORK_ROUTES,
   SPECS_PRODUCT_MERGE_ROUTES,
@@ -116,6 +118,7 @@ import { statusProposalHandlers } from './agent-jobs/status-proposal-handlers.ts
 import { checksHandlers } from './checks/handlers.ts'
 import { collabHandlers } from './collab/handlers.ts'
 import { commentCheckHandlers } from './comment-checks/routes.ts'
+import { featureDesignHandlers } from './feature-designs/routes.ts'
 import { commentHandlers } from './comments.ts'
 import { contractHandlers } from './contracts/routes.ts'
 import { designDocHandlers } from './design-docs/routes.ts'
@@ -181,6 +184,7 @@ import { cutoverHandlers } from './cutover/routes.ts'
 import { recheckHandlers } from './feature-rechecks/routes.ts'
 import { codeSortsHandlers } from './code-sorts/routes.ts'
 import { ruleVerdictsHandlers } from './rule-verdicts/routes.ts'
+import { ruleSampleHandlers } from './rule-samples/routes.ts'
 import { oldSystemHandlers } from './old-system/routes.ts'
 import { oldSpecsHandlers } from './old-specs/routes.ts'
 import { productForkHandlers } from './product-forks/routes.ts'
@@ -229,6 +233,7 @@ export function specsHandlers(
     typeof SPECS_CHANGE_REQUEST_ROUTES &
     typeof SPECS_COMMENTS_ROUTES &
     typeof SPECS_COMMENT_CHECK_ROUTES &
+    typeof SPECS_FEATURE_DESIGN_ROUTES &
     typeof SPECS_PROJECT_DOCS_ROUTES &
     typeof SPECS_DESIGN_DOCS_ROUTES &
     typeof SPECS_SKILLS_ROUTES &
@@ -279,6 +284,7 @@ export function specsHandlers(
     typeof SPECS_OLD_SPECS_ROUTES &
     typeof SPECS_CODE_SORTS_ROUTES &
     typeof SPECS_RULE_VERDICT_ROUTES &
+    typeof SPECS_RULE_SAMPLE_ROUTES &
     typeof SPECS_OLD_SYSTEM_ROUTES &
     typeof SPECS_FORK_ROUTES &
     typeof SPECS_PRODUCT_MERGE_ROUTES &
@@ -338,6 +344,7 @@ export function specsHandlers(
     ...changeRequestHandlers(deps),
     ...commentHandlers(deps),
     ...commentCheckHandlers(deps),
+    ...featureDesignHandlers(deps),
     ...projectDocHandlers(deps),
     ...designDocHandlers(deps),
     ...skillHandlers(deps),
@@ -387,6 +394,7 @@ export function specsHandlers(
     ...oldSpecsHandlers(deps),
     ...codeSortsHandlers(deps),
     ...ruleVerdictsHandlers(deps),
+    ...ruleSampleHandlers(deps),
     ...oldSystemHandlers(deps),
     ...productForkHandlers(deps),
     ...productMergeHandlers(deps),

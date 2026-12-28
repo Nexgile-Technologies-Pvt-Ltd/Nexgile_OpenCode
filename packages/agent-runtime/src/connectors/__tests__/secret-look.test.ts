@@ -22,7 +22,7 @@ describe('the parts as one text', () => {
     expect(secretText(basic, { password: ' with spaces ' })).toEqual({ text: ' with spaces ' })
     expect(secretText(LINE, { certificate: 'C', certificate_key: 'K', certificate_password: '' })).toEqual({ text: '{"certificate":"C","certificate_key":"K"}' })
     // what is not JSON for a person who writes the secret by hand
-    expect(secretText({ kind: 'mcp', settings: { sign_in: 'bearer' } }, { secret: 'word' })).toEqual({ text: 'word' })
+    expect(secretText({ kind: 'mcp', settings: { sign_in: 'bearer' } }, { token: 'word' })).toEqual({ text: 'word' })
     expect(secretText({ kind: 'sql', settings: { sign_in: 'certificate' } }, { certificate: 'C', password: 'P' })).toEqual({ text: '{"certificate":"C","password":"P"}' })
   })
 

@@ -200,16 +200,20 @@ function twice(values: readonly (string | number)[], ctx: Report): void {
  * that gets a value which may be wrong on purpose, such as the input of a test.
  */
 export function withoutLimits(schema: ObjectData): ObjectData {
-  const loose = (one: DataSchema): DataSchema => ({ ...withoutItsOwn(one), ...(one.nullable && { nullable: true }) })
-  const withoutItsOwn = (one: DataSchema): DataSchema => {
-    switch (one.type) {
-      case 'object': return withoutLimits(one)
-      case 'array': return { type: 'array', items: loose(one.items) }
-      case 'string': return { type: 'string', ...(one.format && { format: one.format }), ...(one.currency !== undefined && { currency: one.currency }), ...(one.currency_field !== undefined && { currency_field: one.currency_field }), ...(one.database !== undefined && { database: one.database }) }
-      default: return { type: one.type }
-    }
+  return { type: 'object', properties: Object.fromEntries(Object.entries(schema.properties).map(([name, field]) => [name, looseData(field)])) }
+}
+
+/** The same for a shape of any kind: a number that is added may be below the smallest one of the sum. */
+export function looseData(one: DataSchema): DataSchema {
+  return { ...withoutItsOwn(one), ...(one.nullable && { nullable: true }) }
+}
+function withoutItsOwn(one: DataSchema): DataSchema {
+  switch (one.type) {
+    case 'object': return withoutLimits(one)
+    case 'array': return { type: 'array', items: looseData(one.items) }
+    case 'string': return { type: 'string', ...(one.format && { format: one.format }), ...(one.currency !== undefined && { currency: one.currency }), ...(one.currency_field !== undefined && { currency_field: one.currency_field }), ...(one.database !== undefined && { database: one.database }) }
+    default: return { type: one.type }
   }
-  return { type: 'object', properties: Object.fromEntries(Object.entries(schema.properties).map(([name, field]) => [name, loose(field)])) }
 }
 
 /** Compares two decimal texts exactly: below 0, 0 or above 0. A text that is no decimal number is not compared: 0. */

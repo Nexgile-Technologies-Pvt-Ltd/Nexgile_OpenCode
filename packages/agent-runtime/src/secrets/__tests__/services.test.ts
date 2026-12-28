@@ -58,10 +58,13 @@ describe('Vault', () => {
       const logins = () => service.asked.filter(({ path }) => path.endsWith('/login')).length
       expect(await Promise.all(Array.from({ length: 5 }, () => vault.read('kv/finance/ledger#key')))).toEqual(Array(5).fill('vault-value-1'))
       expect(logins()).toBe(1)
-      now += 1139_000
+      now += 899_000
       await vault.read('kv/finance/ledger#key')
       expect(logins()).toBe(1)
       now += 2_000
+      // nobody waits for the new one while the old one holds
+      expect(await Promise.all(Array.from({ length: 5 }, () => vault.read('kv/finance/ledger#key')))).toEqual(Array(5).fill('vault-value-1'))
+      while (logins() < 2) await Bun.sleep(5)
       await vault.read('kv/finance/ledger#key')
       expect(logins()).toBe(2)
       // an administrator of Vault took the token back
@@ -183,7 +186,7 @@ describe('Azure Key Vault', () => {
     expect(await codeOf(azure.read('finance-off'))).toStartWith('not_allowed: ')
     expect(await codeOf(azure.read('finance-empty'))).toBe('not_usable: "finance-empty" in Azure Key Vault has no value.')
     expect(await codeOf(azure.read('finance-foreign'))).toBe('not_allowed: Azure Key Vault does not accept the identity of the Runtime.')
-    expect(await codeOf(azureOf(service.url, { tenant: 'tenant-1', clientId: 'another', secret: { env: 'CLIENT_SECRET' } }).read('finance-ledger'))).toBe('not_allowed: Azure does not let the Runtime in (HTTP 401). Look at "secrets.azure.access" in the settings.')
+    expect(await codeOf(azureOf(service.url, { tenant: 'tenant-1', clientId: 'another', secret: { env: 'CLIENT_SECRET' } }).read('finance-ledger'))).toBe('not_allowed: Azure does not let the Runtime in (HTTP 401, AADSTS7000215). The secret of the client is wrong. Azure shows its value only once, and the id beside it is not the secret. Look at "secrets.azure.access" in the settings.')
   })
 })
 

@@ -101,7 +101,7 @@ export const AgentWork = z.discriminatedUnion('kind', [
     pullRequest: z.strictObject({ url: z.url({ protocol: /^https?$/ }).max(2000), number: z.int().min(1).nullable() }).nullable(),
     /** It came to its end with a step that failed, such as the tests. */
     failedStep: z.enum(CLOUD_RUN_STEPS).nullable(),
-    /** How long the recording of its last try in the running application is; the recording is on the run's page. */
+    /** How long the video of its last try in the running application is, while it can be watched on the run's page. */
     recordingSeconds: Count.nullable(),
     /** For who asked for a task without an item: its workspace, the only place that shows it. */
     workspaceId: Id.nullable(),

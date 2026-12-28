@@ -16,6 +16,8 @@ export type PersonField = 'id' | 'email'
 export type Reference =
   | { root: 'steps'; step: string; path: string[] }
   | { root: 'input' | 'output' | 'item'; path: string[] }
+  /** A value that the workflow keeps from one run for the next one, as this run has found it. */
+  | { root: 'kept'; name: string; path: string[] }
   | { root: 'run'; field: RunField }
   | { root: 'deadline'; field: DeadlineField }
   | { root: 'index' }
@@ -50,6 +52,7 @@ export const isKeptWord = (name: string): boolean => KEPT_WORDS.has(name.toLower
 export function writeReference(reference: Reference): string {
   switch (reference.root) {
     case 'steps': return `\${${['steps', reference.step, 'output', ...reference.path].join('.')}}`
+    case 'kept': return `\${${['kept', reference.name, ...reference.path].join('.')}}`
     case 'run':
     case 'deadline': return `\${${reference.root}.${reference.field}}`
     case 'index': return '${index}'

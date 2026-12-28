@@ -22,6 +22,10 @@
  * GET  /internal/v1/runner/library-skills    runner.librarySkills.list    the session token (SAG-03)
  * GET  /internal/v1/runner/library-skills/:name/versions/:version/bundle  runner.librarySkills.bundle  the session token (SAG-03)
  * POST /internal/v1/runner/specs-access     runner.specsAccess           the session token (CWK-1)
+ * POST /internal/v1/runner/run-films                           runner.runFilms.begin     the session token (CWK-5)
+ * PUT  /internal/v1/runner/run-films/:filmId/pictures/:place   runner.runFilms.picture   the session token (CWK-5)
+ * PUT  /internal/v1/runner/run-films/:filmId/parts/:partNumber runner.runFilms.part      the session token (CWK-5)
+ * POST /internal/v1/runner/run-films/:filmId/complete          runner.runFilms.complete  the session token (CWK-5)
  *
  * The credential names the runner instance, its workspace and organisation: no path, query or body field does. A
  * refused credential answers 401 `unauthenticated` with `details.reason`, one of `RUNNER_AUTH_REFUSALS`.
@@ -45,6 +49,8 @@ import {
   WorkspaceSecretsResponse,
 } from './runner-control.ts'
 import { RunnerEventsBody, RunnerEventsResponse } from './runner-events.ts'
+import { RUN_FILM_LIMITS } from '../schemas/cloud-run-film.ts'
+import { RUN_FILMS_ROUTE, RUN_PICTURE_TYPE, RunFilmBegin, RunFilmCompleted, RunFilmParams, RunFilmPartParams, RunFilmPictureParams, RunFilmReceived, RunFilmWanted } from './run-films.ts'
 import {
   RunnerTransferClaimedRequest,
   RunnerTransferClaimedResponse,
@@ -264,6 +270,49 @@ export const RUNNER_ROUTES = {
     path: `/internal/v1/runner/${SPECS_ACCESS_ROUTE}`,
     body: RunnerSpecsAccessRequest,
     response: RunnerSpecsAccess,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // CWK-5: the film of how a cloud run's change was tried out (internal/run-films.ts).
+  'runner.runFilms.begin': defineRoute({
+    id: 'runner.runFilms.begin',
+    method: 'POST',
+    path: `/internal/v1/runner/${RUN_FILMS_ROUTE}`,
+    body: RunFilmBegin,
+    response: RunFilmWanted,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.runFilms.picture': defineRoute({
+    id: 'runner.runFilms.picture',
+    method: 'PUT',
+    path: `/internal/v1/runner/${RUN_FILMS_ROUTE}/:filmId/pictures/:place`,
+    params: RunFilmPictureParams,
+    response: RunFilmReceived,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUN_FILM_LIMITS.pictureBytes,
+    rawBody: { contentTypes: [RUN_PICTURE_TYPE], timeoutSeconds: TRANSFER_PART_TIMEOUT_SECONDS },
+  }),
+  'runner.runFilms.part': defineRoute({
+    id: 'runner.runFilms.part',
+    method: 'PUT',
+    path: `/internal/v1/runner/${RUN_FILMS_ROUTE}/:filmId/parts/:partNumber`,
+    params: RunFilmPartParams,
+    response: RunFilmReceived,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: TRANSFER_PART_BYTES,
+    rawBody: { contentTypes: [TRANSFER_CONTENT_TYPE], timeoutSeconds: TRANSFER_PART_TIMEOUT_SECONDS },
+  }),
+  'runner.runFilms.complete': defineRoute({
+    id: 'runner.runFilms.complete',
+    method: 'POST',
+    path: `/internal/v1/runner/${RUN_FILMS_ROUTE}/:filmId/complete`,
+    params: RunFilmParams,
+    response: RunFilmCompleted,
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,

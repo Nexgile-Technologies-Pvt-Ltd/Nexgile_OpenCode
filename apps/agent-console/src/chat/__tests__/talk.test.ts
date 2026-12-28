@@ -185,6 +185,19 @@ describe('a conversation on a page', () => {
     expect(answersOf(page).map(({ state }) => state)).toEqual(['answered', 'stopped'])
   })
 
+  test('reads a stopped answer again as long as somebody seems to be asked for it', async () => {
+    const first = (more: Partial<AnswerMessage>): Message[] => [person(1), answer(1, more), ...turn(2), ...turn(3)]
+    const [asks, asksNoMore] = [{ parts: [approval()] }, { state: 'stopped' as const, parts: [approval({ state: 'withdrawn' })] }]
+    const page = made({ messages: first({ ...asks, state: 'waits' }), events: 1 }, { messages: first({ ...asks, state: 'stopped' }), events: 2 }, { messages: first(asksNoMore), events: 2 }, { messages: turn(3), events: 2 })
+    await until(() => page.talk.get().at !== null)
+    page.talk.stopped([1])
+    // that has begun the first question already
+    for (const _ of [2, 3]) await page.talk.refresh()
+    expect(page.talk.get().messages[1]).toEqual(answer(1, asksNoMore))
+    // from the first message on as long as the card was open, and then only what is newer than the last one
+    expect(page.asked.map((query) => (query as { after?: number }).after)).toEqual([undefined, 0, 0, 2])
+  })
+
   test('that is closed asks and shows nothing more', async () => {
     const page = made({ messages: turn(1, { state: 'works' }), events: 1 })
     await until(() => page.talk.get().at !== null)

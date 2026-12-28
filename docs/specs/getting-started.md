@@ -171,7 +171,7 @@ line or reach it with the Tab key; on a phone or a tablet it is always there.
 | **Requirement page** | What one part of the product does, in words everybody understands |
 | **Criterion** | One sentence that is true when the product does what it should |
 | **Design** | How a part of the system works inside: its parts, its data, and how they talk |
-| **Work item** | A piece of work for a few days, with lines that say when it is done |
+| **Work item** | Work for a few days, with a list of what must be true at the end |
 | **Phase** | A time with a goal, and the work items that lead there |
 | **Test** | Steps that show whether one thing works, and what should happen |
 | **Feedback theme** | One problem that several people have, each in their own words |
@@ -185,6 +185,8 @@ line or reach it with the Tab key; on a phone or a tablet it is always there.
   shows once more.
 - **An empty page says what it is for**, with the way that is best for most people first. Who may not make anything there reads
   who can.
+- **Designs, work items and tests are drafted from a requirement.** While a project has no requirement page, their empty pages offer
+  **Begin with a requirement** first.
 - **A search or a filter that finds nothing** is something else than an empty page. It says what was looked for, and one button shows
   everything again.
 

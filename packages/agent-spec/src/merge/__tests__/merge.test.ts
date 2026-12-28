@@ -289,6 +289,18 @@ when { principal.role == "lead; or head" };
     expect(joined.slice(POLICY.length)).toBe('forbid (principal, action, resource) when { context.a };\nforbid (principal, action, resource) when { context.b };\n')
   })
 
+  test('scripts by line: changes with a line between them are joined, those side by side are a conflict, and nothing is put together from both', () => {
+    const script = 'from datetime import date\n\n\ndef run(input):\n    days = 1\n    rate = 2\n\n    return {"days": days * rate}\n'
+    for (const file of ['scripts/days.py', 'scripts/days.js']) {
+      const theirs = change(script, 'days = 1', 'days = 3')
+      expect(text(script, theirs, change(script, 'days * rate', 'days'), file)).toBe(change(theirs, 'days * rate', 'days'))
+      expect(text(script, theirs, theirs, file)).toBe(theirs)
+      // The next line, and two new lines in one place
+      expect(conflicts(script, theirs, change(script, 'rate = 2', 'rate = 4'), file).map(({ path, what }) => [path, what])).toEqual([[['days = 1'], 'value']])
+      expect(conflicts(script, change(script, '\n    return', '    days += 1\n    return'), change(script, '\n    return', '    days += 2\n    return'), file)).toHaveLength(1)
+    }
+  })
+
   const SKILL = '---\nname: refunds\ndescription: How we refund\n---\n# Refunds\n\nFirst read.\n\n```yaml\na: 1\n\nb: 2\n```\n\nThen book.\n'
 
   test('the head by field, the text by paragraph, and a fenced block is one piece', () => {
@@ -378,6 +390,12 @@ describe('what a person decides', () => {
     expect(both.places).toEqual([{ mine: 'Two of mine.\n', theirs: 'Two of them.\n' }])
     expect(both.text).toContain('description: مرحبا 你好 🙂')
     expect(both.text).toContain('One of them.')
+  })
+  test('a script: only the lines that both changed, with what the other person wrote elsewhere', () => {
+    const base = 'from datetime import date\n\n\ndef run(input):\n    days = 1\n    return {"days": days}\n'
+    const { text, places } = ask(base, change(change(base, 'days = 1', 'days = 3'), 'date\n', 'date, time\n'), change(base, 'days = 1', 'days = 5'), 'scripts/days.py')
+    expect(text).toBe(change(change(base, 'days = 1', 'days = 5'), 'date\n', 'date, time\n'))
+    expect(places).toEqual([{ mine: '    days = 5\n', theirs: '    days = 3\n' }])
   })
   test('CRLF, and texts that have nothing in common', () => {
     const crlf = (text: string) => text.replaceAll('\n', '\r\n')

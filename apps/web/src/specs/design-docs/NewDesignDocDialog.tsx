@@ -1,6 +1,7 @@
 /**
  * New system design document (SPC-09 step 9): its scope (overview, service, module or decision: the template it
- * starts with; or one of the project's own categories, DOC-3, whose starting text it starts with),
+ * starts with; or one of the project's own categories, DOC-3, whose starting text it starts with; or how one feature works
+ * inside, MAP-4, with a choice of the features that have no design yet),
  * its name (the file name part, `design-<name>.md`), its title, its repository (one connected to the project; the
  * first by default) and its export path (default `<steering root>/design-<name>.md`). Sent once per submission with an
  * `Idempotency-Key` (SPC-08's create route); the service checks the export path's rules (422 `path_not_allowed`, 409
@@ -8,12 +9,13 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PROJECT_DOC_DEVICE_NAME, PROJECT_DOC_NAME_PATTERN, type CreateProjectDocBody, type DesignCategory, type DesignScopeName, type ProjectDocumentSummary, type SpecProjectRepository } from '@nexgile/platform-client'
+import { PROJECT_DOC_DEVICE_NAME, PROJECT_DOC_NAME_PATTERN, type CreateProjectDocBody, type DesignCategory, type DesignScopeName, type FeatureDesign, type ProjectDocumentSummary, type SpecProjectRepository } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { codeOf } from '../../shell/errors'
+import { codeOf, detailString } from '../../shell/errors'
 import { SpecsProblemNotice } from '../components/parts'
 import { hostedRepositories } from '../database/model'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { followTitle } from '../product-docs/NewProjectDocDialog'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -24,6 +26,8 @@ export interface NewDesignDocValues {
   scope: DesignScopeName
   /** With scope `category`: the project's category (DOC-3). */
   categoryId: string
+  /** With scope `feature`: the feature it is the design of (MAP-4). */
+  featureId: string
   name: string
   title: string
   repositoryId: string
@@ -35,11 +39,12 @@ export const TITLE_MAX = 200
 /** The built-in scopes the dialog offers before the project's categories. */
 export const TEMPLATE_SCOPES = ['overview', 'service', 'module', 'decision'] as const
 
-type Field = 'name' | 'title' | 'exportPath' | 'scope'
+type Field = 'name' | 'title' | 'exportPath' | 'scope' | 'feature'
 
 export function checkNewDesignDoc(values: NewDesignDocValues): Array<{ field: Field; key: string; values?: Record<string, number> }> {
   const faults: ReturnType<typeof checkNewDesignDoc> = []
   if (values.scope === 'category' && !values.categoryId) faults.push({ field: 'scope', key: 'specs.designDocs.new.categoryRequired' })
+  if (values.scope === 'feature' && !values.featureId) faults.push({ field: 'feature', key: 'specs.designDocs.new.featureRequired' })
   if (!values.name) faults.push({ field: 'name', key: 'specs.productDocs.new.nameRequired' })
   else if (!PROJECT_DOC_NAME_PATTERN.test(values.name)) faults.push({ field: 'name', key: 'specs.productDocs.new.nameRule' })
   else if (PROJECT_DOC_DEVICE_NAME.test(values.name)) faults.push({ field: 'name', key: 'specs.productDocs.new.nameDevice' })
@@ -58,6 +63,7 @@ export function checkNewDesignDoc(values: NewDesignDocValues): Array<{ field: Fi
  */
 export function refusedField(error: unknown, values: Pick<NewDesignDocValues, 'exportPath'>): { field: Field; key: string } | null {
   const code = codeOf(error)
+  if (detailString(error, 'reason') === 'feature_has_design') return { field: 'feature', key: 'specs.designDocs.errors.featureHasDesign' }
   if (code === 'path_not_allowed') return { field: 'exportPath', key: 'specs.designDocs.errors.pathNotAllowed' }
   if (code === 'name_taken') return { field: 'name', key: 'specs.designDocs.errors.nameTaken' }
   if (code !== 'export_path_taken') return null
@@ -72,6 +78,7 @@ export function newDesignDocBody(values: NewDesignDocValues): CreateProjectDocBo
     title: values.title.trim(),
     scope: values.scope,
     ...(values.scope === 'category' && values.categoryId ? { categoryId: values.categoryId } : {}),
+    ...(values.scope === 'feature' && values.featureId ? { featureId: values.featureId } : {}),
     ...(values.repositoryId ? { repositoryId: values.repositoryId } : {}),
     ...(path ? { exportPath: path } : {}),
   }
@@ -82,20 +89,47 @@ export function defaultExportPath(steeringRoot: string | null, name: string): st
   return `${steeringRoot ?? '.nexgile/steering'}/design-${name || '<name>'}.md`
 }
 
+/** A feature that has no design yet. */
+export interface FeatureChoice {
+  id: string
+  name: string
+  title: string
+}
+
+/** The title and the name follow the feature until the person wrote their own. `known`: the features they could choose so far. */
+export function withFeature(values: NewDesignDocValues, feature: FeatureChoice | undefined, known: readonly FeatureChoice[]): NewDesignDocValues {
+  return {
+    ...values,
+    scope: 'feature',
+    categoryId: '',
+    featureId: feature?.id ?? '',
+    title: values.title !== '' && !known.some(f => f.title === values.title) ? values.title : (feature?.title ?? ''),
+    name: values.name !== '' && !known.some(f => f.name === values.name) ? values.name : (feature?.name ?? ''),
+  }
+}
+
 export interface NewDesignDocDialogProps {
   orgId: string
   projectId: string
   client: SpecsClient
+  /** MAP-4: the feature that the design is for; without it the person chooses one. */
+  feature?: FeatureChoice
   onClose(): void
   onCreated(doc: ProjectDocumentSummary): void
 }
 
-export function NewDesignDocDialog({ orgId, projectId, client, onClose, onCreated }: NewDesignDocDialogProps) {
+export function NewDesignDocDialog({ orgId, projectId, client, feature, onClose, onCreated }: NewDesignDocDialogProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [values, setValues] = useState<NewDesignDocValues>({ scope: 'service', categoryId: '', name: '', title: '', repositoryId: '', exportPath: '' })
+  const [values, setValues] = useState<NewDesignDocValues>(() => {
+    const empty: NewDesignDocValues = { scope: 'service', categoryId: '', featureId: '', name: '', title: '', repositoryId: '', exportPath: '' }
+    return feature ? withFeature(empty, feature, []) : empty
+  })
   const [repositories, setRepositories] = useState<SpecProjectRepository[]>([])
   const [categories, setCategories] = useState<DesignCategory[]>([])
+  const newScreens = useNewScreens()
+  /** The features without a design; null while they are not known. */
+  const [features, setFeatures] = useState<FeatureChoice[] | null>(feature ? [feature] : null)
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -124,6 +158,21 @@ export function NewDesignDocDialog({ orgId, projectId, client, onClose, onCreate
       open.current = false
     }
   }, [client, orgId, projectId])
+  const asksFeatures = newScreens && feature === undefined
+  useEffect(() => {
+    if (!asksFeatures) return
+    let isOpen = true
+    const without = (d: FeatureDesign) => (d.design === null ? [{ id: d.featureId, name: d.featureName, title: d.featureTitle }] : [])
+    client.call('specs.featureDesigns.list', { params: { orgId, projectId }, query: {} }).then(
+      list => {
+        if (isOpen) setFeatures(list.items.flatMap(without))
+      },
+      () => undefined,
+    )
+    return () => {
+      isOpen = false
+    }
+  }, [asksFeatures, client, orgId, projectId])
   const submitter = useMemo(
     () => new Submitter<CreateProjectDocBody, ProjectDocumentSummary>((body, idempotencyKey) => client.call('specs.projectDocs.create', { params: { orgId, projectId }, body }, { idempotencyKey })),
     [client, orgId, projectId],
@@ -200,7 +249,7 @@ export function NewDesignDocDialog({ orgId, projectId, client, onClose, onCreate
         <legend className="mb-1.5 text-label-sm font-medium">{t('specs.designDocs.new.scope')}</legend>
         {TEMPLATE_SCOPES.map(scope => (
           <label key={scope} className="flex items-start gap-2 text-label-sm">
-            <input type="radio" name={`${id}-scope`} value={scope} checked={values.scope === scope} disabled={busy} onChange={() => setValues({ ...values, scope, categoryId: '' })} className="mt-0.5" data-new-design-doc-scope={scope} />
+            <input type="radio" name={`${id}-scope`} value={scope} checked={values.scope === scope} disabled={busy} onChange={() => setValues({ ...values, scope, categoryId: '', featureId: '' })} className="mt-0.5" data-new-design-doc-scope={scope} />
             <span>
               <span className="font-medium">{t(SCOPE_KEYS[scope])}</span>
               <span className="block text-foreground/70">{t(SCOPE_HINT_KEYS[scope])}</span>
@@ -215,7 +264,7 @@ export function NewDesignDocDialog({ orgId, projectId, client, onClose, onCreate
               value={`category:${c.id}`}
               checked={values.scope === 'category' && values.categoryId === c.id}
               disabled={busy}
-              onChange={() => setValues({ ...values, scope: 'category', categoryId: c.id })}
+              onChange={() => setValues({ ...values, scope: 'category', categoryId: c.id, featureId: '' })}
               className="mt-0.5"
               data-new-design-doc-category={c.name}
             />
@@ -225,8 +274,41 @@ export function NewDesignDocDialog({ orgId, projectId, client, onClose, onCreate
             </span>
           </label>
         ))}
+        {features !== null && (features.length > 0 || values.scope === 'feature') && (
+          <label className="flex items-start gap-2 text-label-sm">
+            <input type="radio" name={`${id}-scope`} value="feature" checked={values.scope === 'feature'} disabled={busy} onChange={() => setValues(withFeature(values, undefined, features))} className="mt-0.5" data-new-design-doc-scope="feature" />
+            <span>
+              <span className="font-medium">{t(SCOPE_KEYS.feature)}</span>
+              <span className="block text-foreground/70">{t(SCOPE_HINT_KEYS.feature)}</span>
+            </span>
+          </label>
+        )}
         {errorOf('scope') && <p id={`${id}-scope-error`} className="text-label-sm text-destructive" role="alert">{errorOf('scope')}</p>}
       </fieldset>
+      {values.scope === 'feature' && features !== null && (
+        <div className="flex flex-col gap-1">
+          <label htmlFor={`${id}-feature`} className="text-label-sm font-medium">{t('specs.designDocs.new.feature')}</label>
+          <select
+            id={`${id}-feature`}
+            value={values.featureId}
+            disabled={busy || feature !== undefined}
+            aria-invalid={errorOf('feature') ? true : undefined}
+            aria-describedby={errorOf('feature') ? `${id}-feature-error` : undefined}
+            onChange={event => {
+              setRefused(null)
+              setValues(withFeature(values, features.find(f => f.id === event.target.value), features))
+            }}
+            className={input}
+            data-new-design-doc-field="feature"
+          >
+            {!feature && <option value="">{t('specs.designDocs.new.chooseFeature')}</option>}
+            {features.map(f => (
+              <option key={f.id} value={f.id}>{f.title}</option>
+            ))}
+          </select>
+          {errorOf('feature') && <p id={`${id}-feature-error`} className="text-label-sm text-destructive" role="alert">{errorOf('feature')}</p>}
+        </div>
+      )}
       {field('title', t('specs.designDocs.new.title'), null, { maxLength: TITLE_MAX })}
       {field('name', t('specs.designDocs.new.name'), t('specs.designDocs.new.nameHint'), { maxLength: 64, autoComplete: 'off', spellCheck: false })}
       {repositories.length > 0 && (

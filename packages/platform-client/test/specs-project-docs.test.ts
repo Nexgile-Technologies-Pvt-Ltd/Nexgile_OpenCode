@@ -124,12 +124,16 @@ describe('project document bodies', () => {
     expect(CreateProjectDocBody.safeParse({ kind: 'steering', name: 'tech', title: 'Tech', scope: 'service' }).success).toBe(false)
     expect(UpdateProjectDocBody.safeParse({ scope: 'module' }).success).toBe(true)
     expect(UpdateProjectDocBody.safeParse({}).success).toBe(false)
-    expect([...DESIGN_SCOPES]).toEqual(['overview', 'service', 'module', 'decision', 'category'])
+    expect([...DESIGN_SCOPES]).toEqual(['overview', 'service', 'module', 'decision', 'category', 'feature'])
     // DOC-3: a category document names its category (the server checks the pair)
     const id = '01a2273d-97a2-7000-9e62-918f72541c90'
     expect(CreateProjectDocBody.safeParse({ ...ok, scope: 'category', categoryId: id }).success).toBe(true)
     expect(CreateProjectDocBody.safeParse({ ...ok, scope: 'category', categoryId: 'nope' }).success).toBe(false)
     expect(UpdateProjectDocBody.safeParse({ categoryId: id }).success).toBe(true)
+    // MAP-4: the design of a feature names its feature (the server checks the pair)
+    expect(CreateProjectDocBody.safeParse({ ...ok, scope: 'feature', featureId: id }).success).toBe(true)
+    expect(CreateProjectDocBody.safeParse({ ...ok, scope: 'feature', featureId: 'nope' }).success).toBe(false)
+    expect(UpdateProjectDocBody.safeParse({ scope: 'feature', featureId: id }).success).toBe(true)
   })
 
   test('the name rule is the spec name rule', () => {

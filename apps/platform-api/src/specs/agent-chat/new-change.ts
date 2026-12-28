@@ -122,11 +122,11 @@ export function isAboutNewChange(messages: readonly Asked[], question: Asked): b
 }
 
 /** What the prompt says of a new change; `agreed`: the person pressed the button of the card, and the question is about the page now. */
-export async function newChangeLines(tx: OrgTx, projectId: string, { agreed, canAsk }: { agreed: boolean; canAsk: boolean }): Promise<string[]> {
-  const [copy] = await tx.named('specs.agent_chat.change_skill')<{ markdown: string }>`
-    select markdown from spec_documents
+export async function newChangeLines(tx: OrgTx, projectId: string, { agreed, canAsk }: { agreed: boolean; canAsk: boolean }): Promise<{ lines: string[]; skillId: string | null }> {
+  const [copy] = await tx.named('specs.agent_chat.change_skill')<{ id: string; markdown: string }>`
+    select id, markdown from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'skill' and skill_source = ${SKILL} and deleted_at is null limit 1`
-  return changeLines(copy?.markdown ?? null, { agreed, canAsk })
+  return { lines: changeLines(copy?.markdown ?? null, { agreed, canAsk }), skillId: copy && changeSectionOf(copy.markdown) ? copy.id : null }
 }
 
 /** `skill`: the project's copy of the skill; null: it has none. */

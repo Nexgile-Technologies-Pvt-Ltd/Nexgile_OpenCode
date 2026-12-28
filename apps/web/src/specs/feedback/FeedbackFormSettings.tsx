@@ -1,6 +1,7 @@
 /**
  * The "Feedback form" tab of a project's settings (SAG-05 step 6, people who may triage): whether the public form is
- * on, whether people may send without signing in, the intro text it shows, and its link with Copy and **Rotate link**.
+ * on, whether people may send without signing in, whether the people who wrote are told by itself that it is live (FDB-3),
+ * the intro text it shows, and its link with Copy and **Rotate link**.
  * Rotating replaces the link at once: the old one answers "not found" from then on (for a link that attracts spam).
  * The switches save when changed and go back if the save fails; the intro saves with its button.
  */
@@ -8,9 +9,11 @@ import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { checkFormIntro, FEEDBACK_LIMITS, type FeedbackFormSettings as FormSettings, type SpecProjectDetail } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { reasonOf } from '../../shell/errors'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { SkeletonRows } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { publicFormPath } from '../paths'
 import { feedbackProblem, fieldProblem, type FeedbackProblem } from './model'
@@ -27,7 +30,9 @@ export interface FormSettingsViewProps {
   saved?: boolean
   copied?: boolean
   confirmRotate?: boolean
-  onSwitch(change: { enabled?: boolean; allowAnonymous?: boolean }): void
+  /** FDB-3: whether messages to people who wrote may go out by themselves is offered here; it belongs to the new screens. */
+  showsTelling?: boolean
+  onSwitch(change: { enabled?: boolean; allowAnonymous?: boolean; tellByItself?: boolean }): void
   onIntro(intro: string): void
   onSaveIntro(): void
   onCopy(): void
@@ -74,6 +79,7 @@ export function FormSettingsView(props: FormSettingsViewProps) {
       <div className="col-span-full grid gap-3 @xl:grid-cols-2">
         <Switch id={`${id}-enabled`} name="enabled" on={settings.enabled} label={t('specs.feedback.formSettings.enabled')} hint={t('specs.feedback.formSettings.enabledHint')} disabled={busy} onChange={(on) => props.onSwitch({ enabled: on })} />
         <Switch id={`${id}-anonymous`} name="allowAnonymous" on={settings.allowAnonymous} label={t('specs.feedback.formSettings.anonymous')} hint={t('specs.feedback.formSettings.anonymousHint')} disabled={busy} onChange={(on) => props.onSwitch({ allowAnonymous: on })} />
+        {props.showsTelling && <Switch id={`${id}-tell`} name="tellByItself" on={settings.tellByItself} label={t('specs.feedback.formSettings.tellByItself')} hint={`${t('specs.feedback.formSettings.tellByItselfHint')}${settings.toldBefore || settings.tellByItself ? '' : ` ${t('specs.feedback.formSettings.tellByItselfNotYet')}`}`} disabled={busy || (!settings.toldBefore && !settings.tellByItself)} onChange={(on) => props.onSwitch({ tellByItself: on })} />}
       </div>
       <div className={`${PROJECT_SETTINGS_SECTION} col-span-full flex flex-col gap-2`}>
         <label htmlFor={`${id}-intro`} className="text-label-sm font-medium">{t('specs.feedback.formSettings.intro')}</label>
@@ -123,6 +129,7 @@ export function FormSettingsView(props: FormSettingsViewProps) {
 }
 
 export function FeedbackFormSettings({ org, project, client, onNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed(): void }) {
+  const newScreens = useNewScreens()
   const [settings, setSettings] = useState<FormSettings | null>(null)
   const [loadProblem, setLoadProblem] = useState<FeedbackProblem | null>(null)
   const [intro, setIntro] = useState('')
@@ -163,7 +170,7 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed }: { o
       setSaved(true)
     } catch (error) {
       if (before) setSettings(before)
-      const found = feedbackProblem(error)
+      const found: FeedbackProblem = reasonOf(error) === 'not_told_before' ? { key: 'specs.feedback.formSettings.tellByItselfStopped' } : feedbackProblem(error)
       if (found.notAllowed) onNotAllowed()
       setProblem(found.field ? { ...found, field: 'intro' } : found)
     } finally {
@@ -183,6 +190,7 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed }: { o
       saved={saved}
       copied={copied}
       confirmRotate={confirmRotate}
+      showsTelling={newScreens}
       onSwitch={(change) => {
         setSettings({ ...current, ...change })
         void save('switch', () => client.call('specs.feedback.updateForm', { params, body: change }), current)

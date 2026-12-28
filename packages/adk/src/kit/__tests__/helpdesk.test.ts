@@ -23,6 +23,7 @@ test('who may talk with the agent, how long and for how much is the same in Type
   expect(mine.package.model.agents.refunds!.chat).toEqual({
     open_to: ['role:employee'], time_zone: 'Europe/Berlin', keep: '30d', max_turns: 100, budget: { money: { amount: '2.00', currency: 'EUR' }, tokens: 400_000 },
     history: { last: 8, older: 'summary', model: 'main' },
+    examples: ['Has the invoice inv-1001 been paid?', 'A customer sends something back. What are the rules?', 'Please refund 24.80 EUR for the invoice inv-1001.'],
   })
 })
 

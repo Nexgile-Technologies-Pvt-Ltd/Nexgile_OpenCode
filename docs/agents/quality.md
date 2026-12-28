@@ -35,7 +35,7 @@ Without it no run is judged, and its routes are not there.
 | `money` | What the judges may cost in a day, in US dollars, as text: `"1.00"`. It is money of its own: no run waits for it or pays for it, and it is not in the page **Cost** |
 | `warnUnder` | From 1 to 5. Somebody is warned when the average stays under it. Without it, only for a release that made the work worse |
 
-The entry is a [setting of the area](area-settings.md) with the name `quality.<name>`: administrators make, change and take away entries with a reason, and there is a way back. A changed entry holds from the next run that is judged.
+The entry is a [setting of the area](area-settings.md) with the name `quality.<name>`: administrators make, change and take away entries with a reason, and there is a way back. A changed entry holds from the next run that is judged. For a new entry, the runs of yesterday are judged within a minute, so the first score is there before the first night.
 
 **When.** Ten minutes after midnight in the time zone of the area, a lot chooses among the runs of the day before that ended well and in which the agent worked. The lot looks at the number of a run and at nothing else. So a run at 3 o'clock at night has the same chance as one at noon, whoever or whatever started it. Tests and tries are never in it.
 
@@ -79,9 +79,20 @@ Each of them is one entry on the page **Problems** of the Console and in the [no
 
 A new model behind the same name, or a source that changed, is no release. Then the first rule says it, or the line shows it.
 
+## The page "Quality"
+
+The page **Quality** of the [Console](console.md#quality) shows all of this, for administrators, operators, builders and auditors:
+
+- **A card for each agent**: the average of the last seven days, by how much it changed since the release that made it worse or since the seven days before, and how many of the runs were judged. Whoever needs a look comes first. As long as few runs were judged, the card says that the number can be chance.
+- **The score by day** of the agent that is chosen, for 14, 30 or 90 days. A line stands where a release came, and a dashed one at the limit from which on somebody is warned. A day without a score is a gap in the line, and its reason stands below the chart. The same numbers stand below it as a table.
+- **Runs with a low score**: what each judge said that did not find it good, and why. A click opens the run.
+- **What each judge says, and what people think**, for the days that are shown.
+
+**What is judged** lists the entries. An administrator chooses an agent and one to five judges there, and sees how many runs a day that is going to be, what it costs, and for how many of them the money is enough. An entry of the settings file that is locked, or an area without the part `settings`, is shown and not changed.
+
 ## What people think
 
-Everybody who sees a run says whether it was good: a thumb up or down, with one line why. A person has one mark for a run and can change it or take it back. An employee marks the runs that work in their own name.
+Everybody who sees a run says whether it was good: a thumb up or down, with one line why. In the Console the question stands on the page of each run that is over. A person has one mark for a run and can change it or take it back. An employee marks the runs that work in their own name.
 
 ```sh
 curl -X PUT -H "Authorization: Bearer $SESSION" -d '{"good": false, "why": "It never says when the money comes."}' \

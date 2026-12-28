@@ -45,7 +45,7 @@ export async function expectNothingLostOrTwice({ settings: connection, password,
   const children: Bun.Subprocess[] = []
   const world = business.openWorld({ ledgerly: { customers: [{ id: 'cus-1' }], invoices: numbers.map((n) => ({ id: `inv-${n}`, customerId: 'cus-1', total: '1000.00' })) } })
   let settings = ''
-  const t = await createInstallation((text) => (settings = withFeatures('connections')(text)
+  const t = await createInstallation((text) => (settings = withFeatures('connections', 'runs')(text)
     .replace('https://sign-in.example.com', `${new URL(world.urls.ledgerly).origin}/issuer`)
     // nobody answers there
     .replace('https://studio.example.com', 'http://127.0.0.1:1')
@@ -105,7 +105,7 @@ export async function expectNothingLostOrTwice({ settings: connection, password,
     expect(caught).toBeGreaterThan(0)
     await until(`all of them are over, after ${pauses.join(', ')} ms`, async () => (await working()) === 0, 90_000)
 
-    const runs = await t.owner<{ state: string; key: string; error: unknown }[]>`select state, error from runs`
+    const runs = await t.owner<{ id: string; state: string; error: unknown; orderNo: number }[]>`select r.id, r.state, r.error, c.key::int as "orderNo" from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id`
     expect(runs.filter(({ state }) => state !== 'done')).toEqual([])
     expect(runs).toHaveLength(RUNS)
     const booked = (await (await fetch(`${world.url}/_dev/state`)).json()) as { ledgerly: { refunds: { invoiceId: string; amount: string }[] } }
@@ -114,6 +114,13 @@ export async function expectNothingLostOrTwice({ settings: connection, password,
     // each run has read once as far as its record says
     const read = await t.owner<{ reads: number }[]>`select count(*)::int as reads from run_events where type = 'action.done' and details ->> 'requestKey' = 'amount' group by run_id`
     expect(read.map(({ reads }) => reads)).toEqual(numbers.map(() => 1))
+    // and the picture of each run (#2048) has each step once, with what it was really given
+    for (const { id, orderNo } of runs) {
+      const { events } = await asked(program, 'GET', `/runs/${id}/events?limit=200`, undefined, 200)
+      const ended = (events as { event: { type: string; step?: string } }[]).flatMap(({ event }) => (event.type === 'step.finished' ? [event.step] : []))
+      expect({ orderNo, ended }).toEqual({ orderNo, ended: ['amount', 'book', 'done'] })
+      expect((await asked(program, 'GET', `/runs/${id}/step-input?step=book`, undefined, 200)).input).toEqual({ invoiceId: `inv-${orderNo}`, amount: amountOf(orderNo) })
+    }
   } finally {
     for (const child of children) child.kill('SIGKILL')
     await Promise.all(children.map((child) => child.exited))

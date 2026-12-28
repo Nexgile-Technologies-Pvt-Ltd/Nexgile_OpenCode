@@ -23,6 +23,7 @@ import { inDocumentMenu, pressStep } from './support/document-actions.ts'
 import { finishWith, finishWithCard, literal, shareConnection, systemSql } from './support/chat-turns.ts'
 import { clientOf, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -160,7 +161,7 @@ test('an assumption by keyboard: its owner is the spec\'s author, the criterion 
     const params = { orgId: team.orgId, projectId: target.project.id, number: 1 }
     await clientOf(team).call('specs.openPoints.link', { params, body: { documentId: target.documents.requirements!, anchor: '1.1' } })
     await openDocument(editor, team, target, 'requirements')
-    await editor.locator('[data-side-panel-tab="sources"]').click()
+    await openPanel(editor, 'sources')
     const source = editor.locator('[data-source-assumption]')
     await expect(source).toHaveCount(1)
     await expect(source).toHaveText(en('specs.sources.assumption.open'))
@@ -196,7 +197,7 @@ test('an assumption by keyboard: its owner is the spec\'s author, the criterion 
     await expectNoSeriousViolations(editor)
     // the owner, on another page, sees the source as anybody's words: no assumption any more
     await openDocument(page, team, target, 'requirements')
-    await page.locator('[data-side-panel-tab="sources"]').click()
+    await openPanel(page, 'sources')
     const panel = page.locator('[data-sources-panel]')
     await expect(panel.locator('[data-source-quote]')).toHaveText(/Within 14 days/)
     await expect(panel.locator('[data-source-assumption]')).toHaveCount(0)

@@ -7,6 +7,7 @@ import { ManualClock, until } from '@nexgile/agent-runtime/testing'
 import { cleaning } from '../cleaning.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call } from './callers.ts'
+import { keep } from './letters.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
 const HOUR = 3_600_000
@@ -95,6 +96,17 @@ test('what agents have read goes after the days of its area, also in an area tha
   await pass(2)
   expect(await finance()).toBe(false)
 }, 60_000)
+
+test('what a workflow keeps goes a day after its time, so that a run which began before still has it', async () => {
+  await keep(program, 'letters-of-customer', 3, { key: 'C-1' })
+  await keep(program, 'seen', ['a1', 'a2'])
+  const left = async () => (await t.owner`select (select count(*)::int from kept_values) as values, (select count(*)::int from kept_entries) as entries`)[0]
+  await pass(1)
+  expect(await left()).toEqual({ values: 2, entries: 2 })
+  await pass(1)
+  expect(await left()).toEqual({ values: 0, entries: 0 })
+  expect(cleaned().at(-1)).toMatchObject({ kept: 4 })
+}, 30_000)
 
 test('a database that is away for a moment: it tries again after an hour', async () => {
   await t.owner`alter table troubles rename to troubles_away`

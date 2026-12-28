@@ -3,6 +3,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { zipFile } from '@nexgile/file-readers/testing/archive-file'
 import { madeUpPicture } from '@nexgile/text-recognition/testing'
 import { pdfFile } from '../../testing/made-up-documents.ts'
 import { createPageReader, linesOf, type PageAnswer, type PageForm } from '../index.ts'
@@ -54,6 +55,12 @@ describe('the real one', () => {
     const scan = await new Bun.Image(await madeUpPicture('table.webp').bytes()).jpeg({ quality: 80 }).bytes()
     const pdf = pdfFile([{ lines: ['A letter'] }, { photo: { jpeg: scan, ...(await new Bun.Image(scan).metadata()) } }])
     expect(linesIn(await reader.read(pdf, order('pdf', 2)))).toEqual(expect.arrayContaining(['Position | Article | Ordered | Delivered', '3 | Pump P-20 | 4 | 3']))
+  }, 60_000)
+
+  test('reads the same photo in an archive (FIL-3)', async () => {
+    const table = await madeUpPicture('table.webp').bytes()
+    const answer = await reader.read(zipFile([{ name: 'a.txt', bytes: 'x' }, { name: 'in/table.webp', bytes: table }]), { ...order(), inside: { type: 'application/zip', at: [1] } })
+    expect(linesIn(answer)).toEqual(expect.arrayContaining(['Position | Article | Ordered | Delivered', '3 | Pump P-20 | 4 | 3']))
   }, 60_000)
 
   test('gives up on what is no picture, on a page that is not there and on a language that is not there', async () => {

@@ -16,7 +16,7 @@ const problemsOf = (value: AgentPackage) => {
 
 describe('the example packages', () => {
   test('each one is valid', () => {
-    expect(fixtureNames.sort()).toEqual(['complaints', 'credit', 'deliveries', 'everything', 'freight', 'helpdesk', 'judges', 'knowledge', 'notes', 'offer', 'orders', 'refund', 'region', 'sales', 'servers', 'smallest', 'tasks'])
+    expect(fixtureNames.sort()).toEqual(['complaints', 'credit', 'deliveries', 'everything', 'freight', 'helpdesk', 'judges', 'knowledge', 'letters', 'notes', 'offer', 'orders', 'refund', 'region', 'sales', 'servers', 'smallest', 'tasks'])
     for (const name of fixtureNames) expect([name, problemsOf(fixture(name))]).toEqual([name, []])
   })
 
@@ -79,6 +79,9 @@ describe('the example packages', () => {
 
 // PACKAGE_LIMITS holds the maxima. Here each text and each list of every example is made too large, one at a time, so that a new field
 // without a maximum is found.
+const FREE_OF_LETTERS = [
+  'kept.3.is', 'input.letters', 'expect.kept.4.is', 'input.letters', 'input.onceMore', 'expect.kept.3.is', 'input.letters', 'expect.kept.3.is', 'kept.1.is',
+].map((place) => `${place} (list)`)
 test('every text and every list has a maximum', () => {
   const huge = 'a'.repeat(Math.max(L.skillText, L.documentBody) + 1)
   const open: string[] = []
@@ -89,7 +92,7 @@ test('every text and every list has a maximum', () => {
   }
   for (const part of PART_NAMES) {
     const { schema, after } = PACKAGE_PARTS[part]
-    for (const value of ['everything', 'credit', 'judges', 'orders', 'region', 'sales', 'freight', 'deliveries'].flatMap((name) => { const content = fixture(name)[part]; return after === undefined ? [content] : Object.values(content!) })) {
+    for (const value of ['everything', 'credit', 'judges', 'letters', 'orders', 'region', 'sales', 'freight', 'deliveries'].flatMap((name) => { const content = fixture(name)[part]; return after === undefined ? [content] : Object.values(content!) })) {
       walk(value, [], (path, other) => {
         if (path.length === 0) return !readPart(schema, other).ok
         const copy = structuredClone(value) as Record<string | number, unknown>
@@ -99,8 +102,9 @@ test('every text and every list has a maximum', () => {
       })
     }
   }
-  // What a business system holds at the start of a test is free data: it is as large as the file may be, 200,000 values.
-  expect(open).toEqual(['start.finance.orders (list)', 'start.desk.incident (list)', 'start.ledgerly.customers (list)', 'start.ledgerly.invoices (list)', 'start.ledgerly.invoices (list)', 'start.shop.orders.0.lines (list)', 'start.price-book.prices (list)', 'start.shop.deliveries (list)', 'start.shop.deliveries (list)'])
+  // What a business system holds at the start of a test, or gave in a real case, is free data: it is as large as the file may be, 200,000 values.
+  // The input of a test, and what a workflow has kept, are the same.
+  expect(open).toEqual(['start.finance.orders (list)', 'start.desk.incident (list)', 'recorded.0.gave.lines (list)', 'start.ledgerly.customers (list)', 'start.ledgerly.invoices (list)', 'start.ledgerly.invoices (list)', ...FREE_OF_LETTERS, 'start.shop.orders.0.lines (list)', 'start.price-book.prices (list)', 'start.shop.deliveries (list)', 'start.shop.deliveries (list)'])
 }, 30_000)
 
 describe('a package as a whole', () => {

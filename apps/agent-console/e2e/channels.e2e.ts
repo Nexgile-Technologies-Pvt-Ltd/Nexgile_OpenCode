@@ -264,9 +264,9 @@ test('the whole way: Linda writes, signs in with the link, sees both names, writ
   await fits(page)
   if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/chn1-number.png` })
   await chat(await code.innerText())
-  expect(await says(2)).toBe('You are linked with the account of Linda Lagoon. Now ask your question.')
-  await chat('What is open for ACME?')
+  // nobody asks a second time: the question from before the sign-in is answered
   expect(await says(3)).toContain('Who should answer?')
+  expect((await bench.tell('channelSays', { area: 'lagoon', kind: 'slack', link: id })).texts[1]).toBe('You are linked with the account of Linda Lagoon. I am looking at your question now.')
   await chat('1')
   expect(await says(4)).toBe('About "What is open for ACME?"')
   await page.goto(`${bench.address}/areas/lagoon/channels`)
@@ -286,6 +286,9 @@ test('in German', async ({ page, context, bench }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kanäle')
   const row = page.getByRole('region', { name: 'Wer ist wer' }).getByRole('listitem').filter({ hasText: name })
   await expect(row).toContainText('Mia Member hat diese Verknüpfung am')
+  // whoever may change a channel sends it from its settings, and an operator from the list
+  await bench.signInAs(context, 'Otto Operator', { lagoon: ['operator'] })
+  await page.reload()
   await page.getByRole('button', { name: 'Testnachricht in Slack senden' }).click()
   await expect(page.getByText('Der Bot kennt Sie in Slack noch nicht.').first()).toBeVisible()
   await page.setViewportSize({ width: 320, height: 700 })

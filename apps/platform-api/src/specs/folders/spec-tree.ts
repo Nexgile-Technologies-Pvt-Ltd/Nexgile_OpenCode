@@ -134,7 +134,7 @@ export async function specTree(env: TreeEnv, projectId: string, reader: TreeRead
       documents: (ofSpec.get(spec.id) ?? []).map((d) => ({ id: d.id, kind: d.kind, agreed: agreedOn(spec, d.kind), ...partsJson(d.id) })),
     })),
     documents: (ofSpec.get(null) ?? []).flatMap((d) =>
-      d.kind === 'product' || d.kind === 'steering' || d.kind === 'system_design' ? [{ id: d.id, kind: d.kind, name: d.name, title: d.title, ...partsJson(d.id) }] : [],
+      d.kind === 'product' || d.kind === 'steering' || d.kind === 'system_design' ? [{ id: d.id, kind: d.kind, name: d.name, title: d.title, ...(d.featureId ? { featureId: d.featureId } : {}), ...partsJson(d.id) }] : [],
     ),
     features: features.map((f) => ({ id: f.id, name: f.name, title: f.title, parentId: f.treeParentId, position: f.position ?? '', ...partsJson(f.id) })),
   }

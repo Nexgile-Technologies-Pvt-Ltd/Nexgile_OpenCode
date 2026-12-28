@@ -20,26 +20,29 @@ export interface Attached {
   problem: StudioProblem | null
 }
 
+/** The types that a place takes, by the end of a name. */
+export type DocumentTypes = Readonly<Record<string, string>>
 /** What the file picker offers. */
-export const DOCUMENT_ACCEPT = Object.entries(STUDIO_DOCUMENT_TYPES).flatMap(([ending, type]) => [`.${ending}`, type]).join(',')
+export const acceptOf = (types: DocumentTypes): string => Object.entries(types).flatMap(([ending, type]) => [`.${ending}`, type]).join(',')
+export const DOCUMENT_ACCEPT = acceptOf(STUDIO_DOCUMENT_TYPES)
 
 const ENDINGS: Readonly<Record<string, keyof typeof STUDIO_DOCUMENT_TYPES>> = { markdown: 'md', htm: 'html', text: 'txt' }
 const PICTURES = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'heic', 'svg'])
 
 /** The content type that the service takes for a file, or null: its name says what it is, because not every browser knows each type. */
-export function documentTypeOf({ name }: Pick<File, 'name'>): string | null {
+export function documentTypeOf({ name }: Pick<File, 'name'>, types: DocumentTypes = STUDIO_DOCUMENT_TYPES): string | null {
   const ending = /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? ''
   const type = Object.hasOwn(ENDINGS, ending) ? ENDINGS[ending]! : ending
-  return Object.hasOwn(STUDIO_DOCUMENT_TYPES, type) ? STUDIO_DOCUMENT_TYPES[type as keyof typeof STUDIO_DOCUMENT_TYPES] : null
+  return Object.hasOwn(types, type) ? types[type]! : null
 }
 
 const isPicture = ({ name, type }: Pick<File, 'name' | 'type'>) => type.startsWith('image/') || PICTURES.has(/\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? '')
 const megabytes = L.documentBytes / 1024 / 1024
 
 /** Why a file is not even sent. */
-export function pickProblem(file: File): StudioProblem | null {
+export function pickProblem(file: File, types?: DocumentTypes): StudioProblem | null {
   if (isPicture(file)) return { key: 'studio.assistant.documents.errors.picture' }
-  if (!documentTypeOf(file)) return { key: 'studio.assistant.documents.errors.type' }
+  if (!documentTypeOf(file, types)) return { key: 'studio.assistant.documents.errors.type' }
   if (file.size > L.documentBytes) return { key: 'studio.assistant.documents.errors.size', values: { max: megabytes } }
   return file.size === 0 ? { key: 'studio.assistant.documents.errors.no_text' } : null
 }

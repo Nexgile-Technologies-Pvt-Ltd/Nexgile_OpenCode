@@ -202,6 +202,9 @@ interface PastVersionRow extends PastVersionFacts {
 const PROOF_SHOWN = (tx: OrgTx) =>
   tx.fragment`(p.proof_file_id is null or exists (select 1 from knowledge_files f where f.org_id = p.org_id and f.id = p.proof_file_id and ${countsIn(tx, tx.fragment`p.project_id`)}))`
 
+/** KNW-2: what was read in a file waits with it while that is deleted and can still be brought back. */
+const FILE_IS_THERE = (tx: OrgTx) => tx.fragment`not exists (select 1 from knowledge_files f where f.org_id = p.org_id and f.id = p.proof_file_id and f.status = 'deleted')`
+
 const columns = (tx: OrgTx) => tx.fragment`
   p.id, p.document_id as "documentId", p.state, p.origin, p.version_label as version, p.dated_on::text as "datedOn", p.dated_at as "datedAt", p.author, p.approved_by as "approvedBy",
   p.approved_on::text as "approvedOn", p.meaning, case when ${PROOF_SHOWN(tx)} then p.quote end as quote, p.source_name as "sourceName", p.names_left_out as "namesLeftOut", p.corrected, p.proof_file_id as "fileId", p.proof_file_version as "fileVersion",
@@ -222,7 +225,7 @@ const proofVersion = (r: PastVersionRow) => (r.fileId !== null && r.fileVersion 
 export async function readPastVersions(tx: OrgTx, documentId: string, opts: { proposed: boolean }): Promise<{ items: PastVersion[]; proposed: PastVersion[] }> {
   const rows = await tx.named('specs.past_versions.list')<PastVersionRow>`
     select ${columns(tx)} from spec_past_versions p left join users u on u.id = p.taken_over_by
-    where p.org_id = ${tx.orgId} and p.document_id = ${documentId} and (p.state = 'taken_over' or ${opts.proposed})
+    where p.org_id = ${tx.orgId} and p.document_id = ${documentId} and (p.state = 'taken_over' or (${opts.proposed} and ${FILE_IS_THERE(tx)}))
     order by coalesce(p.dated_on, p.approved_on) desc nulls last, p.dated_at desc nulls last, p.id desc`
   const away = await originalPlaces(tx, rows.flatMap((r) => proofVersion(r) ?? []))
   const entries = rows.map((r) => {
@@ -359,8 +362,8 @@ export async function confirmPastVersions(tx: OrgTx, env: PastVersionsEnv, actor
   const wanted = new Map(entries.map((e) => [e.id, factsOf(e)]))
   const ids = [...wanted.keys()]
   const rows = await tx.named('specs.past_versions.lock_proposed')<PastVersionFacts & { id: string; origin: PastVersionOrigin; quote: string | null; datedAt: Date | null }>`
-    select id, origin, quote, version_label as version, dated_on::text as "datedOn", dated_at as "datedAt", author, approved_by as "approvedBy", approved_on::text as "approvedOn", meaning from spec_past_versions
-    where org_id = ${tx.orgId} and document_id = ${document.id} and id = any(${uuidArray(ids)}::uuid[]) and state = 'proposed' order by id for update`
+    select id, origin, quote, version_label as version, dated_on::text as "datedOn", dated_at as "datedAt", author, approved_by as "approvedBy", approved_on::text as "approvedOn", meaning from spec_past_versions p
+    where org_id = ${tx.orgId} and document_id = ${document.id} and id = any(${uuidArray(ids)}::uuid[]) and state = 'proposed' and ${FILE_IS_THERE(tx)} order by id for update of p`
   if (rows.length < wanted.size) throw refused('decided', 'Somebody confirmed or discarded one of these entries already.')
   const known = await knownOf(tx, document.id, ids)
   const byOrigin = new Map<PastVersionOrigin, number>()

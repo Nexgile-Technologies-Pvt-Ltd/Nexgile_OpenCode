@@ -3,11 +3,39 @@ import { ApiError, Unreachable, type Client } from '../api/client.ts'
 import { Address, areaPath, placeOf } from '../state/address.ts'
 import { Answers } from '../state/answers.ts'
 import { Connection, type Answered } from '../state/connection.ts'
+import { createConsole } from '../state/console.tsx'
 import { createMemory } from '../state/storage.ts'
 
 const WELL: Answered = { reached: true, signedOut: false, build: 'b1' }
 const AWAY: Answered = { reached: false, signedOut: false, build: null }
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+/** As much of a window as the address needs. */
+function windowAt(url: string) {
+  const steps = [new URL(url)]
+  let at = 0
+  let popped: () => void = () => undefined
+  return {
+    steps: () => steps.map(({ pathname, search }) => pathname + search),
+    back() {
+      at--
+      popped()
+    },
+    on() {
+      at++
+      popped()
+    },
+    get location() {
+      return steps[at]! as unknown as Location
+    },
+    history: {
+      pushState: (_: unknown, __: string, to: string) => void (steps.splice(++at, Infinity, new URL(to, steps[0])), undefined),
+      replaceState: (_: unknown, __: string, to: string) => void (steps[at] = new URL(to, steps[0])),
+    } as unknown as History,
+    addEventListener: ((_: string, listener: () => void) => void (popped = listener)) as Window['addEventListener'],
+    removeEventListener: (() => undefined) as Window['removeEventListener'],
+  }
+}
 
 describe('the connection', () => {
   test('away since the first request without an answer; then it asks by itself, and says once that the Runtime is back', async () => {
@@ -113,6 +141,34 @@ describe('what the Runtime answered last', () => {
         await question
       }
       expect(answers.get(key)).toEqual({ data: 'page', at: 77, error: saysItIsOver ? isOver : null, isLoading: false })
+    }
+  })
+  test('an answer is fresh for a moment, but not when something was changed since', async () => {
+    let now = 1_000
+    const answers = new Answers((async () => 'page') as unknown as Client, () => now)
+    const key = Answers.key('me.get', undefined)
+    expect(answers.isFresh(key, 2_000)).toBe(false)
+    await answers.ask('me.get', undefined)
+    now = 3_000
+    expect(answers.isFresh(key, 2_000)).toBe(true)
+    expect(answers.isFresh(key, 1_999)).toBe(false)
+    answers.changed()
+    expect(answers.isFresh(key, 2_000)).toBe(false)
+    now = 3_001
+    await answers.ask('me.get', undefined)
+    expect(answers.isFresh(key, 2_000)).toBe(true)
+  })
+  test('whatever a page changes makes what the Console has read before old, also when no answer came', async () => {
+    let status = 204
+    const console = createConsole({ base: 'https://tools.example.com/agents/', build: 'b1', window: windowAt('https://tools.example.com/agents/'), fetch: async (_url, { method }) => (method === 'GET' ? Response.json({ id: 'p1' }) : new Response(null, { status })) })
+    const key = Answers.key('me.get', undefined)
+    for (status of [204, 502]) {
+      await console.answers.ask('me.get', undefined)
+      await Bun.sleep(2)
+      expect(console.answers.isFresh(key, 60_000)).toBe(true)
+      await console.client('sign_in.end').catch(() => undefined)
+      expect(console.answers.isFresh(key, 60_000)).toBe(false)
+      await Bun.sleep(2)
     }
   })
   test('it is known whether an answer is still on its way, so that a page that asks again and again waits for a slow one', async () => {
@@ -224,32 +280,6 @@ describe('the address', () => {
     for (const other of [`${id}-2`, `${id}a`, `${id}%2Fbook`, `${id}:letter`, `${id}.letter`, `x${id}`, id.slice(1), 'approval%20of%20x.', 'REFUND.', '%2E']) expect([other, restOf(other)]).toEqual([other, [decodeURIComponent(other)]])
   })
 
-  /** As much of a window as the address needs. */
-  function windowAt(url: string) {
-    const steps = [new URL(url)]
-    let at = 0
-    let popped: () => void = () => undefined
-    return {
-      steps: () => steps.map(({ pathname, search }) => pathname + search),
-      back() {
-        at--
-        popped()
-      },
-      on() {
-        at++
-        popped()
-      },
-      get location() {
-        return steps[at]! as unknown as Location
-      },
-      history: {
-        pushState: (_: unknown, __: string, to: string) => void (steps.splice(++at, Infinity, new URL(to, steps[0])), undefined),
-        replaceState: (_: unknown, __: string, to: string) => void (steps[at] = new URL(to, steps[0])),
-      } as unknown as History,
-      addEventListener: ((_: string, listener: () => void) => void (popped = listener)) as Window['addEventListener'],
-      removeEventListener: (() => undefined) as Window['removeEventListener'],
-    }
-  }
   test('a step forward, a replaced one and one back; the same page twice is one step', () => {
     const window = windowAt('https://tools.example.com/agents/')
     const address = new Address({ base: '/agents/', window })

@@ -22,6 +22,7 @@ import { stack } from '../support/stack.ts'
 import { inDocumentMenu, isInDocumentMenu } from './support/document-actions.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, openSpec, reloadShown, specsPaths, test, userIdOf } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@gitlab-pushes.test'
 const KEY = 'GLP'
@@ -122,7 +123,7 @@ test('pushes to a GitLab repository: what the page says without and with the web
   // a seeded text has no links stored until its file moves (the same folder, so nothing else changes)
   await client.call('specs.projectDocs.update', { params: { orgId: team.orgId, documentId: doc.id }, body: { exportPath: '.nexgile/steering/design-orders-service.md' } })
   await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/design/orders`, ready(page))
-  await page.locator('[data-side-panel-tab="design-docs.links"]').click()
+  await openPanel(page, 'design-docs.links')
   const links = page.locator('[data-links-panel]')
   await links.locator('[data-link-check-again]').click()
   await expect(links.locator('[data-link-row="ok"]')).toHaveCount(2, { timeout: 120_000 })
@@ -193,7 +194,7 @@ test('pushes to a GitLab repository: what the page says without and with the web
   const named = main.getByText(FAKE_GITLAB_PROJECT).first()
   const pages = [
     [home, main.getByText(`Pay ${run}`).first()],
-    [`${home}/design`, card(page).locator('[data-coverage-summary]')],
+    [`${home}/design?view=text`, card(page).locator('[data-coverage-summary]')],
     [`${home}/design/orders`, ready(page)],
     [specsPaths.settings(team.orgSlug, KEY, 'repositories'), named],
     [specsPaths.settings(team.orgSlug, KEY, 'pull-requests'), main.getByRole('heading').first()],

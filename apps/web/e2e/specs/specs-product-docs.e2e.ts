@@ -44,6 +44,7 @@ import { runDocumentAction } from './support/document-actions.ts'
 import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, editorContent, editorMarkdown, editorSpec, openDocument, p95, seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const COMMENTER = 'member@acme.test'
 
@@ -64,8 +65,6 @@ async function openProjectDoc(page: Page, team: SpecsTeam, key: string, name: st
 
 const panel = (page: Page) => page.locator('[data-front-matter-panel]')
 const field = (page: Page, name: string) => page.locator(`[data-front-matter-field="${name}"]`)
-const checksTab = (page: Page) => page.locator('[data-side-panel-tab="checks"]')
-const frontMatterTab = (page: Page) => page.locator('[data-side-panel-tab="front-matter"]')
 /** A finding in the Checks tab, by code and (when given) its 1-based line. */
 const finding = (page: Page, code: string, line?: number) => page.locator(`[data-checks-panel] [data-check-code="${code}"]${line === undefined ? '' : `[data-check-line="${line}"]`}`)
 const underline = (page: Page, code: string) => page.locator(`[data-spec-editor-content] .spec-check[data-check-code~="${code}"]`)
@@ -100,16 +99,16 @@ test('the Front matter tab: File match keeps unknown keys and comments; Auto nee
   await field(page, 'inclusion').selectOption('auto')
   await expect(page.locator('[data-front-matter-issue="description_required"]')).toBeVisible()
   await expect(field(page, 'patterns')).toHaveCount(0)
-  await checksTab(page).click()
+  await openPanel(page, 'checks')
   await expect(finding(page, 'SPEC_FRONT_MATTER_DESCRIPTION', 1)).toContainText(en('specs.productDocs.checks.descriptionRequired'))
-  await frontMatterTab(page).click()
+  await openPanel(page, 'front-matter')
   await field(page, 'description').fill('The technical ground rules')
   await field(page, 'description').press('Tab')
   await expect(page.locator('[data-front-matter-issue]')).toHaveCount(0)
-  await checksTab(page).click()
+  await openPanel(page, 'checks')
   await expect(page.locator('[data-checks-panel]')).toHaveAttribute('data-checks-status', 'ready')
   await expect(finding(page, 'SPEC_FRONT_MATTER_DESCRIPTION')).toHaveCount(0)
-  await frontMatterTab(page).click()
+  await openPanel(page, 'front-matter')
   const auto = await untilStored(team, doc.id, md => md.includes('description: The technical ground rules'), 'the description')
   expect(parseSteeringContent(auto)).toMatchObject({ inclusion: 'auto', description: 'The technical ground rules' })
   expect(auto).not.toContain('fileMatchPattern')
@@ -166,7 +165,7 @@ test('an alias chain is too complex to edit here: the text stays and the tab kee
   expect(Date.now() - started).toBeLessThan(1000)
   await holds(() => storedMarkdown(team, doc.id), markdown, 3_000, 'the stored Markdown')
   // the Checks tab says so too, and the tab still answers
-  await checksTab(page).click()
+  await openPanel(page, 'checks')
   await expect(finding(page, 'SPEC_FRONT_MATTER_COMPLEX', 1)).toContainText(en('specs.productDocs.checks.frontMatterComplex'))
   const again = Date.now()
   expect(await page.evaluate(() => 1 + 1)).toBe(2)
@@ -226,9 +225,9 @@ test('offline: front matter set while offline merges with the other person\'s ty
   // every line is one person's, or the two people's lines run together where the CRDT put them side by side
   for (const line of lines) expect(['inclusion: manual', 'inclusion: auto', 'description: Rules for the API', 'inclusion: manualinclusion: auto', 'inclusion: autoinclusion: manual', 'description: Rules for the APIinclusion: manual']).toContain(line)
   for (const person of [page, other]) await expect(person.locator('[data-front-matter-too-complex="invalid"]')).toContainText(en('specs.productDocs.frontMatter.invalid'))
-  await checksTab(page).click()
+  await openPanel(page, 'checks')
   await expect(finding(page, 'SPEC_FRONT_MATTER_INVALID', 1)).toContainText(en('specs.productDocs.checks.frontMatterInvalid'))
-  await frontMatterTab(page).click()
+  await openPanel(page, 'front-matter')
   await page.locator('[data-front-matter-replace]').click()
   await expect(page.locator('[data-front-matter-too-complex]')).toHaveCount(0)
   await field(page, 'inclusion').selectOption('manual')
@@ -244,9 +243,9 @@ test('offline: front matter set while offline merges with the other person\'s ty
   await expect(page.locator('[data-front-matter-issue="unknown_inclusion"]')).toHaveText(en('specs.productDocs.frontMatter.errors.unknownInclusion').replace('{{value}}', 'Manual'))
   await expect(field(page, 'inclusion')).toHaveValue('')
   await expectNoSeriousViolations(page, { include: '[data-front-matter-panel]' })
-  await checksTab(page).click()
+  await openPanel(page, 'checks')
   await expect(finding(page, 'SPEC_FRONT_MATTER_INCLUSION', 2)).toContainText(en('specs.productDocs.checks.unknownInclusion').replace('{{value}}', 'Manual'))
-  await frontMatterTab(page).click()
+  await openPanel(page, 'front-matter')
   await field(page, 'inclusion').selectOption('manual')
   await expect(page.locator('[data-front-matter-issue="unknown_inclusion"]')).toHaveCount(0)
   await untilStored(team, three.id, md => md.includes('inclusion: manual\nowner: platform-team\n'), 'Manual')
@@ -353,7 +352,7 @@ test('checks while typing: not EARS and a vague word within 1 s, cleared by an E
   const target = await editorSpec(team, {}, 'CK')
   await seedDocument(team, target.documents.requirements!, REQUIREMENTS)
   await openDocument(page, team, target, 'requirements', '?perf=1')
-  await checksTab(page).click()
+  await openPanel(page, 'checks')
   await expect(page.locator('[data-checks-panel]')).toHaveAttribute('data-checks-status', 'ready', { timeout: 15_000 })
   await expect(finding(page, 'EARS_FORM')).toHaveCount(0)
 
@@ -432,7 +431,7 @@ test('a checks worker that throws: "Checks unavailable" with Retry, no stale und
   await openDocument(page, team, target, 'requirements')
   const other = team.people[COMMENTER]!.page
   await openDocument(other, team, target, 'requirements')
-  await checksTab(page).click()
+  await openPanel(page, 'checks')
   await expect(finding(page, 'EARS005', 25)).toBeVisible({ timeout: 15_000 })
   await expect(underline(page, 'EARS005')).toHaveCount(1)
 
@@ -494,7 +493,7 @@ test('traceability: 12 of 14 criteria covered, the two others with SPEC104 and s
   await seedDocument(team, target.documents.requirements!, TRACE_REQUIREMENTS)
   await seedDocument(team, target.documents.tasks!, traceTasks(['1.5', '2.7']))
   await openDocument(page, team, target, 'requirements')
-  await checksTab(page).click()
+  await openPanel(page, 'checks')
   await expect(page.locator('[data-checks-panel]')).toHaveAttribute('data-checks-status', 'ready', { timeout: 15_000 })
   const trace = page.locator('[data-traceability]')
   await expect(trace.locator('[data-traceability-header]')).toHaveText('12 of 14 criteria covered')
@@ -514,7 +513,7 @@ test('traceability: 12 of 14 criteria covered, the two others with SPEC104 and s
   // a task for 1.5, then tasks.md: the same section there
   await seedDocument(team, target.documents.tasks!, traceTasks(['2.7']))
   await openDocument(page, team, target, 'tasks')
-  await checksTab(page).click()
+  await openPanel(page, 'checks')
   await expect(page.locator('[data-traceability-header]')).toHaveText('13 of 14 criteria covered', { timeout: 15_000 })
   await expect(page.locator('[data-trace-uncovered]')).toHaveCount(1)
   await expect(page.locator('[data-trace-uncovered="2.7"] button')).toHaveCount(0)

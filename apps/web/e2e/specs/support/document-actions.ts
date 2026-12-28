@@ -21,7 +21,10 @@
  */
 import type { Locator, Page } from '@playwright/test'
 import { closeMenu } from '../../support/menu.ts'
+import { isNewPage } from './side-panel.ts'
 import { expect } from './specs-fixtures.ts'
+
+export { isNewPage }
 
 type Mode = 'editing' | 'suggesting' | 'viewing'
 
@@ -31,8 +34,6 @@ const menus = (page: Page) => toolbar(page).locator('button[aria-haspopup="menu"
 const entries = (page: Page) => page.locator('[data-page-bar-entries]').or(page.locator('[role="menu"]:not([data-page-bar-entries] [role="menu"], [data-page-bar-entries])').filter({ has: page.locator('[data-document-action]') }))
 const idsIn = (place: Locator) => place.locator('[data-document-action]').evaluateAll((all) => all.map((e) => e.getAttribute('data-document-action')!))
 const agentTab = (page: Page) => page.locator('[data-frame-tab="agent"], [data-frame-open="agent"]')
-/** Whether this is a page of the new screens. The document is open. */
-export const isNewPage = async (page: Page) => (await page.locator('[data-document-frame]').count()) > 0
 
 /** Opens one menu after the other and looks into it, until `look` answers true. Then this menu stays open. */
 async function lookInto(page: Page, look: (entries: Locator, menu: Locator) => Promise<boolean>, open = (menu: Locator) => menu.click()): Promise<boolean> {

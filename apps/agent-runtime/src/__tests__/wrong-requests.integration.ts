@@ -108,7 +108,7 @@ async function wordsOf(response: Response): Promise<string> {
 }
 
 /** The runs and the conversations that a fixture or a request before has started go on, and what they do is counted. */
-const GOES_ON = ['conversation_events', 'run_events', 'run_steps', 'event_counts', 'unsent_events', 'studio_days', 'studio_agent_days', 'studio_agents', 'case_signs', 'hidden_values']
+const GOES_ON = ['conversation_events', 'run_events', 'run_steps', 'event_counts', 'unsent_events', 'studio_days', 'studio_agent_days', 'studio_agents', 'case_signs', 'hidden_values', 'run_news', 'run_news_unnumbered']
 /** How many rows each table has: a request that was refused adds none and takes none away. */
 async function rows(): Promise<Record<string, number>> {
   const tables = (await t.owner`select tablename as name from pg_tables where schemaname = 'public' order by 1`) as Array<{ name: string }>

@@ -1,7 +1,7 @@
 /** What the agent used for an answer: one line that says how much it was, and behind it a line for each tool, with what it was asked and what came back. */
 import { useState } from 'react'
 import { withLateTexts } from '../../i18n/index.ts'
-import { lengthIn } from '../../runs/find-words.ts'
+import { lengthIn } from '../../runs/lengths.ts'
 import type { Times } from '../../runs/times.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useTexts } from '../../state/console.tsx'
@@ -11,7 +11,7 @@ import { usedInWords } from '../words.ts'
 import type { TalkPlace } from './Card.tsx'
 
 /** Loaded when somebody opens a line: few do. */
-const BEHIND = { path: 'chat/behind-tool', load: async () => (await withLateTexts(import('./BehindTool.tsx'))).BehindTool }
+const BEHIND = { path: 'chat/behind-tool', load: async () => (await withLateTexts(import('./BehindTool.tsx'), 'chat')).BehindTool }
 
 export interface ToolLinesProps {
   place: TalkPlace

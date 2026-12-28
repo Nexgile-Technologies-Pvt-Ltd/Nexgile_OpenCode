@@ -113,6 +113,17 @@ describe('what is new', () => {
     expect(await orders()).toEqual(['late'])
   })
 
+  test('in the second of the activation counts when the system leaves out the parts of a second, and what it says to be earlier does not', async () => {
+    await area.clock.advance((1_500 - area.clock.now().getMilliseconds()) % 1_000 || 1_000)
+    expect(area.clock.now().getMilliseconds()).toBe(500)
+    system.happens('300 ms before, to the millisecond', { ago: 300 })
+    system.happens('the second before, without its parts', { ago: 1_500 })
+    system.happens('the same second, without its parts', { ago: 500 })
+    await area.activate(waits())
+    await round()
+    expect(await orders()).toEqual(['the same second, without its parts'])
+  })
+
   test('comes by itself and in an answer, in any order and as often as it likes: one run', async () => {
     await area.activate(waits())
     await round()
@@ -157,6 +168,22 @@ describe('when something goes wrong', () => {
     system.problem = null
     await later(60 * MINUTE)
     expect([await orders(), await troubles(), (await row()).failed]).toEqual([['A-1'], [], 0])
+  })
+
+  test('a system that the rules above the package do not allow is not asked, and what happened meanwhile starts when they do', async () => {
+    await area.activate(waits())
+    await round()
+    const before = system.asked.length
+    const about: string[][] = []
+    area.whyNotApp = (...both) => (about.push(both), 'The rules of "Europe" in Studio do not allow the ready connection "todoist".')
+    system.happens('A-1')
+    for (let count = 0; count < 3; count++) await later(5 * MINUTE)
+    expect([system.asked.length - before, await orders(), (await row()).problem?.code]).toEqual([0, [], 'not_allowed'])
+    expect(about[0]).toEqual(['orders', 'todoist'])
+    expect(await area.troubles()).toMatchObject([{ code: 'start.not_asked', about: { trigger: TRIGGER }, message: expect.stringContaining('The rules of "Europe" in Studio do not allow the ready connection "todoist".') }])
+    area.whyNotApp = () => null
+    await later(5 * MINUTE)
+    expect([await orders(), await troubles(), (await row()).problem]).toEqual([['A-1'], [], null])
   })
 
   test('what the operators read about the account already, they do not read twice', async () => {

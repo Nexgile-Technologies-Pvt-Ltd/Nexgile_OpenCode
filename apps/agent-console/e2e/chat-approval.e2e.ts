@@ -54,7 +54,7 @@ test('a yes on the card books exactly what stands on it, once, also when it is p
   expect(await booked(bench, number)).toEqual([{ invoiceId: number, amount: '48.05' }])
   // and a yes from a window that knew nothing of all this
   const approval = (await answerOf({ ...talk }, 1)).parts.find(({ kind }: { kind: string }) => kind === 'approval')
-  const late = await context.request.post(`${bench.address}/api/v1/areas/parlour/approvals/${approval.id}/decide`, { headers: { origin: new URL(bench.address).origin }, data: { answer: 'yes' } })
+  const late = await context.request.post(`${bench.address}/api/v1/areas/talk-one/approvals/${approval.id}/decide`, { headers: { origin: new URL(bench.address).origin }, data: { answer: 'yes' } })
   expect((await late.json()).outcome).toBe('late')
   expect(await booked(bench, number)).toHaveLength(1)
   // whoever does not see the page heard the answer once
@@ -72,13 +72,13 @@ test('a no with a reason: nothing is booked, and the card says who said no', asy
   await card(title).getByRole('button', { name: 'Say no' }).click()
   await expect(card(title)).toContainText('Refused')
   await expect(card(title)).toContainText('It was paid before.')
-  await expect(page.getByText(`Nothing was booked for ${number}.`)).toBeVisible()
+  await expect(main(page).getByText(`Nothing was booked for ${number}.`)).toBeVisible()
   expect(await booked(bench, number)).toEqual([])
 })
 
 test('somebody else has to decide: the conversation says who, the person goes on talking, and what comes of it stands behind that', async ({ bench, context, browser }) => {
   const number = invoice()
-  const area = 'veranda'
+  const area = 'talk-three'
   const { page, card, write } = await talking(bench, context, `Please pay 500.01 back for ${number}.`, { area, invoices: { [number]: '500.01' } })
   const own = card('Book a large refund')
   await expect(own).toContainText('Waits for “finance lead”')
@@ -93,23 +93,23 @@ test('somebody else has to decide: the conversation says who, the person goes on
   await main(inbox).getByRole('link', { name: /^Book a large refund: EUR\s500\.01/ }).click()
 
   await write('How long are you open?')
-  await expect(page.getByText('We are open until six.')).toBeVisible()
+  await expect(main(page).getByText('We are open until six.')).toBeVisible()
   await expect(own).toContainText('Waits for “finance lead”')
   const button = main(inbox).getByRole('button', { name: /^Book a large refund: EUR\s500\.01/ })
   await read(button)
   await button.click()
   await expect(own).toContainText('Lena said yes.', SOON)
-  await expect(page.getByText(`EUR 500.01 for ${number} is on its way.`)).toBeVisible()
+  await expect(main(page).getByText(`EUR 500.01 for ${number} is on its way.`)).toBeVisible()
   await inOrder(page, number, 'Book a large refund', 'How long are you open?', 'We are open until six.', `To your message “Please pay 500.01 back for ${number}.”`, `EUR 500.01 for ${number} is on its way.`)
   expect(await booked(bench, number)).toEqual([{ invoiceId: number, amount: '500.01' }])
   await theirs.close()
 })
 
 test('what is answered in the conversation is over in the inbox within two seconds, in the list and on its page', async ({ bench, context }) => {
-  const { page, card, title } = await small(bench, context, '7.77', { area: 'pergola' })
+  const { page, card, title } = await small(bench, context, '7.77', { area: 'talk-four' })
   await read(yes(card(title)))
   const [list, one] = [await context.newPage(), await context.newPage()]
-  await list.goto(`${bench.address}/areas/pergola/inbox`)
+  await list.goto(`${bench.address}/areas/talk-four/inbox`)
   const line = main(list).getByRole('listitem').filter({ hasText: /EUR\s7\.77/ })
   await expect(line).toBeVisible()
   await one.goto((await line.getByRole('link').evaluate((link: HTMLAnchorElement) => link.href)))
@@ -124,25 +124,27 @@ test('what is answered in the conversation is over in the inbox within two secon
 
 test('two questions with their form at once: the second is answered first, one here and one in the inbox', async ({ bench, context }) => {
   const [first, second] = [invoice(), invoice()]
-  const area = 'rotunda'
+  const area = 'talk-five'
   const { page, card } = await talking(bench, context, `Look at the parcel of ${first} and the parcel of ${second}, please.`, { area })
   const cards = card('Is the parcel damaged?')
   await expect(cards).toHaveCount(2)
   await expectAccessible(page)
-  const send = (at: number): Locator => cards.nth(at).getByRole('button', { name: 'Send the answer' })
-  await read(send(1))
-  await cards.nth(1).getByRole('radio', { name: 'broken' }).check()
+  // both are asked at the same moment, and either can come first
+  const [one, other] = [cards.filter({ hasText: first }), cards.filter({ hasText: second })]
+  const send = other.getByRole('button', { name: 'Send the answer' })
+  await read(send)
+  await other.getByRole('radio', { name: 'broken' }).check()
   // a mistake keeps what was written
-  await cards.nth(1).getByLabel(/^What is lost/).fill('900')
-  await cards.nth(1).getByLabel(/^In your words/).fill('One corner is gone.')
-  await send(1).click()
-  await expect(cards.nth(1).getByLabel(/^What is lost/)).toHaveAttribute('aria-invalid', 'true')
-  await expect(cards.nth(1).getByLabel(/^In your words/)).toHaveValue('One corner is gone.')
-  await cards.nth(1).getByLabel(/^What is lost/).fill('90.50')
-  await send(1).click()
-  await expect(cards.nth(1)).toContainText('Answered')
-  await expect(cards.nth(1)).toContainText('One corner is gone.')
-  await expect(cards.nth(0)).toContainText('Waits for your answer')
+  await other.getByLabel(/^What is lost/).fill('900')
+  await other.getByLabel(/^In your words/).fill('One corner is gone.')
+  await send.click()
+  await expect(other.getByLabel(/^What is lost/)).toHaveAttribute('aria-invalid', 'true')
+  await expect(other.getByLabel(/^In your words/)).toHaveValue('One corner is gone.')
+  await other.getByLabel(/^What is lost/).fill('90.50')
+  await send.click()
+  await expect(other).toContainText('Answered')
+  await expect(other).toContainText('One corner is gone.')
+  await expect(one).toContainText('Waits for your answer')
 
   const inbox = await context.newPage()
   await inbox.goto(`${bench.address}/areas/${area}/inbox`)
@@ -150,15 +152,15 @@ test('two questions with their form at once: the second is answered first, one h
   await main(inbox).getByRole('radio', { name: 'whole' }).check()
   await read(main(inbox).getByRole('button', { name: 'Send the answer' }))
   await main(inbox).getByRole('button', { name: 'Send the answer' }).click()
-  await expect(cards.nth(0)).toContainText('Answered', SOON)
-  await expect(page.getByText('I have written down what you said: whole, broken.')).toBeVisible()
+  await expect(one).toContainText('Answered', SOON)
+  await expect(main(page).getByText('I have written down what you said: whole, broken.')).toBeVisible()
 })
 
 test('when the invoice has changed since the card came, a yes is not sent before the person has seen it, and nothing old is booked', async ({ bench, context }) => {
-  const { page, card, number, title } = await small(bench, context, '33.00', { area: 'loggia' })
+  const { page, card, number, title } = await small(bench, context, '33.00', { area: 'talk-six' })
   await read(yes(card(title)))
   await expect(card(title)).toContainText('33.00')
-  await bench.tell('helpDesk', { area: 'loggia', invoices: { [number]: '30.00' } })
+  await bench.tell('helpDesk', { area: 'talk-six', invoices: { [number]: '30.00' } })
   // the Runtime asks a business system once in ten seconds, for however many people look at the same thing
   await page.waitForTimeout(10_000)
   await yes(card(title)).click()
@@ -168,8 +170,27 @@ test('when the invoice has changed since the card came, a yes is not sent before
   await expectAccessible(page)
 })
 
+test('when others have used up the limit before the yes, nothing is booked, and the card says why', async ({ bench, context, browser }) => {
+  const area = 'talk-seven'
+  const { page, card, number, title } = await small(bench, context, '400.10', { area })
+  await read(yes(card(title)))
+  await Promise.all([1, 2, 3, 4].map(async () => {
+    const [theirs, other] = [await browser.newContext({ locale: 'en-GB' }), invoice()]
+    const talk = await talking(bench, theirs, `Please pay 480.00 back for ${other}.`, { area, name: 'Tom', invoices: { [other]: '480.00' } })
+    await read(yes(talk.card()))
+    await yes(talk.card()).click()
+    await expect(main(talk.page).getByText(`EUR 480.00 for ${other} is on its way.`)).toBeVisible()
+    await theirs.close()
+  }))
+  await yes(card(title)).click()
+  await expect(card(title)).toContainText('Did not happen')
+  await expect(card(title)).toContainText(/The limit does not leave this\. 80(\.00)? EUR of 2000\.00 is left for this day\./)
+  expect(await booked(bench, number)).toEqual([])
+  await expectAccessible(page)
+})
+
 test('the lines of the tools: how much it was, how long it took and what was asked, for whoever opens them', async ({ bench, context }) => {
-  const { page, number } = await small(bench, context, '5.00', { area: 'lounge' })
+  const { page, number } = await small(bench, context, '5.00', { area: 'talk-two' })
   const line = main(page).getByText('looked up 1 thing')
   await expect(line).toBeVisible()
   await expect(main(page).getByText('What was asked', { exact: true })).toHaveCount(0)
@@ -185,18 +206,18 @@ test('the lines of the tools: how much it was, how long it took and what was ask
 
 test('an answer that is written stops at once, what came until then stays, and the conversation goes on', async ({ bench, context }) => {
   const { page, write, ...talk } = await talking(bench, context, 'Write slowly, please.')
-  await expect(page.getByText('Every parcel is looked at')).toBeVisible()
+  await expect(main(page).getByText('Every parcel is looked at')).toBeVisible()
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
-  await expect(page.getByText('This answer was stopped.')).toBeVisible(SOON)
+  await expect(main(page).getByText('This answer was stopped.')).toBeVisible(SOON)
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0)
   expect((await answerOf(talk, 1)).parts[0].text).not.toContain('on its way')
   await write('When do you close?')
-  await expect(page.getByText('We are open until six.')).toBeVisible()
+  await expect(main(page).getByText('We are open until six.')).toBeVisible()
 })
 
 test('"Stop" ends what is written and leaves alone what waits for somebody. That one has a button of its own, and then nobody is asked any more', async ({ bench, context, browser }) => {
   const number = invoice()
-  const area = 'veranda'
+  const area = 'talk-three'
   const { page, card, write, ...talk } = await talking(bench, context, `Please pay 501.00 back for ${number}.`, { area, invoices: { [number]: '501.00' } })
   const own = card('Book a large refund')
   await expect(own).toContainText('Waits for “finance lead”')
@@ -209,17 +230,17 @@ test('"Stop" ends what is written and leaves alone what waits for somebody. That
   await expect(line).toBeVisible()
 
   await write('Write slowly, please.')
-  await expect(page.getByText('Every parcel is looked at')).toBeVisible()
+  await expect(main(page).getByText('Every parcel is looked at')).toBeVisible()
   await page.getByRole('button', { name: 'Stop', exact: true }).focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByText('This answer was stopped.', { exact: true })).toHaveCount(1, SOON)
+  await expect(main(page).getByText('This answer was stopped.', { exact: true })).toHaveCount(1, SOON)
   await expect(page.getByRole('textbox', { name: /^Write to/ })).toBeFocused()
   await expect(own).toContainText('Waits for “finance lead”')
 
   await page.getByRole('button', { name: 'Stop this answer' }).click()
   await expect(own).toContainText('Not needed any more', SOON)
   await expect(line).toContainText('Not open any more', SOON)
-  await expect(page.getByText('This answer was stopped.', { exact: true })).toHaveCount(2)
+  await expect(main(page).getByText('This answer was stopped.', { exact: true })).toHaveCount(2)
   await expect(page.getByRole('button', { name: /^Stop/ })).toHaveCount(0)
   expect((await answerOf(talk, 1)).state).toBe('stopped')
   expect(await booked(bench, number)).toEqual([])
@@ -229,7 +250,7 @@ test('"Stop" ends what is written and leaves alone what waits for somebody. That
 
 test('on a phone in German, with a finger: the card fits, and a yes is large enough', async ({ bench, browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'de-DE' })
-  const { page, card, number } = await small(bench, context, '19.90', { area: 'lounge' })
+  const { page, card, number } = await small(bench, context, '19.90', { area: 'talk-two' })
   const own = card('Book a refund: 19,90 EUR')
   const button = own.getByRole('button', { name: 'Ja, ausführen' })
   await read(button)
@@ -242,12 +263,12 @@ test('on a phone in German, with a finger: the card fits, and a yes is large eno
   }
   await button.tap()
   await expect(own).toContainText('Mia hat zugestimmt.')
-  await expect(page.getByText(`EUR 19.90 for ${number} is on its way.`)).toBeVisible()
+  await expect(main(page).getByText(`EUR 19.90 for ${number} is on its way.`)).toBeVisible()
   await context.close()
 })
 
 test('with the keyboard alone: from the field to the card, and the focus stays in the card after the yes', async ({ bench, context }) => {
-  const { page, card, title } = await small(bench, context, '2.00', { area: 'lounge' })
+  const { page, card, title } = await small(bench, context, '2.00', { area: 'talk-two' })
   const button = yes(card(title))
   await read(button)
   await page.getByRole('textbox', { name: /^Write to/ }).focus()
@@ -260,11 +281,11 @@ test('with the keyboard alone: from the field to the card, and the focus stays i
 
 test('a conversation is there for its person alone, and in no area that has the part switched off', async ({ bench, context, browser }) => {
   const { page, conversation } = await talking(bench, context, 'Hello')
-  await expect(page.getByText('We are open until six.')).toBeVisible()
+  await expect(main(page).getByText('We are open until six.')).toBeVisible()
   const others = await browser.newContext({ locale: 'en-GB' })
-  await bench.signInAs(others, 'Tom', { parlour: ['employee', 'operator'], finance: ['approver'] })
+  await bench.signInAs(others, 'Tom', { 'talk-one': ['employee', 'operator'], finance: ['approver'] })
   const theirs = await others.newPage()
-  await theirs.goto(`${bench.address}/areas/parlour/conversations/${conversation}`)
+  await theirs.goto(`${bench.address}/areas/talk-one/conversations/${conversation}`)
   await expect(main(theirs)).toContainText('This does not exist, or you may not see it.')
   await expect(main(theirs)).not.toContainText('Hello')
   await theirs.goto(`${bench.address}/areas/finance/conversations/${conversation}`)
@@ -274,7 +295,7 @@ test('a conversation is there for its person alone, and in no area that has the 
 
 test('a thousand messages are drawn within a second, and the page stays at its end', async ({ bench, context }) => {
   const { page, conversation } = await talking(bench, context, 'Hello')
-  await expect(page.getByText('We are open until six.')).toBeVisible()
+  await expect(main(page).getByText('We are open until six.')).toBeVisible()
   await page.route(/\/messages\?/, async (route) => {
     const answer = await route.fetch()
     const said = await answer.json()
@@ -284,7 +305,7 @@ test('a thousand messages are drawn within a second, and the page stays at its e
   })
   const took: number[] = []
   for (let n = 0; n < 3; n++) {
-    await page.goto(`${bench.address}/areas/parlour/conversations/${conversation}`)
+    await page.goto(`${bench.address}/areas/talk-one/conversations/${conversation}`)
     took.push(await page.evaluate(async () => {
       const { responseEnd } = await new Promise<PerformanceResourceTiming>((done) => {
         const look = (): void => {
@@ -300,5 +321,5 @@ test('a thousand messages are drawn within a second, and the page stays at its e
     }))
   }
   expect(Math.max(...took)).toBeLessThan(1000)
-  await expect(page.getByText('We are open until six. 500')).toBeInViewport()
+  await expect(main(page).getByText('We are open until six. 500')).toBeInViewport()
 })

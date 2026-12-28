@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -37,6 +37,7 @@ from nexgile_adk import (
     helper,
     judge,
     judging,
+    kept,
     known,
     limit,
     model,
@@ -58,7 +59,8 @@ from nexgile_adk import (
 )  # fmt: skip
 from nexgile_adk import number as a_number
 from nexgile_adk._yaml import block
-from nexgile_adk.expr import length, parse_json, where
+from nexgile_adk.expr import is_missing, length, lower, parse_json, where
+from nexgile_adk.keeping import Kept
 from nexgile_adk.part import duration_text, json_of
 
 LEAD = role("shop-lead")
@@ -333,6 +335,71 @@ def test_the_results_of_a_step_that_reshapes_data() -> None:
     assert says(lambda: a_workflow(twice)) == 'The step "sums" has two results that are called "count". Each one has a name of its own.'
 
 
+def test_a_value_that_is_kept() -> None:
+    last = kept("last-letter", holds=data.integer(), keep=timedelta(days=400))
+    seen = kept("seen", entries=data.text(max=40), key=lambda c: c.input.id, keep="90d")
+
+    def keeping(describe: Callable[[Steps], None], *all: Kept) -> Workflow:
+        given = workflow(
+            "work", time_zone="UTC", case_key="${input.id}", input={"id": data.text()}, kept=all or (last, seen), deadline="1d"
+        )
+        return given(describe)
+
+    def describe(w: Steps) -> None:
+        now = w.remember("now", last, look=True, when=is_missing(last.value))
+        w.remember("first", last, set=7, only_if=None, on_failure="continue")
+        w.remember("next", last, set="${input.id}", only_if=now.output.value)
+        w.remember("other", seen, key=lower(w.input.id), put=7, after=[])
+
+    value = keeping(describe).value
+    assert value["kept"] == {
+        "last-letter": {"schema": {"type": "integer"}, "keep": "400d"},
+        "seen": {"entries": {"type": "string", "maxLength": 40}, "key": "${input.id}", "keep": "90d"},
+    }
+    now, first, following, other = cast(list[dict[str, Any]], value["steps"])
+    assert now == {
+        "id": "now",
+        "title": "Now",
+        "kind": "remember",
+        "when": "is_missing(${kept.last-letter})",
+        "name": "last-letter",
+        "look": True,
+    }
+    # nothing is kept yet: that is something else than a condition that was left out
+    assert list(first) == ["id", "title", "kind", "name", "set", "only_if", "on_failure"]
+    assert first["only_if"] is None
+    assert following["only_if"] == "${steps.now.output.value}"
+    assert other == {
+        "id": "other",
+        "title": "Other",
+        "kind": "remember",
+        "after": [],
+        "name": "seen",
+        "key": "lower(${input.id})",
+        "put": 7,
+    }
+    assert "kept" not in a_workflow(lambda w: w.end("done")).value
+
+    either = "has either `holds` for a value, or `entries` for a long list"
+    assert either in says(lambda: kept("a", keep="1d"))
+    assert either in says(lambda: kept("a", holds=data.integer(), entries=data.text(), keep="1d"))
+    assert "cannot be the id of a value that is kept" in says(lambda: kept("A", holds=data.integer(), keep="1d"))
+    assert "so it has no value" in says(lambda: seen.value)
+    assert 'works with "last-letter", and its workflow does not keep it' in says(
+        lambda: keeping(lambda w: _no(w.remember("a", last, look=True)), seen)
+    )
+    assert "Describe it before the workflow" in says(lambda: keeping(lambda w: _no(w.remember("a", "last-letter", look=True))))  # type: ignore[arg-type]
+    assert "`put`, `look` or `forget`. None is there." in says(lambda: keeping(lambda w: _no(w.remember("a", last))))
+    assert "Here are `set` and `add`." in says(lambda: keeping(lambda w: _no(w.remember("a", last, set=1, add=1))))
+    twice = says(lambda: keeping(lambda w: None, last, kept("last-letter", holds=data.text(), keep="1d")))
+    assert 'The workflow "work" keeps two values that are called "last-letter"' in twice
+    assert "is a list of what kept(...) gave" in says(lambda: keeping(lambda w: None, "last-letter"))  # type: ignore[arg-type]
+
+
+def _no(step: object) -> None:
+    """A step whose result nobody needs, in a function of one line."""
+
+
 def test_a_question_that_python_would_decide_at_once_is_refused() -> None:
     def describe(w: Steps) -> None:
         if w.input.amount > 500:
@@ -587,6 +654,27 @@ def test_a_judge_brings_what_it_uses_and_a_test_brings_its_judge() -> None:
     assert "of: ${steps.write.output.letter}\n" in text(built, "judges/asked.yaml")
     assert "second:" in text(built, "models.yaml") and "ontology/reads/get-order.yaml" in built.files
     assert built.place_of("judges/looked.yaml") is not None
+
+
+def test_what_the_systems_answered_in_a_real_case_stands_in_the_test() -> None:
+    order = a_read()
+    made = testing.package_test(
+        "one",
+        a_workflow(lambda w: None),
+        input={"id": "1"},
+        recorded=[
+            testing.recorded(order, None, with_={"id": "1"}),
+            testing.recorded(order, refused=("not_found", "There is no such order."), after="2h"),
+            testing.recorded("shop.count", 2),
+        ],
+        expect=testing.expect(state="done"),
+    )
+    built = packed(made)
+    assert "ontology/reads/get-order.yaml" in built.files
+    written = text(built, "tests/one.yaml")
+    assert "gave: null" in written and "function: shop.count" in written and "after: 2h" in written
+    with pytest.raises(WrongPackage, match='"gave" and "refused"'):
+        testing.recorded(order, None, refused=("not_found", "There is no such order."))
 
 
 def test_what_cannot_be_a_judge_is_said() -> None:

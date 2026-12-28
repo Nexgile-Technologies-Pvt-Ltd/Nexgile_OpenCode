@@ -60,7 +60,8 @@
   flex-direction: column;
   align-items: center;
   gap: .25rem;
-  padding-block: .1875rem;
+  /* The middle of the first button is the middle of the title: 1.25rem to the text, and half of its line */
+  padding-block: calc(2.4375rem - var(--press) / 2) .1875rem;
   border-inline-start: 1px solid var(--border);
   background: var(--surface-raised);
 
@@ -159,6 +160,75 @@
       &[aria-selected=true] { outline: 2px solid Highlight; outline-offset: -2px; }
     }
   }
+
+  .frame-panel & > button {
+    display: inline-flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: .25rem;
+    padding-inline: .375rem;
+
+    & > svg { display: none; width: 1rem; height: 1rem; flex: none; }
+    & > .frame-tab-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  }
+}
+
+/* Four words and what is open behind them. Where they have no room, only the open tab has its word, and the others are pictures with
+   the word as a hint: a word that is cut off says nothing */
+.frame-panel > .frame-head { container: panel-head / inline-size; }
+@container panel-head (width < 21.5rem) {
+  .frame-panel .frame-tabs > button[aria-selected=false] {
+    padding-inline: .5rem;
+
+    & > svg { display: block; }
+    & > .frame-tab-words { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
+  }
+}
+
+/* What is open or new in a tab (SideTabMarks.tsx) */
+.frame-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: .1875rem;
+
+  & > svg { width: .8125rem; height: .8125rem; color: var(--info-text); }
+}
+
+.frame-mark-count {
+  min-width: 1.0625rem;
+  padding-inline: .25rem;
+  border-radius: .5313rem;
+  background: var(--fill-pressed);
+  color: var(--foreground);
+  font-size: var(--fs-caption);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.0625rem;
+  text-align: center;
+
+  [aria-selected=true] & { background: var(--background); }
+  [data-tab-new] > & { background: var(--accent-tint); color: var(--accent-text); }
+  @media (forced-colors: active) { outline: 1px solid currentColor; }
+}
+
+.frame-mark-new {
+  width: .4375rem;
+  height: .4375rem;
+  border-radius: 50%;
+  background: var(--accent-solid);
+
+  @media (forced-colors: active) { background: Highlight; }
+}
+
+/* On a button of an icon it stands at the corner */
+.frame-button { position: relative; }
+.frame-button > .frame-mark {
+  position: absolute;
+  inset-block-start: -.0625rem;
+  inset-inline-end: -.0625rem;
+
+  & > .frame-mark-count { min-width: .9375rem; padding-inline: .1875rem; background: var(--accent-tint); color: var(--accent-text); line-height: .9375rem; }
 }
 
 /* The results are wider than the tree, and lie over the text */
@@ -208,12 +278,105 @@
   container: project-header / inline-size;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-  padding: .75rem;
+  gap: 1.5rem;
+  padding: .875rem .75rem 1.5rem;
   font-size: var(--fs-label-sm);
 
   & > :empty { display: none; }
-  & > div { display: flex; min-width: 0; flex: none; flex-direction: column; gap: 1rem; }
+  & > div { display: flex; min-width: 0; flex: none; flex-direction: column; gap: 1.5rem; }
+}
+
+/* A registered panel, or a part of the page, under its heading (SideSections.tsx) */
+.side-section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .5rem;
+  scroll-margin-block-start: .5rem;
+
+  & h2 { font-size: var(--fs-label); font-weight: 650; }
+  & > h2 > button {
+    display: flex;
+    width: 100%;
+    min-height: 1.75rem;
+    align-items: center;
+    gap: .375rem;
+    margin-inline-start: -.25rem;
+    border-radius: .4375rem;
+    text-align: start;
+
+    & > svg { width: 1rem; height: 1rem; flex: none; color: var(--text-secondary); }
+    &:dir(rtl) > svg { rotate: 180deg; }
+    &[aria-expanded=true] > svg { rotate: 90deg; }
+    &:hover { background: var(--fill-hover); }
+    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    @media (pointer: coarse) { min-height: 2.75rem; }
+  }
+  & .connections-list { gap: .875rem; padding: 0; }
+  & .connections-notes { padding-inline: 0; }
+}
+
+/* What a document is and what it belongs to: a name and its words in a line */
+.side-facts {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .375rem;
+
+  & > div { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: .125rem .5rem; }
+  & dt { display: inline-flex; flex: none; align-items: center; gap: .375rem; color: var(--text-secondary); }
+  & dt svg { width: .9375rem; height: .9375rem; flex: none; }
+  & dd { min-width: 0; overflow-wrap: anywhere; }
+}
+
+/* The agent's work on the document stands over its chats, and leaves them half of the panel */
+.frame-agent { display: flex; flex-direction: column; }
+.frame-agent[hidden] { display: none; }
+.frame-agent-seat { min-height: 0; flex: 1; }
+.frame-agent > [data-frame-slot] { max-height: 50%; flex: none; overflow: auto; scrollbar-width: thin; }
+.frame-agent > [data-frame-slot]:empty { display: none; }
+
+.frame-agent-job {
+  position: relative;
+  padding: .75rem;
+  border-block-end: 1px solid var(--border);
+  font-size: var(--fs-label-sm);
+
+  & > .frame-button { position: absolute; inset-block-start: .375rem; inset-inline-end: .375rem; }
+  & h2 { padding-inline-end: 2.25rem; }
+}
+
+.frame-agent-last {
+  display: flex;
+  width: 100%;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: .375rem;
+  border-block-end: 1px solid var(--border);
+  padding-inline: .75rem;
+  color: var(--text-secondary);
+  font-size: var(--fs-label-sm);
+  text-align: start;
+
+  &:hover { background: var(--fill-hover); }
+  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+  & > svg { width: .875rem; height: .875rem; flex: none; }
+  &:dir(rtl) > svg { rotate: 180deg; }
+  @media (pointer: coarse) { min-height: 2.75rem; }
+}
+
+/* The headings of the text, below the tree, for who opened them */
+.frame-outline {
+  max-height: 45%;
+  flex: none;
+  overflow: auto;
+  border-block-start: 1px solid var(--border);
+  padding: .5rem .5rem .5rem .75rem;
+  scrollbar-width: thin;
+
+  &:empty { display: none; }
+  & h2 .frame-button { width: 1.75rem; height: 1.75rem; @media (pointer: coarse) { width: 2.75rem; height: 2.75rem; } }
+  & [data-outline-entry] { @media (pointer: coarse) { min-height: 2.75rem; } }
 }
 
 /* Where it stands, the flow and the type: a line each, as the panel has no room for them beside each other */
@@ -305,6 +468,13 @@
   min-width: 0;
   flex: 1;
   flex-direction: column;
+}
+
+/* The text, and what is left of a folded panel */
+.frame-beside {
+  display: flex;
+  min-height: 0;
+  flex: 1;
 }
 
 .frame-bar {
@@ -406,21 +576,55 @@
 
 .frame-scroll {
   position: relative;
+  min-width: 0;
   min-height: 0;
   flex: 1;
   overflow: auto;
   scrollbar-gutter: stable;
 
   &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+
+  /* A comment stands beside its line (BesideTheLine.tsx): the text makes room for it, and keeps its width and its lines */
+  &[data-has-margin] > .frame-column { margin-inline-start: var(--frame-pair); }
 }
 
 .frame-column {
   box-sizing: content-box;
   max-width: 45rem;
-  margin-inline: auto;
+  /* the text in the middle, or the text and the comment beside it */
+  --frame-pair: max(0px, calc((100% - 67.5rem) / 2));
+  margin-inline: max(0px, calc((100% - 48rem) / 2)) auto;
   padding: 1.25rem 1.5rem 4rem;
 
   &[data-wide] { max-width: none; }
+  @media (prefers-reduced-motion: no-preference) { transition: margin-inline-start .15s; }
+}
+
+/* `MARGIN_FROM_REM` says from which width on it is there */
+.frame-margin {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 0;
+  inset-inline-start: calc(max(0px, calc((100% - 67.5rem) / 2)) + 48rem);
+  width: 18.5rem;
+  padding-block-end: 2rem;
+  font-size: var(--fs-label-sm);
+
+  &:empty { display: none; }
+}
+
+.beside-the-line {
+  padding: .75rem;
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+  background: var(--surface-raised);
+  box-shadow: var(--elev-2);
+  scroll-margin-block: .75rem;
+
+  /* the card is the frame: what stands in it needs none of its own */
+  > section { padding: 0; border: 0; }
+  [data-comment-list] { border-width: 0; }
+  [data-comment-list] > li { padding-inline: 0; }
 }
 
 .document-frame[data-phone] .frame-column { padding: .875rem 1.125rem 4rem; }
@@ -627,7 +831,7 @@
 }
 
 /* The same words are the first line of the text: that one is the name */
-.document-name.sr-only ~ * .spec-editor .spec-editor-content > h1:first-child {
+.document-name.sr-only ~ * .spec-editor .spec-editor-content > :is(h1:first-child, .spec-under-title:first-child + h1) {
   margin-block-end: 1rem;
   font-size: 1.75rem;
   font-weight: 650;
@@ -635,11 +839,30 @@
 }
 
 /* Under the name of the document, `# Requirements Document` only says which one of its texts this is */
-.document-name:not(.sr-only) ~ * .spec-editor .spec-editor-content > h1:first-child {
+.document-name:not(.sr-only) ~ * .spec-editor .spec-editor-content > :is(h1:first-child, .spec-under-title:first-child + h1) {
   color: var(--text-secondary);
   font-size: var(--fs-label);
   font-weight: 500;
   letter-spacing: 0;
+}
+
+/* What stands under the name (under-title.ts): no part of the text, though it stands in it */
+.spec-editor .spec-editor-content > .spec-under-title {
+  margin-block: -.375rem 1.25rem;
+  cursor: default;
+  font-family: var(--font-sans);
+  font-size: var(--fs-label-sm);
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: start;
+  user-select: none;
+
+  &:empty { display: none; }
+  /* The name is the page's, above the text */
+  &:first-child { margin-block-start: -.625rem; }
+  /* What the text of a document has for its lists and paragraphs is not meant for a form */
+  & :is(ul, ol, li, p) { margin: revert-layer; padding: revert-layer; list-style: revert-layer; }
+  @media print { display: none; }
 }
 
 /* ── the tree ─────────────────────────────────────────────────────────────── */
@@ -895,6 +1118,7 @@
   .project-page-whole,
   .document-frame,
   .frame-text,
+  .frame-beside,
   .frame-scroll,
   .frame-column {
     position: static !important;
@@ -906,6 +1130,7 @@
   }
 
   .document-frame > :not(.frame-text),
+  .frame-edge,
   .frame-bar,
   .frame-phases,
   .frame-foot,

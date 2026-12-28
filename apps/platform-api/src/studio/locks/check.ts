@@ -14,16 +14,16 @@ import { lockJson, openLocks, type LockRow } from './store.ts'
 export interface LocksEnv {
   now: () => number
   /**
-   * Whether locks hold in this organisation (`studio.gaps.org`). While that is off nobody could unlock, so those that are there rest: they
-   * refuse nothing, and hold again when it is on and their time is not over.
+   * Whether locks and the rules of units hold in this organisation (`studio.gaps.org`). While that is off nobody could unlock or change them, so
+   * those that are there rest: they refuse nothing, and hold again when it is on. A lock whose time is over then does not.
    */
-  locksHold: (orgId: string) => boolean
+  orgRulesHold: (orgId: string) => boolean
 }
 
 const FILES_SHOWN = 20
 
 /** The locks of the project that hold now, for its pages. */
-export const locksNow = async (env: LocksEnv, tx: OrgTx, projectId: string): Promise<LockRow[]> => (env.locksHold(tx.orgId) ? openLocks(tx, projectId, new Date(env.now())) : [])
+export const locksNow = async (env: LocksEnv, tx: OrgTx, projectId: string): Promise<LockRow[]> => (env.orgRulesHold(tx.orgId) ? openLocks(tx, projectId, new Date(env.now())) : [])
 
 /** 409 `locked` when somebody locked the whole project, one of these files, or a folder with one of them. `anything`: any lock refuses this. */
 export async function refuseLocked(env: LocksEnv, tx: OrgTx, projectId: string, what: 'project' | 'anything' | readonly string[]): Promise<void> {

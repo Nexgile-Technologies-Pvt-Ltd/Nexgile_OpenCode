@@ -130,6 +130,8 @@ export const PACKAGE_LIMITS = {
   readRows: 1_000,
   /** Expectations, answers and faults of one test, each. */
   expectations: 100,
+  /** Answers of business systems that stand in one test, as a real case recorded them. */
+  recorded: 2_000,
   /** Characters of one text that a test brings along: a document with which it begins, a file that a person gives, a text of its input. */
   documentText: 100_000,
   /** Judges of one package, and what one of them has: the characters of its question, its points, its levels, its examples, words and pattern. */
@@ -150,9 +152,17 @@ export const PACKAGE_LIMITS = {
   /** The longest text that an agent remembers as one entry, and the most entries about one subject. */
   memoryText: 2_000,
   memoryEntries: 200,
+  /** Values that one workflow keeps from one run for the next one, characters of one of them as JSON, entries of a long list, and keys of one name. */
+  keptValues: 50,
+  keptText: 64_000,
+  keptEntries: 1_000_000,
+  keptKeys: 100_000,
   /** Messages of a person in one conversation with an agent. */
   chatTurns: 1_000,
   chatHistory: 50,
+  /** Questions with which people can begin, and the characters of one. */
+  chatExamples: 3,
+  chatExample: 200,
   /** Characters of the question that an agent is asked from time to time. It goes to the model each time, so it is short. */
   signOfLife: 500,
   /** The longest duration, in days. */

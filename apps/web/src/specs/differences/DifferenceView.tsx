@@ -11,10 +11,12 @@
  *   back here; for the others that stands in the menu of the page.
  * - "Send it to Cowork now" is the answer and the start dialog of the bug in one: the person presses Start there (it costs). Who may not
  *   start anything asks those who may with the same press.
+ * - DFT-5: under the agent's opinion it says who is asked: who was asked too because nobody answered, who comes next, and why its person is the
+ *   first one. Somebody else can be asked instead, with a line; that line stands above the answers.
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowRight, CircleCheck, Clock, LoaderCircle, RotateCcw, Sparkles, Users } from 'lucide-react'
+import { ArrowRight, CircleCheck, Clock, RotateCcw, Sparkles, User, UserPlus, Users } from 'lucide-react'
 import type { DecideDifferenceBody, Difference, WorkItemDetail } from '@nexgile/platform-client'
 import { browserTimeZone, formatDate, formatDateTime, formatList, formatNumber, startSentence } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -26,24 +28,24 @@ import { navigateShell } from '../../shell/router'
 import { documentPath } from '../agent/chat/answer-changes'
 import { guestMayAsk, useAgentReadiness } from '../agent/readiness'
 import { ShellLink } from '../components/parts'
-import { PersonInput } from '../components/PersonPicker'
 import { SPECS_AREA, SPECS_LABEL, SPECS_LINK, SPECS_LINK_ACTION } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { RunInCloudDialog } from '../items/RunInCloudDialog'
 import { runWords, STATUS_KEYS } from '../items/model'
-import type { Pickable } from '../org-people'
 import { differencePath, projectPath, testCasePath, workItemPath } from '../paths'
-import { useProjectPeople, type ProjectPerson } from '../project-people'
+import { useProjectPeople } from '../project-people'
 import { specsProblem } from '../specs-errors'
 import { askAboutDifference } from './ask-agent'
+import { askedTooWords, firstWords, givenWords, isGiven, nextWords } from './asked'
 import { Changes } from './Changes'
 import { againWords, coworkOf, followsOf, sidesToAsk, type Sentence } from './follows'
 import { answersOf, opinionSide, rightOf, sideName, type AnswerView, type Words } from './model'
+import { PersonForm, PRESS, Spinner, WORDS_MAX } from './PersonForm'
 import { SIDE_ICONS, SideCards } from './SideCards'
 
 export interface DifferenceViewProps {
   client: SpecsClient
-  org: Pick<CurrentOrg, 'orgId' | 'slug' | 'guest'>
+  org: Pick<CurrentOrg, 'orgId' | 'slug' | 'guest' | 'personal'>
   project: { id: string; key: string; guest?: boolean | undefined }
   difference: Difference
   /** What an action answered. */
@@ -165,24 +167,29 @@ export function DifferenceView(props: DifferenceViewProps) {
         </p>
       )}
       {isWaiting && d.asked && d.state === 'asked' && <Asked d={d} t={t} me={me} boxRef={asked} doing={doing} onTakeBack={takeBack} />}
+      {isGiven(d) && <Given d={d} t={t} me={me} boxRef={asked} />}
       {isWaiting && mayAnswer && <Answers {...props} t={t} me={me} doing={doing} decide={decide} sendToCowork={sendToCowork} />}
-      {isWaiting && <Opinion d={d} t={t} client={client} org={org} project={project} />}
+      {isWaiting && (
+        <div className="flex min-w-0 flex-col gap-3">
+          <Opinion d={d} t={t} client={client} org={org} project={project} />
+          <WhoIsAsked d={d} t={t} me={me} />
+        </div>
+      )}
       {isWaiting && mayAnswer && (
         <OtherWays
           d={d}
           t={t}
-          me={me}
           client={client}
           org={org}
           project={project}
           doing={doing}
           until={until}
           onNot={(reason) => decide('not', { answer: 'not_a_difference', reason })}
-          onHandOver={(userId) => run('handOver', () => client.call('specs.differences.handOver', { params, body: { userId } }))}
+          onHandOver={(userId, words) => run('handOver', () => client.call('specs.differences.handOver', { params, body: { userId, ...(words ? { words } : {}) } }), 'ask')}
           onLater={d.waitsForMe || until ? (isOff) => void putOff(isOff) : null}
         />
       )}
-      {isWaiting && !mayAnswer && <WhoCan {...props} t={t} me={me} />}
+      {isWaiting && !mayAnswer && <WhoCan client={client} org={org} project={project} t={t} />}
       {cowork?.kind === 'dialog' && (
         <RunInCloudDialog
           client={client}
@@ -211,16 +218,6 @@ type Cowork = null | { kind: 'dialog'; item: WorkItemDetail } | { kind: 'started
 // ── the answers ───────────────────────────────────────────────────────────────
 
 const CARD = 'relative flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-raised p-4 shadow-lift-1'
-const PRESS = 'min-h-9 min-w-0 max-w-full text-center wrap-anywhere max-sm:min-h-11 pointer-coarse:min-h-11'
-
-function Spinner({ t }: { t: T }) {
-  return (
-    <>
-      <LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />
-      <span role="status" className="sr-only">{t('specs.pieces.waiting')}</span>
-    </>
-  )
-}
 
 /** An answer's name, and what its button says: which sides then change. */
 export function answerWords(d: Difference, answer: AnswerView, t: T): { title: string; press: string } {
@@ -279,7 +276,7 @@ function Answers({ client, org, project, difference: d, isInside, t, me, doing, 
                   data-difference-press={answer.answer}
                   data-answer-key={i + 1}
                 >
-                  {doing === name && <Spinner t={t} />}
+                  {doing === name && <Spinner />}
                   {words.press}
                 </SecondaryButton>
                 {cowork && (
@@ -291,7 +288,7 @@ function Answers({ client, org, project, difference: d, isInside, t, me, doing, 
                     onClick={() => void sendToCowork(`${name}-cowork`, { answer: 'code_wrong', ...right }, cowork)}
                     data-difference-cowork={cowork}
                   >
-                    {doing === `${name}-cowork` && <Spinner t={t} />}
+                    {doing === `${name}-cowork` && <Spinner />}
                     {t(cowork === 'may' ? 'specs.differences.cowork.now' : 'specs.differences.cowork.ask')}
                   </SecondaryButton>
                 )}
@@ -310,15 +307,14 @@ function Answers({ client, org, project, difference: d, isInside, t, me, doing, 
             {isAsking ? (
               <PersonForm
                 client={client}
-                org={org}
+                orgId={org.orgId}
                 project={project}
-                t={t}
                 label={t('specs.differences.answers.askWhom')}
                 without={[me, d.state === 'asked' ? (d.asked?.person.userId ?? null) : null]}
                 words={t('specs.differences.answers.askWords')}
                 first={d.plan?.ask?.userId ?? null}
                 draft={t('specs.differences.answers.askDraft', { question: d.question, sides: startSentence(sayAll(sidesToAsk(d), t)) })}
-                press={t('specs.differences.answers.askSend')}
+                press={() => t('specs.differences.answers.askSend')}
                 isBusy={doing === 'ask'}
                 isLocked={doing !== null}
                 onCancel={() => setAsking(false)}
@@ -376,80 +372,6 @@ function useNumberKeys(box: RefObject<HTMLElement | null>, count: number): void 
   }, [box, count])
 }
 
-// ── a person, and a few words ─────────────────────────────────────────────────
-
-const WORDS_MAX = 1000
-/** Those who may answer, without those who only have a part of the project: they may not see every side. */
-const choicesOf = (people: readonly ProjectPerson[]): Pickable[] => people.filter((p) => !p.onPart).map(({ userId, displayName }) => ({ userId, displayName, email: null }))
-
-function PersonForm({ client, org, project, t, label, without, words, first = null, draft = '', press, isBusy, isLocked, onCancel, onPress }: Pick<DifferenceViewProps, 'client' | 'org' | 'project'> & { t: T; label: string; without: ReadonlyArray<string | null>; words?: string; /** Whom the server proposes. */ first?: string | null; /** What the words say before anybody wrote. */ draft?: string; press: string; isBusy: boolean; isLocked: boolean; onCancel(): void; onPress(userId: string, words: string): Promise<void> }) {
-  const id = useId()
-  const { assignees, isRead } = useProjectPeople(client, org.orgId, { id: project.id, guest: project.guest as never })
-  /** Undefined until somebody was chosen, or taken out: until then it is the one that is proposed. */
-  const [chosen, setPerson] = useState<Pickable | null | undefined>(undefined)
-  const [text, setText] = useState(draft)
-  const [isTried, setTried] = useState(false)
-  const field = useRef<HTMLInputElement>(null)
-  const form = useRef<HTMLFormElement>(null)
-  useEffect(() => {
-    field.current?.focus({ preventScroll: true })
-    // with its buttons, which can stand below the edge of the page
-    form.current?.scrollIntoView({ block: 'nearest' })
-  }, [])
-  const left = new Set(without.filter((one): one is string => one !== null))
-  const choices = choicesOf(assignees)
-  const person = chosen === undefined ? (choices.find((p) => p.userId === first && !left.has(p.userId)) ?? null) : chosen
-  const isNobody = isRead === true && choices.every((p) => left.has(p.userId))
-  const send = () => {
-    setTried(true)
-    if (!person) return field.current?.focus()
-    void onPress(person.userId, text.trim())
-  }
-  return (
-    <form
-      ref={form}
-      className="flex min-w-0 flex-col gap-3"
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (!isLocked) send()
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || event.defaultPrevented) return
-        event.preventDefault()
-        event.stopPropagation()
-        onCancel()
-      }}
-      data-difference-person-form=""
-    >
-      <PersonInput<Pickable>
-        people={isRead ? { status: 'ready', value: { people: choices, truncated: false } } : { status: 'loading' }}
-        exclude={left}
-        hint={t(isNobody ? 'specs.differences.person.nobody' : 'specs.differences.person.hint')}
-        busy={isBusy}
-        label={label}
-        value={person}
-        onChange={setPerson}
-        onEnter={send}
-        inputRef={field}
-        {...(isTried && !person ? { problem: t('specs.differences.person.choose') } : {})}
-      />
-      {words && (
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <label htmlFor={`${id}-words`} className={SPECS_LABEL}>{words}</label>
-          <textarea id={`${id}-words`} rows={4} maxLength={WORDS_MAX} value={text} readOnly={isBusy} onChange={(event) => setText(event.target.value)} className={SPECS_AREA} data-difference-words="" />
-        </div>
-      )}
-      <div className="flex min-w-0 flex-wrap gap-2">
-        <PrimaryButton type="submit" className={PRESS} disabled={isLocked} aria-busy={isBusy || undefined} data-difference-person-send="">
-          {isBusy && <Spinner t={t} />}
-          {press}
-        </PrimaryButton>
-        <SecondaryButton className={PRESS} disabled={isBusy} onClick={onCancel} data-difference-cancel="">{t('specs.differences.cancel')}</SecondaryButton>
-      </div>
-    </form>
-  )
-}
-
 // ── what the agent thinks ─────────────────────────────────────────────────────
 
 function Opinion({ d, t, client, org, project }: { d: Difference; t: T } & Pick<DifferenceViewProps, 'client' | 'org' | 'project'>) {
@@ -487,7 +409,7 @@ function Opinion({ d, t, client, org, project }: { d: Difference; t: T } & Pick<
 
 type Way = 'not' | 'handOver'
 
-function OtherWays({ d, t, me, client, org, project, doing, until, onNot, onHandOver, onLater }: { d: Difference; t: T; me: string | null; doing: string | null; until: string | null; onNot(reason: string): Promise<boolean>; onHandOver(userId: string): Promise<boolean>; onLater: ((isOff: boolean) => void) | null } & Pick<DifferenceViewProps, 'client' | 'org' | 'project'>) {
+function OtherWays({ d, t, client, org, project, doing, until, onNot, onHandOver, onLater }: { d: Difference; t: T; doing: string | null; until: string | null; onNot(reason: string): Promise<boolean>; onHandOver(userId: string, words: string): Promise<boolean>; onLater: ((isOff: boolean) => void) | null } & Pick<DifferenceViewProps, 'client' | 'org' | 'project'>) {
   const id = useId()
   const [open, setOpen] = useState<Way | null>(null)
   const [reason, setReason] = useState('')
@@ -501,7 +423,7 @@ function OtherWays({ d, t, me, client, org, project, doing, until, onNot, onHand
       field.current?.focus({ preventScroll: true })
       form.current?.scrollIntoView({ block: 'nearest' })
     }
-    // closed: the focus goes back to what opened it
+    // closed with Cancel: the focus goes back to what opened it
     if (open === null && last.current) buttons.current?.querySelector<HTMLElement>(`[data-difference-way="${last.current}"]`)?.focus()
     last.current = open
   }, [open])
@@ -527,7 +449,7 @@ function OtherWays({ d, t, me, client, org, project, doing, until, onNot, onHand
         <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{t('specs.differences.not.hint')}</p>
         <div className="flex min-w-0 flex-wrap gap-2">
           <PrimaryButton type="submit" className={PRESS} disabled={doing !== null} aria-busy={doing === 'not' || undefined} data-difference-not-send="">
-            {doing === 'not' && <Spinner t={t} />}
+            {doing === 'not' && <Spinner />}
             {t('specs.differences.not.send')}
           </PrimaryButton>
           <SecondaryButton className={PRESS} disabled={doing !== null} onClick={() => setOpen(null)} data-difference-cancel="">{t('specs.differences.cancel')}</SecondaryButton>
@@ -540,45 +462,80 @@ function OtherWays({ d, t, me, client, org, project, doing, until, onNot, onHand
       <div className={CARD} data-difference-hand-over="">
         <PersonForm
           client={client}
-          org={org}
+          orgId={org.orgId}
           project={project}
-          t={t}
           label={t('specs.differences.handOver.whom')}
           without={[d.responsible?.userId ?? null]}
-          press={t('specs.differences.handOver.send')}
+          words={t('specs.differences.handOver.words')}
+          press={(name) => (name ? t('specs.differences.handOver.send', { name }) : t('specs.differences.handOver.sendNobody'))}
           isBusy={doing === 'handOver'}
           isLocked={doing !== null}
           onCancel={() => setOpen(null)}
-          onPress={async (userId) => {
-            if (await onHandOver(userId)) setOpen(null)
+          onPress={async (userId, words) => {
+            if (!(await onHandOver(userId, words))) return
+            // the focus goes to what was done
+            last.current = null
+            setOpen(null)
           }}
         />
       </div>
     )
   }
   return (
-    <div ref={buttons} className="flex min-w-0 flex-col gap-1">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1">
-        {d.may.notADifference && <button type="button" className={quiet} disabled={doing !== null} onClick={() => setOpen('not')} data-difference-way="not">{t('specs.differences.not.open')}</button>}
-        {d.may.handOver && <button type="button" className={quiet} disabled={doing !== null} onClick={() => setOpen('handOver')} data-difference-way="handOver">{t('specs.differences.handOver.open')}</button>}
-        {onLater && !until && <button type="button" className={quiet} disabled={doing !== null} onClick={() => onLater(true)} data-difference-way="later">{t('specs.differences.later.press')}</button>}
-        {onLater && until && (
-          <p role="status" className="flex flex-wrap items-center gap-x-2 text-label-sm" data-difference-later="">
-            <Clock aria-hidden="true" className="size-4 shrink-0" />
-            {t('specs.differences.later.until', { date: formatDate(until) })}
-            <button type="button" className={quiet} disabled={doing !== null} onClick={() => onLater(false)} data-difference-way="today">{t('specs.differences.later.back')}</button>
-          </p>
-        )}
-      </div>
-      <p className="text-label-sm text-foreground/70" data-difference-responsible="">{lookedAfter(d, me, t)}</p>
+    <div ref={buttons} className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1">
+      {d.may.notADifference && <button type="button" className={quiet} disabled={doing !== null} onClick={() => setOpen('not')} data-difference-way="not">{t('specs.differences.not.open')}</button>}
+      {d.may.handOver && !org.personal && <button type="button" className={quiet} disabled={doing !== null} onClick={() => setOpen('handOver')} data-difference-way="handOver">{t('specs.differences.handOver.open')}</button>}
+      {onLater && !until && <button type="button" className={quiet} disabled={doing !== null} onClick={() => onLater(true)} data-difference-way="later">{t('specs.differences.later.press')}</button>}
+      {onLater && until && (
+        <p role="status" className="flex flex-wrap items-center gap-x-2 text-label-sm" data-difference-later="">
+          <Clock aria-hidden="true" className="size-4 shrink-0" />
+          {t('specs.differences.later.until', { date: formatDate(until) })}
+          <button type="button" className={quiet} disabled={doing !== null} onClick={() => onLater(false)} data-difference-way="today">{t('specs.differences.later.back')}</button>
+        </p>
+      )}
     </div>
   )
 }
 
-function lookedAfter(d: Difference, me: string | null, t: T): string {
-  if (!d.responsible) return t('specs.differences.responsible.nobody')
-  if (me !== null && d.responsible.userId === me) return t('specs.differences.responsible.you')
-  return d.responsible.name ? t('specs.differences.responsible.person', { name: d.responsible.name }) : t('specs.differences.responsible.left')
+// ── who is asked ──────────────────────────────────────────────────────────────
+
+/** Who was asked too because nobody answered, who is next, and why its person is asked first. */
+function WhoIsAsked({ d, t, me }: { d: Difference; t: T; me: string | null }) {
+  const next = nextWords(d, me, t)
+  const first = firstWords(d, me, t)
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5 text-label-sm text-foreground/80 empty:hidden" data-difference-who="">
+      {askedTooWords(d, me, t).map((words) => (
+        <p key={words} className="flex min-w-0 items-start gap-2" data-difference-asked-too="">
+          <UserPlus aria-hidden="true" className="mt-px size-4 shrink-0" />
+          <span className="min-w-0 wrap-anywhere">{words}</span>
+        </p>
+      ))}
+      {next && (
+        <p className="flex min-w-0 items-start gap-2" data-difference-asked-next="">
+          <Clock aria-hidden="true" className="mt-px size-4 shrink-0" />
+          <span className="min-w-0 wrap-anywhere">{next}</span>
+        </p>
+      )}
+      {first && (
+        <p className="flex min-w-0 items-start gap-2" data-difference-responsible="">
+          <User aria-hidden="true" className="mt-px size-4 shrink-0" />
+          <span className="min-w-0 wrap-anywhere">{first}</span>
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Somebody gave it to its person: who, when, and the line for them. */
+function Given({ d, t, me, boxRef }: { d: Difference; t: T; me: string | null; boxRef: Ref<HTMLDivElement> }) {
+  const { userId, words } = d.responsible!
+  return (
+    <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-sunken px-4 py-3 text-label-sm" data-difference-given={me !== null && userId === me ? 'me' : 'other'} ref={boxRef} tabIndex={-1}>
+      <p className="font-medium wrap-anywhere">{givenWords(d, me, t)}</p>
+      {words && <blockquote dir="auto" className="border-s-2 border-border ps-2 wrap-anywhere whitespace-pre-line text-foreground/80">{words}</blockquote>}
+    </div>
+  )
 }
 
 function Asked({ d, t, me, boxRef, doing, onTakeBack }: { d: Difference; t: T; me: string | null; boxRef: Ref<HTMLDivElement>; doing: string | null; onTakeBack(): void }) {
@@ -600,7 +557,7 @@ function Asked({ d, t, me, boxRef, doing, onTakeBack }: { d: Difference; t: T; m
 }
 
 /** For who only reads: who answers it. */
-function WhoCan({ client, org, project, difference: d, t, me }: DifferenceViewProps & { t: T; me: string | null }) {
+function WhoCan({ client, org, project, t }: Pick<DifferenceViewProps, 'client' | 'org' | 'project'> & { t: T }) {
   const { assignees } = useProjectPeople(client, org.orgId, { id: project.id, guest: project.guest as never })
   const people = assignees.flatMap((p) => p.displayName ?? [])
   const shown = people.slice(0, 3)
@@ -608,7 +565,7 @@ function WhoCan({ client, org, project, difference: d, t, me }: DifferenceViewPr
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-sunken px-4 py-3 text-label-sm" data-difference-who-can="">
       <p className="font-medium">{t('specs.differences.whoCan.read')}</p>
-      <p className="wrap-anywhere text-foreground/80">{list.length > 0 ? t('specs.differences.whoCan.people', { names: formatList(list) }) : t('specs.differences.whoCan.roles')} {lookedAfter(d, me, t)}</p>
+      <p className="wrap-anywhere text-foreground/80">{list.length > 0 ? t('specs.differences.whoCan.people', { names: formatList(list) }) : t('specs.differences.whoCan.roles')}</p>
     </div>
   )
 }
@@ -648,7 +605,7 @@ function Result({ org, project, difference: d, next, isInside, t, me, doing, hea
         {next === null && !isInside && <ShellLink href={projectPath(org.slug, project.key)} className={`${SPECS_LINK} text-label-sm`} data-difference-home="">{t('specs.differences.home')}</ShellLink>}
         {d.state === 'code_wrong' && d.may.again && (
           <SecondaryButton className={PRESS} disabled={doing !== null} aria-busy={doing === 'again' || undefined} onClick={() => void onAgain()} data-difference-make-bug="">
-            {doing === 'again' && <Spinner t={t} />}
+            {doing === 'again' && <Spinner />}
             {t('specs.differences.decided.makeBug')}
           </SecondaryButton>
         )}

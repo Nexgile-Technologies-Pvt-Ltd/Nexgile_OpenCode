@@ -102,7 +102,7 @@ test('BTN-4: 38 alarms are one message with its number and its last hour, which 
   const page = team.people[EDITOR]!.page
   try {
     await page.clock.install()
-    await openShown(page, team, w.path(), page.getByRole('heading', { name: en('specs.feedback.desk.empty.title') }))
+    await openShown(page, team, w.path(), page.getByRole('heading', { name: en('specs.help.empty.feedback.heading') }))
 
     // it arrives while the page is open
     expect(await w.send(timeouts())).toBe(200)

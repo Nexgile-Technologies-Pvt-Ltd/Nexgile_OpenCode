@@ -63,7 +63,7 @@ describe('the start', () => {
     expect(words(page)).toContain('The settings of this area take no files. Write what stands in it')
     // the one of Nexgile is an area as every other one
     expect(await show({ runtimes: { runtimes: [], limit: 5, ours: ours() } })).not.toContain('data-files-field')
-    expect(await show({ runtimes: { runtimes: [], limit: 5, ours: ours({ areas: [{ id: 'try-out', isTest: true, models: [], files: true }] }) } })).toContain('data-files-field')
+    expect(await show({ runtimes: { runtimes: [], limit: 5, ours: ours({ areas: [{ id: 'try-out', isTest: true, models: [], files: true, code: 'not_here' }] }) } })).toContain('data-files-field')
   })
   test('is as it was when the switch is off, whatever the area takes', async () => {
     const page = await show({}, null)

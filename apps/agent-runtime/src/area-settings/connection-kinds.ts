@@ -1,0 +1,106 @@
+/**
+ * What each kind of connection means for whoever may save one on a page (CNX-1, #2009): the switch that it needs, every address to which something
+ * is sent, and where its secret and the texts of runs go. A further kind is one more entry here, and its form comes from the schema of its settings.
+ */
+import { isIP } from 'node:net'
+import { openApp } from '@nexgile/agent-runtime/connectors/app'
+import { signInAddresses } from '@nexgile/agent-runtime/connectors/mcp'
+import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import type { ConnectionSettings } from '../connectors-part.ts'
+import type { AreaFeature } from '../features.ts'
+
+export interface NamedAddress {
+  /** Its place in the value. */
+  path: string[]
+  /** Null: it is none of one machine. */
+  address: string | null
+  /** Where somebody says that the way there is encrypted, when the address does not say it itself. */
+  encryptedBy?: string[]
+}
+type Way = Array<[string[], unknown]>
+
+export interface KindOfPages {
+  switch: AreaFeature
+  addresses(settings: JsonObject): NamedAddress[]
+  /** Where a secret and the texts of runs go, and how that is protected: without the number of a client, which is no secret and leads nowhere. */
+  way(settings: JsonObject): Way
+}
+
+/** `{ oauth: { client_id: … } }` without the client. */
+function signInWay(signIn: unknown): unknown {
+  const [way, given] = typeof signIn === 'object' && signIn !== null ? Object.entries(signIn)[0]! : [signIn, null]
+  const { client_id: _, ...client } = (typeof given === 'object' && given !== null ? given : { given }) as JsonObject
+  return [way, client]
+}
+
+/** A service with an address of its own. */
+const service = (own: KindOfPages['switch']): KindOfPages => ({
+  switch: own,
+  addresses: ({ url, sign_in: signIn, openapi }) => [
+    { path: ['settings', 'url'], address: url as string },
+    ...signInAddresses(signIn).map(([path, address]) => ({ path: ['settings', ...path], address })),
+    // a path behind the address stays with it
+    ...(typeof openapi === 'string' && !openapi.startsWith('/') ? [{ path: ['settings', 'openapi'], address: openapi }] : []),
+  ],
+  way: ({ url, sign_in: signIn, tls, ca, client_certificate: shows }) => [
+    [['settings', 'url'], url], [['settings', 'sign_in'], signInWay(signIn)], [['settings', 'tls'], tls ?? 'verify'],
+    // who may say that the system is the right one, and what it is shown
+    [['settings', 'ca'], ca ?? null], [['settings', 'client_certificate'], shows ?? false],
+  ],
+})
+
+/** What may be the name of one machine. A driver reads more into other signs, such as a second machine behind a comma. */
+const MACHINE = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/i
+/** Of a database: `https:` stands for an encrypted line, because the rules for addresses speak of that. */
+function databaseAddress({ host, port, tls }: JsonObject): string | null {
+  const name = String(host)
+  if (isIP(name) === 0 && !MACHINE.test(name)) return null
+  const address = `${tls === 'off' ? 'http' : 'https'}://${isIP(name) === 6 ? `[${name}]` : name}${port === undefined ? '' : `:${String(port)}`}`
+  return URL.canParse(address) ? address : null
+}
+
+const KINDS = {
+  app: {
+    switch: 'connections',
+    addresses(settings) {
+      const open = openApp(settings)
+      if (!open) return []
+      const path = ['settings', settings.made_up !== undefined ? 'made_up' : settings.fields !== undefined ? 'fields' : 'app']
+      return [...new Set([open.url, ...Object.values(open.addresses), ...signInAddresses(open.sign_in).map(([, address]) => address)])].map((address) => ({ path, address }))
+    },
+    way: ({ app, sign_in: signIn, fields, made_up, tls }) => [
+      [['settings', 'app'], app], [['settings', 'sign_in'], signInWay(signIn)], [['settings', 'fields'], fields ?? {}], [['settings', 'made_up'], made_up ?? null], [['settings', 'tls'], tls ?? 'verify'],
+    ],
+  },
+  http: service('connections'),
+  mcp: service('mcp'),
+  servicenow: service('connections'),
+  // the sites are words of a search, and nothing is sent there
+  sharepoint: service('connections'),
+  sql: {
+    switch: 'connections',
+    addresses: (settings) => [{ path: ['settings', 'host'], address: databaseAddress(settings), encryptedBy: ['settings', 'tls'] }],
+    // under `person_setting` the database hears for whom it reads, and it may show each person other rows
+    way: ({ system, host, port, database, user, sign_in: signIn, tls, ca, person_setting: person }) => [
+      [['settings', 'system'], system], [['settings', 'host'], host], [['settings', 'port'], port ?? null], [['settings', 'database'], database], [['settings', 'user'], user],
+      [['settings', 'sign_in'], signIn ?? 'password'], [['settings', 'tls'], tls ?? 'verify'], [['settings', 'ca'], ca ?? null], [['settings', 'person_setting'], person ?? null],
+    ],
+  },
+  // it comes to the Runtime itself, with an access key
+  worker: { switch: 'connections', addresses: () => [], way: () => [] },
+} satisfies Record<ConnectionSettings['kind'], KindOfPages>
+
+export const kindOfPages = (kind: ConnectionSettings['kind']): KindOfPages => KINDS[kind]
+/** The switches that let a page save anything. */
+export const SWITCHES_OF_PAGES: readonly AreaFeature[] = [...new Set(Object.values(KINDS).map((one) => one.switch))]
+
+/** Whoever may be the machine may do in the cloud what the machine may do. */
+export const isOfMachine = ({ sign_in: signIn }: JsonObject): boolean => typeof signIn === 'object' && signIn !== null && ((signIn as JsonObject).aws as JsonObject | undefined)?.access === 'machine'
+
+/** What of a way is another one than before. */
+export function otherWay(from: ConnectionSettings, to: ConnectionSettings): Array<{ path: string[]; message: string }> {
+  const message = 'is not what holds now'
+  if (from.kind !== to.kind) return [{ path: ['kind'], message }]
+  const before = KINDS[from.kind].way(from.settings)
+  return KINDS[to.kind].way(to.settings).flatMap(([path, value], at) => (Bun.deepEquals(value, before[at]![1]) ? [] : [{ path, message }]))
+}

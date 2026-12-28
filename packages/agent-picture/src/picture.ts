@@ -5,7 +5,6 @@
  * be shown too. So nothing here trusts a field: what has the wrong shape is left out, and what a step says stays in `value`.
  */
 import type { ReactNode } from 'react'
-import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
 import { PACKAGE_LIMITS, STEP_KINDS, type StepKind } from '@nexgile/agent-spec/schema'
 
 export type StepPath = (string | number)[]
@@ -90,28 +89,6 @@ export const isFields = (value: unknown): value is Fields => typeof value === 'o
 export const textOf = (value: unknown): string => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '')
 const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : [])
 const isKnown = (kind: string): kind is StepKind => (STEP_KINDS as readonly string[]).includes(kind)
-
-/** The titles of the files that were read. A file that changes is another array (`PackageMemory`), so only that one is read again. */
-const TITLES = new WeakMap<Uint8Array, string>()
-const WORKFLOW_FILE = /^workflows\/([^/]+)\.yaml$/
-export interface WorkflowOfPackage {
-  id: string
-  path: string
-  title: string
-}
-/** The workflows of a package with their titles, those too whose file cannot be read. */
-export function workflowsOf(files: PackageFiles): WorkflowOfPackage[] {
-  return [...files.keys()].sort().flatMap((path) => {
-    const id = WORKFLOW_FILE.exec(path)?.[1]
-    if (!id) return []
-    const bytes = files.get(path)!
-    if (!TITLES.has(bytes)) {
-      const value = lookAt(files, path)?.value
-      TITLES.set(bytes, isFields(value) ? textOf(value.title) : '')
-    }
-    return [{ id, path, title: TITLES.get(bytes) || id }]
-  })
-}
 
 export const isError = ({ severity }: Finding): boolean => severity !== 'warning'
 /** True for a step that has to be repaired. */

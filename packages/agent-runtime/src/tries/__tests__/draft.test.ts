@@ -5,15 +5,18 @@ import { join } from 'node:path'
 import { readPackage } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { checkedWorkflow } from '../../interpreter/index.ts'
-import { ALONE_STEP, aloneId, asTried, draftDigest } from '../draft.ts'
-import { shown } from '../steps.ts'
+import { TRY_LIMITS } from '@nexgile/agent-spec/studio-link'
+import { ALONE_STEP, aloneId, aloneStepId, asTried, draftDigest } from '../draft.ts'
+import { printed, shown } from '../steps.ts'
 
 const FOLDER = join(import.meta.dir, '../../../examples/refund')
-function refund(): AgentPackage {
-  const read = readPackage(new Map([...new Bun.Glob('**/*').scanSync(FOLDER)].map((file) => [file.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(FOLDER, file)))])))
+const DELIVERIES = join(import.meta.dir, '../../../../agent-spec/fixtures/v1/deliveries')
+function packageOf(folder: string): AgentPackage {
+  const read = readPackage(new Map([...new Bun.Glob('**/*').scanSync(folder)].map((file) => [file.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(folder, file)))])))
   if (!read.ok) throw new Error(JSON.stringify(read.problems))
   return read.package.model
 }
+const refund = () => packageOf(FOLDER)
 
 test('what nobody has approved yet counts as approved; what is outdated stays so, and the draft itself is not changed', () => {
   const pkg = refund()
@@ -31,6 +34,37 @@ test('each agent can be started alone, with the input of its file', () => {
   expect(alone.steps).toMatchObject([{ id: ALONE_STEP, kind: 'agent', agent: 'letter-reader', with: { customerId: '${input.customerId}', letter: '${input.letter}' } }])
   // the interpreter takes it like any other one
   expect(() => checkedWorkflow(pkg, aloneId('letter-reader'))).not.toThrow()
+})
+
+test('each step with code can be started alone, also one that stands in a branch: with its input and its limits, and without what the workflow does after an error', () => {
+  const pkg = packageOf(DELIVERIES)
+  const tried = asTried(pkg)
+  const [late, record] = ['days-late', 'record'].map((id) => tried.workflows[aloneStepId('late-delivery', id)]!)
+  expect(late!.input.required).toEqual(['due', 'came', 'value'])
+  expect(late!.steps).toEqual([{
+    id: 'days-late', title: 'Work out the days late', kind: 'script', language: 'python', script: 'days-late', input: late!.input, with: { due: '${input.due}', came: '${input.came}', value: '${input.value}' },
+    output: expect.objectContaining({ required: ['days', 'claim'] }), limits: { seconds: 2, memory_mb: 128 },
+  }])
+  expect(late!.output).toEqual({ answer: '${steps.days-late.output}' })
+  expect(record!.steps).toMatchObject([{ id: 'record', language: 'javascript' }])
+  for (const step of [late!.steps[0]!, record!.steps[0]!]) for (const left of ['retry', 'on_failure']) expect(step).not.toHaveProperty(left)
+  for (const { id } of [late!, record!]) expect(() => checkedWorkflow(tried, id)).not.toThrow()
+  // and nothing else of the package
+  expect(Object.keys(tried.workflows).filter((id) => !Object.hasOwn(pkg.workflows, id)).sort()).toEqual(['step:late-delivery:days-late', 'step:late-delivery:record'])
+})
+
+test('of what a program printed the beginning is told, of its errors the end, each with its whole size', () => {
+  const most = TRY_LIMITS.toolValueBytes
+  expect(printed('ä\n', 'beginning')).toEqual({ text: 'ä\n', bytes: 3 })
+  expect(printed('x'.repeat(most), 'end')).toEqual({ text: 'x'.repeat(most), bytes: most })
+  const long = `first${'ä€😀'.repeat(most)}last`
+  const [beginning, end] = [printed(long, 'beginning'), printed(long, 'end')]
+  expect(long.startsWith(beginning.text) && beginning.text.startsWith('first')).toBe(true)
+  expect(long.endsWith(end.text) && end.text.endsWith('last')).toBe(true)
+  for (const { text, bytes } of [beginning, end]) {
+    expect(bytes).toBe(Buffer.byteLength(long))
+    expect(Buffer.byteLength(text)).toBeWithin(most - 3, most + 1)
+  }
 })
 
 test('a draft has another digest than a release with the same files', () => {

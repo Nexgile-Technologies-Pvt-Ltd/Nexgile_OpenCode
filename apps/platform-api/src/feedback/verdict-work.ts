@@ -4,6 +4,7 @@
  * `lookAtTheme` is the one way to a verdict, for a person who asks and for the job `feedback.theme_verdict` that a change
  * queued (verdict-queue.ts). With the theme's row locked, so that two at once make one:
  *
+ * 0. Whether it is live, or came back (`settleLive`, live.ts), whatever the verdict says.
  * 1. Nothing changed since the verdict that is there (`facts`): nothing to do, unless a person asks.
  * 2. The dates decide (`ruleVerdict`): stored at once, without a model. Only this says `back_again`.
  * 3. The agent looks already: it is waited for. Its answer sees that something changed since and looks again.
@@ -11,6 +12,7 @@
  *    automation is on. New reports alone ask it at most every `VERDICT_GAP_MS`; a link or an item that changed asks at once.
  * 5. Without the agent (nobody switched the sorting on, or it was refused: no AI connection, the day's limit) the theme's
  *    own links say what they say (`linkedVerdict`). They never replace what the agent said, unless the links changed since.
+ *    So it is for a theme that is live: there is nothing to decide, and only a person asks the agent.
  *
  * A verdict is advice: nothing here writes a requirement, a work item or a theme.
  */
@@ -29,7 +31,7 @@ import { configuredAgentJobsEnv, createAgentJobWith, type AgentJobsEnv } from '.
 import type { SpecsRequestMeta } from '../specs/activity.ts'
 import { findLiveProject, isReadOnly } from '../specs/authz.ts'
 import { mayOnFeedback } from './authz.ts'
-import type { FeedbackEnv } from './service.ts'
+import { settleLive, type LiveEnv } from './live.ts'
 import { readTheme, type ThemeRow } from './store.ts'
 import { registerThemeVerdictKind, THEME_VERDICT_MAX_USD } from './theme-verdict-kind.ts'
 import { themeFacts, type ThemeFacts } from './verdict-facts.ts'
@@ -41,11 +43,10 @@ export const FEEDBACK_AGENT_FLAG = 'specs.feedback_agent'
 export const VERDICT_GAP_MS = 5 * 60_000
 const TRIAGE_AUTOMATION = 'triage-feedback'
 
-export interface VerdictEnv {
+export interface VerdictEnv extends LiveEnv {
   db: Db
-  feedback: Pick<FeedbackEnv, 'audit' | 'now' | 'log' | 'onActivityJob'>
   jobs: () => AgentJobsEnv
-  flagEnabled: (key: typeof FEEDBACK_AGENT_FLAG, ctx: { orgId: string; userId?: string }) => boolean
+  flagEnabled: (key: typeof FEEDBACK_AGENT_FLAG | Parameters<LiveEnv['flagEnabled']>[0], ctx: { orgId: string; userId?: string }) => boolean
   logger: Pick<Logger, 'info' | 'warn'>
 }
 
@@ -55,6 +56,7 @@ export function verdictEnvOf(deps: AppDeps): VerdictEnv {
   return {
     db: deps.db,
     feedback: { audit: deps.auditSink, now: deps.now, log: deps.logger, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) },
+    notifier: deps.notifier,
     jobs: () => configuredAgentJobsEnv() ?? (own ??= agentJobsEnvOf(deps)),
     flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),
     logger: deps.logger,
@@ -111,13 +113,15 @@ export async function lookAtTheme(tx: OrgTx, env: VerdictEnv, themeId: string, a
   const now = env.feedback.now()
   const theme = await readTheme(tx, themeId, { forUpdate: true })
   if (!theme || !(await findLiveProject(tx, theme.projectId))) return 'left'
-  if (asker.kind === 'automation' && (theme.status === 'archived' || (await isReadOnly(tx, theme.projectId)))) return 'left'
+  const isClosed = theme.status === 'archived' || (await isReadOnly(tx, theme.projectId))
+  if (asker.kind === 'automation' && isClosed) return 'left'
   const facts = await themeFacts(tx, theme, now)
+  const isLive = !isClosed && (await settleLive(tx, env, theme, facts))
   const [current] = await verdictRows(tx, theme.id, 1)
   const rested = !current || current.rests === (await restedOn(tx, current.restsOn))
   if (current && rested && current.facts === facts.base && asker.kind === 'automation') return 'same'
 
-  const byDates = ruleVerdict({ workItems: facts.workItems, reports: facts.later })
+  const byDates = ruleVerdict({ workItems: facts.workItems, reports: facts.later, mark: facts.mark })
   if (byDates) {
     await storeVerdict(tx, env.feedback, theme, { decided: byDates, known: facts, read: readOf(facts), source: 'rule', jobId: null, askedBy: asker.kind === 'person' ? asker.userId : null })
     return 'stored'
@@ -133,7 +137,7 @@ export async function lookAtTheme(tx: OrgTx, env: VerdictEnv, themeId: string, a
   }
 
   // a theme that nobody reported anything for: its links say what it is, and there is nothing for the agent to read
-  const automation = facts.total === 0 ? null : await triageAutomationOf(tx, theme.projectId)
+  const automation = facts.total === 0 || isLive ? null : await triageAutomationOf(tx, theme.projectId)
   if (!automation || !env.flagEnabled(FEEDBACK_AGENT_FLAG, { orgId: tx.orgId, userId: automation.runAs })) return storeLinks(tx, env, theme, facts, current)
   if (!(await agentReady(tx, env, theme.projectId))) return storeLinks(tx, env, theme, facts, current)
   const since = current?.source === 'agent' ? new Date(current.checkedAt).getTime() : null

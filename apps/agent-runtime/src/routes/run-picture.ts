@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Id } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
-import { maySeeValues, readerOf, runsOf, seesAllRuns } from '../runs/may-see.ts'
+import { maySeeValues, readerOf, runsOf } from '../runs/may-see.ts'
 import { othersDataOf } from '../runs/others-data.ts'
 import { packageOf } from '../runs/packages.ts'
 import { PictureOfWorkflow, pictureOfWorkflow } from '../runs/picture.ts'
@@ -21,7 +21,7 @@ export const runPictureRoutes = [
     summary: 'The workflow of a run as its release has it, for a picture: its steps with their titles, and which one stands in which. How each step went say the events of the run (`runs.events`).',
     params: RunPath,
     answer: z.object({
-      /** Null: the release was deleted or cannot be read now, or the run belongs to an agent of another kit and has no steps. Conditions are for whoever has a role of the Runtime. */
+      /** Null: the release was deleted or cannot be read now, or the run belongs to an agent of another kit and has no steps. */
       workflow: PictureOfWorkflow.nullable(),
       /** The runs that its steps have started. `step`: the key of the step in this run, such as `pay/2`. */
       inner: z.array(z.object({ step: z.string(), run: Id })),
@@ -36,7 +36,7 @@ export const runPictureRoutes = [
       const pack = await packageOf(runtime, area, found.facts.release.digest)
       const inner = found.starts.map((step) => ({ step, run: innerRunId(runId, step) }))
       const children = new Set(found.facts.children.map(({ id }) => id))
-      return { workflow: pack && pictureOfWorkflow(pack, found.workflow, seesAllRuns(caller, area)), inner: inner.filter(({ run }) => children.has(run)) }
+      return { workflow: pack && pictureOfWorkflow(pack, found.workflow), inner: inner.filter(({ run }) => children.has(run)) }
     },
   }),
   route({

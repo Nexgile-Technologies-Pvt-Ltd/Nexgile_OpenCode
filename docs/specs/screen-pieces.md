@@ -72,6 +72,8 @@ opens it. With a mouse the (i) is drawn while the pointer or the focus is there,
 
 - **The first way is the one for most people.** With the agent it is usually to begin with it: `useAskAgent` opens a new chat with the
   request filled in, and nothing is sent before the person sends it. It gives `null` where the agent is switched off; leave the way out then.
+- **What rests on a requirement** uses `PlaceAfterRequirement`: while the project has no requirement page, "Begin with a requirement" stands
+  in the place of the first way, which would have nothing to draft from.
 - **Only what this person can do.** Leave out (`false`) what would be refused. Without a way of their own they read who can do it, and get a
   good example. `mayMake={false}` says so where the ways that are left make nothing, such as "See all files".
 - **The page around it is quiet.** No search, no filters and no second main button while there is nothing to search: hide them while
@@ -95,10 +97,10 @@ What stands in a line, from the start to the end:
 | Part | What for | When there is little room |
 |---|---|---|
 | `symbol` | what kind of thing it is | stays |
-| `name` | a link (`href`), or a button (`onOpen`); with both, a plain press does `onOpen` and the address is for another tab | cut last, the whole name in a tooltip |
+| `name` | a link (`href`), or a button (`onOpen`); with both, a plain press does `onOpen` and the address is for another tab. `told` is what a screen reader says right after it, for a fact that people choose by | cut last, the whole name in a tooltip |
 | `second` | more about it, in grey | cut, then left out |
 | `chips` | at most two: a state, a kind | the second is left out first |
-| `facts` | at most two short facts at the right end: a day, a number, a person | left out before the chips |
+| `facts` | at most two short facts at the right end: a day, a number, a person | left out before the chips; `brief` says the first one in a word or two where there is no room for it, such as on a phone |
 | `actions` | everything that can be done with it, in the menu at the end | stays |
 
 What is left out on a small screen must stand on the page that the row opens. A row is 32 pixels high, 40 for a finger. The menu shows while

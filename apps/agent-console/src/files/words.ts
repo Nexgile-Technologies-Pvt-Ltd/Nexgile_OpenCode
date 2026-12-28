@@ -1,6 +1,6 @@
 /** Files in words: what a file is called by what is in it, what a field takes, and why one is not taken. */
 import { type KindWord, wordOfType, wordsOfTypes } from '@nexgile/agent-spec/file-kinds'
-import type { Language, TextKey, Texts } from '../i18n/index.ts'
+import { keyNamed, type Language, type TextKey, type Texts } from '../i18n/index.ts'
 import { sizeOf } from '../ui/FormField.tsx'
 import { visible } from '../ui/outside.ts'
 import type { FileOfCase } from './recognised.ts'
@@ -53,33 +53,72 @@ export function problemOfFile(texts: Texts, { problem, size }: Pick<SentFile, 'p
 const CODES: Readonly<Record<string, FileProblem>> = { file_unknown: 'gone', file_not_whole: 'lost', file_used: 'used', file_kind: 'kind', file_too_large: 'too_large' }
 export const problemOfCode = (code: string): FileProblem => (Object.hasOwn(CODES, code) ? CODES[code]! : 'other')
 
+/** One file in it that is locked says nothing about the others. */
+export const isArchive = ({ type }: Pick<FileOfCase, 'type'>): boolean => wordOfType(type) === 'zip'
+
 /** Of a hundred words, so many are sure. With one that is not, it never says a hundred. */
 export const shareSure = ({ words, unsure }: { words: number; unsure: number }): number | null => (words === 0 ? null : Math.floor(((words - unsure) / words) * 100))
 
 /** Whether a person has something to do on a file: a word that is not sure, or a page that nobody could read. */
 export const needsLook = (recognised: FileOfCase['recognised']): boolean => recognised !== null && recognised.unsure + recognised.unread > 0
 
+type Reading = Pick<NonNullable<FileOfCase['read']>, 'why' | 'holds' | 'noticed'>
+
+/** An agent lacks more than a drawing or what the file itself hides: somebody has to look what stands there. */
+const LACKING = ['files_password', 'files_damaged', 'files_left_out', 'files_other', 'cells_left_out', 'attachments_left_out', 'macros']
+const isLacking = (read: Reading): boolean => read.why !== null || read.noticed.some(({ code }) => LACKING.includes(code))
+
 /** Whether a person has to look at a file, or an agent has read it whole. Null: neither is known. */
-export const standingOf = ({ recognised, state }: Pick<FileOfCase, 'recognised' | 'state'>): 'look' | 'read' | null => (state !== 'ready' || recognised === null ? null : needsLook(recognised) ? 'look' : 'read')
+export function standingOf({ recognised, read, state }: Pick<FileOfCase, 'recognised' | 'read' | 'state'>): 'look' | 'read' | null {
+  if (state !== 'ready' || (recognised === null && read === null)) return null
+  return needsLook(recognised) || (read !== null && isLacking(read)) ? 'look' : 'read'
+}
+
+const counted = ({ t }: Pick<Texts, 't'>, group: 'holds' | 'noticed', code: string, count: number): string[] => {
+  const key = keyNamed(`files.${group}.${code}`) ?? (keyNamed(`files.${group}.${code}_other`) && (`files.${group}.${code}` as TextKey))
+  return key ? [t(key, { count })] : []
+}
+
+/** `4 sheets, 212 rows, formulas read as values`: what is in a file. */
+export const holdsText = (texts: Pick<Texts, 't'>, holds: Reading['holds']): string => holds.flatMap(({ what, count }) => (count > 0 ? counted(texts, 'holds', what, count) : [])).join(', ')
+
+/** `2 pictures without a text`: what of it an agent did not get, or gets with a word beside it. */
+export const noticedTexts = (texts: Pick<Texts, 't'>, noticed: Reading['noticed']): string[] => noticed.flatMap(({ code, count }) => counted(texts, 'noticed', code, count))
+
+/** `opens only with a password`: why an agent has no text of a file. */
+export const whyText = ({ t }: Pick<Texts, 't'>, why: string): string => t(keyNamed(`files.why.${why}`) ?? 'files.why.other')
+
+const upper = (language: Language, text: string): string => text.charAt(0).toLocaleUpperCase(language) + text.slice(1)
 
 /** `Text recognised, 94 % sure · 1 word to check`, `Scan, 3 pages, text recognised`: what was read in a picture. Null: nobody has read a picture in it. */
-export function recognisedText({ t, language }: Pick<Texts, 't' | 'language'>, { type, recognised }: Pick<FileOfCase, 'type' | 'recognised'>): string | null {
+export function recognisedText({ t, language }: Pick<Texts, 't' | 'language'>, { type, recognised }: Pick<FileOfCase, 'type' | 'recognised'>, isInside = false): string | null {
   if (recognised === null) return null
   const { pages, words, unsure, unread } = recognised
   const share = shareSure(recognised)
   const sure = share !== null && unsure > 0 ? t('files.read.sure', { share: new Intl.NumberFormat(language, { style: 'percent' }).format(share / 100) }) : ''
   const scan = wordOfType(type) === 'picture' && pages + unread <= 1 ? '' : t('files.read.scan', { count: pages + unread })
   const text = words > 0 ? t('files.read.text') : unread === 0 ? t('files.read.nothing') : ''
-  const said = [scan, text, sure].filter(Boolean).join(', ')
-  return [said.charAt(0).toLocaleUpperCase(language) + said.slice(1), unsure > 0 && t('files.read.unsure', { count: unsure }), unread > 0 && t('files.read.unread', { count: unread })].filter(Boolean).join(' · ')
+  // in an archive, pictures stand beside files that are none
+  const said = (isInside ? [pages > 0 ? t('files.read.inside', { count: pages }) : '', sure] : [scan, text, sure]).filter(Boolean).join(', ')
+  return [upper(language, said), unsure > 0 && t('files.read.unsure', { count: unsure }), unread > 0 && t('files.read.unread', { count: unread })].filter(Boolean).join(' · ')
 }
 
+/** What of a file is not in its text at all, in the second line of a list. The page beside it says the rest. */
+const IN_A_LIST = [...LACKING, 'hidden_sheets', 'hidden_slides', 'hidden_text', 'pictures', 'charts', 'unseen']
+
 /** The second line of a file in a list. */
-export function aboutFileOfCase(texts: Texts, file: Pick<FileOfCase, 'type' | 'size' | 'recognised' | 'hasPassword' | 'state' | 'hasPictures'>): string {
+export function aboutFileOfCase(texts: Texts, file: Pick<FileOfCase, 'type' | 'size' | 'read' | 'recognised' | 'hasPassword' | 'state' | 'hasPictures'>): string {
   const { t, language } = texts
-  const { type, size, recognised, hasPassword, state } = file
+  const { type, size, read, recognised, hasPassword, state } = file
   if (state === 'refused') return t('files.state.refused')
   if (state !== 'ready') return t('files.state.looks')
-  const isUnread = recognised === null && !hasPassword && wordOfType(type) === 'picture' && file.hasPictures
-  return recognisedText(texts, file) ?? [kindName(t, type), sizeOf(language, size), hasPassword && t('files.read.password'), isUnread && t('files.read.notYet')].filter(Boolean).join(' · ')
+  const lacks = read === null ? [] : noticedTexts(texts, read.noticed.filter(({ code }) => IN_A_LIST.includes(code)))
+  const isInside = read?.holds.some(({ what }) => what === 'files') === true
+  const seen = recognisedText(texts, file, isInside)
+  const holds = read === null || (read.why !== null && !isInside) ? '' : holdsText(texts, read.holds)
+  if (isInside && seen !== null) return [upper(language, holds), seen, ...lacks].filter(Boolean).join(' · ')
+  if (seen !== null) return [seen, ...lacks].join(' · ')
+  if (holds !== '' && read?.why === null) return [upper(language, holds), ...lacks].join(' · ')
+  const isUnread = read === null && !hasPassword && wordOfType(type) === 'picture' && file.hasPictures
+  return [kindName(t, type), sizeOf(language, size), read !== null && read.why !== null ? whyText(texts, read.why) : hasPassword && t('files.read.password'), isUnread && t('files.read.notYet'), ...lacks].filter(Boolean).join(' · ')
 }

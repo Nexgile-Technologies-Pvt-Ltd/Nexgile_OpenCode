@@ -159,7 +159,6 @@ import { runCheckOfChange, wantedOf, type RunCheckAsk } from './run-check'
 import { criteriaOfItemFile, keptRunFiles, placedRunFiles, placeRunFiles } from './run-files'
 import { runStepOf, type ThreadRunSteps } from '@nexgile/shared/threads/run-steps'
 import { runStepsSection } from '@nexgile/shared/threads/run-steps-prompt'
-import { getProjectThreadsPath } from '@nexgile/shared/threads/storage'
 import type { SessionActivityEvent } from '../handlers/session-manager-interface'
 import { countAddressed, fileStamps, folderChanges, folderGitState, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
@@ -175,6 +174,7 @@ import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-ho
 import { ThreadReviewGit } from './review'
 import { ThreadApps } from './apps'
 import { TryOuts, type TryOutBrowser } from './try-out'
+import { tryFilmsPath } from './work-item-events'
 import {
   nextRecordings,
   pageFiles,
@@ -346,6 +346,11 @@ interface ThreadSession {
   askedToGoOn?: boolean
   /** The finished report that was sent back for screenshots (THR-14): it holds when the thread answers without a new one. */
   sentBack?: ThreadReport
+  /**
+   * The finished report of a cloud run that the check or the try of its change sent back (CWK-3, CWK-4): it holds when the thread answers
+   * in words only, as many do ("I repaired it."), and both look at the change again. A question goes to the person, as always.
+   */
+  stands?: ThreadReport
 }
 
 /**
@@ -439,6 +444,12 @@ export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick
 function withoutScreenshots(report: ThreadReport, said: string | undefined): ThreadReport {
   const why = said?.trim()
   return why ? { ...report, couldNotReach: [...report.couldNotReach, cutText(`Screenshots of its pages: ${why}`, SUMMARY_MAX)] } : report
+}
+
+/** A report that stands although its work went on: what the thread said last is part of what it did. */
+function withLastWords(report: ThreadReport, said: string | undefined): ThreadReport {
+  const words = said?.trim()
+  return words ? { ...report, did: cutText([report.did, words].filter(Boolean).join('\n\n'), SUMMARY_MAX) } : report
 }
 
 /** A text of a tool call; undefined when it says nothing. Some models write a null that the tool asks for as the word. */
@@ -626,9 +637,13 @@ export class ThreadRunner {
       browser: () => host.browser?.(),
       ...(tester ? { tester: (parentId, input) => tester.call(host.sessions, parentId, input) } : {}),
       listen: (sessionId, listener) => host.sessions.onSessionActivity(sessionId, listener),
-      recordings: id => {
+      overBudget: id => {
+        const { thread } = at(id)
+        return !!thread.budget && budgetReached({ usd: thread.budget.usd, spentUsd: this.spentOf(thread) ?? 0 })
+      },
+      films: id => {
         const { project } = at(id)
-        return join(getProjectThreadsPath(project.workspaceRootPath, project.config.slug), 'try-outs', id)
+        return tryFilmsPath(project.workspaceRootPath, project.config.slug, id)
       },
       stateTree: (folder, key) => this.review.stateTree(folder, key),
       now: () => new Date(host.now?.() ?? Date.now()),
@@ -3609,9 +3624,12 @@ export class ThreadRunner {
       ? { ...live.report, doneWhen: withUnansweredLines(thread.doneWhen, live.report.doneWhen, thread, live.metBefore) }
       : live.sentBack && evt.reason === 'complete' && !stoppedByPerson
         ? withoutScreenshots(live.sentBack, evt.finalText)
-        : fallbackReport(thread, evt, stoppedByPerson)
+        : live.stands && evt.reason === 'complete' && !stoppedByPerson && !evt.finalText?.trim().endsWith('?')
+          ? withLastWords(live.stands, evt.finalText)
+          : fallbackReport(thread, evt, stoppedByPerson)
     live.report = undefined
     live.sentBack = undefined
+    live.stands = undefined
     live.stopping = undefined
     // THR-14: a finished report that lists no screenshots after the thread changed what a page
     // shows is sent back once to take them (only when the project has a run command, and its budget is not spent).
@@ -4288,6 +4306,7 @@ export class ThreadRunner {
     const sentBack = this.runSteps.mayCheck(thread) ? await this.runSteps.checkAtEnd(thread.id) : undefined
     if (stoppedNow()) return undefined
     if (sentBack) {
+      live.stands = report
       record(th => { th.lastActivityAt = new Date().toISOString() })
       return sentBack
     }
@@ -4360,6 +4379,7 @@ export class ThreadRunner {
     const notHeld = await this.tryOuts.atFinish(thread.id)
     if (stoppedNow()) return undefined
     if (notHeld) {
+      live.stands = report
       record(th => { th.lastActivityAt = new Date().toISOString() })
       return notHeld
     }

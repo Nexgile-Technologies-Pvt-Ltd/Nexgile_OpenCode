@@ -16,7 +16,8 @@ import './release.css'
 
 const TITLES: Readonly<Record<StudioReleaseNeed['code'], string>> = {
   check: 'studio.releases.need.check.title', map: 'studio.releases.need.map.title', known_answers: 'studio.releases.need.known.title', tests: 'studio.releases.need.tests.title',
-  number: 'studio.releases.need.number.title', owners: 'studio.releases.need.owners.title', second_person: 'studio.releases.need.person.title', key: 'studio.releases.need.key.title',
+  number: 'studio.releases.need.number.title', owners: 'studio.releases.need.owners.title', connections: 'studio.releases.need.connections.title',
+  second_person: 'studio.releases.need.person.title', key: 'studio.releases.need.key.title',
 }
 const NUMBERS = { none: 'studio.releases.need.number.ok', taken: 'studio.releases.need.number.taken', draft: 'studio.releases.need.number.draft', missing: 'studio.releases.need.number.missing' } as const
 
@@ -70,6 +71,8 @@ function More({ need, orgSlug, projectId, keyHref }: { need: StudioReleaseNeed }
       return link(studioProjectPath(orgSlug, projectId, 'code', { file: 'agent-package.yaml' }), t('studio.releases.need.number.link'), 'number')
     case 'owners':
       return link(studioAgentsPath(orgSlug, { project: projectId, owner: 'nobody' }), t('studio.releases.need.owners.link'), 'owners')
+    case 'connections':
+      return link(studioProjectPath(orgSlug, projectId, 'code', { file: 'connections.yaml' }), t('studio.releases.need.connections.link'), 'connections')
     case 'second_person':
       return null
     case 'key':
@@ -121,9 +124,18 @@ export function Needs({ needs, named, orgSlug, projectId, isPersonal, isOfSome =
         return need.ok
           ? need.total === 0 ? t('studio.releases.need.owners.none') : t('studio.releases.need.owners.ok', { count: need.total, number: formatNumber(need.total) })
           : t('studio.releases.need.owners.missing', { count: need.left, number: formatNumber(need.left), all: formatNumber(need.total), names: formatList(need.waiting.slice(0, NAMED)) })
+      case 'connections':
+        return need.ok
+          ? t('studio.releases.need.connections.ok', { count: need.total, number: formatNumber(need.total) })
+          : t('studio.releases.need.connections.missing', { count: need.refused.length, names: formatList(need.refused.slice(0, NAMED)) })
       case 'second_person':
         // approved already, and it stays so when whoever could have done it has left
-        return need.ok && need.people === 0 ? t('studio.releases.need.person.done') : need.ok ? t('studio.releases.need.person.ok', { count: need.people, number: formatNumber(need.people) }) : t(isPersonal ? 'studio.releases.need.person.alone' : isOfSome ? 'studio.releases.need.person.missingOfSome' : 'studio.releases.need.person.missing')
+        if (need.ok && need.people === 0) return t('studio.releases.need.person.done')
+        if (need.of !== undefined && !isPersonal) {
+          const unit = need.of ?? t('studio.releases.need.person.thisUnit')
+          return need.ok ? t('studio.releases.need.person.ofUnit', { count: need.people, number: formatNumber(need.people), unit }) : t('studio.releases.need.person.missingOfUnit', { unit })
+        }
+        return need.ok ? t('studio.releases.need.person.ok', { count: need.people, number: formatNumber(need.people) }) : t(isPersonal ? 'studio.releases.need.person.alone' : isOfSome ? 'studio.releases.need.person.missingOfSome' : 'studio.releases.need.person.missing')
       case 'key': return t(need.ok ? 'studio.releases.need.key.ok' : 'studio.releases.need.key.missing')
     }
   }

@@ -263,6 +263,8 @@ describe('the box', () => {
     const html = box(list([{ ...WORK.cloud_run, state: 'done', step: null, pullRequest: { url: 'https://github.test/acme/shop/pull/211', number: 211 } }]))
     expect(html).toMatch(/<a [^>]*href="https:\/\/github\.test\/acme\/shop\/pull\/211"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/)
     expect(html).not.toMatch(/<a [^>]*>(?:(?!<\/a>).)*<a /)
+    // the comma is of neither
+    expect(html).toMatch(/SHOP-2<\/strong><\/a><span>, <\/span><a /)
     expect(textOf(html)).toContain('(opens in a new tab)')
   })
 

@@ -64,6 +64,7 @@ import { pressStep } from './support/document-actions.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, openInbox, openShown, openSpec, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 import { homeSays, waitsAtHome, wayFromHome } from './support/waits.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const hex = () => randomBytes(3).toString('hex')
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -759,8 +760,7 @@ test('specs inbox items: a comment opens its document with the thread, a work it
   await expect(page.locator('[data-document-tab="design"]')).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('[data-spec-document="design"]')).toBeVisible()
   // SPC-05: a thread the document does not have opens nothing (its own journey is specs-comments.e2e.ts)
-  // the new screens keep the panel folded until something is to be shown in it
-  await expect(page.locator('[data-side-panel-tab="comments"]')).toBeVisible({ visible: !HAS_NEW_SCREENS })
+  await openPanel(page, 'comments')
   await expect(page.locator('[data-comment-thread-view]')).toHaveCount(0)
 
   await openNotices()
@@ -901,6 +901,8 @@ for (const [screens, isNew] of [['the screens of before', false], ['the new scre
     const team = await specsTeam(browser, [])
     await setNewScreens(team, isNew)
     const project = await createProject(team, { name: 'Navigation', key: 'NV' })
+    // An empty Work page of the new screens says how to begin, and has no views to choose from
+    await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Weigh the parcels' } })
     await page.goto(specsPaths.project(team.orgSlug, project.key))
     const items = page.locator(isNew ? '[data-place="items"]' : '[data-project-tab="items"]')
     await expect(items).toBeVisible()
@@ -1052,13 +1054,6 @@ test('with the keyboard only: focus order header, tabs, main action, list; New s
   await expect(page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'KW', 'typed-with-keys')}`)
 
   // The spec's steps, after the project's own tabs, which are many (until the page is there, Tab goes round the header)
-  if (HAS_NEW_SCREENS) {
-    // the other documents stand beside the text, under **This page** (PGE-1)
-    await expect(page.locator('[data-frame-tab="agent"]')).toBeVisible()
-    await tabTo(page, '[data-frame-tab="agent"]', { max: 60 })
-    await page.keyboard.press('ArrowRight')
-    await expect(page.locator('[data-frame-tab="page"]')).toBeFocused()
-  }
   await expect(page.locator('[data-document-tab="design"]')).toBeVisible()
   const toDesign = await tabTo(page, '[data-document-tab="design"]', { max: 60 })
   expect(toDesign.lastIndexOf('tabs'), `focus order ${toDesign.join(', ')}`).toBeLessThan(toDesign.length - 1)
@@ -1260,16 +1255,19 @@ test('ACC-3: Continue where you left off: the last five things opened in this br
   const listed = async () => {
     await page.goto(home)
     await expect(page.locator('[data-home-continue]')).toBeVisible()
+    if (HAS_NEW_SCREENS) return page.locator('[data-home-recent-link]').allInnerTexts()
     // the link says when it was opened too, which is not what is asked here
     return page.locator('[data-home-recent-link] > span:not(.sr-only)').allTextContents()
   }
+  // the new home has four of them (SHL-4)
+  const tasks = (...numbers: number[]) => numbers.slice(0, HAS_NEW_SCREENS ? 4 : 5).map((n) => `CW-${n} Task ${n}`)
 
   await page.goto(home)
   await expect(page.locator('[data-home-continue-empty]')).toBeVisible()
   for (const item of items) await open(item.key)
-  expect(await listed()).toEqual(['CW-6 Task 6', 'CW-5 Task 5', 'CW-4 Task 4', 'CW-3 Task 3', 'CW-2 Task 2'])
+  expect(await listed()).toEqual(tasks(6, 5, 4, 3, 2))
   await open('CW-3')
-  expect(await listed()).toEqual(['CW-3 Task 3', 'CW-6 Task 6', 'CW-5 Task 5', 'CW-4 Task 4', 'CW-2 Task 2'])
+  expect(await listed()).toEqual(tasks(3, 6, 5, 4, 2))
   await page.locator('[data-home-recent-link]').first().click()
   await expect(page).toHaveURL(new RegExp(`${escape(specsPaths.item(team.orgSlug, 'CW', 'CW-3'))}$`))
 
@@ -1284,12 +1282,14 @@ test('ACC-3: Continue where you left off: the last five things opened in this br
     await other.close()
   }
 
-  // a deleted item: its link answers not found, and it leaves the list
+  // a deleted item: its link answers not found, and it leaves the list; the new home asks what is there and has no such link
   await client.call('specs.workItems.delete', { params: { orgId: team.orgId, key: 'CW-6' } })
-  await page.goto(home)
-  await page.locator('[data-home-recent-link]', { hasText: 'CW-6 Task 6' }).click()
-  await expect(notFoundHeading(page)).toBeVisible()
-  expect(await listed()).toEqual(['CW-3 Task 3', 'CW-5 Task 5', 'CW-4 Task 4', 'CW-2 Task 2', 'CW-1 Task 1'])
+  if (!HAS_NEW_SCREENS) {
+    await page.goto(home)
+    await page.locator('[data-home-recent-link]', { hasText: 'CW-6 Task 6' }).click()
+    await expect(notFoundHeading(page)).toBeVisible()
+  }
+  await expect.poll(listed).toEqual(tasks(3, 5, 4, 2, 1))
 })
 
 const checklist = (page: Page) => page.locator('[data-home-checklist]')

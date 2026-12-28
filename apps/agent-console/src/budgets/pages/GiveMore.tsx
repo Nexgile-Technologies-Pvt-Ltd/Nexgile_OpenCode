@@ -26,7 +26,7 @@ export interface Sent {
 }
 
 /** `reason` of the answer (docs/agents/budgets.md). */
-const REFUSED: Readonly<Record<string, TextKey>> = { over: 'budgets.give.over', changed: 'budgets.give.changed', locked: 'budgets.give.locked', two_people: 'budgets.give.two', no_such_budget: 'budgets.give.gone', no_such_subject: 'budgets.give.gone' }
+const REFUSED: Readonly<Record<string, TextKey>> = { over: 'budgets.give.over', changed: 'budgets.give.changed', locked: 'budgets.give.locked', two_people: 'budgets.give.two', no_such_budget: 'budgets.give.gone', no_such_subject: 'budgets.give.gone', of_unit: 'budgets.give.unit' }
 
 export const givenIds = (budget: Budget): Set<string> => new Set(partsOf(budget).flatMap(({ given }) => given.map(({ id }) => id)))
 
@@ -68,7 +68,7 @@ export function GiveMore({ area, budget, timeZone, mayGive, picked, at, refresh,
           </Link>
         </p>
       )}
-      {mayGive && (budget.locked || budget.twoPeople ? <p className="mt-3 text-label text-secondary">{t(budget.locked ? 'budgets.give.locked' : 'budgets.give.two')}</p> : <GiveForm area={area.id} budget={budget} parts={parts} picked={picked} at={at} refresh={refresh} onSend={onSend} onGiven={onGiven} />)}
+      {mayGive && (budget.locked || budget.twoPeople ? <p className="mt-3 text-label text-secondary">{t(budget.for === 'unit' ? 'budgets.give.unit' : budget.locked ? 'budgets.give.locked' : 'budgets.give.two')}</p> : <GiveForm area={area.id} budget={budget} parts={parts} picked={picked} at={at} refresh={refresh} onSend={onSend} onGiven={onGiven} />)}
       <p className="mt-3 text-label text-secondary">{t('budgets.goesOn')}</p>
     </section>
   )

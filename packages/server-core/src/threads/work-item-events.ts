@@ -16,9 +16,12 @@
  * that only says what they cost every 15 s. The plan goes with the first report that has it, and with the first after a restart.
  *
  * CWK-4: how a run's change was tried out in the running application goes once for each time (`emitTry`), before the report of the steps
- * that rests on it. After a restart the last one is told again; the platform knows it by its round and time.
+ * that rests on it, with where its film is (CWK-5). After a restart the last one is told again; the platform knows it by its round and time.
  */
+import { join } from 'node:path'
+import { getProjectThreadsPath } from '@nexgile/shared/threads/storage'
 import { readThreadsIndex } from '@nexgile/shared/threads'
+import type { TryFilm } from '@nexgile/shared/threads/try-out'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { workItemThreadSteps, workItemThreadStepsKey, workItemThreadTry, type WorkItemThreadSteps, type WorkItemThreadTry } from '@nexgile/shared/threads/run-steps'
 import { workItemThreadChange, workItemThreadChangeKey, type WorkItemThreadChange } from '@nexgile/shared/threads/work-items'
@@ -44,7 +47,12 @@ export interface WorkItemThreadStepsChanged extends WorkItemThreadSteps {
 export interface WorkItemThreadTried extends WorkItemThreadTry {
   workspaceId: string
   projectId: string
+  /** CWK-5: its film, with the folder that its files are in. */
+  film?: TryFilm & { folder: string }
 }
+
+/** The folder of the films of a thread's tries (CWK-5). */
+export const tryFilmsPath = (root: string, slug: string, threadId: string): string => join(getProjectThreadsPath(root, slug), 'try-outs', threadId)
 
 export interface WorkItemEventTimers {
   now(): number
@@ -132,8 +140,10 @@ export class WorkItemThreadEvents {
     this.sentTry.set(id, key)
     // After a restart, a thread long since resolved tells the platform nothing new
     if (known === undefined && thread.resolvedAt) return
+    const film = thread.runSteps?.tryOut?.film
+    const project = film && this.deps.project(workspaceId, projectId)
     try {
-      this.deps.emitTry?.({ ...tried, workspaceId, projectId })
+      this.deps.emitTry?.({ ...tried, workspaceId, projectId, ...(film && project ? { film: { ...film, folder: tryFilmsPath(project.root, project.slug, thread.id) } } : {}) })
     } catch (error) {
       this.deps.log?.warn(`[threads] how ${thread.id} was tried out was not sent: ${error instanceof Error ? error.message : String(error)}`)
     }

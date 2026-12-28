@@ -5,6 +5,9 @@
  * A project that is for everybody works by the role alone, and is managed by whoever its members page says, and by Owners and Admins. In a
  * project of some people only their own right counts, for Owners and Admins too. For everybody else it is not there (404).
  *
+ * A project of a unit (ORG-3, docs/agents/units.md) that is for everybody is for everybody in the unit: what they may do there is their right
+ * in the unit, or their own right on the project when that is more. Owners and Admins manage it.
+ *
  * The binder makes each route below `/studio/projects/:projectId` one about that project (`studioProjectOf`), so none can forget to ask. What
  * a query finds is limited by the policy `project_access` of the database besides (migration 0445).
  */
@@ -30,18 +33,18 @@ export function studioProjectOf(route: { path: string }, params: unknown): { typ
   return { type: STUDIO_PROJECT, id: projectId, orgId }
 }
 
-/** What an entry of the project (1 to 4, or none) and the role in the organisation come to. Null: the project is shut to them. */
-export function grantOf(access: StudioProjectAccessKind, entry: number | null, role: OrgRole): StudioProjectGrant | null {
-  const own = entry === null ? null : STUDIO_PROJECT_RIGHTS[entry - 1]!
-  if (access === 'people') return own && { access, may: own }
+/** What `studio_project_rights` says of a person and a project (1 to 4, or none), and their role in the organisation, come to. Null: the project is shut to them. */
+export function grantOf({ access, inUnit }: { access: StudioProjectAccessKind; inUnit: boolean }, right: number | null, role: OrgRole): StudioProjectGrant | null {
+  const own = right === null ? null : STUDIO_PROJECT_RIGHTS[right - 1]!
+  if (access === 'people' || inUnit) return own && { access, may: own }
   return { access, may: own === 'manage' || roleAllows(role, 'studio.people.manage') ? 'manage' : 'release' }
 }
 
 /** The person's right on the project in the organisation of `tx`, or null: there is no such project for them. `userId` null: a token that acts for nobody. */
 export async function studioProjectGrant(tx: OrgTx, projectId: string, userId: string | null, role: OrgRole): Promise<StudioProjectGrant | null> {
-  const [row] = await tx.named('authz.studio_project')<{ access: StudioProjectAccessKind; may: number | null }>`
-    select access, may::int as may from studio_project_right(${projectId}::uuid, ${userId}::uuid)`
-  return row ? grantOf(row.access, row.may, role) : null
+  const [row] = await tx.named('authz.studio_project')<{ access: StudioProjectAccessKind; inUnit: boolean; may: number | null }>`
+    select access, in_unit as "inUnit", may::int as may from studio_project_grant(${projectId}::uuid, ${userId}::uuid)`
+  return row ? grantOf(row, row.may, role) : null
 }
 
 /** Somebody in one project: their place in the organisation, and what they may do in the project. Null: it is shut to them. */

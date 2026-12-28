@@ -36,7 +36,8 @@ import { documentAction, documentActions, expectDocumentAction, expectFocusAt, e
 import { bar, cards } from './support/findings.ts'
 import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
 import { seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, setNewScreens, showThisPage, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { commentsBeside, openPanel, showTab } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -64,18 +65,18 @@ async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'base
   })
 }
 
-/** Closes the agent's drawer; on a page of the new screens (PGE-1) it is a tab beside **This page**, which has no such button. */
+/** Closes the agent's drawer; on a page of the new screens (PGE-3) it is a tab of the panel, which has no such button. */
 async function closeDrawer(page: Page): Promise<void> {
   const close = drawer(page).locator('[data-agent-drawer-close]')
   if (await close.isVisible()) await close.click()
-  else await showThisPage(page)
+  else await showTab(page, 'comments')
 }
 
 /** Opens a page of the project and waits for its editor. */
 async function openAt(page: Page, path: string): Promise<void> {
   await page.goto(path)
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-  await showThisPage(page)
+  await commentsBeside(page)
   await expectDocumentAction(page, 'agent.chat')
 }
 
@@ -267,7 +268,7 @@ test.describe('GRN-4.3: a review run from the toolbar, with runner containers', 
     await closeDrawer(commenter)
 
     // the threads, on their passages, with the Agent badge; the Conflict's link opens the requirements
-    await commenter.locator('[data-side-panel-tab="comments"]').click()
+    await openPanel(commenter, 'comments')
     await expect(commenter.locator('[data-comment-thread-item]')).toHaveCount(2)
     await commenter.locator('[data-comment-thread-item]').filter({ hasText: 'Conflict:' }).first().locator('button').first().focus()
     await commenter.keyboard.press('Enter')
@@ -281,9 +282,9 @@ test.describe('GRN-4.3: a review run from the toolbar, with runner containers', 
     const viewer = team.people[VIEWER]!.page
     await openAt(viewer, design)
     await expectNoDocumentAction(viewer, ACTION)
-    await viewer.locator('[data-side-panel-tab="comments"]').click()
+    await openPanel(viewer, 'comments')
     await expect(viewer.locator('[data-comment-thread-item]')).toHaveCount(2)
-    await viewer.locator('[data-side-panel-tab="agent-chat"]').click()
+    await openPanel(viewer, 'agent-chat')
     const viewerBox = box(viewer)
     await viewerBox.click()
     await viewerBox.pressSequentially('/review-d')
@@ -419,7 +420,7 @@ test.describe('RVW-3: the review writes kinds, other places and changes, with ru
 
     // the page counts them, and its cards say the problem without a label
     await expect(bar(editor)).toContainText(/2 contradict\s*3 missing\s*2 unclear/i)
-    await editor.locator('[data-side-panel-tab="comments"]').click()
+    await openPanel(editor, 'comments')
     await expect(cards(editor)).toHaveCount(7)
     await expect(cards(editor).filter({ hasText: /Conflict:|Gap:|Ambiguity:|Duplicate:/ })).toHaveCount(0)
     await expectNoSeriousViolations(editor)
@@ -448,7 +449,7 @@ test.describe('RVW-3: the review writes kinds, other places and changes, with ru
       expect(answers[0]).toContain(REASON)
     }
     await expect(cards(commenter)).toHaveCount(0)
-    await commenter.locator('[data-side-panel-tab="comments"]').click()
+    await openPanel(commenter, 'comments')
     await expect(cards(commenter)).toHaveCount(6)
 
     // RVW-4: the words of one were changed since, so its change is not put there: the agent is asked for this one finding

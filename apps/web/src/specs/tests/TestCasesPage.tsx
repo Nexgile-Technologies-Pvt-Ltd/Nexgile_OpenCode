@@ -37,7 +37,8 @@ import { FlaskConical } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { NothingFound } from '../help/NothingFound'
-import { PlaceEmpty } from '../help/PlaceEmpty'
+import { PlaceAfterRequirement } from '../help/PlaceAfterRequirement'
+import { PlaceEmpty, type PlaceEmptyProps } from '../help/PlaceEmpty'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -121,6 +122,8 @@ export interface TestCasesViewProps {
   /** DBR-7: **Import** shows (the person may write the whole project's cases, and the import is on). */
   importShown?: boolean
   onImport?(): void
+  /** HLP-3: what stands there while the project has no test case. */
+  whenEmpty?(ways: PlaceEmptyProps['ways']): ReactNode
 }
 
 /** A group's key for folding (`none` for no value). */
@@ -363,7 +366,7 @@ function namesOfFilters(filters: CaseFilters, t: TFunction): string[] {
 
 export function TestCasesView(props: TestCasesViewProps) {
   const { t } = useTranslation()
-  const { orgSlug, projectKey, filters, list, rights, people, labelNames, selected, collapsed } = props
+  const { orgSlug, projectKey, filters, list, rights, people, labelNames, selected, collapsed, whenEmpty = (ways) => <PlaceEmpty place="tests" ways={ways} /> } = props
   const groups = useMemo(() => groupCases(list.items, filters.group, list.groups), [list.items, filters.group, list.groups])
   const tick = rights.write || rights.manage
   const allTicked = list.items.length > 0 && list.items.every((c) => selected.has(c.id))
@@ -422,14 +425,11 @@ export function TestCasesView(props: TestCasesViewProps) {
           {list.problem && !list.problem.silent && !list.problem.notAllowed && list.problem.key !== 'specs.tests.errors.disabled' && <SecondaryButton onClick={props.onRetry} data-tests-retry="">{t('specs.project.retry')}</SecondaryButton>}
         </div>
       ) : isBare ? (
-        <PlaceEmpty
-          place="tests"
-          ways={rights.write ? [
-            props.draftShown && { label: t('specs.help.empty.tests.draft'), onPress: () => props.onDraft?.(), data: { 'data-draft-cases-open': '' } },
-            { label: t('specs.help.empty.tests.write'), onPress: props.onNewCase, data: { 'data-new-case-open': '' } },
-            props.importShown && { label: t('specs.help.empty.tests.import'), onPress: () => props.onImport?.(), data: { 'data-import-cases-open': '' } },
-          ] : []}
-        />
+        whenEmpty(rights.write ? [
+          props.draftShown && { label: t('specs.help.empty.tests.draft'), onPress: () => props.onDraft?.(), data: { 'data-draft-cases-open': '' } },
+          { label: t('specs.help.empty.tests.write'), onPress: props.onNewCase, data: { 'data-new-case-open': '' } },
+          props.importShown && { label: t('specs.help.empty.tests.import'), onPress: () => props.onImport?.(), data: { 'data-import-cases-open': '' } },
+        ] : [])
       ) : list.items.length === 0 && newScreens ? (
         <NothingFound words={filters.q} filters={namesOfFilters(filters, t)} onClear={() => props.onFilters({ ...NO_FILTERS, group: filters.group })} />
       ) : list.items.length === 0 ? (
@@ -674,6 +674,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
           setCreated(null)
           setCreating(true)
         }}
+        whenEmpty={(ways) => <PlaceAfterRequirement place="tests" org={org} project={project} client={client} ways={ways} />}
         draftShown={rights.write && draftOn}
         onDraft={() => {
           draftButton.current = document.activeElement as HTMLElement | null

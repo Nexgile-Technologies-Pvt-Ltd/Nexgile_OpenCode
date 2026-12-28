@@ -70,6 +70,7 @@ export const TEMPLATE_TYPE_KEYS: Record<TemplateTypeName, string> = {
   'system-design-service': 'specs.project.templates.type.systemDesignService',
   'system-design-module': 'specs.project.templates.type.systemDesignModule',
   'system-design-decision': 'specs.project.templates.type.systemDesignDecision',
+  'system-design-feature': 'specs.project.templates.type.systemDesignFeature',
   'work-item': 'specs.project.templates.type.workItem',
 }
 

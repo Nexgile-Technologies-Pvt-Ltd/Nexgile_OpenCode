@@ -11,7 +11,7 @@
 import { createHash } from 'node:crypto'
 import { imageInfo } from './image-info.ts'
 import { PICTURE_END, PICTURE_START } from './marks.ts'
-import { READING_PLACES_MAX, type ReadingNote } from './notes.ts'
+import { type Holds, READING_PLACES_MAX, type ReadingNote } from './notes.ts'
 
 /** Pixels a side, at 96 an inch, that a picture is shown with at least. */
 export const MIN_SIDE = 100
@@ -38,6 +38,7 @@ export interface Converted {
   markdown: string
   notes: ReadingNote[]
   pictures: FilePicture[]
+  holds?: Holds
   /** The text with what `markdown` leaves out (the addresses in an email), for the personal data finder only: it is neither stored nor shown. */
   whole?: string
 }

@@ -875,6 +875,11 @@ describe('the skill its instructions follow (AUTO-2)', () => {
     await ended(third.messageId)
     await answerCheck(third.runId)
     expect((await runRow(third.runId)).status).toBe('succeeded')
+
+    // LRN-2: the two runs that had the skill used it, for the automation and for nobody
+    const uses = await w.t.admin`
+      select use_id as use, way, user_id as "user", (select name from spec_documents d where d.id = skill_id) as skill from spec_skill_uses where automation_id = ${a.id} order by used_at`
+    expect(uses).toEqual([first, second].map((r) => ({ use: r.messageId, way: 'automation', user: null, skill: 'our-design-rules' })) as never)
   })
 
   test('the save: a skill must be a skill name (400); null is none', async () => {

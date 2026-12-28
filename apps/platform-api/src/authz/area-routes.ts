@@ -51,6 +51,7 @@ const ROUTES = [
   'specs.features.tree',
   'specs.features.ofSpec',
   'specs.features.changes',
+  'specs.featureDesigns.list',
   'specs.projectDocs.list',
   'specs.contracts.list',
   'specs.document.get',
@@ -110,6 +111,9 @@ const ROUTES = [
   'specs.differences.reopen',
   'specs.differences.work',
   'specs.differences.takeTest',
+  // DFT-5: the answer names nobody to them
+  'specs.differences.lookedAfter',
+  'specs.differences.lookAfter',
 
   // work items
   'specs.workItems.list',
@@ -181,6 +185,9 @@ const ROUTES = [
   'specs.agentChats.events',
   'specs.agentChats.export',
   'specs.agentChats.update',
+  'specs.agentChats.memory',
+  'specs.agentChats.goOn',
+  'specs.agentChats.correctSummary',
   'specs.agentChats.delete',
   'specs.agentChats.read',
   'specs.agentChats.send',
@@ -188,6 +195,8 @@ const ROUTES = [
   'specs.agentChats.removeQueued',
   'specs.agentChats.changes',
   'specs.agentChats.steps',
+  'specs.agentChats.helper',
+  'specs.agentChats.stopHelper',
   'specs.agentChats.decideChanges',
   'specs.agentChats.apply',
   'specs.agentChats.attachments',

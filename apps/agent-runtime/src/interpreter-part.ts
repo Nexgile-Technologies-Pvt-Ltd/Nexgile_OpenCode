@@ -3,6 +3,7 @@
  * open runs go on at once.
  */
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
+import { type KeptValues, StoredKeptValues } from '@nexgile/agent-runtime/kept-values'
 import type { HarmDesk } from '@nexgile/agent-runtime/content-checks'
 import { agentRequests } from '@nexgile/agent-runtime/agent-step'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
@@ -44,11 +45,11 @@ export interface InterpreterBase {
   /** The windows in which people read an answer while it is written, and stop it. */
   live: Pick<LiveTalks, 'onStop'>
   /** Who reads the text of scans and photos, and shows them to models that can see. */
-  files: PicturesOfCases & Pick<CasePicturesOptions, 'pages' | 'shower' | 'shownToModels'>
+  files: PicturesOfCases & Pick<CasePicturesOptions, 'pages' | 'papers' | 'shower' | 'shownToModels'>
   clock: Clock
   log: Log
-  /** What stands around the calls of functions and the runs that a step starts, such as a recording. */
-  around?: { functions(functions: Functions): Functions; runs(runs: InnerRuns): InnerRuns }
+  /** What stands around the calls of functions, the runs that a step starts and what is kept between runs, such as a recording. */
+  around?: { functions(functions: Functions): Functions; runs?(runs: InnerRuns): InnerRuns; kept?(kept: KeptValues): KeptValues }
 }
 
 /** What the rest of the program needs from the runs of workflows. */
@@ -65,8 +66,9 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
   const events = new StoredEventWaits({ store, engine, clock, content: base.content, keys: base.settings.encryptionKeys })
   const runs = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals })
   const functions = new WorkerFunctions({ exchange: base.workers, facts: base.facts, stops: base.stops, isTest: base.settings.development !== null })
-  const { pages, shower, shownToModels } = base.files
+  const { pages, papers, shower, shownToModels } = base.files
   const files = new StoredCaseFiles({ store, keys: base.settings.encryptionKeys, pictures: base.files })
+  const kept = new StoredKeptValues({ store, clock, content: base.content, keys: base.settings.encryptionKeys })
   const cancel: Workflows['cancel'] = (request) => cancelRun({ engine, journal, approvals, runs }, request)
   const services: InterpreterServices = {
     ...base,
@@ -77,11 +79,12 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     budgets: new StoredBudgets({ store, clock }),
     sources: new StoredSourceAnswers({ store, clock }),
     files,
-    pictures: new StoredCasePictures({ store, keys: base.settings.encryptionKeys, clock, content: base.content, pages, shower, shownToModels }),
+    pictures: new StoredCasePictures({ store, keys: base.settings.encryptionKeys, clock, content: base.content, pages, papers, shower, shownToModels }),
     memory: new StoredAgentMemory({ store, clock, content: base.content, keys: base.settings.encryptionKeys }),
+    kept: base.around?.kept?.(kept) ?? kept,
     chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock, live: base.live, cancel }),
-    journal, events, runs: base.around?.runs(runs) ?? runs,
-    tries: new StoredTrySupport({ store, releases, content: base.content }),
+    journal, events, runs: base.around?.runs?.(runs) ?? runs,
+    tries: new StoredTrySupport({ store, clock, releases, content: base.content }),
     onProblem: (what, error) => base.log.warn(what, errorWords(error)),
   }
   registerInterpreter(engine, services)

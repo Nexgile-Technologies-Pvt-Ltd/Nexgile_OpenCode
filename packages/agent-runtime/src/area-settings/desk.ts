@@ -265,7 +265,7 @@ export class SettingsDesk {
       if (!reading.ok) return { refused: refuse('not_usable', 'The value cannot be used.', { problems: reading.problems }) }
       const limit = limitOf(named, areaId)
       const looser = limit && kind.looser ? kind.looser(limit.value, reading.value) : []
-      if (looser.length > 0) return { refused: refuse('looser', 'A page can make this setting stricter than the settings file of the installation, and not looser.', { problems: looser }) }
+      if (looser.length > 0) return { refused: refuse('looser', 'A page can make this setting stricter than the settings file of the installation and the rules of the organisation in Studio, and not looser.', { problems: looser }) }
       own = reading.value
     }
     const after = value === null ? withoutChange(named, areaId)?.value : withChange(named, areaId, own)

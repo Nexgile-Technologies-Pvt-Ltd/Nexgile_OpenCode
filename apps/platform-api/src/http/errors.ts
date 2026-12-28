@@ -113,6 +113,8 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   agent_not_ready: "The project's agent has no AI connection to work with: an organisation owner or admin sets one up.",
   turn_in_progress: 'An answer of this chat is still streaming.',
   chat_full: 'This chat is full. Start a new chat.',
+  chat_empty: 'This chat has no answer yet, so there is nothing to go on from. Ask your question here.',
+  summary_closed: 'The first question of this chat was asked, so its summary can no longer be changed.',
   proposal_applied: 'This proposal was applied already.',
   confirmation_required: 'Moving or deleting needs a confirmation: send confirm: true once the person confirmed.',
   questions_closed: 'These questions were answered or skipped already, or a later message closed them.',

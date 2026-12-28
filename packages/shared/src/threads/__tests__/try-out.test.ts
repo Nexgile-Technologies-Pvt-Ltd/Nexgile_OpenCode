@@ -82,69 +82,73 @@ describe('why it did not start', () => {
 const LINES = ['The basket is kept after a reload', 'It is the same on a second device', 'It is empty after paying']
 
 describe('the results of a try', () => {
-  it('takes a result for each line with the second of the first thing done for it', () => {
+  it('takes a result for each line, which is about the time from the first thing done for it', () => {
     const tally = new TryTally(LINES, 'web')
     tally.acted(14.8)
     tally.acted(20)
-    expect(tally.record({ line: 1, result: 'holds', sentence: ' Added a lamp,\n loaded again: it is still there. ' })).toEqual({ ok: true, message: 'Recorded. Still open: lines 2, 3.' })
+    expect(tally.record({ line: 1, result: 'holds', sentence: ' Added a lamp,\n loaded again: it is still there. ' }, 30)).toEqual({ ok: true, message: 'Recorded. Still open: lines 2, 3.' })
     tally.acted(41)
-    tally.record({ line: 2, result: 'does_not_hold', sentence: 'The second browser shows an empty basket.' })
+    tally.record({ line: 2, result: 'does_not_hold', sentence: 'The second browser shows an empty basket.' }, 60)
     expect(tally.openLines()).toEqual([3])
     expect(tally.missing()).toContain('Line 3 has no result yet')
     tally.acted(70, { phone: true })
-    tally.record({ line: 3, result: 'holds', sentence: 'Paid with the test card.' })
+    tally.record({ line: 3, result: 'holds', sentence: 'Paid with the test card.' }, 75)
     expect(tally.missing()).toContain('a user would do wrong')
     tally.acted(80)
-    expect(tally.record({ also: 'Paid twice', result: 'holds', sentence: 'The second press did nothing.' }).message).toContain('Every line has its result')
+    expect(tally.record({ also: 'Paid twice', result: 'holds', sentence: 'The second press did nothing.' }, 90).message).toContain('Every line has its result')
     expect(tally.missing()).toBeUndefined()
     expect(tally.outcome('x')).toEqual({
       phone: true,
       lines: [
-        { line: 1, text: LINES[0]!, result: 'holds', sentence: 'Added a lamp, loaded again: it is still there.', second: 14 },
-        { line: 2, text: LINES[1]!, result: 'does_not_hold', sentence: 'The second browser shows an empty basket.', second: 41 },
-        { line: 3, text: LINES[2]!, result: 'holds', sentence: 'Paid with the test card.', second: 70 },
+        { line: 1, text: LINES[0]!, result: 'holds', sentence: 'Added a lamp, loaded again: it is still there.' },
+        { line: 2, text: LINES[1]!, result: 'does_not_hold', sentence: 'The second browser shows an empty basket.' },
+        { line: 3, text: LINES[2]!, result: 'holds', sentence: 'Paid with the test card.' },
       ],
-      extras: [{ what: 'Paid twice', result: 'holds', sentence: 'The second press did nothing.', second: 80 }],
+      extras: [{ what: 'Paid twice', result: 'holds', sentence: 'The second press did nothing.' }],
     })
+    expect(tally.about().map(({ found, from, until }) => ['line' in found ? found.line : found.what, from, until])).toEqual([[1, 14.8, 30], [2, 41, 60], [3, 70, 75], ['Paid twice', 80, 90]])
+    // what it is about can be written to the result itself, which is the one that comes out
+    tally.about()[1]!.found.second = 7
+    expect(tally.outcome('x').lines.map(({ second }) => second)).toEqual([undefined, 7, undefined])
   })
   it('takes no result for a line that nothing was done for', () => {
     const tally = new TryTally(LINES, 'web')
-    expect(tally.record({ line: 1, result: 'holds', sentence: 'It surely does.' })).toMatchObject({ ok: false })
+    expect(tally.record({ line: 1, result: 'holds', sentence: 'It surely does.' }, 5)).toMatchObject({ ok: false })
     tally.acted(1)
-    expect(tally.record({ line: 1, result: 'holds', sentence: 'Seen.' }).ok).toBe(true)
+    expect(tally.record({ line: 1, result: 'holds', sentence: 'Seen.' }, 5).ok).toBe(true)
     // all at once after one look
-    expect(tally.record({ line: 2, result: 'holds', sentence: 'Seen too.' })).toMatchObject({ ok: false, message: expect.stringContaining('you did nothing in the application since the last result') })
-    expect(tally.record({ line: 3, result: 'could_not_try', sentence: 'The sign-in failed.' }).ok).toBe(true)
+    expect(tally.record({ line: 2, result: 'holds', sentence: 'Seen too.' }, 5)).toMatchObject({ ok: false, message: expect.stringContaining('you did nothing in the application since the last result') })
+    expect(tally.record({ line: 3, result: 'could_not_try', sentence: 'The sign-in failed.' }, 5).ok).toBe(true)
     expect(tally.openLines()).toEqual([2])
   })
   it('refuses what is no result', () => {
     const tally = new TryTally(LINES, 'web')
     tally.acted(1)
-    expect(tally.record({ line: 1, result: 'passed', sentence: 'x' }).message).toContain('holds, does_not_hold, could_not_try')
-    expect(tally.record({ line: 1, result: 'holds', sentence: '  ' }).message).toContain('one sentence')
-    expect(tally.record({ line: 4, result: 'holds', sentence: 'x' }).message).toContain('there are 3 lines')
-    expect(tally.record({ line: 1.5, result: 'holds', sentence: 'x' }).ok).toBe(false)
-    expect(tally.record({ result: 'holds', sentence: 'x' }).message).toContain('name the line')
-    expect(new TryTally(['One'], 'web').record({ line: 2, result: 'could_not_try', sentence: 'x' }).message).toContain('there is 1 line,')
+    expect(tally.record({ line: 1, result: 'passed', sentence: 'x' }, 5).message).toContain('holds, does_not_hold, could_not_try')
+    expect(tally.record({ line: 1, result: 'holds', sentence: '  ' }, 5).message).toContain('one sentence')
+    expect(tally.record({ line: 4, result: 'holds', sentence: 'x' }, 5).message).toContain('there are 3 lines')
+    expect(tally.record({ line: 1.5, result: 'holds', sentence: 'x' }, 5).ok).toBe(false)
+    expect(tally.record({ result: 'holds', sentence: 'x' }, 5).message).toContain('name the line')
+    expect(new TryTally(['One'], 'web').record({ line: 2, result: 'could_not_try', sentence: 'x' }, 5).message).toContain('there is 1 line,')
   })
   it('takes a line again: what was seen last counts', () => {
     const tally = new TryTally(LINES, 'web')
     tally.acted(1)
-    tally.record({ line: 1, result: 'holds', sentence: 'Good.' })
+    tally.record({ line: 1, result: 'holds', sentence: 'Good.' }, 2)
     tally.acted(9, { phone: true })
-    tally.record({ line: 1, result: 'does_not_hold', sentence: 'The button is cut off on a phone.' })
-    expect(tally.outcome('').lines[0]).toMatchObject({ result: 'does_not_hold', second: 9 })
+    tally.record({ line: 1, result: 'does_not_hold', sentence: 'The button is cut off on a phone.' }, 12)
+    expect(tally.outcome('').lines[0]).toMatchObject({ result: 'does_not_hold' })
+    expect(tally.about()).toMatchObject([{ from: 9, until: 12 }])
   })
   it('asks for a phone only where there is a window, and only when something could be tried', () => {
     const api = new TryTally(['One'], 'api')
-    api.acted(undefined)
-    expect(api.record({ line: 1, result: 'holds', sentence: '201' }).message).not.toContain('phone')
-    expect(api.outcome('').lines[0]!.second).toBeUndefined()
+    api.acted(1)
+    expect(api.record({ line: 1, result: 'holds', sentence: '201' }, 5).message).not.toContain('phone')
     const web = new TryTally(['One'], 'web')
     web.acted(1)
-    expect(web.record({ line: 1, result: 'could_not_try', sentence: 'x' }).message).not.toContain('phone')
+    expect(web.record({ line: 1, result: 'could_not_try', sentence: 'x' }, 5).message).not.toContain('phone')
     web.acted(1)
-    expect(web.record({ line: 1, result: 'holds', sentence: 'x' }).message).toContain('window of a phone')
+    expect(web.record({ line: 1, result: 'holds', sentence: 'x' }, 5).message).toContain('window of a phone')
   })
   it('says of lines without a result that they were not tried', () => {
     expect(new TryTally(LINES, 'web').outcome('The browser stopped.').lines.map(line => [line.result, line.sentence])).toEqual(LINES.map(() => ['could_not_try', 'The browser stopped.']))
@@ -154,11 +158,11 @@ describe('the results of a try', () => {
     expect(tally.lines).toHaveLength(TRY_OUT_LIMITS.lines)
     expect(tally.lines[0]).toHaveLength(TRY_OUT_LIMITS.lineChars)
     for (let i = 0; i < TRY_OUT_LIMITS.extras; i++) {
-      tally.acted(undefined)
-      expect(tally.record({ also: 'x', result: 'holds', sentence: 'y'.repeat(900) }).ok).toBe(true)
+      tally.acted(1)
+      expect(tally.record({ also: 'x', result: 'holds', sentence: 'y'.repeat(900) }, 5).ok).toBe(true)
     }
-    tally.acted(undefined)
-    expect(tally.record({ also: 'x', result: 'holds', sentence: 'y' }).ok).toBe(false)
+    tally.acted(1)
+    expect(tally.record({ also: 'x', result: 'holds', sentence: 'y' }, 5).ok).toBe(false)
     expect(tally.outcome('').extras[0]!.sentence).toHaveLength(TRY_OUT_LIMITS.sentenceChars)
     expect(tryOutSchema.safeParse({ at: 'x', state: 'tried', kind: 'command', ...tally.outcome('') }).success).toBe(true)
   })

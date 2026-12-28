@@ -88,6 +88,11 @@ function list(o: Partial<FeatureListProps> = {}): string {
 }
 
 describe('the Features page', () => {
+  test('MAP-4: how the features work inside is one press away, for readers too, and on the screens of before it is not there', () => {
+    expect(list()).not.toContain('data-feature-designs-open')
+    for (const mayEdit of [true, false]) expect(textOf(list({ onDesigns: noop, mayCreate: mayEdit, mayEdit, mayDelete: mayEdit }))).toContain('How features work inside')
+    expect(list({ onDesigns: noop, state: { status: 'ready', nodes: [], error: null } })).not.toContain('data-feature-designs-open')
+  })
   test('DOC-2.2: a tree of the features with their sub-features, then their specs (open first), their files and unread marks', () => {
     const html = list()
     const text = textOf(html)

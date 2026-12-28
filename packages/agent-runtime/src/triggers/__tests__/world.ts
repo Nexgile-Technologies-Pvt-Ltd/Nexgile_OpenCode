@@ -93,6 +93,8 @@ export class TestArea {
   /** By the trigger: what the settings of the area name. */
   readonly secrets = new Map<string, Array<() => Promise<string>>>([[SHOP, [() => Promise.resolve(SECRET)]]])
   /** What a ready connection of the area answers, and what it says about an event. */
+  /** Why no agent may use a system of the catalogue. */
+  whyNotApp: (name: string, app: string) => string | null = () => null
   happened: (ask: AskForStart, signal?: AbortSignal) => Promise<AskedForStart> = () => Promise.resolve({ ok: false, code: 'no_connection', message: 'There is no such connection.' })
   proven: (waiting: readonly { trigger: string }[]) => Promise<EventFound> = () => Promise.resolve({ kind: 'not_proven', reason: null })
   /** The connections whose account somebody looked at, because nobody could ask with it. */
@@ -150,7 +152,7 @@ export class TestArea {
     const stops = new StoredStops({ store, clock, record: { appendIn: () => Promise.reject(new Error('Nothing is written down here')) } })
     const schedules = new Schedules({ store, clock, starts, stops, log })
     const asker = new AppAsker({ store, clock, starts, stops, // a program looks after all areas, also after those of the tests before
-      happened: (ask, signal) => (ask.areaId === this.id ? this.happened(ask, signal) : Promise.resolve({ ok: false, code: 'elsewhere', message: 'Another test has this area.' })), lookAtAccount: async (_area, connection) => this.lookedAt.push(connection), log })
+      happened: (ask, signal) => (ask.areaId === this.id ? this.happened(ask, signal) : Promise.resolve({ ok: false, code: 'elsewhere', message: 'Another test has this area.' })), lookAtAccount: async (_area, connection) => this.lookedAt.push(connection), whyNotApp: (name, app) => this.whyNotApp(name, app), log })
     const appDoor = new AppEventDoor({ store, clock, starts, asker, read: (_area, _connection, _sent, waiting) => this.proven(waiting) })
     const eventDoor = new EventDoor({ store, clock, starts, secretsOf: (_, trigger) => this.secrets.get(trigger) ?? [] })
     return Object.assign(program, { keeper, starts, eventDoor, asker, appDoor, budgets })

@@ -309,6 +309,15 @@ class Checker {
       case 'person': return this.types.person ? this.inside({ type: this.types.person }, '${person', [reference.field], at) : unknown('The person who asks is only known where it stands which rows a role sees.')
       case 'input': return this.types.input ? this.inside({ type: this.types.input }, '${input', reference.path, at) : unknown('There is no input here, because no input schema is written.')
       case 'output': return this.types.output ? this.inside({ type: this.types.output, optional: this.types.optional?.output }, '${output', reference.path, at) : unknown('"${output}" is only known where a result is checked, such as in the "check" of an action. The result of a step is ${steps.<id>.output}.')
+      case 'kept': {
+        const { kept, keptLists = [] } = this.types
+        const { name } = reference
+        if (!kept) return unknown('What a workflow keeps for its next run is only known in the steps and in the output of the workflow.')
+        if (Object.hasOwn(kept, name)) return this.inside(kept[name]!, `\${kept.${name}`, reference.path, at)
+        if (keptLists.includes(name)) return unknown(`${shown(name)} is a long list that only answers whether something is in it. Ask it in a step of the kind "remember" with "look".`)
+        const near = this.guess(name, Object.keys(kept))
+        return unknown(`This workflow keeps nothing with the name ${shown(name)}.${near ? ` Did you mean "${near}"?` : ' Name it in "kept" of the workflow.'}`)
+      }
       case 'steps': {
         const steps = this.types.steps ?? {}
         const step = Object.hasOwn(steps, reference.step) ? steps[reference.step] : undefined

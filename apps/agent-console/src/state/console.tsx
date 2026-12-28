@@ -1,7 +1,7 @@
 /** What every page of the Console works with: the Runtime, the address, the language. Made once in `main.tsx`, and by tests for themselves. */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createClient, createOpenStream, type Answer, type CallInput, type Client, type ClientOptions, type OpenStream } from '../api/client.ts'
-import type { RouteId } from '../api/routes.ts'
+import { API_ROUTES, type RouteId } from '../api/routes.ts'
 import { languageOf, LANGUAGES, loadTexts, textsOf, type Language, type Texts } from '../i18n/index.ts'
 import { Address, type AddressOptions, type Place } from './address.ts'
 import { Answers, type Known } from './answers.ts'
@@ -35,9 +35,12 @@ export function createConsole({ base, build, memory = createMemory(), ...options
   // nobody is signed in on the page of somebody outside the company, so a session never ends there, and the Runtime is back as soon as it says no
   const isStranger = address.get().kind === 'outside'
   const asks: Omit<ClientOptions, 'timeoutMs'> = { base, fetch: options.fetch, onAnswer: (answer) => connection.heard(isStranger ? { ...answer, signedOut: false } : answer) }
-  const client = createClient(asks)
+  const ask = createClient(asks)
+  // also when no answer came: it may have been done
+  const client: Client = (id, ...rest) => (API_ROUTES[id].method === 'GET' ? ask(id, ...rest) : ask(id, ...rest).finally(() => answers.changed()))
   const connection = new Connection({ build, probe: () => client('me.get'), ...options.connection })
-  return { client, openStream: createOpenStream(asks), connection, answers: new Answers(client, options.connection?.now, isStranger), address, memory, voice: new Voice() }
+  const answers = new Answers(client, options.connection?.now, isStranger)
+  return { client, openStream: createOpenStream(asks), connection, answers, address, memory, voice: new Voice() }
 }
 
 /** The one that somebody has chosen in this browser, else that of the browser. */
@@ -126,7 +129,7 @@ export function usePlace(): Place {
   return useSyncExternalStore(address.subscribe, address.get, address.get)
 }
 
-/** How old an answer may be when a page opens and shows it without asking anew. */
+/** How old an answer may be when a page opens and shows it without asking anew, unless something was changed since. */
 const FRESH_MS = 2000
 export const EVERY_MS = 30_000
 
@@ -152,8 +155,7 @@ export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, opt
   ) as Known<Answer<Id>>
   const every = typeof options.every === 'function' ? options.every(known.data) : (options.every ?? EVERY_MS)
   useEffect(() => {
-    const { at } = answers.get(key)
-    if (at === null || Date.now() - at > FRESH_MS) void ask()
+    if (!answers.isFresh(key, FRESH_MS)) void ask()
     const timer = setInterval(() => {
       const { awaySince, signedOut } = connection.get()
       // an answer that takes longer than the time between two questions would never count, because the next question is there already

@@ -21,6 +21,7 @@ import { stack } from '../support/stack.ts'
 import { en } from '../support/session-checks.ts'
 import { editorContent, seedDocument, selectText, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, apiTokenOf, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -35,7 +36,6 @@ const REFUND = ['export function refund(cents: number, second: string | null) {'
 
 const featureUrl = (team: SpecsTeam, name = 'refunds') => `${specsPaths.project(team.orgSlug, KEY)}/features/${name}`
 const ready = (page: Page) => page.locator('[data-editor-ready="true"]')
-const sideTab = (page: Page, id: string) => page.locator(`[data-side-panel-tab="${id}"]`)
 const marks = (page: Page) => page.locator('.spec-rule-certainty')
 const countLine = (page: Page) => page.locator('[data-rule-counts-text]')
 const ruleOf = (page: Page, ref: string) => page.locator(`[data-rule-ref="${ref}"]`)
@@ -69,7 +69,7 @@ test('RUL-2: read, concluded and confirmed: an agent cannot confirm, a person do
 
   // nobody said anything of the rules yet: no marks and no numbers, for a reader and on the project's home
   await openShown(viewer, team, featureUrl(team), ready(viewer))
-  await sideTab(viewer, 'feature-rules').click()
+  await openPanel(viewer, 'feature-rules')
   await expect(viewer.locator('[data-rules="2"]')).toBeVisible()
   await expect(marks(viewer)).toHaveCount(0)
   await expect(countLine(viewer)).toHaveCount(0)
@@ -195,7 +195,7 @@ test('RUL-2: read, concluded and confirmed: an agent cannot confirm, a person do
 
   // a feature written by hand: only the way to confirm, in the tab
   await openShown(editor, team, featureUrl(team, 'returns'), ready(editor))
-  await sideTab(editor, 'feature-rules').click()
+  await openPanel(editor, 'feature-rules')
   await expect(editor.locator('[data-rule-confirm="confirm"]')).toHaveCount(2)
   await expect(marks(editor)).toHaveCount(0)
   await expect(editor.locator('[data-rule-counts], [data-rules-counts], [data-rules-not-confirmed]')).toHaveCount(0)
@@ -204,7 +204,7 @@ test('RUL-2: read, concluded and confirmed: an agent cannot confirm, a person do
   await setFlag('specs.rule_certainty', '--deny-org', team.orgSlug)
   try {
     await openShown(editor, team, featureUrl(team), ready(editor))
-    await sideTab(editor, 'feature-rules').click()
+    await openPanel(editor, 'feature-rules')
     await expect(editor.locator('[data-rules="3"]')).toBeVisible()
     await expect(editor.locator('.spec-rule-certainty, [data-rule-confirm], [data-rule-counts]')).toHaveCount(0)
   } finally {
@@ -223,7 +223,7 @@ test('RUL-2: somebody else changed the rule meanwhile: nothing is confirmed, and
   await seedDocument(team, feature.id, FEATURE)
   const editor = team.people[EDITOR]!.page
   await openShown(editor, team, featureUrl(team), ready(editor))
-  await sideTab(editor, 'feature-rules').click()
+  await openPanel(editor, 'feature-rules')
   await expect(confirmButton(editor, 'REQ-REF-002')).toBeVisible()
   // the answer of the route when the words are others by now
   await editor.route('**/confirmation', (route) => route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: { code: 'conflict', message: 'This rule has other words by now.', details: { reason: 'reworded' }, requestId: 'test' } }) }), { times: 1 })

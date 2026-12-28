@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'chats' | 'documents' | 'given' | 'judges' | 'mails' | 'questions' | 'scripts'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'mails' | 'questions' | 'scripts'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -28,6 +28,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   tables: { title: 'Decision tables', about: 'What the rows of a rule forget together. A rule with several inputs is seldom complete at the first try, and a run finds out only when such a case comes.' },
   teams: { title: 'Teams of agents', about: 'An agent that asks others can never give them more than it has itself, and only one of them changes an object at a time.' },
   memory: { title: 'What agents remember', about: 'What an agent knows of one customer never stands in the case of another one.' },
+  kept: { title: 'What a workflow keeps for its next run', about: 'Two runs at the same time never write over what the other one has kept without anybody hearing of it.' },
   chats: { title: 'Agents that people talk with', about: 'In a conversation no workflow stands around the agent. What it may do there has to be decided in the files of its tools.' },
   questions: { title: 'Questions about tables', about: 'What the business map says about the tables that agents are asked about, and about the numbers with one meaning ([Questions about data](questions.md)).' },
   given: { title: 'Files that people give', about: 'What a step hands on is the number of the file. An agent reads the text behind it when [its field says that it holds a file](agent-step.md#a-file-in-the-input).' },
@@ -213,6 +214,11 @@ export const CODES = codes({
     says: 'The pattern of a judge cannot be read.',
     why: 'The test could never have a result.',
   },
+  RECORDED_DOES_NOT_FIT: {
+    group: 'names', severity: 'warning',
+    says: 'What a test holds as the recorded answer of a business system does not fit the read or the action any more.',
+    why: 'The answer is refused, or nobody ever asks for it, so the test says nothing about the case.',
+  },
   TEST_ONLY_JUDGED: {
     group: 'names', severity: 'warning',
     says: 'Only a model decides whether a test has passed.',
@@ -337,6 +343,22 @@ export const CODES = codes({
     why: 'Nobody could say whose memory it is. What the agent knows of one customer could stand in the case of another one.',
   },
 
+  KEPT_DOES_NOT_FIT: {
+    group: 'kept', severity: 'error',
+    says: 'A step or a test uses what a workflow keeps in a way that its shape does not allow: it counts a text, looks for something in a value that is no list, or does not say which key.',
+    why: 'The step could never be done, or the test would say nothing about the workflow.',
+  },
+  KEPT_WRITTEN_OVER: {
+    group: 'kept', severity: 'warning',
+    says: 'A step makes a new value from the old one and writes it without a look at what stands there by now.',
+    why: 'Two runs at the same time both begin with the old value. The one that is slower writes over what the other one has kept, and nobody hears of it.',
+  },
+  KEPT_NEVER_CHANGED: {
+    group: 'kept', severity: 'warning',
+    says: 'A workflow keeps a value that none of its steps changes.',
+    why: 'It is the same in every run, so nothing is remembered. A step was forgotten, or the name is written in two ways.',
+  },
+
   CHAT_ACTS_FREELY: {
     group: 'chats', severity: 'error',
     says: 'People can talk with an agent, and it or a helper of it can use an action that has neither a limit nor an approval.',
@@ -365,7 +387,7 @@ export const CODES = codes({
   },
   SAME_WORD: {
     group: 'questions', severity: 'warning',
-    says: 'One word means two tables, two columns of a table, two numbers, or a number and a column.',
+    says: 'One word means two tables, two columns of a table, two numbers, or a number and a table or one of its columns.',
     why: 'Whoever asks for "sales" gets one of the two, and the answer does not look wrong.',
   },
   NUMBER_WITHOUT_ANSWER: {

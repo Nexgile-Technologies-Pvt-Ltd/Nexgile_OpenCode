@@ -91,6 +91,11 @@ describe('an agent', () => {
       [{ last: 0 }, 'chat.history.last wrong_value'], [{ last: 2.5 }, 'chat.history.last wrong_type'], [{ last: L.chatHistory + 1 }, 'chat.history.last too_large'],
       [{ older: 'forget' }, 'chat.history.older wrong_value'], [{ model: 'Small One' }, 'chat.history.model wrong_value'], [{ first: 1 }, 'chat.history.first unknown_field'],
     ] as const) expect(places(AgentSchema, agent({ chat: { ...chat, history } }))).toEqual([place])
+    for (const examples of [['Where is my laptop?'], ['Größe?', 'مرحبا', '1 < 2 & <b>3</b>']]) valid(AgentSchema, agent({ chat: { ...chat, examples } }))
+    for (const [examples, place] of [
+      [[], 'chat.examples wrong_value'], [['a', 'b', 'c', 'd'], 'chat.examples too_large'], [['a', 'a'], 'chat.examples[1] wrong_value'], [['x'.repeat(L.chatExample + 1)], 'chat.examples[0] wrong_value'], [['Two\nlines'], 'chat.examples[0] wrong_value'],
+      [[' '], 'chat.examples[0] wrong_value'], [[5], 'chat.examples[0] wrong_type'], [5, 'chat.examples wrong_type'],
+    ] as const) expect(places(AgentSchema, agent({ chat: { ...chat, examples } }))).toEqual([place])
   })
 
   test('every field that is required says so', () => {

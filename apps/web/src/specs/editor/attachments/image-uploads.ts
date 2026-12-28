@@ -229,6 +229,7 @@ interface Upload {
 /** The uploads of one editor. */
 export class ImageUploads {
   private view: EditorView | null = null
+  private isLeft = false
   private readonly uploads = new Map<string, Upload>()
   /** Uploads not sent yet: `UPLOADS_AT_ONCE` are under way. */
   private waiting: Upload[] = []
@@ -239,6 +240,18 @@ export class ImageUploads {
 
   attach(view: EditorView): void {
     this.view = view
+    this.isLeft = false
+  }
+
+  /**
+   * The editor lets go of this plugin: because it ends, or because another plugin came or went, and then it makes them all anew in
+   * the same moment. What is under way goes on then.
+   */
+  leave(): void {
+    this.isLeft = true
+    queueMicrotask(() => {
+      if (this.isLeft) this.destroy()
+    })
   }
 
   destroy(): void {
@@ -473,7 +486,7 @@ export function imageUploadsPlugin(setup: ImageUploadsSetup): Plugin<DecorationS
     },
     view(view: EditorView) {
       uploads.attach(view)
-      return { destroy: () => uploads.destroy() }
+      return { destroy: () => uploads.leave() }
     },
     props: {
       decorations: (state: EditorState) => placeholderSet(state),

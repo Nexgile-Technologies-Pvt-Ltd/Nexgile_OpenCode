@@ -19,7 +19,7 @@ import { studioProjectPath } from '../../src/studio/paths.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, test, type TestOrg } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
-import { onDevelopmentServer, percentile } from '../support/perf.ts'
+import { budgetCounts, percentile } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
@@ -104,7 +104,9 @@ test.describe('with a database', () => {
         await expect(page.locator('[data-asked-empty]')).toBeVisible()
         await expectAccessible(page)
         await page.locator('[data-open-page="database"]').first().click()
-        await expect(page.locator('[data-studio-database="on"] [data-database-place]')).toHaveValue(/warehouse|stockly/)
+        // there are two databases, and nobody takes the first one by accident
+        await expect(page.locator('[data-studio-database="on"] [data-database-place]')).toHaveValue('')
+        await expect(page.locator('[data-database-look]')).toBeDisabled()
       })
       await test.step('three tables are chosen, and the draft says what was found', async () => {
         await page.locator('[data-database-place]').selectOption({ label: await page.locator('[data-database-place] option', { hasText: 'warehouse' }).innerText() })
@@ -130,6 +132,11 @@ test.describe('with a database', () => {
         await expect(page.locator('[data-found-counts="3 2 3"]')).toBeVisible()
         await takeAll(page)
         await expect(page.locator('[data-database-report]')).toContainText('8 new entries')
+        await expect(page.locator('[data-service-compared]')).toHaveCount(0)
+        // the project had no file, so it got a head and the name of the database: the check has nothing to say about either
+        const { files } = await filesOf(page.request, org, project)
+        expect(files.map(({ path }) => path)).toEqual(['agent-package.yaml', 'connections.yaml'])
+        expect(files[1]!.content).toMatch(/warehouse: \{ kind: sql,/)
         await page.locator('[data-database-tables-link]').click()
         await expect(page.locator('[data-asked-list="6"]')).toBeVisible()
       })
@@ -145,7 +152,9 @@ test.describe('with a database', () => {
       await test.step('two meanings are corrected, and two roles get their rows', async () => {
         await askedRow(page, 'object/order').getByRole('link').click()
         await expect(table(page, 'order')).toBeVisible()
-        await openChange(page).click()
+        // the question which rows a role sees leads to the button that adds a role
+        await page.locator('[data-answer-point^="questions"]').click()
+        await expect(page.locator('[data-add-role]')).toBeFocused()
         await changeColumn(page, 'ordered_at').locator('[data-column-means]').fill('The moment of the click on “Buy”')
         await changeColumn(page, 'state').locator('[data-column-title]').fill('Status')
         for (const [at, role] of ['sales-de', 'finance-lead'].entries()) {
@@ -155,6 +164,8 @@ test.describe('with a database', () => {
         const german = page.locator('[data-role-form="0"]')
         await german.locator('[data-role-rows]').selectOption('some')
         await german.locator('[data-condition-add]').click()
+        // it begins with a column that puts rows together, and not with the number of the order
+        await expect(german.locator('[data-condition-line="0"] select').first()).not.toHaveValue('id')
         await german.locator('[data-condition-line="0"] select').first().selectOption('region')
         await german.locator('[data-condition-value]').fill('DE')
         await page.locator('[data-role-form="1"] [data-role-rows]').selectOption('all')
@@ -168,20 +179,32 @@ test.describe('with a database', () => {
       await test.step('the number gets its known answer, and the database says that it is right', async () => {
         await number(page, 'turnover').getByRole('link').click()
         await expect(number(page, 'turnover').locator('[data-number-formula]')).toHaveText(/^sum\(net amount\) of Orders\s*where status is not .cancelled.$/i)
-        await openChange(page).click()
-        await page.locator('[data-known-add]').click()
+        await page.locator('[data-answer-point="known"]').click()
+        await expect(page.locator('[data-known-add]')).toBeFocused()
+        await page.keyboard.press('Enter')
         await page.locator('[data-known-from]').fill('2025-01-01')
         await page.locator('[data-known-to]').fill('2025-12-31')
-        await page.locator('[data-known-is]').fill('4812330.10')
+        await page.locator('[data-known-is]').fill('4,812,330.10 EUR')
+        await saveChange(page).click()
+        await expect(page.locator('[data-known-is]')).toBeFocused()
+        await expect(page.locator('[data-amount-read="wrong"]')).toBeVisible()
+        await page.locator('[data-known-is]').fill('4.812.330,10')
+        await expect(page.locator('[data-amount-read]')).toHaveText('Read as 4,812,330.10.')
         await saveChange(page).click()
         await expect(number(page, 'turnover').locator('[data-number-says]')).toContainText('4,812,330.10')
         await checkNow(page).locator('[data-check-button]').click()
         await expect(page.locator('[data-check-now="done"]')).toBeVisible({ timeout: 30_000 })
         await expect(page.locator('[data-check="passed"][data-check-name="known answer"]')).toBeVisible()
+        await expect(number(page, 'turnover').locator('[data-known-right]')).toBeVisible()
+        // it was the person's own check, and nobody decided anything
+        await expect(page.locator('[data-entry-news]')).toHaveCount(0)
       })
       await test.step('table and number are approved, and their files say so', async () => {
         await approve(page).click()
         await expect(askedRow(page, 'number/turnover').locator('[data-asked-state]')).toHaveCount(0)
+        // the page stays: the next entry would have the same button at the same place
+        await expect(number(page, 'turnover').locator('[data-map-state="approved"]')).toBeVisible()
+        await expect(page.locator('[data-map-follow]')).toBeVisible()
         await askedRow(page, 'object/order').getByRole('link').click()
         await expect(table(page, 'order').locator('[data-table-rows]')).toContainText('rows')
         await checkNow(page).locator('[data-check-button]').click()
@@ -338,6 +361,14 @@ test('names of 200 characters, in other alphabets and with tags, on a phone and 
       await expectAccessible(page)
     }
   }
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    for (const key of ['number/turnover', 'object/order']) {
+      await page.goto(entryPath(org, project, key))
+      const button = await approve(page).first().boundingBox()
+      expect(button!.x + button!.width, `the button of ${key} is not cut at ${width}`).toBeLessThanOrEqual(width - 16)
+    }
+  }
   await page.goto(entryPath(org, project, 'object/old-order'))
   await expect(table(page, 'old-order')).toContainText('<img src=x onerror=alert(1)>')
   await expect(page.locator('img[src="x"]')).toHaveCount(0)
@@ -377,6 +408,26 @@ test('a number by hand: what is missing is said, one press makes one number, and
   await expect(page.locator('[data-lacks="sameTitle"]')).toBeVisible()
 })
 
+test('the sign-in ends while a form is filled: what was typed is there after signing in again', async ({ page, org, addMember, browser }) => {
+  const project = await makeQuestions(page.request, org)
+  await sendDrafts(page.request, org, project, [askedTable('order', 'Orders')])
+  await addMember(org, 'admin@acme.test', 'admin')
+  const path = entryPath(org, project, 'object/order')
+  await pageOf(browser, 'admin@acme.test', path, async (theirs) => {
+    await openChange(theirs).click()
+    const means = changeColumn(theirs, 'region').locator('[data-column-means]')
+    await means.fill('Typed before the sign-in ended')
+    await theirs.context().clearCookies()
+    await saveChange(theirs).click()
+    await theirs.waitForURL(/sign-in/)
+    await signInAs(theirs, 'admin@acme.test', path, { fresh: true })
+    await expect(means).toHaveValue('Typed before the sign-in ended')
+    await saveChange(theirs).click()
+    await expect(column(theirs, 'region')).toContainText('Typed before the sign-in ended')
+  })
+  expect((await readMap(page.request, org, project, 'object/order')).content).toMatchObject({ fields: { region: { description: 'Typed before the sign-in ended' } } })
+})
+
 test('the check says which column is not there, and refuses a formula that adds up a text', async ({ page, org }) => {
   const project = await makeQuestions(page.request, org)
   await sendDrafts(page.request, org, project, [
@@ -389,7 +440,7 @@ test('the check says which column is not there, and refuses a formula that adds 
   }
 })
 
-test('200 tables with 5,000 columns, and 1,000 entries: the page is there in a second, and the search in a tenth', async ({ page, org }) => {
+test('200 tables with 5,000 columns, and 1,000 entries: the page is there in a second, and the search in a tenth', { tag: '@speed' }, async ({ page, org }) => {
   test.slow()
   const project = await makeQuestions(page.request, org)
   await sendDrafts(page.request, org, project, Array.from({ length: 200 }, (_, at) => askedTable(`table-${at}`, `Table ${at}`, { columns: 19, table: `sales.table_${at}` })))
@@ -399,11 +450,12 @@ test('200 tables with 5,000 columns, and 1,000 entries: the page is there in a s
   await expect(page.locator('[data-asked-list="1000"]')).toBeVisible()
   for (let look = 0; look < 20; look++) {
     await page.goto('about:blank')
-    const from = Date.now()
     await page.goto(askedPath(org, project))
-    await expect(page.locator('[data-asked-list="1000"]')).toBeVisible()
-    opened.push(Date.now() - from)
+    // looks at every picture that the browser draws: `expect` looks again only after half a second
+    opened.push(await (await page.waitForFunction(() => document.querySelector('[data-asked-list="1000"]') && performance.now())).jsonValue() as number)
   }
+  // The words and code of the other areas wait until the page is there (`WARM_AFTER_MS` of ProductNav)
+  expect(await page.evaluate(() => performance.getEntriesByType('resource').filter(({ name }) => /locale-en-(app|specs)/.test(name)).length)).toBe(0)
   const find = page.locator('[data-find-asked]')
   const searched: number[] = []
   for (const words of ['column 7 of table 150', 'number 77', 'net amount', 'sales.table_19', 'region', 'nothing at all', 'table 3', 'email']) {
@@ -419,12 +471,12 @@ test('200 tables with 5,000 columns, and 1,000 entries: the page is there in a s
       field.dispatchEvent(new Event('input', { bubbles: true }))
     }), words))
   }
-  const says = `page p95 ${percentile(opened, 95)} ms, search p95 ${Math.round(percentile(searched, 95))} ms`
+  const says = `page p95 ${percentile(opened, 0.95)} ms, search p95 ${Math.round(percentile(searched, 0.95))} ms`
   test.info().annotations.push({ type: 'measured', description: says })
   console.log(`tables-meaning: ${says}`)
-  // the development server answers each module on its own
-  if (!(await onDevelopmentServer(page))) expect(percentile(opened, 95)).toBeLessThan(1_000)
-  expect(percentile(searched, 95)).toBeLessThan(100)
+  if (!(await budgetCounts(page))) return
+  expect(percentile(opened, 0.95)).toBeLessThan(1_000)
+  expect(percentile(searched, 0.95)).toBeLessThan(100)
 })
 
 test('a slow answer, a failed one, the switch turned off, and somebody who was faster', async ({ page, org, addMember, consoleGuard }) => {

@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { ModelAnswer, PassedOver, Stop } from '../../contracts/index.ts'
 import { startVendors, type MadeUpVendors, type SeenRequest, type VendorPlan } from '../../testing/vendors.ts'
-import { digestOfTest, type ModelSettings, statesInMemory } from '../index.ts'
+import { digestOfTest, type ModelClientParts, type ModelSettings, statesInMemory } from '../index.ts'
 import { makeClient, PRICES, request, settingsOf } from './setup.ts'
 
 let vendors: MadeUpVendors
@@ -31,11 +31,12 @@ const planFor = (doing: Doing, count = 200) => vendors.plan(...Array.from({ leng
 const asked = () => vendors.seen.map(({ body }) => String(body.model).replace('made-up-', ''))
 const saidOf = (passed: PassedOver[] | undefined) => (passed ?? []).map(({ model, reason }) => `${model.replace('made-up-', '')} ${reason}`)
 
-function made(settings: ModelSettings, { isTested = () => true, areTestsGood = () => true, stop }: { isTested?: (digest: string) => boolean; areTestsGood?: (model: string) => boolean; stop?: (model: string | undefined) => Stop | null } = {}) {
+function made(settings: ModelSettings, { isTested = () => true, areTestsGood = () => true, stop, refuses }: { isTested?: (digest: string) => boolean; areTestsGood?: (model: string) => boolean; stop?: (model: string | undefined) => Stop | null; refuses?: ModelClientParts['refuses'] } = {}) {
   return makeClient(vendors, settings, {
     reserveTested: async ({ model }) => areTestsGood(model),
     states: statesInMemory((_area, digest) => isTested(digest)),
     ...(stop && { stop: ({ model }) => stop(model) }),
+    ...(refuses && { refuses }),
   })
 }
 const later = (clock: { waitUntil(time: Date): Promise<void>; now(): Date }, seconds: number) => clock.waitUntil(new Date(clock.now().getTime() + seconds * 1000))
@@ -385,6 +386,36 @@ describe('who may not step in', () => {
     expect(notices.map(({ code }) => code)).toEqual(['not_for_agent'])
     expect(vendors.seen).toEqual([])
     expect(await client.highestCost(request({ labels: ['eu'] }))).toEqual({ kind: 'cost', usd: '0' })
+  })
+
+  test('a model that the rules above the agent do not allow, by the name in the settings or by the model that it is', async () => {
+    const WHY = 'The rules of "Europe" in Studio do not allow it.'
+    const about: Array<{ area: string; release: string; names: readonly string[] }> = []
+    const refuses = (allowed: string[]): ModelClientParts['refuses'] => async ({ areaId, releaseDigest }, names) => {
+      about.push({ area: areaId, release: releaseDigest, names })
+      return names.some((name) => allowed.includes(name)) ? null : WHY
+    }
+    const settings = settingsWith({ ...first, knownAs: 'house-first', next: [second, third] })
+    // the first one itself: nothing is sent, and no other one steps in for it
+    planFor({})
+    const one = made(settings, { refuses: refuses(['made-up-second', 'made-up-third']) })
+    const answer = (await one.client.call(request())) as Failed
+    expect(answer).toMatchObject({ kind: 'failed', code: 'not_for_agent', costUsd: '0' })
+    expect(answer.message).toBe(`The model "made-up-first" of the connection "chat" is not for this agent. ${WHY} Give this agent another model, or ask in Studio.`)
+    expect(about[0]).toEqual({ area: 'finance', release: 'sha256:made-up', names: ['made-up-first', 'house-first'] })
+    expect([vendors.seen, one.notices.map(({ code }) => code)]).toEqual([[], ['not_for_agent']])
+    expect(await one.client.highestCost(request())).toEqual({ kind: 'cost', usd: '0' })
+    // one that would step in
+    vendors.reset()
+    planFor({ 'made-up-first': DOWN })
+    const other = (await made(settings, { refuses: refuses(['house-first', 'made-up-third']) }).client.call(request())) as Answered
+    expect([other.model.model, saidOf(other.passedOver)]).toEqual(['made-up-third', ['first away', 'second not_for_agent']])
+    expect(asked()).not.toContain('second')
+    // and the reserve of before
+    vendors.reset()
+    planFor({ 'made-up-first': DOWN })
+    expect((await made(settingsWith(first, { reserve: third }), { refuses: refuses(['made-up-first']) }).client.call(request())).kind).toBe('failed')
+    expect(asked()).not.toContain('third')
   })
 
   test('the reserve of before without a label', async () => {

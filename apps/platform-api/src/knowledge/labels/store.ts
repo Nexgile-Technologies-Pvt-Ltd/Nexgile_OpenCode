@@ -38,6 +38,7 @@ import { syncSoon } from '../sync.ts'
 import { countContents } from './contents.ts'
 import { mustNotBeHere } from './found.ts'
 import { asksByName } from './names.ts'
+import { isKept, statusOf } from '../tree/deletions.ts'
 import { LABEL_REASON, RULE_OF } from './read.ts'
 
 interface LabelRow {
@@ -314,7 +315,7 @@ async function takesOfFile(tx: OrgTx, fileId: string, told: number | undefined):
       with recursive going as (
         select f.id, f.status, f.refused_reason, 0 as depth from knowledge_files f where f.org_id = ${tx.orgId} and f.id = ${fileId}
         union all
-        select f.id, f.status, f.refused_reason, g.depth + 1 from going g join knowledge_files f on f.org_id = ${tx.orgId} and f.attached_to = g.id and f.status <> 'deleted' where g.depth < 10
+        select f.id, ${statusOf(tx)}, f.refused_reason, g.depth + 1 from going g join knowledge_files f on f.org_id = ${tx.orgId} and f.attached_to = g.id and ${isKept(tx)} where g.depth < 10
       )
       select count(*)::int as n from going where not (status = 'refused' and refused_reason = ${LABEL_REASON})`
     return Number(row!.n)

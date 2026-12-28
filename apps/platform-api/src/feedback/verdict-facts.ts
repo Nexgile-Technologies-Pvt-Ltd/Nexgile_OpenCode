@@ -17,8 +17,9 @@
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import { feedbackKey } from '@nexgile/platform-client'
-import { reportVersion, VERDICT_PROMPT_LIMITS, type VerdictReport, type VerdictWorkItem } from '@nexgile/spec-model/feedback-verdict'
+import { reportVersion, VERDICT_PROMPT_LIMITS, type VerdictLiveMark, type VerdictReport, type VerdictWorkItem } from '@nexgile/spec-model/feedback-verdict'
 import { alarmFactsOf } from './alarms/view.ts'
+import { liveMark } from './lives.ts'
 import { uuidArray, type ThemeRow } from './store.ts'
 
 const DAY_MS = 86_400_000
@@ -57,13 +58,21 @@ export interface ThemeFacts {
   lastWeek: number
   /** The newest ones, for the agent. */
   newest: GivenReport[]
-  /** Those that came after something of the theme was finished, oldest first, for the dates. */
-  later: VerdictReport[]
+  /** Those that came after something of the theme was finished or a person said that it is live, oldest first, for the dates. */
+  later: LaterReport[]
+  /** What a person said by hand: since when it is live (FDB-3). */
+  mark: VerdictLiveMark | null
   workItems: LinkedWorkItem[]
   specs: LinkedSpec[]
   /** The digest of all of it, and of the part about the linked work items and specs. */
   base: string
   links: string
+}
+
+export interface LaterReport extends VerdictReport {
+  id: string
+  number: number
+  isAlarm: boolean
 }
 
 export const digest = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -173,6 +182,14 @@ const reportsOf = (tx: OrgTx, themeId: string) => tx.fragment`
   where i.org_id = ${tx.orgId} and i.status <> 'declined'
     and (i.theme_id = ${themeId} or i.id in (select o.item_id from feedback_quotes o where o.org_id = ${tx.orgId} and o.theme_id = ${themeId}))`
 
+/** The theme's reports from after `since`, the oldest first. */
+export async function laterReports(tx: OrgTx, themeId: string, since: Date): Promise<LaterReport[]> {
+  const rows = await tx.named('feedback.verdict.later')<{ id: string; number: number; metadata: Record<string, unknown>; at: Date; isAlarm: boolean }>`
+    select r.id, r.number, r.metadata, r.came_at as at, r.is_alarm as "isAlarm" from (${reportsOf(tx, themeId)}) r
+    where r.came_at > ${since} order by r.came_at, r.number limit ${DATED_REPORTS}`
+  return rows.map((r) => ({ id: r.id, number: r.number, isAlarm: r.isAlarm, key: feedbackKey(r.number), at: new Date(r.at).getTime(), version: reportVersion(r.metadata) }))
+}
+
 export async function themeFacts(tx: OrgTx, theme: ThemeFacts['theme'], now: number): Promise<ThemeFacts> {
   const linked = await linkedTo(tx, theme.id)
   const workItems =
@@ -195,24 +212,21 @@ export async function themeFacts(tx: OrgTx, theme: ThemeFacts['theme'], now: num
   const newest = await tx.named('feedback.verdict.newest')<{ id: string; number: number; title: string; text: string; at: Date; isAlarm: boolean }>`
     select r.id, r.number, r.title, r.text, r.came_at as at, r.is_alarm as "isAlarm" from (${reportsOf(tx, theme.id)}) r order by r.came_at desc, r.number desc limit ${VERDICT_PROMPT_LIMITS.items}`
   const alarms = await alarmFactsOf(tx, theme.projectId, newest.flatMap((r) => (r.isAlarm ? [r.id] : [])))
-  const finished = workItems.flatMap((w) => (w.doneAt === null ? [] : [w.doneAt]))
-  const later =
-    finished.length === 0
-      ? []
-      : await tx.named('feedback.verdict.later')<{ number: number; metadata: Record<string, unknown>; at: Date; isAlarm: boolean }>`
-          select r.number, r.metadata, r.came_at as at, r.is_alarm as "isAlarm" from (${reportsOf(tx, theme.id)}) r
-          where r.came_at > ${new Date(Math.min(...finished))} order by r.came_at, r.number limit ${DATED_REPORTS}`
-  const links = digest([workItems.map((w) => [w.id, w.status, w.title, w.type, w.priority === 'urgent', w.doneAt, w.liveAt, w.release?.id ?? null]).sort(), specs.map((s) => [s.id, s.title, s.documentId, s.approved]).sort()])
+  const mark = await liveMark(tx, theme.id)
+  const finished = [...workItems.flatMap((w) => (w.doneAt === null ? [] : [w.doneAt])), ...(mark ? [mark.at] : [])]
+  const later = finished.length === 0 ? [] : await laterReports(tx, theme.id, new Date(Math.min(...finished)))
+  const links = digest([workItems.map((w) => [w.id, w.status, w.title, w.type, w.priority === 'urgent', w.doneAt, w.liveAt, w.release?.id ?? null]).sort(), specs.map((s) => [s.id, s.title, s.documentId, s.approved]).sort(), ...(mark ? [mark] : [])])
   // an alarm that came again after everything was live says something new; that it goes on after that does not
-  const since = Math.max(0, ...workItems.map((w) => Math.max(w.liveAt ?? 0, w.doneAt ?? 0)))
-  const again = later.flatMap((r) => (r.isAlarm && new Date(r.at).getTime() > since ? [r.number] : [])).sort((a, b) => a - b)
+  const since = Math.max(mark?.at ?? 0, ...workItems.map((w) => Math.max(w.liveAt ?? 0, w.doneAt ?? 0)))
+  const again = later.flatMap((r) => (r.isAlarm && r.at > since ? [r.number] : [])).sort((a, b) => a - b)
   const ofAlarms = again.length > 0 || counted?.merges ? [again, counted?.merges ?? null] : []
   return {
     theme,
     total: counted?.total ?? 0,
     lastWeek: counted?.lastWeek ?? 0,
     newest: newest.map((r) => ({ key: feedbackKey(r.number), title: r.title, text: r.text, at: new Date(r.at).getTime(), ...(alarms.has(r.id) ? { alarm: alarms.get(r.id)! } : {}) })),
-    later: later.map((r) => ({ key: feedbackKey(r.number), at: new Date(r.at).getTime(), version: reportVersion(r.metadata) })),
+    later,
+    mark,
     workItems,
     specs,
     base: digest([theme.title, theme.description, theme.featureId, counted?.ids ?? null, links, ...ofAlarms]),

@@ -4,9 +4,9 @@
  * Two things say it, and they never mix:
  *
  * - **The server** (`ruleVerdict`), from dates and links alone, without a model. `back_again` comes only from here: every
- *   work item of the theme is finished, a release or a merge date says since when it is live, and somebody reported it
- *   after that, on a version that has it. Finished without such a date and reported again: nobody knows whether it is live
- *   yet, so it asks that.
+ *   work item of the theme is finished, a release, a merge date or a person (FDB-3) says since when it is live, and somebody
+ *   reported it after that, on a version that has it. Finished without such a date and reported again: nobody knows whether
+ *   it is live yet, so it asks that.
  * - **The agent** (`buildVerdictPrompt`, `parseVerdictReply`), for the rest: it reads the theme, its newest reports and the
  *   requirements and work items that may be about it, and answers one of the other four. Its answer can name only what the
  *   prompt gave it, and an answer that says `known_gap` without naming what asks for it is no answer.
@@ -125,24 +125,82 @@ const listed = (keys: readonly string[]): string => (keys.length <= 1 ? (keys[0]
 const named = (keys: readonly string[]): string => (keys.length <= 3 ? listed(keys) : `${keys.slice(0, 2).join(', ')} and ${keys.length - 2} more`);
 const count = (n: number, one: string, many: string): string => (n === 1 ? `one ${one}` : `${n} ${many}`);
 
-/**
- * What the dates say, or null when they say nothing: `back_again` for what was finished, is live and is reported again;
- * `not_clear` for what was finished and is reported again while no release and no merge says that it is live.
- */
-export function ruleVerdict(input: { workItems: readonly VerdictWorkItem[]; reports: readonly VerdictReport[] }): DecidedVerdict | null {
+/** What a person said by hand: since when it is live, and in which version (null: they named none). For a project without releases. */
+export interface VerdictLiveMark {
+  at: number;
+  version: string | null;
+  /** When they said it: the reports from before that were there to be read, so they say nothing new (`at` without it). */
+  saidAt?: number;
+}
+
+export interface CameBack {
+  /** Since when it was live. */
+  since: number;
+  /** What brought it: the name of the release, or the version that a person named. */
+  fixedIn: string | null;
+  release: { id: string; name: string } | null;
+  /** The reports that say that it is there again, the oldest first; never empty. */
+  reports: VerdictReport[];
+  /** The version of the newest of them that names one. */
+  version: string | null;
+}
+
+interface Dates {
+  done: VerdictWorkItem[];
+  live: VerdictWorkItem[];
+  /** A release, a merge or a person says that it is live. */
+  isLive: boolean;
+  since: number;
+  after: VerdictReport[];
+  back: CameBack | null;
+}
+
+/** What was finished and is live, and what was reported after that; null when something is still to do, or nothing was done. */
+function readDates(input: DatedTheme): Dates | null {
   const items = input.workItems.filter((w) => w.status !== 'canceled');
   const done = items.filter((w) => w.status === 'done').sort((a, b) => keyNumber(a.key) - keyNumber(b.key));
   // an open item covers what is left to do: that is no return
-  if (done.length === 0 || done.length < items.length) return null;
-  const keys = done.map((w) => w.key);
-  const is = done.length === 1 ? 'is' : 'are';
+  if (done.length < items.length) return null;
   const live = done.filter((w) => w.liveAt !== null);
   // an item that was opened and finished again after its merge counts from then: its first reports were answered by that
-  const since = Math.max(...done.map((w) => Math.max(w.liveAt ?? 0, w.doneAt ?? 0)));
-  const after = input.reports.filter((r) => r.at > since).sort((a, b) => a.at - b.at);
+  const finished = Math.max(0, ...done.map((w) => Math.max(w.liveAt ?? 0, w.doneAt ?? 0)));
+  // no release and no merge says it: what a person said counts, unless something was finished after they said it
+  const mark = live.length === 0 && input.mark && input.mark.at >= finished ? input.mark : null;
+  if (done.length === 0 && !mark) return null;
+  const since = mark?.at ?? finished;
+  const known = Math.max(since, mark?.saidAt ?? 0);
+  const after = input.reports.filter((r) => r.at > known).sort((a, b) => a.at - b.at);
+  // the newest release of those that brought it
+  const release = live.length === 0 ? null : live.reduce((a, b) => ((b.liveAt ?? 0) >= (a.liveAt ?? 0) ? b : a)).release;
+  const fixedIn = release?.name ?? mark?.version ?? null;
+  const isLive = live.length > 0 || mark !== null;
+  const again = isLive ? after.filter((r) => !isBefore(r.version, fixedIn)) : [];
+  const back = again.length === 0 ? null : { since, fixedIn, release, reports: again, version: again.findLast((r) => r.version !== null)?.version ?? null };
+  return { done, live, isLive, since, after, back };
+}
+
+export interface DatedTheme {
+  workItems: readonly VerdictWorkItem[];
+  reports: readonly VerdictReport[];
+  mark?: VerdictLiveMark | null;
+}
+
+/** That something was live and is reported again, on a version that has it (null: it was not, or is not). */
+export const cameBack = (input: DatedTheme): CameBack | null => readDates(input)?.back ?? null;
+
+/**
+ * What the dates say, or null when they say nothing: `back_again` for what was finished, is live and is reported again;
+ * `not_clear` for what was finished and is reported again while no release, no merge and no person says that it is live.
+ */
+export function ruleVerdict(input: DatedTheme): DecidedVerdict | null {
+  const dates = readDates(input);
+  if (!dates) return null;
+  const { done, live, isLive, since, after, back } = dates;
+  const keys = done.map((w) => w.key);
+  const is = done.length === 1 ? 'is' : 'are';
   const workItems = done.slice(0, L.restsOn - 1).map((w): VerdictRefId => ({ kind: 'work_item', id: w.id }));
-  if (live.length === 0) {
-    if (after.length === 0) return null;
+  if (!back) {
+    if (isLive || after.length === 0) return null;
     return {
       verdict: 'not_clear',
       against: false,
@@ -153,18 +211,16 @@ export function ruleVerdict(input: { workItems: readonly VerdictWorkItem[]; repo
       restsOn: workItems,
     };
   }
-  // the newest release of those that brought it
-  const last = live.reduce((a, b) => ((b.liveAt ?? 0) >= (a.liveAt ?? 0) ? b : a));
-  const release = last.release;
-  const again = after.filter((r) => !isBefore(r.version, release?.name ?? null));
-  if (again.length === 0) return null;
+  const { fixedIn, release, reports: again, version } = back;
   const days = Math.max(0, utcDay(again[0]!.at) - utcDay(since));
-  const version = again.findLast((r) => r.version !== null)?.version ?? null;
+  const by = fixedIn ? ` with ${oneLine(fixedIn)}` : '';
   // not every one of them has a date: only what has one is called live
   const what =
-    live.length === done.length
-      ? `${named(keys)} ${is} finished and live since ${dayText(since)}${release ? ` with ${release.name}` : ''}`
-      : `${named(keys)} are finished since ${dayText(since)}, ${named(live.map((w) => w.key))} ${live.length === 1 ? 'is' : 'are'} live${release ? ` with ${release.name}` : ''}`;
+    done.length === 0
+      ? `it is live since ${dayText(since)}${by}`
+      : live.length === done.length || live.length === 0
+        ? `${named(keys)} ${is} finished and live since ${dayText(since)}${by}`
+        : `${named(keys)} are finished since ${dayText(since)}, ${named(live.map((w) => w.key))} ${live.length === 1 ? 'is' : 'are'} live${by}`;
   const passed = days === 0 ? 'on the same day' : `after ${days === 1 ? 'one day' : `${days} days`}`;
   return {
     verdict: 'back_again',

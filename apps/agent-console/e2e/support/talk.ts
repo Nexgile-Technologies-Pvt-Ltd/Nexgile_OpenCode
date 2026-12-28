@@ -18,7 +18,7 @@ export interface TalkPage {
 export const invoice = (): string => `INV-${crypto.randomUUID().slice(0, 8)}`
 
 /** Somebody signs in, writes the first message, and the page of the conversation is there. `invoices`: those that the finance system has besides the others. */
-export async function talking(bench: Bench, context: BrowserContext, text: string, { area = 'parlour', name = 'Mia', roles = ['employee'], invoices = {} }: { area?: string; name?: string; roles?: string[]; invoices?: Record<string, string> } = {}): Promise<TalkPage> {
+export async function talking(bench: Bench, context: BrowserContext, text: string, { area = 'talk-one', name = 'Mia', roles = ['employee'], invoices = {} }: { area?: string; name?: string; roles?: string[]; invoices?: Record<string, string> } = {}): Promise<TalkPage> {
   await bench.tell('helpDesk', { area, invoices })
   const { id } = await bench.signInAs(context, name, { [area]: roles })
   const api = `${bench.address}/api/v1/areas/${area}`

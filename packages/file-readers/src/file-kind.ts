@@ -78,6 +78,10 @@ export function fileKind(bytes: Uint8Array): FileKind | null {
 
 /** Whether an OLE file has a stream with one of these names (its directory writes names in UTF-16, some programs in capitals or without any). */
 export function hasStream(bytes: Uint8Array, names: readonly string[]): boolean {
-  const all = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  return names.flatMap((name) => [name, name.toLowerCase(), name.toUpperCase()]).some((name) => all.includes(Buffer.from(`${name}\0`, 'utf16le')))
+  // without a Buffer, because Studio opens emails in a browser
+  const written = names.flatMap((name) => [name, name.toLowerCase(), name.toUpperCase()]).map((name) => [...`${name}\0`].flatMap((sign) => [sign.charCodeAt(0), 0]))
+  return written.some((sought) => {
+    for (let at = bytes.indexOf(sought[0]!); at !== -1; at = bytes.indexOf(sought[0]!, at + 1)) if (sought.every((byte, index) => bytes[at + index] === byte)) return true
+    return false
+  })
 }

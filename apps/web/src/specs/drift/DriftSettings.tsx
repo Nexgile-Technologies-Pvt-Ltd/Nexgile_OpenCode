@@ -4,7 +4,7 @@
  * sends to GitHub; pull requests from forks), who drift checks are attributed to, and the project's recent checks
  * (pull request, head commit, result or the reason nothing was compared, the counts with a link to the suggestions that
  * wait, the check run on GitHub, and Retry for a check whose GitHub writes failed). RPO-8's notices about new code stand between the two
- * (NewCodeNotices.tsx). A check run's or GitLab commit status's "Details" link
+ * (NewCodeNotices.tsx), and DFT-5's days until others are asked about a difference too (NobodyAnswers.tsx). A check run's or GitLab commit status's "Details" link
  * (`?check=<id>`) marks its check (`aria-current`) and scrolls to it.
  *
  * Everyone who can see the project sees the tab (`specs.project.view`); the settings and Retry need `project.manage`
@@ -17,6 +17,7 @@ import type { DriftCheck, DriftSettings as DriftSettingsAnswer, DriftSettingValu
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
+import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
@@ -25,6 +26,7 @@ import { driftSuggestionsPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { NewCodeNotices } from './NewCodeNotices'
+import { NobodyAnswers } from './NobodyAnswers'
 import { countsWords, linkedCheckOf, pullRequestLabel, reasonWords, RETRY_LABEL_KEYS, safeGitHubUrl, shortSha, stateTone, stateWords, SUGGESTIONS_TO_REVIEW } from './model'
 
 const CONCLUSION_OPTIONS = [
@@ -53,7 +55,7 @@ export interface DriftSettingsViewProps {
   onChange(change: Partial<DriftSettingValues>): void
   onRetry(driftCheckId: string): void
   onMore(): void
-  /** Between the settings and the list of checks: the notices about new code (RPO-8). */
+  /** Between the settings and the list of checks: when nobody answers a difference (DFT-5), and the notices about new code (RPO-8). */
   children?: ReactNode
 }
 
@@ -272,6 +274,8 @@ export function DriftSettings({ org, project, client, onNotAllowed }: { org: Cur
   const [retried, setRetried] = useState<string | null>(null)
   const [linked] = useState(() => (typeof window === 'undefined' ? null : linkedCheckOf(window.location.search)))
   const params = { orgId: org.orgId, projectId: project.id }
+  // in a personal space there is nobody else to ask
+  const hasOthers = useFlag('specs.drift_differences', org.orgId) && !org.personal
 
   const load = useCallback(async () => {
     try {
@@ -339,6 +343,22 @@ export function DriftSettings({ org, project, client, onNotAllowed }: { org: Cur
         setState(s => (s.status === 'ready' ? { ...s, checks: [...s.checks, ...page.items.filter(c => !s.checks.some(o => o.id === c.id))], nextCursor: page.nextCursor } : s))
       })}
     >
+      {hasOthers && (
+        <NobodyAnswers
+          settings={ready.settings}
+          canManage={projectAllows(project, 'project.manage')}
+          onSave={async change => {
+            try {
+              const settings = await client.call('specs.drift.updateSettings', { params, body: change })
+              setState(s => (s.status === 'ready' ? { ...s, settings } : s))
+              return settings
+            } catch (error) {
+              if (specsProblem(error).notAllowed) onNotAllowed?.()
+              throw error
+            }
+          }}
+        />
+      )}
       <NewCodeNotices org={org} project={project} client={client} {...(onNotAllowed ? { onNotAllowed } : {})} />
     </DriftSettingsView>
   )

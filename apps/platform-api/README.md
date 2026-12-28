@@ -828,6 +828,26 @@ Tests: `packages/spec-model/src/__tests__/features.test.ts` (the prompt), `src/s
 off, a feature or spec deleted or reopened before the job, another job running, a link made after the finish, the
 create route per role and other organisation).
 
+**A finished spec updates designs (MAP-4, `src/specs/feature-designs/`, migrations `0483_feature_designs.sql` and `0484_feature_design_indexes.sql`;
+[docs/specs/features.md](../../docs/specs/features.md#how-a-feature-works-inside)).**
+
+- **The document.** A `system_design` document of the scope `feature` names its feature (`featureId`, `design_feature_id`); a feature has one live
+  design (409 `conflict`, `details.reason: 'feature_has_design'`).
+- **The finish.** In the same transaction as the updates above, a spec whose design somebody wrote queues one `specs.design_update` job for the
+  design of each of its live features and for the design of each part or piece that its own design names (at most 10). The job keeps the rules, the reasons and
+  the switches of `specs.feature_update`; its state is in `spec_design_updates`, one row for each spec and design.
+- **The agent job** `design_update` reads the design and every finished spec that is not in it (the newest 20), and answers the whole document with a
+  second block of reasons. The block diff makes suggestions whose note names the spec, why, and what stood there; a passage that tells of the change is
+  left out and counted as skipped. Pending suggestions of an earlier run are withdrawn with the answer of the newer one.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /spec-projects/:projectId/feature-designs?featureId=` | `specs.featureDesigns.list` (each live feature with its design, its `state`, the finished specs that are not in it and why) | `specs.document.read` |
+| `POST /spec-projects/:projectId/feature-designs` `{ featureIds }` (1 to 20) | `specs.featureDesigns.write` (202 `{ items: [{ featureId, documentId, jobId, reason }] }`; a feature that a job works on already answers that job) | `specs.document.edit` |
+
+Tests: `packages/spec-model/src/__tests__/feature-design.test.ts` (the prompt, the notes, what tells of a change),
+`src/specs/feature-designs/__tests__/feature-designs.integration.ts`.
+
 **In a repository and in the web app (DOC-1.3).**
 
 - **Repository.** SPC-13's export writes each feature to `.nexgile/features/<name>.md` (`featureFilePath` of
@@ -1177,21 +1197,33 @@ people read about it: [docs/specs/expert-interviews.md](../../docs/specs/expert-
 | `GET …/:planId`, `…/:planId/findings` | `specs.oldSpecs.get`, `.findings` | `specs.document.read` |
 | `POST …/:planId/start`, `/stop` | `specs.oldSpecs.start`, `.stop` | `specs.document.edit` |
 | `DELETE …/:planId` | `specs.oldSpecs.delete` | `specs.document.edit` |
+| `GET …/:planId/differences` | `specs.oldSpecs.differences` | `specs.document.read` |
+| `POST …/:planId/decisions` | `specs.oldSpecs.decide` | `specs.document.edit` |
+| `GET /old-specs-of/rules/:ruleId`, `/old-specs-of/files/:fileId` (under the project) | `specs.oldSpecs.ofRule`, `.ofFile` | `specs.document.read` |
 
 - **Which files** (`sort.ts`, pure; `store.ts` `filesNow`): the folder with those in it, or the source, as far as the person may read.
   Files without a text are left out; of near-copies (`knowledge_similar_files`) the newest is read whole and of the others only the
   paragraphs it does not have (`ownParagraphs` in `packages/spec-model/src/old-specs.ts`), or nothing.
 - **The runs** (`work.ts`, job `specs.old_specs.work`): one agent job at a time, as the person who started the plan, with up to ten
   files. The job looks at the plan when it starts, when a run ended (`old_specs.job_finished`), when a file of it has a new version
-  (`onTextChanged` of `knowledge/version-texts.ts`), and every 15 minutes while it waits for the day's limit or for room for
-  points. Budget, pauses and tries are those of a long recovery run; its tables are its own, since that one is about areas of code.
+  (`onTextChanged` of `knowledge/version-texts.ts`), and every 15 minutes while it waits for the day's limit, or some of what it found
+  for room for open points. Budget, pauses and tries are those of a long recovery run; its tables are its own, since that one is about areas of code.
 - **The agent job** `compare_old_specs` (`kind.ts`): the old texts are in the prompt, today's documents are read with the Specs
   tools, the code in a checkout of the first repository. A statement, a passage or lines of code that are not where the answer says
   do not count.
 - **Open points** (`points.ts`): `behaviour` for a rule of a feature, else `contradiction`. The same statement of near-copies, and
   another old spec about the same passage, are more sources of one point (`addSide` in `open-points/service.ts`).
+- **The other direction** (OLD-4): once all files are compared, the agent job `find_rules_in_old_specs` (`rules-kind.ts`) looks for the
+  rules of the code in them, 30 a run. `sort-rules.ts` (pure) says which are left, `rules.ts` keeps them in `old_spec_rules`. Only rules
+  with lines of code count, and none whose lines are all technical (OLD-2). Kill switch `specs.old_specs_from_code`.
+- **The differences** (`differences.ts`): one list, read once, from which the bars, the lists and the numbers of "Old system" come. The rows
+  are read as the platform and everything of an old file as the person: who may not read the file sees the kind and today's side only.
+  `packages/spec-model/src/old-spec-kinds.ts` says when two amounts are the same in other units, and of which kind a difference is.
+- **What a person says of them** (`decide.ts`): a row in `old_spec_decisions`, known again by the sentences of both sides (`known.ts`,
+  pure), and the open point decided with it. "The handbook is right" files a bug; an expert gets the rule in their queue, or an open
+  point. All or nothing.
 - **Events** `specs.old_specs.changed`: ids, counts and codes. Kill switch `specs.old_specs`. Tests: `old-specs/__tests__/`,
-  `packages/spec-model/src/__tests__/old-specs.test.ts`.
+  `packages/spec-model/src/__tests__/{old-specs,old-spec-kinds,old-spec-rules}.test.ts`.
 
 **The code of an old system, sorted into business and technical (OLD-2, `src/specs/code-sorts/`, migration `0432_code_sorts.sql`).**
 What people read about it: [docs/specs/business-or-technical.md](../../docs/specs/business-or-technical.md). All paths are under
@@ -1238,6 +1270,26 @@ stop a run of the kind `check`, too.
   documents and the pages what was said last.
 - Kill switch `specs.rule_verdicts`. Tests: `rule-verdicts/__tests__/`, `packages/spec-model/src/__tests__/rule-verdicts.test.ts`,
   `packages/shared/src/codebase-index/__tests__/code-around.test.ts`.
+
+**A sample of the rules, graded by experts (OLD-5, `src/specs/rule-samples/`, migration `0487_rule_samples.sql`).** What people read about it:
+[docs/specs/rule-checks.md](../../docs/specs/rule-checks.md#how-sure-can-we-be). All paths are under `/spec-projects/:projectId/rule-samples`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …?system=&sample=` | `specs.ruleSamples.get` | `specs.document.read` |
+| `GET …/plan?system=&share=&within=` | `specs.ruleSamples.plan` | `specs.document.edit` |
+| `POST …` | `specs.ruleSamples.create` | `specs.document.edit` |
+| `PATCH …/:sampleId` | `specs.ruleSamples.update` | `specs.document.edit` |
+| `POST …/:sampleId/next` | `specs.ruleSamples.next` | `specs.document.suggest`, and asked to grade |
+| `POST …/:sampleId/rules/:ruleId/grade` | `specs.ruleSamples.grade` | the same, and the rule was given to the caller |
+| `GET …/:sampleId/rules?show=` | `specs.ruleSamples.rules` | `specs.document.read`; answers of others only with `specs.document.edit` |
+
+- **The draw and the figure** are pure, in `packages/spec-model/src/rule-samples.ts`; `draw.ts` gives it the rules and the ranks (a digest of seed and rule).
+  `turn.ts` is pure too: who gets which rule, and when it is enough. `store.ts` has the rows; whoever changes a sample holds its row.
+- **What a grade does** in the project is the answer to a check of the rule (`rule-checks/service.ts`), in transactions of its own after the grade is
+  kept, and only while the rule has the words of the draw.
+- **Events** `specs.rule_sample.changed`: ids, counts and codes. Kill switch `specs.rule_samples`. Tests: `rule-samples/__tests__/`,
+  `packages/spec-model/src/__tests__/rule-samples.test.ts` (1,000 simulated samples).
 
 **An old system on one page, with its seven steps (OLD-1, `src/specs/old-system/`, migration `0435_old_systems.sql`).** What people
 read about it: [docs/specs/old-systems.md](../../docs/specs/old-systems.md). All paths are under `/spec-projects/:projectId/old-system`.
@@ -1835,13 +1887,14 @@ all under `/api/v1/orgs/:orgId`):
 
 | Method and path | Route id | Action |
 |---|---|---|
-| `POST /spec-projects/:projectId/documents` `{ kind: 'system_design', name, title, scope, categoryId?, exportPath?, repositoryId? }` | `specs.projectDocs.create` (201, `Idempotency-Key`) | `specs.spec.create` |
-| `PATCH /documents/:documentId` `{ title?, name?, scope?, categoryId?, exportPath?, repositoryId? }` | `specs.projectDocs.update` | `specs.document.edit` |
+| `POST /spec-projects/:projectId/documents` `{ kind: 'system_design', name, title, scope, categoryId?, featureId?, exportPath?, repositoryId? }` | `specs.projectDocs.create` (201, `Idempotency-Key`) | `specs.spec.create` |
+| `PATCH /documents/:documentId` `{ title?, name?, scope?, categoryId?, featureId?, exportPath?, repositoryId? }` | `specs.projectDocs.update` | `specs.document.edit` |
 | `GET /spec-projects/:projectId/design-documents?scope=` | `specs.designDocs.list` (with each document's link counts, and RPO-1's `missingHere` when other repositories may hold links missing here) | `specs.document.read` |
 | `GET /documents/:documentId/links` | `specs.designDocs.links` (the document's links with their status, its last check, and `filePath`: its file in the repository, which the web app's links are relative to) | `specs.document.read` |
 | `GET /documents/:documentId/backlinks` | `specs.designDocs.backlinks` (the documents whose links point at it) | `specs.document.read` |
 | `POST /documents/:documentId/links/check` | `specs.designDocs.check` (202: a check queued now, with the last one; 6 a minute per person) | `specs.document.read` |
 | `GET /spec-projects/:projectId/design-map?level=system\|<part>` | `specs.designMap.get` (MAP-1: the boxes, arrows, decisions and "do not touch" marks of the system or of one part, made from the design documents; `src/specs/design-map/`) | `specs.document.read` |
+| `GET /spec-projects/:projectId/design-map/marks?documentId=\|component=` | `specs.designMap.marks` (MAP-5: what is not to be touched beside a design document or a component, with the places the reader may open) | `specs.document.read` |
 | `POST /spec-projects/:projectId/design-map/from-code` | `specs.designMap.fromCode` (MAP-1: suggests the parts and arrows that the repositories show and the map does not have; 6 a minute per person, `Idempotency-Key`) | `specs.document.suggest` |
 | `POST /spec-projects/:projectId/design-map/changes` | `specs.designMap.change` (MAP-2: what a form of the map says is written into the document it belongs to: a new part or piece, another name or line, an arrow; `result` is `changed` for whoever may edit the document, else `suggested`; 409 with a `reason` when the map does not take it, `Idempotency-Key`) | `specs.document.suggest` |
 | `PUT /documents/:documentId/release` | `specs.designDocs.setRelease` (RPO-10: the release a project document describes, or none; queues a check) | `specs.document.edit` |
@@ -1867,8 +1920,10 @@ all under `/api/v1/orgs/:orgId`):
 | `GET /spec-projects/:projectId/differences/counts` | `specs.differences.counts` (how many wait for the reader, wait, are decided and gone, and the documents they are in) | `specs.project.view` |
 | `GET /spec-projects/:projectId/differences/:number` | `specs.differences.get` | `specs.project.view` |
 | `POST /spec-projects/:projectId/differences/:number/decide` `{ answer, reason?, userId?, words?, version? }` | `specs.differences.decide` (`code_wrong`, `text_wrong`, `not_a_difference` with a reason, or `asked` with a person; the same answer again changes nothing; 409 `conflict` with `details.reason` `decided`, `changed` or `gone`; audited without the words) | `specs.workItem.write` (`code_wrong`), `specs.suggestion.decide` (`text_wrong`, `not_a_difference`), either (`asked`) |
-| `POST /spec-projects/:projectId/differences/:number/hand-over` `{ userId }` | `specs.differences.handOver` (who looks after it; null: nobody) | `specs.workItem.write` or `specs.suggestion.decide` |
+| `POST /spec-projects/:projectId/differences/:number/hand-over` `{ userId, words? }` | `specs.differences.handOver` (DFT-5: who is asked from now on, with a line for them; null: whoever fits by the rule) | `specs.workItem.write` or `specs.suggestion.decide` |
 | `POST /spec-projects/:projectId/differences/:number/reopen` | `specs.differences.reopen` (takes an answer back) | `specs.workItem.write` or `specs.suggestion.decide` |
+| `GET /spec-documents/:documentId/looked-after` | `specs.differences.lookedAfter` (DFT-5: who looks after a spec, a feature or a design page, and why; nobody for guests and people of a part) | `specs.document.read` |
+| `PUT /spec-documents/:documentId/looked-after` `{ userId }` | `specs.differences.lookAfter` (chooses a person who may answer differences; null: nobody is chosen; audited `specs.looked_after.changed`) | `specs.document.edit` on the project |
 | `GET /spec-projects/:projectId/release-fixes` | `specs.releaseFixes.list` (RPO-14: the changes on release branches that the default branch does not have, the last 20 closed ones, the branches that releases name, and whether an automation watches any; `state` `off` or `ready`) | `specs.project.view` |
 | `POST /spec-projects/:projectId/release-fixes/:fixId/work-item` | `specs.releaseFixes.makeItem` (the new list; one item for a fix, however often it is asked; audited `specs.release_fixes.item_made`) | `specs.workItem.write` |
 | `POST /spec-projects/:projectId/release-fixes/:fixId/close` `{ reason }` | `specs.releaseFixes.close` (not needed on the default branch; of two people at once the first reason stays; audited without the reason) | `specs.workItem.write` |
@@ -2269,6 +2324,31 @@ stays one item of source `alarm`.
   `feedback_form_request_seconds{route="alarm"}`; `feedback.alarm_rejected`, `feedback.alarms_looked_at`, `feedback.alarm_look_failed`. Audit:
   `feedback.alarm_address_*`, and `feedback.item_created` with the actor `webhook`. Kill switch `specs.feedback_alarms`.
 
+**When it is live (FDB-3, #1925; migration `0474_theme_lives.sql`, `src/feedback/live.ts`, `lives.ts`, `tell.ts`, `told.ts`; guide
+[docs/specs/feedback.md](../../docs/specs/feedback.md#when-it-is-live))**: a theme is live, comes back, and the people who wrote are told once.
+
+| Route | Id | Who |
+|---|---|---|
+| `POST /themes/:themeId/live` `{ on?, version? }` | `specs.themes.live` (200 with the theme, also when it was live already) | `feedback.triage` |
+| `DELETE /themes/:themeId/live` | `specs.themes.notLive` | `feedback.triage` |
+| `POST /themes/:themeId/live/message` `{ live, toldAt, subject, words }` | `specs.themes.tell` (409 `conflict` with the reason `not_live`, `told_already` or `nobody`) | `feedback.triage` |
+| `DELETE /themes/:themeId/live/message` | `specs.themes.holdMessage` (it does not go out by itself) | `feedback.triage` |
+| `DELETE /feedback/:itemId/sender` | `specs.feedback.forgetSender` (the name and address, from every item of the project they stand on) | `feedback.triage` |
+
+- **What a page shows** is `live` of a theme's own answer: `now`, `back`, `told` and `tell` (null for who may not send), and `liveSince` in the list.
+  None of it says who wrote or what their address is.
+- **When it is live** (`settleLive`, inside `lookAtTheme`, ten seconds after a change): every work item of the theme is Done and in a release that is
+  out. A merged pull request alone never says it. A person says it with the route, or with the status `shipped`.
+- **Who is told** (`audienceOf`): who wrote before it was live, or on an older version than the fix. Outsiders only with `submitter.agreedAt`; members in Nexgile
+  (`specs.feedback.live`); reports through a ticket are listed, for a person to answer there.
+- **Once**: `feedback_told_items` has a unique key for a report and a theme, and one for a report as a whole. All of it runs under the theme's row lock.
+- **The email** `feedback.live` goes through the outbox. The sender asks `mayStillTell` before it and writes what became of it with `noteTold`, in the
+  transaction of its own row. Its link (`UnsubscribeScope` `feedback`) deletes the address; the copies in the outbox go with the job `feedback.forget_emails`.
+- **By itself** (`feedback_forms.tell_by_itself`, only after a person sent one in the project): the job `feedback.tell_by_itself`, ten minutes after it is live,
+  with words that name nothing of the team's. A theme that a person marked as live always waits for a person.
+- **Activity, audit and logs**: `specs.feedback.theme_live`, `.theme_not_live`, `.theme_back`, `.people_told`, `feedback.sender_forgotten`: numbers only. Kill switch
+  `specs.feedback_told`.
+
 **Suggest themes (SAG-05, `src/feedback/group-feedback-kind.ts`, `proposals.ts`, `theme-proposal-routes.ts`)**: the
 kind `group_feedback`, created only by `POST /spec-projects/:projectId/feedback/suggest-themes`
 (`specs.feedback.suggestThemes`, `feedback.triage`, 202 `{ job }`, 10 an hour per person; 422 `invalid_target` with
@@ -2625,6 +2705,16 @@ the same as a chat that is not there, to project members, admins and other organ
   caps (workflow-caps.ts). `GET …/messages/:messageId/helpers/:helperId` is one with what it told the agent, `POST …/stop` ends it
   (60 a minute, 503 `unavailable` while the runner cannot be told); both are the chat owner's, 404 for anybody else. Titles
   and results are neither logged, audited nor in a shared copy.
+- **Going on in a new chat** (LIV-6, conversation.ts, summary.ts, summary-turn.ts, migrations `0485_agent_chat_continued.sql` and
+  `0486_agent_chat_continued_index.sql`, [ask-the-agent.md](../../docs/specs/ask-the-agent.md#going-on-in-a-new-chat)):
+  `GET …/:chatId/memory` (600 a minute) says how much of the chat the next answer gets: it reads the chat as `prepare` does, for the same
+  model and without the same files, and asks the same `agentChatMemoryOf` as the prompt. `POST …/:chatId/continue` (30 an hour, 409
+  `chat_empty` and `turn_in_progress`, 403 with `specs.agent_chat` off, and every limit of a question) makes, under the old chat's lock,
+  one new chat with `continued_from` and a turn with `summary`: `connectionOf` names the quick model (`quickModelOf`), the request has
+  `reads: { places: [] }` and no `mcp`, and its end (`endOfSummary`) keeps text and citations only. Pressed again before somebody asked in
+  the new chat it answers with that chat, and writes a summary that failed again. `PATCH …/:chatId/summary` corrects it before the first
+  question (409 `summary_closed` afterwards). Every later turn's prompt has the summary before the conversation (`summaryOf`), the first
+  one in a new session. All three are the chat owner's, 404 for anybody else.
 - **Queue and steer** (AGT-9, queue.ts, migration `0140_agent_chat_queue.sql`): a send while an answer streams needs
   `delivery` (409 `turn_in_progress` without it, 400 with `answers`) and the kill switch `specs.agent_chat_queue` (403
   `feature_disabled`). In the chat's lock it checks that at most `AGENT_CHAT_LIMITS.queuedPerChat` (3) messages wait
@@ -3325,8 +3415,8 @@ do the same: only the read differs.
 | Method and path | Route id | Action |
 |---|---|---|
 | `GET /work-items/:key/pull-requests` | `specs.workItems.pullRequests` → `{ items: [{ id, ref, origin, createdBy, createdAt }] }` | `specs.project.view` |
-| `GET /spec-projects/:projectId/settings` | `specs.projects.settings` → `{ prSync, pullRequests: { lastDeliveryAt, repositories } }` | `specs.project.view` |
-| `PATCH /spec-projects/:projectId/settings` `{ prSync: { moveItems?, doneOnMerge?, commentOnPr? } }` | `specs.projects.updateSettings` | `specs.project.manage` |
+| `GET /spec-projects/:projectId/settings` | `specs.projects.settings` → `{ prSync, runVideos, pullRequests: { lastDeliveryAt, repositories } }` | `specs.project.view` |
+| `PATCH /spec-projects/:projectId/settings` `{ prSync?: { moveItems?, doneOnMerge?, commentOnPr? }, runVideos?: { days?, pictureInPullRequest? } }` | `specs.projects.updateSettings` | `specs.project.manage` |
 | `POST /spec-projects/:projectId/repositories/:repositoryId/rescan` | `specs.repositories.rescan` (202 → `{ repositoryId, rescannedAt, rescanAvailableAt }`; 429 `rescan_too_soon` with `Retry-After` within 10 minutes) | `specs.repositories.manage` |
 
 A link's `ref` holds its host (`provider`, absent for GitHub) and that host's `title`, `state`, `checks`, `review`, `headRef`, `author`, `updatedAt` and `mergedAt` once
@@ -3334,7 +3424,8 @@ the pull request was read, and `staleSince` while the host does not return it ("
 settings says whether the comment can be written there (`canComment`: the installation grants pull requests write, or the
 connection's token may), and when it was last re-scanned. An item's history (`GET …/events`) names the pull request of a
 change that one made in `sourceRef`. Audit:
-`specs.pr_sync.settings_changed` (which switches, and all three as they are now) and `specs.pr_sync.rescanned`.
+`specs.pr_sync.settings_changed` (which switches, and all three as they are now), `specs.run_videos.settings_changed` (CWK-5: how long the videos of
+runs are kept, and whether the first picture stands in the pull request) and `specs.pr_sync.rescanned`.
 
 Metrics: `specs_pr_sync_deliveries_total{result}`, `specs_pr_sync_latency_seconds`,
 `specs_pr_sync_graphql_calls_total{status}`, `specs_pr_sync_host_reads_total{provider,status}`,
@@ -3398,6 +3489,9 @@ per run. How it works for people: [docs/specs/run-in-cloud.md](../../docs/specs/
   pull request at whichever Git host it is (`tellPullRequest` of `pull-request-text.ts`), each once: how it was tried out in its first lines, and what the
   second agent's checks left under "Left for you". Both parts are written at once, and only here. `askedOf` is the one place that says which
   lines a run was asked for, and what each of them is of.
+- `films/` (CWK-5): the film of a try, one for the last try of each round (`work_item_run_films`). `receive.ts` takes it from the workspace's runner in parts,
+  again and in any order; `store.ts` finds the film of a try by its moment (either may come first) and says what is told of it (`filmNote`); `routes.ts` gives it to
+  whoever may see the run, with a link of 15 minutes for the video, and the first picture to a Git host; `keep.ts` ends what is over, once a day.
 - `start-cloud-task.ts`: `startCloudTask` for SAG-04's automations, as the person the automation runs as (`runAs`):
   with `workItemId`, `createCloudRun` with `source: 'automation'`; without, `createCloudTaskRun`, a run with no item
   whose thread's task is the prompt (title: its first line; `task_prompt` is set to null once the run is running or

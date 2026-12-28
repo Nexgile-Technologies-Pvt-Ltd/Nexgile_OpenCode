@@ -5,7 +5,7 @@
 import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import { type AgentPackage, walkSteps } from '@nexgile/agent-spec/schema'
 import { textOfSummary } from '../agent-step/index.ts'
-import { type CaseFiles, filesOf, type InputFile, MOST_FILES, MOST_OF_A_FILE, textOfFile } from '../agent-step/input-files.ts'
+import { type CaseFiles, filesOf, type InputFile, MOST_FILES, MOST_OF_ALL_FILES, mostOf, textOfFile } from '../agent-step/input-files.ts'
 import type { ContentChecks, Json, JsonObject, RunEvent } from '../contracts/index.ts'
 import type { StoredChatTurns } from '../conversations/index.ts'
 import { TalkTexts } from '../conversations/texts.ts'
@@ -104,7 +104,7 @@ async function textsOf(files: readonly InputFile[], scope: { areaId: string; cas
   const found = new Map<string, { name: string; text?: string }>()
   for (const file of files.slice(0, MOST_FILES)) {
     const kept = await reader.read(scope, file.id, signal)
-    if (kept) found.set(file.id, { name: kept.name, ...(kept.kind === 'text' && { text: textOfFile(file, kept, MOST_OF_A_FILE).text }) })
+    if (kept) found.set(file.id, { name: kept.name, ...(kept.kind === 'text' && { text: textOfFile(file, kept, mostOf(kept, MOST_OF_ALL_FILES)).text }) })
   }
   return found as GivenFiles
 }

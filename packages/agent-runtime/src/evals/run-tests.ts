@@ -45,7 +45,7 @@ export async function runTests(bench: Bench, pkg: AgentPackage, { only, runs = 1
         return runTest(bench, pkg, test, options)
       }
       // a system that all cases share would show one case what another one did
-      results[index] = await (hasOwnSystems ? done() : turns.take(done))
+      results[index] = await (hasOwnSystems || test.recorded ? done() : turns.take(done))
       onResult?.(results[index]!)
     }
   }

@@ -2,7 +2,7 @@
 name: compare-old-specs
 description: "Use when the person asks to compare old specs (earlier specs, requirements or PRDs kept as knowledge files) with the project's current documents, or what an old spec says against them: reads each old spec, finds every statement that a current feature, requirements or design document contradicts, and raises it with the old file and section: as an open point for a rule of a feature, else as a comment on the current document's passage. Never edits, and never takes either side."
 category: knowledge
-version: 3
+version: 4
 ---
 
 # Compare old specs
@@ -35,7 +35,7 @@ Call `list_document_comments` on each current document you compare (open threads
 
 Go through each old spec section by section. For each statement (a rule, a number, a limit, a role, a channel, an order of steps), find what the current documents say about the same thing, and decide which of these it is:
 
-- **Disagrees:** a current document says something that the old statement does not allow: another number, limit, duration, role, channel or result.
+- **Disagrees:** a current document says something that the old statement does not allow: another number, limit, duration, role, channel or result. Say in what: **another value** (a number, an amount, a length of time), **another condition** (it depends on another field, or has another exception or edge: "more than 10,000" and "from 10,000"), or **another period** (another day, from another day, in another rhythm). The same quantity in another unit is no disagreement: 24 months are 2 years, 10 thousand is 10,000.
 - **Agrees:** a current document says the same, in other words or with more detail (how it is built, how often a job runs). Say nothing, and do not work out an edge case of how it is built to find a difference: that is a question about the design, not about the old spec.
 - **Only in the old spec:** no current document says anything about it. Do not raise it: list it in your answer, for the team to decide whether it still holds.
 
@@ -48,7 +48,7 @@ The old spec is never more right than the current document, nor less: they are t
 - `kind`: `behaviour`, and `title`: the question both answer, in plain words, such as "How long may a booking last?";
 - `rule`: `documentId`, the id of the feature document, and `rule`: the id the line begins with (`REQ-BOO-002`), or the whole line, copied, when it has none;
 - `sides`: what speaks against the rule: one entry for each old statement, also when they stand in several old specs (at most 5), with `fileId` of the old spec, `section`, and `quote`: the statement copied word for word from one paragraph;
-- `note`: one or two sentences on what depends on it. Do not say which one is right.
+- `note`: one or two sentences: whether it is another value, another condition or another period, what the old statement says nothing about when the rule has a condition that it does not mention, and what depends on it. Do not say which one is right.
 
 The team sees the rule, with its lines of code when it has any, beside the old statement under **Open points**, and decides there: the rule stays, the product has to change, or nobody knows yet. When the answer says that a point is there already, nothing was added: list it in your answer as already raised, or as decided when a person decided it.
 

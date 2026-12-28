@@ -21,7 +21,8 @@ import { signInNew } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { chooseMode, documentActions, runDocumentAction, runSelectionAction, selectionActions } from './support/document-actions.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, showThisPage, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { commentsBeside, showTab } from './support/side-panel.ts'
 import { caretAtEndOf, documentText, editorContent, lockDocument, seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
 const EDDIE = 'editor@acme.test'
@@ -227,7 +228,7 @@ test('an approval: two people are asked and each has a card; approve, take it ba
   for (const who of [page, adam.page]) {
     await openShown(who, team, url(), ready(who))
     await expect(card(who, 'approve-requirements')).toBeVisible()
-    await showThisPage(who)
+    await showTab(who, 'connections')
     await expect(card(who, 'approve-requirements')).toBeVisible()
   }
   await expectNoSeriousViolations(page)
@@ -378,6 +379,40 @@ test('selected text has one small bar: bold, a link, a comment, the agent, a wor
   expect(await storedMarkdown(team, requirements)).toContain(SENTENCE)
 })
 
+test('the bar at selected text leaves the buttons of a change free: above the words, or below the card where there is no room above', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, TEAM)
+  const { url, requirements } = await shop(team, `${TEXT}\n${Array.from({ length: 40 }, (_, n) => `Line ${n + 1} of the notes.\n`).join('\n')}`)
+  await clientOf(team).call('specs.suggestions.create', { params: { orgId: team.orgId, documentId: requirements }, body: { kind: 'replace', anchor: { quote: { exact: 'ninety days' } }, text: 'thirty days' } })
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await openShown(page, team, url(), ready(page))
+  const change = page.locator('[data-change-card]')
+  await expect(change).toBeVisible({ timeout: 20_000 })
+  const line = editorContent(page).locator('p', { hasText: 'The shop keeps' })
+  /** Where the bar is: above the line of the words, below the card of the change, or on it. */
+  const where = async () => {
+    const [own, card, words] = await Promise.all([atText(page).boundingBox(), change.boundingBox(), line.boundingBox()])
+    if (!own || !card || !words) return 'gone'
+    return own.y + own.height <= words.y + 6 ? 'above' : own.y >= card.y + card.height ? 'below' : 'on it'
+  }
+  await selectText(page, 'The shop keeps')
+  await expect(atText(page)).toBeVisible()
+  await expect.poll(where).toBe('above')
+  await expectNoSeriousViolations(page)
+
+  // the line is the first one that is seen
+  await page.keyboard.press('ArrowRight')
+  await expect(atText(page)).toHaveCount(0)
+  const atTop = () => line.evaluate((element) => element.closest('[data-frame-scroll]')!.scrollBy(0, element.getBoundingClientRect().top - element.closest('[data-frame-scroll]')!.getBoundingClientRect().top - 4))
+  await atTop()
+  await selectText(page, 'the basket of')
+  await expect(atText(page)).toBeVisible()
+  await expect.poll(where).toBe('below')
+  // the card goes while the words stay selected: the bar is back at them
+  await change.locator('[data-change-decision="accept"]').click()
+  await expect(change).toHaveCount(0)
+  await expect(line).toContainText('for thirty days.')
+})
+
 test('"/" in the text opens the list of what can be added', async ({ page, browser, specsTeam }) => {
   test.setTimeout(150_000)
   const team = await specsTeam(browser, TEAM)
@@ -473,7 +508,7 @@ test('who may do less finds less, and nothing that would fail: Viewer, guest, Ad
   await guest.goto(url())
   await expect(ready(guest)).toBeVisible({ timeout: 30_000 })
   await expect(bar(guest).locator('[data-document-action], [data-connections-button]')).toHaveCount(0)
-  await showThisPage(guest)
+  await commentsBeside(guest)
   await dots(guest).click()
   await expect(menu(guest)).toBeVisible()
   await expect(entry(guest, '[data-item-rename], [data-item-delete], [data-part-move], [data-step-action], [data-approval-policy-open], [data-request-ask], [data-repo-export], [data-document-action^="agent."], [data-document-action="shares.share"]')).toHaveCount(0)
@@ -493,7 +528,8 @@ test('the server refuses, and answers that take three seconds: said at the bar, 
   await caretAtEndOf(page, SENTENCE)
   await page.keyboard.type(' Unsent words.')
 
-  const versions = new RegExp(`/documents/${requirements}/versions`)
+  // what Compare asks for; the tab History reads more of them, for its counter
+  const versions = new RegExp(`/documents/${requirements}/versions\\?limit=2$`)
   const asked: string[] = []
   consoleGuard.allow(/status of 503/)
   await page.route(versions, async (route) => {

@@ -13,13 +13,15 @@ import { comparable, ConditionField, fieldsOf, INPUT, itemsOf, Labelled, textOf,
 export interface AskedFieldsProps {
   content: Fields
   disabled: boolean
+  /** The column that the person came for, which is there however many stand before it. */
+  aboutColumn?: string | null
   onChange(content: Record<string, unknown>): void
 }
 
 /** So many columns are drawn at first: each has a dozen fields. */
 const ROWS = 30
 
-export function TableFields({ content, disabled, onChange }: AskedFieldsProps) {
+export function TableFields({ content, disabled, aboutColumn = null, onChange }: AskedFieldsProps) {
   const { t } = useTranslation()
   const id = useId()
   const [words, setWords] = useState('')
@@ -27,6 +29,7 @@ export function TableFields({ content, disabled, onChange }: AskedFieldsProps) {
   const wanted = useDeferredValue(words).normalize('NFC').trim().toLowerCase()
   const columns = useMemo(() => Object.entries(fieldsOf(content.fields)).map(([name, value]) => [name, fieldsOf(value)] as const), [content.fields])
   const found = wanted === '' ? columns : columns.filter(([name, { title, column }]) => `${name}\n${textOf(title)}\n${textOf(column)}`.normalize('NFC').toLowerCase().includes(wanted))
+  const drawn = Math.max(rows, wanted === '' && aboutColumn !== null ? found.findIndex(([name]) => name === aboutColumn) + 1 : 0)
   const setColumn = (name: string, next: Fields) => onChange({ ...content, fields: { ...fieldsOf(content.fields), [name]: next } })
   return (
     <>
@@ -37,9 +40,9 @@ export function TableFields({ content, disabled, onChange }: AskedFieldsProps) {
           <Labelled label={t('studio.map.questions.form.findColumn')}>{(ids) => <input {...ids} type="search" dir="auto" value={words} onChange={({ target }) => { setWords(target.value); setRows(ROWS) }} className={INPUT} data-find-column="" />}</Labelled>
         )}
         <ul role="list" className="flex min-w-0 flex-col gap-3">
-          {found.slice(0, rows).map(([name, field]) => <ColumnForm key={name} name={name} field={field} disabled={disabled} onChange={(next) => setColumn(name, next)} />)}
+          {found.slice(0, drawn).map(([name, field]) => <ColumnForm key={name} name={name} field={field} disabled={disabled} onChange={(next) => setColumn(name, next)} />)}
         </ul>
-        {found.length > rows && <MoreButton reading={false} onMore={() => setRows(rows + ROWS)} className="self-start">{t('studio.map.more', { number: formatNumber(found.length - rows) })}</MoreButton>}
+        {found.length > drawn && <MoreButton reading={false} onMore={() => setRows(drawn + ROWS)} className="self-start">{t('studio.map.more', { number: formatNumber(found.length - drawn) })}</MoreButton>}
       </section>
     </>
   )
@@ -154,7 +157,7 @@ function RolesForm({ content, disabled, onChange }: AskedFieldsProps) {
           return (
             <li key={index} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-3" data-role-form={index}>
               <div className="flex min-w-0 flex-wrap items-end gap-3">
-                <div className="min-w-0 flex-1 basis-40"><Labelled label={t('studio.map.questions.form.role')}>{(ids) => <input {...ids} type="text" dir="ltr" autoComplete="off" spellCheck={false} maxLength={64} value={role} disabled={disabled} onChange={({ target }) => change(index, { ...one, who: `role:${target.value.trim()}` })} className={INPUT} data-role-name="" />}</Labelled></div>
+                <div className="min-w-0 flex-1 basis-40"><Labelled label={t('studio.map.questions.form.role')}>{(ids) => <input {...ids} type="text" dir="ltr" autoComplete="off" spellCheck={false} maxLength={64} value={role} disabled={disabled} onChange={({ target }) => change(index, { ...one, who: `role:${target.value.trim()}` })} className={INPUT} data-role-name="" data-answer-here="" />}</Labelled></div>
                 <div className="min-w-0"><Labelled label={t('studio.map.questions.rows.rows')}>{(ids) => (
                   <select {...ids} value={isAll ? 'all' : 'some'} disabled={disabled} onChange={({ target }) => { const { all: _all, where: _where, ...others } = one; change(index, target.value === 'all' ? { ...others, all: true } : { ...others, where: '' }) }} className={`${FIELD} h-9`} data-role-rows="">
                     <option value="all">{t('studio.map.questions.rows.all')}</option>
@@ -168,7 +171,7 @@ function RolesForm({ content, disabled, onChange }: AskedFieldsProps) {
           )
         })}
       </ul>
-      <div><SecondaryButton disabled={disabled} onClick={() => setRows([...rows, NO_ROLE])} data-add-role="">{t('studio.map.questions.form.addRole')}</SecondaryButton></div>
+      <div><SecondaryButton disabled={disabled} onClick={() => setRows([...rows, NO_ROLE])} data-add-role="" data-answer-here="">{t('studio.map.questions.form.addRole')}</SecondaryButton></div>
       <div className="grid min-w-0 gap-3 sm:grid-cols-3">
         <WordsField name="questions-also" label={t('studio.form.label.questions_also')} hint={t('studio.map.questions.form.comma')} value={itemsOf(questions.also)} disabled={disabled} onChange={(words) => say(withField(questions, 'also', words.length > 0 ? words : undefined))} />
         <Labelled label={t('studio.form.label.questions_connection')}>{(ids) => <input {...ids} type="text" dir="ltr" autoComplete="off" spellCheck={false} maxLength={64} value={textOf(questions.connection)} disabled={disabled} onChange={({ target }) => say({ ...questions, connection: target.value.trim() })} className={INPUT} data-questions-connection="" />}</Labelled>

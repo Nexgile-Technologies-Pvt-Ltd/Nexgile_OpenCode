@@ -56,3 +56,16 @@ export function simpleFormula(formula: string): { how: SimpleFormula; column: st
   return { how: one, column: one === 'count' ? null : column ?? '' }
 }
 export const formulaText = (how: SimpleFormula, column: string | null): string => (how === 'count' ? 'count()' : `${how}(${column ?? ''})`)
+
+// --- Amounts ----------------------------------------------------------------------------------------------------------------------------------
+
+/** `4,812,330.10`, `4.812.330,10`, `4 812 330.10` and `4'812'330` as the plain number of the file. Null: it is none. One comma with three digits behind it stands between thousands. */
+export function amountOf(typed: string): string | null {
+  const [, sign, body] = /^([-−+]?)\s*(.+)$/.exec(typed.trim().replace(/[\u00A0\u202F\u2009]/g, ' ')) ?? []
+  if (body === undefined) return null
+  const plain = /^\d+(?:\.\d+)?$/.test(body) ? body
+    : /^\d{1,3}(?:([, '’])\d{3})(?:\1\d{3})*(?:\.\d+)?$/.test(body) ? body.replace(/[, '’]/g, '')
+    : /^\d{1,3}(?:([. '’])\d{3})(?:\1\d{3})*,\d+$/.test(body) || /^\d{1,3}(?:\.\d{3}){2,}$/.test(body) ? body.replace(/[. '’]/g, '').replace(',', '.')
+    : /^\d+,\d+$/.test(body) ? body.replace(',', '.') : null
+  return plain && `${sign === '' || sign === '+' ? '' : '-'}${plain}`
+}

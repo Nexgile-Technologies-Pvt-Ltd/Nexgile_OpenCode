@@ -4,7 +4,7 @@
  * The types of the kit are written by hand. That this file compiles shows that they take each value that the format takes.
  * It is no sensible process: the format can read it, and its checks find a lot in it (an action on a draft, no policy).
  */
-import { action, agent, agentPackage, date, dateTime, email, fields, file, judge, link, list, money, number, object, read, role, rule, sql, testCase, time, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, date, dateTime, email, fields, file, judge, kept, link, list, money, number, object, read, role, rule, sql, testCase, time, workflow } from '@nexgile/adk'
 import { JUDGE_LANGUAGES, READY_JUDGES } from '@nexgile/agent-spec/schema'
 
 const LEAD = role('store-lead')
@@ -127,10 +127,12 @@ export const keeper = agent('keeper', {
   tools: [hasPart],
   input: PART_ID,
   output: { there: 'boolean' },
-  chat: { openTo: [role('employee')], timeZone: 'UTC', keep: '1d', maxTurns: 5, budget: { money: money('0.50', 'EUR') }, history: { older: 'left_out' } },
+  chat: { openTo: [role('employee')], timeZone: 'UTC', keep: '1d', maxTurns: 5, budget: { money: money('0.50', 'EUR') }, history: { older: 'left_out' }, examples: ['Is the part there?'] },
   budget: { money: money('0.10', 'EUR') },
   maxModelCalls: 5,
 })
+
+const counted = kept('counted', { entries: 'integer', keep: '30d' })
 
 export const store = workflow(
   'store',
@@ -142,6 +144,7 @@ export const store = workflow(
       { id: 'at-night', kind: 'schedule', cron: '0 3 * * *', whenMissed: 'never', input: { partId: 'all' } },
     ],
     input: PART_ID,
+    kept: [counted],
     deadline: '1d',
   },
   (w) => {
@@ -158,6 +161,7 @@ export const store = workflow(
       mail: { texts: { en: { subject: 'Is the part there?', text: 'Please look.', fields: { there: { label: 'Is it there?', help: 'In your store.', options: { yes: 'Yes, it is' } } } } }, allow: ['amount', 'person', 'text'] },
       outside: { people: [{ email: 'store@partner.test' }], files: ['${input.photo}'] },
     })
+    w.remember('count', counted, { put: 7 })
     w.end('stored')
   },
 )
@@ -169,7 +173,8 @@ export const waits = testCase('waits', {
   input: { partId: 'p-1' },
   answers: [{ step: 'put', by: LEAD, answer: 'yes' }],
   faults: FAULTS.map((fault) => ({ connection: 'stock', fault })),
-  expect: { state: 'waiting' },
+  kept: [{ name: counted, has: [7] }],
+  expect: { state: 'waiting', kept: [{ name: counted, has: [7], hasNot: [8] }] },
 })
 
 // --- Judges ----------------------------------------------------------------------------------------------------------------------------------

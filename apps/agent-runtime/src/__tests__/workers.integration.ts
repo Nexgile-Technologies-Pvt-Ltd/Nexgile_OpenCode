@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PROBE, started, until, type StartedWorker } from '@nexgile/adk/worker/__tests__'
+import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { listConnections, listSecrets } from '@nexgile/agent-runtime/store'
 import { addTestRun, addTestRelease } from '@nexgile/agent-runtime/store/testing'
 import type { AskedCall, CallInput } from '@nexgile/agent-runtime/workers'
@@ -74,9 +75,14 @@ describe('the connection of a worker in the settings', () => {
     expect(t.lines.filter(({ event }) => event === 'connection_secret_missing')).toMatchObject([{ field: 'areas.finance.connections.probe.secrets.lost', why: 'The variable "NOT_THERE" is not set.' }])
     // what the page of the connections says of it
     const listed = (await call(program, admin, 'GET', '/api/v1/areas/finance/connections')).body
-    expect(listed.connections.find(({ name }: { name: string }) => name === 'probe')).toEqual({ name: 'probe', kind: 'worker', pausedAt: null, isOfPeople: false, secret: null })
+    expect(listed.connections.find(({ name }: { name: string }) => name === 'probe')).toEqual({
+      name: 'probe', kind: 'worker', pausedAt: null, isOfPeople: false, secret: null,
+      functionSecrets: [{ name: 'table', source: 'environment', kept: null }, { name: 'bank', source: 'file', kept: null }, { name: 'lost', source: 'environment', kept: null }],
+    })
     expect(listed.unused).toEqual([])
-    expect((await call(program, admin, 'PUT', '/api/v1/areas/finance/connections/probe/secret', { value: 'x' })).status).toBe(409)
+    // each function has its own, and where the file says that they lie, a page puts none
+    const put = async (body: JsonObject) => (await call(program, admin, 'PUT', '/api/v1/areas/finance/connections/probe/secret', body)).status
+    expect([await put({ value: 'x' }), await put({ parts: { bank: 'x' } }), await put({ parts: { strange: 'x' } })]).toEqual([400, 409, 400])
   })
 
   test('a secret that the settings do not name any more is gone at the next start, and a connection can have its name', async () => {

@@ -108,7 +108,7 @@ import { writeDocumentVersion } from '../collab/versions.ts'
 import { textOfBytes } from '../contracts/repository.ts'
 import { createContract } from '../contracts/store.ts'
 import { categoryIdByName } from '../design-docs/categories.ts'
-import { createProjectDoc, type CreateProjectDocInput } from '../project-docs.ts'
+import { createProjectDoc, featureWithoutDesign, type CreateProjectDocInput } from '../project-docs.ts'
 import { countImportable, importConfirmations } from '../rule-confirmations.ts'
 import { createSpec, getProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { placeImported } from '../folders/service.ts'
@@ -1426,8 +1426,10 @@ async function applyNewSteering(c: ApplyContext, f: SpecImportFile): Promise<voi
         const front = designFrontMatterOf(text)
         // DOC-3: a category document joins the project's category of the same name (in any case), else it is an overview
         const categoryId = front.scope === 'category' && front.category ? await categoryIdByName(tx, row.projectId, front.category) : null
-        const scope = front.scope === 'category' ? (categoryId ? 'category' : 'overview') : (front.scope ?? 'overview')
-        input = { kind: 'system_design', name: designNameOf(name), title: designNameOf(name), scope, ...(categoryId ? { categoryId } : {}), exportPath: f.path, repositoryId: c.repo.id }
+        // MAP-4: the design of a feature joins the feature of the name it says, when that one has none; else it is an overview too
+        const featureId = front.feature === undefined ? null : await featureWithoutDesign(tx, row.projectId, front.feature)
+        const scope = front.scope === 'category' ? (categoryId ? 'category' : 'overview') : front.scope === 'feature' ? (featureId ? 'feature' : 'overview') : (front.scope ?? 'overview')
+        input = { kind: 'system_design', name: designNameOf(name), title: designNameOf(name), scope, ...(categoryId ? { categoryId } : {}), ...(featureId ? { featureId } : {}), exportPath: f.path, repositoryId: c.repo.id }
       } else {
         input = { kind: newSteeringKind(name), name, title: starterProjectDoc(name)?.title ?? name }
       }
@@ -1615,7 +1617,9 @@ export async function applyImport(env: ApplyImportEnv, input: ApplyImport): Prom
         const made = await specsMade(c, todo)
         const newSpecs = new Map<string, SpecImportFile[]>()
         for (const f of todo) if (f.status === 'new' && f.spec !== null && !made.has(f.spec)) newSpecs.set(f.spec, [...(newSpecs.get(f.spec) ?? []), f])
-        for (const f of todo) {
+        // MAP-4: the design of a feature names it, so it comes after the features
+        const isDesignOfFeature = (f: SpecImportFile) => f.status === 'new' && f.kind === 'system_design' && designFrontMatterOf(c.texts.get(f.path) ?? '').feature !== undefined
+        for (const f of [...todo.filter((f) => !isDesignOfFeature(f)), ...todo.filter(isDesignOfFeature)]) {
           if (f.spec !== null && newSpecs.has(f.spec)) {
             const files = newSpecs.get(f.spec)!
             newSpecs.delete(f.spec)

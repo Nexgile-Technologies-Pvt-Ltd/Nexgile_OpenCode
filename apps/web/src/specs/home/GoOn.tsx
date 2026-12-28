@@ -20,9 +20,9 @@ export function GoOnView({ recents, opened, now, locale }: { recents: readonly R
         : (
             <ul className="flex min-w-0 flex-col divide-y divide-border border-t border-border">
               {entries.map(({ id: entry, icon: Icon, itemKey, name, detail, isUrgent, href }) => (
-                <li key={entry} className="relative flex min-w-0 items-start gap-2.5 py-2.5" data-home-recent={entry}>
+                <li key={entry} className="relative flex min-w-0 items-start gap-2.5 py-2.5 max-sm:min-h-11 pointer-coarse:min-h-11" data-home-recent={entry}>
                   <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-foreground/70" />
-                  <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 max-sm:min-h-11 pointer-coarse:min-h-11">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                     <ShellLink
                       href={href}
                       className="min-w-0 max-w-full rounded-sm text-label no-underline underline-offset-2 wrap-anywhere hover:underline after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-accent"

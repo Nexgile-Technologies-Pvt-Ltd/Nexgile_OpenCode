@@ -228,6 +228,9 @@ An example of `.nexgile/start.json`:
 - It uses made-up data only. When the application needs a database, start it in `setup` or `start`. The application itself reaches what the
   commands of its workspace reach, and no more.
 - A round starts the application at most 8 times, and each try takes at most 15 minutes. The application is stopped after each.
+- What the agent costs belongs to the budget of the run. When that is used up at the end of the run, the try ends with what was found until then.
+- When the application ends while it is tried, what was found until then stays, and the other lines say that it ended. A page whose script never
+  ends is freed after 40 seconds, and the agent goes on with the next line.
 
 ### Ask for a change
 

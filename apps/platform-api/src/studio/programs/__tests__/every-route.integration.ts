@@ -26,7 +26,9 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
   signing_key: 'signing.setKey signing.update',
   members: `
     access.get access.open access.find access.add access.change access.remove access.settings access.updateSettings access.shut access.letIn
-    groups.list groups.create groups.get groups.find groups.update groups.delete groups.add groups.remove notes.people`,
+    groups.list groups.create groups.get groups.find groups.update groups.delete groups.add groups.remove notes.people
+    units.create units.sight units.get units.rename units.lookAtMove units.move units.lookAtClose units.close units.people units.find units.addPerson units.changePerson units.removePerson
+    units.rules units.setRules units.placeProject units.placeRuntime units.placeText units.placeEntry`,
   unlock: 'locks.lock locks.unlock tests.updateSet tests.deleteSet tests.decide tests.lock',
   marks: 'judges.mark',
   store: 'store.delete store.withdraw store.bringBack store.decide',

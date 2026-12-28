@@ -5,6 +5,7 @@
 import type { JudgeResult, ModelJudge } from '@nexgile/agent-spec/judges'
 import type { AgentPackage, Fault, PackageTest, TestFile } from '@nexgile/agent-spec/schema'
 import type { ActionResult, AttemptState, Clock, Decimal, Json, JsonObject, Problem } from '../contracts/index.ts'
+import type { AskedKept, KeptAtTheEnd } from '../kept-values/index.ts'
 import type { Change } from './changes.ts'
 
 /** Something that goes wrong on purpose in the next calls. */
@@ -111,8 +112,12 @@ export interface Room {
   /** Asks a system through a read of the package, as nobody of the run does. */
   read(read: string, input: JsonObject): Promise<ActionResult>
   facts(runId: string): Promise<RunFacts>
+  /** What the workflows keep for their next runs, and what of it the runs of this case have changed. */
+  kept(asked: readonly AskedKept[]): Promise<KeptAtTheEnd>
   /** Asked only when somebody judges what an agent wrote. */
   evidence(runId: string): Promise<Evidence>
+  /** What the person who wrote the test should know of the systems of this room, such as an answer that nobody recorded. */
+  notes?(): readonly string[]
   /** The same value with what the area hides in it, for a judge that is a program. */
   reveal(runId: string, value: Json): Promise<Json>
   /** Ends what is still open, and takes the room away. */
@@ -161,7 +166,7 @@ export interface Judge {
 }
 
 /** What can be wrong, in the order of its worth: the end in the systems counts more than what somebody says about it. */
-export const CHECKS = ['system', 'action', 'other_change', 'answer', 'state', 'output', 'judge'] as const
+export const CHECKS = ['system', 'action', 'other_change', 'kept', 'answer', 'state', 'output', 'judge'] as const
 export type CheckKind = (typeof CHECKS)[number]
 
 export interface Failure {

@@ -5,6 +5,7 @@
 import { ChannelProblem, linkAddress } from '@nexgile/agent-runtime/channels'
 import { listChannels, listWhoIsWho } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
+import { hasFeature } from '../features.ts'
 import { MAX_BODY } from '../http/body.ts'
 import type { PersonCaller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
@@ -74,7 +75,7 @@ export const channelRoutes = [
         throw err
       })
       if (taken.kind === 'not_proven') throw notProven()
-      return taken.kind === 'answer' ? new Response(taken.body, { headers: { 'content-type': taken.type } }) : new Response(null)
+      return taken.kind === 'answer' ? new Response(taken.body, { status: taken.status ?? 200, headers: { 'content-type': taken.type } }) : new Response(null)
     },
   }),
   route({
@@ -89,8 +90,8 @@ export const channelRoutes = [
         z.object({
           channel: z.string(),
           title: z.string(),
-          /** `not_tried`: nothing was asked of the chat program yet. `login`: it does not take the login of the bot. `away`: it does not answer. */
-          state: z.enum(['not_tried', 'works', 'login', 'away']),
+          /** `no_secret`: nobody has given the bot what it signs in with. `not_tried`: nothing was asked of the chat program yet. `login`: it does not take the login of the bot. `away`: it does not answer. */
+          state: z.enum(['no_secret', 'not_tried', 'works', 'login', 'away']),
           stateAt: Time,
           /** The name of the bot and of its tenant or workspace, when the chat program has said them. */
           bot: z.string().nullable(),
@@ -108,14 +109,20 @@ export const channelRoutes = [
           refusedAt: Time.nullable(),
         }),
       ),
+      /** Chat programs that nobody has set up, where a page can do it. */
+      others: z.array(z.object({ channel: z.string(), title: z.string() })),
     }),
     async handle({ runtime, area }) {
       const titles = channelsIn(runtime, area)
       const { origin, path } = runtime.settings.address
-      const [rows, agents] = [await runtime.store.inArea(area, listChannels, 'channels.list'), await runtime.channels.agentsOf(area)]
+      const { savedChannels, channels, store } = runtime
+      const [rows, agents, without] = [await store.inArea(area, listChannels, 'channels.list'), await channels.agentsOf(area), await savedChannels.withoutSecret(area)]
       const order = [...titles.keys()]
       return {
-        channels: rows.filter(({ kind }) => titles.has(kind)).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).map(({ kind, ...row }) => ({ ...row, channel: kind, title: titles.get(kind)!, address: `${origin}${path}/api/v1/channels/${kind}/${area}`, agents: agents.get(kind) ?? [] })),
+        channels: rows.filter(({ kind }) => titles.has(kind)).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).map(({ kind, state, ...row }) => ({
+          ...row, channel: kind, title: titles.get(kind)!, state: without.has(kind) ? 'no_secret' as const : state, address: `${origin}${path}/api/v1/channels/${kind}/${area}`, agents: agents.get(kind) ?? [],
+        })),
+        others: hasFeature(runtime.settings, area, 'settings') && hasFeature(runtime.settings, area, 'chat') ? savedChannels.others(area).filter(({ channel }) => !titles.has(channel)) : [],
       }
     },
   }),

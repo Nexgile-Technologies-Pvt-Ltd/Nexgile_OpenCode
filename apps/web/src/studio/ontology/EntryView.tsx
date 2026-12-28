@@ -107,7 +107,8 @@ export function Points({ points, entry, onAnswer }: { points: readonly StudioMap
           <p dir="auto" className="whitespace-pre-line wrap-anywhere">{written(text)}</p>
           {value !== undefined && <p dir="auto" className="wrap-anywhere">{t('studio.map.point.value', { value: valueWords(t, value) })}</p>}
           {reason && <p dir="auto" className="whitespace-pre-line text-secondary wrap-anywhere">{t('studio.map.point.reason', { reason: written(reason) })}</p>}
-          {onAnswer && kind !== 'warning' && <SecondaryButton onClick={() => onAnswer(field?.split('.')[0] ?? null)} className="mt-2" data-answer-point={field ?? ''}>{t(kind === 'question' ? 'studio.map.point.answer' : 'studio.map.point.correct')}</SecondaryButton>}
+          {onAnswer && kind === 'guess' && <p data-guess-right="">{t('studio.map.point.guessRight')}</p>}
+          {onAnswer && kind !== 'warning' && <SecondaryButton onClick={() => onAnswer(field ?? null)} className="mt-2" data-answer-point={field ?? ''}>{t(kind === 'question' ? 'studio.map.point.answer' : 'studio.map.point.correct')}</SecondaryButton>}
         </li>
       ))}
     </ul>
@@ -199,10 +200,10 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
   // What speaks against the entry stands before what it says, and what speaks for it behind that
   const hasFailed = failedChecks(entry).length > 0
   const isDrawn = asked !== undefined && isAsked(entry)
-  // what is open about one column stands at that column
-  const open = isDrawn ? entry.open.filter(({ field }) => !field?.startsWith('fields.')) : entry.open
+  // what is open about one column stands at that column, and how a number was guessed stands in its card
+  const open = !isDrawn ? entry.open : entry.open.filter(({ field }) => !field?.startsWith('fields.')).map((point) => (entry.kind === 'number' && point.field === 'formula' ? { ...point, value: undefined } : point))
   const cards = isDrawn && {
-    entry, asked, heading, hrefOf,
+    entry, asked, heading, hrefOf, onAnswer,
     beside: (
       <>
         <span className={`rounded-full px-2.5 py-0.5 text-label-sm font-medium ${entry.state === 'approved' ? 'bg-success-tint text-success' : 'bg-info-tint text-info'}`} data-map-state={entry.state}>{t(waits(entry) && entry.state !== 'outdated' ? 'studio.map.questions.waits' : `studio.map.state.${entry.state}`)}</span>

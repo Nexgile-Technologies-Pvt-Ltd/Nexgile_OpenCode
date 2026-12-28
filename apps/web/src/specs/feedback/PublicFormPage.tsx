@@ -135,13 +135,16 @@ export function publicFormProblems(values: PublicFormValues, allowAnonymous: boo
   return out
 }
 
-/** The post's body: name and email only when given (and only on a form open to people without a sign-in). */
+/**
+ * The post's body: name and email only when given (and only on a form open to people without a sign-in). The field and the line
+ * below it say that the team may write back to the address, so leaving one says yes to it (FDB-3).
+ */
 export function publicFormBody(values: PublicFormValues, allowAnonymous: boolean) {
   return {
     title: values.title,
     body: values.body,
     ...(allowAnonymous && values.name.trim() ? { name: values.name.trim() } : {}),
-    ...(allowAnonymous && values.email.trim() ? { email: values.email.trim() } : {}),
+    ...(allowAnonymous && values.email.trim() ? { email: values.email.trim(), agreed: true } : {}),
     ...(values.website ? { website: values.website } : {}),
   }
 }

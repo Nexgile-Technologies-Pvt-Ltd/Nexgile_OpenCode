@@ -76,6 +76,10 @@ describe('a release', () => {
     expect(warningsOf(rows, { warnUnder: 4 }).map(({ why }) => why)).toEqual(['under', 'fell'])
   })
   test('that changes nothing, or makes it a little worse or better, is not', () => {
+    // of so many runs it is no chance that the last one is 0.4 lower, and still nobody has to get up for it
+    const many = Array.from({ length: 100 }, (_, index) => (index % 10 < 6 ? 5 : 4))
+    const lower = many.map((one) => one - 0.4)
+    expect(fell([...before.map((_, number) => dayWith(number, many)), dayWith(7, lower, '1.1.0'), dayWith(8, lower, '1.1.0')])).toEqual([])
     for (const scores of [good, [5, 5, 5, 5, 5], [4, 4, 5, 4, 4]]) expect(fell([...before, dayWith(7, scores, '1.1.0'), dayWith(8, scores, '1.1.0')])).toEqual([])
   })
   test('is no matter any more when another one took its place, or after two weeks', () => {

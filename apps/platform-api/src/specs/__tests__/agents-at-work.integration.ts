@@ -185,6 +185,7 @@ describe('the states', () => {
       [{ status: 'finished', prUrl: 'https://git.shop.test/changes/abc' }, { state: 'done', pullRequest: { url: 'https://git.shop.test/changes/abc', number: null } }],
       [{ status: 'finished', prUrl: 'javascript:alert(1)' }, { state: 'done', pullRequest: null }],
       [{ status: 'finished', recorded: 48 }, { state: 'done', recordingSeconds: 48 }],
+      [{ status: 'finished', recorded: 48, isVideoGone: true }, { state: 'done', recordingSeconds: null }],
       [{ status: 'running', recorded: 48, steps: ['try:running'] }, { state: 'running', step: 'try', recordingSeconds: null }],
       [{ status: 'finished', mode: 'chat' }, { state: 'done', mode: 'chat', pullRequest: null }],
       [{ status: 'finished', steps: ['build:done', 'tests:failed', 'pull_request:done'] }, { state: 'done', failedStep: 'tests' }],
@@ -205,7 +206,7 @@ describe('the states', () => {
     for (const [n, [of, expected]] of rows.entries()) expect([of, items.find((i) => i.id === `cloud_run:${made[n]}`)]).toEqual([of, expect.objectContaining(expected)])
     // the parts of a run that are off show no step
     await flag('specs.run_steps', false)
-    expect(new Set((await listOf(P.mia, p)).items.map((i) => (i.kind === 'cloud_run' ? i.step : 'none')))).toEqual(new Set([null, 'starting']))
+    expect(new Set<unknown>((await listOf(P.mia, p)).items.map((i) => (i.kind === 'cloud_run' ? i.step : 'none')))).toEqual(new Set([null, 'starting']))
     await flag('specs.run_steps', true)
   })
 

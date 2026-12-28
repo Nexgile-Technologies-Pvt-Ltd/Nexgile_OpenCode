@@ -122,18 +122,21 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
   // an alarm that came again, or that closed itself or opened its message again
   usePeriodicRefresh(refresh, ALARMS_REFRESH_MS)
 
-  const isBare = themes?.length === 0 && news.status === 'ready' && news.items.length === 0
+  const growing = useMemo(() => growingThemes(themes ?? [], now), [themes, now])
+  // nothing waits for a decision: there is no theme, or each one is archived or live
+  const isBare = themes !== null && growing.length === 0 && news.status === 'ready' && news.items.length === 0
+  const hasTheme = Boolean(themes?.length)
   useEffect(() => {
-    if (!isBare) return
+    if (!isBare || hasTheme) return
     let isLive = true
     client.call('specs.feedback.list', { params, query: { limit: 1 } }).then((page) => isLive && setHasAny(page.items.length > 0), () => isLive && setHasAny(true))
     return () => {
       isLive = false
     }
-  }, [isBare, client, params, themes, news.items])
-  const isEmpty = isBare && hasAny === false && open === null
+  }, [isBare, hasTheme, client, params, themes, news.items])
+  const isEmpty = isBare && !hasTheme && hasAny === false && open === null
   // something came, and all of it is decided
-  const isDone = isBare && hasAny === true && open === null
+  const isDone = isBare && (hasTheme || hasAny === true) && open === null
 
   const suggest = useSuggestStore(client, org.orgId, project.id, refresh)
   const suggested = useSyncExternalStore(suggest.subscribe, suggest.snapshot, suggest.snapshot)
@@ -159,7 +162,6 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
   const hasRoom = useHasRoom(root)
   // the first theme stays the one that is shown while the list beside it changes its order
   const first = useRef<string | null>(null)
-  const growing = useMemo(() => growingThemes(themes ?? [], now), [themes, now])
   if (!growing.some((theme) => theme.key === first.current)) first.current = growing[0]?.key ?? null
   const shown: DeskOpen = open ?? (hasRoom && first.current ? { kind: 'theme', key: first.current } : null)
   const showsList = hasRoom !== false || open === null

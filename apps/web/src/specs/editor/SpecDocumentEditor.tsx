@@ -33,6 +33,7 @@ import { formatDate } from '../../format'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { isMac } from '@/lib/platform'
@@ -52,7 +53,7 @@ import { SlashMenu } from './SlashMenu'
 import { TextMenu } from './TextMenu'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { DocumentBars } from './DocumentBars'
-import { InFrame, useDocumentFrame } from './DocumentFrame'
+import { InFrame, useDocumentFrame, useFrameTabs } from './DocumentFrame'
 import { followPlace, usePlaceAsked } from './follow-place'
 import { TableMenu } from './tables/TableMenu'
 import { DocumentOpenFailed, EditorBoundary } from './EditorBoundary'
@@ -63,6 +64,7 @@ import { availableModes, defaultMode, editingWithheldBecause, modeOfShortcut, ne
 import { Outline } from './Outline'
 import { PresenceBar } from './PresenceBar'
 import { createAnnouncer, firstHeadingOf, nextAnnouncement, outlineOf, presentPeople, sectionAt, ANNOUNCE_EVERY_MS, type OutlineEntry, type PresentPerson } from './presence'
+import { useUnderTitle } from './under-title'
 import { eventsProjectOf, useSuggestModeController, type MentionPeopleFrom, type SpecDocumentContext, type SpecEditorMode } from './registries'
 import { revealRange } from './reveal'
 import { useSuggestionOfAddress } from '../suggestions/in-view'
@@ -97,6 +99,7 @@ import { reportEditorProblem } from './report'
 import { closeSheetOver } from '../components/sheet-address'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { SidePanel, goToPanel, panelOutOfSight } from './SidePanel'
+import { SideSections } from './SideSections'
 import { frontMatterRefusalKey, isProjectDocKind, pasteRefusalKey, readOnlyReasonKey } from './status'
 import { UnsentChangesBanner } from './UnsentChangesBanner'
 import { WorkItemsInDocument } from '../items/CreateWorkItemsBar'
@@ -165,6 +168,8 @@ export interface SpecDocumentEditorProps {
   bar?: DocumentBar
   /** PGE-1: the level 1 heading that the text begins with, or null; a page that writes the document's name above the text leaves it out then. */
   onFirstHeading?: (words: string | null) => void
+  /** What stands under the document's name. `isInText`: the text begins with that name (`onFirstHeading`), so it stands after its first line. */
+  underTitle?: { isInText: boolean; children: ReactNode } | undefined
   /** Shown above the document, in every view of it but an old version. */
   above?: (parts: EditorParts) => ReactNode
   /** Shown in place of the editor, which stays connected underneath; null for the editor itself. */
@@ -178,9 +183,10 @@ const SELECTION_TEXT_MAX = 20_000
 const NO_RIGHTS: readonly string[] = []
 
 export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
-  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, onUnsent, shared = false, guest = false, part = false, specTitle, agentLabel, mentionPeople, projectEvents = false, bar, onFirstHeading, above, instead } = props
+  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, onUnsent, shared = false, guest = false, part = false, specTitle, agentLabel, mentionPeople, projectEvents = false, bar, onFirstHeading, underTitle, above, instead } = props
   const { t, i18n } = useTranslation()
   const frame = useDocumentFrame()
+  const { hasOutline } = useFrameTabs()
   const isNew = useNewScreens()
   const hasAgent = useHasAgent()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
@@ -202,7 +208,6 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     requestAnimationFrame(() => goToPanel(panelOutOfSight(sidebar.current)))
   }
   const PanelIcon = collapsed ? PanelRightOpen : PanelRightClose
-  const outline = useRef<HTMLDivElement>(null)
   const [unsentDismissed, setUnsentDismissed] = useState<string | null>(null)
   const [removedDismissed, setRemovedDismissed] = useState<string | null>(null)
   const [refusal, setRefusal] = useState<{ key: string; words: string } | null>(null)
@@ -344,6 +349,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     ...(projectEvents ? { projectEvents: true } : {}),
   }
   useFirstHeading(editor, onFirstHeading)
+  const underName = useUnderTitle(editor, underTitle ? underTitle.isInText : null)
   // AGT-1: the agent drawer reads this document first, with the passage selected and the heading at the caret
   useEditorAgentContext({ documentId: documentInfo.id, title: agentLabel ?? documentInfo.title, kind: documentInfo.kind, editor, selection })
   // ACC-3: the project home's Continue where you left off (this browser's list); not a document shared from outside
@@ -490,6 +496,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   )
   const hosts = (
     <>
+      {underTitle && underName && createPortal(underTitle.children, underName)}
       <CheckAtCaret editor={editor} />
       {!outside && !source && <PlaceFollower editor={editor} ctx={ctx} />}
       {!source && <InsertEarsHost documentId={documentInfo.id} editor={editor} />}
@@ -522,8 +529,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         withheld={withheld && t(reasonKey ?? 'specs.editor.status.off')}
         terms={termMeanings}
         onOutline={source ? null : () => {
-          frame.reveal()
-          focusSoon(() => outline.current?.querySelector('button'))
+          frame.showOutline(true)
+          focusSoon(() => document.querySelector<HTMLElement>('.frame-outline button'))
         }}
       />
       <WithheldAlert
@@ -531,20 +538,14 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         approval={{ words: approvedWords, key: `approved:${documentInfo.id}:${approvedAt ?? ''}` }}
         onSuggest={mode !== 'suggesting' && usable.includes('suggesting') ? () => chooseMode('suggesting') : null}
       />
-      <InFrame part="tools">
-        {readOnlyReason}
-        {record && approvedBanner}
-        {/* they hold for the text itself, not for an old version of it */}
-        <div className={isLiveShown ? 'contents' : 'hidden'}>{besideText}</div>
-      </InFrame>
-      <InFrame part="panel">
-        <div className="flex flex-col gap-4" data-editor-sidebar="">
-          <div ref={outline} className="empty:hidden">{!source && <EditorOutline editor={editor} />}</div>
-          <SidePanel ctx={ctx} onReveal={frame.reveal} />
-        </div>
-      </InFrame>
+      <InFrame part="outline">{!source && hasOutline && <EditorOutline editor={editor} onClose={() => frame.showOutline(false)} />}</InFrame>
+      {/* they hold for the text itself, not for an old version of it */}
+      <InFrame part="work">{isLiveShown && besideText}</InFrame>
+      <SideSections ctx={ctx} />
       <InFrame part="foot">
         {status}
+        {readOnlyReason}
+        {record && approvedBanner}
         {restored}
         {unsentBanners}
         {/* EDT-2: the review bar of suggestions */}
@@ -723,7 +724,7 @@ function WithheldAlert({ why, approval, onSuggest }: { why: 'locked' | 'rights' 
  * heading's level or text changes, not when typing moves the headings below the caret; a heading's position is read
  * when it is chosen.
  */
-const EditorOutline = memo(function EditorOutline({ editor }: { editor: Editor | null }) {
+const EditorOutline = memo(function EditorOutline({ editor, onClose }: { editor: Editor | null; onClose?: () => void }) {
   const [entries, setEntries] = useState<OutlineEntry[]>([])
   useEffect(() => {
     if (!editor) {
@@ -766,7 +767,7 @@ const EditorOutline = memo(function EditorOutline({ editor }: { editor: Editor |
     },
     [editor],
   )
-  return <Outline entries={entries} onGo={go} />
+  return <Outline entries={entries} onGo={go} onClose={onClose} />
 })
 
 interface LiveEditorProps {
@@ -937,7 +938,8 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
       const box = area.current?.getBoundingClientRect()
       try {
         const end = editor.view.coordsAtPos(to)
-        if (box) setPlace({ top: end.bottom - box.top + 6, left: Math.max(0, Math.min(end.left - box.left, box.width - 200)) })
+        const firstLine = editor.view.coordsAtPos(editor.state.selection.from)
+        if (box) setPlace({ top: end.bottom - box.top + 6, left: Math.max(0, Math.min(end.left - box.left, box.width - 200)), firstLine: firstLine.top - box.top })
       } catch {
         setPlace({ top: 0, left: 0 })
       }

@@ -18,6 +18,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -223,7 +224,7 @@ test('a source that begins later says so at the mark; one that ends, and one tha
   })
 
   await test.step('the Sources tab: the passage takes the day that its words name, and gives it back', async () => {
-    await page.locator('[data-side-panel-tab="sources"]').click()
+    await openPanel(page, 'sources')
     const source = (criterion: string) => page.locator('[data-sources-panel] li').filter({ has: page.locator(`[data-source-group="${criterion}"]`) })
     await expect(source('1.1').locator('[data-source-ends="ended"]')).toBeVisible()
     const third = source('1.3').locator('[data-source-days]')

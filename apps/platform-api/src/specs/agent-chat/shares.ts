@@ -39,6 +39,7 @@ import { fitText } from '../fit-text.ts'
 import { getProject } from '../store.ts'
 import { findItem, requireItem } from '../work-items/records.ts'
 import { metaOf, type AgentChatEnv, type ChatActor } from './service.ts'
+import { summaryAnswer } from './conversation.ts'
 import { helperJson } from './helpers.ts'
 import { shownStepsOf, stepsOfChat, type StoredStep } from './steps.ts'
 import { ownChat, readMessages, steersBeforeTheirAnswers, type AgentChatMessageRow } from './store.ts'
@@ -77,13 +78,15 @@ function questionsOf(questions: AgentChatQuestions): NonNullable<SharedAgentChat
  * The copy of a chat's messages: each finished message with its text, citations and the titles of the skills it used;
  * a Questions card's questions, and the answers to one with the question each answers. A turn still being answered is
  * left out whole (the streaming answer and the person's message it answers, AGT-9: with the steers it read), so the copy
- * holds finished turns only; a message that waits or could not start is left out.
+ * holds finished turns only; a message that waits or could not start is left out. LIV-6: of a chat that goes on from another one
+ * the summary comes first, once it is written.
  * `textChars` counts the text the copy holds. `steps`: those of the answers, by message.
  */
 export function snapshotOf(all: readonly AgentChatMessageRow[], steps: ReadonlyMap<string, readonly StoredStep[]> = new Map()): { messages: CopiedMessage[]; textChars: number } {
   // AGT-9: a message that waits or could not start is not part of the chat yet; a steer comes before the answer that
   // read it, and goes with its turn
-  const messages = steersBeforeTheirAnswers(all.filter((m) => m.role === 'agent' || m.status === 'done'))
+  const summary = summaryAnswer(all)
+  const messages = [...(summary?.status === 'done' ? [summary] : []), ...steersBeforeTheirAnswers(all.filter((m) => !m.isSummary && (m.role === 'agent' || m.status === 'done')))]
   const asked = new Map(messages.flatMap((m) => (m.questions ? [[m.id, m.questions] as const] : [])))
   const unfinished = new Set<number>()
   messages.forEach((m, i) => {
@@ -109,6 +112,7 @@ export function snapshotOf(all: readonly AgentChatMessageRow[], steps: ReadonlyM
       skills: m.skills.map((s) => s.title),
       createdAt: m.createdAt.toISOString(),
     }
+    if (m.isSummary) message.summary = true
     if (m.role === 'agent' && m.todo) message.todo = m.todo
     if (m.role === 'agent' && m.stepCount > 0) message.stepCount = m.stepCount
     const did = (steps.get(m.id) ?? []).slice(0, stepsLeft)

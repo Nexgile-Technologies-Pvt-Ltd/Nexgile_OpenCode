@@ -16,6 +16,7 @@ import { pressStep, stepAction, stepsOffered } from './support/document-actions.
 import { addProjectMember, clientOf, createProject, createSpec, expect, guardOf, openInbox, openShown, openSpec, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { waitsAtHome } from './support/waits.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDDIE = 'editor@acme.test'
 const MIA = 'member@acme.test'
@@ -146,7 +147,7 @@ test('SGN-8: Mia sets a deputy, who approves for her; both are asked and both ar
   // the history names both, on Mia's page too
   await openSpec(mia, team, 'BIL', refunds.slug, 'requirements')
   await expect(phase(mia).locator('[data-step-words]')).toContainText(both)
-  await mia.locator('[data-side-panel-tab="approvals"]').click()
+  await openPanel(mia, 'approvals')
   await expect(mia.locator('[data-history-kind="approved"]')).toContainText(both)
   await fits320(mia)
 
@@ -244,6 +245,6 @@ test('SGN-8: an Owner sets a deputy for somebody who is ill: she is told, and ea
   await dialog(mia, 'withdraw-approval').locator('[data-phase-confirm]').click()
   await expect(phase(mia)).toHaveAttribute('data-count', '0')
   await expect.poll(() => stepsOffered(mia, 'requirements')).toContain('approve')
-  await mia.locator('[data-side-panel-tab="approvals"]').click()
+  await openPanel(mia, 'approvals')
   await expect(mia.locator('[data-history-kind="withdrewForThem"]')).toContainText(en('specs.deputies.approve.withdrewForThem', { actor: 'Mia Member', file: 'requirements.md', names: 'Eddie Editor' }))
 })

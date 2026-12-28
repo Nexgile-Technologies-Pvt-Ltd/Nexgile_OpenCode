@@ -463,6 +463,7 @@ const AGENT: Shape = {
           budget: { as: 'group', shape: budget('agent.chat.budget') },
           // what the agent may do stays the same, whatever it remembers
           history: { as: 'group', optional: true, shape: { name: 'agent.chat.history', fields: { last: value(neutral, absent(8)), older: value(neutral, absent('summary')), model: value(neutral, optional) } } },
+          examples: { as: 'set', one: neutral, optional: true },
         },
       },
     },
@@ -630,6 +631,13 @@ export const STEP: Shape = {
       }),
       data: step({ results: { as: 'values', one: forAction, expressions: 'text', covers: ['value', 'schema', 'each', 'fields', 'only'] }, on_failure }),
       script: step({ language: value(unclear), script: value(unclear), input: { as: 'data', in: 'input', optional: true }, with: with_, output: { as: 'data', in: 'output' }, limits: { as: 'group', shape: SCRIPT_LIMITS, optional: true }, retry: scriptRetry, on_failure }),
+      // several runs share it, so another way to change it is another behaviour of the runs after this one
+      remember: step({
+        name: value(forAction),
+        key: { as: 'expression', risk: forAction, optional: true },
+        ...Object.fromEntries(['set', 'only_if', 'add', 'put', 'look', 'forget'].map((way) => [way, value(forAction, optional)])),
+        on_failure,
+      }),
       code: step({ connection: value(unclear), function: value(unclear), version: value(unclear), output: { as: 'data', in: 'output' }, ...working }),
       workflow: step({ workflow: value(unclear), with: with_, on_failure }),
       end: step({ result: value(), state: value(neutral, absent('done')), message: optionalText }),
@@ -643,6 +651,20 @@ function otherKind(before: Json | undefined, after: Json | undefined, around: Pa
   return more(level(of), of(before) === 1 ? 'neutral' : 'unclear')(before, after, around)
 }
 
+/** What stands there from earlier runs has the shape of before: a new one can refuse it. */
+const KEPT: Shape = {
+  name: 'kept',
+  what: 'kept',
+  fields: {
+    description: optionalText,
+    schema: { as: 'data', optional: true },
+    entries: { as: 'data', optional: true },
+    begin: value(forAction, optional),
+    key: { as: 'expression', risk: unclear, optional: true },
+    keep: time(),
+  },
+}
+
 const WORKFLOW: Shape = {
   name: 'workflow',
   fields: {
@@ -653,6 +675,7 @@ const WORKFLOW: Shape = {
     case: { as: 'group', shape: { name: 'workflow.case', fields: { key: { as: 'expression', risk: unclear }, keep: time(less(duration), absent('30d')) } } },
     triggers: { as: 'things', by: 'id', shape: TRIGGER, one: gives() },
     input: { as: 'data', in: 'input' },
+    kept: { as: 'things', by: 'name', shape: KEPT, one: forAction, optional: true },
     steps: inner,
     output: { as: 'values', one: forOthers, optional: true },
     deadline: time(more(duration)),
@@ -704,6 +727,7 @@ const JUDGE: Shape = {
   },
 }
 
+const likeKept = (item: JsonObject): string => `${item.workflow ?? ''} ${item.name} ${item.key ?? ''}`
 const EXPECT: Shape = {
   name: 'test.expect',
   fields: {
@@ -712,6 +736,7 @@ const EXPECT: Shape = {
     systems: { as: 'items', covers: ['read', 'with', 'expect', 'within'], like: (item) => String(item.read), one: expected, expression: 'expect', optional: true },
     actions: { as: 'items', covers: ['action', 'times', 'with'], like: (item) => String(item.action), one: guards(), optional: true },
     output: { as: 'set', one: guards(), expressions: true, optional: true },
+    kept: { as: 'items', covers: ['name', 'workflow', 'key', 'is', 'has', 'has_not'], like: likeKept, one: guards(), optional: true },
     judge: { as: 'set', one: guards(), optional: true },
     judges: { as: 'items', covers: ['judge', 'check', ...CHECK_FIELDS, 'of', 'known', 'good_from'], like: (item) => String(item.judge ?? own(item.check, 'kind')), one: guards(), optional: true },
     other_changes: { as: 'items', covers: ['connection', 'place', 'reason'], like: (item) => `${item.connection} ${item.place}`, one: gives('neutral'), optional: true },
@@ -740,9 +765,11 @@ const TEST: Shape = {
     person: value(neutral, { ...optional, covers: ['account', 'roles'] }),
     start: { as: 'values', one: neutral, optional: true },
     memory: value(neutral, { ...optional, covers: ['agent', 'about', 'text'] }),
+    kept: { as: 'items', covers: ['name', 'workflow', 'key', 'is', 'has'], like: likeKept, one: neutral, optional: true },
     input: { as: 'values', one: neutral },
     answers: value(neutral, { ...optional, covers: ['step', 'by', 'answer', 'value', 'reason', 'after'] }),
     faults: { as: 'items', covers: ['connection', 'fault', 'tool', 'times', 'delay'], like: (item) => `${item.connection} ${item.fault} ${item.tool ?? ''}`, one: guards('neutral'), optional: true },
+    recorded: value(neutral, { ...optional, covers: ['read', 'action', 'function', 'with', 'gave', 'refused', 'refused.code', 'refused.message', 'after'] }),
     expect: { as: 'group', shape: EXPECT },
   },
 }

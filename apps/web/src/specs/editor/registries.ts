@@ -276,14 +276,16 @@ export interface SidePanelRequest {
   isQuiet: boolean
   /** The link that led to the page asked, not something the person pressed in it. */
   isByLink?: boolean
+  /** PGE-3: what is shown belongs to a line of the text, and stands beside that where the page has room. */
+  isAtLine?: boolean
 }
 
 let panelRequest: SidePanelRequest | null = null
 const panelRequestListeners = new Set<() => void>()
 
 /** Opens the side panel's tab `id` on the page (an action shows its result there). An id not shown is ignored. */
-export function showSpecSidePanel(id: string, { isQuiet = false, isByLink = false }: { isQuiet?: boolean; isByLink?: boolean } = {}): void {
-  panelRequest = { id, seq: (panelRequest?.seq ?? 0) + 1, isQuiet, ...(isByLink ? { isByLink } : {}) }
+export function showSpecSidePanel(id: string, { isQuiet = false, isByLink = false, isAtLine = false }: { isQuiet?: boolean; isByLink?: boolean; isAtLine?: boolean } = {}): void {
+  panelRequest = { id, seq: (panelRequest?.seq ?? 0) + 1, isQuiet, ...(isByLink ? { isByLink } : {}), ...(isAtLine ? { isAtLine } : {}) }
   for (const listener of [...panelRequestListeners]) listener()
 }
 

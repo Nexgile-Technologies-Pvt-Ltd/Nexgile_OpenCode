@@ -18,6 +18,7 @@ import { isFields, schemasAt, type JsonSchema } from './json-schema.ts'
 import { columnsAt, fieldNamesAt, namesAt, namesInPolicy, type Name } from './names.ts'
 import { placeAt, type Place } from './place.ts'
 import { around, fits, FUNCTIONS, type Referred } from './references.ts'
+import { aboutInScript, hintsInScript } from './scripts.ts'
 
 export { jsonSchemaOf } from './json-schema.ts'
 
@@ -213,7 +214,9 @@ function inYaml(files: PackageFiles, part: Here['part'], id: string | undefined,
   const groups = schemas.filter(({ type, properties, additionalProperties }) => type === 'object' && (properties || additionalProperties))
   const simple = schemas.filter(({ type }) => type !== 'object' && type !== 'array')
   // Where the format wants a value or a list, the word is one of them, although a colon behind it would make it a field
-  if (place.is === 'field' && (groups.length > 0 || schemas.length === 0)) return { from, to, hints: fieldHints(here, groups, path, place.hasColon && isBegun ? new Writer(text, { ...place, hasColon: false }, from) : writer) }
+  // The answer of a system can be anything for the format, and the read says which fields it has
+  const isAnything = schemas.every(({ type }) => type === undefined) && fieldNamesAt(here, path) !== null
+  if (place.is === 'field' && (groups.length > 0 || schemas.length === 0 || isAnything)) return { from, to, hints: fieldHints(here, groups, path, place.hasColon && isBegun ? new Writer(text, { ...place, hasColon: false }, from) : writer) }
 
   // What is being typed counts as a text for the list of places, although it says nothing yet
   const typed = new Here(files, part, id, withText(place.file, path), systems)
@@ -251,6 +254,7 @@ export function hintsAt(files: PackageFiles, path: string, text: string, offset:
       return found && { ...found, from: found.from + head.headStart, to: found.to + head.headStart }
     }
     case 'text': {
+      if (part === 'python' || part === 'javascript') return none(hintsInScript(files, part, id!, text, offset))
       const found = namesInPolicy(new Here(files, part, id, undefined), text.slice(text.lastIndexOf('\n', offset - 1) + 1, offset))
       if (!found) return null
       const rest = /^[^"\n]*/.exec(text.slice(offset))![0]
@@ -270,6 +274,7 @@ export interface About {
 /** What the field under the pointer means, or the thing whose name it is. */
 export function aboutAt(files: PackageFiles, path: string, text: string, offset: number, systems?: KnownSystems): About | null {
   const { part, id } = partOfPath(path) ?? {}
+  if (part === 'python' || part === 'javascript') return aboutInScript(files, part, id!, text, offset)
   if (part === undefined || PACKAGE_PARTS[part].format === 'text') return null
   const head = PACKAGE_PARTS[part].format === 'markdown' ? splitMarkdown(text) : { head: text, headStart: 0 }
   if (!head || offset < head.headStart || offset > head.headStart + head.head.length) return null

@@ -2,8 +2,9 @@
 import { forNobody, type OrgTx } from '@nexgile/db'
 import type { StudioTextInfo, StudioTextUse, StudioTextVersion } from '@nexgile/platform-client'
 import { person } from '../projects/store.ts'
+import { unitColumns, unitJoin, unitOfThing, type InUnit, type UnitId } from '../units/store.ts'
 
-export interface TextRow {
+export interface TextRow extends InUnit {
   id: string
   name: string
   version: number
@@ -30,6 +31,7 @@ export const textJson = (t: TextRow): StudioTextInfo => ({
   writtenAt: t.writtenAt.toISOString(),
   projects: t.projects,
   older: t.older,
+  ...unitOfThing(t),
 })
 
 /**
@@ -48,9 +50,9 @@ const inProjects = (tx: OrgTx) => tx.fragment`
 
 const textsWith = (tx: OrgTx) => tx.fragment`
   t.id, t.name, t.version, v.title, v.description, v.characters, v.note, v.written_by as "writtenBy", w.display_name as "writtenByName", v.written_at as "writtenAt",
-  coalesce(n.projects, 0) as projects, coalesce(n.older, 0) as older
+  coalesce(n.projects, 0) as projects, coalesce(n.older, 0) as older, ${unitColumns(tx)}
   from studio_texts t join studio_text_versions v on v.org_id = t.org_id and v.text_id = t.id and v.version = t.version left join users w on w.id = v.written_by
-    left join (
+    ${unitJoin(tx, tx.fragment`t.unit_id`)} left join (
       select h.text_id, count(*)::int as projects, (count(*) filter (where coalesce(h.same, h.taken) < newest.version))::int as older
       from ${inProjects(tx)} join studio_texts newest on newest.org_id = ${tx.orgId} and newest.id = h.text_id
       where h.same is not null or h.taken is not null group by h.text_id) n on n.text_id = t.id`
@@ -63,18 +65,19 @@ export async function findText(tx: OrgTx, id: string): Promise<TextRow | null> {
   return row ?? null
 }
 
+export type HeldText = Pick<TextRow, 'name' | 'version' | 'unitId'>
 /** Holds the text until the end of the transaction: `change` alone, or `use` together with others who take it over. */
-export async function lockText(tx: OrgTx, id: string, to: 'change' | 'use'): Promise<{ name: string; version: number } | null> {
+export async function lockText(tx: OrgTx, id: string, to: 'change' | 'use'): Promise<HeldText | null> {
   const [row] = to === 'change'
-    ? await tx.named('studio.texts.lock')<{ name: string; version: number }>`select name, version from studio_texts where org_id = ${tx.orgId} and id = ${id} for update`
-    : await tx.named('studio.texts.hold')<{ name: string; version: number }>`select name, version from studio_texts where org_id = ${tx.orgId} and id = ${id} for share`
+    ? await tx.named('studio.texts.lock')<HeldText>`select name, version, unit_id as "unitId" from studio_texts where org_id = ${tx.orgId} and id = ${id} for update`
+    : await tx.named('studio.texts.hold')<HeldText>`select name, version, unit_id as "unitId" from studio_texts where org_id = ${tx.orgId} and id = ${id} for share`
   return row ?? null
 }
 
-/** The names of all texts. One new text at a time, so that two of them do not get the same name, or both be the last. */
+/** The names of all texts, also of those that are shut to the person. One new text at a time, so that two of them do not get the same name, or both be the last. */
 export async function namesInUse(tx: OrgTx): Promise<Set<string>> {
   await tx.named('studio.texts.room_lock')`select pg_advisory_xact_lock(hashtextextended(${`studio-texts:${tx.orgId}`}, 0))`
-  return new Set((await tx.named('studio.texts.names')<{ name: string }>`select name from studio_texts where org_id = ${tx.orgId}`).map(({ name }) => name))
+  return new Set((await forNobody(tx, () => tx.named('studio.texts.names')<{ name: string }>`select name from studio_texts where org_id = ${tx.orgId}`)).map(({ name }) => name))
 }
 
 export interface NewVersion {
@@ -89,8 +92,8 @@ export interface NewVersion {
   at: Date
 }
 
-export async function insertText(tx: OrgTx, id: string, name: string, v: NewVersion): Promise<void> {
-  await tx.named('studio.texts.insert')`insert into studio_texts (id, org_id, name, version, created_by, created_at) values (${id}, ${tx.orgId}, ${name}, ${v.version}, ${v.userId}, ${v.at})`
+export async function insertText(tx: OrgTx, { id, name, unitId }: { id: string; name: string; unitId: UnitId }, v: NewVersion): Promise<void> {
+  await tx.named('studio.texts.insert')`insert into studio_texts (id, org_id, name, version, created_by, created_at, unit_id) values (${id}, ${tx.orgId}, ${name}, ${v.version}, ${v.userId}, ${v.at}, ${unitId})`
   await insertVersion(tx, id, v)
 }
 

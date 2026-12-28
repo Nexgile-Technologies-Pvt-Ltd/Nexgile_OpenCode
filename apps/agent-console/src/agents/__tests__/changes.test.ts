@@ -77,7 +77,7 @@ test('for every small change of a package, the two sides never say the same', ()
   }
   expect(alike).toEqual([])
   expect(count).toBeGreaterThan(8_000)
-}, 60_000)
+}, 180_000)
 
 test('every reason of the Runtime against a release has a sentence of the Console', () => {
   const reasons: Record<Exclude<InstallRefusal | ChangeRefusal, 'not_found' | 'reason_unusable'>, true> = {

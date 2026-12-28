@@ -145,7 +145,7 @@ testWorkers:
   prices: { command: [bun, ../prices/worker.ts] }
 ```
 
-`connections`, `content`, `events`, `features`, `hashKeys`, `timeZone` and `models.roles` mean what they mean for an area in the [settings of a Runtime](runtime.md), and `network`, `secrets`, `models.connections` and `models.exchangeRates` what they mean at its top. `testWorkers` is for [`nexgile-agents test`](tests.md#your-own-functions), which starts your worker with this command. `dev` does not look at it. A path begins at this file. **Write no key into it:** `{ env: NAME }` names a variable, `{ file: ./key.txt }` a file.
+`connections`, `content`, `events`, `features`, `hashKeys`, `timeZone` and `models.roles` mean what they mean for an area in the [settings of a Runtime](runtime.md), and `boxes`, `network`, `secrets`, `models.connections` and `models.exchangeRates` what they mean at its top. `testWorkers` is for [`nexgile-agents test`](tests.md#your-own-functions), which starts your worker with this command. `dev` does not look at it. A path begins at this file. **Write no key into it:** `{ env: NAME }` names a variable, `{ file: ./key.txt }` a file.
 
 A package that searches in [knowledge bases](knowledge-bases.md#on-your-machine) of an area needs `features: [knowledge]`. `dev` makes the bases itself, from the documents that the package names for its tests.
 
@@ -174,6 +174,10 @@ connections:
 - **Digests and lines for the package**: with `features: [mcp, settings]`, open **Connections** in the Console, then the server, then [**For a package**](mcp.md#add-a-server-on-the-page).
 - **On Windows**, `npx` is a script of the command prompt: write `[cmd, /c, npx, -y, …]`.
 - **Only `nexgile-agents dev` does this.** `nexgile-agents test` refuses such a connection, and the Runtime itself cannot start a program: for it, `dev` has an address on this machine. Where people work, use the address that the maker of the server offers, or [put the program behind one](mcp.md#a-server-that-is-a-program).
+
+### Scripts
+
+A [step with code](scripts.md) runs in a sealed box. `dev` starts the service that makes the boxes as soon as the package has a script, and allows code in the area `development`. It needs Docker for that, also when the Runtime itself runs [without](#without-docker). `boxes: { address: <address>, key: { env: <variable> } }` in your settings names a service that runs already. [More about it](scripts.md#on-your-machine).
 
 ## The Runtime
 
@@ -228,6 +232,7 @@ A folder that you move keeps its runs. A folder that you copy begins with none.
 | Docker is here, and you may not use it | Add yourself to the group `docker`, and sign in to your system again |
 | Docker runs without the rights of root here | Its containers do not reach `127.0.0.1` of your machine. Start the Runtime [as a program](#without-docker) |
 | Docker could not download … | The reason stands beside it. Name an image that you have with `--image` |
+| The scripts of this package run in a sealed box, and this machine can make none | The reason stands beside it, and more in `boxes.log` in the folder that it names. [What helps](sealed-box.md#when-something-is-wrong) |
 | The port … is taken by another program | Give another one with `--port`, or none |
 | The disk … is full | Make room. `docker system df` shows what Docker keeps |
 | There is no model for the role … | Set a key, or name a model, and start again |

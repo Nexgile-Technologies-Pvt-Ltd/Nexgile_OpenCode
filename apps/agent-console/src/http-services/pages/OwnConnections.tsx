@@ -3,9 +3,9 @@ import type { Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
 import { useTexts } from '../../state/console.tsx'
-import { Pill } from '../../systems/parts.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Pill } from '../../ui/Pill.tsx'
 import { httpPath } from '../address.ts'
 
 type Listed = Answer<'connections.list'>['connections'][number]

@@ -155,6 +155,9 @@ describe('declaredIn', () => {
     const record = demo('copybooks/POLREC.cpy')
     expect(said(declaredIn('copybooks/POLREC.cpy', record, new Set(['pol-loan'])))).toEqual([`names POL-LOAN ${lineOf(record, 'POL-LOAN')}-${lineOf(record, 'POL-LOAN')}`])
     expect(declaredIn('copybooks/POLREC.cpy', record, new Set(['policy-record']))[0]).toMatchObject({ from: 2, to: record.trimEnd().split('\n').length })
+    // one name in two records
+    const twice = ['       01  OLD-POL.', '           05  RATE   PIC 9.', '       01  NEW-POL.', '           05  RATE   PIC 99.'].join('\n')
+    expect(said(declaredIn('copybooks/TWICE.cpy', twice, new Set(['rate'])))).toEqual(['names RATE 2-2'])
   })
 
   test('constants and tables of other languages', () => {

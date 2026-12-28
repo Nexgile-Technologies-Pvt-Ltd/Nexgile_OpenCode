@@ -9,7 +9,8 @@ import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  addChannelOffer, claimChannelOffer, countOfferTry, endChannelOffer, getChannelOffer, getChannelPerson, getPersonInArea, linkChannelPerson, listLinksOfGone, sha256, unlinkChannelPerson, type AreaTx, type ChannelPersonRow, type Store,
+  addChannelOffer, claimChannelOffer, countOfferTry, endChannelOffer, findPersonOfDirectory, getChannelOffer, getChannelPerson, getPersonInArea, linkChannelPerson, listLinksOfGone, sha256, unlinkChannelPerson, type AreaTx, type ChannelPersonRow, type PersonInArea,
+  type Store,
 } from '../store/index.ts'
 
 /** So long a link and its number hold. */
@@ -93,9 +94,26 @@ export class ChannelLinks {
     await endChannelOffer(tx, offer.id, at)
     const found = await getPersonInArea(tx, offer.personId)
     if (!hasRole(found)) return { kind: 'no_role' }
-    if (!(await linkChannelPerson(tx, person.id, offer.personId, at))) return { kind: 'no_offer' }
-    await addAreaEvent(tx, this.deps.clock, { type: 'channel.linked', v: 1, actor: { kind: 'person', id: offer.personId }, details: { channel: person.kind, link: person.id, person: offer.personId } })
-    return { kind: 'linked', name: found.name }
+    return (await this.link(tx, person, offer.personId, at)) ? { kind: 'linked', name: found.name } : { kind: 'no_offer' }
+  }
+
+  /**
+   * The company's own sign-in service says who this is, so nobody needs a link and a number. The one person of the area with this number in its
+   * directory, or null: nobody or several have it, or they have no role here.
+   */
+  async byDirectory(tx: AreaTx, person: ChannelPersonRow, directoryId: string): Promise<PersonInArea | null> {
+    const at = this.deps.clock.now()
+    const found = await findPersonOfDirectory(tx, directoryId)
+    if (!hasRole(found) || !(await this.link(tx, person, found.id, at))) return null
+    const offer = await getChannelOffer(tx, { channelPersonId: person.id }, at)
+    if (offer) await endChannelOffer(tx, offer.id, at)
+    return found
+  }
+
+  private async link(tx: AreaTx, { id, kind }: ChannelPersonRow, personId: string, at: Date): Promise<boolean> {
+    if (!(await linkChannelPerson(tx, id, personId, at))) return false
+    await addAreaEvent(tx, this.deps.clock, { type: 'channel.linked', v: 1, actor: { kind: 'person', id: personId }, details: { channel: kind, link: id, person: personId } })
+    return true
   }
 
   /** Ends a link at once. False: there is none. `mine`: only when it is the one of this person. */

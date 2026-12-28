@@ -83,6 +83,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'telemetry.away': 'studio.runtimes.trouble.telemetry.away',
   'tools.changed': 'studio.runtimes.trouble.tools.changed',
   'tools.no_look': 'studio.runtimes.trouble.tools.no_look',
+  'webhook.off': 'studio.runtimes.trouble.webhook.off',
   'worker.missing': 'studio.runtimes.trouble.worker.missing',
 }
 
@@ -92,7 +93,7 @@ export function troubleLines(t: TFunction, troubles: readonly { code: string; co
 }
 
 const TAKES: Readonly<Record<StudioRuntime['takes'][number], string>> = {
-  releases: 'studio.runtimes.takes.releases', try: 'studio.runtimes.takes.try', tests: 'studio.runtimes.takes.tests', tables: 'studio.runtimes.takes.tables',
+  releases: 'studio.runtimes.takes.releases', try: 'studio.runtimes.takes.try', tests: 'studio.runtimes.takes.tests', tables: 'studio.runtimes.takes.tables', rules: 'studio.runtimes.takes.rules',
 }
 export const takesWords = (t: TFunction, takes: StudioRuntime['takes']): string[] => takes.map((one) => t(TAKES[one]))
 

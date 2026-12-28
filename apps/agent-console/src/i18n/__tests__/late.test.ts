@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { partOf } from '../../../scripts/late-texts.ts'
 import { LOCALES } from '../all.ts'
-import { isLate, LATE } from '../late.ts'
+import { LATE, lateOf } from '../late.ts'
 
 const SRC = join(import.meta.dir, '../..')
 const PAGES = join(SRC, 'pages/index.ts')
@@ -25,13 +25,17 @@ function broughtBy(file: string, found = new Set<string>()): Set<string> {
   return found
 }
 /** `budgets.new` or `budgets.for.${…}`: what of the late texts a file names. */
-const NAMED = new RegExp(`['"\`]((?:${LATE.join('|')})\\.[\\w.]+)`, 'g')
+const NAMED = new RegExp(`['"\`]((?:${LATE.join('|').replaceAll('.', '\\.')})\\.[\\w.]+)`, 'g')
 /** Not the name of a route such as `models.list`. */
-const isLateText = (name: string): boolean => Object.keys(LOCALES.en).some((key) => isLate(key) && (name.endsWith('.') ? key.startsWith(name) : key === name || key === `${name}_other`))
+const isLateText = (name: string): boolean => Object.keys(LOCALES.en).some((key) => lateOf(key) !== null && (name.endsWith('.') ? key.startsWith(name) : key === name || key === `${name}_other`))
 const lateIn = (files: Iterable<string>): string[] => [...files].flatMap((file) => [...codeOf(file).matchAll(NAMED)].filter(([, key]) => isLateText(key!)).map(([, key]) => `${relative(SRC, file)}: ${key}`))
 
 const start = broughtBy(join(SRC, 'main.tsx'))
-const pages = [...codeOf(PAGES).matchAll(/path: '([^']+)'.*load: async \(\) => \(await (withLateTexts\()?import\('([^']+)'\)/g)].map(([, path, isWith, file]) => ({ path: path!, isWith: isWith !== undefined, files: broughtBy(join(SRC, 'pages', file!)) }))
+/** `'budgets', 'keys'`, as they stand behind the import. */
+const listed = (names: string | undefined): string[] => [...(names ?? '').matchAll(/'([\w.]+)'/g)].map(([, name]) => name!)
+/** The beginnings that a file and what it brings along name, each once. What a start has anyway names none. */
+const beginningsOf = (file: string): string[] => [...new Set(lateIn([...broughtBy(file)].filter((one) => !start.has(one))).map((one) => lateOf(one.split(': ')[1]!)!))].sort()
+const pages = [...codeOf(PAGES).matchAll(/path: '([^']+)'.*load: async \(\) => \(await (?:withLateTexts\()?import\('([^']+)'\)(,[^)]*)?\)/g)].map(([, path, file, names]) => ({ path: path!, brings: listed(names), file: join(SRC, 'pages', file!) }))
 
 test('a start names no late text', () => {
   expect(start.size).toBeGreaterThan(50)
@@ -39,26 +43,23 @@ test('a start names no late text', () => {
   expect(lateIn([...start].filter((file) => !file.endsWith('api/routes.ts')))).toEqual([])
 })
 
-test('each page that names a late text brings them along, and no other page does', () => {
+test('each page brings along the late texts that it names, and no others', () => {
   expect(pages).toHaveLength(codeOf(PAGES).match(/^ {2}\{ path: /gm)!.length)
-  for (const { path, isWith, files } of pages) {
-    const named = lateIn([...files].filter((file) => !start.has(file)))
-    expect([path, isWith ? named.length > 0 : named]).toEqual([path, isWith ? true : []])
-  }
+  for (const { path, brings, file } of pages) expect([path, brings.toSorted()]).toEqual([path, beginningsOf(file)])
 })
 
-test('a part of a page that brings late texts itself names one', () => {
-  const parts = [...new Bun.Glob('**/*.tsx').scanSync(SRC)].flatMap((name) => [...codeOf(join(SRC, name)).matchAll(/withLateTexts\(import\('([^']+)'\)/g)].map(([, file]) => join(SRC, dirname(name), file!)))
+test('a part of a page that brings late texts itself brings those that it names', () => {
+  const parts = [...new Bun.Glob('**/*.tsx').scanSync(SRC)].flatMap((name) => [...codeOf(join(SRC, name)).matchAll(/withLateTexts\(import\('([^']+)'\)(,[^)]*)\)/g)].map(([, file, names]) => ({ file: join(SRC, dirname(name), file!), brings: listed(names) })))
   expect(parts.length).toBeGreaterThan(1)
-  for (const part of parts) expect([part, lateIn(broughtBy(part)).length > 0]).toEqual([part, true])
+  for (const { file, brings } of parts) expect([file, brings.toSorted()]).toEqual([file, beginningsOf(file)])
 })
 
-test('the two parts of a language are the whole, and the titles of the pages come with a start', () => {
+test('the parts of a language are the whole, and the titles of the pages come with a start', () => {
   for (const locale of Object.values(LOCALES)) {
-    const [first, late] = [partOf(locale, false), partOf(locale, true)]
-    expect({ ...first, ...late }).toEqual(locale)
-    expect(Object.keys(first).length + Object.keys(late).length).toBe(Object.keys(locale).length)
-    expect([Object.hasOwn(first, 'budgets.title'), Object.hasOwn(late, 'budgets.new')]).toEqual([true, true])
-    for (const beginning of LATE) expect(Object.keys(late).some((key) => key.startsWith(`${beginning}.`))).toBe(true)
+    const [first, ...late] = [null, ...LATE].map((one) => partOf(locale, one))
+    expect(Object.assign({}, first, ...late)).toEqual(locale)
+    expect([first!, ...late].reduce((sum, part) => sum + Object.keys(part).length, 0)).toBe(Object.keys(locale).length)
+    expect([Object.hasOwn(first!, 'budgets.title'), Object.hasOwn(partOf(locale, 'budgets'), 'budgets.new')]).toEqual([true, true])
+    for (const [index, part] of late.entries()) expect([LATE[index], Object.keys(part).length > 0]).toEqual([LATE[index], true])
   }
 })

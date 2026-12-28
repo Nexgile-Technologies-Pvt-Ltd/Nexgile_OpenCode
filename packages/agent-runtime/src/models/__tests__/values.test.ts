@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import type { LeftOutValue, ModelAnswer, ModelRequest } from '../../contracts/index.ts'
 import { startVendors, type MadeUpVendors } from '../../testing/vendors.ts'
 import { readModelSettings, valuesOf } from '../index.ts'
-import { connections, KINDS, makeClient, PRICES, request, settingsOf } from './setup.ts'
+import { connections, KINDS, makeClient, modelAt, PRICES, request, settingsOf } from './setup.ts'
 
 let vendors: MadeUpVendors
 beforeAll(async () => void (vendors = await startVendors()))
@@ -21,15 +21,15 @@ const call = async (choice: Loose, more: Partial<ModelRequest> = {}) => (await m
 
 describe.each(KINDS.map((kind) => [kind]))('%s', (kind) => {
   test('gets both, and neither when nobody asks for them', async () => {
-    expect((await call({ connection: kind, model: 'made-up', temperature: 0.2, topP: 0.9 })).kind).toBe('answer')
+    expect((await call({ connection: kind, model: modelAt(kind, 'made-up'), temperature: 0.2, topP: 0.9 })).kind).toBe('answer')
     expect(sent()).toEqual({ temperature: 0.2, topP: 0.9 })
-    await call({ connection: kind, model: 'made-up' })
+    await call({ connection: kind, model: modelAt(kind, 'made-up') })
     expect(sent()).toEqual({ temperature: undefined, topP: undefined })
     expect(vendors.refused).toEqual([])
   })
 
   test('gets a zero as a zero', async () => {
-    await call({ connection: kind, model: 'made-up', temperature: 0, topP: 0 })
+    await call({ connection: kind, model: modelAt(kind, 'made-up'), temperature: 0, topP: 0 })
     expect(sent()).toEqual({ temperature: 0, topP: 0 })
   })
 })
@@ -88,6 +88,7 @@ describe('a model that does not take them', () => {
 
 describe('what an agent asks for', () => {
   const role = { temperature: 0.7, topP: 0.9 }
+  const of = (kind: string) => settingsOf(vendors, { main: { connection: kind, model: modelAt(kind) } }).connections[kind]!
   test.each([
     [{}, {}, role],
     [{ temperature: 0.1 }, {}, { temperature: 0.1, topP: 0.9 }],
@@ -98,11 +99,13 @@ describe('what an agent asks for', () => {
     // the range is for agents, and the value of the role was set by the same person
     [{}, { temperature: { from: 0, to: 0.5 } }, role],
   ])('%p within %p becomes %p', (asked, agentsMaySet, expected) => {
-    expect(valuesOf({ ...role, agentsMaySet }, 'openai-compatible', asked)).toEqual(expected)
+    expect(valuesOf({ model: 'a', ...role, agentsMaySet }, of('chat'), asked)).toEqual(expected)
   })
 
   test('is never more than its vendor takes', async () => {
-    expect(valuesOf({}, 'anthropic', { temperature: 1.6 })).toEqual({ temperature: 1 })
+    expect(valuesOf({ model: 'a' }, of('anthropic'), { temperature: 1.6 })).toEqual({ temperature: 1 })
+    for (const kind of ['azure-claude', 'vertex-claude']) expect(valuesOf({ model: modelAt(kind) }, of(kind), { temperature: 1.6 })).toEqual({ temperature: 1 })
+    expect(valuesOf({ model: 'mistralai/a' }, of('vertex'), { temperature: 1.6 })).toEqual({ temperature: 1.6 })
     await call({ connection: 'anthropic', model: 'made-up' }, { temperature: 1.6 })
     expect(sent()).toEqual({ temperature: 1, topP: undefined })
     await call({ connection: 'chat', model: 'made-up', temperature: 0.7 }, { temperature: 1.6 })

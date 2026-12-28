@@ -158,7 +158,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       'specs/oddities', 'specs/feature-flags', 'specs/config-tables', 'specs/measurements', 'specs/quality-targets', 'specs/open-points', 'specs/phase-4-acceptance',
     ],
     routes: [
-      'specs.recovery', 'specs.codeSorts', 'specs.oldSystem', 'specs.ruleVerdicts', 'specs.features', 'specs.featureRules', 'specs.ruleChanges', 'specs.ruleChecks', 'specs.ruleIds', 'specs.ruleWhy', 'specs.rechecks', 'specs.configTables',
+      'specs.recovery', 'specs.codeSorts', 'specs.oldSystem', 'specs.ruleVerdicts', 'specs.ruleSamples', 'specs.features', 'specs.featureDesigns', 'specs.featureRules', 'specs.ruleChanges', 'specs.ruleChecks', 'specs.ruleIds', 'specs.ruleWhy', 'specs.rechecks', 'specs.configTables',
       'specs.measurements', 'specs.quality', 'specs.openPoints',
     ],
     channels: [],

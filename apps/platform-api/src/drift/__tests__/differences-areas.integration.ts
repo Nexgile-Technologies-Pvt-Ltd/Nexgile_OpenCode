@@ -156,6 +156,25 @@ describe('a role on a part of the project (DFT-1, SGN-7)', () => {
     expect(list.text).not.toContain(REPOSITORY)
   })
 
+  test('those of a part, and a guest, do not read who the others are: who looks after a page, and who is asked next (DFT-5)', async () => {
+    const { w, A, P, project, shipping } = world
+    const guest = await w.signIn(uniqueEmail('differences-guest', 'client.test'))
+    await guestRows(w.t.admin, { orgId: A, projectId: project.id, by: P.owner.userId, userId: guest.userId, email: guest.email, role: 'editor', now: w.clock.now })
+    const page = `/api/v1/orgs/${A}/spec-documents/${shipping.docs.requirements!}/looked-after`
+    expect((await w.call(P.whole, 'PUT', page, { userId: P.lead.userId })).body).toMatchObject({ of: 'spec', why: 'chosen', person: { userId: P.lead.userId }, mayChange: true })
+    // nobody has said anything for a while: somebody else would be next
+    await w.t.admin`update drift_differences set responsible_user_id = ${P.lead.userId}, waits_since = ${new Date(w.clock.now)} where org_id = ${A} and project_id = ${project.id} and number = ${between}`
+    expect((await ask<Difference>(P.whole, 'GET', `/${between}`)).body.next).toMatchObject({ afterDays: 3 })
+    for (const who of [P.sue, P.vic, guest]) {
+      const own = await w.call(who, 'GET', page)
+      expect([own.status, own.body]).toEqual([200, { of: 'spec', person: null, why: null, at: null, by: null, mayChange: false }])
+      const refused = await w.call(who, 'PUT', page, { userId: P.whole.userId })
+      expect([refused.status, (refused.body as { error: { code: string } }).error.code]).toEqual([403, 'forbidden'])
+      expect((await ask<Difference>(who, 'GET', `/${between}`)).body).toMatchObject({ number: between, waits: true, next: null })
+    }
+    expect((await w.call(P.whole, 'GET', page)).body).toMatchObject({ why: 'chosen', person: { userId: P.lead.userId } })
+  })
+
   test('a document of the other part that was deleted ends the waiting for those who see all, and tells the others nothing', async () => {
     const { w, pricing } = world
     await w.t.admin`update spec_documents set deleted_at = now() where id = ${pricing.docs.requirements!}`

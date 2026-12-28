@@ -44,6 +44,7 @@ import { useSession } from '../../shell/session'
 import { forgetRecentHref } from '../home/recent'
 import { Notice } from '../../pages/page-parts'
 import { ItemActions } from '../components/ItemActions'
+import { ConnectedHere } from '../connections/ConnectedHere'
 import { useConnectionsAction } from '../connections/useConnectionsAction'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame, ProjectNotes } from '../components/ProjectFrame'
@@ -58,6 +59,7 @@ import { PartPlace } from '../contents/PartPlace'
 import { DocumentTree } from '../contents/DocumentTree'
 import { AddContractDialog } from '../contracts/ContractDialogs'
 import { ContractDocument } from '../contracts/ContractDocument'
+import { LooksAfterThis } from '../differences/LooksAfterThis'
 import { SpecFeaturesField } from '../features/SpecFeaturesField'
 import { WorkItemFromText } from '../items/WorkItemFromText'
 import { WithFeatureNavigator } from '../features/FeatureNavigator'
@@ -81,6 +83,7 @@ import { DocumentFrame, InFrame } from './DocumentFrame'
 import { InDocumentMenu, type DocumentMenuEntry } from './document-menu'
 import { DocumentPageBar, type DocumentBar } from './DocumentPageBar'
 import { PhaseLine, type Phase } from './PhaseLine'
+import { PanelBoundary } from './SidePanel'
 import { SpecDocumentEditor } from './SpecDocumentEditor'
 import { useUnsentHold } from './unsent-hold'
 // every tab, button and bar of a document
@@ -166,6 +169,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   }, [loadSpec])
 
   const ready = spec.status === 'ready' ? spec.value : null
+  const isNameInText = ready !== null && firstHeading !== null && isSameName(firstHeading, ready.title)
   /** Another tab than a document's is open. */
   const aside = contractId !== null || impact || plan
   // an API contract is approved and locked with the Design phase
@@ -289,7 +293,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   useOpenAtText(page, isNew ? null : shown)
   useCurrentTabInSight(tabs, shown, listed.length)
   // who works on a part of the project is told nothing of the rest of it
-  const connections = useConnectionsAction(!ready || part ? null : documentId ? `document:${documentId}` : `spec:${ready.id}`)
+  const connectedTo = !ready || part ? null : documentId ? `document:${documentId}` : `spec:${ready.id}`
+  const connections = useConnectionsAction(connectedTo)
 
   if (spec.status === 'notFound') return <NotFoundPage />
   if (ready && documentKind && !summary) return <NotFoundPage />
@@ -326,7 +331,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   )
   const plainHeader = ready && flow && (
     <section aria-labelledby="spec-workflow-heading" className="flex min-w-0 flex-col gap-2">
-      <SpecLine id="spec-workflow-heading" flow={flow.designLevel ? `${t(flow.flow)} (${t(flow.designLevel)})` : t(flow.flow)} status={phase} details={details} />
+      <SpecLine id="spec-workflow-heading" flow={flow.designLevel ? `${t(flow.flow)} (${t(flow.designLevel)})` : t(flow.flow)} status={phase} details={!isNew && details} />
       {!isNew && plainSteps}
     </section>
   )
@@ -348,7 +353,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
           buildHref={specWorkItemsPath(org.slug, project.key, ready.id)}
           sourcesHref={documentId => sourcesToCheckPath(org.slug, project.key, documentId)}
           plan={planPlace}
-          details={details}
+          details={!isNew && details}
           without={!isNew && plainSteps}
           plain={plainHeader}
           shown={onScreen}
@@ -394,16 +399,20 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
     impactOn && kinds.length > 0 && !impact && { id: 'impact', group: 'see', order: 50, icon: Waypoints, label: t('specs.impact.title'), data: { 'data-impact-tab-link': '' }, href: specImpactPath(org.slug, project.key, ready.slug) },
     scopeOn && kinds.includes('requirements') && { id: 'scope', group: 'see', order: 60, icon: Gauge, label: t('specs.scope.title'), data: { 'data-scope-tab-link': '' }, href: scopePath(org.slug, project.key, { type: 'spec', id: ready.id }) },
   ] : []
-  const about = ready && (
+  const place = ready && (
     <>
       {/* DOC-7: its folders, its number, and the parts before and after it */}
       <PartPlace client={client} orgId={org.orgId} orgSlug={org.slug} project={project} part={{ kind: 'spec', id: ready.id }} />
       {/* IMP-6: other open specs that change the same rule, feature or file */}
       {!part && <SpecOverlaps client={client} orgId={org.orgId} specId={ready.id} place={{ orgSlug: org.slug, projectKey: project.key }} mayEdit={projectAllows(project, 'document.edit')} refreshKey={`${eventsSeen}:${acted}`} />}
-      {!part && <RepoSyncStatus client={client} orgId={org.orgId} project={project} spec={{ id: ready.id, slug: ready.slug, title: ready.title }} refreshKey={eventsSeen} onChanged={() => afterApproval(false)} />}
-      {!part && <SpecPublicationLine client={client} orgId={org.orgId} specId={ready.id} refreshKey={`${eventsSeen}:${acted}`} />}
+    </>
+  )
+  const repository = ready && !part && (
+    <>
+      <RepoSyncStatus client={client} orgId={org.orgId} project={project} spec={{ id: ready.id, slug: ready.slug, title: ready.title }} refreshKey={eventsSeen} onChanged={() => afterApproval(false)} />
+      <SpecPublicationLine client={client} orgId={org.orgId} specId={ready.id} refreshKey={`${eventsSeen}:${acted}`} />
       {/* RPL-2: the tab too, because a check can be added in requirements.md, and typing sends no project event */}
-      {!part && <RehearsalsSection
+      <RehearsalsSection
         client={client}
         orgId={org.orgId}
         specId={ready.id}
@@ -411,7 +420,11 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
         expected={approvals?.status === 'ready' && approvals.value.rehearsal !== null}
         refreshKey={`${eventsSeen}:${acted}:${contractId ?? kind ?? ''}`}
         onChanged={() => void reloadApprovals()}
-      />}
+      />
+    </>
+  )
+  const requests = ready && <SpecRequestsField org={org} project={project} client={client} spec={{ id: ready.id, title: ready.title }} refreshKey={eventsSeen} />
+  const documents = ready && (
       <div className={isNew ? 'contents' : 'spec-tools'} data-spec-documents="">
         {!isNew && <nav ref={tabs} aria-label={t('specs.project.spec.also')} className="empty:hidden">
           <ul>
@@ -449,9 +462,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
         </nav>}
         {!part && (
           <div className={isNew ? 'contents' : 'spec-tools-actions'}>
-            <dl className="min-w-0 empty:hidden">
-              <SpecRequestsField org={org} project={project} client={client} spec={{ id: ready.id, title: ready.title }} refreshKey={eventsSeen} />
-            </dl>
+            {!isNew && <dl className="min-w-0 empty:hidden">{requests}</dl>}
             <ItemActions
               client={client}
               orgId={org.orgId}
@@ -464,7 +475,6 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
           </div>
         )}
       </div>
-    </>
   )
   const body = ready && (kinds.length === 0 && !aside
       ? <p className="text-label-sm text-foreground/70" data-specs-empty="documents">{t('specs.project.spec.noDocuments')}</p>
@@ -570,6 +580,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
                   onUnsent={hold.onUnsent}
                   bar={bar}
                   onFirstHeading={setFirstHeading}
+                  // DFT-5: at the name, whether the page writes that or the text has it as its first line
+                  underTitle={isNew ? { isInText: isNameInText, children: <LooksAfterThis client={client} orgId={org.orgId} project={project} documentId={doc.value.id} /> } : undefined}
                 />
                 {!isNew && signatures}
               </div>
@@ -590,14 +602,24 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
             <InDocumentMenu owner="spec-page" entries={pageEntries} />
             <CopyLinkEntry />
             <WorkItemFromText org={org} project={project} client={client} spec={ready} documentId={shownId} />
-            <InFrame part="steps">{band}</InFrame>
-            <InFrame part="about">
-              <ProjectNotes orgSlug={org.slug} project={project} />
-              {about}
-              {signatures}
+            {/* PGE-3: each part stands in the tab that answers for it (`side-panel-places.ts`) */}
+            <InFrame part="connected" isLazy>
+              {connectedTo && <PanelBoundary id="connected" fallback={<p className="text-label-sm text-destructive">{t('specs.editor.sidePanel.failed')}</p>}><ConnectedHere key={connectedTo} org={org} project={project} client={client} of={connectedTo} /></PanelBoundary>}
             </InFrame>
+            <InFrame part="about">
+              <section className="side-section" aria-labelledby="spec-about">
+                <h2 id="spec-about">{t('specs.frame.about')}</h2>
+                <dl className="side-facts">{details}{!part && requests}</dl>
+              </section>
+              {place}
+              {documents}
+              <ProjectNotes orgSlug={org.slug} project={project} />
+            </InFrame>
+            {plan || impact ? <InFrame part="comments"><p className="text-muted-foreground">{t('specs.frame.noText')}</p></InFrame> : null}
+            <InFrame part="steps">{band}</InFrame>
+            <InFrame part="published">{repository}{signatures}</InFrame>
             <div ref={page} data-spec-page={ready.slug}>
-              <DocumentName title={ready.title} isInText={!aside && doc.status === 'ready' && firstHeading !== null && isSameName(firstHeading, ready.title)} />
+              <DocumentName title={ready.title} isInText={!aside && doc.status === 'ready' && isNameInText} />
               <div className="flex min-w-0 flex-col gap-4">{body}</div>
             </div>
           </>
@@ -613,7 +635,9 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
       <WithFeatureNavigator client={client} orgId={org.orgId} orgSlug={org.slug} project={project} currentSpecId={ready?.id ?? null}>
         {ready && (
           <div ref={page} className="flex flex-col gap-4" data-spec-page={ready.slug}>
-            {about}
+            {place}
+            {repository}
+            {documents}
             {body}
           </div>
         )}

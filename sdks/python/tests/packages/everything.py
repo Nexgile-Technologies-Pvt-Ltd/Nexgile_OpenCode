@@ -493,7 +493,16 @@ package = agent_package(
                 other_changes=[testing.other_change(finance, "orders.last_seen", "The system sets it at each read.")],
             ),
         ),
-        testing.package_test("one-agent", helper, title="The agent alone", memory=[testing.remembered(helper, "Pack it in one box.", about="o-1")], input={"orderId": "o-1"}, expect=testing.expect(state="done")),
+        testing.package_test(
+            "one-agent", helper, title="The agent alone", memory=[testing.remembered(helper, "Pack it in one box.", about="o-1")], input={"orderId": "o-1"},
+            recorded=[
+                testing.recorded(one_order, {"status": "open", "lines": ["a lamp", "a chair"]}, with_={"orderId": "o-1"}),
+                testing.recorded(close_order, with_={"orderId": "o-1"}, after="2h"),
+                testing.recorded(open_order, refused=("not_found", "There is no such order.")),
+                testing.recorded("shop.count", 2),
+            ],
+            expect=testing.expect(state="done"),
+        ),
         testing.package_test(
             "one-rule", may_close, title="The rule alone", input={"country": "DE", "amount": "9.99", "days": 3}, made_from=testing.made_from(DIGEST, DIGEST),
             expect=testing.expect(output=[lambda c: c.output.yes == True]),  # noqa: E712

@@ -206,7 +206,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   let content: ReactNode
   if (view === 'text') content = open && system.map ? <div className="map-text"><BoxText org={org} at={at} system={system.map} documents={open.documents} /></div> : <><PlaceTip />{documents}</>
   else if (!system.map || !shown || !scene) content = system.problem ? <SpecsProblemNotice problem={system.problem} onRetry={() => void system.reload()} retrying={system.isReading} /> : <SkeletonRows rows={6} label={t('specs.designMap.loading')} />
-  else if (isEmpty) content = <EmptyMap orgId={org.orgId} projectId={project.id} onDraft={mayChange && ask ? () => ask('design') : null} onFromCode={onUpdate} isReading={reading.isRunning} onNewPart={mayChange ? () => setForm({ what: 'part' }) : null} hasAgent={hasAgent} onText={system.map.documents.length + system.map.others.length + system.map.decisions.length + system.map.features.length > 0 ? () => go({ view: 'text' }) : null} />
+  else if (isEmpty) content = <EmptyMap org={org} project={project} client={client} onDraft={mayChange && ask ? () => ask('design') : null} onFromCode={onUpdate} isReading={reading.isRunning} onNewPart={mayChange ? () => setForm({ what: 'part' }) : null} hasAgent={hasAgent} onText={system.map.documents.length + system.map.others.length + system.map.decisions.length > 0 ? () => go({ view: 'text' }) : null} />
   else if (view === 'list') content = (
     <div className="map-rows">
       <PlaceTip />
@@ -263,8 +263,10 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
             {said ? <Said said={said} at={at} onClose={() => setSaid(null)} /> : <CodeReadingCard reading={reading} at={at} system={system.map} mayConnect={projectAllows(project, 'repositories.manage')} />}
           </div>
         </InFrame>
-        <InFrame part="panel">{system.map && <MapFacts at={at} level={open && part.map ? part.map : system.map} />}</InFrame>
+        <InFrame part="connections">{system.map && <MapFacts at={at} level={open && part.map ? part.map : system.map} />}</InFrame>
         <InFrame part="about"><ProjectNotes orgSlug={org.slug} project={project} /></InFrame>
+        <InFrame part="comments"><p className="text-label-sm text-muted-foreground">{t('specs.frame.noText')}</p></InFrame>
+        <InFrame part="history"><p className="text-label-sm text-muted-foreground">{t('specs.designMap.facts.noHistory')}</p></InFrame>
         {content}
       </DocumentFrame>
       {isDrawn && (

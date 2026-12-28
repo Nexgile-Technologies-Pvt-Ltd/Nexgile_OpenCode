@@ -14,13 +14,14 @@
 import { isFinalAgentJobStatus } from '@nexgile/platform-client'
 import { buildVerdictPrompt, parseVerdictReply, ruleVerdict, verdictRulesOf, VERDICT_PROMPT_LIMITS, workItemState, type VerdictRefId } from '@nexgile/spec-model/feedback-verdict'
 import type { OrgTx } from '@nexgile/db'
-import { projectSkillBody } from '../automations/actions/run.ts'
+import { projectSkillNamed } from '../automations/actions/run.ts'
 import { ApiError } from '../http/errors.ts'
 import { quickModelOf } from '../specs/agent-chat/models.ts'
 import { AgentJobTargetGone } from '../specs/agent-jobs/document-kinds.ts'
 import { refuseOtherFields, saveReport } from '../specs/agent-jobs/kinds/report.ts'
 import { configuredAgentJobsEnv, invalid, registerAgentJobKind, type AgentJobKind } from '../specs/agent-jobs/service.ts'
 import { languageToWrite } from '../specs/agent-language.ts'
+import { recordJobUses } from '../specs/skill-uses/record.ts'
 import { shippedSkills } from '../specs/builtin-skills.ts'
 import { projectWritingStandard } from '../specs/templates.ts'
 import { feedbackActionsOn } from './authz.ts'
@@ -43,11 +44,13 @@ interface VerdictContext {
 }
 
 /** What a bug and what a wish is: the project's own copy of the skill when it says so, else the one that ships. */
-export async function verdictRules(tx: OrgTx, projectId: string): Promise<string> {
-  const own = verdictRulesOf(await projectSkillBody(tx, projectId, SKILL))
-  const shipped = own ?? verdictRulesOf(shippedSkills().find((s) => s.name === SKILL)?.markdown ?? null)
+export async function verdictRules(tx: OrgTx, projectId: string): Promise<{ rules: string; skillId: string | null }> {
+  const copy = await projectSkillNamed(tx, projectId, SKILL)
+  const own = verdictRulesOf(copy?.body ?? null)
+  if (copy && own) return { rules: own, skillId: copy.id }
+  const shipped = verdictRulesOf(shippedSkills().find((s) => s.name === SKILL)?.markdown ?? null)
   if (!shipped) throw new Error('theme_verdict: the skill Triage feedback has no section "What a theme is"')
-  return shipped
+  return { rules: shipped, skillId: null }
 }
 
 export const themeVerdictKind: AgentJobKind = {
@@ -74,6 +77,8 @@ export const themeVerdictKind: AgentJobKind = {
     const requirements = found.requirements.map((r, n) => ({ ref: `R${n + 1}`, ...r }))
     const { language } = await projectWritingStandard(tx, job.projectId)
     const agreed = requirements.map((r) => r.text).join('\n')
+    const { rules, skillId } = await verdictRules(tx, theme.projectId)
+    if (skillId) await recordJobUses(tx, job, [skillId])
     const prompt = buildVerdictPrompt({
       theme: { key: `THM-${theme.number}`, title: theme.title, description: theme.description },
       reports: facts.newest.map((r) => ({ key: r.key, title: r.title, text: r.text, day: new Date(r.at).toISOString().slice(0, 10), alarm: r.alarm })),
@@ -81,7 +86,7 @@ export const themeVerdictKind: AgentJobKind = {
       lastWeek: facts.lastWeek,
       requirements: requirements.map(({ ref, label, text, approved }) => ({ ref, label, text, approved })),
       workItems: found.workItems.map((w) => ({ key: w.key, title: w.title, state: workItemState(w, now), type: w.type, priority: w.priority, purpose: w.purpose, linked: w.linked })),
-      rules: await verdictRules(tx, theme.projectId),
+      rules,
       // the language of the project's own texts, whatever language the reports are in
       language: languageToWrite(agreed, language),
     })

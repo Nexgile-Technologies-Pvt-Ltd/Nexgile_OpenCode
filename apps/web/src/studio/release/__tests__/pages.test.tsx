@@ -15,6 +15,7 @@ import { Overview } from '../Overview'
 import { placeOf, queryOf, type ReleasesPlace } from '../place'
 import { releaseProblem } from '../problems'
 import { Gaps, OneRelease } from '../ReleasePage'
+import { Scripts } from '../Scripts'
 import { isOver, nameOf, stateWords } from '../words'
 import { AT, BROKEN, details, EDDIE, KEY, needs, OLIVIA, page, place, PUBLISHED, release, report, said, signing, testRun } from './made-up'
 
@@ -146,6 +147,23 @@ describe('the next release', () => {
     contains(show({ needs: needs().map((need) => (need.code === 'second_person' ? { ...need, people: 0 } : need)) }), ['A second person has approved exactly these files.'])
     // the names of the first hundred are here, and the number of all of them
     contains(show({ needs: needs({ map: { waiting: Array(100).fill('ontology/a.yaml'), left: 1_234, total: 1_300 } }) }), ['1,234 of 1,300 entries aren’t approved yet.'])
+  })
+  test('what the rules of a unit ask for: allowed ready connections, and somebody of the unit who approves (ORG-3)', () => {
+    const connections = (more: object) => show({ needs: needs({ connections: { ok: true, message: '', ...more } }) })
+    contains(connections({}), ['Its ready connections are allowed', 'The rules allow all 2 that the package has.'])
+    contains(connections({ total: 1 }), ['The rules allow the one that the package has.'])
+    const refused = connections({ ok: false, refused: ['Mail & <b>more</b>', 'Files'], total: 5 })
+    contains(refused, ['do not allow Mail & <b>more</b> and Files. Take them out, or ask whoever manages the unit.'])
+    expect(missing(refused)).toEqual(['connections'])
+    expect(refused).toMatch(/href="[^"]*\/code\?file=connections\.yaml"/)
+    expect(refused).not.toContain('data-ask-form="real"')
+    // where no rule says anything about them, nothing is said here either
+    expect(show()).not.toContain('Its ready connections')
+    const person = (more: object, page: object = {}) => show({ needs: needs().map((need) => (need.code === 'second_person' ? { ...need, ...more } : need)) }, page)
+    contains(person({ of: 'Europe <b>' }), ['2 people of Europe <b> can approve it.'])
+    contains(person({ of: null, people: 1 }), ['One person of the unit of this project can approve it.'])
+    contains(person({ of: 'Europe', ok: false, people: 0, message: 'Missing.' }), ['A rule wants somebody of Europe to approve it.'])
+    contains(person({ of: 'Europe', people: 0 }), ['A second person has approved exactly these files.'])
   })
   test('another project released this name before: the page says from which one, and the form stays', () => {
     const elsewhere = (project: string | null) => ({ ok: true, message: '', elsewhere: { version: '1.0.0', project } })
@@ -351,7 +369,7 @@ describe('one release', () => {
     expect(shown).not.toMatch(/disabled=""[^>]*data-refuse=""/)
   })
   test('whoever may not decide reads why', () => {
-    const why = { role: 'An Owner, Admin or Studio approver decides', edited_by_you: 'You wrote, changed or put in something that is new', asked_by_you: 'You asked for this release', personal_space: 'you are alone' }
+    const why = { role: 'An Owner, Admin or Studio approver decides', edited_by_you: 'You wrote, changed or put in something that is new', asked_by_you: 'You asked for this release', personal_space: 'you are alone', other_unit: 'A rule wants somebody of the unit of this project to decide' }
     for (const [mayNotReview, sentence] of Object.entries(why)) {
       const shown = show({}, { mayNotReview: mayNotReview as keyof typeof why, may: { sign: false, takeBack: false, withdraw: false } })
       expect(shown).not.toMatch(/data-review-form|data-withdraw|data-allow-exception/)
@@ -451,5 +469,23 @@ describe('words, addresses and problems', () => {
   test('each state in words, also without the person', () => {
     expect(nameOf(release())).toBe('refund 1.4.0')
     expect(stateWords(i18n.t, release({ state: 'approved', forTests: true, asked: said(null) }))).toMatch(/^Somebody who is not here any more asked for it on /)
+  })
+})
+
+describe('the scripts of a release', () => {
+  const change = (more: object) => ({ key: JSON.stringify(more), kind: 'changed', risk: 'unclear', file: 'scripts/days-late.py', part: 'python', id: 'days-late', inside: [], line: {}, by: [2], sure: true, touches: 0, ...more }) as never
+  const nobody = { total: 0, first: [] }
+  const touched = [{ agents: nobody, workflows: { total: 1, first: [{ id: 'late', title: 'Look at a late delivery' }] }, tests: nobody }]
+  const show = (...changes: never[]) => html(<Scripts comparison={{ changes, touched }} hrefOf={(file) => `/lines?file=${file}`} />)
+
+  test('stand apart, with who uses them and the way to their lines', () => {
+    const shown = whole(show(change({}), change({ kind: 'added', file: 'scripts/record.js', part: 'javascript', id: 'record' }), change({ part: 'workflows', file: 'workflows/late.yaml' })))
+    expect(shown).toContain('data-scripts-to-read="2"')
+    contains(shown, ['2 scripts to read', 'scripts/days-late.py', 'Changed', 'scripts/record.js', 'New', 'Look at a late delivery'])
+    expect(shown).toContain('href="/lines?file=scripts/record.js"')
+    contains(show(change({})), ['One script to read'])
+  })
+  test('are none when no line of one is new', () => {
+    expect(show(change({ kind: 'removed' }), change({ kind: 'renamed' }), change({ part: 'policies', file: 'policies/a.cedar' }))).toBe('')
   })
 })

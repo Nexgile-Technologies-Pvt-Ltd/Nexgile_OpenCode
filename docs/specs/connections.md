@@ -81,7 +81,7 @@ now, no file is made, because it must not leave out what is there. It is not sig
 **List** shows the same things, with headings and in the order of the map. It is what a screen reader reads and what is printed, and in
 a narrow window or on a phone it comes first. Map and list have the same number of things.
 
-**By keyboard:** the arrow keys go from box to box along the lines, Enter opens one, Escape closes the sheet.
+**By keyboard:** the arrow keys go from box to box along the lines, Enter opens one, Escape closes the sheet. When it opens its name has the focus: the first arrow key leads into the map.
 
 ## When something is not there
 

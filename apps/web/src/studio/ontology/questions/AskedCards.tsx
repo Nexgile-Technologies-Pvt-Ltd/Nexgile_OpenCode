@@ -2,20 +2,22 @@
  * What agents may be asked, as it was drawn (DAT-4): a table with its columns and what may be done with each, the numbers that are worked out
  * from its rows, and which rows each role sees. Everything of the entry that is not here stands in the part "As it stands in the file".
  */
-import { useId, useRef, type ReactNode, type Ref } from 'react'
+import { useId, useMemo, useRef, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TriangleAlert } from 'lucide-react'
+import { Check, TriangleAlert } from 'lucide-react'
+import { KNOWN_ANSWER } from '@nexgile/agent-ontology/entry'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioAsked, StudioAskedNumber, StudioMapEntry, StudioMapKey } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
-import { formatNumber } from '../../../format'
+import { formatDay, formatNumber } from '../../../format'
 import { ShellLink } from '../../../shell/ShellLink'
 import { MoreButton } from '../../changes/parts'
 import { useKeptOpen } from '../../kept-place'
 import { CARD, SECTION_TITLE } from '../../layout'
 import { entryName, titlesOfColumns } from '../entry-words'
 import { LINK } from '../parts'
-import { columnsOf, numberWords, placeOfTable, rolesOf, rowsWords, type ColumnRow } from './asked-words'
+import { isWaiting } from './asked-store'
+import { columnsOf, numberWords, placeOfTable, rolesOf, rowsWords, wordsTwice, type ColumnRow } from './asked-words'
 
 /** More columns than this are folded in, so that what comes behind them is found. */
 const MOST_COLUMNS = 40
@@ -30,9 +32,11 @@ export interface CardsProps {
   hrefOf(key: StudioMapKey): string
   /** The state of the entry and the button that approves it. */
   beside: ReactNode
+  /** Opens the form at this field. Missing for whoever may not change the entry. */
+  onAnswer?: ((field: string | null) => void) | undefined
 }
 
-export function TableCards({ entry, asked, heading, hrefOf, beside }: CardsProps) {
+export function TableCards({ entry, asked, heading, hrefOf, beside, onAnswer }: CardsProps) {
   const { t } = useTranslation()
   const id = useId()
   const { table, connection, rows } = placeOfTable(entry)
@@ -53,11 +57,13 @@ export function TableCards({ entry, asked, heading, hrefOf, beside }: CardsProps
             <p className="text-label-sm text-secondary wrap-anywhere" data-table-place="">
               {table !== null && <bdi dir="ltr">{written(table)}</bdi>} {connection !== null && t('studio.map.questions.table.in', { connection: written(connection) })}{rows && <span data-table-rows={rows.rows}> · {rowsWords(t, rows)}</span>}
             </p>
+            <Standing content={entry.content} owner={entry.owner} />
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">{beside}</div>
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{beside}</div>
         </header>
         {asked?.tables.find((one) => one.id === entry.id)?.checks === 'failed' && <NotRight text={t('studio.map.questions.list.wrongTable')} />}
         {description && <p dir="auto" className="whitespace-pre-line text-label wrap-anywhere">{written(description)}</p>}
+        <TwoMeanings entry={entry} asked={asked} />
         <div ref={columnsArea} className="min-w-0 overflow-x-auto rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" tabIndex={0} role="group" aria-label={t('studio.map.questions.table.columns')}>
           <table className="w-full min-w-[38rem] border-collapse text-label-sm" data-asked-columns={columns.length}>
             <thead>
@@ -68,7 +74,7 @@ export function TableCards({ entry, asked, heading, hrefOf, beside }: CardsProps
                 <th scope="col" className={`${HEAD} w-[18%]`}>{t('studio.map.questions.column.may')}</th>
               </tr>
             </thead>
-            <tbody>{shown.map((column) => <Column key={column.name} column={column} hrefOf={hrefOf} />)}</tbody>
+            <tbody>{shown.map((column) => <Column key={column.name} column={column} hrefOf={hrefOf} onAnswer={onAnswer} />)}</tbody>
           </table>
         </div>
         {shown.length < columns.length && <MoreButton reading={false} onMore={() => { setIsWhole(true); focusSoon(() => columnsArea.current) }} className="self-start" data-more-columns="">{t('studio.map.questions.table.all', { count: columns.length, number: formatNumber(columns.length) })}</MoreButton>}
@@ -81,6 +87,32 @@ export function TableCards({ entry, asked, heading, hrefOf, beside }: CardsProps
   )
 }
 
+/** Who answers for the table, and since when. A number says it with its other words. */
+function Standing({ content, owner }: Pick<StudioMapEntry, 'content' | 'owner'>) {
+  const { t } = useTranslation()
+  const { from } = (content.valid ?? {}) as { from?: unknown }
+  if (owner === null && typeof from !== 'string') return null
+  return (
+    <p className="text-label-sm text-secondary wrap-anywhere" data-table-owner={owner ?? ''}>
+      {[owner !== null && t('studio.map.questions.number.owner', { owner: written(owner.replace(/^(role|person):/, '')) }), typeof from === 'string' && t('studio.map.questions.table.from', { day: formatDay(from) })].filter(Boolean).join(' ')}
+    </p>
+  )
+}
+
+/** Whoever asks for such a word gets one of the two, and the answer does not look wrong. The check of the package says it too, and only once the entries are approved. */
+function TwoMeanings({ entry, asked }: Pick<CardsProps, 'entry' | 'asked'>) {
+  const { t } = useTranslation()
+  const words = useMemo(() => (asked ? wordsTwice(entry, asked) : []), [entry, asked])
+  if (words.length === 0) return null
+  return (
+    <ul role="list" className="flex min-w-0 flex-col gap-1 text-label-sm" data-two-meanings={words.length}>
+      {words.map(({ word, here, there, isNumber }) => (
+        <li key={word} className="flex items-start gap-1.5"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-info" /><span dir="auto" className="min-w-0 wrap-anywhere">{t(isNumber ? 'studio.map.questions.list.twoMeaningsNumber' : 'studio.map.questions.list.twoMeaningsTable', { word: written(word), here: written(here), there: written(there) })}</span></li>
+      ))}
+    </ul>
+  )
+}
+
 const CHIP = 'inline-flex rounded-full px-2.5 py-0.5 font-medium'
 function Rights({ may }: Pick<ColumnRow, 'may'>) {
   const { t } = useTranslation()
@@ -89,7 +121,7 @@ function Rights({ may }: Pick<ColumnRow, 'may'>) {
   return <span className={`${CHIP} bg-success-tint text-success`} data-may={may.join(' ')}>{may.map((one, index) => t(index === 0 ? `studio.map.questions.may.${one}` : `studio.map.questions.mayToo.${one}`)).join(', ')}</span>
 }
 
-function Column({ column: { name, column, title, may, isPersonal, links, says, open }, hrefOf }: { column: ColumnRow; hrefOf: CardsProps['hrefOf'] }) {
+function Column({ column: { name, column, title, may, isPersonal, links, says, open }, hrefOf, onAnswer }: { column: ColumnRow } & Pick<CardsProps, 'hrefOf' | 'onAnswer'>) {
   const { t } = useTranslation()
   return (
     <tr className="border-b border-border last:border-b-0" data-asked-column={name}>
@@ -99,7 +131,7 @@ function Column({ column: { name, column, title, may, isPersonal, links, says, o
         {links.map(({ id, title: other }) => <span key={id} className="me-1">{t('studio.map.questions.column.linkTo')} <ShellLink href={hrefOf({ kind: 'object', id })} className={LINK}><bdi>{other}</bdi></ShellLink>.</span>)}
         {isPersonal && <span className="me-1 font-medium">{t('studio.map.questions.column.personal')}</span>}
         {says.join(' ')}
-        {open.map((point, index) => <span key={index} className="mt-1 block text-secondary" data-column-point={point.kind}>{written(point.text)}</span>)}
+        {open.map((point, index) => <span key={index} className="mt-1 block text-secondary" data-column-point={point.kind}>{written(point.text)}{onAnswer && point.kind !== 'warning' && <button type="button" onClick={() => onAnswer(point.field ?? null)} className={`${LINK} ms-1`} data-answer-point={point.field ?? ''}>{t(point.kind === 'question' ? 'studio.map.point.answer' : 'studio.map.point.correct')}</button>}</span>)}
       </td>
       <td className={CELL}><Rights may={may} /></td>
     </tr>
@@ -139,7 +171,7 @@ function Numbers({ numbers, titles, table, hrefOf }: { numbers: readonly StudioA
         <article key={number.id} aria-label={written(number.title)} className={CARD} data-asked-number={number.id}>
           <header className="flex min-w-0 flex-wrap items-center justify-between gap-2">
             <h3 dir="auto" className={SECTION_TITLE}><ShellLink href={hrefOf({ kind: 'number', id: number.id })} className="hover:text-accent">{written(number.title)}</ShellLink></h3>
-            <OneMeaning />
+            <span className="flex flex-wrap items-center gap-2"><OneMeaning /><span className={`text-label-sm ${number.state === 'approved' ? 'text-success' : 'text-secondary'}`} data-number-state={number.state}>{t(isWaiting(number) && number.state !== 'outdated' ? 'studio.map.questions.waits' : `studio.map.state.${number.state}`)}</span></span>
           </header>
           <NumberSays number={number} titles={titles} table={table} />
         </article>
@@ -160,7 +192,7 @@ const NotRight = ({ text }: { text: string }) => (
 )
 
 /** How a number is worked out, and what else is said about it. */
-function NumberSays({ number, titles, table }: { number: Pick<StudioAskedNumber, 'says' | 'also' | 'owner' | 'checks'>; titles: ReadonlyMap<string, string>; table: string }) {
+function NumberSays({ number, titles, table, isRight = false }: { /** The last check worked the known answer out, and the database gave the same. */ isRight?: boolean;  number: Pick<StudioAskedNumber, 'says' | 'also' | 'owner' | 'checks'>; titles: ReadonlyMap<string, string>; table: string }) {
   const { t } = useTranslation()
   const { formula, where, also, owner, day, known, unit } = numberWords(t, number, titles)
   return (
@@ -177,6 +209,7 @@ function NumberSays({ number, titles, table }: { number: Pick<StudioAskedNumber,
           known ? t('studio.map.questions.number.known', { answer: known }) : t('studio.map.questions.number.knownNone'),
         ].filter(Boolean).join(' ')}
       </p>
+      {isRight && known && <p className="flex items-start gap-1.5 text-label-sm font-medium text-success" data-known-right=""><Check aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={2.5} />{t('studio.map.questions.number.right')}</p>}
       {number.checks === 'failed' && <NotRight text={t('studio.map.questions.list.wrongNumber')} />}
     </>
   )
@@ -199,10 +232,11 @@ export function NumberCard({ entry, asked, heading, hrefOf, beside }: CardsProps
           <h2 id={id} ref={heading} tabIndex={-1} dir="auto" className="text-title font-semibold outline-none wrap-anywhere">{entryName(entry)}</h2>
           {object !== null && <p className="text-label-sm text-secondary wrap-anywhere">{t('studio.map.questions.number.from')} {table ? <ShellLink href={hrefOf({ kind: 'object', id: table.id })} className={LINK}><bdi>{written(table.title)}</bdi></ShellLink> : <bdi>{written(object)}</bdi>}</p>}
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2"><OneMeaning />{beside}</div>
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2"><OneMeaning />{beside}</div>
       </header>
       {description && <p dir="auto" className="whitespace-pre-line text-label wrap-anywhere">{written(description)}</p>}
-      <NumberSays number={number} titles={titles} table={written(table?.title ?? object ?? '…')} />
+      <TwoMeanings entry={entry} asked={asked} />
+      <NumberSays number={number} titles={titles} table={written(table?.title ?? object ?? '…')} isRight={entry.checks?.results.some(({ name, outcome }) => name === KNOWN_ANSWER && outcome === 'passed')} />
     </section>
   )
 }

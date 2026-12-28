@@ -103,7 +103,18 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       lookedBy: name.nullable(),
     }),
   },
-  'file.read': { 1: z.strictObject({ type: z.literal('file.read'), v: v1, file: name, pages: count, words: count, unsure: count, unread: count }) },
+  'file.read': {
+    1: z.strictObject({ type: z.literal('file.read'), v: v1, file: name, pages: count, words: count, unsure: count, unread: count }),
+    2: z.strictObject({
+      type: z.literal('file.read'),
+      v: v2,
+      file: name,
+      why: name.nullable(),
+      holds: z.array(z.strictObject({ what: name, count })).max(20),
+      noticed: z.array(z.strictObject({ code: name, count })).max(40),
+      recognised: z.strictObject({ pages: count, words: count, unsure: count, unread: count }).nullable(),
+    }),
+  },
   'file.corrected': { 1: z.strictObject({ type: z.literal('file.corrected'), v: v1, file: name, page: count, word: count, was: personal(words), now: personal(words) }) },
   'file.shown': { 1: z.strictObject({ type: z.literal('file.shown'), v: v1, step: name, file: name, pages: z.array(count).max(100), unread: z.array(count).max(100), covered: count }) },
   'step.started': { 1: z.strictObject({ type: z.literal('step.started'), v: v1, step: name, kind: name }) },
@@ -158,6 +169,9 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       input: personal(jsonObject),
       output: personal(jsonObject),
     }),
+  },
+  'kept.found': {
+    1: z.strictObject({ type: z.literal('kept.found'), v: v1, names: z.array(name).max(100), found: z.array(name).max(100), values: personal(jsonObject) }),
   },
   'sources.compared': {
     1: z.strictObject({

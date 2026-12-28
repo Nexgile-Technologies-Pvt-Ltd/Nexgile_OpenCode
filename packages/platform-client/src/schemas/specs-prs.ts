@@ -17,6 +17,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { RunVideoSettings } from './cloud-run-film.ts'
 import { GIT_PROVIDERS } from './git.ts'
 import { PullRequestRef, WORK_ITEM_LIMITS, WORK_ITEM_LINK_ORIGINS, WorkItemRef } from './specs-work-items.ts'
 
@@ -57,6 +58,8 @@ export type PrSyncRepository = z.infer<typeof PrSyncRepository>
 
 export const ProjectSettings = z.strictObject({
   prSync: PrSyncSettings,
+  /** CWK-5: the videos of its cloud runs. Absent from an older server. */
+  runVideos: RunVideoSettings.optional(),
   pullRequests: z.strictObject({
     /** The last webhook delivery applied for one of the project's repositories (kept 7 days). */
     lastDeliveryAt: Timestamp.nullable(),
@@ -65,10 +68,16 @@ export const ProjectSettings = z.strictObject({
 })
 export type ProjectSettings = z.infer<typeof ProjectSettings>
 
-/** The switches to change; the others keep their value. */
-export const UpdateProjectSettingsBody = z.strictObject({
-  prSync: PrSyncSettings.partial().refine((s) => Object.keys(s).length > 0, { message: 'must name at least one setting' }),
-})
+const oneAtLeast = (s: object) => Object.keys(s).length > 0
+const ONE_AT_LEAST = { message: 'must name at least one setting' }
+
+/** The settings to change; the others keep their value. */
+export const UpdateProjectSettingsBody = z
+  .strictObject({
+    prSync: PrSyncSettings.partial().refine(oneAtLeast, ONE_AT_LEAST).optional(),
+    runVideos: RunVideoSettings.partial().refine(oneAtLeast, ONE_AT_LEAST).optional(),
+  })
+  .refine((s) => s.prSync !== undefined || s.runVideos !== undefined, ONE_AT_LEAST)
 export type UpdateProjectSettingsBody = z.infer<typeof UpdateProjectSettingsBody>
 
 export const RescanResult = z.strictObject({

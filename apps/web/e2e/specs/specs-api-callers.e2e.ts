@@ -22,6 +22,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { en } from '../support/session-checks.ts'
 import { inDocumentMenu, pressStep } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -307,7 +308,7 @@ test('IMP-4: the next spec takes a field away: the change names whom it touches,
   await expect(approve.locator('[data-approve-apis-blocks]')).toHaveCount(0)
   await approve.locator('[data-approve-confirm]').click()
   await expect(approve).toHaveCount(0)
-  await page.locator('[data-side-panel-tab="approvals"]').click()
+  await openPanel(page, 'approvals')
   await expect(page.locator('[data-history-plan]')).toContainText('partners@shop.test')
 })
 

@@ -10,6 +10,8 @@ import { pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { openCaseKey, readCaseKey, type RuntimeKeys, unwrapCaseKey } from '../record/index.ts'
 import { getReadPage, keepPage, letGoOfPage, listReadPages, type PageFound, putPage, type Store, takePage } from '../store/index.ts'
+import { type Paper, paperOf } from '../documents/whole/papers.ts'
+import type { PageOrder } from './child.ts'
 import type { PageForm } from './draw.ts'
 import { openPage, sealPage } from './kept.ts'
 import { createPageReader, type PageReader } from './page-reader.ts'
@@ -35,6 +37,16 @@ export interface OwnerOfFile {
   areaId: string
   caseId: string
   runId: string
+}
+
+/** A file with pages to read. */
+export type GivenPages = { id: string; bytes: Uint8Array } & ({ form: PageForm } | { /** Those in an archive or on an email. The numbers of the pages are those of all papers together. */ papers: readonly Paper[] })
+
+function whereIn(file: GivenPages, page: number): Pick<PageOrder, 'form' | 'page' | 'inside'> {
+  if ('form' in file) return { form: file.form, page }
+  const found = paperOf(file.papers, page)
+  if (!found) throw new Error(`No paper of this file has a page ${page}.`)
+  return { form: found.paper.form, page: found.page, inside: found.paper.inside }
 }
 
 /** The machine has no memory for it now. That says nothing about the page, so the step tries it again. */
@@ -65,7 +77,7 @@ export class ReadPages {
   }
 
   /** These pages of a file, in their order. Those that nobody has read are read now. Rejects when `signal` ends it, and with `NoRoomToRead`. */
-  async read(owner: OwnerOfFile, file: { id: string; form: PageForm; bytes: Uint8Array }, pages: readonly number[], signal?: AbortSignal): Promise<PageOfFile[]> {
+  async read(owner: OwnerOfFile, file: GivenPages, pages: readonly number[], signal?: AbortSignal): Promise<PageOfFile[]> {
     const known = await this.kept(owner, file.id)
     const missing = pages.filter((page) => !known.has(page))
     // the first failure ends the others too, and all of them are over before it is told
@@ -98,9 +110,10 @@ export class ReadPages {
   }
 
   /** Reads the page, unless it is read already. False: somebody else reads it now. */
-  private async readOnce(owner: OwnerOfFile, { id: fileId, form, bytes }: { id: string; form: PageForm; bytes: Uint8Array }, page: number, signal: AbortSignal): Promise<boolean> {
+  private async readOnce(owner: OwnerOfFile, file: GivenPages, page: number, signal: AbortSignal): Promise<boolean> {
     const { store, clock, languagesOf } = this.options
     const { areaId, runId } = owner
+    const { id: fileId, bytes } = file
     signal.throwIfAborted()
     const now = clock.now()
     let was = new Date(now.getTime() + this.leaseMs)
@@ -126,7 +139,7 @@ export class ReadPages {
     let isKept = false
     try {
       const { codes, folder } = languagesOf(areaId)
-      const answer = await this.reader.read(bytes, { form, page, languages: codes, languageFolder: folder }, AbortSignal.any([signal, lost.signal]))
+      const answer = await this.reader.read(bytes, { ...whereIn(file, page), languages: codes, languageFolder: folder }, AbortSignal.any([signal, lost.signal]))
       if (!answer.ok && answer.why === 'no_room') throw new NoRoomToRead()
       const at = clock.now()
       await this.put(owner, fileId, page, answer.ok ? { ...answer.read, state: 'found', at } : { state: 'failed', why: answer.why, at })

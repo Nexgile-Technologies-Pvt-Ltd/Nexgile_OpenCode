@@ -1,0 +1,179 @@
+/**
+ * An administrator sets up a connection of every kind on a page (CNX-1, #2009), over the routes of the real program: a database, ServiceNow,
+ * SharePoint, a system of the catalogue, an MCP server and a worker. Nobody touches the server, and what is saved works in the same moment.
+ */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import type { Json, JsonObject, ToolCall } from '@nexgile/agent-runtime/contracts'
+import { listSecrets } from '@nexgile/agent-runtime/store'
+import { addTestRelease, addTestRun } from '@nexgile/agent-runtime/store/testing'
+import { readTool } from '@nexgile/agent-spec/mcp'
+import { DEV_TODOIST, type FakeApps, startFakeApps } from '../../../../infra/dev/fake-apps.ts'
+import { DEV_SERVICELY, type FakeBusiness, startFakeBusiness, type World } from '../../../../infra/dev/fake-business.ts'
+import { KEY, type MadeUpServers, partsShop, startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
+import type { PartsBase, Program } from '../program.ts'
+import { addKey, addPerson, call, type TestCaller } from './callers.ts'
+import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
+
+setDefaultTimeout(60_000)
+
+const AREA = '/api/v1/areas/finance'
+const PASSWORD = `Reader-MARKER-${crypto.randomUUID()}`
+const PARTS = ({ areaSettingsPart, actions, workers }: PartsBase) => [areaSettingsPart, actions, workers]
+let business: FakeBusiness
+let world: World
+let apps: FakeApps
+let servers: MadeUpServers
+let closeServers: () => Promise<void>
+let t: TestInstallation
+let program: Program
+let ada: TestCaller
+let max: TestCaller
+let database: { host: string; port: number; database: string; user: string }
+
+beforeAll(async () => {
+  ;[business, apps, { servers, close: closeServers }] = await Promise.all([startFakeBusiness({ port: 0 }), startFakeApps({ port: 0 }), startFakeOAuthMcp({ port: 0 })])
+  world = business.openWorld()
+  t = await createInstallation()
+  program = await t.start({ parts: PARTS, fetch: undefined }, t.settings((text) => withFeatures('connections', 'mcp', 'settings')(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, localhost]\n')))
+  ada = await addPerson(program, 'Ada', { finance: ['administrator'] })
+  max = await addPerson(program, 'Max', { finance: ['administrator'] })
+  const { hostname, port, pathname } = new URL(t.env.DB_OWNER_URL!)
+  database = { host: hostname, port: Number(port), database: pathname.slice(1), user: `nexgile_test_reads_${crypto.randomUUID().slice(0, 8)}` }
+  await t.owner.unsafe(`create role ${database.user} login password '${PASSWORD}'; create table test_prices (part text, price int); insert into test_prices values ('P-100', 14); grant select on test_prices to ${database.user}`)
+})
+afterAll(async () => {
+  await program?.stop()
+  await t?.owner.unsafe(`drop table test_prices; drop owned by ${database.user}; drop role ${database.user}`)
+  await t?.drop()
+  await Promise.all([business?.stop(), apps?.stop(), closeServers?.()])
+})
+
+const api = async (method: string, path: string, body?: unknown, who = ada) => {
+  const { status, body: said } = await call(program, who, method, `${AREA}${path}`, body)
+  return { status, ...said }
+}
+const get = (name: string) => api('GET', `/connections/${name}`)
+const save = async (name: string, kind: string, settings: object, secret: object | null, more: object = {}) =>
+  api('PUT', `/connections/${name}`, { kind, settings, secret, test: false, replaces: (await get(name)).change ?? null, reason: 'We need it', ...more })
+/** What the gateway would get for a read of this connection. */
+async function read(name: string, operation: JsonObject, input: JsonObject = {}, forPerson: string | null = null): Promise<Json> {
+  const connector = await program.runtime.connectors.of('finance', name)
+  if (!connector) return 'no connection'
+  const asked: ToolCall = { areaId: 'finance', connection: name, operation, input, outputSchema: null, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: 10_000 }
+  const outcome = await connector.read(asked)
+  return outcome.kind === 'done' ? outcome.output : `${outcome.kind} ${outcome.code}`
+}
+const rowsOfSecrets = async () => (await program.runtime.store.inArea('finance', (tx) => listSecrets(tx))).map(({ name }) => name)
+
+test('a database: a mistake in the way to sign in is said at its field, and then an agent reads', async () => {
+  const settings = { system: 'postgresql', ...database, tls: 'off' }
+  expect(await save('prices', 'sql', settings, {})).toMatchObject({ status: 400, error: { reason: 'wrong_secret', fields: [{ field: 'secret.password', message: 'is missing' }] } })
+  expect(await save('prices', 'sql', { ...settings, sign_in: 'certificate' }, { certificate: 'x' })).toMatchObject({ status: 400, error: { reason: 'not_usable' } })
+  expect((await get('prices')).status).toBe(404)
+  expect(await save('prices', 'sql', settings, { password: PASSWORD })).toMatchObject({ status: 200, state: 'changed', secret: 'kept' })
+  expect(await read('prices', { query: 'select part as "part", price as "price" from test_prices', limit: 5 })).toEqual([{ part: 'P-100', price: 14 }])
+  expect(await api('POST', '/connections/prices/test')).toMatchObject({ ok: true, steps: [{ state: 'yes' }, {}, { state: 'yes' }, { state: 'yes' }, { state: 'yes' }] })
+  expect(await get('prices')).toMatchObject({ kind: 'sql', from: 'page', settings, parts: [{ name: 'password', isRequired: true, isLong: false }], secret: 'kept', missing: [] })
+})
+
+test('ServiceNow, with a name and a password', async () => {
+  const settings = { url: world.urls.servicely!, sign_in: { basic: { user: 'svc.agents' } }, tls: 'off' }
+  expect(await save('desk', 'servicenow', settings, { password: DEV_SERVICELY.users['svc.agents'].password })).toMatchObject({ status: 200, secret: 'kept' })
+  const found = await read('desk', { table: 'incident', columns: { id: 'sys_id', state: 'state' }, where: [], limit: 1 })
+  expect(found).toEqual([{ id: expect.any(String), state: expect.anything() }])
+})
+
+test('SharePoint, where the secret is the one of the client and each person signs in', async () => {
+  const person = { authorize_url: 'https://login.example.com/a', token_url: 'https://login.example.com/t', client_id: 'one', scope: 'offline_access Files.ReadWrite.All' }
+  const settings = (scope: string) => ({ sites: ['https://example.sharepoint.com/sites/handbook'], url: `${world.urls.servicely}/graph`, tls: 'off', sign_in: { person: { ...person, authorize_url: `${business.url}/a`, token_url: `${business.url}/t`, scope } } })
+  // it only reads, so it may not ask for more
+  expect(await save('sites', 'sharepoint', settings(person.scope), null)).toMatchObject({ status: 400, error: { fields: [{ field: 'settings.sign_in.person.scope' }] } })
+  expect(await save('sites', 'sharepoint', settings('offline_access Sites.Read.All'), { secret: 'of-the-client-MARKER' })).toMatchObject({ status: 200, secret: 'kept' })
+  expect((await api('GET', '/connections')).connections.find(({ name }: { name: string }) => name === 'sites')).toMatchObject({ kind: 'sharepoint', isOfPeople: true })
+  expect(await read('sites', { search: 'x', limit: 3 }, {}, ada.id!)).toBe('not_sent no_person_access')
+})
+
+test('a system of the catalogue: with a key, at a made-up copy that only tests may reach', async () => {
+  const settings = { app: 'todoist', sign_in: 'key', made_up: apps.url, actions: ['find-tasks'] }
+  const key = { token: DEV_TODOIST.personalToken('mia') }
+  expect(await save('todo', 'app', settings, key)).toMatchObject({ status: 400, error: { fields: [{ field: 'settings.made_up' }] } })
+  expect(await save('todo', 'app', settings, key, { test: true })).toMatchObject({ status: 200, secret: 'kept' })
+  expect(await api('POST', '/connections/todo/test')).toMatchObject({ ok: true, ready: { app: 'todoist', look: { account: { name: expect.any(String) } } } })
+})
+
+test('an MCP server with every field of its settings', async () => {
+  const settings = { url: servers.of('ledger').url, sign_in: 'bearer', protocol: '2025-11-25', tls: 'off', allow: { tools: ['part_stock'] } }
+  expect(await save('parts', 'mcp', settings, { token: KEY })).toMatchObject({ status: 200, secret: 'kept' })
+  const { digest } = (await readTool(partsShop().tools.find((one) => one.name === 'part_stock')!))!
+  expect(await read('parts', { tool: 'part_stock', digest: digest! }, { part: 'P-100' })).toMatchObject({ stock: 14 })
+})
+
+describe('a worker', () => {
+  const FUNCTIONS = { functions: { careless: { secrets: ['table'] }, about: { secrets: ['table', 'bank'] } } }
+  const given = async (name: string): Promise<Record<string, string> | string> => {
+    const { store, workers } = program.runtime
+    const releaseId = await addTestRelease(store, 'finance')
+    const by = await addKey(program, 'finance', 'worker', { worker: { connection: 'taxes', functions: [name] } })
+    const scope = { areaId: 'finance', runId: await addTestRun(store, 'finance', { releaseId }) }
+    const id = await workers.ask({ scope, question: 'step', step: 'tax', connection: 'taxes', input: {}, outputSchema: null, endsWithRun: true, name, version: '1', kind: 'read' }, { repeatKey: crypto.randomUUID(), timeoutMs: 60_000, beginWithinMs: null })
+    const { body } = await call(program, by, 'POST', '/api/v1/worker/next', { worker: 'w-1', connection: 'taxes', functions: [{ name, version: '1', kind: 'read' }], waitSeconds: 0 })
+    if (body.call) return body.call.secrets
+    const ended = await workers.wait('finance', id, 0)
+    return ended?.state === 'failed' ? ended.error.code : 'nothing'
+  }
+
+  test('each secret of its functions is given by its name, one after the other', async () => {
+    expect(await save('taxes', 'worker', FUNCTIONS, { table: 'of-the-table-MARKER' })).toMatchObject({ status: 200, state: 'changed', secret: 'missing' })
+    expect(await get('taxes')).toMatchObject({ kind: 'worker', secret: 'missing', missing: ['bank'], parts: [{ name: 'table', isRequired: true, isLong: true }, { name: 'bank', isRequired: true, isLong: true }] })
+    expect(await given('careless')).toEqual({ table: 'of-the-table-MARKER' })
+    expect(await given('about')).toBe('no_secret')
+    expect(await api('PUT', '/connections/taxes/secret', { parts: { safe: 'x' } })).toMatchObject({ status: 400, error: { reason: 'wrong_secret', fields: [{ field: 'parts.safe' }] } })
+    expect(await api('PUT', '/connections/taxes/secret', { value: 'x' })).toMatchObject({ status: 400, error: { reason: 'wrong_secret', fields: [{ field: 'value', message: 'The functions of "taxes" have a secret each. Give them by their names.' }] } })
+    expect(await api('PUT', '/connections/taxes/secret', { parts: { bank: 'of-the-bank-MARKER\n' } })).toMatchObject({ status: 200, wasCut: true })
+    expect(await given('about')).toEqual({ table: 'of-the-table-MARKER', bank: 'of-the-bank-MARKER' })
+    expect(await get('taxes')).toMatchObject({ secret: 'kept', missing: [] })
+    const listed = (await api('GET', '/connections')).connections.find(({ name }: { name: string }) => name === 'taxes')
+    expect(listed).toMatchObject({ secret: null, functionSecrets: [{ name: 'table', source: 'stored', kept: { changedBy: { id: ada.id } } }, { name: 'bank', kept: {} }] })
+  })
+
+  test('one is forgotten alone, one that no function names any more goes with the change, and all go with the connection', async () => {
+    expect((await api('DELETE', '/connections/taxes/secret?part=nothing')).status).toBe(404)
+    expect((await api('DELETE', '/connections/taxes/secret?part=bank')).status).toBe(204)
+    expect(await given('careless')).toEqual({ table: 'of-the-table-MARKER' })
+    expect(await given('about')).toBe('no_secret')
+    await api('PUT', '/connections/taxes/secret', { parts: { bank: 'again' } })
+    expect((await rowsOfSecrets()).filter((name) => name.startsWith('taxes'))).toEqual(['taxes-bank', 'taxes-table'])
+    expect(await save('taxes', 'worker', { functions: { careless: { secrets: ['table'] } } }, null)).toMatchObject({ state: 'changed', secret: 'kept' })
+    expect((await rowsOfSecrets()).filter((name) => name.startsWith('taxes'))).toEqual(['taxes-table'])
+    expect(await given('careless')).toEqual({ table: 'of-the-table-MARKER' })
+    const { change } = await get('taxes')
+    expect(await api('POST', '/settings/connections.taxes/back', { to: 0, replaces: change, reason: 'Not needed' })).toMatchObject({ state: 'changed' })
+    expect((await rowsOfSecrets()).filter((name) => name.startsWith('taxes'))).toEqual([])
+    const events = (await t.owner`select type, details from area_events where details->>'connection' = 'taxes' and type like 'connection.%' order by number`) as Array<{ type: string; details: { part?: string } }>
+    expect(events.map(({ type, details }) => `${type.slice('connection.secret_'.length)} ${details.part}`)).toEqual(['stored table', 'stored bank', 'removed bank', 'stored bank', 'removed bank', 'removed table'])
+  })
+
+  test('the name of another connection and the one of its secret never meet', async () => {
+    await save('payer', 'worker', { functions: { pay: { secrets: ['key'] } } }, { key: 'x' })
+    expect(await save('payer-key', 'mcp', { url: servers.of('ledger').url, sign_in: 'bearer', tls: 'off' }, { token: KEY })).toMatchObject({ status: 400, error: { reason: 'not_usable' } })
+    await save('desk-two', 'mcp', { url: servers.of('ledger').url, sign_in: 'bearer', tls: 'off' }, { token: KEY })
+    expect(await save('desk', 'worker', { functions: { pay: { secrets: ['two'] } } }, null)).toMatchObject({ status: 400, error: { reason: 'not_usable', fields: [{ field: 'secrets.two', message: 'makes the name "desk-two", which another connection or secret of this area has already' }] } })
+  })
+})
+
+test('another kind under the same name leads elsewhere: a second administrator agrees, and the secret of the one before is gone', async () => {
+  await save('changing', 'mcp', { url: servers.of('ledger').url, sign_in: 'bearer', tls: 'off' }, { token: KEY })
+  const settings = { system: 'postgresql', ...database, tls: 'off' }
+  expect(await save('changing', 'sql', settings, { password: PASSWORD })).toMatchObject({ state: 'waits' })
+  const { proposals } = await api('GET', '/settings/proposals', undefined, max)
+  const asked = proposals.find(({ name }: { name: string }) => name === 'connections.changing')
+  expect(await api('POST', `/settings/proposals/${asked.id}/approve`, { digest: asked.digest }, max)).toMatchObject({ state: 'changed' })
+  expect(await get('changing')).toMatchObject({ kind: 'sql', secret: 'missing', missing: ['password'] })
+  expect((await rowsOfSecrets()).includes('changing')).toBe(false)
+})
+
+test('no secret stands in an answer, in the log or in the database', async () => {
+  const answers = JSON.stringify(await Promise.all([api('GET', '/connections'), ...['prices', 'desk', 'sites', 'todo', 'parts'].map(get)]))
+  const [rows] = (await t.owner`select (select json_agg(x)::text from connections x) || (select json_agg(x)::text from secrets x) || (select json_agg(x)::text from area_events x) || (select json_agg(x)::text from area_settings x) as text`) as [{ text: string }]
+  for (const secret of ['MARKER', KEY, DEV_SERVICELY.users['svc.agents'].password, DEV_TODOIST.personalToken('mia')]) for (const text of [answers, JSON.stringify(t.lines), rows.text]) expect(text).not.toContain(secret)
+})

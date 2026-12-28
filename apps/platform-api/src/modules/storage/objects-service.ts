@@ -46,6 +46,8 @@ import { adjustUsage, COUNTED_STATES, defaultStorageQuota, quotaExceeded, type S
 /** A signed upload URL lives 15 minutes; a `pending` row an hour (then `storage.sweep` removes it). */
 export const UPLOAD_URL_SECONDS = 900
 export const PENDING_LIFETIME_MS = 3_600_000
+/** Uploads whose parts are joined at the same time. */
+const JOINED_TOGETHER = 8
 
 export const VERIFY_JOB = 'storage.verify'
 export const DELETE_JOB = 'storage.delete'
@@ -148,6 +150,11 @@ export interface ObjectsService {
    * finish again); any later failure drops the joined object.
    */
   finishServerUpload(input: FinishServerUploadInput, onInsert?: (tx: OrgTx, row: ObjectRow) => Promise<void>): Promise<ObjectRow>
+  /**
+   * `finishServerUpload` for several uploads of one organisation that belong together: `onInsert` runs in the one transaction that adds all
+   * their rows, and also without any upload. Whatever fails, none of them is there, joined or not.
+   */
+  finishServerUploads<T>(as: Pick<FinishServerUploadInput, 'orgId' | 'files' | 'userId' | 'isServiceToken' | 'lock'>, uploads: ReadonlyArray<Omit<FinishServerUploadInput, 'files' | 'userId' | 'isServiceToken' | 'lock'>>, onInsert: (tx: OrgTx, rows: ObjectRow[]) => Promise<T>): Promise<T>
   /** Drops the parts of an unfinished server upload; one already gone is fine. */
   abortServerUpload(ref: ServerUploadRef): Promise<void>
   /** The bytes of a `ready` object (the version that was checked), or `range` of them, for server-side processing. */
@@ -303,16 +310,15 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
 
   const serverKey = (ref: Pick<ServerUploadRef, 'class' | 'orgId' | 'objectId'>) => objectKey({ class: ref.class, orgId: ref.orgId, ownerUserId: null, id: ref.objectId })
 
-  /** The `ready` row of bytes the server stored (quota checked and counted, audited as `object.uploaded`). */
-  const insertStored = async (
-    input: Omit<PutFromServerInput, 'body'> & { id: string; key: string; mediaType: string; personal: boolean; put: Omit<PutResult, 'sha256'> & { sha256: string | null } } & Pick<FinishServerUploadInput, 'files' | 'userId' | 'isServiceToken' | 'lock'>,
-    onInsert?: (tx: OrgTx, row: ObjectRow) => Promise<void>,
-  ): Promise<ObjectRow> => {
+  type StoredInput = Omit<PutFromServerInput, 'body'> & { id: string; key: string; mediaType: string; personal: boolean; put: Omit<PutResult, 'sha256'> & { sha256: string | null } }
+  type RowsAs = Pick<FinishServerUploadInput, 'files' | 'userId' | 'isServiceToken' | 'lock'>
+
+  /** The `ready` row of bytes the server stored, audited as `object.uploaded`. */
+  const insertRow = async (tx: Tx, input: StoredInput): Promise<ObjectRow> => {
     const spec = specOf(input.class)
     const { id, key, put: p } = input
     const created = new Date(now())
-    const insert = async (tx: Tx) => {
-      const rows = await tx.sql`
+    const rows = await tx.sql`
           insert into objects (id, org_id, owner_user_id, class, bucket, key, workspace_id, owner_ref, file_name, content_type,
             size_bytes, sha256, version_id, state, created_by, created_at, ready_at, expires_at)
           values (${id}, ${input.orgId}, ${input.personal ? input.ownerUserId : null}, ${input.class}, ${spec.bucket}, ${key},
@@ -320,35 +326,62 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
             decode(${p.sha256}, 'hex'), ${p.versionId ?? null}, 'ready', ${input.createdBy}, ${created}, ${created},
             ${expiryOf(spec, created)})
           returning ${columns(tx)}`
-      const row = objectFromRow((rows as RawRow[])[0]!)
-      if (!spec.partOfAnother) await audit(tx, {
-        action: 'object.uploaded',
-        orgId: input.orgId,
-        actor: input.createdBy ? { type: 'user', id: input.createdBy } : { type: 'system', id: 'storage.put_from_server' },
-        target: { type: 'object', id },
-        outcome: 'success',
-        details: { class: input.class, size_bytes: p.sizeBytes },
-      })
-      return row
-    }
-    if (input.personal) return await db.withUser(input.ownerUserId!, insert, { name: 'storage.put_from_server' })
-    const orgId = input.orgId!
-    return await db.withOrg(
+    const row = objectFromRow((rows as RawRow[])[0]!)
+    if (!spec.partOfAnother) await audit(tx, {
+      action: 'object.uploaded',
+      orgId: input.orgId,
+      actor: input.createdBy ? { type: 'user', id: input.createdBy } : { type: 'system', id: 'storage.put_from_server' },
+      target: { type: 'object', id },
+      outcome: 'success',
+      details: { class: input.class, size_bytes: p.sizeBytes },
+    })
+    return row
+  }
+
+  /** One transaction that adds the rows of all of these (their quota checked and counted) and runs `onInsert`. */
+  const insertTogether = <T>(as: RowsAs & { orgId: string }, inputs: readonly StoredInput[], onInsert: (tx: OrgTx, rows: ObjectRow[]) => Promise<T>): Promise<T> => {
+    const { orgId } = as
+    return db.withOrg(
       orgId,
       async (tx) => {
-        await input.lock?.(tx)
-        if (spec.countsTowardQuota) {
-          const check = await quota.check(tx, orgId, p.sizeBytes)
+        await as.lock?.(tx)
+        const inQuota = inputs.filter((input) => specOf(input.class).countsTowardQuota)
+        const bytes = inQuota.reduce((n, input) => n + input.put.sizeBytes, 0)
+        if (inQuota.length > 0) {
+          const check = await quota.check(tx, orgId, bytes)
           if (!check.allowed) throw quotaExceeded(check)
         }
-        const row = await insert(tx)
-        if (spec.countsTowardQuota) await adjustUsage(tx, orgId, p.sizeBytes)
-        if (onInsert) await onInsert(tx, row)
-        return row
+        const rows: ObjectRow[] = []
+        for (const input of inputs) rows.push(await insertRow(tx, input))
+        if (inQuota.length > 0) await adjustUsage(tx, orgId, bytes)
+        return onInsert(tx, rows)
       },
-      { name: 'storage.put_from_server', ...(input.files ? { files: input.files } : {}), ...(input.userId ? { userId: input.userId } : {}), ...(input.isServiceToken ? { isServiceToken: true } : {}) },
+      { name: 'storage.put_from_server', ...(as.files ? { files: as.files } : {}), ...(as.userId ? { userId: as.userId } : {}), ...(as.isServiceToken ? { isServiceToken: true } : {}) },
     )
   }
+
+  const insertStored = async (input: StoredInput & RowsAs, onInsert?: (tx: OrgTx, row: ObjectRow) => Promise<void>): Promise<ObjectRow> => {
+    if (input.personal) return db.withUser(input.ownerUserId!, (tx) => insertRow(tx, input), { name: 'storage.put_from_server' })
+    return insertTogether({ ...input, orgId: input.orgId! }, [input], async (tx, [row]) => {
+      await onInsert?.(tx, row!)
+      return row!
+    })
+  }
+
+  /** Joins the parts of an upload. A missing part throws before anything is joined: the upload stays, so the part can still come. */
+  const joinParts = async (input: FinishServerUploadInput): Promise<StoredInput> => {
+    const { spec, mediaType } = serverClass(input)
+    const maxBytes = limitOf(spec, input.orgId, mediaType)
+    if (input.sizeBytes > maxBytes) throw new ApiError('payload_too_large', undefined, { details: { maxBytes } })
+    const key = serverKey(input)
+    const joined = await store.completeMultipart(spec.bucket, key, input.uploadId, input.partCount)
+    if (joined.sizeBytes !== input.sizeBytes) {
+      await store.deleteObject(spec.bucket, key).catch(() => {})
+      throw new Error(`objects: the joined parts have ${joined.sizeBytes} bytes, not ${input.sizeBytes}`)
+    }
+    return { ...input, id: input.objectId, key, mediaType, personal: false, put: { sizeBytes: joined.sizeBytes, sha256: input.sha256, ...(joined.versionId ? { versionId: joined.versionId } : {}) } }
+  }
+  const dropJoined = (input: StoredInput) => store.deleteObject(specOf(input.class).bucket, input.key).catch(() => {})
 
   const signDownload: ObjectsService['signDownload'] = async (object, opts = {}) => {
     if (object.state !== 'ready') throw notReady()
@@ -564,18 +597,37 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
     },
 
     async finishServerUpload(input, onInsert) {
-      const { spec, mediaType } = serverClass(input)
-      const maxBytes = limitOf(spec, input.orgId, mediaType)
-      if (input.sizeBytes > maxBytes) throw new ApiError('payload_too_large', undefined, { details: { maxBytes } })
-      const key = serverKey(input)
-      // A missing part throws before anything is joined: the upload stays, so the part can still come.
-      const joined = await store.completeMultipart(spec.bucket, key, input.uploadId, input.partCount)
+      const stored = await joinParts(input)
       try {
-        if (joined.sizeBytes !== input.sizeBytes) throw new Error(`objects: the joined parts have ${joined.sizeBytes} bytes, not ${input.sizeBytes}`)
-        const put = { sizeBytes: joined.sizeBytes, sha256: input.sha256, ...(joined.versionId ? { versionId: joined.versionId } : {}) }
-        return await insertStored({ ...input, id: input.objectId, key, mediaType, personal: false, put }, onInsert)
+        return await insertStored({ ...input, ...stored }, onInsert)
       } catch (err) {
-        await store.deleteObject(spec.bucket, key).catch(() => {})
+        await dropJoined(stored)
+        throw err
+      }
+    },
+
+    async finishServerUploads(as, uploads, onInsert) {
+      const waiting = [...uploads]
+      const stored = new Map<string, StoredInput>()
+      const failures: unknown[] = []
+      const work = async () => {
+        for (let upload = waiting.shift(); upload && failures.length === 0; upload = waiting.shift()) {
+          try {
+            stored.set(upload.objectId, await joinParts(upload))
+          } catch (error) {
+            failures.push(error)
+          }
+        }
+      }
+      try {
+        await Promise.all(Array.from({ length: JOINED_TOGETHER }, work))
+        if (failures.length > 0) throw failures[0]
+        return await insertTogether(as, uploads.map((upload) => stored.get(upload.objectId)!), onInsert)
+      } catch (err) {
+        for (const upload of uploads) {
+          const joined = stored.get(upload.objectId)
+          await (joined ? dropJoined(joined) : service.abortServerUpload(upload).catch(() => {}))
+        }
         throw err
       }
     },

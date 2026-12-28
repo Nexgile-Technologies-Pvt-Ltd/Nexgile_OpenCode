@@ -1,9 +1,11 @@
 /** What the routes and the parts of the program share. */
 import type { MemoryDesk } from '@nexgile/agent-runtime/agent-memory'
+import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
 import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
+import type { CompanyChecks } from '@nexgile/agent-runtime/company-checks'
 import type { AppEvents } from '@nexgile/agent-runtime/connectors/app'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks'
@@ -29,7 +31,7 @@ import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
 import type { AppAsker, AppEventDoor, EventDoor, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
-import type { StudioLink } from '@nexgile/agent-runtime/studio-link'
+import type { StudioLink, StudioRules } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange } from '@nexgile/agent-runtime/workers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { FileDesk } from './files-part.ts'
@@ -38,6 +40,7 @@ import type { Outside } from './inbox-part.ts'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
 import type { McpServers } from './mcp-servers.ts'
+import type { SavedChannels } from './saved-channels.ts'
 import type { SavedConnections } from './saved-connections.ts'
 import type { Part } from './parts.ts'
 import type { Programs } from './programs-part.ts'
@@ -74,6 +77,8 @@ export interface Runtime {
   readonly pages: PageDesk
   /** What agents remember, for the people who look after it. */
   readonly memory: MemoryDesk
+  /** What workflows keep between their runs, for the same people. */
+  readonly kept: KeptDesk
   /** Whether code may run in an area, and the only way for it to run: in a sealed box. */
   readonly code: CodeDesk
   /** The accounts of people in these systems, for what is done in their name. */
@@ -111,6 +116,8 @@ export interface Runtime {
   readonly models: ModelClient
   /** Whether each model of a list can do the work, before anybody needs it. */
   readonly modelTests: ModelTests
+  /** The servers that check texts and actions for the company: how long they take, and a try. */
+  readonly companyChecks: Pick<CompanyChecks, 'msOf' | 'test'>
   /** What people and programs hand in to begin a run with. */
   readonly files: FileDesk
   /** The only way in which a run begins, unless a step of another run starts it. */
@@ -139,12 +146,16 @@ export interface Runtime {
   readonly programs: Programs
   /** Where people talk with agents in the chat program that they use anyway. */
   readonly channels: ChannelDesk
+  /** Where an administrator sets them up. */
+  readonly savedChannels: SavedChannels
   /** The search by meaning in the documents that agents read. */
   readonly search: SearchInProgram
   /** The knowledge bases of the areas, for people and for programs with a key. Agents search in them through the gateway. */
   readonly bases: KnowledgeBases
   /** The connection with Nexgile Studio. Null: the settings name none. */
   readonly studio: StudioLink | null
+  /** What the units there say about the agents here. Undefined: this Runtime takes no rules (`studio.orders`). */
+  readonly studioRules: StudioRules | undefined
   /** The company's sign-in service, and the part that asks it again about people who are signed in. Null in development, which has none. */
   readonly signIn: { readonly service: SignInService; readonly checks: SessionChecks } | null
   /** In development: what is written down or played while runs work. `clock`: only when something is played. */

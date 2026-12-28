@@ -31,10 +31,37 @@ describe('an entry about questions', () => {
     expect(text).toMatch(/Orders sales\.orders in the connection “warehouse”/)
     expect(text).toMatch(/ctry_cd Region The country to which we deliver\..* Show, group/)
     expect(text).toMatch(/iban Bank account Personal data\. Never/)
-    expect(text).toMatch(/Turnover Number with one meaning sum\(Net amount\) of Orders where State is not “cancelled”/)
+    expect(text).toMatch(/Turnover Number with one meaning Approved sum\(Net amount\) of Orders where State is not “cancelled”/)
     expect(text).toMatch(/Who Rows sales-de Region is “DE” .*finance-lead All rows Everybody else None/)
     expect(page.match(/data-decide="approve"/g)).toHaveLength(1)
     expect(text).not.toMatch(RAW)
+  })
+  test('says who answers for it, and which of its words also mean something else', () => {
+    const text = textOf(view(shown('object', 'order')))
+    expect(text).toContain('Owner: sales-head. Holds from Jan 1, 2027.')
+    expect(text).not.toContain('Whoever asks for it')
+    const { fields } = shown('object', 'order').content as { fields: Record<string, object> }
+    const twice = view(shown('object', 'order', {}, { fields: { ...fields, net_amount: { ...fields.net_amount, also: ['Revenue'] } } }))
+    expect(textOf(twice)).toContain('“Revenue” means “Net amount” here, and also the number “Turnover”. Whoever asks for it can get the wrong one.')
+  })
+  test('a guess is confirmed by the approval, a question leads to its field, and the column that it is about has the way too', () => {
+    const point = { risk: 'high', value: undefined, reason: null } as const
+    const open = [
+      { ...point, kind: 'guess', field: 'formula', value: 'sum(net_amount) where state != "cancelled"', text: 'Is this what your company means?' }, { ...point, kind: 'question', field: 'known', text: 'What was it last year?' },
+    ] as unknown as StudioMapEntry['open']
+    const page = view(shown('number', 'turnover', { open }), { onAnswer: () => {} })
+    expect(textOf(page)).toContain('your approval says so')
+    // its card says it with the names that people gave the columns
+    expect(textOf(page)).not.toContain('Guessed:')
+    expect(page).toContain('data-answer-point="known"')
+    const column = [{ ...point, kind: 'question', field: 'fields.pieces.agents_may', text: 'What may agents do with it?' }] as unknown as StudioMapEntry['open']
+    expect(view(shown('object', 'order', { open: column }), { onAnswer: () => {} })).toContain('data-answer-point="fields.pieces.agents_may"')
+    expect(view(shown('object', 'order', { open: column }))).not.toContain('data-answer-point')
+  })
+  test('a known answer that the database gives too says so, and one that nobody compared does not', () => {
+    const checks = (outcome: 'passed' | 'not_run') => ({ at: '2026-12-28T08:00:00.000Z', results: [{ name: 'known answer', outcome, note: null }] }) as unknown as StudioMapEntry['checks']
+    expect(textOf(view(shown('number', 'turnover', { checks: checks('passed') })))).toContain('The database gives the same answer.')
+    expect(textOf(view(shown('number', 'turnover', { checks: checks('not_run') })))).not.toContain('The database gives the same answer.')
   })
   test('nobody without the right is shown the button, and nobody at all while something is in the way', () => {
     expect(view(shown('object', 'order', { digest: DIGEST }), { mayDecide: false })).not.toContain('data-decide')

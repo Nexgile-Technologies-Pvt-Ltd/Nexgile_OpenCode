@@ -48,6 +48,8 @@ export interface AppAskerOptions {
   happened(ask: AskForStart, signal?: AbortSignal): Promise<AskedForStart>
   /** `ReadyConnections.look`: the operators read what is wrong with the account of a connection, and which rights it lacks. */
   lookAtAccount(areaId: string, connection: string, signal?: AbortSignal): Promise<unknown>
+  /** Why no agent of this package may use this system of the catalogue, or null (ORG-3): then nobody asks it. */
+  whyNotApp?(packageName: string, app: string): string | null
   log: { warn(event: string, details: Record<string, string | number | null>): void }
   pauseMs?: number
 }
@@ -135,9 +137,11 @@ export class AppAsker {
     if (!taken) return
     const lease = new Lease(store, areaId, taken, clock)
     const wanted = trigger && appStartOf(trigger)
+    const forbidden = trigger && wanted ? (this.options.whyNotApp?.(trigger.package, wanted.app) ?? null) : null
     let looked: Looked
     if (!trigger || !wanted) looked = { nextMs: LONGEST_REST_MS, problem: null }
     else if (this.isStopped(await stops.open(areaId), areaId, trigger, wanted)) looked = { nextMs: STOPPED_MS, problem: taken.problem }
+    else if (forbidden !== null) looked = { nextMs: everyMsOf(wanted), problem: { code: 'not_allowed', message: forbidden } }
     else looked = await this.look(areaId, trigger, wanted, lease, signal)
     // another program goes on with it, or somebody wants it to be asked anew at once: what is known already starts nothing there
     if (!lease.isHeld) return

@@ -3,7 +3,7 @@
  * of the case stand beside it (`facts`), so that a person without the right to them reads the same sentences.
  */
 import type { ContentFinding, HarmFinding, Json, LeftOut, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { kindName } from '../files/words.ts'
+import { holdsText, kindName, noticedTexts, whyText } from '../files/words.ts'
 import { keyNamed, type TextKey } from '../i18n/index.ts'
 import { sizeOf } from '../ui/FormField.tsx'
 import { goesBack } from './run-index.ts'
@@ -83,9 +83,15 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       return say('plain', lookedBy === null ? sentence('runs.story.fileNotLooked', values) : sentence('runs.story.fileGiven', { ...values, program: lookedBy }), fact('runs.fact.file', name === '' ? null : { [field]: name }))
     }
     case 'file.read': {
-      const { words: count, unsure, unread } = event
+      const recognised = event.v === 1 ? event : event.recognised
+      const about = event.v === 1 ? [] : [fact('runs.fact.holds', holdsText(words, event.holds) || null), fact('runs.fact.noticed', noticedTexts(words, event.noticed).join(', ') || null)]
+      if (recognised === null) {
+        const why = event.v === 1 ? null : event.why
+        return say('plain', why === null ? sentence('runs.story.fileText') : sentence('runs.story.fileNoText', { why: whyText(words, why) }), ...about)
+      }
+      const { words: count, unsure, unread } = recognised
       const values = { words: count, unsure, unread }
-      return say('plain', count === 0 ? sentence(unread === 0 ? 'runs.story.fileEmpty' : 'runs.story.fileUnread') : unread === 0 ? sentence('runs.story.fileRead', values) : sentence('runs.story.fileReadPartly', values))
+      return say('plain', count === 0 ? sentence(unread === 0 ? 'runs.story.fileEmpty' : 'runs.story.fileUnread') : unread === 0 ? sentence('runs.story.fileRead', values) : sentence('runs.story.fileReadPartly', values), ...about)
     }
     case 'file.corrected': {
       const { page, was, now } = event
@@ -127,6 +133,11 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       const note = nameIn(nameIn(words.names.rules, event.rule)?.notes ?? {}, event.row)
       const row = words.quoted(event.row)
       return say('plain', note ? sentence('runs.story.ruleNote', { rule, row, note }) : sentence('runs.story.ruleRow', { rule, row }), ...values)
+    }
+    case 'kept.found': {
+      const { names, found, values } = event
+      const said = found.length > 0 ? found : names
+      return say('plain', sentence(found.length > 0 ? 'runs.story.keptFound' : 'runs.story.keptEmpty', { names: words.list(said.map((name) => words.quoted(name))) }), fact('runs.fact.kept', values))
     }
     case 'memory.used': {
       const agent = words.agent('id' in actor ? actor.id : '')

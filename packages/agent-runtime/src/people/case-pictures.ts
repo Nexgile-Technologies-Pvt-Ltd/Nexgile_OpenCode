@@ -7,7 +7,8 @@ import type { CasePictures, ShownFile } from '../agent-step/index.ts'
 import { SIGN } from '../content-checks/index.ts'
 import type { Clock, ContentAbout, ContentAllowed, ContentChecks, ModelPicture, RunScope } from '../contracts/index.ts'
 import { FileParts } from '../files/index.ts'
-import { formOfFile, isUnclear, type KeptPage, linesOf, type PageOfFile, type PageShower, type ReadPages, wordsOf } from '../recognition/index.ts'
+import { paperOf } from '../documents/index.ts'
+import { isUnclear, type KeptPage, linesOf, type PageOfFile, type PageShower, type PapersOfFiles, type ReadPages, wordsOf } from '../recognition/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import type { Store } from '../store/index.ts'
 import { bytesOf, fileOfCase, type FileFound, type ShownToModels } from './case-files.ts'
@@ -25,6 +26,7 @@ export interface CasePicturesOptions {
   content: ContentChecks
   pages: Pick<ReadPages, 'kept'>
   shower: Pick<PageShower, 'show'>
+  papers: Pick<PapersOfFiles, 'of'>
   shownToModels(areaId: string): ShownToModels
 }
 
@@ -92,16 +94,18 @@ export class StoredCasePictures implements CasePictures {
 
   /** In base64. Null: it cannot be drawn. */
   private async drawn(areaId: string, { picture: { file, page: number }, found, page: { content }, covers }: Omit<Wanted, 'isUnread'> & { isUnread: boolean }, signal: AbortSignal): Promise<string | null> {
-    const { store, clock, shower } = this.options
+    const { store, clock, shower, papers } = this.options
     const now = clock.now().getTime()
     const key = JSON.stringify([areaId, file, number, content?.angle ?? 0, covers])
     const known = this.made.get(key)
     if (known && known.until > now) return known.jpeg
-    const form = formOfFile((found.ofRun ?? found.ofAnswer)!)
-    const bytes = form && (await bytesOf(this.parts, store, areaId, found))
-    if (!form || !bytes) return null
-    const shown = await shower.show(bytes, {
-      form, page: number, mostSide: MOST_SIDE, as: 'jpeg', turned: content?.angle ?? 0,
+    const row = (found.ofRun ?? found.ofAnswer)!
+    let bytes: Uint8Array | null = null
+    const load = async (): Promise<Uint8Array | null> => (bytes ??= await bytesOf(this.parts, store, areaId, found))
+    const at = paperOf(await papers.of(areaId, row, load, signal), number)
+    if (!at || (await load()) === null) return null
+    const shown = await shower.show(bytes!, {
+      form: at.paper.form, inside: at.paper.inside, page: at.page, mostSide: MOST_SIDE, as: 'jpeg', turned: content?.angle ?? 0,
       ...(content && covers.length > 0 && { covers: { of: { width: content.width, height: content.height, angle: content.angle }, places: covers } }),
     }, signal)
     if (!shown.ok) return null

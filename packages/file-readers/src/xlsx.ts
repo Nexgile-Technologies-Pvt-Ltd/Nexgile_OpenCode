@@ -87,9 +87,10 @@ export function convertXlsx(bytes: Uint8Array, limits: { maxChars: number; maxCe
     if (cells > 0) cut.push({ sheet, row: full ?? sheet.stopped!.row, cells })
   }
   if (!out.list('## Named ranges', rules.names()) || workbook.names.length > MAX_FORMULA_LINES) unsaid.push('Named ranges')
+  const holds = { sheets: sheets.length, rows: sheets.reduce((n, sheet) => n + sheet.rows.length, 0), formulas: sheets.reduce((n, sheet) => n + sheet.formulas.all.length, 0) }
   const notes = [...note('formulas_left_out', unsaid), ...notesOn(sheets)]
   const { pictures: found, ...placed } = pictures.place(out.parts.join('\n\n'))
-  if (cut.length === 0) return { markdown: placed.markdown, notes: [...notes, ...placed.notes], pictures: found }
+  if (cut.length === 0) return { markdown: placed.markdown, notes: [...notes, ...placed.notes], pictures: found, holds }
 
   const [first, ...others] = cut as [(typeof cut)[number], ...typeof cut]
   const place = ({ sheet, row, cells }: (typeof cut)[number]) => `Sheet "${sheet.name}" from row ${row} (${cells} ${cells === 1 ? 'cell' : 'cells'})`
@@ -99,5 +100,6 @@ export function convertXlsx(bytes: Uint8Array, limits: { maxChars: number; maxCe
     markdown: `${placed.markdown}\n\n${ending}`,
     notes: [{ code: 'cells_left_out', count: cut.length, places: cut.map(place) }, ...notes, ...placed.notes],
     pictures: found,
+    holds,
   }
 }

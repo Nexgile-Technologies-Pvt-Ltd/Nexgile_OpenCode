@@ -230,7 +230,8 @@ describe('intake (A1)', () => {
     expect((await formPost(p, { ...item(1), name: 'Grace', email: 'grace@example.com' })).status).toBe(201)
     const [row] = await itemsOf(p.id)
     const asEditor = await getItem(P.editor, row!.id)
-    expect(asEditor.body.item.submitter).toEqual({ kind: 'external', name: 'Grace', email: 'grace@example.com' })
+    // the form did not say what the address is for: nobody writes to it (FDB-3)
+    expect(asEditor.body.item.submitter).toEqual({ kind: 'external', name: 'Grace', email: 'grace@example.com', agreed: false })
     const asViewer = await getItem(P.viewer, row!.id)
     expect(asViewer.status).toBe(200)
     expect(asViewer.body.item.submitter).toEqual({ kind: 'external' })
@@ -516,8 +517,8 @@ describe('the public form (A2, A5, A12, A13, A14, C3, C4)', () => {
     expect(changed.body).toMatchObject({ enabled: true, allowAnonymous: false, intro: 'A secret intro text', token: p.token })
     const audit = (await auditRows(w.t.admin, A, 'feedback.form_changed')).filter((r) => r.details.project_id === p.id)
     expect(audit.map((r) => r.details)).toEqual([
-      { project_id: p.id, enabled: true, allowAnonymous: true, introChanged: false },
-      { project_id: p.id, enabled: true, allowAnonymous: false, introChanged: true },
+      { project_id: p.id, enabled: true, allowAnonymous: true, introChanged: false, tellByItself: false },
+      { project_id: p.id, enabled: true, allowAnonymous: false, introChanged: true, tellByItself: false },
     ])
     expect(JSON.stringify(audit)).not.toContain('A secret intro text')
     // nothing to change: no audit row

@@ -45,6 +45,8 @@ interface EmptyPlace {
   ways: readonly string[]
   /** Those after them that have their words from elsewhere (MAP-2). */
   more?: readonly string[]
+  /** Its first way drafts from a requirement: while the project has none, that is where one begins. */
+  rests?: true
   /** The word that its card explains. */
   word: string
   question: string
@@ -61,22 +63,24 @@ async function writesNewChange(page: Page) {
 
 const PLACES: readonly EmptyPlace[] = [
   { path: '/requirements', place: 'specs', of: 'requirements', ways: ['draft', 'write', 'fromCode'], word: 'requirement-page', question: 'requirementPage', leads: writesNewChange },
-  { path: '/design', place: 'design', of: 'designs', ways: ['draft'], more: ['fromCode', 'paper', 'part'].map(way => en(`specs.designMap.empty.${way}`)), word: 'design', question: 'design', leads: async page => expect(question(page)).toHaveValue(en('specs.help.ask.design')) },
-  { path: '/items', place: 'items', of: 'work', ways: ['make', 'write'], word: 'work-item', question: 'workItem', leads: async page => expect(question(page)).toHaveValue(en('specs.help.ask.workItems')) },
-  { path: '/tests', place: 'tests', of: 'tests', ways: ['draft', 'write', 'import'], word: 'test', question: 'test', leads: async page => expect(page.getByRole('dialog').locator('[data-draft-open-agent]')).toBeVisible() },
+  { path: '/design', place: 'design', rests: true, of: 'designs', ways: ['draft'], more: ['fromCode', 'paper', 'part'].map(way => en(`specs.designMap.empty.${way}`)), word: 'design', question: 'design', leads: async page => expect(question(page)).toHaveValue(en('specs.help.ask.design')) },
+  { path: '/items', place: 'items', rests: true, of: 'work', ways: ['make', 'write'], word: 'work-item', question: 'workItem', leads: async page => expect(question(page)).toHaveValue(en('specs.help.ask.workItems')) },
+  { path: '/tests', place: 'tests', rests: true, of: 'tests', ways: ['draft', 'write', 'import'], word: 'test', question: 'test', leads: async page => expect(page.getByRole('dialog').locator('[data-draft-open-agent]')).toBeVisible() },
   { path: '/feedback', place: 'feedback', of: 'feedback', ways: ['connect', 'write'], word: 'feedback-theme', question: 'theme', leads: async page => expect(page).toHaveURL(/\/settings\/feedback-form$/) },
   { path: '/knowledge', place: 'knowledge', of: 'knowledge', ways: ['addFiles', 'note'], word: 'knowledge', question: 'knowledge', leads: async () => {} },
   { path: '/automations', place: 'automations', of: 'automations', ways: ['choose', 'write'], word: 'automation', question: 'automation', leads: async page => expect(page.locator('[data-line-switch]:focus, [data-recommended-add]:focus')).toBeVisible() },
-  { path: '/skills', place: 'skills', of: 'skills', ways: ['see_other', 'write'], word: 'skill', question: 'skill', leads: async page => expect(page.locator('[data-skill-lists] [data-skill-link]:focus')).toBeInViewport() },
+  { path: '/skills', place: 'skills', of: 'skills', ways: ['see_other', 'write'], word: 'skill', question: 'skill', leads: async page => expect(page.locator('[data-skill-area] [data-row-stop="name"]:focus')).toBeInViewport() },
 ]
 const placeOf = (path: string) => PLACES.find(one => one.path === path)!
+/** What a place offers to somebody who may write, with the agent. */
+const labelsOf = (one: EmptyPlace, hasRequirement: boolean) => [...one.ways.map((way, index) => words(one.rests && index === 0 && !hasRequirement ? 'first' : `${one.of}.${way}`)), ...(one.more ?? [])]
 
 /** The new screens and a project with nothing in it. */
 async function shop(team: SpecsTeam, key = 'SHOP') {
   await setNewScreens(team, true)
   return createProject(team, { name: 'The shop', key })
 }
-/** The numbers that a way counts are the page's: "See the 48 that are ready". */
+/** The numbers that a way counts are the page's: "See the 48 that are here". */
 const without = (label: string) => label.replace(/\d+/g, '{{count}}')
 
 /** A guest is told that a place is not theirs. */
@@ -106,17 +110,18 @@ async function showsItself(page: Page, one: EmptyPlace, sentence = 'sentence'): 
 test('Owner and Editor: each of the eight places says what it is for, and one press of its main way is where it leads', async ({ page, browser, specsTeam }) => {
   test.setTimeout(420_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await shop(team)
+  const project = await shop(team)
   const till = await createProject(team, { name: 'The till', key: 'TILL' })
   await connectModel(team)
   await addProjectMember(team, till.id, EDITOR, 'editor')
   for (const [who, person, key] of [['Owner', page, 'SHOP'], ['Editor', team.people[EDITOR]!.page, 'TILL']] as const) {
-    for (const one of PLACES) {
-      const name = `${who} ${one.path}`
+    for (const [one, hasRequirement] of [...PLACES.map(one => [one, false] as const), ...PLACES.filter(one => one.rests).map(one => [one, true] as const)]) {
+      const name = `${who} ${one.path}${hasRequirement ? ' with a requirement' : ''}`
+      if (hasRequirement && one.path === '/design') await createSpec(team, key === 'SHOP' ? project.id : till.id, { name: 'Keep the basket', type: 'feature' })
       await openShown(person, team, `${home(team, key)}${one.path}`, mainWay(person))
       await showsItself(person, one)
       const labels = (await ways(person).allTextContents()).map(without)
-      expect(labels, name).toEqual([...one.ways.map(way => words(`${one.of}.${way}`)), ...(one.more ?? [])])
+      expect(labels, name).toEqual(labelsOf(one, hasRequirement))
       await expect(empty(person).locator('[data-empty-note]'), name).toHaveCount(0)
       await expect(person.locator('main :is(button, a).bg-accent-solid:not([data-agent-drawer] *)'), `${name}: nothing else asks to be pressed first`).toHaveCount(1)
       // the card stands beside it, about the word of this place
@@ -130,7 +135,7 @@ test('Owner and Editor: each of the eight places says what it is for, and one pr
 
       const chooser = one.place === 'knowledge' ? person.waitForEvent('filechooser') : null
       await mainWay(person).click()
-      await one.leads(person)
+      await (one.rests && !hasRequirement ? writesNewChange(person) : one.leads(person))
       if (chooser) {
         await (await chooser).setFiles({ name: 'prices.md', mimeType: 'text/markdown', buffer: Buffer.from('# Prices\n\nA basket costs nothing.') })
         await expect(person.locator('.document-tree')).toContainText('prices.md', { timeout: 60_000 })
@@ -173,7 +178,7 @@ test('the other ways lead somewhere too: a form, a window, the sources, a new au
   await expect(page.locator('[data-map-code-line="noRepository"]')).toBeVisible()
   // MAP-2: the documents of the design are a view of the same page
   await openShown(page, team, `${home(team)}/design?view=text`, mainWay(page))
-  await expect(ways(page)).toHaveText(['draft', 'fromCode', 'write'].map(way => words(`designs.${way}`)))
+  await expect(ways(page)).toHaveText(['first', 'designs.fromCode', 'designs.write'].map(words))
   await empty(page).locator('[data-new-design-doc]').click()
   await expect(dialog).toBeVisible()
   await closes('/design')
@@ -363,6 +368,53 @@ test('a search or a filter that finds nothing says what was looked for, and one 
   await expect(nothing(page).getByRole('status')).toHaveText(says('filters', { filters: en('specs.tests.field.status') }))
 })
 
+test('empty for another reason has another sentence: everything is archived, and the place is switched off', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [])
+  const project = await shop(team)
+  const client = clientOf(team)
+  const at = { orgId: team.orgId, projectId: project.id }
+
+  // Feedback: the one message is in a theme, and the theme is archived
+  await openShown(page, team, `${home(team)}/feedback`, mainWay(page))
+  await expect(empty(page)).toContainText(words('feedback.sentence'))
+  const { theme } = await client.call('specs.themes.create', { params: at, body: { title: 'The basket forgets' } }, { idempotencyKey: 'empty-pages-theme' })
+  const sent = await client.call('specs.feedback.submit', { params: at, body: { title: 'My basket was empty', body: 'It was gone.' } }, { idempotencyKey: 'empty-pages-message' })
+  const { item } = await client.call('specs.feedback.get', { params: { orgId: team.orgId, itemId: sent.item.id } })
+  await client.call('specs.feedback.update', { params: { orgId: team.orgId, itemId: item.id }, body: { themeId: theme.id, updatedAt: item.updatedAt } })
+  await client.call('specs.themes.update', { params: { orgId: team.orgId, themeId: theme.id }, body: { status: 'archived' } })
+  await openShown(page, team, `${home(team)}/feedback`, mainWay(page))
+  await expect(empty(page)).toContainText(words('feedback.sentenceDone'))
+  await expect(empty(page)).not.toContainText(words('feedback.sentence'))
+  await expect(ways(page)).toHaveText([words('feedback.seeAll'), words('feedback.seeThemes')])
+  await expectNoSeriousViolations(page)
+  await mainWay(page).click()
+  await expect(page.getByText('My basket was empty').first()).toBeVisible()
+  // a new message arrives: the list is back, and does not say that there never was a theme
+  await openShown(page, team, `${home(team)}/feedback`, mainWay(page))
+  await client.call('specs.feedback.submit', { params: at, body: { title: 'It forgets again', body: 'Gone after lunch.' } }, { idempotencyKey: 'empty-pages-again' })
+  await expect(page.locator('[data-desk-list]')).toContainText('It forgets again', { timeout: 30_000 })
+  await expect(empty(page)).toHaveCount(0)
+  await expect(page.locator('[data-desk-themes]')).toContainText(en('specs.feedback.desk.themes.noneOpen'))
+
+  // Automations: switched off for the organisation. The page says that, and offers nothing that would be refused.
+  await openShown(page, team, `${home(team)}/automations`, mainWay(page))
+  await expect(ways(page)).toHaveText([words('automations.choose'), words('automations.write')])
+  await setFlag('specs.automations', '--deny-org', team.orgSlug)
+  try {
+    const off = empty(page).getByText(en('specs.automations.errors.featureDisabled'))
+    await expect.poll(async () => {
+      await openShown(page, team, `${home(team)}/automations`, empty(page))
+      return off.isVisible()
+    }, { timeout: 60_000 }).toBe(true)
+    await expect(empty(page)).toContainText(words('automations.sentence'))
+    await expect(empty(page)).not.toContainText(en('specs.help.empty.who'))
+    await expect(ways(page)).toHaveText([en('specs.pieces.tip.example')])
+  } finally {
+    await setFlag('specs.automations', '--remove-deny-org', team.orgSlug)
+  }
+})
+
 test('an empty folder says so and offers to write in it; All tools and the two windows explain themselves', async ({ page, browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
@@ -424,22 +476,35 @@ test('late answers and hurried hands: a place is not called empty before it is k
   await expect(empty(page)).toHaveCount(0)
   await page.unroute(lists)
 
+  // the first way does not change under the pointer: it waits until the requirements are read
+  const specs = new RegExp(`/spec-projects/${project.id}/specs(\\?|$)`)
+  await page.route(specs, async route => {
+    await new Promise(done => setTimeout(done, 3_000))
+    return route.continue()
+  })
+  await page.goto(`${home(team)}/items`)
+  await expect(about(page)).toBeVisible()
+  await holds(() => ways(page).count(), 0, 1_500, 'a way that is not known yet')
+  await expect(mainWay(page)).toHaveText(words('first'), { timeout: 15_000 })
+  await page.unroute(specs)
+  // somebody else writes the first one while the page is open
+  await createSpec(team, project.id, { name: 'Pay later', type: 'feature' })
+  await expect(mainWay(page)).toHaveText(words('work.make'), { timeout: 30_000 })
+
   await openShown(page, team, `${home(team)}/design`, mainWay(page))
   await mainWay(page).dblclick()
   await expect(question(page)).toHaveValue(en('specs.help.ask.design'))
   // what the person writes there is theirs: nothing was sent, and a second press does not lose it
   await question(page).fill('A basket that is kept')
   await holds(() => page.locator('[data-chat-message]').count(), 0, 1_000)
-  // somebody else writes the first page meanwhile
-  await createSpec(team, project.id, { name: 'Keep the basket', type: 'feature' })
-  await openShown(page, team, `${home(team)}/requirements`, page.getByText('Keep the basket').first())
+  await openShown(page, team, `${home(team)}/requirements`, page.getByText('Pay later').first())
   await expect(empty(page)).toHaveCount(0)
 })
 
 test('what is switched off is not offered: without the agent the first way is to write, and on the screens of before nothing changes', async ({ page, browser, specsTeam }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [])
-  await shop(team)
+  const project = await shop(team)
   await setFlag('specs.agent_writes', '--deny-org', team.orgSlug)
   try {
     await expect.poll(async () => {
@@ -449,8 +514,15 @@ test('what is switched off is not offered: without the agent the first way is to
     await expect(empty(page)).toContainText(words('requirements.sentenceAlone'))
     for (const [path, left] of [['/design', [en('specs.designMap.empty.fromCode'), en('specs.designMap.empty.part')]], ['/items', [words('work.write')]], ['/tests', [words('tests.write'), words('tests.import')]]] as const) {
       await openShown(page, team, `${home(team)}${path}`, mainWay(page))
-      await expect(ways(page)).toHaveText([...left])
+      await expect(ways(page)).toHaveText([words('first'), ...left])
     }
+    // without the agent one begins on the page of the requirements
+    await mainWay(page).click()
+    await expect(page).toHaveURL(/\/requirements$/)
+    await expect(mainWay(page)).toHaveText(words('requirements.write'))
+    await createSpec(team, project.id, { name: 'Keep the basket', type: 'feature' })
+    await openShown(page, team, `${home(team)}/items`, mainWay(page))
+    await expect(ways(page)).toHaveText([words('work.write')])
   } finally {
     await setFlag('specs.agent_writes', '--remove-deny-org', team.orgSlug)
   }
@@ -473,7 +545,10 @@ test('every empty place fits: 320 to 1440 pixels, zoomed, dark, with the keyboar
     // on a wide page the way on is seen without scrolling, the card on the left of it
     await expect(mainWay(page), one.path).toBeInViewport({ ratio: 1 })
     const [tip, way] = [(await card(page).boundingBox())!, (await mainWay(page).boundingBox())!]
-    expect(tip.x + tip.width, `${one.path}: the card is beside`).toBeLessThan(way.x)
+    // beside the place where it has the room, and above it where the tabs of a document (PGE-3) leave less
+    const room = (await empty(page).boundingBox())!.width
+    if (room >= 672) expect(tip.x + tip.width, `${one.path}: the card is beside`).toBeLessThan(way.x)
+    else expect(tip.y + tip.height, `${one.path}: the card is above`).toBeLessThan(way.y)
     await expectNoSeriousViolations(page)
     await page.emulateMedia({ colorScheme: 'dark' })
     await expectNoSeriousViolations(page)
@@ -496,5 +571,5 @@ test('every empty place fits: 320 to 1440 pixels, zoomed, dark, with the keyboar
   const reached = await tabsTo(page, mainWay(page), 12)
   expect(reached).toBe(true)
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('dialog')).toBeVisible()
+  await writesNewChange(page)
 })

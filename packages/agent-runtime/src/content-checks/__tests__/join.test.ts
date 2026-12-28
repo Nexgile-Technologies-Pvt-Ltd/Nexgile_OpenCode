@@ -1,7 +1,8 @@
 /** The rules of the settings file and those that were written on top of them (BAS-2, #1981): whatever is added, nothing gets through that did not before. */
 import { describe, expect, test } from 'bun:test'
+import * as inStudio from '@nexgile/agent-spec/content'
 import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS } from '../../contracts/index.ts'
-import { type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, parseContentPolicy, SHAPES_FOR_PEOPLE, writeContentPolicy } from '../index.ts'
+import { type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, parseContentPolicy, SHAPES_FOR_PEOPLE, withAtLeast, writeContentPolicy } from '../index.ts'
 
 const policy = (input: Parameters<typeof parseContentPolicy>[0]): ContentPolicy => parseContentPolicy(input)
 const wordsOf = (from: ContentPolicy, to: ContentPolicy) => looserPlaces(from, to).map(({ path, message }) => `${path.join('.')} ${message}`)
@@ -86,6 +87,23 @@ describe('joined', () => {
       expect(new Set(both.own.map(({ name }) => name)).size).toBe(both.own.length)
     }
   })
+})
+
+test('at least this: a rule of a unit makes one kind in one place stricter, and changes nothing else', () => {
+  const file = policy({ places: { to_model: { email: 'ask', iban: 'refuse' } }, readable: ['Acme'] })
+  const joined = withAtLeast(file, [{ kind: 'email', place: 'to_model', rule: 'refuse' }, { kind: 'iban', place: 'to_model', rule: 'note' }, { kind: 'phone', place: 'to_system', rule: 'ask' }, { kind: 'phone', place: 'to_system', rule: 'hide' }])
+  expect([joined.places.to_model.email, joined.places.to_model.iban]).toEqual(['refuse', 'refuse'])
+  expect(joined.places.to_system.phone).toBe(CONTENT_RULES[Math.max(CONTENT_RULES.indexOf('ask'), CONTENT_RULES.indexOf('hide'), CONTENT_RULES.indexOf(file.places.to_system.phone))]!)
+  expect(looserPlaces(file, joined)).toEqual([])
+  expect({ ...joined, places: null }).toEqual({ ...file, places: null })
+  for (const place of CONTENT_PLACES) for (const kind of CONTENT_SHAPES) if (!(place === 'to_model' && kind === 'email') && !(place === 'to_system' && kind === 'phone')) expect(joined.places[place][kind]).toBe(file.places[place][kind])
+  // the policy of the file is another area's too
+  expect(file.places.to_model.email).toBe('ask')
+  expect(withAtLeast(file, [])).toBe(file)
+})
+
+test('Studio writes its rules in the words that the checks here have, in the same order', () => {
+  expect([inStudio.CONTENT_PLACES, inStudio.CONTENT_SHAPES, inStudio.CONTENT_RULES]).toEqual([CONTENT_PLACES, CONTENT_SHAPES, CONTENT_RULES] as never)
 })
 
 test('what lets more through is named with its place, and never with the words of a rule', () => {

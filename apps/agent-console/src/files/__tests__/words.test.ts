@@ -1,8 +1,9 @@
 /** What the page says about files, in both languages. */
 import { describe, expect, test } from 'bun:test'
+import type { NoteCode, Unreadable } from '@nexgile/agent-runtime/documents'
 import { textsOf } from '../../i18n/all.ts'
 import type { FileProblem } from '../sending.ts'
-import { aboutFileOfCase, limitsText, problemOfCode, problemOfFile, recognisedText, standingOf } from '../words.ts'
+import { aboutFileOfCase, holdsText, limitsText, noticedTexts, problemOfCode, problemOfFile, recognisedText, standingOf, whyText } from '../words.ts'
 
 const MB = 1024 * 1024
 const EXCEL = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -42,11 +43,11 @@ describe('why a file is not taken', () => {
 describe('a file of a case', () => {
   const [PDF, JPEG] = ['application/pdf', 'image/jpeg']
   const read = (pages: number, words: number, unsure = 0, unread = 0) => ({ pages, words, unsure, unread })
-  const file = { type: JPEG, size: 177_221, recognised: null, hasPassword: false, state: 'ready' as const, hasPictures: true }
+  const file = { type: JPEG, size: 177_221, read: null, recognised: null, hasPassword: false, state: 'ready' as const, hasPictures: true }
 
   test('has something for a person to do, or was read, or neither is known', () => {
-    expect([null, read(1, 55, 1), read(1, 55), read(0, 0, 0, 1), read(0, 0)].map((recognised) => standingOf({ recognised, state: 'ready' }))).toEqual([null, 'look', 'read', 'look', 'read'])
-    expect(standingOf({ recognised: read(1, 55, 1), state: 'refused' })).toBeNull()
+    expect([null, read(1, 55, 1), read(1, 55), read(0, 0, 0, 1), read(0, 0)].map((recognised) => standingOf({ recognised, read: null, state: 'ready' }))).toEqual([null, 'look', 'read', 'look', 'read'])
+    expect(standingOf({ recognised: read(1, 55, 1), read: null, state: 'refused' })).toBeNull()
   })
 
   test.each([
@@ -69,5 +70,60 @@ describe('a file of a case', () => {
     expect(aboutFileOfCase(en, { ...file, state: 'refused' })).toBe('Was refused. Nobody gets it.')
     expect(aboutFileOfCase(en, { ...file, state: 'waiting' })).toBe('Is being looked at')
     expect(aboutFileOfCase(en, { ...file, recognised: read(1, 55) })).toBe('Text recognised')
+  })
+})
+
+describe('what an agent got of a file', () => {
+  const XLSX = EXCEL
+  const [PPTX, ZIP, PDF] = ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/zip', 'application/pdf']
+  const holds = (all: Record<string, number>) => Object.entries(all).map(([what, count]) => ({ what, count }))
+  const noticed = (all: Partial<Record<NoteCode, number>>) => Object.entries(all).map(([code, count]) => ({ code, count }))
+  const file = { size: 48_000, recognised: null, hasPassword: false, state: 'ready' as const, hasPictures: false }
+
+  test.each([
+    ['a workbook', XLSX, { why: null, holds: holds({ sheets: 4, rows: 212, formulas: 30 }), noticed: [] }, 'read', '4 sheets, 212 rows, formulas read as values', '4 Blätter, 212 Zeilen, Formeln als Werte gelesen'],
+    ['a workbook without formulas', XLSX, { why: null, holds: holds({ sheets: 1, rows: 1, formulas: 0 }), noticed: noticed({ hidden_sheets: 1, comments: 3 }) }, 'read', '1 sheet, 1 row · 1 hidden sheet', '1 Blatt, 1 Zeile · 1 ausgeblendetes Blatt'],
+    ['one that is too long', XLSX, { why: null, holds: holds({ sheets: 1, rows: 200_000 }), noticed: noticed({ cells_left_out: 1 }) }, 'look', '1 sheet, 200,000 rows · too long, cells are missing', '1 Blatt, 200.000 Zeilen · zu lang, es fehlen Zellen'],
+    ['slides', PPTX, { why: null, holds: holds({ slides: 18, notes: 4 }), noticed: noticed({ pictures: 2 }) }, 'read', '18 slides, with notes · 2 pictures without a text', '18 Folien, mit Notizen · 2 Bilder ohne Text'],
+    ['an email', 'message/rfc822', { why: null, holds: holds({ files: 2 }), noticed: noticed({ attachments_left_out: 2 }) }, 'look', '2 files inside · 2 files inside were not read', '2 Dateien darin · 2 Dateien darin wurden nicht gelesen'],
+    ['one with a password', ZIP, { why: 'password', holds: [], noticed: [] }, 'look', 'ZIP file · 48 kB · opens only with a password', 'ZIP-Datei · 48 kB · öffnet sich nur mit einem Passwort'],
+    ['an archive', ZIP, { why: null, holds: holds({ files: 7 }), noticed: noticed({ files_password: 1 }) }, 'look', '7 files inside · 1 file has a password', '7 Dateien darin · 1 Datei hat ein Passwort'],
+    ['an archive of which all is read', ZIP, { why: null, holds: holds({ files: 1 }), noticed: noticed({ files_empty: 2 }) }, 'read', '1 file inside', '1 Datei darin'],
+    ['an archive of kinds that nobody reads', ZIP, { why: null, holds: holds({ files: 3 }), noticed: noticed({ files_other: 3 }) }, 'look', '3 files inside · 3 files of a kind that is not read', '3 Dateien darin · 3 Dateien einer Art, die nicht gelesen wird'],
+    ['an archive that wants out of its folder', ZIP, { why: 'archive_names', holds: [], noticed: [] }, 'look', 'ZIP file · 48 kB · a file in it wants to lie outside of its folder, so nobody opens it', 'ZIP-Datei · 48 kB · eine Datei darin will außerhalb ihres Ordners liegen, darum öffnet sie niemand'],
+    ['one that holds nothing to count', 'text/plain', { why: null, holds: [], noticed: [] }, 'read', 'Text file · 48 kB', 'Textdatei · 48 kB'],
+  ] as const)('%s', (_, type, read, standing, inEnglish, inGerman) => {
+    const one = { ...file, type, read: read as Parameters<typeof aboutFileOfCase>[1]['read'] }
+    expect([standingOf(one), aboutFileOfCase(en, one), aboutFileOfCase(de, one).replace(/\u00a0/g, ' ')]).toEqual([standing, inEnglish, inGerman])
+  })
+
+  test('a scan says what was recognised, and what is missing beside it', () => {
+    const one = { ...file, type: PDF, hasPictures: true, recognised: { pages: 2, words: 40, unsure: 0, unread: 0 }, read: { why: null, holds: holds({ pages: 3 }), noticed: noticed({ hidden_text: 1 }) } }
+    expect([standingOf(one), aboutFileOfCase(en, one)]).toEqual(['read', 'Scan, 2 pages, text recognised · 1 hidden text left out'])
+  })
+
+  test('an archive says first how much is in it, and then what was recognised in its pictures', () => {
+    const recognised = { pages: 3, words: 40, unsure: 1, unread: 0 }
+    const one = { ...file, type: ZIP, hasPictures: true, hasPassword: true, recognised, read: { why: null, holds: holds({ files: 7 }), noticed: noticed({ files_password: 1 }) } }
+    expect([standingOf(one), aboutFileOfCase(en, one)]).toEqual(['look', '7 files inside · Text in 3 pictures recognised, 97% sure · 1 word to check · 1 file has a password'])
+    // all that is in it are photos: it says the same, and none of them is a page of the archive
+    const photos = { ...one, hasPassword: false, read: { ...one.read, why: 'scan', noticed: [] } }
+    expect([aboutFileOfCase(en, photos), aboutFileOfCase(de, photos)]).toEqual(['7 files inside · Text in 3 pictures recognised, 97% sure · 1 word to check', '7 Dateien darin · Text in 3 Bildern erkannt, 97\u00a0% sicher · 1 Wort zu prüfen'])
+  })
+
+  test('there is a word for everything that a reader can say, and none for what a later Runtime says', () => {
+    const codes: Record<NoteCode, true> = {
+      struck_text: true, open_changes: true, comments: true, hidden_sheets: true, hidden_cells: true, hidden_slides: true, hidden_text: true, macros: true, encoding_guessed: true, cells_left_out: true,
+      formulas_left_out: true, attachments_left_out: true, pictures: true, charts: true, unseen: true,
+      files_password: true, files_damaged: true, files_left_out: true, files_other: true, files_empty: true,
+    }
+    const whys: Record<Unreadable | 'lost', true> = { password: true, scan: true, empty: true, damaged: true, old_word: true, old_office: true, other_kind: true, other_file: true, too_much: true, unclear: true, archive_size: true, archive_depth: true, archive_names: true, lost: true }
+    for (const texts of [en, de]) {
+      const all = (count: number) => noticedTexts(texts, Object.keys(codes).map((code) => ({ code, count })))
+      expect([new Set(all(1)).size, new Set(all(2)).size]).toEqual([Object.keys(codes).length, Object.keys(codes).length])
+      const other = whyText(texts, 'something new')
+      for (const why of Object.keys(whys)) expect(whyText(texts, why)).not.toBe(other)
+    }
+    expect([noticedTexts(en, [{ code: 'something_new', count: 2 }]), holdsText(en, [{ what: 'something_new', count: 2 }])]).toEqual([[], ''])
   })
 })

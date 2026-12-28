@@ -76,7 +76,7 @@ export interface ApiRoutes {
           starts: boolean
           runs: boolean
         }
-        features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "models" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
+        features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
       }>
       version: string
       development: boolean
@@ -94,6 +94,7 @@ export interface ApiRoutes {
       name: string
       timeZone: string
       content: {
+        fromStudio: boolean
         places: {
           input: {
             card: "let_through" | "note" | "hide" | "ask" | "refuse"
@@ -315,14 +316,16 @@ export interface ApiRoutes {
         checks: Array<{
           id: string
           name: string
-          kind: "http" | "opa"
+          kind: "http" | "opa" | "azure-content-safety" | "bedrock-guardrail" | "model-armor" | "nemo-guardrails"
           isAsked: boolean
           places: Array<"input" | "from_outside" | "to_model" | "to_system">
           away: "go_on" | "ask" | "stop"
+          found: "note" | "ask" | "refuse" | null
+          ms: number | null
         }>
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "models" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
+      features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -349,6 +352,18 @@ export interface ApiRoutes {
             hasOldKey: boolean
           } | null
         } | null
+        functionSecrets: Array<{
+          source: "stored" | "file" | "environment" | "vault" | "aws" | "azure"
+          kept: {
+            changedBy: {
+              id: string
+              name: string | null
+            }
+            changedAt: string
+            hasOldKey: boolean
+          } | null
+          name: string
+        }>
         ready?: {
           app: string
           system: string
@@ -412,10 +427,16 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: {
-      http: {
+      forms: Array<{
+        kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "worker"
+        system: {
+          id: string
+          title: string
+          port: number
+        } | null
         fields: Array<{
           name: string
-          type: "text" | "number" | "choice" | "long_text" | "yes" | "words" | "group"
+          type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
           isRequired: boolean
           choices?: Array<string>
           least?: number
@@ -424,7 +445,27 @@ export interface ApiRoutes {
           usual?: string | number
           fields?: Array<{
             name: string
-            type: "text" | "number" | "choice" | "long_text" | "yes" | "words" | "group"
+            type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+            isRequired: boolean
+            choices?: Array<string>
+            least?: number
+            most?: number
+            longest?: number
+            usual?: string | number
+          }>
+        }>
+        account: Array<{
+          name: string
+          type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+          isRequired: boolean
+          choices?: Array<string>
+          least?: number
+          most?: number
+          longest?: number
+          usual?: string | number
+          fields?: Array<{
+            name: string
+            type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
             isRequired: boolean
             choices?: Array<string>
             least?: number
@@ -436,9 +477,10 @@ export interface ApiRoutes {
         signIn: Array<{
           way: string
           isOne: boolean
+          isUsual: boolean
           fields: Array<{
             name: string
-            type: "text" | "number" | "choice" | "long_text" | "yes" | "words" | "group"
+            type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
             isRequired: boolean
             choices?: Array<string>
             least?: number
@@ -447,7 +489,7 @@ export interface ApiRoutes {
             usual?: string | number
             fields?: Array<{
               name: string
-              type: "text" | "number" | "choice" | "long_text" | "yes" | "words" | "group"
+              type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
               isRequired: boolean
               choices?: Array<string>
               least?: number
@@ -457,13 +499,13 @@ export interface ApiRoutes {
             }>
           }>
         }>
-        entra: {
-          token_url: string
-          signed: {
-            as: string
-            algorithm: string
-            certificate_as: string
-          }
+      }>
+      entra: {
+        token_url: string
+        signed: {
+          as: string
+          algorithm: string
+          certificate_as: string
         }
       }
     }
@@ -486,8 +528,9 @@ export interface ApiRoutes {
         name: string
         isRequired: boolean
         isLong: boolean
-      }> | null
+      }>
       secret: "kept" | "missing" | "none" | "elsewhere"
+      missing: Array<string>
       certificate: {
         name: string | null
         issuer: string | null
@@ -506,7 +549,7 @@ export interface ApiRoutes {
     }
     query: undefined
     body: {
-      kind: "http"
+      kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "worker"
       settings: Record<string, unknown>
       secret: Record<string, string> | null
       test: boolean
@@ -657,9 +700,8 @@ export interface ApiRoutes {
     }
     query: undefined
     body: {
-      value: string
-    } | {
-      parts: Record<string, string>
+      value?: string
+      parts?: Record<string, string>
     }
     answer: {
       wasCut: boolean
@@ -671,7 +713,9 @@ export interface ApiRoutes {
       area: string
       connection: string
     }
-    query: undefined
+    query: {
+      part?: string
+    }
     body: undefined
     answer: null
   }
@@ -1054,7 +1098,7 @@ export interface ApiRoutes {
       channels: Array<{
         channel: string
         title: string
-        state: "not_tried" | "works" | "login" | "away"
+        state: "no_secret" | "not_tried" | "works" | "login" | "away"
         stateAt: string
         bot: string | null
         place: string | null
@@ -1068,6 +1112,10 @@ export interface ApiRoutes {
         lastAt: string | null
         refused: number
         refusedAt: string | null
+      }>
+      others: Array<{
+        channel: string
+        title: string
       }>
     }
   }
@@ -1175,6 +1223,96 @@ export interface ApiRoutes {
       area: string
       link: string
     }
+    body: undefined
+    answer: unknown
+  }
+  /** How a chat program is set up, or what is needed to set it up. No secret is in the answer. */
+  'channels.get': {
+    params: {
+      area: string
+      channel: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      channel: string
+      title: string
+      from: "file" | "page" | null
+      change: number | null
+      settings: Record<string, unknown> | null
+      secrets: Array<{
+        name: string
+        state: "kept" | "missing" | "elsewhere"
+        changedBy: {
+          id: string
+          name: string | null
+        } | null
+        changedAt: string | null
+        until: string | null
+      }>
+      isReady: boolean
+      address: string
+      reach: "seen" | "open" | "not_encrypted" | "inside" | "unknown"
+      canKnowPeople: boolean
+      hasAppFile: boolean
+      agents: Array<{
+        id: string
+        title: string
+      }>
+      canChange: boolean
+      timeZone: string
+    }
+  }
+  /** Sets up a chat program, or changes how it is set up, with the secrets of its bot in the same step. A secret that cannot be right is not taken. With another bot, the secrets of the one before are deleted. The answer comes when the chat program was asked whether it takes the bot. */
+  'channels.save': {
+    params: {
+      area: string
+      channel: string
+    }
+    query: undefined
+    body: {
+      settings: Record<string, unknown>
+      secrets?: Record<string, string>
+      replaces: number | null
+      reason: string
+    }
+    answer: {
+      state: "changed" | "waits"
+      number: number | null
+      proposal: string | null
+    }
+  }
+  /** Gives the bot of a chat program a secret, or another one in its place. The chat program is asked at once whether it takes it. Nobody can read it back. */
+  'channels.put_secret': {
+    params: {
+      area: string
+      channel: string
+      secret: string
+    }
+    query: undefined
+    body: {
+      value: string
+    }
+    answer: null
+  }
+  /** The Runtime forgets a secret of the bot. Without one that it needs, no answer goes out until there is another. */
+  'channels.remove_secret': {
+    params: {
+      area: string
+      channel: string
+      secret: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** The file that the administrator of the chat program installs there, with the name and the colour of the bot and the address of this Runtime. There is no secret in it. */
+  'channels.app_file': {
+    params: {
+      area: string
+      channel: string
+    }
+    query: undefined
     body: undefined
     answer: unknown
   }
@@ -1716,7 +1854,8 @@ export interface ApiRoutes {
       twoPeople: boolean
       budgets: Array<{
         id: string
-        for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+        for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+        unit: string | null
         package: string | null
         packageTitle: string | null
         agent: string | null
@@ -3539,6 +3678,17 @@ export interface ApiRoutes {
       lookedBy: string | null
       until: string | null
       run: string | null
+      read: {
+        why: string | null
+        holds: Array<{
+          what: string
+          count: number
+        }>
+        noticed: Array<{
+          code: string
+          count: number
+        }>
+      } | null
       recognised: {
         pages: number
         words: number
@@ -3578,6 +3728,17 @@ export interface ApiRoutes {
       lookedBy: string | null
       until: string | null
       run: string | null
+      read: {
+        why: string | null
+        holds: Array<{
+          what: string
+          count: number
+        }>
+        noticed: Array<{
+          code: string
+          count: number
+        }>
+      } | null
       recognised: {
         pages: number
         words: number
@@ -4003,6 +4164,143 @@ export interface ApiRoutes {
     }
     query: undefined
     body: {
+      reason: string
+    }
+    answer: null
+  }
+  /** What workflows keep between their runs, the value that changed last first, 50 at a time. Without those of tries. */
+  'kept.list': {
+    params: {
+      area: string
+    }
+    query: {
+      search?: string
+      package?: string
+      workflow?: string
+      after?: string
+    }
+    body: undefined
+    answer: {
+      values: Array<{
+        id: string
+        package: string
+        workflow: string
+        title: string | null
+        name: string
+        key: {
+          is: "plain" | "hidden" | "long"
+          value: string | null
+        } | null
+        value: unknown
+        entries: number | null
+        version: number
+        changedAt: string
+        until: string
+      }>
+      next: string | null
+      workflows: Array<{
+        package: string
+        workflow: string
+        title: string | null
+      }>
+    }
+  }
+  /** One value that a workflow keeps, with its shape and its last 50 changes, the newest first. */
+  'kept.get': {
+    params: {
+      area: string
+      kept: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      package: string
+      workflow: string
+      title: string | null
+      name: string
+      key: {
+        is: "plain" | "hidden" | "long"
+        value: string | null
+      } | null
+      value: unknown
+      entries: number | null
+      version: number
+      changedAt: string
+      until: string
+      shape: {
+        description: string | null
+        keep: string
+        schema: unknown
+      } | null
+      changes: Array<{
+        version: number
+        does: "set" | "add" | "put" | "forget"
+        before: unknown
+        after: unknown
+        wasThere: boolean | null
+        at: string
+        run: string | null
+        by: {
+          id: string
+          name: string | null
+        } | null
+        reason: string | null
+      }>
+    }
+  }
+  /** Puts a value right. The next run goes on from it. Refused (`conflict`): `changed`, when it is another version by now, `unused`, when no workflow in use keeps it any more, and `hidden`, `harmful` or `marked`, when it is nothing that is handed on to other runs. */
+  'kept.correct': {
+    params: {
+      area: string
+      kept: string
+    }
+    query: undefined
+    body: {
+      version: number
+      value: unknown
+      reason: string
+    }
+    answer: null
+  }
+  /** Whether an entry stands in a long list. The list itself cannot be read: only digests of it are kept. */
+  'kept.look': {
+    params: {
+      area: string
+      kept: string
+    }
+    query: undefined
+    body: {
+      entry: string
+    }
+    answer: {
+      wasThere: boolean
+    }
+  }
+  /** Takes one entry out of a long list, so that the next run takes it as new. The answer says whether it stood there. */
+  'kept.delete_entry': {
+    params: {
+      area: string
+      kept: string
+    }
+    query: undefined
+    body: {
+      entry: string
+      reason: string
+    }
+    answer: {
+      wasThere: boolean
+    }
+  }
+  /** Deletes a value with its history. The next run begins as if nothing had been kept. `version` is null for a long list, which grows while somebody looks at it. Refused (`conflict`): `changed`, when it is another version by now. */
+  'kept.delete': {
+    params: {
+      area: string
+      kept: string
+    }
+    query: undefined
+    body: {
+      version: number | null
       reason: string
     }
     answer: null
@@ -4484,6 +4782,24 @@ export interface ApiRoutes {
       } | null
     }
   }
+  /** Sends a harmless and a harmful text to the service of a cloud that the settings file names, both made up, and says what it found in each. Nothing of a case is in them, and nothing is changed. The area does not have to ask this service yet. */
+  'checks.test': {
+    params: {
+      area: string
+      check: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      isAnswered: true
+      ms: number
+      harmless: Array<string>
+      harmful: Array<string>
+    } | {
+      isAnswered: false
+      why: string
+    }
+  }
   /** The reads and actions whose tool or prompt is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new one. */
   'tools.list_changes': {
     params: {
@@ -4685,9 +5001,10 @@ export interface ApiRoutes {
       runId: string
       isNew: boolean
       waitsFor?: {
-        for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+        for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
         package?: string
         agent?: string
+        unit?: string | null
         per: "day" | "week" | "month"
         until: string
         isHeld: boolean
@@ -4708,9 +5025,10 @@ export interface ApiRoutes {
       runId: string
       isNew: boolean
       waitsFor?: {
-        for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+        for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
         package?: string
         agent?: string
+        unit?: string | null
         per: "day" | "week" | "month"
         until: string
         isHeld: boolean
@@ -4730,9 +5048,10 @@ export interface ApiRoutes {
       runId: string
       isNew: boolean
       waitsFor?: {
-        for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+        for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
         package?: string
         agent?: string
+        unit?: string | null
         per: "day" | "week" | "month"
         until: string
         isHeld: boolean
@@ -4827,6 +5146,17 @@ export interface ApiRoutes {
       lookedBy: string | null
       until: string | null
       run: string | null
+      read: {
+        why: string | null
+        holds: Array<{
+          what: string
+          count: number
+        }>
+        noticed: Array<{
+          code: string
+          count: number
+        }>
+      } | null
       recognised: {
         pages: number
         words: number
@@ -4865,6 +5195,17 @@ export interface ApiRoutes {
       lookedBy: string | null
       until: string | null
       run: string | null
+      read: {
+        why: string | null
+        holds: Array<{
+          what: string
+          count: number
+        }>
+        noticed: Array<{
+          code: string
+          count: number
+        }>
+      } | null
       recognised: {
         pages: number
         words: number
@@ -4911,6 +5252,17 @@ export interface ApiRoutes {
       lookedBy: string | null
       until: string | null
       run: string | null
+      read: {
+        why: string | null
+        holds: Array<{
+          what: string
+          count: number
+        }>
+        noticed: Array<{
+          code: string
+          count: number
+        }>
+      } | null
       recognised: {
         pages: number
         words: number
@@ -4958,6 +5310,17 @@ export interface ApiRoutes {
         lookedBy: string | null
         until: string | null
         run: string | null
+        read: {
+          why: string | null
+          holds: Array<{
+            what: string
+            count: number
+          }>
+          noticed: Array<{
+            code: string
+            count: number
+          }>
+        } | null
         recognised: {
           pages: number
           words: number
@@ -4985,6 +5348,11 @@ export interface ApiRoutes {
         unsure: number
       }>
       count: number | null
+      papers: Array<{
+        name: string
+        first: number
+        count: number
+      }>
     }
   }
   /** What a program has read on one page of a scan or a photo: each word with its place and whether it is sure. */
@@ -5086,6 +5454,8 @@ export interface ApiRoutes {
         agent: string
         title: string
         description: string | null
+        examples: Array<string>
+        keepMs: number | null
       }>
     }
   }
@@ -5108,7 +5478,7 @@ export interface ApiRoutes {
       isNew: boolean
     }
   }
-  /** The conversations of the caller, the one with the newest message first. */
+  /** The conversations of the caller, the one with the newest message first. With "search", those in which all of its words stand, in the title or in what was said. Such an answer can have few or none and still a "next": there are older ones in which nobody has looked yet. */
   'conversations.list': {
     params: {
       area: string
@@ -5118,6 +5488,7 @@ export interface ApiRoutes {
       agent?: string
       before?: string
       limit?: number
+      search?: string
     }
     body: undefined
     answer: {
@@ -5143,6 +5514,7 @@ export interface ApiRoutes {
         until: string
         title: string | null
         titleBy: "program" | "person"
+        excerpt?: string | null
       }>
       next: string | null
     }
@@ -5457,9 +5829,10 @@ export interface ApiRoutes {
           message: string
         } | null
         waitsFor: {
-          for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+          for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
           package?: string
           agent?: string
+          unit?: string | null
           per: "day" | "week" | "month"
           until: string
           isHeld: boolean
@@ -5941,9 +6314,10 @@ export interface ApiRoutes {
           message: string
         } | null
         waitsFor: {
-          for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+          for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
           package?: string
           agent?: string
+          unit?: string | null
           per: "day" | "week" | "month"
           until: string
           isHeld: boolean
@@ -6231,9 +6605,10 @@ export interface ApiRoutes {
           message: string
         } | null
         waitsFor: {
-          for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+          for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
           package?: string
           agent?: string
+          unit?: string | null
           per: "day" | "week" | "month"
           until: string
           isHeld: boolean
@@ -6309,7 +6684,23 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. */
+  /** How the pages for employees look in the area: the name of the company, its colour and its sign, the text about the data, and who may read conversations. */
+  'work.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      name: string | null
+      colour: string | null
+      sign: string | null
+      about: Record<string, string> | null
+      contact: string | null
+      textsFor: Array<"builder" | "approver" | "operator" | "auditor" | "administrator">
+    }
+  }
+  /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. `own=cases` gives the cases of the caller alone. */
   'runs.list': {
     params: {
       area: string
@@ -6333,6 +6724,7 @@ export interface ApiRoutes {
       dearerThanUsd?: string
       error?: string
       tag?: string
+      own?: "cases"
       before?: string
       limit?: number
       with?: "facts"
@@ -6489,9 +6881,10 @@ export interface ApiRoutes {
         tags: Array<string>
       } | null
       budget?: {
-        for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+        for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
         package?: string
         agent?: string
+        unit?: string | null
         per: "day" | "week" | "month"
         until: string
         isHeld: boolean
@@ -7231,6 +7624,17 @@ export interface ApiRoutes {
         size: number
         givenBy: string | null
         lookedBy: string | null
+        read: {
+          why: string | null
+          holds: Array<{
+            what: string
+            count: number
+          }>
+          noticed: Array<{
+            code: string
+            count: number
+          }>
+        } | null
         recognised: {
           pages: number
           words: number
@@ -7495,6 +7899,17 @@ export interface ApiRoutes {
           size: number
           givenBy: string | null
           lookedBy: string | null
+          read: {
+            why: string | null
+            holds: Array<{
+              what: string
+              count: number
+            }>
+            noticed: Array<{
+              code: string
+              count: number
+            }>
+          } | null
           recognised: {
             pages: number
             words: number
@@ -7734,6 +8149,17 @@ export interface ApiRoutes {
           size: number
           givenBy: string | null
           lookedBy: string | null
+          read: {
+            why: string | null
+            holds: Array<{
+              what: string
+              count: number
+            }>
+            noticed: Array<{
+              code: string
+              count: number
+            }>
+          } | null
           recognised: {
             pages: number
             words: number
@@ -7971,6 +8397,17 @@ export interface ApiRoutes {
           size: number
           givenBy: string | null
           lookedBy: string | null
+          read: {
+            why: string | null
+            holds: Array<{
+              what: string
+              count: number
+            }>
+            noticed: Array<{
+              code: string
+              count: number
+            }>
+          } | null
           recognised: {
             pages: number
             words: number
@@ -8186,6 +8623,17 @@ export interface ApiRoutes {
           size: number
           givenBy: string | null
           lookedBy: string | null
+          read: {
+            why: string | null
+            holds: Array<{
+              what: string
+              count: number
+            }>
+            noticed: Array<{
+              code: string
+              count: number
+            }>
+          } | null
           recognised: {
             pages: number
             words: number
@@ -9556,6 +10004,11 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'my_channel_links.claim': { method: 'POST', path: '/api/v1/areas/{area}/my-channel-links', roles: ['*'] },
   'my_channel_links.undo': { method: 'DELETE', path: '/api/v1/areas/{area}/my-channel-links/{link}', roles: ['*'] },
   'my_channel_links.page': { method: 'GET', path: '/channel-link', roles: null },
+  'channels.get': { method: 'GET', path: '/api/v1/areas/{area}/channels/{channel}', roles: ['administrator', 'auditor'] },
+  'channels.save': { method: 'PUT', path: '/api/v1/areas/{area}/channels/{channel}', roles: ['administrator'] },
+  'channels.put_secret': { method: 'PUT', path: '/api/v1/areas/{area}/channels/{channel}/secrets/{secret}', roles: ['administrator'] },
+  'channels.remove_secret': { method: 'DELETE', path: '/api/v1/areas/{area}/channels/{channel}/secrets/{secret}', roles: ['administrator'] },
+  'channels.app_file': { method: 'GET', path: '/api/v1/areas/{area}/channels/{channel}/app-file', roles: ['administrator'] },
   'people.list': { method: 'GET', path: '/api/v1/areas/{area}/people', roles: ['administrator', 'auditor'] },
   'people.find': { method: 'GET', path: '/api/v1/areas/{area}/find-person', roles: ['administrator'] },
   'people.give_role': { method: 'PUT', path: '/api/v1/areas/{area}/people/{person}/roles/{role}', roles: ['administrator'] },
@@ -9638,6 +10091,12 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'memory.correct': { method: 'PUT', path: '/api/v1/areas/{area}/memory/{memory}/entries/{number}', roles: ['operator'] },
   'memory.delete_entry': { method: 'POST', path: '/api/v1/areas/{area}/memory/{memory}/entries/{number}/delete', roles: ['operator'] },
   'memory.delete': { method: 'POST', path: '/api/v1/areas/{area}/memory/{memory}/delete', roles: ['operator'] },
+  'kept.list': { method: 'GET', path: '/api/v1/areas/{area}/kept', roles: ['operator', 'auditor'] },
+  'kept.get': { method: 'GET', path: '/api/v1/areas/{area}/kept/{kept}', roles: ['operator', 'auditor'] },
+  'kept.correct': { method: 'PUT', path: '/api/v1/areas/{area}/kept/{kept}', roles: ['operator'] },
+  'kept.look': { method: 'POST', path: '/api/v1/areas/{area}/kept/{kept}/look', roles: ['operator', 'auditor'] },
+  'kept.delete_entry': { method: 'POST', path: '/api/v1/areas/{area}/kept/{kept}/entries/delete', roles: ['operator'] },
+  'kept.delete': { method: 'POST', path: '/api/v1/areas/{area}/kept/{kept}/delete', roles: ['operator'] },
   'box.get': { method: 'GET', path: '/api/v1/areas/{area}/box', roles: ['administrator', 'operator', 'auditor'] },
   'box.set': { method: 'PUT', path: '/api/v1/areas/{area}/box', roles: ['administrator'] },
   'settings.list': { method: 'GET', path: '/api/v1/areas/{area}/settings', roles: ['administrator', 'auditor'] },
@@ -9650,6 +10109,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'settings.refuse': { method: 'POST', path: '/api/v1/areas/{area}/settings/proposals/{proposal}/refuse', roles: ['administrator'] },
   'models.list': { method: 'GET', path: '/api/v1/areas/{area}/models', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'models.test': { method: 'POST', path: '/api/v1/areas/{area}/models/test', roles: ['operator', 'administrator'] },
+  'checks.test': { method: 'POST', path: '/api/v1/areas/{area}/checks/{check}/test', roles: ['administrator'] },
   'tools.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes', roles: ['*'] },
   'tools.get_change': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}', roles: ['*'] },
   'tools.confirm_change': { method: 'POST', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}/confirm', roles: ['*'] },
@@ -9690,6 +10150,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'conversations.all': { method: 'GET', path: '/api/v1/areas/{area}/all-conversations', roles: ['operator', 'auditor'] },
   'conversations.read': { method: 'GET', path: '/api/v1/areas/{area}/all-conversations/{conversation}/messages', roles: ['*'] },
   'conversations.read_summary': { method: 'GET', path: '/api/v1/areas/{area}/all-conversations/{conversation}/summary', roles: ['*'] },
+  'work.get': { method: 'GET', path: '/api/v1/areas/{area}/work', roles: ['*'] },
   'runs.list': { method: 'GET', path: '/api/v1/areas/{area}/runs', roles: ['*'] },
   'runs.get': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}', roles: ['*'] },
   'runs.events': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/events', roles: ['*'] },

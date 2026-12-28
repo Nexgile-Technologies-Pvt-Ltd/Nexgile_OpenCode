@@ -1,5 +1,5 @@
 /** The release that the tests of a package install: the package itself, in which nothing starts by itself. */
-import { runnableOf } from '@nexgile/agent-runtime/evals'
+import { runnableOf, withRecordedSystems } from '@nexgile/agent-runtime/evals'
 import { writePackage } from '@nexgile/agent-spec/files'
 import { generateKeys, keySigner, signRelease, type Signer, type TrustedKey } from '@nexgile/agent-spec/release'
 import { type AgentPackage, type PackageTest, testedBy, type Workflow } from '@nexgile/agent-spec/schema'
@@ -58,10 +58,10 @@ export class TestReleases {
     this.started.set(installed, all)
     // a rule and an action can have the same id
     const { kind, id } = testedBy(test)
-    const name = `${kind}:${id}`
+    const name = `${kind}:${id}${test.recorded ? ' recorded' : ''}`
     let started = all.get(name)
     if (!started) {
-      const { pkg, workflow } = runnableOf(installed, test)
+      const { pkg, workflow } = runnableOf(test.recorded ? withRecordedSystems(installed) : installed, test)
       started = { ...pkg, workflows: { ...pkg.workflows, [workflow]: { ...pkg.workflows[workflow]!, triggers: [BY_HAND] } } }
       all.set(name, started)
     }

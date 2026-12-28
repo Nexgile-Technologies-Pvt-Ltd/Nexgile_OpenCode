@@ -7,7 +7,7 @@
  */
 import { edit, undo, type Change, type Command, type Edited, type EditProblem } from '@nexgile/agent-spec/edit'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
-import type { Undecided } from '@nexgile/agent-spec/merge'
+import { joinOrAsk, type Undecided } from '@nexgile/agent-spec/merge'
 import { STUDIO_PROJECT_LIMITS, type StudioSave } from '@nexgile/platform-client'
 import { statusOf } from '../../shell/errors'
 import { textOf, type CodeSnapshot, type CodeStore } from '../code/code-store'
@@ -134,9 +134,25 @@ export class EditStore {
     if (change.size > 0) {
       this.history.past = [...this.history.past, { change, words }].slice(-MOST_STEPS)
       this.history.future = []
-      this.put(last.files, change, words)
+      this.put(textsOf(last.files, change), words)
     }
     return { ...last, change }
+  }
+
+  /**
+   * A text that the person wrote in place of `from`, as one change. What somebody else has made of the same file meanwhile is joined with it,
+   * and where both changed the same lines they are asked. False: the file is gone, and nothing was done.
+   */
+  write(path: string, from: string, text: string, words: string): boolean {
+    const now = textOf(this.files, path)
+    if (now === undefined) return false
+    const { text: after, places } = now === from ? { text, places: [] } : joinOrAsk(path, from, now, text)
+    if (after === now && places.length === 0) return true
+    const change: Change = new Map([[path, { before: now, after }]])
+    this.history.past = [...this.history.past, { change, words }].slice(-MOST_STEPS)
+    this.history.future = []
+    this.put(new Map([[path, after]]), words, places)
+    return true
   }
 
   /** `say` makes the words for the list of versions from those of the change. */
@@ -167,18 +183,38 @@ export class EditStore {
     const back = undo(this.files, change)
     if (!back.ok) return { how: 'changed_since' }
     if (back.change.size === 0) return { how: 'nothing' }
-    this.put(back.files, back.change, say(words))
+    this.put(textsOf(back.files, back.change), say(words))
     return { how: 'done', change: back.change }
   }
 
-  private put(files: PackageFiles, change: Change, words: string): void {
+  /** `texts`: what stands in each file now. Null: it is gone. */
+  private put(texts: ReadonlyMap<string, string | null>, words: string, places: readonly Undecided[] = []): void {
     const { code } = this.deps
-    for (const [path, { after }] of change) code.change(path, after === null ? null : textOf(files, path)!)
+    for (const [path, text] of texts) code.change(path, text, places)
     this.own = this.files
     // Back to what the version says: there is nothing to tell of
     this.words = code.getSnapshot().changes.size === 0 ? [] : [...this.words, words]
     this.tell()
     if (!this.isHeld()) this.save()
+  }
+
+  /**
+   * The version that holds everything that was done here, as soon as it is there. Null: something is in the way, and the page says what: two
+   * people changed the same, something looks like a password, the service refused it or does not answer.
+   */
+  whenSaved(): Promise<number | null> {
+    return new Promise((resolve) => {
+      const isGoingOn = () => this.snapshot.code.changes.size > 0 && this.snapshot.isSaving && !this.snapshot.isWaiting
+      // One save may end only for the next one to begin
+      const look = () => queueMicrotask(() => {
+        if (isGoingOn()) return
+        leave()
+        const { changes, base } = this.snapshot.code
+        resolve(changes.size === 0 ? base.version : null)
+      })
+      const leave = this.subscribe(look)
+      look()
+    })
   }
 
   /** A lock refused the last save and still holds what is changed: each further change would only be refused again. */
@@ -302,6 +338,8 @@ export class EditStore {
     for (const listener of [...this.listeners]) listener()
   }
 }
+
+const textsOf = (files: PackageFiles, change: Change): ReadonlyMap<string, string | null> => new Map([...change].map(([path, { after }]) => [path, after === null ? null : textOf(files, path)!]))
 
 /** The text after one place is decided, and where the others stand in it. */
 export function withPlace(text: string, places: readonly Undecided[], index: number, takeTheirs: boolean): { text: string; places: readonly Undecided[] } {

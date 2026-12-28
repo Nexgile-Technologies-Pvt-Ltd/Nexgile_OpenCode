@@ -77,7 +77,7 @@ describe('an answer', () => {
     expect(token).toEqual({ scopes: ['specs:read'] })
     // its token ends with the answer, and a call that was on its way changes nothing
     expect(await world.client(req.mcp!.token).then(() => 'open', () => 'closed')).toBe('closed')
-    await expect(readPackage({ ...world.app.deps, locksHold: studioEnv(world.app.deps).locksHold }, { orgId: world.A, projectId: id, chatId, messageId: answerId, userId: editor.userId }, {})).rejects.toMatchObject({ code: 'forbidden' })
+    await expect(readPackage({ ...world.app.deps, orgRulesHold: studioEnv(world.app.deps).orgRulesHold }, { orgId: world.A, projectId: id, chatId, messageId: answerId, userId: editor.userId }, {})).rejects.toMatchObject({ code: 'forbidden' })
   })
 
   test('reads the files, the guide and the business map', async () => {

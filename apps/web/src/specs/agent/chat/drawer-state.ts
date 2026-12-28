@@ -146,6 +146,15 @@ export function hasChosen(storage: Pick<Storage, 'getItem'> | null = safeStorage
   }
 }
 
+/** Whether the person closed it here, and did not open it again. */
+export function isKeptClosed(storage: Pick<Storage, 'getItem'> | null = safeStorage()): boolean {
+  try {
+    return (JSON.parse(storage?.getItem(STORAGE_KEY) ?? 'null') as { open?: unknown } | null)?.open === false
+  } catch {
+    return false
+  }
+}
+
 function keep(open: boolean, width: number, storage: Pick<Storage, 'setItem'> | null = safeStorage()): void {
   try {
     storage?.setItem(STORAGE_KEY, JSON.stringify({ open, width }))
@@ -297,7 +306,7 @@ export function openAgentDrawer(opts: { from?: Element | null } = {}): void {
   set({ open: true, folded: false, focusRequest: state.focusRequest + 1 })
 }
 
-/** PGE-1: its tab was chosen: it opens, and the focus stays on the tab. */
+/** PGE-1: its tab was reached with the arrow keys, or something in it was asked for: it opens, and the focus stays where it is. */
 export function showAgentDrawer(): void {
   keep(true, state.width)
   set({ open: true, folded: false })

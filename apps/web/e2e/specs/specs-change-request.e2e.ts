@@ -28,6 +28,7 @@ import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { closeGuests, letIn, sharedPath } from './support/specs-guests.ts'
 import { expectOpenTab, projectTabs } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, guardOf, openInbox, openShown, openSpec, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -247,7 +248,7 @@ test('the whole way: a reopen is stopped, the request says what it touches, it i
   await reopen.locator('[data-reopen-confirm]').dblclick()
   await expect(reopen).toHaveCount(0)
   await expect(step(admin, 'requirements')).toHaveAttribute('data-state', 'current', { timeout: 15_000 })
-  await admin.locator('[data-side-panel-tab="approvals"]').click()
+  await openPanel(admin, 'approvals')
   await expect(admin.locator('[data-history-for="CR-1"]')).toContainText('Refunds in two days')
   expect((await approvalsOf(team, made.refunds)).history.reopens).toHaveLength(1)
 
@@ -271,7 +272,7 @@ test('a suggestion on an approved document leads to the form with it; the refuse
   const before = await storedMarkdown(team, made.refunds.documentId)
 
   await openSpec(owner, team, KEY, made.refunds.slug, 'requirements')
-  await owner.locator('[data-side-panel-tab="suggestions"]').click()
+  await openPanel(owner, 'suggestions')
   await owner.locator('[data-suggestion-accept]').first().click()
   guardOf(team, owner)!.allow(/status of 409/)
   await owner.locator('[data-suggestions-reopen="accept"] [data-suggestions-reopen-yes]').click()
@@ -465,7 +466,7 @@ test('an urgent fix opens a phase without a request and is listed beside them; a
   await reopen.locator('[data-reopen-for]').selectOption({ index: 1 })
   await reopen.locator('[data-reopen-confirm]').click()
   await expect(step(owner, 'requirements')).toHaveAttribute('data-state', 'current', { timeout: 15_000 })
-  await owner.locator('[data-side-panel-tab="approvals"]').click()
+  await openPanel(owner, 'approvals')
   await expect(owner.locator('[data-history-for="urgent-fix"]')).toContainText('Refunds were paid twice')
 
   // ---- the Viewer: the list, the quarter, the fix beside them, the file; no button that changes something ----

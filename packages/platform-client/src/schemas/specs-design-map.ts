@@ -4,6 +4,7 @@
  * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/design-map?level=system|<part>   specs.designMap.get        specs.document.read
  * POST /api/v1/orgs/:orgId/spec-projects/:projectId/design-map/from-code             specs.designMap.fromCode   specs.document.suggest
  * POST /api/v1/orgs/:orgId/spec-projects/:projectId/design-map/changes               specs.designMap.change     specs.document.suggest
+ * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/design-map/marks?documentId=…    specs.designMap.marks      specs.document.read
  *
  * - **Three levels.** The *system* is the whole and what stands around it; a *part that runs* is an application, a service, a job,
  *   a store, a system of others or somebody who uses it; a *piece* is a module or a component inside a part, or shared by several.
@@ -21,6 +22,8 @@
  * - `changes` (MAP-2) writes one thing that a person says on the map into the document it belongs to: another name or line, a new
  *   part or piece, a new arrow. Of whoever may edit the document it is an edit, of others, and in an approved document, a
  *   suggestion (`result`).
+ * - `marks` (MAP-5) answers what is not to be touched beside a design: in the part or the piece that the document describes, and
+ *   in each component of its blocks; with `component`, in the piece of that name. Of an overview, also what belongs to no piece.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -44,6 +47,8 @@ export const DESIGN_MAP_LIMITS = {
   /** Documents and places in the code of one box. */
   documents: 10,
   code: 20,
+  /** Files and lines of one mark. */
+  markPlaces: 10,
   /** Decisions, marks and designs of features, each. */
   entries: 500,
   levelChars: 200,
@@ -63,9 +68,9 @@ const Boxes = z.array(BoxId).max(DESIGN_MAP_LIMITS.boxes)
 export const DesignMapDocument = z.strictObject({
   id: Id,
   title: z.string().max(200),
-  /** The scope of a design of the system; null for the design of a feature. */
+  /** The scope of a design of the project; null for the design of a spec. */
   scope: DesignScopeSchema.nullable(),
-  /** The name of a design of the system; null for the design of a feature, whose spec is `spec`. */
+  /** The name of a design of the project; null for the design of a spec, whose slug is `spec`. */
   name: z.string().max(64).nullable(),
   spec: z.string().max(64).nullable(),
 })
@@ -111,9 +116,13 @@ export type DesignMapArrow = z.infer<typeof DesignMapArrow>
 export const DesignMapDecision = z.strictObject({ document: DesignMapDocument, status: z.string().max(40).nullable(), date: z.string().max(10).nullable(), boxes: Boxes })
 export type DesignMapDecision = z.infer<typeof DesignMapDecision>
 
+/** Why somebody has to look at a mark again: the day until which it stays is over, or nothing of its code is there any more. */
+export const DESIGN_MARK_QUESTIONS = ['date_over', 'code_gone'] as const
+export type DesignMarkQuestion = (typeof DESIGN_MARK_QUESTIONS)[number]
+
 /**
  * "Do not touch": what the code does that looks wrong, and that somebody accepted (docs/specs/oddities.md), at the boxes whose code
- * it is in. Kept on purpose (`keep`), to be put right by its own work (`fix`), or not decided yet (null).
+ * it is in. Kept on purpose (`keep`), or not decided yet (null). What is to be fixed is no mark: its code is meant to change.
  */
 export const DesignMapMark = z.strictObject({
   pointId: Id,
@@ -125,6 +134,11 @@ export const DesignMapMark = z.strictObject({
   /** Who found it, and when. */
   by: z.string().max(200).nullable(),
   at: Timestamp,
+  /** The day until which it is kept. */
+  until: z.iso.date().nullable(),
+  question: z.enum(DESIGN_MARK_QUESTIONS).nullable(),
+  /** The number of the difference between code and documents that waits for an answer at the same lines. */
+  difference: z.number().int().min(1).nullable(),
   boxes: Boxes,
 })
 export type DesignMapMark = z.infer<typeof DesignMapMark>
@@ -144,7 +158,7 @@ export const DesignMap = z.strictObject({
   arrows: z.array(DesignMapArrow).max(DESIGN_MAP_LIMITS.arrows),
   decisions: z.array(DesignMapDecision).max(DESIGN_MAP_LIMITS.entries),
   marks: z.array(DesignMapMark).max(DESIGN_MAP_LIMITS.entries),
-  /** The designs of features that name a box of this level; on the system's, every one. */
+  /** The designs of features, then those of specs, that name a box of this level; on the system's, every one. Without the finished specs that the designs of their features have taken in. */
   features: z.array(DesignMapFeature).max(DESIGN_MAP_LIMITS.entries),
   /** Designs of the project's own categories; on the system's level only. */
   others: z.array(DesignMapDocument).max(DESIGN_MAP_LIMITS.entries),
@@ -225,6 +239,37 @@ export const DesignMapChanged = z.strictObject({
 })
 export type DesignMapChanged = z.infer<typeof DesignMapChanged>
 
+/** A file of a mark, and its lines; without lines the whole file. */
+export const DesignMarkPlace = z.strictObject({
+  repository: z.string().max(512),
+  path: z.string().max(1024),
+  lineFrom: z.number().int().min(1).nullable(),
+  lineTo: z.number().int().min(1).nullable(),
+  /** It was there, and a push took it away. */
+  isGone: z.boolean(),
+})
+export type DesignMarkPlace = z.infer<typeof DesignMarkPlace>
+
+/** A mark as a design document shows it. */
+export const DesignMark = DesignMapMark.omit({ boxes: true }).extend({
+  /** It belongs to what the document as a whole is about; false when only to components of its blocks. */
+  isOfDocument: z.boolean(),
+  /** The components of the document's blocks that it belongs to, by their names in the project's registry. */
+  components: z.array(z.string().max(64)).max(DESIGN_MAP_LIMITS.entries),
+  /** The places in the code that the reader may see. */
+  places: z.array(DesignMarkPlace).max(DESIGN_MAP_LIMITS.markPlaces),
+  /** It has places in code that the reader may not open: they are not named. */
+  hasHiddenPlaces: z.boolean(),
+})
+export type DesignMark = z.infer<typeof DesignMark>
+
+export const DesignMarksQuery = z
+  .strictObject({ documentId: Id.optional(), component: z.string().trim().min(1).max(64).optional() })
+  .refine((q) => (q.documentId === undefined) !== (q.component === undefined), { message: 'needs documentId or component, one of them' })
+export type DesignMarksQuery = z.input<typeof DesignMarksQuery>
+export const DesignMarks = z.strictObject({ items: z.array(DesignMark).max(DESIGN_MAP_LIMITS.entries) })
+export type DesignMarks = z.infer<typeof DesignMarks>
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 
 export const SPECS_DESIGN_MAP_ROUTES = {
@@ -235,6 +280,17 @@ export const SPECS_DESIGN_MAP_ROUTES = {
     params: ProjectParams,
     query: DesignMapQuery,
     response: DesignMap,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  'specs.designMap.marks': defineRoute({
+    id: 'specs.designMap.marks',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/design-map/marks',
+    params: ProjectParams,
+    query: DesignMarksQuery,
+    response: DesignMarks,
     auth: 'session_or_token',
     scopes: ['specs:read'],
     scope: 'org',

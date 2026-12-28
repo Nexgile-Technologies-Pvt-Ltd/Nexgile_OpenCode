@@ -1,7 +1,13 @@
-/** The checks of the company: its own servers over HTTP, and its policies in Open Policy Agent (SAF-7). See `docs/agents/company-checks.md`. */
-export { type AreaCheck, type AreaChecks, AWAY_RULES, type AwayRule, joinChecks, looserChecks, NO_CHECKS, USUAL_PLACES, writeChecks } from './area-checks.ts'
+/** The checks of the company: its own servers over HTTP, its policies in Open Policy Agent (SAF-7), and the services of its cloud (SAF-6). See `docs/agents/company-checks.md`. */
+export { type AreaCheck, type AreaChecks, AWAY_RULES, type AwayRule, FOUND_RULES, type FoundRule, joinChecks, looserChecks, NO_CHECKS, USUAL_FOUND, USUAL_PLACES, writeChecks } from './area-checks.ts'
 export { httpCheck, type HttpCheckParts } from './http-check.ts'
 export { besideOpa, type OpaParts } from './opa.ts'
-export { type CompanyChecks, createCompanyChecks } from './create.ts'
+export { type AccessParts } from './clouds/access.ts'
+export { bedrockAddress } from './clouds/bedrock.ts'
+export { cloudCheck, type CloudCheckParts } from './clouds/cloud-check.ts'
+export { modelArmorAddress } from './clouds/model-armor.ts'
+export { CLOUD_KINDS, type CloudKind, type CloudServer, isCloud, isCloudKind, type OuterPlace } from './clouds/servers.ts'
+export { type CloudTest, HARMFUL } from './clouds/try.ts'
+export { type CompanyChecks, type CompanyChecksOptions, createCompanyChecks } from './create.ts'
 export { type CheckServer, type CheckTarget, type HttpCheckServer, NoAnswer, type OpaServer, type Send } from './servers.ts'
 export { AWAY_TROUBLE, tellsOfAway, type TellParts } from './tell.ts'

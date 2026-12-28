@@ -439,3 +439,92 @@ test('whoever decides about an action looks at the letter on the same page, and 
   await expect(files.getByRole('img')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /Book the refund/ })).toBeVisible()
 })
+
+test('files of an office: what is in each one, what an agent did not get of it, and the one to look at is open', async ({ context, browser, bench }) => {
+  const readable = (name: string): string => readFileSync(resolve(import.meta.dirname, '../../../packages/file-readers/src/__tests__/fixtures', name)).toString('base64')
+  const files = [
+    { name: 'order lines.xlsx', base64: readable('customers.xlsx'), read: { why: null, holds: [{ what: 'sheets', count: 4 }, { what: 'rows', count: 212 }, { what: 'formulas', count: 30 }], noticed: [{ code: 'hidden_sheets', count: 1 }, { code: 'comments', count: 2 }] } },
+    { name: 'quarter.pptx', base64: readable('slides-notes.pptx'), read: { why: null, holds: [{ what: 'slides', count: 18 }, { what: 'notes', count: 3 }], noticed: [] } },
+    { name: 'year.xlsx', base64: readable('pricing.xlsx'), read: { why: null, holds: [{ what: 'sheets', count: 1 }, { what: 'rows', count: 200_000 }], noticed: [{ code: 'cells_left_out', count: 1 }] } },
+    { name: 'prices.xlsx', base64: readable('locked/pricing.xlsx'), read: { why: 'password', holds: [], noticed: [] } },
+    { name: 'later.csv', base64: Buffer.from('a,b\n1,2\n').toString('base64') },
+  ]
+  const { page, run, files: ids } = await open(bench, context, { area: 'ledger', files })
+  await expect(row(page, 'order lines.xlsx')).toContainText('4 sheets, 212 rows, formulas read as values · 1 hidden sheet')
+  await expect(row(page, 'order lines.xlsx')).toContainText('Read')
+  await expect(row(page, 'quarter.pptx')).toContainText('18 slides, with notes')
+  await expect(row(page, 'year.xlsx')).toContainText('1 sheet, 200,000 rows · too long, cells are missing')
+  await expect(row(page, 'prices.xlsx')).toContainText(/Excel file · \d+ kB · opens only with a password/)
+  for (const name of ['year.xlsx', 'prices.xlsx']) await expect(row(page, name)).toContainText('Look')
+  // nobody has read this one, so it says neither
+  await expect(row(page, 'later.csv')).not.toContainText(/Look|Read/)
+  // the first one to look at is open, and says all that the agent hears
+  await expect(shown(page, 'year.xlsx')).toContainText('In the file: 1 sheet, 200,000 rows.')
+  await expect(shown(page, 'year.xlsx').getByRole('listitem')).toHaveText(['too long, cells are missing'])
+  await expectAccessible(page)
+  await row(page, 'order lines.xlsx').getByRole('link').click()
+  const order = shown(page, 'order lines.xlsx')
+  await expect(order.getByRole('heading', { name: 'What an agent reads' })).toBeVisible()
+  await expect(order).toContainText('An agent gets the text of this file.')
+  await expect(order.getByRole('listitem')).toHaveText(['1 hidden sheet', '2 comments'])
+  await row(page, 'prices.xlsx').getByRole('link').click()
+  await expect(shown(page, 'prices.xlsx')).toContainText('A password is needed to open it, so an agent cannot read it.')
+  await row(page, 'later.csv').getByRole('link').click()
+  await expect(shown(page, 'later.csv')).toContainText('This file has no pages to look at here.')
+  // the story of the run says it in sentences
+  await page.getByRole('link', { name: 'What happened' }).click()
+  await expect(page.getByRole('main')).toContainText('A file came with the run, and no agent gets a text of it: opens only with a password.')
+
+  const small = await phone(browser, { viewport: { width: 320, height: 740 }, colorScheme: 'dark' })
+  await bench.signInAs(small, 'Mia', { ledger: ['operator'] })
+  const theirs = await small.newPage()
+  await theirs.goto(addressOf(bench, 'ledger', { run, files: ids }, '0'))
+  await expect(cameIn(theirs, 'Was hereinkam')).toContainText('4 Blätter, 212 Zeilen, Formeln als Werte gelesen · 1 ausgeblendetes Blatt')
+  await expect(shown(theirs, 'order lines.xlsx')).toContainText('Was ein Agent liest')
+  await fits(theirs)
+  await expectAccessible(theirs)
+  await small.close()
+})
+
+test('an archive of a claim: what is in it, which file nobody could open, and each photo in it can be looked at by its name', async ({ context, browser, bench }) => {
+  const csv = Buffer.from('article,price\nlamp,3\n').toString('base64')
+  const zip = [
+    { name: 'photos/receipt 1.jpg', base64: picture('receipt-dark.jpg') },
+    { name: 'photos/note <b>two</b>.jpg', base64: picture('photo-24.jpg') },
+    { name: 'prices.csv', base64: csv },
+    { name: 'secret.csv', base64: csv, hasPassword: true },
+  ]
+  const read = { why: null, holds: [{ what: 'files', count: 4 }], noticed: [{ code: 'files_password', count: 1 }] }
+  const files = [
+    { name: 'receipts.zip', zip, pages: [['Lamp | 12,00', 'Total | 12,00'], ['Pump | l2?', 'Hose | 4']], read },
+    { name: 'too much.zip', zip: zip.slice(2, 3), read: { why: 'archive_size', holds: [], noticed: [] } },
+  ]
+  await listen(context)
+  const { page, run, files: ids } = await open(bench, context, { area: 'ledger', files })
+  await expect(row(page, 'receipts.zip')).toContainText('4 files inside · Text in 2 pictures recognised, 87% sure · 1 word to check · 1 file has a password')
+  await expect(row(page, 'receipts.zip')).toContainText('Look')
+  await expect(row(page, 'too much.zip')).toContainText('too much is in it, so nobody opens it')
+  const claim = shown(page, 'receipts.zip')
+  await expect(claim).toContainText('In the file: 4 files inside.')
+  await expect(claim).not.toContainText('opens only with a password')
+  const choose = claim.getByRole('combobox', { name: '2 files in it have pages to look at:' })
+  await expect(choose).toHaveValue('1')
+  await expect(choose.getByRole('option')).toHaveText(['photos/receipt 1.jpg', 'photos/note <b>two</b>.jpg'])
+  await drawn(page)
+  await choose.selectOption({ index: 1 })
+  await expect(paper(page, /^Page 2 of/)).toBeVisible()
+  await expect(claim.getByRole('button', { name: 'l2', exact: true })).toBeVisible()
+  await expect.poll(async () => (await heardOn(page)).filter(({ by }) => by === 'voice').map(({ text }) => text)).toContain('photos/note <b>two</b>.jpg is shown.')
+  await expect(page).toHaveURL(new RegExp(`${ids[0]}/2$`))
+  await expectAccessible(page)
+
+  const small = await phone(browser, { viewport: { width: 320, height: 740 }, colorScheme: 'dark' })
+  await bench.signInAs(small, 'Mia', { ledger: ['operator'] })
+  const theirs = await small.newPage()
+  await theirs.goto(addressOf(bench, 'ledger', { run, files: ids }, '0'))
+  await expect(cameIn(theirs, 'Was hereinkam')).toContainText('4 Dateien darin · Text in 2 Bildern erkannt')
+  await expect(theirs.getByRole('combobox', { name: '2 Dateien darin haben Seiten zum Ansehen:' })).toBeVisible()
+  await fits(theirs)
+  await expectAccessible(theirs)
+  await small.close()
+})

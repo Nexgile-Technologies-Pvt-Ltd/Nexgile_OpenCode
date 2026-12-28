@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { CONTENT_PLACES } from '../../contracts/index.ts'
 import { makeCertificates } from '../../testing/databases.ts'
-import { type AreaChecks, AWAY_RULES, type CheckServer, joinChecks, looserChecks, NoAnswer, writeChecks } from '../index.ts'
+import { type AreaChecks, AWAY_RULES, type CheckServer, type FoundRule, joinChecks, looserChecks, NoAnswer, writeChecks } from '../index.ts'
 import { askServer } from '../servers.ts'
 import { tellsOfAway } from '../tell.ts'
 
@@ -46,8 +46,19 @@ describe('two choices for one area', () => {
     expect(Object.keys(joinChecks({}, odd))).toEqual(['toString', 'constructor'])
   })
 
+  test('the service of a cloud also says what follows when it finds something: the stricter one holds, and "ask" when nobody says it', () => {
+    const one = (found?: FoundRule): AreaChecks => ({ cloud: { places: ['input'], away: 'stop', ...(found && { found }) } })
+    expect(joinChecks(one(), one())).toEqual(one())
+    for (const [a, b, both] of [['note', undefined, 'ask'], [undefined, 'refuse', 'refuse'], ['note', 'note', 'note'], ['refuse', 'ask', 'refuse']] as const) expect(joinChecks(one(a), one(b))).toEqual(one(both))
+    expect(looserChecks(one(), one('note'))).toEqual([{ path: ['cloud', 'found'], message: 'is milder than "ask"' }])
+    expect(looserChecks(one('refuse'), one())).toEqual([{ path: ['cloud', 'found'], message: 'is milder than "refuse"' }])
+    expect([...looserChecks(one(), one('ask')), ...looserChecks(one('note'), one())]).toEqual([])
+    expect(writeChecks(one(), () => 'model-armor')).toEqual({ cloud: { places: ['input'], away: 'stop', found: 'ask' } })
+    expect(writeChecks(one('note'), () => 'http')).toEqual({ cloud: { places: ['input'], away: 'stop' } })
+  })
+
   test('is written as the settings file has it: only a server over HTTP has places', () => {
-    expect(writeChecks({ list: { places: [...CONTENT_PLACES], away: 'ask' }, opa: { places: [], away: 'stop' } }, (id) => id === 'list')).toEqual({ list: { places: [...CONTENT_PLACES], away: 'ask' }, opa: { away: 'stop' } })
+    expect(writeChecks({ list: { places: [...CONTENT_PLACES], away: 'ask' }, opa: { places: [], away: 'stop' } }, (id) => (id === 'list' ? 'http' : 'opa'))).toEqual({ list: { places: [...CONTENT_PLACES], away: 'ask' }, opa: { away: 'stop' } })
   })
 })
 
@@ -96,7 +107,7 @@ describe('a server with TLS', () => {
     folders.push(folder, other)
     const file = (where: string, name: string) => Bun.file(`${where}/${name}`).text()
     const server = Bun.serve({ port: 0, hostname: '127.0.0.1', tls: { cert: await file(folder, 'server.pem'), key: await file(folder, 'server.key') }, fetch: () => Response.json({ result: true }) })
-    const ask = async (tls: { ca?: string }) => askServer({ send: fetch }, { target: { url: server.url.href, headers: {}, tls }, timeoutMs: 2_000 }, { url: server.url.href, body: '{}', signal: new AbortController().signal }).catch((err: NoAnswer) => err.code)
+    const ask = async (tls: { ca?: string }) => askServer({ send: fetch, clock: { now: () => new Date() } }, { target: { url: server.url.href, headers: {}, tls }, timeoutMs: 2_000 }, { url: server.url.href, body: '{}', signal: new AbortController().signal }).catch((err: NoAnswer) => err.code)
     try {
       expect(await ask({ ca: await file(folder, 'ca.pem') })).toBe('{"result":true}')
       expect(await ask({ ca: await file(other, 'ca.pem') })).toBe('certificate')

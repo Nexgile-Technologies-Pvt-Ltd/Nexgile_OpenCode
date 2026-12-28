@@ -66,7 +66,7 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
   return {
     timeZone,
     labels: [...(settings.areas.find(({ id }) => id === area)?.modelLabels ?? [])],
-    connections: Object.entries(connections).flatMap(([name, one]) => (one.kind === 'on-this-machine' ? [] : [{ name, kind: one.kind, labels: [...one.labels], at: placeOf(one), mostTemperature: mostTemperature(one.kind) }])),
+    connections: Object.entries(connections).flatMap(([name, one]) => (one.kind === 'on-this-machine' ? [] : [{ name, kind: one.kind, labels: [...one.labels], at: placeOf(one), mostTemperature: mostTemperature(one, '') }])),
     roles: await Promise.all(
       names.map(async (role) => {
         const choice = Object.hasOwn(choices, role) ? choices[role]! : null
@@ -87,7 +87,7 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
           labels: modelLabelsOf(users.flatMap(({ agents }) => agents)),
           temperature: temperature ?? null,
           topP: topP ?? null,
-          mostTemperature: Math.min(2, ...inOrder.map(({ connection }) => mostTemperature(connections[connection]!.kind))),
+          mostTemperature: Math.min(2, ...inOrder.map(({ connection, model }) => mostTemperature(connections[connection]!, model))),
           agentsMaySet: { temperature: agentsMaySet?.temperature ?? null, topP: agentsMaySet?.topP ?? null },
           models: await modelsOfRole({ role, inOrder, next: choice?.next ?? [], users, connections, known, states, stops, modelTests, releases, area }),
           setting: setting && { value: setting.value, may: setting.isLocked ? ('locked' as const) : ('free' as const), change: newest ? { number: newest.number, by: newest.by, at: newest.at, reason: newest.reason } : null, waits: waiting ? { by: waiting.by, at: waiting.at, reason: waiting.reason } : null },
@@ -128,7 +128,7 @@ async function modelsOfRole({ area, role, inOrder, next, users, connections, kno
       when: index === 0 ? null : [...next[index - 1]!.when],
       price: prices && { input: prices.input, output: prices.output, from: prices.from },
       contextTokens: one.contextTokens ?? listed?.contextTokens ?? null,
-      doesNotTake: connection.kind === 'on-this-machine' ? [] : [...new Set([...knownLeftOut(connection.kind, one, listed), ...((test?.leftOut ?? []) as Array<'temperature' | 'top_p'>)])],
+      doesNotTake: connection.kind === 'on-this-machine' ? [] : [...new Set([...knownLeftOut(connection, one, listed), ...((test?.leftOut ?? []) as Array<'temperature' | 'top_p'>)])],
       test,
       isTesting: state !== null && modelTests.isTesting(state),
       away: away && { reason: away.reason, since: away.since, nextTryAt: away.nextTryAt, message: away.message },

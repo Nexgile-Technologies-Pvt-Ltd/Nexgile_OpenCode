@@ -26,10 +26,13 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { PartPlace } from '../contents/PartPlace'
+import { LooksAfterThis } from '../differences/LooksAfterThis'
 import { useOpenAtText } from '../editor/open-at-text'
 import { SpecDocumentEditor } from '../editor/SpecDocumentEditor'
 import { useUnsentHold } from '../editor/unsent-hold'
+import { HowItWorksInside } from '../feature-designs/HowItWorksInside'
 import { WithFeatureNavigator } from '../features/FeatureNavigator'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { PointsOfDocument } from '../open-points/PointsOfDocument'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -98,6 +101,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
   // the document shown so far, to follow it when somebody else renames it
   const shownId = useRef<string | null>(null)
   const hold = useUnsentHold()
+  const isNew = useNewScreens()
 
   const load = useCallback(
     async (quiet: boolean) => {
@@ -138,6 +142,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
   const ready = doc.status === 'ready' ? doc.value : null
   const title = ready ? <span {...nameProps(ready.title, 200)} /> : t('specs.productDocs.document.loading')
   const collection = tab === 'product' || tab === 'design' ? tab : null
+  const insideOf = ready?.kind === 'feature' ? ready.id : ready?.design?.featureId
   const body = (
     <>
       {doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.productDocs.document.loading')} />}
@@ -184,6 +189,9 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
               </div>
             )}
           </div>
+          {isNew && (ready.kind === 'feature' || ready.kind === 'system_design') && <LooksAfterThis client={client} orgId={org.orgId} project={project} documentId={ready.id} />}
+          {/* MAP-4: the design that says how a feature works inside, and on that design the feature */}
+          {insideOf && <HowItWorksInside key={`inside:${insideOf}`} client={client} orgId={org.orgId} orgSlug={org.slug} project={project} featureId={insideOf} on={ready.kind === 'feature' ? 'feature' : 'design'} />}
           {/* RPL-7: where a feature is live, and what counts in the place the reader is about */}
           {ready.kind === 'feature' && !seesLess(project) && <FeaturePlacesPanel key={`places:${ready.id}`} client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} documentId={ready.id} />}
           {/* IMP-11: its way out of the product */}

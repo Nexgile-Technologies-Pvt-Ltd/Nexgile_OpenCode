@@ -66,6 +66,7 @@ import { releasesHandlers } from './specs/releases/routes.ts'
 import { skillsLibraryHandlers } from './skills-library/routes.ts'
 import { skillsLibraryRunnerHandlers } from './skills-library/runner-routes.ts'
 import { coworkRunnerHandlers } from './cowork/routes.ts'
+import { filmRunnerHandlers } from './handoff/films/routes.ts'
 import { automationNoteHandlers } from './automations/notes-routes.ts'
 import { automationOverviewHandlers } from './automations/overview-routes.ts'
 import { skillProposalHandlers } from './specs/skill-learning/routes.ts'
@@ -86,6 +87,7 @@ import { subprocessorListHandlers } from './legal/subprocessor-handlers.ts'
 import { mcpHandlers } from './mcp/route.ts'
 import { studioAccessHandlers } from './studio/access/routes.ts'
 import { studioLockHandlers } from './studio/locks/routes.ts'
+import { studioUnitHandlers } from './studio/units/routes.ts'
 import { studioNoteHandlers } from './studio/notes/routes.ts'
 import { studioAssistantHandlers } from './studio/assistant/routes.ts'
 import { studioAgentHandlers } from './studio/agents/routes.ts'
@@ -161,6 +163,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...skillsLibraryHandlers(deps),
     ...skillsLibraryRunnerHandlers(deps),
     ...coworkRunnerHandlers(deps),
+    ...filmRunnerHandlers(deps),
     ...automationHandlers(deps),
     ...automationNoteHandlers(deps),
     ...automationOverviewHandlers(deps),
@@ -194,6 +197,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioHandlers(deps),
       ...studioAccessHandlers(deps),
       ...studioLockHandlers(deps),
+      ...studioUnitHandlers(deps),
       ...studioPipelineHandlers(deps),
       ...studioNoteHandlers(),
       ...studioAssistantHandlers(deps),

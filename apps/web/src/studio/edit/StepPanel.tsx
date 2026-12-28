@@ -12,6 +12,7 @@ import { StepFindings, StepInWords } from '../canvas/StepDetails'
 import { SUMMARY } from '../layout'
 import { ResultsForm } from '../reshape/ResultsForm'
 import type { TriesOf } from '../reshape/use-values'
+import { ScriptForm } from '../script/ScriptForm'
 import { AllowIt } from './AllowIt'
 import { ASKED_OF_STEP, FourQuestions } from './FourQuestions'
 import { Panel, PANEL_BUTTON } from './panel'
@@ -34,7 +35,7 @@ export interface StepPanelProps {
   onOpenThing(part: PartName, id: string): void
   onNewThing(part: PartName, use: (id: string) => void): void
   onRenamed(id: string): void
-  /** Where the values of the last try are, for the form of a step that reshapes data. Without it the step has the general form only. */
+  /** Where the tries are: their last values, for a step that reshapes data, and the place to try a script. Without it a step that reshapes data has the general form only. */
   tries?: TriesOf | null
 }
 
@@ -78,6 +79,7 @@ export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function
       {tool !== null && <AllowIt editing={editing} who={{ part: 'workflows', id: partOfPath(path)?.id ?? '' }} tools={[tool]} />}
       {step.known === 'action' && <FourQuestions editing={editing} context={context} step={step} at={stepAt(picture, step)} path={path} onOpenThing={onOpenThing} onNewThing={onNewThing} />}
       {reshapes && <ResultsForm editing={editing} context={context} step={step} at={stepAt(picture, step)} file={path} tries={tries!} onOpen={onOpenThing} onNew={onNewThing} />}
+      {step.known === 'script' && <ScriptForm editing={editing} step={step} path={path} title={title} tries={tries} />}
       <ThingForm editing={editing} file={path} path={step.path} step={stepAt(picture, step)} title={title} isHidden={isHidden(step.path.length, step.known === 'action' ? ASKED_OF_STEP : reshapes ? RESULTS : [])} onOpen={onOpenThing} onNew={onNewThing} onRenamed={onRenamed} />
       {line !== undefined && <div className="border-t border-border pt-3"><ShowInCode file={path} line={line} /></div>}
       <details className="min-w-0" data-in-words="">

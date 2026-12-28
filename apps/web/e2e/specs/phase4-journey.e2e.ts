@@ -57,6 +57,7 @@ import { addProjectMember, clientOf, createProject, createSpec, expect, specsPat
 import { Phase4Log, budget, withinBudget } from './support/phase4.ts'
 import { PHASE4_PR_TITLE, phase4Respond } from './support/phase4-model.ts'
 import { onStaging, phase4People, phase4StagingModel, prBodyLinksItem, uniqueMentionPrefix } from './support/phase4-staging.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const STAGING = onStaging()
 /** Who plays the journey: the seeded people locally, `E2E_PHASE4_PEOPLE` on staging (a bad value fails the file). */
@@ -377,7 +378,7 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
         await expect.poll(async () => (await pending()).map(s => s.authorUserId), { timeout: 15_000 }).toEqual([chen.userId])
 
         const benAccepts = async () => {
-          await ben.page.locator('[data-side-panel-tab="suggestions"]').click()
+          await openPanel(ben.page, 'suggestions')
           const panel = ben.page.locator('[data-suggestions-panel]')
           const items = panel.locator('[data-suggestions-pending] > li')
           await expect(items).toHaveCount(1, { timeout: 15_000 })
@@ -412,7 +413,7 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
         await holds(async () => (await notices(team, ben.page, 'specs.comment.mentioned')).length, 1, 1_000, 'one mention notification')
 
         // Ben replies on the thread
-        await ben.page.locator('[data-side-panel-tab="comments"]').click()
+        await openPanel(ben.page, 'comments')
         await ben.page.locator(`[data-comment-thread-item="${threadId}"] button`).click()
         const benView = ben.page.locator(`[data-comment-thread-view="${threadId}"]`)
         await expect(benView).toBeVisible()
@@ -423,7 +424,7 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
         await expect(benView.locator('[data-comment-id]')).toHaveCount(2)
 
         // Chen resolves it
-        await chen.page.locator('[data-side-panel-tab="comments"]').click()
+        await openPanel(chen.page, 'comments')
         await chen.page.locator(`[data-comment-thread-item="${threadId}"] button`).click()
         const chenView = chen.page.locator(`[data-comment-thread-view="${threadId}"]`)
         await expect(chenView.locator('[data-comment-id]')).toHaveCount(2, { timeout: 10_000 })
@@ -649,7 +650,7 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
           expect(await modesOffered(vik.page)).not.toContain('suggesting')
         }
         await openDocument(vik.page, team, target, 'requirements')
-        await vik.page.locator('[data-side-panel-tab="comments"]').click()
+        await openPanel(vik.page, 'comments')
         await vik.page.locator('[data-comments-filter="resolved"]').click()
         await vik.page.locator(`[data-comment-thread-item="${threadId}"] button`).click()
         const view = vik.page.locator(`[data-comment-thread-view="${threadId}"]`)
@@ -705,7 +706,7 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
         // one approval version per approval of step 4
         expect(versions.filter(v => v.kind === 'approval')).toHaveLength(2)
         await openDocument(asha, team, target, 'requirements')
-        await asha.locator('[data-side-panel-tab="history"]').click()
+        await openPanel(asha, 'history')
         await expect(asha.locator('[data-version-kind="approval"]')).toHaveCount(2, { timeout: 15_000 })
         const shown = await asha.locator('[data-version-authors]').evaluateAll(els => els.map(e => e.getAttribute('title') ?? '').join(', '))
         for (const name of [names.asha, names.ben, names.chen]) expect(shown).toContain(name)

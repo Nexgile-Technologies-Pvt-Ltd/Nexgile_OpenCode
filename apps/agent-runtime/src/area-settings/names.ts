@@ -4,6 +4,7 @@
  */
 export const SETTINGS_OF_PAGES = {
   budgets: 'many',
+  channels: 'many',
   checks: 'one',
   confirmWithinDays: 'one',
   connections: 'many',
@@ -13,6 +14,7 @@ export const SETTINGS_OF_PAGES = {
   observationDays: 'one',
   pageOwners: 'one',
   quality: 'many',
+  work: 'one',
 } as const satisfies Record<string, 'one' | 'many'>
 export type SettingOfPages = keyof typeof SETTINGS_OF_PAGES
 

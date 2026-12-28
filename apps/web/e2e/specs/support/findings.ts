@@ -35,6 +35,36 @@ export const MERGE = `# Basket merge
 2. WHILE a guest is not signed in THE SYSTEM SHALL keep the basket on this device
 `
 
+/** Twelve more criteria that nothing is wrong with: with them the page has 20. */
+const MORE = `
+### Requirement 4: What the customer sees
+
+#### Acceptance Criteria
+
+1. WHEN the baskets have become one THE SYSTEM SHALL say how many items came from each
+2. WHEN the customer presses Undo within 10 minutes THE SYSTEM SHALL bring both baskets back
+3. IF no item came from this device THEN THE SYSTEM SHALL say nothing
+4. THE SYSTEM SHALL read the message to a screen reader once
+
+### Requirement 5: When something fails
+
+#### Acceptance Criteria
+
+1. IF the baskets cannot be read within 5 seconds THEN THE SYSTEM SHALL keep both and try once more
+2. IF the second try fails THEN THE SYSTEM SHALL show the basket of the account
+3. WHEN the customer signs in on two devices at once THE SYSTEM SHALL do it once
+4. THE SYSTEM SHALL write each failure in the log without a name or an address
+
+### Requirement 6: Limits
+
+#### Acceptance Criteria
+
+1. THE SYSTEM SHALL keep at most 200 items in a basket
+2. IF both have more than 200 items together THEN THE SYSTEM SHALL keep the newest 200
+3. THE SYSTEM SHALL keep at most 99 of one item
+4. WHEN a limit was reached THE SYSTEM SHALL name what was left out
+`
+
 export const SAVED = `# Saved basket
 
 ## Requirements
@@ -84,8 +114,8 @@ const withOffer = (finding: NewFinding): NewFinding => ({
   ...(finding.exact === 'add the numbers' && finding.other?.type === 'document' ? { other: { ...finding.other, offer: OFFER_THERE } } : {}),
 })
 
-/** The page with its findings, for the people of `roles`, with the new screens on. `hasOffers`: each finding offers the change of `OFFERS`. */
-export async function findingsPage(team: SpecsTeam, roles: Parameters<typeof editorSpec>[1], extra: readonly NewFinding[] = [], { hasOffers = false } = {}): Promise<FindingsPage> {
+/** The page with its findings, for the people of `roles`, with the new screens on. `hasOffers`: each finding offers the change of `OFFERS`; `isLong`: a page with 20 criteria. */
+export async function findingsPage(team: SpecsTeam, roles: Parameters<typeof editorSpec>[1], extra: readonly NewFinding[] = [], { hasOffers = false, isLong = false } = {}): Promise<FindingsPage> {
   await setNewScreens(team, true)
   const made = await editorSpec(team, roles)
   const merge = await createSpec(team, made.project.id, { name: 'Basket merge', type: 'feature' })
@@ -94,7 +124,7 @@ export async function findingsPage(team: SpecsTeam, roles: Parameters<typeof edi
   const documentId = target.documents.requirements!
   const savedId = saved.documents.find((d) => d.kind === 'requirements')!.id
   await seedDocuments(team, [
-    { document: documentId, markdown: MERGE },
+    { document: documentId, markdown: isLong ? MERGE + MORE : MERGE },
     { document: savedId, markdown: SAVED },
   ])
   const findings: SpecCommentThread[] = []

@@ -13,6 +13,9 @@ chat:
   max_turns: 100
   budget: { money: { amount: "2.00", currency: EUR } }
   history: { last: 8, older: summary }   # can be left out: this is what holds then
+  examples:                              # can be left out
+    - Has the invoice inv-1001 been paid?
+    - A customer sends something back. What are the rules?
 ```
 
 | Field | Means |
@@ -23,6 +26,7 @@ chat:
 | `max_turns` | The most messages of the person in one conversation. After them, a new one begins |
 | `budget` | What one conversation may cost, from its first message to its last. The `budget` of the agent holds for each answer beside it |
 | `history` | What the agent [still knows of a long conversation](#a-long-conversation). `last`: so many messages before the new one it hears word for word (1 to 50, 8 without it). `older`: it hears a `summary` of those before them, or they are `left_out`. `model`: the role of the model that writes the summary; without it, the one of the agent. The [labels](models.md#labels) that the agent asks for hold for it too |
+| `examples` | Up to three questions with which people can begin, of 200 characters at most. The [page for employees](work.md) shows them beside the name and the `description` of the agent. A press puts one into the message, where the person can still change it |
 
 - **Nobody gives an input.** An agent with `input` can be talked with too. It has to ask for what it needs. Only a [memory](memory.md) that is about a field of the input is not possible there: nobody could say whose memory it is.
 - **It answers in words.** The shape in `output` holds in a workflow, not in a conversation.
@@ -99,12 +103,13 @@ An action goes through [the same twelve checks](gateway.md#the-twelve-checks) as
 
 | Part of an answer | Says |
 | --- | --- |
-| `tool` | One line for each thing that the agent used: what it read, a rule, a helper, a piece of know-how, or an action. With its title, how long it worked, and what became of it. What the agent read twice stands there once |
-| `approval` | What is to be approved, until when, who is asked, who has said yes or no, and what became of it. `you.may` says whether the person who reads can decide it at this moment, and `you.why` why not |
+| `tool` | One line for each thing that the agent used: what it read, a rule, a helper, a piece of know-how, or an action. With its title, how long it worked, and what became of it. What the agent read twice stands there once. `before` says that the action was done already for another run or conversation, and was not done again |
+| `approval` | What is to be approved, until when, who is asked, who has said yes or no, and what became of it. `you.may` says whether the person who reads can decide it at this moment, and `you.why` why not. `from` says how much of the answer stood there when the agent asked, so that a page can put the card in its place between the words |
 | `question` | The same for a [question](approvals.md#questions) of a rule, of a system or of an approver |
 
 - **When the person who talks may say yes**, the card stands in the conversation, with the values that will be used. `own` in the approval of the action has to allow that: `approval: { when: always, by: role:employee, deadline: 24h, own: { reason: Whoever asks for a small refund answers for it. } }`. Without it, whoever asked is never the one who approves, whatever roles they have.
 - **When somebody else has to**, the conversation says which role or who, and nothing that is not for this person: no amount and no values. The other one finds it in the inbox. The conversation goes on when they have answered, and an open page shows it within two seconds.
+- **An agent asks with a form** by a rule that a person decides: `decided_by: role:employee` in the rule, its `output` as the fields, and `rule:<id>` among the `tools` of the agent. The fields stand in the conversation, with the same words, choices and checks as in the inbox. The answer comes back to the agent as the result of the rule, never as something that the person said, and stands in the record. Everybody with the role can answer; the one who talks sees it first.
 - **While something waits, the person can go on talking.** The next message is answered meanwhile. What the first answer says afterwards stands behind the later message as a message of its own: `later` says from which character on, and behind which message. The file that a person takes along has it there too.
 - **A yes counts once**, also from two windows, or from the conversation and the inbox at the same moment. The second one hears `late`.
 - **What was approved is what happens**, to the cent. When the data behind it has changed since, the action does not happen, and somebody is asked anew with what has changed.
@@ -126,7 +131,7 @@ A model that cannot send its answer in pieces sends it whole, and it appears at 
 
 ## Stop an answer
 
-**Stop** ends all answers of the conversation that are on their way, wait in the line, or wait for a person. It works within a moment, whichever program is at work:
+**Stop** ends all answers of the conversation that are on their way or wait in the line. An answer that waits for a person goes on waiting, because whoever stops what is being written does not mean a request that a colleague has on their desk: **Stop this answer** below it ends that one alone (`turn` in the request). Both work within a moment, whichever program is at work:
 
 - The call of the model ends. What it has said until then is paid, and counted by its length, because a vendor names the numbers only at the end.
 - What was shown stays, with the state `stopped`, and the agent knows in the next message how far it came. Nothing is added to it later.
@@ -169,22 +174,28 @@ For `keep` after the last message, or for the `recordDays` of the area when they
 - When nothing is left of a conversation, neither a message nor a summary, it is deleted.
 - An answer that has read a file that is deleted now cannot be tried again.
 
+## Find a conversation again
+
+`GET /conversations?search=never came` gives the conversations of the person in which all of these words stand, in any order: in the title, in what they wrote, in an answer, or in the name of a file. Small and capital letters and accents do not count, so `muller` finds "Müller". Each answer has an `excerpt` with some words around the place, or null when the title has them all.
+
+What was said is encrypted with the key of its case, so no index holds a word of it. The Runtime opens the conversations of this one person, the newest first, and looks. After a second and a half it answers with what it has found and a `next` from which the next request goes on. So a page can have few entries or none and still a `next`: only `next: null` means that nobody has to look any more. What the area hides is found as the person reads it, and the words of a search stand in no log.
+
 ## Over HTTP
 
 For people who are signed in, below `/api/v1/areas/<area>`. An access key cannot talk with an agent, because nobody would be there whose rights count. [`runtime-openapi.json`](runtime-openapi.json) has every field with an example.
 
 | Request | Does |
 | --- | --- |
-| `GET /chat-agents` | The agents with which I can talk |
+| `GET /chat-agents` | The agents with which I can talk, with the questions of their files and how long a conversation is kept |
 | `POST /conversations` `{ package, agent, text, files }` | Begins one with its first message |
-| `GET /conversations` | Mine, the newest first |
+| `GET /conversations` | Mine, the newest first. With `search=…` those in which [all of these words](#find-a-conversation-again) stand |
 | `GET /conversations/<id>` | One of mine, without its messages |
 | `PATCH /conversations/<id>` `{ title }` | Another title. The first one is made from the first message, by no model |
 | `POST /conversations/<id>/messages` `{ text, files }` | The next message, at most 100,000 characters. `files` can be left out, and `text` when there are files |
 | `GET /conversations/<id>/messages` | The newest messages with their answers, or a page `after` or `before` one |
 | `GET /conversations/<id>/tools/<tool>` | What the agent [read or did](#approvals-and-questions) for an answer. `tool` is the `id` of a part `tool` |
 | `GET /conversations/<id>/events` | What happens, [while it happens](#the-stream-of-events) |
-| `POST /conversations/<id>/stop` `{ turn }` | [Stops](#stop-an-answer) the answers that are not there yet, or only the one to the message `turn` |
+| `POST /conversations/<id>/stop` `{ turn }` | [Stops](#stop-an-answer) the answers that are written or wait in the line, or only the one to the message `turn`, also when it waits for a person |
 | `GET /conversations/<id>/summary?number=1` | What the agent hears of the [older messages](#a-long-conversation): the newest summary, or one before it. `summary` of the messages says whether there is one |
 | `PUT /conversations/<id>/summary` `{ text, instead }` | Corrects the summary with the number `instead` |
 | `POST /conversations/<id>/again` | The last answer has failed: try again |
@@ -248,12 +259,12 @@ One person can have 20 streams open, and one program 2,000. Whoever wants more g
 - From the model to the page: `src/models/client.ts` gives the pieces to whoever watches a call, `src/content-checks/settled.ts` says how much of them can be shown, `live-answer.ts` of the [agent step](agent-step.md) does so every 40 milliseconds at most, `answer-reader.ts` turns it into events and writes these down, and `live-talks.ts` (`LiveTalks`) brings them to the windows of every program: PostgreSQL tells each one with `NOTIFY` that there is something new, and one that missed it looks every 5 seconds.
 - What an agent did and asked: `steps.ts` makes the lines of the tools from the events and keeps them with the answer, `asked.ts` reads the approvals and the questions, and `src/people/sight.ts` says for the inbox and for the conversation who may decide and who sees what. `apps/agent-runtime/src/conversations/tool-view.ts` shows what stands behind a line. `conversations-asked.integration.ts` tests it over HTTP.
 - `apps/agent-runtime/src/http/event-streams.ts` (`EventStreams`) is for every route whose answer stays open: signs of life, limits, and an end when the sign-in ends.
-- `apps/agent-console/src/api/follow-talk.ts` (`followTalk`) follows a conversation in a browser, over a stream or by asking.
+- `apps/agent-console/src/api/follow-talk.ts` (`followTalk`) follows a conversation in a browser, over a stream or by asking. `src/chat/talk.ts` (`Talk`) keeps what a page shows of it, and [`src/chat/pages`](console.md#a-conversation) draws it.
 - `apps/agent-runtime/scripts/measure-streams.ts` measures how many open pages one program holds
 - `apps/agent-runtime/src/__tests__/helpdesk.ts` is the example `helpdesk` for tests: a made-up model that follows a script, a made-up finance system, and `Talker`, a person who writes.
 - `conversations-killed.integration.ts` stops and kills the real program while people write. Run it after a change of what begins or ends an answer.
 
-What is not there yet: the cards of the approvals and the questions in the Console ([#1985](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1985)) and the page for employees ([#1986](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1986)), on which they read and correct the summary.
+What is not there yet: the page for employees ([#1986](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1986)), on which they begin a conversation, find their earlier ones, hand in files, and read and correct the summary. The Console shows [one conversation](console.md#a-conversation) under its address.
 
 ## In code
 

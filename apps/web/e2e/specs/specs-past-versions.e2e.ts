@@ -24,6 +24,7 @@ import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, type EditorSpec } from './support/spec-editor.ts'
+import { openPanel, SIDE_PANEL } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -42,7 +43,7 @@ const proposal = (page: Page, id: string) => dialog(page).locator(`[data-past-pr
 
 async function openHistory(page: Page, team: SpecsTeam, target: EditorSpec): Promise<void> {
   await openDocument(page, team, target, 'requirements')
-  await page.locator('[data-side-panel-tab="history"]').click()
+  await openPanel(page, 'history')
   await expect(page.locator('[data-history-panel] [data-history-current]')).toBeVisible()
 }
 
@@ -120,7 +121,7 @@ test('by hand: what is missing, a day that is too new, a link and a file as proo
   const download = viewer.waitForEvent('download')
   await entries(viewer).nth(1).locator('[data-past-version-proof="file"]').click()
   expect((await download).suggestedFilename()).toBe('signatures.docx')
-  await expectNoSeriousViolations(viewer, { include: '[data-side-panel]' })
+  await expectNoSeriousViolations(viewer, { include: SIDE_PANEL })
   const body = { version: '3', datedOn: '2022-01-01', author: null, approvedBy: null, approvedOn: null, meaning: null, fileId: null, url: LINK }
   for (const person of [team.people[VIEWER]!, team.people[EDITOR]!]) {
     await expect(clientOf(team, person).call('specs.pastVersions.add', { params: { orgId: team.orgId, documentId }, body })).rejects.toMatchObject({ status: 403 })

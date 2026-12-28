@@ -56,14 +56,14 @@ async function shopOf(team: SpecsTeam, key: string, person = EDITOR) {
 }
 
 /** An automation whose webhook goes nowhere: a run of it is tried again for minutes, so it is going all the time. */
-const nightShift = (team: SpecsTeam, projectId: string) =>
+const nightShift = (team: SpecsTeam, projectId: string, url: string | { secretRef: string } = 'https://hooks.example.test/night') =>
   clientOf(team).call('specs.automations.create', {
     params: { orgId: team.orgId, projectId },
     body: {
       name: 'Tell the night shift',
       enabled: true,
       trigger: { type: 'schedule', cron: '0 9 * * 1-5', timezone: 'Europe/London' },
-      action: { type: 'webhook', url: 'https://hooks.example.test/night', method: 'POST', headers: {}, bodyTemplate: '' },
+      action: { type: 'webhook', url, method: 'POST', headers: {}, bodyTemplate: '' },
       restrictions: { maxCostUsdPerRun: 1, maxRunsPerDay: 24, cloudTaskPermissionMode: 'safe', mayChangeWorkItemStatus: false, mayOpenPullRequests: false, webhookAllowedHosts: ['hooks.example.test'], allowedSourceSlugs: [] },
     },
   })
@@ -126,6 +126,60 @@ test('what starts while the home is open is there within five seconds, changes i
   expect(await box(page).innerText()).not.toMatch(/xylophone|specs\./)
 })
 
+test('each of the five ends on the open page with what came of it; after an hour of sleep the times are right at once', async ({ browser, specsTeam, scriptedModel }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
+  await setNewScreens(team, true)
+  const { params, o, url, page } = await shopOf(team, 'ENDS')
+  const [cloud, automation, recovery, job] = await agentsDo(o, [
+    ['aCloudRun', { title: 'Merge the older basket', at: 18, steps: ['tests:running'] }],
+    ['anAutomationRun', { name: 'Read what people say', at: 4 }],
+    ['aRecoveryRun', { areas: ['done', 'running'], at: 5 }],
+    ['aJob', { at: 6 }],
+  ])
+  const eddie = clientOf(team, team.people[EDITOR])
+  const { chat } = await eddie.call('specs.agentChats.create', { params, body: {} }, { idempotencyKey: randomUUID() })
+  await eddie.call('specs.agentChats.send', { params: { orgId: team.orgId, chatId: chat.id }, body: { text: 'How long is a xylophone kept?' } }, { idempotencyKey: randomUUID() })
+  // an answer of less than a minute leaves the list with its end; this one took two
+  await systemSql([`update spec_agent_chat_messages set created_at = created_at - interval '2 minutes' where chat_id = ${literal(chat.id)} and role = 'agent'`])
+  await page.clock.install()
+  await openShown(page, team, url, read(page, 5))
+  await mark(page)
+
+  // the lid is closed for an hour, and nothing answers yet when it is opened: the time is of the page's own
+  const time = line(page, 'cloud_run').locator('[data-work-side]')
+  await expect(time).toHaveText(/, 1[89] min$/)
+  team.people[EDITOR]!.consoleGuard.allow(/ERR_INTERNET_DISCONNECTED|Failed to load resource/)
+  await page.context().setOffline(true)
+  await page.clock.fastForward('01:00:00')
+  await expect(time).toHaveText(/, 1 hr, 1[89] min$/)
+  await page.context().setOffline(false)
+  await reloadShown(page, team, read(page, 5))
+  await mark(page)
+
+  const ends = async (kind: AgentWorkKind, state: string, side: RegExp) => {
+    await expect(line(page, kind), kind).toHaveAttribute('data-work-state', state, LIVE)
+    await expect(line(page, kind).locator('[data-work-side]'), kind).toHaveText(side)
+  }
+  await eddie.call('specs.agentChats.cancel', { params: { orgId: team.orgId, chatId: chat.id } })
+  await ends('chat_answer', 'stopped', /^stopped /)
+  await systemSql([`update automation_runs set status = 'succeeded', finished_at = now() where id = ${literal(automation!)}`])
+  await ends('automation_run', 'done', /^(just )?now|second/)
+  await systemSql([`update recovery_areas set state = 'done' where run_id = ${literal(recovery!)}`, `update recovery_runs set state = 'done', ended_at = now(), updated_at = now() where id = ${literal(recovery!)}`])
+  await ends('recovery_run', 'done', /^(just )?now|second/)
+  await expect(line(page, 'recovery_run')).toContainText(w('recovery.recovered'))
+  await systemSql([`update agent_jobs set status = 'succeeded', instruction = null, suggestion_count = 3, finished_at = now() where id = ${literal(job!)}`])
+  await ends('document_job', 'done', new RegExp(`^${w('suggestions_other', { n: 3 })}, `))
+  await endRun(cloud!, { errorCode: 'internal' })
+  await ends('cloud_run', 'failed', /^failed /)
+  expect(new Set(await states(page))).toEqual(new Set(['done', 'failed', 'stopped']))
+  expect(await isSamePage(page)).toBe(true)
+  // one press opens what ended
+  await line(page, 'recovery_run').locator('[data-work-open]').click()
+  await expect(page).toHaveURL(new RegExp(`/recovery\\?run=${recovery}$`))
+})
+
 test('one press opens each of the five; the pull request is a link of its own; what waits for a decision goes on when somebody decides', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
@@ -143,6 +197,8 @@ test('one press opens each of the five; the pull request is a link of its own; w
   await expect(line(page, 'automation_run').locator('[data-work-side]')).toContainText(w('waits.yourDecision'))
   await expect(line(page, 'automation_run').locator('[data-work-below]')).toContainText('and 1 more decision')
   await expect(line(page, 'cloud_run').locator('[data-work-side]')).toHaveText(new RegExp(`^${w('video', { time: '0:48' })}, 2[56] minutes ago$`))
+  // as it is shown: no space is lost between the two links
+  expect(await line(page, 'cloud_run').locator('[data-work-words]').innerText()).toMatch(/^Built OPEN-\d+, pull request 211/)
   const pullRequest = line(page, 'cloud_run').locator('[data-work-pull-request]')
   await expect(pullRequest).toHaveAttribute('href', 'https://github.com/shop/shop/pull/211')
   await expect(pullRequest).toHaveAttribute('target', '_blank')
@@ -246,9 +302,18 @@ test('a run that failed says why in one sentence and offers to try again to who 
   // the same for who may only read: the sentence, and nothing to press again
   const viewer = team.people[VIEWER]!.page
   await openShown(viewer, team, url, read(viewer, 3))
+  await mark(viewer)
   expect(await states(viewer)).toEqual(['waits', 'failed', 'failed'])
   await expect(viewer.locator('[data-work-below]').first()).toBeVisible()
   await expect(viewer.locator('[data-work-again]')).toHaveCount(0)
+
+  // the platform's own: an automation that goes to an address that nobody entered yet
+  const { automation } = await nightShift(team, project.id, { secretRef: 'NIGHT_ADDRESS' })
+  await clientOf(team).call('specs.automations.runNow', { params: { orgId: team.orgId, automationId: automation.id } })
+  const own = lines(viewer).filter({ hasText: 'Tell the night shift' })
+  await expect(own).toHaveAttribute('data-work-state', 'failed', LIVE)
+  await expect(own.locator('[data-work-below]')).toHaveText(en('specs.automations.runErrors.webhookSecretMissing'))
+  expect(await isSamePage(viewer)).toBe(true)
 })
 
 test('nothing runs: no box at all, one line once an automation is on, and the box goes when the last thing of the day is a day old', async ({ browser, specsTeam }) => {

@@ -122,5 +122,7 @@ export function talksIn(settings: Pick<Settings, 'address' | 'areas'>, conversat
     agents: (area, person) => (isOn(area) ? talks.agents(area, person) : Promise.resolve([])),
     say: (said) => (isOn(said.areaId) ? talks.say(said) : Promise.resolve({ kind: 'refused', message: 'There are no conversations with agents in this area.' })),
     turn: (area, at) => talks.turn(area, at),
+    stop: (area, asked) => talks.stop(area, asked),
+    file: (area, personId, ref) => talks.file(area, personId, ref),
   }
 }

@@ -132,7 +132,8 @@ export class QualityDesk {
         return warningsOf(rows.filter((row) => nameOf(row) === nameOf(of)), { warnUnder }).map((warning) => ({ ...of, warning }))
       })
       const warned: Warned[] = []
-      for (const why of ['under', 'fell'] as const) {
+      // a day keeps one warning, and the release that made the work worse says more than the low score that followed
+      for (const why of ['fell', 'under'] as const) {
         const its = found.filter(({ warning }) => warning.why === why).map((one) => {
           const { package: name, agent, warning } = one
           return { ...one, trouble: { code: CODES[why], about: { package: name, agent, ...(why === 'fell' && { version: warning.version }) }, message: sentenceOf(one, warning) } }

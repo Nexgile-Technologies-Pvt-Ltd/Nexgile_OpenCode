@@ -2,7 +2,7 @@
 import type { X509Certificate } from 'node:crypto'
 import type { JsonObject } from '../contracts/index.ts'
 import type { ConnectionRow } from '../store/index.ts'
-import { certificatesIn } from './http/sign-ins/keys.ts'
+import { certificatesIn } from '../secrets/keys.ts'
 import { clientCertificate, partsIn, signingKey } from './http/sign-ins/secret.ts'
 import { secretOf as databaseSecret } from './sql/secret.ts'
 import type { SqlSettings } from './sql/settings.ts'

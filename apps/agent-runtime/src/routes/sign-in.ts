@@ -41,7 +41,7 @@ export async function beginSession({ runtime, request }: Context, issuer: string
   const token = newSessionToken()
   const before = readCookie(request, cookieName(settings.address))
   const found = await store.asAdministrator(async (tx) => {
-    const row = await putPerson(tx, { id: Bun.randomUUIDv7(), issuer, subject: person.subject, email: person.email, name: person.name, at })
+    const row = await putPerson(tx, { id: Bun.randomUUIDv7(), issuer, subject: person.subject, email: person.email, name: person.name, ...(person.directoryId !== undefined && { directoryId: person.directoryId }), at })
     if (row.deactivatedAt) return null
     // the browser forgets its old session now, so that one ends
     const old = before === null ? null : await findSignIn(tx, sha256(before), at)

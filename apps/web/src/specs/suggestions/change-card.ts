@@ -15,6 +15,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { N, suggestionsIn } from '@nexgile/spec-editor'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 
 interface Span {
   from: number
@@ -101,8 +102,8 @@ type CardEditor = Pick<Editor, 'view' | 'registerPlugin' | 'unregisterPlugin' | 
 /** So long after its change went from the text the card may come back with the focus: it stands at the next change by then. */
 const AWAY_MS = 1000
 
-/** Gives a button of the card the focus back when the editor drew the text again and moved the card. */
-function keepFocus(host: HTMLElement): { put(): void } {
+/** Gives a button of the card (or of the line under the name, `editor/under-title.ts`) the focus back when the editor drew the text again and moved it. */
+export function keepFocus(host: HTMLElement): { put(): void } {
   let held: HTMLElement | null = null
   let awaySince: number | null = null
   host.addEventListener('focusin', (event) => {
@@ -121,7 +122,7 @@ function keepFocus(host: HTMLElement): { put(): void } {
   return {
     put() {
       if (awaySince !== null && Date.now() - awaySince > AWAY_MS) held = null
-      if (held?.isConnected && document.activeElement === document.body) held.focus({ preventScroll: true })
+      if (held?.isConnected && isFocusLost()) held.focus({ preventScroll: true })
     },
   }
 }

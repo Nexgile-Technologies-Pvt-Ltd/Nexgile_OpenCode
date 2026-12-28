@@ -10,7 +10,7 @@ import { SkeletonRows } from '../../components/parts'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { feedbackProblem, type FeedbackProblem } from '../model'
 import { FeedbackProblemNotice } from '../parts'
-import { verdictKey } from './model'
+import { returnedKey, verdictKey } from './model'
 import { DecisionLine, personWords } from './WhatNext'
 
 type Entry = { at: string; id: string } & ({ given: ThemeAnswerGiven; verdict?: undefined } | { verdict: ThemeVerdict; given?: undefined })
@@ -31,7 +31,7 @@ export function HistoryList({ entries, orgSlug, projectKey }: { entries: readonl
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             {given ? <p><DecisionLine given={given} orgSlug={orgSlug} projectKey={projectKey} /></p> : <p className="wrap-anywhere"><span className="font-semibold">{t(verdictKey(verdict!))}:</span> <span dir="auto">{verdict!.sentence}</span></p>}
             {given?.reason && <p className="whitespace-pre-wrap wrap-anywhere" dir="auto">{given.reason}</p>}
-            {given?.returned && <p className="text-secondary">{t('specs.feedback.desk.history.returned')}</p>}
+            {given?.returned && <p className="text-secondary">{t(returnedKey(given))}</p>}
             <p className="text-secondary">{given ? t('specs.feedback.desk.decision.by', { name: personWords(given, t), when: formatDateTime(at) }) : t(verdict!.source === 'rule' ? 'specs.feedback.desk.history.byRule' : 'specs.feedback.desk.history.byAgent', { when: formatDateTime(at) })}</p>
           </div>
         </li>

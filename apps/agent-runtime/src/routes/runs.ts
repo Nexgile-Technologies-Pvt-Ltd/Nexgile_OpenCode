@@ -194,9 +194,11 @@ export const runRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/runs',
     who: { kind: 'any_role' },
-    summary: 'The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run.',
+    summary: 'The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. `own=cases` gives the cases of the caller alone.',
     query: z.object({
       ...FINDER,
+      /** Only the cases in the name of the caller, also for whoever sees every run: no answers in conversations, and no runs that others have started. */
+      own: z.literal('cases').optional(),
       /** `next` of the page before. */
       before: Cursor.transform(({ at, id }) => ({ createdAt: at, id })).optional(),
       limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -209,13 +211,13 @@ export const runRoutes = [
       /** Of the area, when `with` asks for the facts: the days of the filter begin and end in it. */
       timeZone: z.string().optional(),
     }),
-    async handle({ runtime, area, caller, query: { before, limit, with: more, ...query } }) {
+    async handle({ runtime, area, caller, query: { before, limit, with: more, own, ...query } }) {
       if ((asksMore(query) || more) && !hasFeature(runtime.settings, area, 'runs')) throw new HttpError('bad_request', 'In this area runs are found by "search", "state", "package", "workflow" and "endedWithinHours" alone. The part "runs" in its settings finds them by everything.', { reason: 'feature_off' })
       const packages = await packagesForTitles(runtime, area)
       const titleOf = titlesIn(packages)
       return runtime.store.inArea(area, async (tx) => {
         const { timeZone } = (await getArea(tx))!
-        const { text, ...filter } = { ...finderOf(query, { caller, area, timeZone, now: runtime.clock.now() }), before, limit }
+        const { text, ...filter } = { ...finderOf(query, { caller, area, timeZone, now: runtime.clock.now() }), ...(own && { onlyCases: true, forPerson: caller.kind === 'person' ? caller.id : '' }), before, limit }
         // what could always be asked is found in the runs themselves, also when some of them are not counted yet
         const ids = asksMore(query) ? await findRuns(tx, { ...filter, text }) : text === undefined ? null : await searchRuns(tx, { ...filter, text })
         const runs = await listRuns(tx, ids === null ? filter : { ids, limit })
@@ -265,7 +267,7 @@ export const runRoutes = [
       names: PackageNames,
       /** Only in an area with the part `runs`. Null for a run from before an update that is not counted yet. */
       facts: Facts.nullable().optional(),
-      /** Only in an area with the part `budgets`: the budget for which the run waits before it begins. Null: for none. */
+      /** Only in an area with the part `budgets`, or with budgets from Studio: the budget for which the run waits before it begins. Null: for none. */
       budget: BudgetStop.nullable().optional(),
     }),
     handle: async ({ runtime, area, caller, params }) => {
@@ -276,7 +278,7 @@ export const runRoutes = [
         const facts = run && (await getRunFacts(tx, run.id))
         if (!facts) return null
         const known = isFound ? (await factsOfRuns(tx, [run.id])).get(run.id) : undefined
-        const waits = hasFeature(runtime.settings, area, 'budgets') && run.state === 'queued' ? await budgetWaitOf(tx, run.id) : null
+        const waits = runtime.budgets.isOn(area) && run.state === 'queued' ? await budgetWaitOf(tx, run.id) : null
         return { run, facts, stop: waits?.budget == null ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area)))[0]! }
       }, 'runs.get')
       if (!found) throw noSuchRun()
@@ -295,7 +297,7 @@ export const runRoutes = [
         values: facts.valuesDeleted ? ('deleted' as const) : await valuesFor(runtime, area, run.id, caller),
         recordDeleted: facts.recordDeleted,
         hasDecisionRecord: await hasDecisionRecord(runtime, pack, run, facts, caller, area),
-        ...(hasFeature(runtime.settings, area, 'budgets') && { budget: stop && toldOfBudget(stop, { timeZone: (await runtime.budgets.ready(area))!.timeZone, does: 'waits', isTheirs: caller.kind === 'person' && stop.subject === caller.id }) }),
+        ...(runtime.budgets.isOn(area) && { budget: stop && toldOfBudget(stop, { timeZone: (await runtime.budgets.ready(area))!.timeZone, does: 'waits', isTheirs: caller.kind === 'person' && stop.subject === caller.id }) }),
         names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,
       }
     },

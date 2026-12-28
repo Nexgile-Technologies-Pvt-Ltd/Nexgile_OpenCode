@@ -88,6 +88,7 @@ function Report({ report, ...props }: SaidProps & { report: ThemeReport }) {
           {isAlarm ? <time dateTime={report.lastAt} title={formatDateTime(report.lastAt)}>{comesWords(report, now, i18n.language, t)}</time> : <time dateTime={report.createdAt} title={formatDateTime(report.createdAt)}>{relativeTime(report.createdAt, now, i18n.language)}{report.times > 1 && <span aria-hidden="true">&nbsp;·</span>}</time>}
           {!isAlarm && report.times > 1 && <span>{t('specs.feedback.desk.said.times', { count: report.times, n: formatNumber(report.times) })}</span>}
         </p>
+        {report.fixedIn !== null && <p className="text-label-sm text-success" dir="auto" data-desk-fixed-in="">{t('specs.feedback.desk.said.fixedIn', { version: report.fixedIn })}</p>}
       </div>
       {isMovable && (
         <input

@@ -22,6 +22,7 @@ import type { ThemeDetail } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { expectPanelOpen, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const SECOND = 'member@acme.test'
@@ -66,9 +67,8 @@ async function themeOf(team: SpecsTeam, themeId: string): Promise<ThemeDetail> {
 async function showConnected(page: Page): Promise<void> {
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('[data-outline]')).toBeVisible()
-  const tab = page.locator('[data-side-panel-tab="feature-connected"]')
-  await tab.click()
-  await expect(tab).toHaveAttribute('aria-selected', 'true')
+  await openPanel(page, 'feature-connected')
+  await expectPanelOpen(page, 'feature-connected')
 }
 
 async function neverRan(page: Page): Promise<void> {

@@ -13,7 +13,7 @@ import type { SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { PlaceEmpty } from '../help/PlaceEmpty'
+import { PlaceAfterRequirement } from '../help/PlaceAfterRequirement'
 import { useAskAgent } from '../help/useAskAgent'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
@@ -31,12 +31,15 @@ import { UrgentFixActions } from '../urgent/RecordUrgentFix'
 import { ViewsWorkspace } from './ViewsWorkspace'
 
 /** What an empty project offers here (HLP-3). */
-function NoWork({ org, project, onWrite }: { org: CurrentOrg; project: SpecProjectDetail; onWrite: (() => void) | null }) {
+function NoWork({ org, project, client, onWrite }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onWrite: (() => void) | null }) {
   const { t } = useTranslation()
   const ask = useAskAgent(org.orgId, project)
   return (
-    <PlaceEmpty
+    <PlaceAfterRequirement
       place="items"
+      org={org}
+      project={project}
+      client={client}
       ways={[
         onWrite && ask && { label: t('specs.help.empty.work.make'), onPress: () => ask('workItems') },
         onWrite && { label: t('specs.help.empty.work.write'), onPress: onWrite, data: { 'data-new-item-open': '' } },
@@ -62,7 +65,7 @@ function ItemsController({ org, project, client, exportClient, kind }: { org: Cu
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="items" word="work-item" bar={newScreens ? <div ref={setSlot} className="bar-place" data-bar-place="" /> : undefined}>
       {/* Only the view reads its initial filters and subscriptions from the new address. */}
-      <ViewsWorkspace key={kind} org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} phasesRead={phasesRead} {...(newScreens ? { bar: { slot, features: specs.items, assignees }, whenEmpty: <NoWork org={org} project={project} onWrite={mayWrite ? () => setWriting(true) : null} /> } : {})} headerActions={newScreens ? null : <><NewWorkItemButton org={org} project={project} client={client} features={specs.items} assignees={assignees} />{!seesLess(project) && <><ProjectRequestsLink org={org} project={project} /><UrgentFixActions org={org} project={project} client={client} /></>}</>} />
+      <ViewsWorkspace key={kind} org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} phasesRead={phasesRead} {...(newScreens ? { bar: { slot, features: specs.items, assignees }, whenEmpty: <NoWork org={org} project={project} client={client} onWrite={mayWrite ? () => setWriting(true) : null} /> } : {})} headerActions={newScreens ? null : <><NewWorkItemButton org={org} project={project} client={client} features={specs.items} assignees={assignees} />{!seesLess(project) && <><ProjectRequestsLink org={org} project={project} /><UrgentFixActions org={org} project={project} client={client} /></>}</>} />
       {writing && <NewWorkItemDialog org={org} project={project} client={client} features={specs.items} assignees={assignees} onClose={() => setWriting(false)} />}
     </ProjectFrame>
   )

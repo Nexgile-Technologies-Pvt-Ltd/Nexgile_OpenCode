@@ -80,7 +80,7 @@ test('RPO-7: a plan by keyboard, its budget, its areas changed by two people; a 
   for (const who of [EVA, MAX]) team.people[who]!.consoleGuard.allow(/\/recovery-runs\/[0-9a-f-]{36}\/(?:areas|start)/)
 
   // the way in, and nothing there yet
-  await openShown(eva, team, `${specsPaths.project(team.orgSlug, KEY)}/design`, eva.locator('[data-recovery-entry] a'))
+  await openShown(eva, team, `${specsPaths.project(team.orgSlug, KEY)}/design?view=text`, eva.locator('[data-recovery-entry] a'))
   await eva.locator('[data-recovery-entry] a').focus()
   await eva.keyboard.press('Enter')
   await expect(eva.locator('[data-recovery-none]')).toBeVisible()

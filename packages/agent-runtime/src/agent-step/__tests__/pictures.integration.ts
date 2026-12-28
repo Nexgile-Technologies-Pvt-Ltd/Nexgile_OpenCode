@@ -1,8 +1,11 @@
 /**
- * An agent step whose input names a photo or a scan (FIL-2), with the real parts: the look into the file, the recognition in its own process, the
+ * An agent step whose input names a photo or a scan (FIL-2), or a file of an office or an email (FIL-3), with the real parts: the look into the file, the recognition in its own process, the
  * content checks and the record. Only the model is made up.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { excelFile, formula } from '@nexgile/file-readers/testing/excel-file'
+import { fixture } from '@nexgile/file-readers/testing/fixtures'
+import { emlFile } from '@nexgile/file-readers/testing/message-file'
 import { madeUpPicture } from '@nexgile/text-recognition/testing'
 import { systemClock } from '../../clock/index.ts'
 import { createContentChecks, parseContentPolicy, storedHiddenValues } from '../../content-checks/index.ts'
@@ -62,8 +65,8 @@ describe('a photo of an invoice', () => {
     expect(text).toMatch(/IBAN \[iban 1 \w+\]/)
     expect(text.replaceAll(' ', '')).not.toContain('8887925603793946')
     expect(checked).toMatchObject([{ place: 'from_outside', verdict: 'pass', found: [{ kind: 'iban', count: 1 }] }])
-    expect(events).toMatchObject([{ v: 1, file: id, pages: 1, unread: 0 }])
-    const [{ words, unsure }] = events as [{ words: number; unsure: number }]
+    expect(events).toMatchObject([{ v: 2, file: id, why: null, noticed: [], recognised: { pages: 1, unread: 0 } }])
+    const [{ recognised: { words, unsure } }] = events as [{ recognised: { words: number; unsure: number } }]
     expect([words > 45, unsure < 6]).toEqual([true, true])
     // the second agent of the case gets the same text, and nobody recognises it once more
     expect((await toldOf(id, { reader: NOBODY })).events).toHaveLength(1)
@@ -86,10 +89,10 @@ test('what somebody has written on a picture for the model is told as data, and 
 test('handwriting, an empty page and a PDF of both kinds: the agent hears what cannot be read, and gets the rest in its order', async () => {
   const hand = await toldOf(await handIn('hand.webp', await madeUpPicture('scribbles.webp').bytes()))
   expect(hand.text).toContain('It is a picture in which a program finds no text that it can read for sure')
-  expect(hand.events).toMatchObject([{ pages: 0, words: 0, unread: 1 }])
+  expect(hand.events).toMatchObject([{ why: 'unclear', recognised: { pages: 0, words: 0, unread: 1 } }])
   const empty = await toldOf(await handIn('empty.webp', await madeUpPicture('empty.webp').bytes()))
   expect(empty.text).toContain('No text of this file is here. There is no text in it.')
-  expect(empty.events).toMatchObject([{ pages: 0, words: 0, unsure: 0, unread: 0 }])
+  expect(empty.events).toMatchObject([{ why: 'empty', recognised: { pages: 0, words: 0, unsure: 0, unread: 0 } }])
 
   const jpeg = async (name: string) => {
     const bytes = await new Bun.Image(await madeUpPicture(name).bytes()).jpeg({ quality: 80 }).bytes()
@@ -100,5 +103,47 @@ test('handwriting, an empty page and a PDF of both kinds: the agent hears what c
   expect(['The goods came on 12 May.', 'Hose clamp | 60 | 60', 'With kind regards'].map((words) => text.indexOf(words)).every((at, index, all) => at > (all[index - 1] ?? 0))).toBe(true)
   expect(text).toContain('Page 2 is a picture, and a program has read the text in it')
   expect(text).toContain('Page 3 cannot be read for sure')
-  expect(events).toMatchObject([{ pages: 1, unread: 1 }])
+  expect(events).toMatchObject([{ why: null, holds: [{ what: 'pages', count: 4 }], recognised: { pages: 1, unread: 1 } }])
 }, 90_000)
+
+describe('a file of an office, and an email', () => {
+  const ORDER = excelFile({ sheets: [{ name: 'Order', rows: [['Article', 'Pieces', 'Price'], ['Lamp', 3, 12.5], ['Total', formula('SUM(B2:B2)', 3), formula('B2*C2', 37.5)], ['Pay to', 'DE89 3704 0044 0532 0130 00']] }, { name: 'Old prices', state: 'hidden', rows: [['Lamp', 9]] }] })
+
+  test('a workbook: values with their formulas, the hidden sheet named as one, an account number hidden from the model, and only numbers in the record', async () => {
+    const id = await handIn('order.xlsx', ORDER)
+    const { text, events, checked } = await toldOf(id)
+    for (const said of ['Article', 'Lamp', '37.5', 'order.xlsx', '1 sheet is hidden in the workbook and may be out of date', 'Old prices']) expect(text).toContain(said)
+    expect(text).toMatch(/\[iban 1 \w+\]/)
+    expect(text.replaceAll(' ', '')).not.toContain('DE89370400440532013000')
+    expect(checked).toMatchObject([{ place: 'from_outside', found: [{ kind: 'iban', count: 1 }] }])
+    expect(events).toEqual([{ type: 'file.read', v: 2, file: id, why: null, holds: [{ what: 'sheets', count: 2 }, { what: 'rows', count: 5 }, { what: 'formulas', count: 2 }], noticed: [{ code: 'hidden_sheets', count: 1 }], recognised: null }])
+    // a second agent of the case gets the same, and the record says it once
+    expect((await toldOf(id)).events).toHaveLength(1)
+  }, 60_000)
+
+  test('slides, an email and a file with a password: each with what is in it, or why there is nothing', async () => {
+    const slides = await toldOf(await handIn('slides.pptx', fixture('slides-notes.pptx')))
+    expect(slides.text).toContain('Slide 2: Terms by country')
+    expect(slides.events).toMatchObject([{ why: null, holds: [{ what: 'slides', count: 4 }, { what: 'notes', count: 1 }], noticed: [{ code: 'hidden_slides' }, { code: 'comments' }] }])
+    const mail = await toldOf(await handIn('complaint.eml', emlFile({ subject: 'Broken lamp', from: ['Ada Example', 'ada@acme.test'], date: '2026-03-04T10:20:00Z', text: 'It broke on the way.', attachments: [{ name: 'receipt.pdf', type: 'application/pdf', bytes: '%PDF-1.7\nx' }, { name: 'terms.txt', type: 'text/plain', bytes: 'Two years of guarantee.' }] })))
+    expect(mail.text).toContain('It broke on the way.')
+    expect(mail.text).toContain('Two years of guarantee.')
+    expect(mail.text).toMatch(/1 file in it is damaged[^.]*: \\"receipt\.pdf\\"\./)
+    expect(mail.events).toMatchObject([{ why: null, holds: [{ what: 'files', count: 2 }], noticed: [{ code: 'files_damaged', count: 1 }] }])
+    const locked = await toldOf(await handIn('prices.xlsx', fixture('locked/pricing.xlsx')))
+    expect(locked.text).toContain('It opens only with a password')
+    expect(locked.events).toMatchObject([{ why: 'password', holds: [], noticed: [] }])
+  }, 60_000)
+
+  test.skipIf(Bun.which('soffice') === null)('a letter of an old office program', async () => {
+    const { text, events } = await toldOf(await handIn('terms.doc', fixture('old-office/terms.doc')))
+    expect(text).not.toContain('No text of this file is here')
+    expect(events).toMatchObject([{ why: null }])
+  }, 60_000)
+
+  test('where the area does not have this: the model is told what it was told before, and the record too', async () => {
+    const { text, events } = await toldOf(await handIn('order.xlsx', ORDER), { isOn: false, reader: NOBODY })
+    expect(text).toContain('No text of this file is here. No text is read from this kind of file. PDF, Word, web pages and plain text are read.')
+    expect(events).toEqual([])
+  }, 60_000)
+})

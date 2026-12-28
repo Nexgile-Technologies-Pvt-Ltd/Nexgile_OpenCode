@@ -44,25 +44,9 @@ import { DropFileDialog, NewFileDialog } from './NewFile'
 import { KeptDrafts, LINE, Refused, SecretsDialog, WAIT_FOR_CHECK_MS, within } from './notes'
 import { secretsToSave, type SecretLine } from './secrets'
 import { stepAtLine, workflowIn } from './step-at-line'
+import { keepTabMoves, tabMoves } from './tab-moves'
 import { useCheck } from './use-check'
 import { useHints } from './use-hints'
-
-/** Tab moves on instead of indenting: a choice of the person for this browser. */
-const TAB_KEY = 'nexgile.studio.codeTabMovesOn'
-function tabMoves(): boolean {
-  try {
-    return window.localStorage.getItem(TAB_KEY) === 'yes'
-  } catch {
-    return false
-  }
-}
-function keepTabMoves(moves: boolean): void {
-  try {
-    window.localStorage.setItem(TAB_KEY, moves ? 'yes' : 'no')
-  } catch {
-    // A browser that keeps nothing: the choice holds until the page is left
-  }
-}
 
 /** Where words stand in a line, to select them. */
 type Words = Pick<Found, 'at' | 'length'>

@@ -131,6 +131,34 @@ describe('testCase', () => {
     testCase('t', { agent: reader, input: { letter: { name: 'letter.pdf' } }, expect: { state: 'done' } })
   })
 
+  test('what the systems answered in a real case', () => {
+    const invoiceThen = { id: 'INV-1', total: '10.00', status: 'paid' }
+    const made = built([testCase('t', {
+      workflow: refund, input: INPUT, expect: { result: 'booked' },
+      recorded: [
+        { read: getInvoice, with: { invoiceId: 'INV-1' }, gave: invoiceThen },
+        { read: getInvoice, refused: { code: 'not_found', message: 'There is no such invoice.' }, after: '2h' },
+        { action: () => bookRefund },
+        { function: 'shop.count', gave: null },
+      ],
+    })])
+    expect(made.package.tests.t!.recorded).toEqual([
+      { read: 'get-invoice', with: { invoiceId: 'INV-1' }, gave: invoiceThen },
+      { read: 'get-invoice', refused: { code: 'not_found', message: 'There is no such invoice.' }, after: '2h' },
+      { action: 'book-refund' },
+      { function: 'shop.count', gave: null },
+    ])
+    // what a test names belongs to the package
+    expect([...made.files.keys()]).toContain('ontology/actions/book-refund.yaml')
+    const wrong = (one: object) => message({ workflow: refund, input: INPUT, recorded: [one], expect: { result: 'booked' } })
+    expect(wrong({ read: bookRefund, gave: 1 })).toBe('The test "t": "recorded[0].read" needs a read, and "book-refund" is an action.')
+    expect(wrong({ read: getInvoice, gives: 1 })).toStartWith('The test "t": recorded[0] has no field "gives".')
+    expect(wrong({ read: getInvoice })).toBe('Say what came back: "gave", or "refused" when the system said no.')
+    expect(wrong({ read: getInvoice, gave: invoiceThen, refused: { code: 'x', message: 'y' } })).toBe('The system either gave something or said no: write "gave" or "refused".')
+    // @ts-expect-error -- one answer is of one thing
+    testCase('t', { workflow: refund, input: INPUT, recorded: [{ read: getInvoice, function: 'shop.count', gave: 1 }], expect: { result: 'booked' } })
+  })
+
   test('what a test is about: exactly one thing, of the right kind', () => {
     expect(message({ input: INPUT, expect: { result: 'booked' } })).toBe('The test "t": A test says what is tested: exactly one of "workflow", "agent", "rule" and "action". None is there.')
     expect(message({ workflow: refund, agent: reader, input: INPUT, expect: { result: 'booked' } })).toBe('The test "t": A test says what is tested: exactly one of "workflow", "agent", "rule" and "action". Here are "workflow" and "agent".')

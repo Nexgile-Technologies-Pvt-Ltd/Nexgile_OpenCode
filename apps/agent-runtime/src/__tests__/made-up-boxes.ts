@@ -30,7 +30,7 @@ export interface BoxesOptions {
 const settingsFor = (port: number) => ({ settings: `boxes: { address: 'http://127.0.0.1:${port}', key: { env: BOXES_KEY } }\n`, env: { BOXES_KEY: KEY } })
 
 /** The service without a box behind it: `answer` says what becomes of each program. */
-export async function answeringBoxes(answer: (call: BoxCall) => BoxEnd): Promise<{ settings: string; env: Record<string, string>; stop(): Promise<void> }> {
+export async function answeringBoxes(answer: (call: BoxCall) => BoxEnd | Promise<BoxEnd>): Promise<{ settings: string; env: Record<string, string>; stop(): Promise<void> }> {
   const port = await freePort()
   const state: BoxState = { way: 'gvisor', why: null, limits: LIMITS, atWork: 0, most: 10, waiting: 0, startMs: 1, trials: [], triedAt: null }
   const { stop } = serveBoxes({ keeper: { state, run: async (call) => answer(call), stop: async () => {} }, key: KEY, listen: { host: '127.0.0.1', port }, onError: (error) => console.error(error) })

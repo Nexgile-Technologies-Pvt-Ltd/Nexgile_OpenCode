@@ -20,5 +20,18 @@ export interface ReadingNote {
   places: string[]
 }
 
+/** How much is in a file, for whoever says it in a line. */
+export interface Holds {
+  sheets?: number
+  /** Of all sheets, those with something in them. */
+  rows?: number
+  formulas?: number
+  slides?: number
+  /** Slides with speaker notes. */
+  notes?: number
+  /** Attached to an email. */
+  files?: number
+}
+
 /** Places that one note names; `count` says how many there are in all. */
 export const READING_PLACES_MAX = 20

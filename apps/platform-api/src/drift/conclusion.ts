@@ -10,6 +10,7 @@ import type { DriftCounts, DriftSettingValues } from '@nexgile/platform-client'
 import type { DriftVerdict } from '@nexgile/spec-model'
 import { contractDiffers, type DriftContracts } from './contracts.ts'
 import type { FindingsOfCheck } from './differences/pull-request.ts'
+import type { DriftMarks } from './do-not-touch.ts'
 import { heldChangesOf, type DriftHeld } from './held.ts'
 
 export function driftConclusion(verdict: DriftVerdict, onDifference: DriftSettingValues['conclusionOnDifference'], contracts: DriftContracts | null = null, held: DriftHeld | null = null, differences: Pick<FindingsOfCheck, 'counting'> | null = null): 'success' | 'neutral' | 'failure' {
@@ -23,8 +24,9 @@ export function driftConclusion(verdict: DriftVerdict, onDifference: DriftSettin
  * DSI-1: the breaking differences between the project's API contracts and the repository's API files, when it has both.
  * IMP-2: the files it should not have changed, when tests of today's behaviour are about it.
  * DFT-2: the differences between the code and the documents that it wrote down, and how many more it found.
+ * MAP-5: what is not to be touched in the files it changes, which never changes the conclusion.
  */
-export function driftCounts(verdict: DriftVerdict, suggestions: number, uncovered: { total: number } | null = null, contracts: DriftContracts | null = null, held: DriftHeld | null = null, differences: Pick<FindingsOfCheck, 'found' | 'left'> | null = null): DriftCounts {
+export function driftCounts(verdict: DriftVerdict, suggestions: number, uncovered: { total: number } | null = null, contracts: DriftContracts | null = null, held: DriftHeld | null = null, differences: Pick<FindingsOfCheck, 'found' | 'left'> | null = null, marks: DriftMarks | null = null): DriftCounts {
   const n = (v: DriftVerdict['items'][number]['verdict']) => verdict.items.filter((i) => i.verdict === v).length
   return {
     items: verdict.items.length,
@@ -38,6 +40,7 @@ export function driftCounts(verdict: DriftVerdict, suggestions: number, uncovere
     ...(uncovered ? { uncovered: uncovered.total } : {}),
     ...(contracts ? { contractChanges: contracts.items.reduce((sum, c) => sum + c.breaking, 0) } : {}),
     ...(held ? { heldChanges: heldChangesOf(held) } : {}),
+    ...(marks ? { doNotTouch: marks.total } : {}),
     ...(differences ? { differences: differences.found, ...(differences.left > 0 ? { differencesLeft: differences.left } : {}) } : {}),
   }
 }

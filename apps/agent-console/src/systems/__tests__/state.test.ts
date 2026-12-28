@@ -13,7 +13,7 @@ const AT = '2026-12-28T09:00:00.000Z'
 const ready = (more: Partial<Ready> = {}): Ready => ({
   app: 'todoist', system: 'Todoist', way: 'key', account: null, look: { at: AT, account: { id: '1', name: 'Eddie' }, problem: null }, lacks: null, allows: { actions: null, starts: null, only: {} }, people: null, usedAt: null, fields: {}, isMadeUp: false, ...more,
 })
-const connected = (more: Partial<Ready> = {}, pausedAt: string | null = null): Connected => ({ name: 'to-dos', kind: 'app', isOfPeople: false, secret: null, pausedAt, ready: ready(more) })
+const connected = (more: Partial<Ready> = {}, pausedAt: string | null = null): Connected => ({ name: 'to-dos', kind: 'app', isOfPeople: false, secret: null, functionSecrets: [], pausedAt, ready: ready(more) })
 const problem = (code: string): Partial<Ready> => ({ look: { at: AT, account: null, problem: { code, message: 'x' } } })
 const account = (state: 'none' | 'ready' | 'over' | 'taken_back'): Partial<Ready> => ({ way: 'area', account: { state, agreedBy: null, connectedAt: null } })
 const LACKS: Ready['lacks'] = { rights: [{ right: 'data:delete', title: { en: 'Delete tasks', de: 'Aufgaben löschen' } }], page: 'https://todoist.test' }

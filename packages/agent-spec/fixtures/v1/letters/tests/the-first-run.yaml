@@ -1,0 +1,12 @@
+id: the-first-run
+title: The first run takes all letters
+workflow: letters-of-a-day
+input:
+  letters: [{ number: 1, customer: C-1, print: paper-a }]
+expect:
+  result: done
+  kept:
+    - { name: last-letter, is: 1 }
+    - { name: seen, has: [paper-a] }
+    - { name: letters-of-customer, workflow: one-letter, key: C-1, is: 1 }
+    - { name: customers, workflow: one-letter, is: [C-1] }

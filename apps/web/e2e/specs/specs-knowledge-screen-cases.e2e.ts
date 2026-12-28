@@ -63,7 +63,8 @@ test('files that need somebody: one sign, the reason on their page, what to do, 
     await expect(fileOf(page)).toHaveAttribute('data-knowledge-file-status', 'failed', { timeout: READ_MS })
     await expect(signOf(page, 'broken.pdf')).toHaveAttribute('title', 'Could not be read')
     await openRowMenu(page, 'broken.pdf')
-    expect(await menuOf(page)).toEqual(['Read it again', 'Rename', 'Move…', 'Move up', 'Move down', 'Move under the one before', 'Move one level up', 'Delete', 'Open in a new tab'])
+    // while it is read once more there is nothing to try again: the line comes back with the answer
+    await expect.poll(() => menuOf(page), { timeout: READ_MS }).toEqual(['Read it again', 'Rename', 'Move…', 'Move up', 'Move down', 'Move under the one before', 'Move one level up', 'Delete', 'Open in a new tab'])
     await page.keyboard.press('Escape')
   })
 

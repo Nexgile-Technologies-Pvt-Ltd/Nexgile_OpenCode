@@ -39,6 +39,40 @@ export const AnswerSchema = z
     if ((value.answer === undefined) === (value.value === undefined)) ctx.addIssue({ code: 'custom', message: 'Write either "answer" for an approval, or "value" for a question, or "answer: none" when nobody answers.' })
   })
 
+/** What is recorded, by the name of the field that says it. */
+export const RECORDED_KINDS = ['read', 'action', 'function'] as const
+export type RecordedKind = (typeof RECORDED_KINDS)[number]
+
+/** One answer of a business system, as a real case has recorded it (QUA-3). */
+export const RecordedSchema = z
+  .strictObject({
+    read: IdSchema.describe('The read of this package that was asked.').optional(),
+    action: IdSchema.describe('The action of this package that was done.').optional(),
+    function: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('The function of a worker that a step "code" called.').optional(),
+    with: z.record(FieldNameSchema, BroughtJsonSchema).describe('With what it was asked. A field that is not named here may have any value.').optional(),
+    gave: BroughtJsonSchema.describe('What came back. An action whose system answers nothing has no "gave".').optional(),
+    refused: z
+      .strictObject({ code: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('The word for it, such as "not_found".'), message: text({ max: PACKAGE_LIMITS.reason }).describe('What an agent reads.') })
+      .describe('The system said no.')
+      .optional(),
+    after: DurationSchema.describe('It holds only after the test has waited so long, for an answer of a person or for a day.').optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (RECORDED_KINDS.filter((kind) => value[kind] !== undefined).length !== 1) ctx.addIssue({ code: 'custom', message: 'Say what was asked: exactly one of "read", "action" and "function".' })
+    if (value.gave !== undefined && value.refused !== undefined) ctx.addIssue({ code: 'custom', message: 'The system either gave something or said no: write "gave" or "refused".' })
+    if (value.gave === undefined && value.refused === undefined && value.action === undefined) ctx.addIssue({ code: 'custom', message: 'Say what came back: "gave", or "refused" when the system said no.' })
+  })
+export type Recorded = z.infer<typeof RecordedSchema>
+
+/** An entry of a list that a workflow keeps. */
+const KeptEntrySchema = z.union([z.int(), text({ max: PACKAGE_LIMITS.value })], { error: 'An entry of a list is a text or a whole number.' })
+const ofKept = {
+  name: IdSchema.describe('A name under "kept" of the workflow.'),
+  workflow: IdSchema.describe('The workflow that keeps it, when it is one that the tested one starts.').optional(),
+  key: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('Which one, when each key has a value of its own.').optional(),
+}
+const entriesOf = (words: string) => z.array(KeptEntrySchema).min(1).max(PACKAGE_LIMITS.expectations).describe(words).optional()
+
 export const ExpectSchema = z
   .strictObject({
     result: IdSchema.describe('The result of the "end" step that was reached.').optional(),
@@ -57,6 +91,16 @@ export const ExpectSchema = z
       .describe('What the ledger holds.')
       .optional(),
     output: list(ExpressionSchema).describe('What is true for the output: "${output.refundId} != \'\'".').optional(),
+    kept: list(
+      z
+        .strictObject({ ...ofKept, is: JsonSchema.describe('The value. null: nothing is kept.').optional(), has: entriesOf('What has to be in the list.'), has_not: entriesOf('What must not be in the list.') })
+        .superRefine((value, ctx) => {
+          const isList = value.has !== undefined || value.has_not !== undefined
+          if ((value.is !== undefined) === isList) ctx.addIssue({ code: 'custom', message: 'Write either "is" with the value, or "has" and "has_not" for a list.' })
+        }),
+    )
+      .describe('What the workflow has kept at the end. A value that the run has changed and that is not named here is a failure.')
+      .optional(),
     judge: list(text({ max: PACKAGE_LIMITS.reason })).describe('Questions for a model, each to be answered with yes. A test with nothing else gets a warning.').optional(),
     judges: list(JudgedSchema).describe('Judges of this package, and checks by a program, of what an agent wrote.').optional(),
     other_changes: list(z.strictObject({ connection: IdSchema.describe('The business system in which it happens.'), place: text({ max: PACKAGE_LIMITS.value, lines: 'one' }).describe('Where in it, such as "invoices.lastSeen".'), reason: ReasonSchema })).describe('Changes that are allowed although no action names them.').optional(),
@@ -104,6 +148,16 @@ export const TestSchema = z
     )
       .describe('What agents remember when the test begins. Without it, they remember nothing.')
       .optional(),
+    kept: list(
+      z
+        .strictObject({ ...ofKept, is: JsonSchema.describe('The value.').optional(), has: entriesOf('What is in the list.') })
+        .superRefine((value, ctx) => {
+          if ((value.is === undefined) === (value.has === undefined)) ctx.addIssue({ code: 'custom', message: 'Write either "is" with the value, or "has" with what is in the list.' })
+          else if (value.is === null) ctx.addIssue({ code: 'custom', message: 'Without a value nothing is kept. Take the whole entry out.', path: ['is'] })
+        }),
+    )
+      .describe('What the workflow has kept from earlier runs when the test begins. Without it, this is the first run.')
+      .optional(),
     input: z.record(FieldNameSchema, BroughtJsonSchema).describe('The input of what is tested. For a file that a person gave, its name and its text, as in an answer.'),
     answers: list(AnswerSchema).describe('What people answer.').optional(),
     faults: list(
@@ -117,12 +171,19 @@ export const TestSchema = z
     )
       .describe('What goes wrong on purpose.')
       .optional(),
+    recorded: z
+      .array(RecordedSchema)
+      .min(1)
+      .max(PACKAGE_LIMITS.recorded)
+      .describe('What the business systems answered in a real case, in the order in which it happened. The test then reaches no system at all, and "start" holds documents alone.')
+      .optional(),
     expect: ExpectSchema.describe('What is true at the end.'),
   })
   .superRefine((value, ctx) => {
     if (TESTED.filter((field) => value[field] !== undefined).length !== 1) ctx.addIssue({ code: 'custom', message: 'Say what is tested: exactly one of "workflow", "agent", "rule" and "action".' })
     const { made_from: madeFrom } = value
     if (madeFrom && /^(?:rule|action):/.test(madeFrom.entry) && madeFrom.entry !== `rule:${value.rule}` && madeFrom.entry !== `action:${value.action}`) ctx.addIssue({ code: 'custom', message: 'A test is made from the rule or the action that it tests.', path: ['made_from', 'entry'] })
+    if (value.recorded && value.faults) ctx.addIssue({ code: 'custom', message: 'A test with recorded answers reaches no system, so nothing can go wrong there on purpose. Take "faults" out, or write what went wrong into "recorded" with "refused".', path: ['faults'] })
   })
   .meta({ id: 'Test', title: 'Test' })
 export type PackageTest = z.infer<typeof TestSchema>

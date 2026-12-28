@@ -5,11 +5,13 @@
  * - `basketShop`: the project with both documents and the repository.
  * - `found`: what an agent would have found, written down by platform-api's own code (`scripts/spec-difference.ts`): the suite has no model
  *   for it. The marks on the documents and the messages follow from the stack's jobs, as after a real check.
+ * - `remindAt`: what the hourly job would do for the project at that time, when nobody answered until then (DFT-5).
  * - `push`: a commit on the default branch, with its webhook.
  */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Page } from '@playwright/test'
 import type { DecideDifferenceBody, Difference, Spec, SpecCommentThread, SpecProjectDetail, SpecsRole } from '@nexgile/platform-client'
 import { platformScript } from '../../support/admin.ts'
 import type { FakeGithubHelpers } from '../../support/fixtures.ts'
@@ -137,9 +139,15 @@ export async function found(shop: BasketShop, differences: readonly NewDifferenc
   }
 }
 
+/** Asks others too about what nobody answered until `when`, and tells people, as the hourly job would (DFT-5). The page then shows that day. */
+export const remindAt = async (shop: BasketShop, when: Date): Promise<{ asked: number; told: number }> =>
+  JSON.parse((await platformScript(['scripts/spec-difference.ts', 'remind', '--org', shop.team.orgId, '--project', shop.project.id, '--at', when.toISOString()])).trim())
+
 const at = (shop: BasketShop) => ({ orgId: shop.team.orgId, projectId: shop.project.id })
 export const differenceOf = (shop: BasketShop, number = 1): Promise<Difference> => clientOf(shop.team).call('specs.differences.get', { params: { ...at(shop), number } })
 export const decideDifference = (shop: BasketShop, body: DecideDifferenceBody, number = 1): Promise<Difference> => clientOf(shop.team).call('specs.differences.decide', { params: { ...at(shop), number }, body })
+/** What waits for a person of the team, by their page. */
+export const waitingFor = async (shop: BasketShop, page: Page): Promise<number> => (await clientOf(shop.team, page).call('specs.differences.counts', { params: at(shop) })).mine
 export const reopenDifference = (shop: BasketShop, number = 1): Promise<Difference> => clientOf(shop.team).call('specs.differences.reopen', { params: { ...at(shop), number } })
 /** The marks of the kind Differs on a document, open and resolved. */
 export const marksOn = async (shop: BasketShop, documentId: string): Promise<SpecCommentThread[]> => (await clientOf(shop.team).call('specs.comments.listThreads', { params: { orgId: shop.team.orgId, documentId }, query: { status: 'all' } })).items.filter((t) => t.kind === 'differs')

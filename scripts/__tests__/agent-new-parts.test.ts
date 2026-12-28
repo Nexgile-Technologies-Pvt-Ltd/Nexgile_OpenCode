@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { CONNECTION_KINDS } from '../../packages/agent-spec/src/schema/files.ts'
-import { STEP_KINDS } from '../../packages/agent-spec/src/schema/workflows.ts'
+import { STEP_KINDS } from '../../packages/agent-spec/src/schema/step-kinds.ts'
 import { CONNECTION_PLACES, FIELD_PLACES, fieldNames, forgotten, NEW_PARTS_PAGE, type Place, recipeText, STEP_PLACES, textOf, withRecipes } from '../agent-new-parts.ts'
 
 const ROOT = resolve(import.meta.dir, '../..')

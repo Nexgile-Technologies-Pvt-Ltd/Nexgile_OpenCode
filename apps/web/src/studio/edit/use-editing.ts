@@ -52,7 +52,9 @@ export interface Editing {
   said: string
   /** Does it as one change, or says why not and gives null. `words` says what it is. */
   run(commands: Command | readonly Command[], words: string): Done | null
-  /** The same without a word about a refusal, for who asks further. */
+  /** A text that the person wrote in place of `from`, as one change (`EditStore.write`). False: the file is gone. */
+  write(file: string, from: string, text: string, words: string): boolean
+  /** The same as `run` without a word about a refusal, for who asks further. */
   attempt(commands: Command | readonly Command[], words: string): Edited
   undo(): void
   redo(): void
@@ -139,6 +141,12 @@ export function useEditing({ client, project, version, files: saved, findings: f
     setRefusal(done.problem)
     return null
   }, [attempt])
+  const write = useCallback((file: string, from: string, text: string, words: string): boolean => {
+    setRefusal(null)
+    const isDone = store.write(file, from, text, words)
+    if (isDone) setSaid(words)
+    return isDone
+  }, [store])
   const takeBack = useCallback((what: 'undo' | 'redo') => {
     const words = store.getSnapshot()[what]
     const say = (one: string) => t(what === 'undo' ? 'studio.edit.undo.did' : 'studio.edit.redo.did', { what: one })
@@ -148,5 +156,5 @@ export function useEditing({ client, project, version, files: saved, findings: f
   }, [store, t])
   const undo = useCallback(() => takeBack('undo'), [takeBack])
   const redo = useCallback(() => takeBack('redo'), [takeBack])
-  return { client, project, store, now, files, model, findings: checked.findings, isLocked: toDecide.size > 0, hasMails, hasConnections, hasBases, systems, hasScripts, refusal, setRefusal, said, run, attempt, undo, redo }
+  return { client, project, store, now, files, model, findings: checked.findings, isLocked: toDecide.size > 0, hasMails, hasConnections, hasBases, systems, hasScripts, refusal, setRefusal, said, run, write, attempt, undo, redo }
 }

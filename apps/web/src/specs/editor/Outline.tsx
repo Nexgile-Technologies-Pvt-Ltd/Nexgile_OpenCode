@@ -4,7 +4,7 @@
  * that moves the headings changes nothing here.
  */
 import { memo, useId, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { OutlineEntry } from './presence'
 
@@ -19,25 +19,33 @@ export function outlineKeys(entries: readonly OutlineEntry[]): string[] {
 }
 
 /**
- * The sidebar owns scrolling. A long outline can be folded to reach the document panels directly.
- * `onGo` gets the entry's index in `entries`.
+ * The sidebar owns scrolling. A long outline can be folded to reach the document panels directly; below the tree of the new
+ * screens it is closed instead (`onClose`). `onGo` gets the entry's index in `entries`.
  */
-export const Outline = memo(function Outline({ entries, onGo }: { entries: readonly OutlineEntry[]; onGo: (index: number) => void }) {
+export const Outline = memo(function Outline({ entries, onGo, onClose }: { entries: readonly OutlineEntry[]; onGo: (index: number) => void; onClose?: (() => void) | undefined }) {
   const { t } = useTranslation()
   const listId = useId()
   const [expanded, setExpanded] = useState(true)
-  if (entries.length === 0) return null
+  if (entries.length === 0 && !onClose) return null
   const top = entries.reduce((lowest, entry) => Math.min(lowest, entry.level), Infinity)
   const keys = outlineKeys(entries)
   return (
     <nav aria-label={t('specs.editor.outline.label')} className="flex flex-col gap-1" data-outline="">
       <h2 className="text-label-sm font-semibold text-foreground/70">
-        <button type="button" className="flex min-h-7 w-full items-center justify-between gap-2 rounded-md text-start hover:text-accent"
-          aria-expanded={expanded} aria-controls={listId} onClick={() => setExpanded(value => !value)}>
-          {t('specs.editor.outline.title')}
-          <ChevronDown aria-hidden="true" className={`size-4 shrink-0 ${expanded ? '' : '-rotate-90 rtl:rotate-90'}`} />
-        </button>
+        {onClose ? (
+          <span className="flex min-h-7 items-center justify-between gap-2">
+            {t('specs.editor.outline.title')}
+            <button type="button" className="frame-button" aria-label={t('specs.frame.closeOutline')} title={t('specs.frame.closeOutline')} onClick={onClose} data-outline-close=""><X aria-hidden="true" /></button>
+          </span>
+        ) : (
+          <button type="button" className="flex min-h-7 w-full items-center justify-between gap-2 rounded-md text-start hover:text-accent"
+            aria-expanded={expanded} aria-controls={listId} onClick={() => setExpanded(value => !value)}>
+            {t('specs.editor.outline.title')}
+            <ChevronDown aria-hidden="true" className={`size-4 shrink-0 ${expanded ? '' : '-rotate-90 rtl:rotate-90'}`} />
+          </button>
+        )}
       </h2>
+      {entries.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.frame.outlineEmpty')}</p>}
       <ul id={listId} hidden={!expanded} className="flex flex-col gap-0.5">
         {entries.map((entry, index) => (
           <li key={keys[index]} style={{ paddingInlineStart: `${(entry.level - top) * 0.75}rem` }}>

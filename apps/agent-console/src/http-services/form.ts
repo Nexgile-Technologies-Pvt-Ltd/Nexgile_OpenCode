@@ -5,10 +5,18 @@
 import { partsFor } from '@nexgile/agent-connectors/secrets'
 import type { Answer } from '../api/client.ts'
 
-export type Form = Answer<'connections.forms'>['http']
+type Forms = Answer<'connections.forms'>
+export type Kind = Forms['forms'][number]['kind']
+export type Form = Forms['forms'][number] & Pick<Forms, 'entra'>
 export type FormField = Form['fields'][number]
 type Settings = Answer<'connections.get'>['settings']
-export type SecretPart = NonNullable<Answer<'connections.get'>['parts']>[number]
+export type SecretPart = Answer<'connections.get'>['parts'][number]
+
+/** The form of this kind. Null: the Runtime has none. */
+export function formOf({ forms, entra }: Forms, kind: Kind): Form | null {
+  const form = forms.find((one) => one.kind === kind)
+  return form ? { ...form, entra } : null
+}
 
 /** Such as a header with its value. */
 export interface Pair {

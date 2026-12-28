@@ -19,6 +19,7 @@ A system design document has a scope, chosen when it is made, which picks the te
 | Module | Responsibility, Public interface, Where it lives (code links), Used by, Tests |
 | Decision | Context, Decision, Consequences, Status (`Proposed`), Date (the day it was made, `YYYY-MM-DD`) |
 | Category | The project's own: the category's starting text after the title (see [Categories](#categories)) |
+| Feature | How one feature works inside: How it works, Parts it uses, Data, When something fails, Decisions (see [features.md](features.md#how-a-feature-works-inside)) |
 
 Every template starts with this front matter:
 
@@ -31,7 +32,8 @@ scope: service
 ```
 
 A category's document also has `category: "<its name>"` in its front matter, so an import puts it back in the
-category of that name (as an Overview when the project has none of that name).
+category of that name (as an Overview when the project has none of that name). The design of a feature has `feature: <its name>` in the
+same way: an import makes it the design of the feature of that name, when that feature has none yet, and else an Overview.
 
 `inclusion: manual` keeps the exported file out of every chat: a chat reads it when it names it with `#name`, or by
 `auto` once a description is set in the document's Front matter tab. `kind` and `scope` tell an import that the file
@@ -155,8 +157,7 @@ are not. `not_checked`: nobody looked yet, or it links none. `not_written`: it h
 pieces have.
 
 **What is beside it.** The decisions of the project's log, each at the parts that it links or that link to it; the designs
-of features, at the parts they link; and what must not be touched, at the parts whose code it is in: an
-[oddity](oddities.md) that is open or decided to stay or to be put right, with why.
+of features, at the parts they link; and [what must not be touched](oddities.md#do-not-touch), at the smallest piece whose code it is in, with why.
 
 **The places are stable.** The service works out where each box stands: people at the top, what runs in the middle from
 the left to the right as the arrows go, stores and systems of others at the bottom. The same documents give the same
@@ -637,10 +638,11 @@ several parts use, the designs of the features, the decisions, and what must not
   suggest the parts), or write the first part down.
 
 **The documents** (the view Text of the whole system; before the new screens, the project's Design tab) stand in lists: by
-scope (Overview, Service, Module, then each category by name and **No category**), then the decision log and the
+scope (Overview, Service, Module, **By feature** once there is one, then each category by name and **No category**), then the decision log and the
 components and data models of the registry; each document with its title, how many of its code links were found,
 missing or not checked yet, when they were last checked, and Show links (its links, each with its status). **New
-design document** asks for the scope (which picks the template; each category is offered as one), a name, a title,
+design document** asks for the scope (which picks the template; each category is offered as one, and on the new screens **Feature**, with a choice of the features that have no
+design yet), a name, a title,
 the repository (when one is connected) and the export path (the default is shown). A document opens at
 `…/design/<name>`, in the same editor as specs.
 

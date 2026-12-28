@@ -159,6 +159,7 @@
       },
       "devDependencies": {
         "@modelcontextprotocol/sdk": "1.32.2",
+        "@nexgile/file-readers": "workspace:*",
       },
     },
     "apps/cli": {
@@ -358,6 +359,7 @@
         "@nexgile/agent-spec": "workspace:*",
         "@nexgile/app-ui": "workspace:*",
         "@nexgile/feedback-button": "workspace:*",
+        "@nexgile/file-readers": "workspace:*",
         "@nexgile/platform-client": "workspace:*",
         "@nexgile/shared": "workspace:*",
         "@nexgile/spec-editor": "workspace:*",
@@ -459,11 +461,14 @@
         "@nexgile/agent-ontology": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",
         "@nexgile/db": "workspace:*",
+        "@nexgile/file-readers": "workspace:*",
         "@nexgile/redaction": "workspace:*",
         "@nexgile/text-recognition": "workspace:*",
         "@nexgile/text-vectors": "workspace:*",
         "fflate": "0.8.2",
         "htmlparser2": "10.1.0",
+        "jose": "^6.0.0",
+        "marked": "17.0.6",
         "mysql2": "3.27.0",
         "nodemailer": "10.6.1",
         "oracledb": "26.2.0",
@@ -476,6 +481,7 @@
         "@modelcontextprotocol/sdk": "1.32.2",
         "@types/oracledb": "26.1.0",
         "@types/pg": "8.15.5",
+        "ajv": "6.12.6",
       },
     },
     "packages/agent-spec": {

@@ -99,7 +99,7 @@ test('the size of a start: the document, its code with what that needs, the styl
   expect(withTexts.bytes - alone).toBeGreaterThan(7000)
   expect(withTexts.bytes - alone).toBeLessThan(8400)
   // the late texts count with a page that names one of them, and the title of a page in the navigation is none
-  const late = { 'de-late.js': chunk(random(2000), { isDynamicEntry: true, facadeModuleId: '/src/i18n/locales/de.json?late' }) }
+  const late = { 'de-late.js': chunk(random(2000), { isDynamicEntry: true, facadeModuleId: '/src/i18n/locales/de.json?budgets&late' }), 'de-more.js': chunk(random(9000), { isDynamicEntry: true, facadeModuleId: '/src/i18n/locales/de.json?models&late' }) }
   const withPage = (code: string) => startSize({ 'index.html': { type: 'asset', source: '' }, 'a.js': chunk(entry, { isEntry: true }), 'large.js': chunk(large, { isDynamicEntry: true }), 'late.js': chunk(random(2000) + code, { isDynamicEntry: true }), ...texts, ...late })
   expect(withPage('t("budgets.title")')).toEqual(withTexts)
   expect(withPage('t("budgets.new")').page).toBe('late.js')

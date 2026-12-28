@@ -18,6 +18,32 @@ export interface Part {
   stop(deadline: Date): Promise<void>
 }
 
+/** Looks for something new again and again, one look after the other. While the database is away, what was known holds: whoever looks says so. */
+export function lookingPart(name: string, look: () => Promise<unknown>, everyMs: number, onStop?: () => void): Part {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let isStopped = false
+  let looking: Promise<unknown> = Promise.resolve()
+  const next = (): void => {
+    timer = setTimeout(() => {
+      looking = look().catch(() => {}).finally(() => {
+        if (!isStopped) next()
+      })
+    }, everyMs)
+  }
+  return {
+    name,
+    async start() {
+      next()
+    },
+    async stop() {
+      isStopped = true
+      onStop?.()
+      clearTimeout(timer)
+      await looking
+    },
+  }
+}
+
 /** How long running work may go on after the program was told to stop. */
 export const STOP_MS = 30_000
 /** What a part gets on top, to hand over what it did not finish. */

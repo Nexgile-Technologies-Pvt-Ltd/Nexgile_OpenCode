@@ -41,6 +41,7 @@ const refund = look(fixture('refund'), 'refund')
 const everything = look(fixture('everything'), 'everything')
 const orders = look(fixture('orders'), 'price-order')
 const deliveries = look(fixture('deliveries'), 'late-delivery')
+const letters = look(fixture('letters'), 'letters-of-a-day')
 
 // React says for each drawing on a server that a layout effect does nothing there, which is what these tests want
 const { error } = console
@@ -76,7 +77,7 @@ describe('notes in the list of steps (FLW-8)', () => {
 
 describe('the picture and the list', () => {
   test('have the same steps in the same order, with the same facts', () => {
-    for (const shown of [refund, everything, orders, deliveries]) {
+    for (const shown of [refund, everything, orders, deliveries, letters]) {
       const [picture, list] = [drawPicture(shown), drawList(shown)]
       const ids = shown.picture.steps.map(({ id }) => id)
       expect(all(picture, /data-step="([^"]*)"/g)).toEqual(ids)
@@ -140,7 +141,7 @@ describe('the picture and the list', () => {
 
 describe('the words about a step', () => {
   test('each kind has a word, a sentence, an icon and an outline of its own', () => {
-    const steps = STEP_KINDS.map((kind) => [...everything.picture.steps, ...orders.picture.steps].find((step) => step.known === kind)!)
+    const steps = STEP_KINDS.map((kind) => [...everything.picture.steps, ...orders.picture.steps, ...letters.picture.steps].find((step) => step.known === kind)!)
     expect(steps.every(Boolean)).toBe(true)
     for (const words of [steps.map((step) => kindWord(t, step)), steps.map((step) => kindAbout(t, step)), STEP_KINDS.map((kind) => JSON.stringify(shapeOf(kind, 272, 90)))]) {
       expect(new Set(words).size).toBe(STEP_KINDS.length)
@@ -148,7 +149,7 @@ describe('the words about a step', () => {
     }
   })
   test('every field of every step is on the side page, and no key of a text', () => {
-    for (const { picture, context } of [refund, everything, orders, deliveries]) {
+    for (const { picture, context } of [refund, everything, orders, deliveries, letters]) {
       for (const step of picture.steps) {
         const rows = rowsOf(context, step)
         const labels = rows.map(({ label }) => label)
@@ -194,6 +195,23 @@ describe('the words about a step', () => {
   test('a field that this version does not know stands there with its own name', () => {
     const newer = look(file('w', { id: 'w', steps: [{ id: 'a', title: 'A', kind: 'read', read: 'x', colour: 'blue', weights: { a: 1 } }] }), 'w')
     expect(rowsOf(newer.context, newer.step('a')).slice(-2)).toEqual([{ label: 'colour', text: 'blue' }, { label: 'weights', text: '{"a":1}' }])
+  })
+  test('a step that remembers says what it does with what is kept', () => {
+    const said = (one: Record<string, unknown>) => {
+      const seen = look(file('w', { id: 'w', kept: { 'last-letter': {}, seen: {} }, steps: [{ id: 'a', title: 'A', kind: 'remember', name: 'last-letter', ...one }] }), 'w')
+      return { what: factsInWords(seen.context, seen.step('a'))[0]!.text, rows: rowsOf(seen.context, seen.step('a')).map(({ label }) => label) }
+    }
+    expect(said({ set: '${input.number}' }).what).toBe('Keeps as “last-letter”: “number” from the start')
+    expect(said({ set: 7, only_if: '${kept.last-letter}' }).what).toBe('Keeps as “last-letter”: 7. Only when it is still what is kept as “last-letter”')
+    expect(said({ set: 7, only_if: null }).what).toBe('Keeps as “last-letter”, when nothing is kept yet: 7')
+    expect(said({ add: 1 }).what).toBe('Adds 1 to “last-letter”')
+    expect(said({ put: '${item.print}', name: 'seen' }).what).toBe('Puts into “seen”, unless it is there: “print” of the item')
+    expect(said({ look: true }).what).toBe('Looks up “last-letter” as it is now')
+    expect(said({ look: '${item}', name: 'seen' }).what).toBe('Looks whether “seen” holds this: the item')
+    expect(said({ forget: true }).what).toBe('Forgets “last-letter”')
+    expect(said({ forget: 'paper-a', name: 'seen' }).what).toBe('Takes out of “seen”: paper-a')
+    // the key has a line of its own, and nothing is there twice
+    expect(said({ add: 1, key: '${input.customer}' }).rows).toEqual(['What happens', 'If it fails', 'Which one'])
   })
   test('a half-written step has whole sentences', () => {
     const half = look(file('w', { id: 'w', steps: STEP_KINDS.map((kind) => ({ id: kind, title: kind, kind })) }), 'w')

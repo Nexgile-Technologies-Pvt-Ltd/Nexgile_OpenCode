@@ -15,6 +15,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorSpec, lockDocument, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { expectPanelOpen, openPanel, SIDE_PANEL } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -41,7 +42,6 @@ const REQUIREMENTS = [
   '',
 ].join('\n')
 
-const historyTab = (page: Page) => page.locator('[data-side-panel-tab="history"]')
 const panel = (page: Page) => page.locator('[data-history-panel]')
 const rowNamed = (page: Page, name: string) => panel(page).locator('[data-history-row]').filter({ has: page.locator('[data-history-name]', { hasText: new RegExp(`^${name}$`) }) })
 
@@ -64,8 +64,8 @@ async function displayName(team: SpecsTeam, target: EditorSpec, userId: string):
 }
 
 async function openHistory(page: Page): Promise<void> {
-  await historyTab(page).click()
-  await expect(historyTab(page)).toHaveAttribute('aria-selected', 'true')
+  await openPanel(page, 'history')
+  await expectPanelOpen(page, 'history')
   await expect(panel(page).locator('[data-history-current]')).toBeVisible()
 }
 
@@ -85,8 +85,8 @@ test('name a version, compare it after another person changes the text, open and
   await nameInput.fill(NAME)
   await nameInput.press('Enter')
   await expect(rowNamed(owner, NAME)).toHaveCount(1)
-  await expectNoSeriousViolations(owner, { include: '[data-side-panel]' })
-  await owner.locator('[data-side-panel]').screenshot({ path: test.info().outputPath('versions-history-panel.png') })
+  await expectNoSeriousViolations(owner, { include: SIDE_PANEL })
+  await owner.locator(SIDE_PANEL).screenshot({ path: test.info().outputPath('versions-history-panel.png') })
   const named = (await versions(team, documentId)).find(v => v.name === NAME)!
   expect(named.kind).toBe('named')
 

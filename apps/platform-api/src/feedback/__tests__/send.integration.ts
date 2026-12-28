@@ -334,7 +334,7 @@ describe('the address it comes from', () => {
     const [item] = await itemsOf(projectId)
     // the address and the id of a member, said by the application: the application's words, never the member
     expect(item!.submitter).toEqual({ kind: 'external', name: P.editor.email, email: P.editor.email, personId: P.editor.userId, agreedAt: new Date(w.clock.now).toISOString() })
-    expect((await read(P.owner, item!.id)).submitter).toEqual({ kind: 'external', name: P.editor.email, email: P.editor.email, personId: P.editor.userId })
+    expect((await read(P.owner, item!.id)).submitter).toEqual({ kind: 'external', name: P.editor.email, email: P.editor.email, personId: P.editor.userId, agreed: true })
     // nobody's address, browser or IP is kept anywhere in the row
     expect(JSON.stringify(item)).not.toMatch(/10\.9\.|user-?agent/i)
   })

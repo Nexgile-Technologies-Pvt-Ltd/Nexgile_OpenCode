@@ -4,9 +4,12 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY, type MeaningFinder, MeaningsAway, processMeaningFinder } from '@nexgile/agent-runtime/content-checks'
+import { systemClock } from '@nexgile/agent-runtime/clock'
+import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
 import { COMPANY_SECRET, companyServer, handbookFiles, HANDBOOK, type HandbookOptions, type MadeUpVectorModel, madeUpModels, madeUpVectorModel, startEmbeddingVendors } from '@nexgile/agent-runtime/testing'
 import { listTroubles } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
+import { readStudioCommand, studioCommand } from '../studio-command.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { newRelease } from './installed-release.ts'
 import { createInstallation, quietSignInService, type TestInstallation } from './test-program.ts'
@@ -24,9 +27,9 @@ beforeAll(async () => {
 afterAll(() => t.drop())
 
 /** One program at a time: the library of the engine allows one in a process. */
-async function startWith(features: Array<'knowledge'>, model: MadeUpVectorModel | null = madeUpVectorModel(), { meanings, content, company }: { meanings?: MeaningFinder; content?: ContentPolicy; /** The address of a server that is asked about what goes to a model. */ company?: string } = {}): Promise<Program> {
+async function startWith(features: Array<'knowledge'>, model: MadeUpVectorModel | null = madeUpVectorModel(), { meanings, content, company, studio }: { meanings?: MeaningFinder; content?: ContentPolicy; /** The address of a server that is asked about what goes to a model. */ company?: string; /** The address of a Studio whose rules the Runtime takes. */ studio?: string } = {}): Promise<Program> {
   await program?.stop()
-  const settings = t.settings()
+  const settings = t.settings((text) => (studio ? text.replace('https://studio.example.com', `${studio}\n  orders: [rules]`) : text))
   program = await t.start({ search: { models: madeUpModels(model) }, ...(meanings && { meanings }), ...(company && { fetch: (url, init) => (url.startsWith(company) ? fetch(url, init) : quietSignInService(url, init)) }) }, { ...settings, ...(company && { checks: [{ kind: 'http', id: 'words', name: 'Words of the company', target: { url: company, headers: {}, tls: {} }, timeoutMs: 1_000, key: Buffer.from(COMPANY_SECRET) }] }), areas: settings.areas.map((area) => ({ ...area, ...(company && { checks: { words: { places: ['to_model'], away: 'stop' } } }), features: area.id === 'finance' ? features : [], ...(content && { content }) })) })
   olga ??= await addPerson(program, 'Olga', { finance: ['operator'] })
   return program
@@ -212,6 +215,38 @@ describe('with the switch on', () => {
     expect(words.notes).toEqual([expect.stringContaining('Only words were compared this time')])
     expect(vendor.questions).toHaveLength(asked)
     await server.stop()
+  })
+
+  test('a rule of a unit in Studio that does not allow the model holds here too: nothing goes to it, and the words are compared', async () => {
+    const studio = new MadeUpStudio(systemClock)
+    const server = studio.serve()
+    try {
+      const vendor = madeUpVectorModel({ name: 'vendor@3:384', isHere: false })
+      await startWith(['knowledge'], vendor, { studio: server.url })
+      studio.codes.set('1000-BBBB-CCCC-DDDD', 'Acme GmbH')
+      await studioCommand(readStudioCommand(['pair', '--code', '1000-BBBB-CCCC-DDDD'])!, t.settings((text) => text.replace('https://studio.example.com', server.url)), { out: () => {}, err: (text) => expect(text).toBe('') }, t.env)
+      const says = async (models: string[] | null) => {
+        studio.rule([{ unit: 'Europe', packages: null, models, connections: { only: null, not: [] }, content: [] }])
+        await until('the program has the rules', () => (program!.runtime.studioRules!.whyNotModelIn('finance', vendor.called) === null) === (models === null))
+      }
+      await activated()
+      await says(['another-model'])
+      const sent = [vendor.calls.length, vendor.questions.length]
+      const { found, notes } = await ask('When is the Erstattung?')
+      expect(found[0]).toMatchObject({ place: 'Money back > Erstattung' })
+      expect(notes).toEqual([expect.stringContaining('Only words were compared this time')])
+      const next = await installed({ documents: { ...HANDBOOK, parcels: '---\nid: parcels\ntitle: Parcels\n---\n\n# Parcels\n\nDer Versand kostet 7 Euro.\n' } })
+      await until('the operators read why', async () => (await program!.runtime.store.inArea('finance', (tx) => listTroubles(tx))).some(({ code, message }) => code === 'search.model_away' && message.includes('The rules of "Europe" in Studio do not allow it.')))
+      expect([vendor.calls.length, vendor.questions.length]).toEqual(sent)
+      await says(null)
+      await until('it goes on by itself', () => program!.runtime.search.indexer.untilReady('finance', next.digest, 1_000))
+      expect((await ask('When is the Erstattung?')).notes).toEqual([])
+    } finally {
+      await program?.stop()
+      program = null
+      await t.owner`delete from studio_link`
+      await server.stop()
+    }
   })
 
   test('no question and no text of a document stands in the log', async () => {

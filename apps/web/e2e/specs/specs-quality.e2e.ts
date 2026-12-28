@@ -21,6 +21,7 @@ import { en } from '../support/session-checks.ts'
 import { chooseMode, expectNoDocumentAction, pressStep, runDocumentAction } from './support/document-actions.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const ADAM = 'admin@acme.test'
 const EDDIE = 'editor@acme.test'
@@ -68,7 +69,7 @@ async function fillExamples(card: Locator): Promise<void> {
 }
 
 async function openChecks(page: Page): Promise<void> {
-  await page.locator('[data-side-panel-tab="checks"]').click()
+  await openPanel(page, 'checks')
   await expect(page.locator('[data-checks-panel]')).toHaveAttribute('data-checks-status', 'ready', { timeout: 15_000 })
 }
 
@@ -253,7 +254,7 @@ test('in Suggesting the targets are one suggestion, and the constraints document
   })
 
   await test.step('accepted, the section is in the document', async () => {
-    await eddie.locator('[data-side-panel-tab="suggestions"]').click()
+    await openPanel(eddie, 'suggestions')
     await eddie.locator('[data-suggestion-accept]').first().click()
     await untilStored(team, documentId, (md) => md.includes('_Quality target: ') && md.includes('**Kind of system:** Web shop'), 'the accepted targets')
   })

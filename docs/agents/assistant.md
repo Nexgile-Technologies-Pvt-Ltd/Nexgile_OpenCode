@@ -64,6 +64,13 @@ assistant does not make one up. It looks in the [ready connections](ready-connec
 The card says what this project has. Whether an account is connected is known in the Console of the Runtime, where an administrator connects
 it. The assistant says "propose" and never "connected". The two tools and the card are there while `studio.gaps.cnx` is on.
 
+## When a step needs a few lines of code
+
+Where Studio offers [steps with code](scripts.md) (the switch `studio.gaps.sbx`), or when the package has one already, the assistant may write
+one for what an expression, a rule and a step of the kind `data` cannot work out. Then it can read a part of the guide of its own, `scripts`:
+the fields of the step, what the code gets, gives and can use, and its limits. Limits and approvals never go into code. It says that a second
+person has to read the code before a release, and adds a test that goes through it. It never runs the code: the person does so with **Try it**.
+
 ## When tests did not pass
 
 The page [Releases](studio-releases.md#test-reports) has the button **Propose a fix** at a report in which cases did not pass. It writes the

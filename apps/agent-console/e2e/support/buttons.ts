@@ -135,7 +135,7 @@ async function approval(bench: Bench, context: BrowserContext, more: object = {}
 /** A card in a conversation that waits for a yes of the person who talks. */
 async function talkCard(bench: Bench, context: BrowserContext) {
   const number = invoice()
-  const talk = await talking(bench, context, `Please pay 20.00 back for ${number}`, { area: 'lounge', invoices: { [number]: '20.00' } })
+  const talk = await talking(bench, context, `Please pay 20.00 back for ${number}`, { area: 'talk-two', invoices: { [number]: '20.00' } })
   const button = (name: string): Locator => talk.card('Book a refund: EUR 20.00').getByRole('button', { name, exact: true })
   await read(button('Yes, do it'))
   return { ...talk, button, decisions: async (): Promise<number> => (await answerOf(talk, 1)).parts.find(({ kind }: { kind: string }) => kind === 'approval').decisions.length }
@@ -217,6 +217,19 @@ async function inDialog(page: Page, button: Locator | null, label: string, confi
   return { written, words: 'For a good reason.', button: () => dialog(page).getByRole('button', { name: confirm }) }
 }
 
+/** What a workflow keeps for one customer, or the list of what it has seen, open on the page. */
+async function kept(bench: Bench, context: BrowserContext, what: { name: 'letters-of-customer' | 'seen'; value: unknown; key?: string }) {
+  const { id } = await bench.tell('kept', what)
+  const opened = await at(bench, context, 'mailroom', `memory/values/${id}`, ['operator'])
+  await settled(opened.page)
+  /** Null: it is deleted. */
+  const now = async (): Promise<any> => {
+    const answer = await opened.page.request.get(`${bench.address}/api/v1/areas/mailroom/kept/${id}`)
+    return answer.status() === 404 ? null : answer.json()
+  }
+  return { ...opened, now }
+}
+
 /** What an agent remembers about a customer of its own: two entries, open on the page. */
 async function memory(bench: Bench, context: BrowserContext) {
   const { id } = await bench.tell('remembered', { value: unique('C'), texts: ['Wants letters on paper.', 'Pays late.'] })
@@ -280,6 +293,30 @@ async function mcpServer(bench: Bench, context: BrowserContext, { isThere = fals
   const written = (): Locator => main(page).getByLabel('Reason, for the record')
   const one = async (): Promise<any> => (await opened.get('mcp-servers')).connections.find(({ name }: { name: string }) => name === connection)
   return { ...opened, connection, one, written, tool: main(page).getByRole('region', { name: /^Tools/ }).getByRole('switch').first() }
+}
+
+const channelRow = (page: Page): Locator => main(page).getByRole('region', { name: 'The channels of this area' }).getByRole('listitem')
+async function fillTeams(box: Locator, { appId, tenant, secret }: Record<string, string>): Promise<void> {
+  await box.getByLabel('Microsoft App ID').fill(appId!)
+  await box.getByLabel('Tenant').fill(tenant!)
+  await box.getByLabel('Name of the bot').fill('Finance agents')
+  await box.getByLabel('Secret of the bot, never shown again').fill(secret!)
+  await box.getByRole('checkbox', { name: /^Help desk/ }).check()
+}
+/** The box in which Microsoft Teams is set up, in an area of its own. */
+async function teams(bench: Bench, context: BrowserContext, isThere = false) {
+  const bot = await bench.tell('teamsBot', { area: 'quay' })
+  const { appId, tenant, secret } = bot
+  const { page, get } = await at(bench, context, 'quay', 'channels?open=teams', ['administrator'], {
+    async first(send) {
+      const now = async (): Promise<{ from: string | null; change: number | null }> => (await context.request.get(`${bench.address}/api/v1/areas/quay/channels/teams`)).json()
+      const { from, change } = await now()
+      if (from !== null) await send('POST', 'settings/channels.teams/back', { to: 0, replaces: change, reason: 'For a test' })
+      if (isThere) await send('PUT', 'channels/teams', { settings: { appId, tenant, name: 'Finance agents', agents: ['help.desk'] }, secrets: { secret }, replaces: (await now()).change, reason: 'For a test' })
+    },
+  })
+  await settled(page)
+  return { page, bot, box: main(page).getByRole('region', { name: isThere ? 'Microsoft Teams' : 'Add Microsoft Teams', exact: true }), one: () => get('channels/teams') }
 }
 
 /** A service over HTTP with a password (#2021), with its page open. `isThere`: it is saved already. */
@@ -352,7 +389,88 @@ async function waitingChange(bench: Bench, context: BrowserContext) {
   return { ...opened, waiting: (): Locator => main(opened.page).getByRole('region', { name: 'Waits for another administrator' }) }
 }
 
+/** An agent of its own in the area where work is judged, open on the page "What is judged". `isJudged`: it has its entry there. */
+async function judgedAgent(bench: Bench, context: BrowserContext, { isJudged = false } = {}) {
+  const [area, name] = ['refrain', unique('desk')]
+  await bench.tell('service', { area, name, agents: { [name]: name } })
+  const opened = await at(bench, context, area, 'overview', ['administrator'])
+  if (isJudged) await bench.tell('settings', { area, by: opened.id, changes: [{ name: `quality.${name}`, value: { package: name, agent: name, judges: [{ judge: 'polite' }], percent: 5, atMost: 20, money: '1.00' }, reason: 'For the handbook' }] })
+  await opened.page.goto(`${bench.address}/areas/${area}/quality/judged`)
+  await settled(opened.page)
+  const saved = async (): Promise<any> => (await opened.get('quality')).agents.find((one: any) => one.package === name && one.setting !== null)
+  return { ...opened, name, saved, entry: main(opened.page).getByRole('listitem').filter({ has: opened.page.getByRole('heading', { name }) }) }
+}
+
+/** A run that is over, open on its page. `line`: the person has said that it was not good, and why. */
+async function runToMark(bench: Bench, context: BrowserContext, line?: string) {
+  const [area, name] = ['refrain', unique('desk')]
+  await bench.tell('service', { area, name, agents: { [name]: name } })
+  const { runs: [run] } = await bench.tell('judged', { area, runs: [{ agent: name, number: unique('ticket') }] })
+  const opened = await at(bench, context, area, `runs/${run}`, ['operator'], { first: async (send) => line !== undefined && send('PUT', `runs/${run}/mark`, { good: false, why: line }) })
+  const place = main(opened.page).getByRole('region', { name: 'How good was it?' })
+  await expect(place.getByRole('button', { name: 'Good', exact: true })).toBeVisible()
+  await settled(opened.page)
+  const mine = async (): Promise<any> => (await opened.get(`runs/${run}/quality`)).marks.find((one: any) => one.isMine)
+  return { ...opened, place, mine, thumb: (name: string) => place.getByRole('button', { name, exact: true }) }
+}
+
 export const BUTTONS: Record<string, PressedButton> = {
+  'an agent whose work is judged': {
+    route: 'settings.set',
+    hears: /^It is on\. Its runs of yesterday are judged now/,
+    async open(bench, context) {
+      const { page, name, saved, entry } = await judgedAgent(bench, context)
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Judge an agent' }), 'Reason, for the record', 'Turn it on')
+      await dialog(page).getByLabel('Which agent').selectOption({ label: `${name} (Customer service)` })
+      await dialog(page).getByRole('checkbox', { name: 'Speaks with respect' }).check()
+      return { page, ...form, shows: () => expect(entry).toContainText('Speaks with respect'), count: async () => ((await saved()) ? 1 : 0) }
+    },
+  },
+  'how the work of an agent is judged': {
+    route: 'settings.set',
+    hears: /^It is changed, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, saved, entry } = await judgedAgent(bench, context, { isJudged: true })
+      const form = await inDialog(page, entry.getByRole('button', { name: 'Change', exact: true }), 'Reason, for the record', 'Save')
+      await dialog(page).getByLabel('At most, a day').fill('30')
+      return { page, ...form, shows: () => expect(entry).toContainText('at most 30'), count: async () => ((await saved()).setting.atMost === 30 ? 1 : 0) }
+    },
+  },
+  'an agent whose work is judged no longer': {
+    route: 'settings.back',
+    hears: /^It is off\. The scores of the past stay\./,
+    async open(bench, context) {
+      const { page, saved, entry } = await judgedAgent(bench, context, { isJudged: true })
+      const form = await inDialog(page, entry.getByRole('button', { name: 'Turn it off' }), 'Reason, for the record', 'Turn the judging off')
+      return { page, ...form, shows: () => expect(entry).toHaveCount(0), count: async () => ((await saved()) ? 0 : 1) }
+    },
+  },
+  'a thumb for a run': {
+    route: 'quality.mark',
+    hears: /^Thank you\. You said that it was not good\./,
+    async open(bench, context) {
+      const { page, place, mine, thumb } = await runToMark(bench, context)
+      return { page, button: () => thumb('Not good'), shows: () => expect(place.getByRole('button', { name: 'Not good', pressed: true })).toBeVisible(), count: async () => ((await mine()) ? 1 : 0) }
+    },
+  },
+  'the line beside a thumb': {
+    route: 'quality.mark',
+    hears: /^The line is saved\./,
+    async open(bench, context) {
+      const { page, place, mine, thumb } = await runToMark(bench, context, 'Too long')
+      const written = (): Locator => place.getByLabel('Why, in one line')
+      await written().fill(KEEPS)
+      return { page, button: () => thumb('Save the line'), written, words: KEEPS, shows: () => expect(place.getByRole('paragraph').filter({ hasText: 'The line is saved.' })).toBeVisible(), count: async () => ((await mine()).why === KEEPS ? 1 : 0) }
+    },
+  },
+  'a thumb that is taken back': {
+    route: 'quality.unmark',
+    hears: /^You took it back\./,
+    async open(bench, context) {
+      const { page, place, mine, thumb } = await runToMark(bench, context, 'Too long')
+      return { page, button: () => thumb('Not good'), shows: () => expect(place.getByRole('button', { pressed: true })).toHaveCount(0), count: async () => ((await mine()) ? 0 : 1) }
+    },
+  },
   'yes to an approval': {
     route: 'approvals.decide',
     hears: /^You said yes to “Book the refund: EUR 800\.00”\.|^Your answer arrived\./,
@@ -736,6 +854,52 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: () => expect(page.getByRole('heading', { level: 1, name: 'Ready connections' })).toBeVisible(), count: async () => ((await isThere()) ? 0 : 1) }
     },
   },
+  'a chat program that is added': {
+    route: 'channels.save',
+    hears: /^Microsoft Teams is added\.$/,
+    async open(bench, context) {
+      const { page, bot, box, one } = await teams(bench, context)
+      await fillTeams(box, bot)
+      const form = await inDialog(page, box.getByRole('button', { name: 'Add it' }), 'Reason, for the record', 'Add it')
+      return { page, ...form, shows: () => expect(channelRow(page)).toContainText('Works'), count: async () => ((await one()).isReady ? 1 : 0) }
+    },
+  },
+  'settings of a chat program': {
+    route: 'channels.save',
+    hears: /^The settings of Microsoft Teams are saved, and hold within five seconds\.$/,
+    async open(bench, context) {
+      const { page, box, one } = await teams(bench, context, true)
+      await box.getByLabel('Name of the bot').fill('Quay agents')
+      const form = await inDialog(page, box.getByRole('button', { name: 'Save', exact: true }), 'Reason, for the record', 'Save now')
+      return { page, ...form, shows: () => expect(box.getByText('You have changed something here. It is not saved yet.')).toHaveCount(0), count: async () => ((await one()).settings.name === 'Quay agents' ? 1 : 0) }
+    },
+  },
+  'another secret of a bot': {
+    route: 'channels.put_secret',
+    hears: /^The new secret is kept\. The table shows whether Microsoft Teams takes it\.$/,
+    // nobody can read a secret back, so a page cannot see whether this one arrived
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, bot, box, one } = await teams(bench, context, true)
+      const replace = box.getByRole('button', { name: 'Replace: Secret of the bot' })
+      await replace.click()
+      await box.getByLabel('Secret of the bot, never shown again').fill(bot.secret)
+      await box.getByRole('button', { name: 'Keep the new secret' }).click()
+      const since = async (): Promise<string> => (await one()).secrets[0].changedAt
+      const before = await since()
+      // a second time does no harm: it counts whether there is one
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Keep it' }), shows: () => expect(replace).toBeVisible(), count: async () => Number((await since()) !== before) }
+    },
+  },
+  'a chat program that is removed': {
+    route: 'settings.back',
+    hears: /^Microsoft Teams is removed\. Nobody gets an answer there any more\.$/,
+    async open(bench, context) {
+      const { page, box, one } = await teams(bench, context, true)
+      const form = await inDialog(page, box.getByRole('button', { name: 'Remove', exact: true }), 'Reason, for the record', 'Remove it now')
+      return { page, ...form, shows: () => expect(channelRow(page)).toHaveCount(0), count: async () => ((await one()).from === null ? 1 : 0) }
+    },
+  },
   'a new budget': {
     route: 'settings.set',
     hears: /^The budget is made, and holds within five seconds\./,
@@ -1060,6 +1224,38 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, entries } = await memory(bench, context)
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Delete everything' }), 'Why?', 'Delete everything')
       return { page, ...form, shows: () => expect(page.getByLabel('A word, or the number of a customer')).toBeVisible(), count: async () => ((await entries()) === null ? 1 : 0) }
+    },
+  },
+  'a value of a workflow that is corrected': {
+    route: 'kept.correct',
+    hears: /^The value is corrected\./,
+    async open(bench, context) {
+      const { page, now } = await kept(bench, context, { name: 'letters-of-customer', value: 6, key: unique('C') })
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Correct' }), 'Why?', 'Save')
+      const written = (): Locator => dialog(page).getByLabel('New value')
+      await written().fill('4')
+      return { page, ...form, written, words: '4', shows: async () => { await expect(dialog(page)).toHaveCount(0); await expect(main(page).getByRole('figure')).toContainText('4') }, count: async () => (await now()).changes.filter((one: any) => one.by !== null).length }
+    },
+  },
+  'an entry that is taken out of a long list': {
+    route: 'kept.delete_entry',
+    hears: /^The entry is taken out\./,
+    async open(bench, context) {
+      const print = unique('paper')
+      const { page, now } = await kept(bench, context, { name: 'seen', value: [print, unique('paper')] })
+      await page.getByLabel('Is this in the list?').fill(print)
+      await page.getByRole('button', { name: 'Look' }).click()
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Take it out' }), 'Why?', 'Take it out')
+      return { page, ...form, shows: isGone(() => main(page).getByRole('button', { name: 'Take it out' })), count: async () => (await now()).changes.filter((one: any) => one.by !== null).length }
+    },
+  },
+  'a value of a workflow that is deleted': {
+    route: 'kept.delete',
+    hears: /^The value is deleted\./,
+    async open(bench, context) {
+      const { page, now } = await kept(bench, context, { name: 'letters-of-customer', value: 6, key: unique('C') })
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Delete' }), 'Why?', 'Delete it')
+      return { page, ...form, shows: () => expect(page.getByLabel('A word, or the number of a customer')).toBeVisible(), count: async () => ((await now()) === null ? 1 : 0) }
     },
   },
   'a changed source that is still right': {
@@ -1392,6 +1588,34 @@ export const BUTTONS: Record<string, PressedButton> = {
       const written = (): Locator => dialog(page).getByLabel('Why? It stands in the record.')
       await written().fill('The new server is there')
       return { page, written, words: 'The new server is there', button: () => dialog(page).getByRole('button', { name: 'Save' }), shows: says(page, 'Saved. It holds within five seconds.'), count: change }
+    },
+  },
+  'the check of the cloud that is saved': {
+    route: 'settings.set',
+    hears: /^Saved\. It holds within five seconds\.$/,
+    async open(bench, context) {
+      const { page, change } = await checks(bench, context)
+      const card = main(page).getByRole('region', { name: 'Check of your cloud' })
+      await card.getByRole('switch', { name: 'Azure AI Content Safety' }).check()
+      await card.getByRole('button', { name: 'Save' }).click()
+      const written = (): Locator => dialog(page).getByLabel('Why? It stands in the record.')
+      await written().fill('We pay for it already')
+      return { page, written, words: 'We pay for it already', button: () => dialog(page).getByRole('button', { name: 'Save' }), shows: says(page, 'Saved. It holds within five seconds.'), count: change }
+    },
+  },
+  'a test of a service of the cloud': {
+    route: 'checks.test',
+    hears: /^It answered in \d+ ms\./,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page } = await at(bench, context, AREA, 'overview', ['administrator'])
+      const times = async (): Promise<number> => (await bench.tell('cloudTests', {})).times
+      const before = await times()
+      const card = main(page).getByRole('region', { name: 'Check of your cloud' })
+      await card.getByText('Where they are asked, and a test').click()
+      await settled(page)
+      // two of them do no harm: it counts whether there is one
+      return { page, button: () => card.getByRole('button', { name: 'Test “Azure AI Content Safety”' }), shows: says(page, 'It answered in'), count: async () => Number((await times()) > before) }
     },
   },
   'a change of the checks of the company that another administrator agrees to': {

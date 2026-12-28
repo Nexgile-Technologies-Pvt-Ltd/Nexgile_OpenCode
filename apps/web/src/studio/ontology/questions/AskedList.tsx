@@ -41,7 +41,7 @@ export function AskedList({ snapshot: { asked, error, reading }, open, hrefOf, o
       <div role="search" className="border-b border-border px-3 py-3 sm:px-4">
         <label htmlFor={id} className="sr-only">{t('studio.map.questions.list.find')}</label>
         <div className="relative">
-          <Search aria-hidden="true" className="pointer-events-none absolute inset-s-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary" />
+          <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary" />
           <input id={id} type="search" dir="auto" maxLength={200} value={words} placeholder={t('studio.map.questions.list.find')} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-9 w-full ps-8.5`} data-find-asked="" />
         </div>
       </div>

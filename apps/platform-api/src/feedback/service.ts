@@ -65,6 +65,7 @@ import {
   type StoredSubmitter,
   type ThemeRow,
 } from './store.ts'
+import { liveFromStatus, toldBefore } from './live.ts'
 import { queueThemeVerdicts, queueVerdictOfLink, queueVerdictsOfReport } from './verdict-queue.ts'
 
 /** What the service writes besides the tables: the audit sink, the clock, the request's id, the counters and the log. */
@@ -130,13 +131,14 @@ const blankToUndefined = (s: string | undefined): string | undefined => {
  * The public form: a signed-in member when the form takes no anonymous posts (who they are is known, so the name and
  * email typed are not kept), else an outsider with the name and email they chose to give.
  */
-export function formIntake(memberUserId: string | null, typed: { name?: string; email?: string }): Intake {
+export function formIntake(memberUserId: string | null, typed: { name?: string; email?: string; agreed?: boolean }, now: number): Intake {
   if (memberUserId) return { ...memberIntake(memberUserId), source: 'web_form' }
   const name = blankToUndefined(typed.name && withoutBidiControls(typed.name))
   const email = blankToUndefined(typed.email)
   return {
     source: 'web_form',
-    submitter: { kind: 'external', ...(name ? { name } : {}), ...(email ? { email } : {}) },
+    // FDB-3: the form says what the address is for; one from a page that did not say it is never written to
+    submitter: { kind: 'external', ...(name ? { name } : {}), ...(email ? { email } : {}), ...(email && typed.agreed === true ? { agreedAt: new Date(now).toISOString() } : {}) },
     eventSource: 'system',
     actorUserId: null,
     auditActor: { type: 'anonymous', id: null },
@@ -382,7 +384,10 @@ export async function updateTheme(tx: OrgTx, env: FeedbackEnv, actor: FeedbackAc
   if (fields.length === 0) return row
   if (labels) await setThemeLabels(tx, row.id, labels)
   const next = await writeTheme(tx, row.id, { title, description, status, type, priority, featureId, assigneeId, brief }, new Date(env.now()))
-  if (status !== row.status) await markCaseShipped(tx, row.id, status, new Date(env.now()))
+  if (status !== row.status) {
+    await markCaseShipped(tx, row.id, status, new Date(env.now()))
+    await liveFromStatus(tx, { feedback: env }, actor, row, status)
+  }
   await env.audit.record(
     {
       action: 'feedback.theme_updated',
@@ -485,7 +490,7 @@ export async function removeQuote(tx: OrgTx, env: FeedbackEnv, actor: FeedbackAc
   await auditQuote(tx, env, actor, 'feedback.quote_removed', quote)
 }
 
-/** Turn the form on or off, allow or refuse anonymous posts, change its intro. Answers the form as stored. */
+/** Turn the form on or off, allow or refuse anonymous posts, change its intro, let messages go out by themselves (FDB-3). Answers the form as stored. */
 export async function updateForm(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, projectId: string, input: UpdateFeedbackFormBody): Promise<FormRow> {
   const problem = checkFormIntro(input.intro)
   if (problem) throw invalidFeedback([problem])
@@ -495,15 +500,19 @@ export async function updateForm(tx: OrgTx, env: FeedbackEnv, actor: FeedbackAct
   const enabled = input.enabled ?? row.enabled
   const allowAnonymous = input.allowAnonymous ?? row.allowAnonymous
   const introChanged = intro !== row.intro
-  if (enabled === row.enabled && allowAnonymous === row.allowAnonymous && !introChanged) return row
-  const next = await writeForm(tx, projectId, { token: row.token, enabled, allowAnonymous, intro, updatedBy: actor.userId }, now)
+  const tellByItself = input.tellByItself ?? row.tellByItself
+  if (tellByItself && !row.tellByItself && !(await toldBefore(tx, projectId))) {
+    throw new ApiError('conflict', 'The first message is sent by a person: after that the next ones may go out by themselves.', { details: { reason: 'not_told_before' } })
+  }
+  if (enabled === row.enabled && allowAnonymous === row.allowAnonymous && tellByItself === row.tellByItself && !introChanged) return row
+  const next = await writeForm(tx, projectId, { token: row.token, enabled, allowAnonymous, intro, tellByItself, updatedBy: actor.userId }, now)
   await env.audit.record(
     {
       action: 'feedback.form_changed',
       orgId: tx.orgId,
       target: { type: 'spec_project', id: projectId },
       outcome: 'success',
-      details: { project_id: projectId, enabled, allowAnonymous, introChanged },
+      details: { project_id: projectId, enabled, allowAnonymous, introChanged, tellByItself },
       ...personAudit(env, actor),
     },
     tx,
@@ -516,7 +525,7 @@ export async function updateForm(tx: OrgTx, env: FeedbackEnv, actor: FeedbackAct
 export async function rotateForm(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, projectId: string): Promise<FormRow> {
   const now = new Date(env.now())
   const row = await ensureForm(tx, projectId, now)
-  const next = await writeForm(tx, projectId, { token: newFormToken(), enabled: row.enabled, allowAnonymous: row.allowAnonymous, intro: row.intro, updatedBy: actor.userId }, now)
+  const next = await writeForm(tx, projectId, { token: newFormToken(), enabled: row.enabled, allowAnonymous: row.allowAnonymous, intro: row.intro, tellByItself: row.tellByItself, updatedBy: actor.userId }, now)
   await env.audit.record(
     { action: 'feedback.form_rotated', orgId: tx.orgId, target: { type: 'spec_project', id: projectId }, outcome: 'success', details: { project_id: projectId }, ...personAudit(env, actor) },
     tx,

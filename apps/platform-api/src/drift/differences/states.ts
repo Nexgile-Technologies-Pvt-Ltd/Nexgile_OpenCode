@@ -16,6 +16,7 @@ import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { recordSpecsEvent, type SpecsEvent, type SpecsEventContext } from '../../specs/activity.ts'
 import { askToMark, askToWithdraw } from './queue.ts'
 import type { DifferenceRow } from './store.ts'
+import { assign } from './who.ts'
 
 /** Who made a change, as the project's activity and the audit row have it. */
 export type Who = Pick<SpecsEvent, 'source' | 'actorUserId' | 'sourceRef' | 'chainDepth' | 'meta'>
@@ -70,13 +71,17 @@ export async function endDifference(tx: OrgTx, events: SpecsEventContext, who: W
   })
 }
 
-/** It is open as on its first day: an earlier answer, whom somebody asked and what came of it are in the activity. */
-export async function openAgain(tx: OrgTx, events: SpecsEventContext, who: Who, difference: DifferenceRow, by: DifferenceReopener, at: Date, told = false): Promise<void> {
+/**
+ * It is open as on its first day: an earlier answer, whom somebody asked and what came of it are in the activity, and the rule says again who
+ * is asked (who.ts). `knows`: whoever opens it needs no message when they are asked themselves.
+ */
+export async function openAgain(tx: OrgTx, events: SpecsEventContext, who: Who, difference: DifferenceRow, by: DifferenceReopener, at: Date, knows: string | null = null): Promise<void> {
   await tx.named('drift.differences.open_again')`
     update drift_differences set state = 'open', asked_user_id = null, asked_by = null, asked_at = null, asked_words = null, decided_by = null, decided_at = null, decide_reason = null, right_position = null,
-      work_item_id = null, suggestion_ids = '{}', changes_job_id = null, changes_problem = null, ended_at = null, ended_why = null, ended_repository_id = null, ended_commit = null, ended_document_id = null, ended_revision = null, same_as = null,
-      reopened_by = ${by}, reopened_at = ${at}, told_at = ${told ? at : null}, ${changed(tx, at)}
+      work_item_id = null, open_point_id = null, suggestion_ids = '{}', changes_job_id = null, changes_problem = null, ended_at = null, ended_why = null, ended_repository_id = null, ended_commit = null, ended_document_id = null, ended_revision = null, same_as = null,
+      reopened_by = ${by}, reopened_at = ${at}, ${changed(tx, at)}
     where org_id = ${tx.orgId} and id = ${difference.id}`
+  await assign(tx, difference.projectId, [difference.id], at, knows)
   if (difference.changesJobId) await askToWithdraw(tx, { differenceId: difference.id, jobId: difference.changesJobId })
   await recordOf(tx, events, who, difference, 'specs.difference.reopened', { was: difference.state, by })
 }

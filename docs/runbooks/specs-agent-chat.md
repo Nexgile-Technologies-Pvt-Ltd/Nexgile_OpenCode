@@ -262,6 +262,21 @@ into a problem, they are the person's.
 - **A helper's call is refused**: `mcp_tool_calls_total{outcome="forbidden"}` counts what its token may not call. That is the
   design: the token (`oauth_tokens.agent_chat_helper`) gets only what reads.
 
+### Going on in a new chat
+
+A chat that goes on from another one (LIV-6) has `continued_from`, and begins with a question and an answer with `is_summary`: the
+answer is the summary of the old chat, written by the project's quick model from `summary-turn.ts`'s prompt without any tool. It is an
+answer like any other: its watchdog, its cost, one of the person's day. `specs.agent_chat.went_on` in the log names both chats. Never
+select the text of a summary to look into a problem: it is the person's.
+
+- **Summaries fail**: count them as the organisation:
+  `select status, error_code, count(*) from spec_agent_chat_messages where is_summary and role = 'agent' and created_at > now() - interval '1 day' group by 1, 2;`.
+  `turn_failed` with a runner that answered means that the model wrote nothing; the other codes are those of any answer (above). The new
+  chat works without one, and going on again from the old chat has it written again into the same chat.
+- **The quick model writes poor summaries**: it is the first small model of the default connection
+  (`models.ts` `pickQuickModel`). Take it off the connection, or allow another one, and the next summary is written by that or by the
+  default model. The person can correct a summary before their first question.
+
 ### Queued and steered messages
 
 A message sent while an answer streams (AGT-9) is a `person` row with `delivery` `queue` or `steer` and `queued_at`:

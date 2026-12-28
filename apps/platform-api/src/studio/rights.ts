@@ -47,10 +47,10 @@ export const noProjectRight = (action: string, projectId: string): AuthzRefusal 
  * passed over: the caller does not find it either, and says so.
  */
 export async function requireInProjects(tx: OrgTx, action: StudioAction, projectIds: readonly string[], { userId, role }: { userId: string; role: OrgRole }): Promise<void> {
-  const rows = await tx.named('studio.rights_in_projects')<{ id: string; access: StudioProjectAccessKind; may: number | null }>`
-    select p.id::text as id, r.access, r.may::int as may from unnest(${uuidArray([...new Set(projectIds)])}::uuid[]) p(id) cross join lateral studio_project_right(p.id, ${userId}::uuid) r`
-  for (const { id, access, may } of rows) {
-    const grant = grantOf(access, may, role)
+  const rows = await tx.named('studio.rights_in_projects')<{ id: string; access: StudioProjectAccessKind; inUnit: boolean; may: number | null }>`
+    select p.id::text as id, r.access, r.in_unit as "inUnit", r.may::int as may from unnest(${uuidArray([...new Set(projectIds)])}::uuid[]) p(id) cross join lateral studio_project_grant(p.id, ${userId}::uuid) r`
+  for (const { id, may, ...project } of rows) {
+    const grant = grantOf(project, may, role)
     if (grant && !studioRightAllows(grant, action)) throw noProjectRight(action, id)
   }
 }

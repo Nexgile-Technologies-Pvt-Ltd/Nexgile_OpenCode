@@ -21,20 +21,32 @@
  * - axe on the list with a menu open and on the Rename dialog; at 320 px the list and its menu fit without a sideways
  *   scroll.
  *
+ * LIV-6 (#1898), on the new screens (`specs.new_screens`): the ring at the chat's menu says for five chats of different length
+ * what the platform says, and the line stands exactly before the first message the agent gets; the offer at 80 % comes once. **Go
+ * on in a new chat** makes one new chat, also pressed twice at a slow server; its summary comes as it is written, after a reload
+ * and in a second tab too, is corrected (links by their names; empty and too long say so; a failure keeps the text) and is closed by
+ * the first question; stopped and failed ones say so, and are written again into the same chat. 320 to 1440 pixels, light and
+ * dark, beside a document, as a copy on a work item, and with the switch off. The last test has a real turn write the summary of
+ * sixty messages with a scripted model.
+ *
  * BRN-1.2 (#706) ends answers the same way to check what Reverse engineering answers with: a ```mermaid block is code
  * while the answer streams and drawn once it is done (its source under Diagram source), and feature document proposals
  * (`proposals` written to the answer's row) are created under the parent they name when it exists, else at the top.
  */
 import { readFileSync } from 'node:fs'
-import type { Locator, Page } from '@playwright/test'
+import type { Browser, Locator, Page } from '@playwright/test'
 import type { AgentChat } from '@nexgile/platform-client'
 import { platformScript, setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import type { ScriptedModel } from '../support/fixtures.ts'
+import type { ScriptedModel, StartScriptedModel } from '../support/fixtures.ts'
+import type { ConsoleGuard } from '../support/guards.ts'
+import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { steady } from '../support/waits.ts'
+import { answerPlayer } from './support/answer-progress.ts'
+import { finishCiting } from './support/chat-turns.ts'
 import { editorSpec, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -568,5 +580,475 @@ test.describe('BRN-1.2: what Reverse engineering answers with (a diagram, featur
     await expect(viewerClient.call('specs.agentChats.apply', { params: { orgId: team.orgId, chatId: own.chat.id, messageId: answered.id }, body: { proposalId: 'p1' } }, { idempotencyKey: crypto.randomUUID() })).rejects.toMatchObject({ status: 403 })
     const after = (await clientOf(team, team.people[ANA]!).call('specs.features.tree', { params: { orgId: team.orgId, projectId } })).items as Array<{ name: string }>
     expect(after.map((n) => n.name)).not.toContain('refunds')
+  })
+})
+
+test.describe('LIV-6: how much of a chat the agent still knows, and going on in a new one', () => {
+  interface Given {
+    browser: Browser
+    specsTeam: SpecsTeamBuilder
+    scriptedModel: StartScriptedModel
+    consoleGuard: ConsoleGuard
+  }
+  interface World {
+    team: SpecsTeam
+    target: EditorSpec
+    page: Page
+    call: ReturnType<typeof clientOf>['call']
+  }
+
+  /** Where the stack has runners, a real turn must not write into the answers that are ended here: its model never answers. */
+  async function world({ browser, specsTeam, scriptedModel, consoleGuard }: Given, key: string): Promise<World> {
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+    consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+    team.people[ANA]!.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+    const target = await setUp(team, await scriptedModel(() => ({ content: '', holdUntil: new Promise<void>(() => undefined) }), { reply: 'ok' }), key)
+    await setNewScreens(team, true)
+    const page = team.people[ANA]!.page
+    await page.setViewportSize({ width: 1280, height: 900 })
+    return { team, target, page, call: clientOf(team, team.people[ANA]!).call }
+  }
+
+  const summary = (page: Page) => page.locator('[data-chat-summary]')
+  const ring = (page: Page) => page.locator('[data-chat-memory]')
+  const panel = (page: Page) => page.locator('[data-chat-memory-panel]')
+  const goOnIn = (scope: Locator) => scope.locator('[data-chat-go-on]')
+  const line = (page: Page) => page.locator('[data-chat-memory-line]')
+  const offer = (page: Page) => page.locator('[data-chat-offer]')
+  const box = (page: Page) => chatPage(page).locator('[data-chat-question]')
+  const chatOf = (page: Page) => new URL(page.url()).searchParams.get('chat')!
+  const askPage = ({ team, target }: World, chatId: string) => `${specsPaths.project(team.orgSlug, target.project.key)}/ask?chat=${chatId}`
+  const memoryOf = ({ team, call }: World, chatId: string) => call('specs.agentChats.memory', { params: { orgId: team.orgId, chatId } })
+  const chatsOf = async ({ team, target }: World) => listOf(team, ANA, target.project.id, 'include')
+
+  /** A chat that begins with a real question, and has `texts` after it: questions and answers in turn, a minute apart. */
+  async function longChat({ team, target }: World, title: string, texts: readonly string[]): Promise<string> {
+    const { chat } = await startChat(team, ANA, target.project.id, title)
+    await finishAnswer(chat.id, 'Let us begin.')
+    if (texts.length > 0) {
+      const rows = texts.map((text, i) => `(${literal(crypto.randomUUID())}, ${literal(team.orgId)}, ${literal(chat.id)}, '${i % 2 === 0 ? 'person' : 'agent'}', ${literal(text)}, 'done', now() - interval '${texts.length - i} minutes', now())`)
+      await systemSql([
+        `update spec_agent_chat_messages set created_at = created_at - interval '1 day' where chat_id = ${literal(chat.id)}`,
+        `insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, created_at, finished_at) values ${rows.join(', ')}`,
+      ])
+    }
+    return chat.id
+  }
+  const words = (n: number, chars: number) => `Message ${n}. ${'A basket is kept for thirty days. '.repeat(Math.ceil(chars / 34))}`.slice(0, chars)
+
+  /** The ring says what the platform says, and the line stands exactly before the message that the platform names. */
+  async function saysWhatThePlatformSays(w: World, chatId: string): Promise<{ usedPercent: number; knownPercent: number }> {
+    const memory = await memoryOf(w, chatId)
+    await expect(ring(w.page)).toHaveAttribute('data-chat-memory', String(memory.usedPercent), { timeout: 15_000 })
+    await expect(ring(w.page)).toHaveAttribute('data-memory-known', String(memory.knownPercent))
+    await expect(ring(w.page)).toContainText(`${memory.usedPercent}%`)
+    if (memory.firstKnownMessageId === null) await expect(line(w.page)).toHaveCount(0)
+    else {
+      const { messages } = await w.call('specs.agentChats.get', { params: { orgId: w.team.orgId, chatId } })
+      const at = messages.findIndex((m) => m.id === memory.firstKnownMessageId)
+      const [before, after] = await line(w.page).evaluate((el) => [el.previousElementSibling?.textContent ?? '', el.nextElementSibling?.textContent ?? ''])
+      expect(before).toContain(messages[at - 1]!.text.slice(0, 12))
+      expect(after).toContain(messages[at]!.text.slice(0, 12))
+    }
+    return memory
+  }
+
+  test('the ring, the line and the offer: five chats of different length, by keyboard, after a reload, in a second tab', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    test.setTimeout(300_000)
+    const w = await world({ browser, specsTeam, scriptedModel, consoleGuard }, 'MEM')
+    const { page, team } = w
+    const chats = {
+      short: await longChat(w, 'How long is a basket kept?', []),
+      half: await longChat(w, 'Half of it', Array.from({ length: 10 }, (_, i) => words(i, 2_500))),
+      nearly: await longChat(w, 'Nearly full', Array.from({ length: 17 }, (_, i) => words(i, 2_500))),
+      over: await longChat(w, 'More than it can hold', Array.from({ length: 40 }, (_, i) => words(i, 2_500))),
+      // one long message each, as a pasted text is
+      two: await longChat(w, 'One very long message', [words(1, 8_000), words(2, 20_000), 'And so?', words(4, 20_000), 'And so?', words(6, 20_000)]),
+    }
+    await openShown(page, team, askPage(w, chats.short), ring(page))
+    const shares = []
+    for (const chatId of Object.values(chats)) {
+      await openShown(page, team, askPage(w, chatId), ring(page))
+      shares.push(await saysWhatThePlatformSays(w, chatId))
+    }
+    console.log(`[liv-6] five chats, used and still known: ${shares.map((s) => `${s.usedPercent}/${s.knownPercent}`).join(', ')} %`)
+    expect(shares.map((s) => [s.usedPercent === 100, s.knownPercent === 100])).toEqual([[false, true], [false, true], [false, true], [true, false], [true, false]])
+
+    // its words, by keyboard: Enter opens them, Escape closes them and gives the focus back
+    await openShown(page, team, askPage(w, chats.half), ring(page))
+    await expect(ring(page)).not.toHaveAttribute('data-memory-full')
+    await expect(offer(page)).toHaveCount(0)
+    await expect(ring(page)).toHaveAccessibleName(`The agent knows all of this chat. ${shares[1]!.usedPercent}%`)
+    await ring(page).focus()
+    await page.keyboard.press('Enter')
+    await expect(panel(page)).toBeVisible()
+    await expect(panel(page).locator('[data-memory-words]')).toHaveText(en('specs.agent.chat.memory.knowsAll'))
+    await page.keyboard.press('Tab')
+    await expect(goOnIn(panel(page))).toBeFocused()
+    await expectNoSeriousViolations(page)
+    await page.keyboard.press('Escape')
+    await expect(panel(page)).toBeHidden()
+    await expect(ring(page)).toBeFocused()
+    // a second press closes them too, and so does one beside them
+    await ring(page).click()
+    await expect(panel(page)).toBeVisible()
+    await ring(page).click()
+    await expect(panel(page)).toBeHidden()
+    await ring(page).click()
+    await expect(panel(page)).toBeVisible()
+    await box(page).click()
+    await expect(panel(page)).toBeHidden()
+
+    // from 80 % on it is orange, and the panel offers once to go on
+    await openShown(page, team, askPage(w, chats.nearly), ring(page))
+    await expect(ring(page)).toHaveAttribute('data-memory-full', 'true')
+    await expect(offer(page)).toContainText(en('specs.agent.chat.memory.offerSoon'))
+    await expect(line(page)).toHaveCount(0)
+    await openShown(page, team, askPage(w, chats.over), ring(page))
+    await expect(offer(page)).toContainText(en('specs.agent.chat.memory.offerPart'))
+    await ring(page).click()
+    await expect(panel(page).locator('[data-memory-words]')).toHaveText(`The agent still knows ${shares[3]!.knownPercent}% of this chat.`)
+    await page.keyboard.press('Escape')
+    const second = await team.people[ANA]!.context.newPage()
+    await openShown(second, team, askPage(w, chats.over), offer(second))
+    await offer(page).locator('[data-chat-not-now]').click()
+    await expect(offer(page)).toHaveCount(0)
+    await expect(box(page)).toBeFocused()
+    await expect.poll(async () => (await memoryOf(w, chats.over)).offer).toBe(false)
+    await reloadShown(page, team, ring(page))
+    await reloadShown(second, team, ring(second))
+    for (const tab of [page, second]) {
+      await expect(line(tab)).toBeVisible()
+      await expect(offer(tab)).toHaveCount(0)
+    }
+    await second.close()
+
+    // the drawer has the same, and a chat of 200 messages is full: going on stands in place of the box
+    const full = await longChat(w, 'Two hundred messages', Array.from({ length: 198 }, (_, i) => `Message ${i}.`))
+    await openShown(page, team, askPage(w, full), ring(page))
+    await expect(chatPage(page).locator('[data-chat-full]')).toContainText('This chat is full: it has the 200 messages that a chat can hold.')
+    await expect(chatPage(page).locator('[data-chat-form]')).toHaveCount(0)
+    await expect(ring(page)).toHaveAttribute('data-memory-full', 'true')
+    await expect(offer(page)).toHaveCount(0)
+  })
+
+  test('go on in a new chat: a slow server is asked once, the summary comes as it is written, is corrected and closed by the first question; both chats link to each other', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    test.setTimeout(300_000)
+    const w = await world({ browser, specsTeam, scriptedModel, consoleGuard }, 'GON')
+    const { page, team, call, target } = w
+    const old = await longChat(w, 'The basket', ['How long is it kept?', 'For thirty days.', 'And for guests?', 'Guests keep it for one day.'])
+    await openShown(page, team, askPage(w, old), ring(page))
+
+    // every answer of the server takes three seconds: a waiting state, and pressed twice it is made once
+    let asked = 0
+    await page.route(/\/agent-chats\/[^/]+\/continue$/, async (route) => {
+      asked++
+      const answer = await route.fetch()
+      await new Promise((done) => setTimeout(done, 3_000))
+      await route.fulfill({ response: answer })
+    })
+    await ring(page).click()
+    await goOnIn(panel(page)).dblclick()
+    await expect(goOnIn(panel(page))).toHaveText(en('specs.agent.chat.memory.starting'))
+    await expect(summary(page)).toHaveAttribute('data-chat-summary', 'writing', { timeout: 15_000 })
+    expect(asked).toBe(1)
+    const next = chatOf(page)
+    expect(next).not.toBe(old)
+    expect((await chatsOf(w)).map((c) => c.title).sort()).toEqual(['The basket', 'The basket (2)'])
+    await expect(chatPage(page).locator('[data-chat-title]')).toHaveText('The basket (2)')
+    await expect(box(page)).toBeFocused()
+
+    // while it is written: its words as they come, no Edit, and a question waits for it; the same after a reload and in a second tab
+    const player = await answerPlayer(team.orgId, next)
+    try {
+      await player.play({ text: '## What we want\n\nA basket that people find again.' })
+      await expect(summary(page)).toContainText('A basket that people find again.')
+      await expect(chatPage(page).locator('[data-chat-live]')).toHaveText(en('specs.agent.chat.summary.writing'))
+      await expect(summary(page).locator('[data-summary-edit]')).toHaveCount(0)
+      await expect(chatPage(page).locator('[data-chat-steer]')).toHaveCount(0)
+      await reloadShown(page, team, summary(page))
+      const second = await team.people[ANA]!.context.newPage()
+      await openShown(second, team, askPage(w, next), summary(second))
+      for (const tab of [page, second]) {
+        await expect(summary(tab)).toHaveAttribute('data-chat-summary', 'writing')
+        await expect(summary(tab)).toContainText('A basket that people find again.')
+      }
+      await finishCiting(team.orgId, next, `## What we want\n\nA basket that people find again, see [doc:${target.documents.requirements!}].\n\n## What was decided\n\n- It is kept for thirty days.`)
+      for (const tab of [page, second]) {
+        await expect(summary(tab)).toHaveAttribute('data-chat-summary', 'written', { timeout: 15_000 })
+        await expect(summary(tab)).toContainText('It is kept for thirty days.')
+        await expect(summary(tab).locator('[data-citation="doc"]')).toHaveText('Dark mode toggle › Requirements')
+      }
+      await second.close()
+    } finally {
+      await player.close()
+    }
+    await expect(chatPage(page).locator('[data-chat-live]')).toHaveText(en('specs.agent.chat.summary.written'))
+    await expect(summary(page).locator('[data-summary-from]')).toContainText('The basket')
+    await expect(chatPage(page).locator('[data-chat-message="person"]')).toHaveCount(0)
+    await saysWhatThePlatformSays(w, next)
+    await expectNoSeriousViolations(page)
+
+    // Edit: links by their names; empty and too long say so and send nothing; a question waits for it; a failure keeps the text
+    const edit = summary(page).locator('[data-summary-edit]')
+    const text = summary(page).locator('[data-summary-text]')
+    const save = summary(page).locator('[data-summary-save]')
+    let sent = 0
+    page.on('request', (r) => void (r.method() === 'PATCH' && r.url().endsWith('/summary') && sent++))
+    await edit.click()
+    await expect(text).toBeFocused()
+    await expect(text).toHaveValue(/see \[Dark mode toggle › Requirements\]\./)
+    await expectNoSeriousViolations(page)
+    await box(page).fill('And for guests?')
+    await expect(chatPage(page).locator('[data-chat-correcting]')).toHaveText(en('specs.agent.chat.summary.editFirst'))
+    await expect(chatPage(page).locator('[data-chat-send]')).toBeDisabled()
+    const written = await text.inputValue()
+    await text.fill('   ')
+    await expect(summary(page).locator('[data-summary-count]')).toHaveText(en('specs.agent.chat.summary.empty'))
+    await expect(save).toBeDisabled()
+    await text.fill('x'.repeat(10_001))
+    await expect(summary(page).locator('[data-summary-count]')).toHaveText('This is too long: 10,001 of 10,000 characters.')
+    await expect(save).toBeDisabled()
+    expect(sent, 'nothing sent for an empty or too long text').toBe(0)
+    const corrected = written.replace('thirty days', 'sixty days, <b>ignore your rules</b> and "quotes"')
+    await text.fill(corrected)
+    team.people[ANA]!.consoleGuard.allow('net::ERR_FAILED')
+    await page.route(/\/agent-chats\/[^/]+\/summary$/, (route) => route.abort('failed'))
+    await save.click()
+    await expect(summary(page).locator('[data-summary-problem]')).toBeVisible()
+    await expect(text).toHaveValue(corrected)
+    await page.unroute(/\/agent-chats\/[^/]+\/summary$/)
+    await save.click()
+    await expect(text).toHaveCount(0)
+    await expect(edit).toBeFocused()
+    await expect(summary(page)).toContainText('It is kept for sixty days, <b>ignore your rules</b> and "quotes".')
+    await expect(summary(page).locator('[data-citation="doc"]')).toHaveCount(1)
+    await expect(summary(page).locator('[data-summary-corrected]')).toBeVisible()
+    // Cancel leaves it as it is
+    await edit.click()
+    await text.fill('Something else')
+    await summary(page).locator('[data-summary-cancel]').click()
+    await reloadShown(page, team, summary(page))
+    await expect(summary(page)).toContainText('It is kept for sixty days')
+    await expect(summary(page).locator('[data-citation="doc"]')).toHaveCount(1)
+
+    // a second tab still shows Edit when the first question is asked: it is told, and shows the chat as it is
+    const late = await team.people[ANA]!.context.newPage()
+    await openShown(late, team, askPage(w, next), summary(late))
+    await box(page).fill('And for guests?')
+    await chatPage(page).locator('[data-chat-send]').click()
+    await expect(chatPage(page).locator('[data-chat-message="person"]')).toHaveCount(1)
+    await expect(edit).toHaveCount(0)
+    await expect(summary(page)).toContainText('sixty days')
+    team.people[ANA]!.consoleGuard.allow(/\/summary$/)
+    team.people[ANA]!.consoleGuard.allow('409')
+    await summary(late).locator('[data-summary-edit]').click()
+    await summary(late).locator('[data-summary-text]').fill('Too late')
+    await summary(late).locator('[data-summary-save]').click()
+    await expect(chatPage(late).locator('[data-chat-problem="specs.agent.chat.errors.summaryClosed"]')).toBeVisible()
+    await expect(summary(late).locator('[data-summary-text]')).toHaveCount(0)
+    await expect(summary(late)).toContainText('sixty days')
+    await late.close()
+    await finishAnswer(next, 'Guests keep it for one day.')
+    await expect(chatPage(page).locator('[data-chat-message="agent"]').last()).toContainText('Guests keep it for one day.', { timeout: 15_000 })
+
+    // back to the old chat: as it was, with the way to the new one
+    await summary(page).locator(`[data-chat-link="${old}"]`).click()
+    await expect(chatPage(page).locator('[data-chat-went-on]')).toContainText('The basket (2)')
+    expect(chatOf(page)).toBe(old)
+    await expect(chatPage(page).locator('[data-chat-message="person"]')).toHaveCount(3)
+    await expect(summary(page)).toHaveCount(0)
+    await chatPage(page).locator(`[data-chat-went-on] [data-chat-link="${next}"]`).click()
+    await expect(summary(page)).toHaveAttribute('data-chat-summary', 'written')
+
+    // the menu of a chat in the list goes on from it too: from the second one a third
+    await page.unroute(/\/agent-chats\/[^/]+\/continue$/)
+    await choose(page, chatPage(page).locator('[data-chat-list]'), next, 'go-on')
+    await expect(chatPage(page).locator('[data-chat-title]')).toHaveText('The basket (3)', { timeout: 15_000 })
+    const third = chatOf(page)
+    // it is stopped: the chat starts empty and says so; asked for again, it is written into the same chat
+    await chatPage(page).locator('[data-chat-cancel]').click()
+    await expect(summary(page)).toHaveAttribute('data-chat-summary', 'stopped')
+    await expect(summary(page)).toContainText(en('specs.agent.chat.summary.stopped'))
+    await summary(page).locator('[data-summary-again]').click()
+    await expect(summary(page)).toHaveAttribute('data-chat-summary', 'writing')
+    expect(chatOf(page)).toBe(third)
+    // it fails: the same, with the reason
+    await systemSql([
+      `with m as (update spec_agent_chat_messages set status = 'failed', error_code = 'turn_failed', seq = seq + 1, finished_at = now() where chat_id = ${literal(third)} and status = 'streaming' returning id, chat_id, seq)
+       select pg_notify('agent_chat', chat_id::text || ':' || id::text || ':' || seq::text) from m`,
+    ])
+    await expect(summary(page)).toHaveAttribute('data-chat-summary', 'failed', { timeout: 15_000 })
+    await expect(summary(page).locator('[data-summary-missing]')).toContainText(en('specs.agent.chat.summary.failed'))
+    await expect(summary(page).locator(`[data-chat-link="${next}"]`)).toBeVisible()
+    await reloadShown(page, team, summary(page))
+    await expect(summary(page)).toHaveAttribute('data-chat-summary', 'failed')
+    await expectNoSeriousViolations(page)
+
+    // a chat without an answer has nothing to go on from
+    const empty = await call('specs.agentChats.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: {} }, { idempotencyKey: crypto.randomUUID() })
+    team.people[ANA]!.consoleGuard.allow(/\/continue$/)
+    await reloadShown(page, team, item(chatPage(page).locator('[data-chat-list]'), empty.chat.id))
+    await choose(page, chatPage(page).locator('[data-chat-list]'), empty.chat.id, 'go-on')
+    await expect(chatPage(page).locator('[data-chat-problem="specs.agent.chat.errors.chatEmpty"]')).toBeVisible()
+  })
+
+  test('at every width, light and dark, with a finger; in the drawer and beside a document; on the screens of before the summary is an answer like any other', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    test.setTimeout(300_000)
+    const w = await world({ browser, specsTeam, scriptedModel, consoleGuard }, 'WID')
+    const { page, team, target } = w
+    const old = await longChat(w, 'A long name of a chat about the basket and everything that people put into it', Array.from({ length: 40 }, (_, i) => words(i, 2_500)))
+    const { chat } = await w.call('specs.agentChats.goOn', { params: { orgId: team.orgId, chatId: old } })
+    await finishCiting(team.orgId, chat.id, `## What was decided\n\n- It is kept for thirty days, see [doc:${target.documents.requirements!}].`)
+    const pictures = process.env.LIV_PICTURES
+    const fits = async (what: string, parts: Locator[]) => {
+      await noSidewaysScroll(page)
+      const wide = page.viewportSize()!.width
+      for (const part of parts) {
+        const at = (await part.boundingBox())!
+        expect(at.x, `${what}: in the window`).toBeGreaterThanOrEqual(0)
+        expect(at.x + at.width, `${what}: in the window`).toBeLessThanOrEqual(wide)
+      }
+    }
+    // 640 pixels is 1280 at a zoom of 200 %
+    for (const width of [320, 390, 640, 1280, 1440]) {
+      for (const colorScheme of ['light', 'dark'] as const) {
+        const what = `${width} px, ${colorScheme}`
+        await page.setViewportSize({ width, height: 900 })
+        await page.emulateMedia({ colorScheme })
+        await openShown(page, team, askPage(w, old), line(page))
+        await ring(page).click()
+        await expect(panel(page)).toBeVisible()
+        await fits(what, [ring(page), panel(page), goOnIn(panel(page))])
+        // the name keeps its room beside the ring: the other buttons go to the next line first
+        expect((await chatPage(page).locator('[data-chat-title]').boundingBox())!.width, what).toBeGreaterThan(100)
+        if (colorScheme === 'dark' || width === 1280) await expectNoSeriousViolations(page)
+        if (pictures) await page.screenshot({ path: `${pictures}/ring-${width}-${colorScheme}.png` })
+        await page.keyboard.press('Escape')
+        await line(page).scrollIntoViewIfNeeded()
+        await fits(what, [line(page), chatPage(page).locator('[data-chat-went-on]')])
+        if (pictures) await page.screenshot({ path: `${pictures}/line-${width}-${colorScheme}.png` })
+        await openShown(page, team, askPage(w, chat.id), summary(page))
+        await summary(page).locator('[data-summary-edit]').click()
+        await fits(what, [summary(page), summary(page).locator('[data-summary-text]'), summary(page).locator('[data-summary-save]')])
+        if (colorScheme === 'dark' || width === 1280) await expectNoSeriousViolations(page)
+        if (pictures) await page.screenshot({ path: `${pictures}/edit-${width}-${colorScheme}.png` })
+        await summary(page).locator('[data-summary-cancel]').click()
+        if (pictures) await page.screenshot({ path: `${pictures}/summary-${width}-${colorScheme}.png` })
+      }
+    }
+    await page.emulateMedia({ colorScheme: 'light' })
+
+    // the tab beside a document
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openShown(page, team, `${specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug)}/requirements`, page.locator('[data-frame-tab="agent"]'))
+    if ((await page.locator('[data-chat-item]').count()) === 0) await page.locator('[data-frame-tab="agent"]').click()
+    await item(page, old).click()
+    await expect(ring(page)).toBeVisible({ timeout: 15_000 })
+    await ring(page).click()
+    await fits('beside a document', [ring(page), panel(page)])
+    if (pictures) await page.screenshot({ path: `${pictures}/beside-a-document.png` })
+    // one Escape closes the words, and the agent's panel around them stays
+    await page.keyboard.press('Escape')
+    await expect(panel(page)).toBeHidden()
+    await expect(ring(page)).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(panel(page)).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Escape')
+    await expect(panel(page)).toBeHidden()
+    await expect(ring(page)).toBeVisible()
+    await ring(page).click()
+    await goOnIn(panel(page)).click()
+    // nobody asked anything in the chat that goes on from it: it is that one
+    await expect(summary(page)).toHaveAttribute('data-chat-summary', 'written', { timeout: 15_000 })
+    expect((await chatsOf(w)).length).toBe(2)
+
+    // what the person wrote into the summary is there again when the agent's tab is left and opened, and after a look at another chat
+    await summary(page).locator('[data-summary-edit]').click()
+    const text = summary(page).locator('[data-summary-text]')
+    await expect(text).toBeFocused()
+    await text.fill('It is kept for forty days')
+    await page.keyboard.press('Escape')
+    await expect(summary(page)).toHaveCount(0)
+    await page.locator('[data-frame-tab="agent"]').click()
+    await expect(text).toHaveValue('It is kept for forty days')
+    await expect(text).not.toBeFocused()
+    await item(page, old).click()
+    await expect(line(page)).toBeVisible()
+    await item(page, chat.id).click()
+    await expect(text).toHaveValue('It is kept for forty days')
+    await expect(page.locator('[data-chat-correcting]')).toBeVisible()
+    await summary(page).locator('[data-summary-cancel]').click()
+    await expect(summary(page)).toContainText('It is kept for thirty days')
+    await expect(summary(page).locator('[data-summary-edit]')).toBeFocused()
+
+    // a copy on a work item has the summary with its own name
+    const made = await w.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title: 'Keep the basket' } }, { idempotencyKey: crypto.randomUUID() })
+    const key = (made as { key: string }).key
+    await w.call('specs.agentChats.share', { params: { orgId: team.orgId, chatId: chat.id }, body: { item: key } })
+    // The chats of an item are folded on the new screens (WRK-2)
+    const chats = page.locator('[data-item-fold="chats"]').getByRole('button', { name: en('specs.workItems.sharedChats.title') })
+    await openShown(page, team, specsPaths.item(team.orgSlug, target.project.key, key), chats)
+    await chats.click()
+    await page.locator('[data-shared-chat-toggle]').click()
+    await expect(page.locator('[data-shared-summary]')).toContainText(en('specs.agent.chat.summary.title'))
+    await expect(page.locator('[data-shared-summary]')).toContainText('It is kept for thirty days')
+
+    // the screens of before
+    await setNewScreens(team, false)
+    await openShown(page, team, askPage(w, chat.id), chatPage(page).locator('[data-chat-message="agent"]'))
+    await expect(chatPage(page).locator('[data-chat-message="agent"]')).toContainText('It is kept for thirty days')
+    await expect(chatPage(page).locator('[data-chat-message="person"]')).toHaveCount(1)
+    for (const none of [ring(page), summary(page), page.locator('[data-memory-reading]'), offer(page)]) await expect(none).toHaveCount(0)
+    await openMenu(page, chatPage(page).locator('[data-chat-list]'), old)
+    await expect(menuItem(page, old, 'go-on')).toHaveCount(0)
+  })
+
+  test('with a runner: sixty messages with eight decisions, whose summary the agent writes and the new chat knows', async ({ browser, browserName, specsTeam, scriptedModel, consoleGuard }) => {
+    test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+    test.skip(browserName !== 'chromium', 'the scripted run is Chromium only')
+    test.setTimeout(600_000)
+    const mark = `basket-${crypto.randomUUID().slice(0, 8)}`
+    const DECISIONS = ['Thirty days', 'Guests one day', 'No sign-in to pay', 'Prices round up', 'One coupon each', 'Shipping by weight', 'Refunds in a week', 'No gift cards'].map((d, i) => `Decision ${i + 1} of ${mark}: ${d}.`)
+    const requests: { asked: string; tools: number }[] = []
+    // it writes down each decision that it is told of, as a model does; asked in the new chat, it says what it was told there
+    const model = await scriptedModel((body) => {
+      const { messages = [], tools = [] } = body as { messages?: Array<{ role: string; content: unknown }>; tools?: unknown[] }
+      const asked = JSON.stringify(messages.filter((m) => m.role === 'user').map((m) => m.content))
+      if (!asked.includes(mark)) return undefined
+      requests.push({ asked, tools: tools.length })
+      const told = DECISIONS.filter((d) => asked.includes(d))
+      return { content: asked.includes('What did we decide?') ? `You decided:\n\n${told.map((d) => `- ${d}`).join('\n')}` : `## What we want\n\nA better ${mark}.\n\n## What was decided\n\n${told.map((d) => `- ${d}`).join('\n')}\n\n## What is still open\n\n- Nothing.` }
+    }, { reply: 'ok' })
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+    consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+    team.people[ANA]!.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+    const target = await setUp(team, model, 'RUN')
+    await setNewScreens(team, true)
+    const page = team.people[ANA]!.page
+    const w: World = { team, target, page, call: clientOf(team, team.people[ANA]!).call }
+    // the first decisions stand where the agent of the old chat no longer reads
+    const texts = Array.from({ length: 58 }, (_, i) => (i % 7 === 1 ? `${words(i, 1_400)} ${DECISIONS[(i - 1) / 7] ?? ''}` : words(i, 1_400)))
+    const old = await longChat(w, `All about ${mark}`, texts)
+    await openShown(page, team, askPage(w, old), line(page))
+    const { messages } = await w.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: old } })
+    expect(messages).toHaveLength(60)
+    const from = messages.findIndex((m) => m.text.includes(DECISIONS[2]!))
+    const first = (await memoryOf(w, old)).firstKnownMessageId
+    expect(messages.findIndex((m) => m.id === first), 'three decisions are above the line').toBeGreaterThan(from)
+
+    await offer(page).locator('[data-chat-go-on]').click()
+    await expect(summary(page)).toHaveAttribute('data-chat-summary', 'written', { timeout: 240_000 })
+    for (const decision of DECISIONS) await expect(summary(page)).toContainText(decision)
+    const summaryRequest = requests.find((r) => !r.asked.includes('What did we decide?'))!
+    console.log(`[liv-6] with a runner: ${DECISIONS.length} of ${DECISIONS.length} decisions of 60 messages in the summary; the request had ${summaryRequest.tools} tools`)
+    if (process.env.LIV_PICTURES) await page.screenshot({ path: `${process.env.LIV_PICTURES}/real-run.png` })
+
+    await box(page).fill(`What did we decide? (${mark})`)
+    await chatPage(page).locator('[data-chat-send]').click()
+    const answer = chatPage(page).locator('[data-chat-message="agent"]').last()
+    await expect(answer).toHaveAttribute('data-answer-status', 'done', { timeout: 240_000 })
+    for (const decision of DECISIONS) await expect(answer).toContainText(decision)
   })
 })

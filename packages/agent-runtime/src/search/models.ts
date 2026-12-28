@@ -1,6 +1,7 @@
 /** Which model makes the vectors of an area, as the settings of the models say it for the role `embedding`. */
 import type { Network } from '../http/index.ts'
 import type { Clock } from '../contracts/index.ts'
+import { azureTokens, type AzureTokens } from '../models/azure.ts'
 import { googleAccess, type GoogleAccess } from '../models/google-access.ts'
 import type { ConnectionSettings, ModelChoice, ModelSettings } from '../models/settings.ts'
 import type { SecretSource } from '../secrets/local.ts'
@@ -28,6 +29,7 @@ export interface VectorModelsParts {
   network: Network
   clock: Clock
   google?: GoogleAccess
+  azure?: AzureTokens
   /** Tests: another program in place of the model on this machine. */
   here?: Pick<HereOptions, 'command' | 'freeBytes' | 'processes'>
 }
@@ -35,7 +37,7 @@ export interface VectorModelsParts {
 /** What has to be known to ask the same model again: nothing of it is a secret. */
 type Uses = Pick<ModelChoice, 'connection' | 'model' | 'knownAs' | 'dimensions'>
 
-export function createVectorModels({ connections, choiceOf, secrets, network, clock, google = googleAccess({ fetch: network.fetch, clock }), here }: VectorModelsParts): VectorModels {
+export function createVectorModels({ connections, choiceOf, secrets, network, clock, google = googleAccess({ fetch: network.fetch, clock }), azure = azureTokens({ fetch: network.fetch, own: secrets, now: () => clock.now() }), here }: VectorModelsParts): VectorModels {
   const made = new Map<string, VectorModel>()
   const onThisMachine = new Map<string, ReturnType<typeof modelHere>>()
 
@@ -50,7 +52,7 @@ export function createVectorModels({ connections, choiceOf, secrets, network, cl
     }
     const key = JSON.stringify([connection, uses])
     let one = made.get(key)
-    if (!one) made.set(key, (one = vendorModel(uses.connection, connection, { ...uses, thinking: 'off' }, { fetch: network.fetch, secrets, google, now: () => clock.now() })))
+    if (!one) made.set(key, (one = vendorModel(uses.connection, connection, { ...uses, thinking: 'off' }, { fetch: network.fetch, secrets, google, azure, now: () => clock.now() })))
     return one
   }
   const usesOf = ({ connection, model, knownAs, dimensions }: Uses): Uses => ({ connection, model, ...(knownAs !== undefined && { knownAs }), ...(dimensions !== undefined && { dimensions }) })

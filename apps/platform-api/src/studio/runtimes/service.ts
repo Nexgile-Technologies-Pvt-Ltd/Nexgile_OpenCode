@@ -11,6 +11,7 @@ import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import { hashOfCode, newPairingCode } from '../../signed-link/pairing.ts'
 import type { StudioActor, StudioEnv } from '../projects/service.ts'
+import { unitForNew } from '../units/rights.ts'
 import { failOpenOrders, tellRuntime } from './orders.ts'
 import { countRuntimes, findRuntime, lockRuntime, runtimeJson, type RuntimeRow } from './store.ts'
 
@@ -41,12 +42,13 @@ async function giveCode(env: StudioEnv, tx: OrgTx, id: string): Promise<StudioPa
   return { code, expiresAt: expiresAt.toISOString() }
 }
 
-export async function createRuntime(env: StudioEnv, tx: OrgTx, actor: StudioActor, name: string): Promise<StudioRuntimeMade> {
+export async function createRuntime(env: StudioEnv, tx: OrgTx, actor: StudioActor, { name, unitId: said }: { name: string; unitId?: string | null | undefined }): Promise<StudioRuntimeMade> {
+  const unitId = await unitForNew(tx, actor, said, 'studio.runtime.manage')
   if ((await countRuntimes(tx)) >= L.runtimes) {
     throw new ApiError('limit_reached', `An organisation can connect at most ${L.runtimes} Runtimes. Remove one that is not used any more.`, { details: { limit: 'studio_runtimes_per_org', max: L.runtimes } })
   }
   const id = Bun.randomUUIDv7()
-  await tx.named('studio.runtimes.insert')`insert into studio_runtimes (id, org_id, name, created_by, created_at) values (${id}, ${tx.orgId}, ${name}, ${actor.userId}, ${new Date(env.now())})`
+  await tx.named('studio.runtimes.insert')`insert into studio_runtimes (id, org_id, name, created_by, created_at, unit_id) values (${id}, ${tx.orgId}, ${name}, ${actor.userId}, ${new Date(env.now())}, ${unitId})`
   const pairing = await giveCode(env, tx, id)
   await record(env, tx, actor, 'studio.runtime.created', id, {})
   return { runtime: await json(env, tx, id), pairing }

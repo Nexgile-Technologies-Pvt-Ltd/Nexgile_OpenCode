@@ -54,6 +54,7 @@ export const TEMPLATE_TYPES = [
   'system-design-service',
   'system-design-module',
   'system-design-decision',
+  'system-design-feature',
   'work-item',
 ] as const;
 
@@ -156,6 +157,7 @@ export function builtInTemplate(type: TemplateType, standard?: RequirementsStand
     case 'system-design-overview':
     case 'system-design-service':
     case 'system-design-module':
+    case 'system-design-feature':
       return newDesignDocMarkdown(type.slice('system-design-'.length) as DesignScope, title, { language });
     // DOC-3: the day a decision is made stays a placeholder, filled in when a document starts from it
     case 'system-design-decision':

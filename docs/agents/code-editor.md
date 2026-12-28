@@ -43,6 +43,7 @@ question back.
 
 - Whether two changes go together is decided by the fields of the file and not by its lines, as on the server: a limit whose number the one
   changed and whose currency the other is asked about.
+- A script is joined line by line. Two changes with no line between them are asked about, because lines of a program belong together.
 - When one deleted a file that the other changed, the question is about the whole file.
 - **Put both together now** does the same before saving, as soon as the page says that there is a newer version.
 - The places that are still to decide are kept with the draft in this browser.
@@ -72,6 +73,8 @@ the chosen one, and where that leads to a next choice, the next list opens. So a
 - The list comes from the JSON Schema files of the [package format](package-format.md) and from the list of places that the check uses. Both
   are in `packages/agent-spec` (`hintsAt` and `aboutAt` of `@nexgile/agent-spec/hints`), which work for a file that is no YAML at that moment.
 - For the input of a step, a reference with the name of the field stands first, and only references with a type that fits are offered.
+- In a script, the fields of the step's input stand behind `input["`, `input.` and `input.get("`, also of what a loop goes through, and the
+  fields of the result in what the script gives back.
 - In a policy, the names between the quotes of `Agent::"…"`, `Workflow::"…"` and `Action::"…"` are offered.
 - The list opens by itself behind a letter, `: `, `- `, `${`, a point and a quote. Behind a word that is already whole, Enter makes a new
   line. In the first moment of a list Enter does so too.

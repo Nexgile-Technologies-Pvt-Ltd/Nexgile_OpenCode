@@ -1,4 +1,5 @@
-/** Reads a PDF, a Word file or a text that a person gives to Studio, with the converter of Knowledge. */
+/** Reads a PDF, a file of an office, an email or a text that a person gives to Studio, with the converter of Knowledge. */
+import { READING_NOTES, type ReadingNote } from '@nexgile/file-readers/notes'
 import { type StudioDocumentProblem } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { ApiError } from '../../http/errors.ts'
@@ -15,7 +16,11 @@ export interface FileText {
   /** Where each page begins in the text. Empty: this kind of file has no pages. */
   starts: number[]
   scanned: number
+  /** What of the file is not in the text, or is marked there. */
+  notes: Array<Pick<ReadingNote, 'code' | 'count'>>
 }
+
+const isOfReader = (code: string): code is ReadingNote['code'] => (READING_NOTES as readonly string[]).includes(code)
 
 const unreadable = (reason: StudioDocumentProblem) => new ApiError('document_unreadable', undefined, { details: { reason } })
 const PROBLEMS: Partial<Record<ExtractFailure, StudioDocumentProblem>> = { needs_password: 'needs_password', wrong_password: 'needs_password', rights_protected: 'rights_protected', timeout: 'timeout', too_large: 'too_large' }
@@ -49,5 +54,5 @@ export async function readGivenFile(extractor: () => KnowledgeExtractor, { bytes
   const [secret] = findSecretsInContent(text)
   if (secret) throw new ApiError('secret_in_attachment', undefined, { details: { rule: secret.rule } })
   const { starts = [], scanned = [] } = result.filePages ?? {}
-  return { text, starts: starts.length === 0 ? [] : [0, ...starts.slice(1)], scanned: starts.length === 0 ? 0 : scanned.length }
+  return { text, starts: starts.length === 0 ? [] : [0, ...starts.slice(1)], scanned: starts.length === 0 ? 0 : scanned.length, notes: result.report.flatMap(({ code, count }) => (isOfReader(code) ? [{ code, count }] : [])) }
 }

@@ -1,4 +1,4 @@
-/** What is known of the level that the map shows, on the tab This page (MAP-2): its documents, decisions, and what must not be touched. */
+/** What is known of the level that the map shows, on the tab Connections (MAP-2): its documents, decisions, and what must not be touched. */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DesignMap } from '@nexgile/platform-client'
@@ -24,5 +24,5 @@ export function MapFacts({ at, level }: { at: { orgSlug: string; projectKey: str
     group('decisions', t('specs.designMap.tree.decisions'), level.decisions.map((d) => documentRow(d.document, d.status))),
     group('features', t('specs.designMap.tree.features'), level.features.map((f) => documentRow({ ...f.document, title: f.feature }, null))),
   ].filter(Boolean)
-  return groups.length > 0 ? <>{groups}</> : <p className="text-muted-foreground">{t('specs.designMap.facts.none')}</p>
+  return groups.length > 0 ? <>{groups}</> : <p className="text-muted-foreground">{t(level.boxes.length > 0 ? 'specs.designMap.facts.none' : 'specs.designMap.facts.empty')}</p>
 }

@@ -15,6 +15,7 @@ import { FILE_NAME_MAX_CHARS } from '@nexgile/file-readers/names'
 import { READING_NOTES, READING_PLACES_MAX } from '@nexgile/file-readers/notes'
 import { PICTURES_MAX } from '@nexgile/file-readers/pictures'
 import { excelFile } from '@nexgile/file-readers/testing/excel-file'
+import { digestOf, READ_FIXTURES, textsOfFixtures, typeOfFixture } from '@nexgile/file-readers/testing/fixtures'
 import { emlFile, msgFile } from '@nexgile/file-readers/testing/message-file'
 import { comment, commentHere, heading, p, run, table, wordFile } from '@nexgile/file-readers/testing/word-file'
 import { convertTranscript } from '@nexgile/file-readers/transcript'
@@ -41,6 +42,11 @@ test('the types, codes and limits of the package are those of the API', () => {
   expect(READING_NOTES.filter((code) => !api.KNOWLEDGE_READING_NOTES.includes(code))).toEqual([])
   expect([READING_PLACES_MAX, PICTURES_MAX, FILE_NAME_MAX_CHARS]).toEqual([api.KNOWLEDGE_READING_PLACES_MAX, api.KNOWLEDGE_PICTURES_MAX, api.KNOWLEDGE_NAME_MAX_CHARS])
 })
+
+test('every fixture has the text that an agent of the Runtime gets of it too', async () => {
+  const texts = await Promise.all(READ_FIXTURES.map(async (name) => [name, digestOf((await convertFile(await fixture(name), typeOfFixture(name)!)).markdown)] as const))
+  expect(Object.fromEntries(texts)).toEqual(textsOfFixtures())
+}, 60_000)
 
 describe('in search', () => {
   test('a Word table of 1,000 rows: each piece of it begins with the heading row, and no row is cut', async () => {

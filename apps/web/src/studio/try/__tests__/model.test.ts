@@ -416,6 +416,7 @@ describe('a test case of a try', () => {
     expect(testIn(made({}, 'A "quoted" title: # &x')).package.model.tests['a-quoted-title-x']!.title).toBe('A "quoted" title: # &x')
   })
   test('only a run that came to an end of its own can be one', () => {
-    expect((['waiting', 'running', 'done', 'failed', 'overdue', 'canceled', 'stopped', 'not_run'] as const).filter((state) => canBeTest({ state }))).toEqual(['done', 'failed', 'overdue'])
+    expect((['waiting', 'running', 'done', 'failed', 'overdue', 'canceled', 'stopped', 'not_run'] as const).filter((state) => canBeTest({ state, start: START }))).toEqual(['done', 'failed', 'overdue'])
+    expect(canBeTest({ state: 'done', start: { kind: 'step', id: 'refund', step: 'sums' } })).toBe(false)
   })
 })

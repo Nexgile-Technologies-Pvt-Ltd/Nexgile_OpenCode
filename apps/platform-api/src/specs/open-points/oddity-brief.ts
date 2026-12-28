@@ -51,7 +51,7 @@ const isOfItem = (item: Item, criterionId: string) => {
 
 /** What looks wrong in the code an item is about, as this person may see it. */
 export async function odditiesOfItem(tx: OrgTx, item: Item, viewerId: string): Promise<OddityOfItem[]> {
-  const places = await placesAround(tx, item.projectId)
+  const places = (await placesAround(tx, item.projectId)).filter((p) => !p.isGone)
   // nearest first: 0 of the item itself, 1 in a file that is named, 2 in one that the change reaches
   const near = new Map<string, number>()
   const note = (id: string, rank: number) => near.set(id, Math.min(near.get(id) ?? rank, rank))

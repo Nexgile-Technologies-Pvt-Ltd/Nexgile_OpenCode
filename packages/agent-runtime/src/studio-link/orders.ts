@@ -87,8 +87,8 @@ export interface OrderRules {
   runners: OrderRunners
 }
 
-/** The kinds that this Runtime tells Studio that it takes: the settings let them in, and the program can do them. */
-export const takesOf = ({ takes, runners }: Pick<OrderRules, 'takes' | 'runners'>): StudioLinkTakes[] => takes.filter((kind) => kind === 'releases' || runners[kind] !== undefined)
+/** What this Runtime tells Studio that it takes: the settings let it in, and the program can do it. The lists are for every program, and an order needs one that does it. */
+export const takesOf = ({ takes, runners }: Pick<OrderRules, 'takes' | 'runners'>): StudioLinkTakes[] => takes.filter((kind) => kind === 'releases' || kind === 'rules' || runners[kind] !== undefined)
 
 /** The order, when this Runtime does it. Throws `OrderFailed` with what is in the way. */
 export function acceptedOrder(value: unknown, { takes, areas, runners }: OrderRules): { order: StudioLinkOrder; run: OrderRunner } {

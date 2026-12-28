@@ -27,6 +27,8 @@ export interface ConnectorsParts {
   toolChanged?: McpConnectorOptions['changed']
   /** Whether the new parts of MCP are on in this area: texts, prompts, and what a server asks back. */
   hasNewMcp?(areaId: string): boolean
+  /** The area reads Excel, PowerPoint, emails and more in documents that it finds (FIL-3). */
+  readsEveryKind?(areaId: string): boolean
   /** With what the program shows at a sign-in service that its client is its own. */
   sign?: McpConnectorOptions['sign']
   /** When something was read. The actions of a run have the same time, so that it is known what was read before and after them. */
@@ -81,12 +83,11 @@ export { CallFailure } from './failure.ts'
 export { needsNoSecret } from './settings.ts'
 export { areaSignInOf, type Lacking, personSignInOf, rightsLacking, settingsAt } from './sign-in.ts'
 export type { FormField } from './form-fields.ts'
-export { httpForm, type HttpForm, type HttpWay } from './http/forms.ts'
-export { databaseForms, type DatabaseForm } from './sql/index.ts'
+export { type ConnectionForm, type ConnectionForms, connectionForms, type WayToSignIn } from './forms.ts'
 export { shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, people, accounts, toolChanged, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, basesOf, urlOf, now }: ConnectorsParts): Connectors {
+export function connectorsOf({ store, secretOf, people, accounts, toolChanged, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, basesOf, urlOf, readsEveryKind, now }: ConnectorsParts): Connectors {
   const rowOf = async (areaId: string, name: string): Promise<ConnectionRow | null> => {
     const url = urlOf?.(name)
     if (url === null) return null
@@ -124,7 +125,7 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, h
   const http = createHttpConnector({ connectionOf: connectionsOf('http'), fetch, now })
   const fileFetcher = createFileFetcher({ connectionOf: connectionsOf('http'), fetch, now })
   const servicenow = createServiceNowConnector({ connectionOf: connectionsOf('servicenow'), fetch, now })
-  const sharepoint = createSharePointConnector({ connectionOf: connectionsOf('sharepoint'), fetch: documentsFetch, now })
+  const sharepoint = createSharePointConnector({ connectionOf: connectionsOf('sharepoint'), fetch: documentsFetch, now, ...(readsEveryKind && { readsEveryKind }) })
   const mcp = createMcpConnector({
     connectionOf: connectionsOf('mcp'),
     confirmed: ({ areaId, connection, tool, digest }) => store.inArea(areaId, (tx) => confirmedToolDigests(tx, { connection, tool, pinnedDigest: digest }), 'connectors.confirmed_tools'),

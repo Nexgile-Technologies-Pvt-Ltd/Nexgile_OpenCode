@@ -1,5 +1,5 @@
 /** Files that somebody has handed in to begin a run with, for tests of the routes. */
-import { type KeptPage, type OwnerOfFile, type PageForm, type PageReader, ReadPages } from '@nexgile/agent-runtime/recognition'
+import { type GivenPages, type KeptPage, type OwnerOfFile, type PageReader, ReadPages } from '@nexgile/agent-runtime/recognition'
 import { type FileRow, getFile } from '@nexgile/agent-runtime/store'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import type { Program } from '../program.ts'
@@ -62,7 +62,7 @@ export const readIn = (program: Program, { file, run: runId, caseId }: { file: s
   readBy(program, { areaId: 'finance', runId, caseId }, { id: file, form: 'picture', bytes: new Uint8Array(1) }, [1], { read: async () => ({ ok: true, read: { ...pageWith(lines), isBlank: lines.length === 0 } }) })
 
 /** The pages of a file that this reader finds are kept with the case, as after a step of an agent. */
-export async function readBy(program: Program, owner: OwnerOfFile, file: { id: string; form: PageForm; bytes: Uint8Array }, pages: readonly number[], reader: PageReader): Promise<void> {
+export async function readBy(program: Program, owner: OwnerOfFile, file: GivenPages, pages: readonly number[], reader: PageReader): Promise<void> {
   const { store, clock, settings } = program.runtime
   await new ReadPages({ store, clock, keys: settings.encryptionKeys, languagesOf: () => ({ codes: ['eng', 'deu'], folder: null }), reader }).read(owner, file, pages)
 }

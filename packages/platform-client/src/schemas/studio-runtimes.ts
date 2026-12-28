@@ -19,7 +19,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
-import { StudioPerson } from './studio-projects.ts'
+import { StudioPerson, StudioUnitForNew, StudioUnitOfThing } from './studio-projects.ts'
 import { studioPeople, studioRead } from './studio-rights.ts'
 
 export const STUDIO_RUNTIME_LIMITS = {
@@ -78,11 +78,13 @@ export const StudioRuntimeArea = z.strictObject({
   models: z.array(z.strictObject({ role: Ref, model: z.string().max(2_048) })).max(100),
   /** Whether a try there can have files. False for an area with real work, and for an older Runtime. */
   files: z.boolean(),
+  /** Whether a try there can run code, in a sealed box: `off` when no administrator of the area has turned it on. `not_here` also for an area with real work, and for an older Runtime. */
+  code: z.enum(['on', 'off', 'not_here']),
 })
 export type StudioRuntimeArea = z.infer<typeof StudioRuntimeArea>
 
-/** What a Runtime takes from Studio, as its own settings say: the list of releases, a try of a draft, the tests of a draft, and what is in a test database. */
-export const STUDIO_RUNTIME_TAKES = ['releases', 'try', 'tests', 'tables'] as const
+/** What a Runtime takes from Studio, as its own settings say: the list of releases, a try of a draft, the tests of a draft, what is in a test database, and what the units of the organisation say. */
+export const STUDIO_RUNTIME_TAKES = ['releases', 'try', 'tests', 'tables', 'rules'] as const
 
 export const StudioRuntime = z.strictObject({
   id: Id,
@@ -110,13 +112,14 @@ export const StudioRuntime = z.strictObject({
     })
     .nullable(),
   areas: z.array(StudioRuntimeArea).max(200),
+  unit: StudioUnitOfThing.optional(),
 })
 export type StudioRuntime = z.infer<typeof StudioRuntime>
 
 /** The test Runtime of ours, with made-up business systems: every organisation may try its drafts there (`STUDIO_TEST_RUNTIME_LIMITS`). What it does for others is in no answer. */
 export const StudioTestRuntime = z.strictObject({
   ...StudioRuntime.pick({ id: true, name: true, state: true, takes: true }).shape,
-  areas: z.array(StudioRuntimeArea.pick({ id: true, isTest: true, models: true, files: true })).max(200),
+  areas: z.array(StudioRuntimeArea.pick({ id: true, isTest: true, models: true, files: true, code: true })).max(200),
 })
 export type StudioTestRuntime = z.infer<typeof StudioTestRuntime>
 
@@ -157,7 +160,7 @@ const onlyOnce = { refuse: 'the answer holds a one-time code, which is stored as
 export const STUDIO_RUNTIME_ROUTES = {
   'studio.runtimes.list': defineRoute({ id: 'studio.runtimes.list', method: 'GET', path: PATH, params: OrgParams, response: StudioRuntimeList, ...studioRead }),
   'studio.runtimes.create': defineRoute({
-    id: 'studio.runtimes.create', method: 'POST', path: PATH, params: OrgParams, body: z.strictObject({ name: StudioRuntimeName }), response: StudioRuntimeMade, status: 201, idempotency: onlyOnce, ...studioPeople('runtimes'),
+    id: 'studio.runtimes.create', method: 'POST', path: PATH, params: OrgParams, body: z.strictObject({ name: StudioRuntimeName, unitId: StudioUnitForNew }), response: StudioRuntimeMade, status: 201, idempotency: onlyOnce, ...studioPeople('runtimes'),
   }),
   'studio.runtimes.get': defineRoute({ id: 'studio.runtimes.get', method: 'GET', path: `${PATH}/:runtimeId`, params: RuntimeParams, response: StudioRuntime, ...studioRead }),
   'studio.runtimes.rename': defineRoute({

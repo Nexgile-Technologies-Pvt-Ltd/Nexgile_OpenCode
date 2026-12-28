@@ -42,6 +42,7 @@ import { stack } from '../support/stack.ts'
 import { caretAtEndOf, editorSpec, seedDocument, storedMarkdown, type EditorSpec } from './support/spec-editor.ts'
 import { BASKET_JOB, basketJob, basketShop, DESIGN as DESIGN_OF_BASKET, QUESTION, REQUIREMENT } from './support/differences.ts'
 import { clientOf, createProject, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const TEST_MODEL_KEY = 'e2e-fake-model-key'
@@ -869,7 +870,7 @@ test.describe('drift on push with runner containers', () => {
 
     // the comments panel of the design: the mark, and the way to the difference
     await page.goto(`${specsPaths.project(team.orgSlug, project.key)}/design/todo`)
-    await page.locator('[data-side-panel-tab="comments"]').click()
+    await openPanel(page, 'comments')
     await page.locator('[data-comment-thread-author]').first().click()
     const thread = page.locator('[data-comment-thread-view]')
     await expect(thread).toContainText('The code says something else: 100 items.')

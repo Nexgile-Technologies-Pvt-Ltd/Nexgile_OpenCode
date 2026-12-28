@@ -62,6 +62,8 @@ export interface PersonInputProps<P extends Pickable = Member> {
   onEnter?(): void
   /** Whom can be found, under the field; left out: somebody in the organisation. */
   hint?: string
+  /** What is said when nobody of them matches; left out: nobody in the organisation does. */
+  noMatch?: string
   /** What is wrong with it, under the field. */
   problem?: string
   inputRef?: RefObject<HTMLInputElement>
@@ -70,7 +72,7 @@ export interface PersonInputProps<P extends Pickable = Member> {
 }
 
 /** The type-ahead: `value` is the person chosen, null while something else is typed. */
-export function PersonInput<P extends Pickable = Member>({ people, exclude, busy, label, value, onChange, onEnter, hint, problem, inputRef, children }: PersonInputProps<P>) {
+export function PersonInput<P extends Pickable = Member>({ people, exclude, busy, label, value, onChange, onEnter, hint, noMatch, problem, inputRef, children }: PersonInputProps<P>) {
   const { t } = useTranslation()
   const id = useId()
   const unnamed = t('specs.members.unnamed')
@@ -179,7 +181,7 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
       </p>
       <p aria-live="polite" className="text-label-sm text-foreground/70 empty:sr-only" data-person-matches="">
         {/* It stays when the field is left: a line that went away then moved the button under the pointer, and the press was lost */}
-        {people.status !== 'ready' ? '' : searching && matches.leftOut ? t('specs.members.notHere', { name: personLabel(matches.leftOut, unnamed) }) : searching && matches.shown.length === 0 ? t('specs.members.noMatch') : searching && matches.more ? t('specs.members.typeMore') : ''}
+        {people.status !== 'ready' ? '' : searching && matches.leftOut ? t('specs.members.notHere', { name: personLabel(matches.leftOut, unnamed) }) : searching && matches.shown.length === 0 ? (noMatch ?? t('specs.members.noMatch')) : searching && matches.more ? t('specs.members.typeMore') : ''}
       </p>
       {people.status === 'ready' && people.value.truncated && <p className="text-label-sm text-foreground/70">{t('specs.members.truncated')}</p>}
       {people.status === 'error' && <SpecsProblemNotice problem={specsProblem(people.error)} />}

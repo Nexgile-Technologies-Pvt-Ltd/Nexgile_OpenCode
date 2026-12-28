@@ -1,8 +1,12 @@
 /** RUL-9: the words of **Old specs**, what its address names, and what a person types. Apart from React and requests. */
 import {
   AGENT_JOB_ERRORS,
+  OLD_SPEC_DIFFERENCE_KINDS,
+  OLD_SPEC_DIFFERENCE_STATES,
   OLD_SPEC_LIMITS,
   OLD_SPEC_VERDICTS,
+  type OldSpecDifferenceKind,
+  type OldSpecDifferenceState,
   type OldSpecFile,
   type OldSpecFinding,
   type OldSpecLeftOut,
@@ -38,26 +42,34 @@ export interface OldSpecsQuery {
   file: string | null
   /** Of what only the old files say: whether the code does it. */
   code: CodeState | null
+  /** OLD-4, of the differences: those of this kind, and what became of them; null: those that wait for somebody. */
+  kind: OldSpecDifferenceKind | null
+  state: OldSpecDifferenceState | null
 }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 export function readOldSpecsQuery(search: string): OldSpecsQuery {
   const params = new URLSearchParams(search)
-  const show = SHOWN.find((s) => s === params.get('show')) ?? 'files'
+  const kind = OLD_SPEC_DIFFERENCE_KINDS.find((k) => k === params.get('kind')) ?? null
+  const state = OLD_SPEC_DIFFERENCE_STATES.find((s) => s === params.get('state')) ?? null
+  // an address of the platform (in a bug) names only the kind and the state
+  const show = SHOWN.find((s) => s === params.get('show')) ?? (kind || state ? 'differs' : 'files')
   const file = params.get('file')
   return {
     show,
     verdict: show === 'files' ? (OLD_SPEC_VERDICTS.find((v) => v === params.get('verdict')) ?? null) : null,
     file: show !== 'files' && file && UUID.test(file) ? file.toLowerCase() : null,
     code: show === 'only_old' ? (CODE_STATES.find((c) => c === params.get('code')) ?? null) : null,
+    kind: show === 'differs' ? kind : null,
+    state: show === 'differs' && state !== 'open' ? state : null,
   }
 }
 
 /** The query of the page's address; what is not this page's (`?chat=`) stays. */
 export function oldSpecsSearch(q: Partial<OldSpecsQuery>, search = ''): string {
   const params = new URLSearchParams(search)
-  for (const [name, value] of Object.entries({ show: q.show === 'files' ? null : q.show, verdict: q.verdict, file: q.file, code: q.code })) {
+  for (const [name, value] of Object.entries({ show: q.show === 'files' ? null : q.show, verdict: q.verdict, file: q.file, code: q.code, kind: q.kind, state: q.state === 'open' ? null : q.state })) {
     if (value) params.set(name, value)
     else params.delete(name)
   }
@@ -143,6 +155,13 @@ export function planWords(plan: Pick<OldSpecPlan, 'state' | 'pause' | 'error' | 
   }
 }
 
+/** What is left of the comparison: old files, then rules of the code that are looked for in them (OLD-4). */
+export function leftWords(estimate: Pick<NonNullable<OldSpecPlan['estimate']>, 'files' | 'rules'>, number: (count: number) => string): Words[] {
+  const n = (count: number) => ({ count, number: number(count) })
+  const files: Words[] = estimate.files > 0 || estimate.rules === 0 ? [{ key: 'specs.oldSpecs.now.left', values: n(estimate.files) }] : []
+  return estimate.rules > 0 ? [...files, { key: 'specs.oldSpecs.now.rulesLeft', values: n(estimate.rules) }] : files
+}
+
 /** The state of the open point of a difference that has none (yet). */
 export function pointWords(point: NonNullable<OldSpecFinding['point']>): string {
   if (point.state === 'refused') return point.error === RESTRICTED_SOURCES_REASON ? 'specs.oldSpecs.finding.pointRestricted' : 'specs.oldSpecs.finding.pointRefused'
@@ -178,7 +197,7 @@ export function filesShown(files: readonly OldSpecFile[], verdict: OldSpecVerdic
 const { budgetMinUsd: MIN, budgetMaxUsd: MAX } = OLD_SPEC_LIMITS
 
 /** The amount that the dialog offers: the one of before while it has room for what is left, else enough for that, in whole dollars. */
-export function budgetOffered(plan: Pick<OldSpecPlan, 'budgetUsd' | 'spentUsd' | 'estimate'>): number {
+export function budgetOffered(plan: Pick<OldSpecPlan, 'budgetUsd' | 'spentUsd'> & { estimate: { highUsd: number } | null }): number {
   const needed = plan.spentUsd + (plan.estimate?.highUsd ?? 0)
   if (plan.budgetUsd !== null && plan.budgetUsd > plan.spentUsd && plan.budgetUsd >= needed) return plan.budgetUsd
   return Math.min(MAX, Math.max(MIN, Math.ceil(needed), Math.floor(plan.spentUsd) + 1))

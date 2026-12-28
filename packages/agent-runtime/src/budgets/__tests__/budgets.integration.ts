@@ -6,12 +6,13 @@ import { addRun, listAreaEvents, listTroubles, moveRun, sumCosts } from '../../s
 import type { StartResult } from '../../triggers/index.ts'
 import { KEYS, StartsWorld, type TestArea, type TestProgram } from '../../triggers/__tests__/world.ts'
 import { ManualClock } from '../../testing/manual-clock.ts'
-import type { Budget, Budgets, BudgetSeen } from '../index.ts'
+import type { Budget, Budgets, BudgetSeen, UnitBudget } from '../index.ts'
 import { asks, spender, spending } from '../testing/index.ts'
 
 const HOUR = 3_600_000
 const MIA = { by: { kind: 'person', id: 'mia' } } as const
 const TOM = { by: { kind: 'person', id: 'tom' } } as const
+const ofUnit = (money: string, more: Partial<UnitBudget> = {}): UnitBudget => ({ for: 'unit', unit: 'Europe', packages: ['orders'], per: 'month', money, atEnd: 'wait', elsewhere: () => 0, ...more })
 const aDay = (money: string, more: Partial<Budget> = {}): Budget => ({ for: 'area', per: 'day', money, atEnd: 'wait', ...more })
 
 let world: StartsWorld
@@ -440,6 +441,63 @@ describe('what counts', () => {
     expect((await area.program.budgets.list(area.id))!.budgets[2]!.each!.those).toMatchObject([{ subject: 'mia', used: '26000' }])
     const { total } = await area.inArea((tx) => sumCosts(tx, { from: '2027-01-01', to: '2027-01-31', timeZone: 'Europe/Berlin' }))
     expect({ ...total, all: total.tokensIn + total.tokensOut }).toMatchObject({ costUsd: '0.515', callsWithoutPrice: 2, all: 26_000 })
+  })
+})
+
+describe('the budget of a unit in Studio', () => {
+  test('counts the packages of the unit here and what it used elsewhere, holds runs back, and lets them in when Studio gives more', async () => {
+    await area.activate(spending(), { name: 'orders' })
+    await area.activate(spending({ id: 'letters' }), { name: 'letters' })
+    let elsewhere = 1.5
+    const months: string[] = []
+    const budget = (money: string) => ({ 'studio:europe': ofUnit(money, { elsewhere: (month) => (months.push(month), elsewhere) }) })
+    area.budgets = budget('4.00')
+    const runs = [await area.started(order(1), { workflow: 'returns' }), await area.started(order(2), { workflow: 'returns' }), await area.started(order(3), { workflow: 'returns' })]
+    // a package of nobody's unit uses nothing of it
+    const other = await area.started(order(4), { workflow: 'letters' })
+    await settle()
+    expect(given()).toEqual([...runs.slice(0, 2), other])
+    expect(await usedOf('studio:europe')).toEqual({ used: 1.5, held: 2, waiting: 1 })
+    expect(new Set(months)).toEqual(new Set(['2027-01']))
+    // another Runtime of the unit used more meanwhile
+    elsewhere = 3.75
+    await spend(runs[0]!, '0.25')
+    await area.end(runs[0]!)
+    await spend(other, '0.75')
+    expect(await usedOf('studio:europe')).toEqual({ used: 4, held: 1, waiting: 1 })
+    await area.end(runs[1]!)
+    await settle()
+    expect(given()).not.toContain(runs[2]!)
+    const [told] = (await area.inArea((tx) => listAreaEvents(tx, {}))).filter(({ type }) => type === 'budget.stopped')
+    expect(told!.details).toMatchObject({ budget: 'studio:europe', for: 'unit', unit: 'Europe', per: 'month', limit: '4' })
+    // nobody here gives more
+    expect(await area.program.budgets.giveMore(area.id, { id: 'request-9', budget: 'studio:europe', amount: '3.00', reason: 'Easter sale', by: { id: 'olga' } })).toEqual({ kind: 'refused', why: 'of_unit' })
+    area.budgets = budget('5.00')
+    await settle()
+    expect(given()).toContain(runs[2]!)
+  })
+
+  test('stands beside the budgets of the area, and says in its sentence who gives more', async () => {
+    await area.activate(spending(), { name: 'orders' })
+    area.budgets = { all: aDay('50.00'), 'studio:company': ofUnit('2.00', { unit: null, packages: null, atEnd: 'refuse', elsewhere: () => 0.5 }) }
+    const first = await area.started(order(0))
+    expect(said(await area.start(order(1)))).toBe('budget_over: The budget of the organisation in Studio for this month has nothing free at the moment: the rest is set aside for runs that are at work. Try again when one of them is over, or ask whoever manages it in Studio to give more.')
+    area.budgets = { all: aDay('50.00'), 'studio:company': ofUnit('2.00', { unit: null, packages: null, atEnd: 'refuse', elsewhere: () => 2 }) }
+    expect(said(await area.start(order(2)))).toBe('budget_over: The budget of the organisation in Studio for this month is used up. New runs can begin on 2027-02-01 at 00:00 (Europe/Berlin), or when somebody gives it more in Studio.')
+    await area.end(first)
+    area.budgets = { all: aDay('1.00'), 'studio:company': ofUnit('20.00', { unit: null, packages: null, elsewhere: () => 2 }) }
+    const runs = await startMany(2, {}, 3)
+    await settle()
+    expect(given()).toEqual([first, runs[0]!])
+    expect([await usedOf('all'), await usedOf('studio:company')]).toEqual([{ used: 0, held: 1, waiting: 1 }, { used: 2, held: 1, waiting: 0 }])
+    // the marks and the troubles name it as well
+    area.budgets = { 'studio:company': ofUnit('2.40', { unit: null, packages: null, elsewhere: () => 2 }) }
+    expect((await area.program.budgets.round(area.id)).map(({ budget, mark, used }) => ({ budget, mark, used }))).toEqual([{ budget: 'studio:company', mark: '50', used: '2' }, { budget: 'studio:company', mark: '80', used: '2' }])
+    const near = async () => (await area.troubles()).filter(({ code }) => code === 'budget.near')
+    expect(await near()).toMatchObject([{ code: 'budget.near', about: { budget: 'studio:company' }, message: expect.stringContaining('The budget of the organisation in Studio') }])
+    area.budgets = {}
+    await area.program.budgets.round(area.id)
+    expect(await near()).toEqual([])
   })
 })
 

@@ -399,7 +399,7 @@ export interface WorkItemThreadTry {
   phone: boolean
   /** Hosts outside the workspace that it asked for and did not get. */
   refused: string[]
-  /** The length of the recording in seconds, when there is one. */
+  /** The length of its film in seconds, when there is one (CWK-5). */
   recordingSeconds?: number
   at: string
 }
@@ -421,7 +421,7 @@ export function workItemThreadTry(thread: { id: string; workItem?: { runId: stri
     extras: tryOut.extras,
     phone: tryOut.phone === true,
     refused: tryOut.refused ?? [],
-    ...(tryOut.recording ? { recordingSeconds: Math.round(tryOut.recording.seconds) } : {}),
+    ...(tryOut.film?.video ? { recordingSeconds: Math.round(tryOut.film.video.seconds) } : {}),
     at: tryOut.at,
   }
 }

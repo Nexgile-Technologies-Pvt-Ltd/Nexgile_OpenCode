@@ -133,7 +133,8 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
         expect(await read(body, undefined, [{ ...waiting, connection: 'another' }, { ...waiting, version: '999' }, { ...waiting, app: 'another' }])).toEqual(nothing)
         if (event.account !== undefined) {
           expect(await read(body, { account: 'another-account' })).toEqual(nothing)
-          expect(await read(JSON.stringify(withAt(sample.event!.body as Json, event.account, null)))).toEqual(nothing)
+          // one that names no account is about nobody, also while nobody can say whose account the connection has
+          for (const account of ['own-account', null]) expect(await read(JSON.stringify(withAt(sample.event!.body as Json, event.account, null)), { account })).toEqual(nothing)
           // nobody can say now whose account the connection has: the system sends it again
           expect(await read(body, { account: null })).toEqual({ kind: 'wait' })
         }

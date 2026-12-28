@@ -6,7 +6,7 @@ import { yardlyKeys } from '../../../../../../../infra/dev/fake-business.ts'
 import { CallFailure } from '../../../failure.ts'
 import { needsNoSecret } from '../../../settings.ts'
 import { httpSettingsProblem } from '../../index.ts'
-import { certificateIn, UnusableKey } from '../keys.ts'
+import { certificateIn, UnusableKey } from '../../../../secrets/keys.ts'
 import { clientCertificate, partsIn, signingKey } from '../secret.ts'
 
 const URL_ = 'https://ledger.example.com'

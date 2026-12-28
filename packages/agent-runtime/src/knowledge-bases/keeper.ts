@@ -10,7 +10,7 @@
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import { Ones, pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
-import { createDocumentReader, type DocumentReader, type Form, formOf, WHY_UNREADABLE } from '../documents/index.ts'
+import { cannotRead, createDocumentReader, type DocumentReader, FORM_BY_TYPE, formOf, readAny, readerTypeOf, WHY_UNREADABLE } from '../documents/index.ts'
 import { type Files, whyRefused } from '../files/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { putDocument } from '../search/index.ts'
@@ -35,10 +35,6 @@ const CLEAN_EVERY_MS = 3_600_000
 const DAY_MS = 86_400_000
 const LAST_WORDS_MS = 5_000
 
-const BY_TYPE: Readonly<Record<string, Form>> = {
-  [TYPES.pdf]: 'pdf', [TYPES.docx]: 'docx', 'text/html': 'html', 'text/markdown': 'markdown', 'text/csv': 'table', 'text/plain': 'text',
-}
-
 const FILE_WHY = ['virus', 'two_kinds', 'changed', 'not_looked_at', 'not_taken', 'lost'] as const
 type FileWhy = (typeof FILE_WHY)[number]
 /** Why a document of a base could not be read, for whoever brought it. */
@@ -46,7 +42,7 @@ export const whyNotRead = (why: string): string =>
   Object.hasOwn(WHY_UNREADABLE, why) ? WHY_UNREADABLE[why as keyof typeof WHY_UNREADABLE] : (FILE_WHY as readonly string[]).includes(why) ? whyRefused({ why: why as FileWhy, finding: why === 'virus' ? 'a virus' : null }) : 'It could not be read.'
 
 /** The title of a document that nobody has given one: the name of its file, without what says the kind of it. */
-export const titleOf = (fileName: string): string => (formOf(fileName) === null ? fileName : fileName.replace(/\.[A-Za-z0-9]+$/, '')).trim() || fileName
+export const titleOf = (fileName: string): string => (formOf(fileName) === null && readerTypeOf({ name: fileName, type: TYPES.unknown }) === null ? fileName : fileName.replace(/\.[A-Za-z0-9]+$/, '')).trim() || fileName
 
 export interface BaseKeeperParts {
   store: Store
@@ -60,6 +56,8 @@ export interface BaseKeeperParts {
   /** There are new documents, which the search by meaning has to read. */
   onRead?(areaId: string): void
   reader?: DocumentReader
+  /** The area reads Excel, PowerPoint, emails and more too (FIL-3). */
+  readsEveryKind?(areaId: string): boolean
   /** Tests: so long nobody else takes what a program holds that says nothing any more. */
   heldMs?: number
 }
@@ -188,13 +186,15 @@ export class BaseKeeper {
     const file = await files.whenLookedAt(areaId, given, LOOKED_WITHIN_MS)
     if (file.state === 'refused') return { kind: 'unreadable', why: file.why! }
     if (file.state !== 'ready') return { kind: 'later' }
-    if (file.hasPassword) return { kind: 'unreadable', why: 'password' }
-    const form = BY_TYPE[file.type] ?? formOf(file.name)
-    if (form === null) return { kind: 'unreadable', why: file.type === TYPES.doc || /\.doc$/i.test(file.name) ? 'old_word' : 'other_kind' }
+    const everyKind = this.parts.readsEveryKind?.(areaId) === true
+    // one locked file in an archive says nothing about the others
+    if (file.hasPassword && !(everyKind && readerTypeOf(file) === TYPES.zip)) return { kind: 'unreadable', why: 'password' }
+    const why = cannotRead(file, everyKind)
+    if (why !== null) return { kind: 'unreadable', why }
     const bytes = await files.whole(areaId, file)
     if (bytes === null) return { kind: 'unreadable', why: 'lost' }
-    const { title, body } = form === 'markdown' ? splitHead(bytes) : { title: null, body: bytes }
-    const read = await this.reader.read(form, body, signal)
+    const { title, body } = (FORM_BY_TYPE[file.type] ?? formOf(file.name)) === 'markdown' ? splitHead(bytes) : { title: null, body: bytes }
+    const read = await readAny(this.reader, { name: file.name, type: file.type, bytes: body }, everyKind, signal)
     if (read.kind === 'unreadable') return { kind: 'unreadable', why: read.why }
     return read.parts.length === 0 ? { kind: 'unreadable', why: 'empty' } : { kind: 'text', file, title, parts: read.parts, notes: read.notes }
   }

@@ -1,6 +1,7 @@
 /** The text of a file that a person gave with an answer, for an agent of the same case (#1656). With the real store and the real reader, in its own process. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mediaTypeOf, PICTURE_ENDINGS, READABLE_ENDINGS, type TestFile } from '@nexgile/agent-spec/schema'
+import { bombFile, zipFile } from '@nexgile/file-readers/testing/archive-file'
 import { madeUpPicture } from '@nexgile/text-recognition/testing'
 import { addTryCase, sha256 } from '../../store/index.ts'
 import { formOf } from '../../documents/index.ts'
@@ -131,7 +132,7 @@ describe('pictures, where the area has them read (FIL-2)', () => {
   let isOn = true
   const withPictures = () => new StoredCaseFiles({
     store: w.t.store, keys: { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) },
-    pictures: { isOn: () => isOn, pages: { async read(_owner, { form }, pages) { asked.push({ form, pages }); return pages.map((number) => answer(number)) } } },
+    pictures: { isOn: () => isOn, pages: { async read(_owner, { papers }: any, pages) { asked.push({ form: papers[0].form, pages }); return pages.map((number) => answer(number)) } } },
   })
   beforeEach(() => {
     asked.length = 0
@@ -145,7 +146,7 @@ describe('pictures, where the area has them read (FIL-2)', () => {
   const failed = (number: number, why: 'too_much' | 'broken'): PageOfFile => ({ page: number, state: 'failed', why, words: 0, unsure: 0, certainty: 0, content: null })
 
   test('a photo that a person gave with an answer has a text without a page, and a fax has its pages', async () => {
-    expect(await readPicture('IMG 1.jpg', new Uint8Array([0xff, 0xd8, 0xff]), 'image/jpeg')).toEqual({ name: 'IMG 1.jpg', kind: 'text', parts: [{ place: '', text: 'Words of page 1' }], notes: ['This is a picture, and a program has read the text in it: 4 words, all of them sure.'], recognised: { pages: 1, words: 4, unsure: 0, unread: 0 } })
+    expect(await readPicture('IMG 1.jpg', new Uint8Array([0xff, 0xd8, 0xff]), 'image/jpeg')).toEqual({ name: 'IMG 1.jpg', kind: 'text', parts: [{ place: '', text: 'Words of page 1' }], notes: ['This is a picture, and a program has read the text in it: 4 words, all of them sure.'], about: { holds: {}, noticed: [] }, recognised: { pages: 1, words: 4, unsure: 0, unread: 0 } })
     expect(await readPicture('fax.tif', await madeUpPicture('two-pages.tif').bytes(), 'image/tiff')).toMatchObject({ parts: [{ place: 'Page 1' }, { place: 'Page 2', text: 'Words of page 2' }], recognised: { pages: 2, words: 8 } })
     expect(asked).toEqual([{ form: 'picture', pages: [1] }, { form: 'picture', pages: [1, 2] }])
   })
@@ -166,18 +167,74 @@ describe('pictures, where the area has them read (FIL-2)', () => {
   })
 
   test('a file in which nobody could read anything says why', async () => {
-    const why = async (one: (number: number) => PageOfFile, name = 'x.png', bytes: Uint8Array = new Uint8Array([1])) => {
+    const why = async (one: (number: number) => PageOfFile, name = 'x.jpg', bytes: Uint8Array = new Uint8Array([0xff, 0xd8, 0xff])) => {
       answer = one
-      return readPicture(name, bytes, 'image/png')
+      return readPicture(name, bytes, 'image/jpeg')
     }
-    expect(await why((number) => ({ ...failed(number, 'broken'), state: 'blank', why: null }))).toEqual({ name: 'x.png', kind: 'no_text', why: 'empty', recognised: { pages: 0, words: 0, unsure: 0, unread: 0 } })
+    expect(await why((number) => ({ ...failed(number, 'broken'), state: 'blank', why: null }))).toEqual({ name: 'x.jpg', kind: 'no_text', why: 'empty', about: { holds: {}, noticed: [] }, recognised: { pages: 0, words: 0, unsure: 0, unread: 0 } })
     expect(await why((number) => failed(number, 'broken'))).toMatchObject({ why: 'damaged', recognised: { unread: 1 } })
     expect(await why((number) => failed(number, 'too_much'))).toMatchObject({ why: 'too_much' })
     expect(await why((number) => ({ ...page(number, 'ab cd ef'), unsure: 3 }))).toMatchObject({ why: 'unclear', recognised: { pages: 0, words: 0, unread: 1 } })
     expect(await why((number) => failed(number, 'broken'), 'scan.pdf', pdfFile([{ isScan: true }, { isScan: true }]))).toMatchObject({ why: 'damaged' })
     // a list of pages that leads nowhere
-    expect(await readPicture('x.tif', new TextEncoder().encode('II*\0\0\0\0\0\0\0\0'), 'image/tiff')).toEqual({ name: 'x.tif', kind: 'no_text', why: 'damaged' })
-    expect(await readPicture('drawing.svg', '<svg/>', 'image/svg+xml')).toEqual({ name: 'drawing.svg', kind: 'no_text', why: 'other_kind' })
+    expect(await readPicture('x.tif', new TextEncoder().encode('II*\0\0\0\0\0\0\0\0'), 'image/tiff')).toMatchObject({ kind: 'no_text', why: 'damaged' })
+    expect(await readPicture('x.png', new Uint8Array([1]), 'image/png')).toMatchObject({ kind: 'no_text', why: 'damaged' })
+    expect(await readPicture('drawing.svg', '<svg/>', 'image/svg+xml')).toEqual({ name: 'drawing.svg', kind: 'no_text', why: 'other_file', about: { holds: {}, noticed: [] } })
+  })
+
+  describe('in an archive (FIL-3)', () => {
+    const photo = () => madeUpPicture('photo.heic').bytes()
+    const claim = async () => zipFile([
+      { name: 'photos/1.heic', bytes: await photo() }, { name: 'letter.docx', bytes: docxFile(paragraph('Two pumps are missing.')) }, { name: 'scan.pdf', bytes: pdfFile([{ isScan: true }, { lines: ['A written page'] }, { isScan: true }]) },
+      { name: 'photos/2.heic', bytes: await photo() }, { name: 'secret.pdf', bytes: 'x', hasPassword: true },
+    ])
+
+    test('photos and scanned pages stand in their places between the texts', async () => {
+      const read = await readPicture('claim.zip', await claim(), 'application/zip')
+      expect(asked).toEqual([{ form: 'picture', pages: [1, 2, 4, 5] }])
+      expect(read).toMatchObject({
+        kind: 'text', about: { holds: { files: 5 }, noticed: [{ code: 'files_password', count: 1 }] }, recognised: { pages: 4, words: 16, unsure: 0, unread: 0 },
+        parts: [{ place: 'photos/1.heic', text: 'Words of page 1' }, { place: 'letter.docx', text: 'Two pumps are missing.' }, { place: 'scan.pdf, Page 1', text: 'Words of page 2' }, { place: 'scan.pdf, Page 2', text: 'A written page' }, { place: 'scan.pdf, Page 3', text: 'Words of page 4' }, { place: 'photos/2.heic', text: 'Words of page 5' }],
+        files: [{ name: 'photos/1.heic', parts: 1 }, { name: 'letter.docx', parts: 1 }, { name: 'scan.pdf', parts: 3 }, { name: 'photos/2.heic', parts: 1 }, { name: 'secret.pdf', parts: 0 }],
+        notes: [expect.stringMatching(/^This is an archive with 5 files\./), '1 file in it opens only with a password, and was not read: "secret.pdf".', 'In "photos/1.heic": This is a picture, and a program has read the text in it: 4 words, all of them sure.', 'In "scan.pdf": The pages 1, 3 are pictures, and a program has read the text in them: 8 words, all of them sure.', expect.stringMatching(/^In "photos\/2/)],
+      })
+    })
+
+    test('one on which nobody can read anything is named, and the others are read', async () => {
+      answer = (number) => (number === 1 ? { ...page(number, 'ab cd ef'), unsure: 3 } : number === 2 ? failed(2, 'too_much') : number === 4 ? { ...failed(4, 'broken'), state: 'blank', why: null } : failed(number, 'broken'))
+      expect(await readPicture('claim.zip', await claim(), 'application/zip')).toMatchObject({
+        parts: [{ place: 'letter.docx' }, { place: 'scan.pdf, Page 2' }], recognised: { pages: 0, words: 0, unsure: 0, unread: 3 },
+        notes: [expect.any(String), expect.any(String), expect.stringMatching(/^In "photos\/1\.heic": It is a picture in which a program finds no text/), expect.stringMatching(/^In "scan\.pdf": Page 1 is a picture and was not read/), 'In "photos/2.heic": The file is damaged, or it is not what its name says.'],
+      })
+      const photos = zipFile([{ name: '1.heic', bytes: await photo() }, { name: '2.heic', bytes: await photo() }])
+      answer = (number) => (number === 1 ? { ...failed(1, 'broken'), state: 'blank', why: null } : failed(number, 'too_much'))
+      expect(await readPicture('photos.zip', photos, 'application/zip')).toMatchObject({ kind: 'no_text', why: 'too_much', about: { holds: { files: 2 } }, recognised: { unread: 1 } })
+      answer = (number) => (number === 1 ? { ...failed(1, 'broken'), state: 'blank', why: null } : page(number, 'Pump 3'))
+      expect(await readPicture('photos.zip', photos, 'application/zip')).toMatchObject({ parts: [{ place: '2.heic', text: 'Pump 3' }], notes: [expect.any(String), 'In "1.heic": There is no text in it.', expect.any(String)] })
+    })
+
+    test(`of all pictures in it together ${MOST_PICTURES} are read, and the agent hears which are not`, async () => {
+      const bytes = await photo()
+      const read = await readPicture('many.zip', zipFile(Array.from({ length: MOST_PICTURES + 2 }, (_, index) => ({ name: `${index + 1}.heic`, bytes }))), 'application/zip')
+      expect(asked[0]!.pages).toHaveLength(MOST_PICTURES)
+      expect(read).toMatchObject({ recognised: { pages: 30, unread: 2 }, notes: expect.arrayContaining(['Of the pages that are pictures, 2 were not read: 31.heic; 32.heic. Of one file, 30 such pages are read. What stands there is not known.']) })
+    })
+
+    test('a model that can see hears the name of each picture, and not its number', async () => {
+      const shown = new StoredCaseFiles({
+        store: w.t.store, keys: { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) },
+        pictures: { isOn: () => true, shownToModels: () => ({ read: true, unread: true }), pages: { read: async (_owner, _file, pages) => pages.map((number) => page(number, 'Pump 3 pieces')) } },
+      })
+      const { id, scope } = await given('claim.zip', await claim(), 'application/zip')
+      expect(await shown.read(scope, id)).toMatchObject({ pictures: { pages: [1, 2, 4, 5], unread: [], names: ['photos/1.heic', 'scan.pdf, page 1', 'scan.pdf, page 3', 'photos/2.heic'] } })
+    })
+
+    test('where the area reads no files, an archive has no text, and one that is made to do harm has none anywhere', async () => {
+      expect(await readPicture('bomb.zip', bombFile(1_024, 10 * 1024 * 1024), 'application/zip')).toEqual({ name: 'bomb.zip', kind: 'no_text', why: 'archive_size', about: { holds: {}, noticed: [] } })
+      isOn = false
+      expect(await readPicture('claim.zip', await claim(), 'application/zip')).toEqual({ name: 'claim.zip', kind: 'no_text', why: 'other_kind' })
+      expect(asked).toEqual([])
+    })
   })
 
   test('where the area does not have it, everything is as before', async () => {

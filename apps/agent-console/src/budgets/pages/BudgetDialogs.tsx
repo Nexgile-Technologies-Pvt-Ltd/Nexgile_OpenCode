@@ -11,7 +11,7 @@ import { visible } from '../../ui/outside.ts'
 import { Choices, Field } from '../../ui/PageField.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { type BudgetDraft, type DraftField, draftOf, EMPTY_DRAFT, newName, type Problems, valueOf } from '../form.ts'
-import { AT_END, type Budget, FOR, limitIn, nameOf, PER, WHAT, writtenAmount } from '../words.ts'
+import { AT_END, FOR, limitIn, nameOf, type OwnBudget, PER, WHAT, writtenAmount } from '../words.ts'
 
 type Agents = Answer<'agents.list'>['agents']
 /** The setting of a budget. */
@@ -147,7 +147,7 @@ function useDraft(first: () => BudgetDraft) {
       if (wrong !== undefined) box.current?.querySelector<HTMLElement>(`[data-field="${wrong}"] :is(input, select)`)?.focus()
       return wrong === undefined
     },
-    value: () => (valueOf(draft) as { value: object & { for: Budget['for']; per: Budget['per'] } }).value,
+    value: () => (valueOf(draft) as { value: object & { for: OwnBudget['for']; per: OwnBudget['per'] } }).value,
   }
 }
 
@@ -227,7 +227,7 @@ export function NewBudget({ area, me, settings, proposals, at, refresh, isTwo }:
 
 export interface OneBudgetProps {
   area: AreaOfMe
-  budget: Budget
+  budget: OwnBudget
   setting: Setting
   rest: BudgetSettings
 }

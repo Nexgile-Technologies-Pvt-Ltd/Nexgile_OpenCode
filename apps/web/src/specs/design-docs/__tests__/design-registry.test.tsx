@@ -22,7 +22,7 @@ import { INTEGRATION_LABEL_KEYS, INTEGRATION_QUESTION_KEYS, addressOf, integrati
 import { BLOCK_ERROR_KEYS, PART_KIND_KEYS } from '../links-model'
 import { componentTriggerPlugin, insertMention, MentionPickerDialog, typedComponentName } from '../MentionPicker'
 import { chipOfTarget, chipText, mentionLink, mentionPath, startsComponentMention, statusKey } from '../mentions-model'
-import { checkNewDesignDoc, newDesignDocBody, refusedField, type NewDesignDocValues } from '../NewDesignDocDialog'
+import { checkNewDesignDoc, newDesignDocBody, refusedField, withFeature, type NewDesignDocValues } from '../NewDesignDocDialog'
 import { namesOutside } from '../registry-store'
 
 const ORIGIN = 'https://app.example.test'
@@ -249,7 +249,7 @@ describe('design categories', () => {
     expect(categoryProblem(err(403, 'forbidden')).key).not.toBe('specs.designCategories.nameTaken')
   })
 
-  const values = (over: Partial<NewDesignDocValues> = {}): NewDesignDocValues => ({ scope: 'overview', categoryId: '', name: 'security', title: 'Security', repositoryId: '', exportPath: '', ...over })
+  const values = (over: Partial<NewDesignDocValues> = {}): NewDesignDocValues => ({ scope: 'overview', categoryId: '', featureId: '', name: 'security', title: 'Security', repositoryId: '', exportPath: '', ...over })
   test('a new document of a category needs one; the category goes to the service only then', () => {
     expect(checkNewDesignDoc(values({ scope: 'category' }))).toEqual([{ field: 'scope', key: 'specs.designDocs.new.categoryRequired' }])
     expect(checkNewDesignDoc(values({ scope: 'category', categoryId: CAT }))).toEqual([])
@@ -259,6 +259,23 @@ describe('design categories', () => {
     // a title that is too long says so, not that it needs one line
     expect(checkNewDesignDoc(values({ title: 'x'.repeat(201) }))).toEqual([{ field: 'title', key: 'specs.productDocs.new.titleTooLong', values: { max: 200 } }])
     expect(checkNewDesignDoc(values({ title: 'two\nlines' }))).toEqual([{ field: 'title', key: 'specs.productDocs.new.titleRule' }])
+  })
+
+  test('MAP-4: the design of a feature needs its feature; the title and the name follow it until the person wrote their own', () => {
+    const [basket, cards] = [{ id: 'f-1', name: 'saved-basket', title: 'Saved basket' }, { id: 'f-2', name: 'gift-cards', title: 'Gift cards' }]
+    const known = [basket, cards]
+    const empty = values({ name: '', title: '' })
+    const first = withFeature({ ...empty, categoryId: CAT }, undefined, known)
+    expect(checkNewDesignDoc(first).map((fault) => fault.field)).toEqual(['feature', 'name', 'title'])
+    const chosen = withFeature(first, basket, known)
+    expect(chosen).toMatchObject({ scope: 'feature', categoryId: '', featureId: 'f-1', name: 'saved-basket', title: 'Saved basket' })
+    expect(checkNewDesignDoc(chosen)).toEqual([])
+    expect(newDesignDocBody(chosen)).toEqual({ kind: 'system_design', scope: 'feature', featureId: 'f-1', name: 'saved-basket', title: 'Saved basket' })
+    expect(withFeature(chosen, cards, known)).toMatchObject({ featureId: 'f-2', name: 'gift-cards', title: 'Gift cards' })
+    expect(withFeature({ ...chosen, title: 'My own words' }, cards, known)).toMatchObject({ featureId: 'f-2', name: 'gift-cards', title: 'My own words' })
+    // a feature that was chosen before another kind goes nowhere
+    expect(newDesignDocBody({ ...chosen, scope: 'service' })).not.toHaveProperty('featureId')
+    expect(refusedField({ code: 'conflict', details: { reason: 'feature_has_design' } }, chosen)).toEqual({ field: 'feature', key: 'specs.designDocs.errors.featureHasDesign' })
   })
 
   test('a refusal of the service is said under its field: the path that no export may write, a file of another document, a name that is taken', () => {

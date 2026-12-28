@@ -51,8 +51,11 @@ async function lastDraft(env: TablesEnv, tx: OrgTx, userId: string, projectId: s
     select id from studio_runtime_orders where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'tables' and created_by = ${userId} and state <> 'stopped' and created_at > ${new Date(env.now() - L.lastHours * 3_600_000)}
     order by created_at desc, id desc limit 10`
   for (const { id } of rows) {
-    const { message: _message, result: _result, checked: _checked, ...head } = (await workOf(env, tx, projectId, id))!
-    if (head.do === 'draft') return head
+    const work = await workOf(env, tx, projectId, id)
+    // null: it ran in a Runtime of a unit that they no longer see
+    if (work?.do !== 'draft') continue
+    const { message: _message, result: _result, checked: _checked, ...head } = work
+    return head
   }
   return null
 }

@@ -73,6 +73,7 @@ afterAll(async () => {
 beforeEach(async () => {
   apps.reset()
   Object.assign(w, { package: tasksPackage(), stop: () => null, policy: () => YES, content: DEFAULT_CONTENT_POLICY })
+  delete w.parts.whyNotApp
   w.broken.clear()
   settings = {}
   secret = DEV_TODOIST.personalToken('mia')
@@ -127,6 +128,26 @@ describe('every rule of the gateway holds', () => {
     await w.people.approvals.decide({ areaId: 'finance', approvalId: asked.approvalId, person: 'ben', answer: 'no', reason: 'Not now.' })
     expect((await w.gateway.act({ ...other, approvalId: asked.approvalId })).kind).toBe('refused')
     nothing('Better not')
+  })
+
+  test('the rules above the agent: a system that its unit does not allow is refused, nobody is asked, and nothing leaves', async () => {
+    const asked: string[][] = []
+    const WHY = 'The rules of "Europe" in Studio do not allow the ready connection "todoist".'
+    w.parts.whyNotApp = (...about) => (asked.push(about), WHY)
+    for (const [id, given] of [['add-task', { title: 'Forbidden' }], ['add-asked', { title: 'Forbidden' }], ['open-tasks', { title: 'Forbidden' }]] as const) expect(await act(id, given)).toMatchObject({ kind: 'refused', code: 'no_access', message: WHY })
+    nothing('Forbidden')
+    expect(asked[0]).toEqual(['refunds', 'todoist'])
+    expect(await typesOf()).toEqual(Array(3).fill(['action.asked', 'action.refused']).flat())
+    expect((await w.people.sql`select count(*)::int as count from approvals where run_id = ${scope.runId}`)[0].count).toBe(0)
+    // somebody said yes, and the unit changed its rules meanwhile
+    delete w.parts.whyNotApp
+    const wants = ask('add-asked', { title: 'Too late' })
+    const waits = await w.gateway.act(wants)
+    if (waits.kind !== 'waiting') throw new Error(JSON.stringify(waits))
+    await w.people.approvals.decide({ areaId: 'finance', approvalId: waits.approvalId, person: 'ben', answer: 'yes', reason: null })
+    w.parts.whyNotApp = () => WHY
+    expect(codeOf(await w.gateway.act({ ...wants, approvalId: waits.approvalId }))).toBe('refused no_access')
+    nothing('Too late')
   })
 
   test('the policy, the stop and the list of tools of the agent', async () => {

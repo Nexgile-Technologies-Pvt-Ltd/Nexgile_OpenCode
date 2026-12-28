@@ -8,7 +8,9 @@ import { areaAccountRoutes } from './area-accounts.ts'
 import { areaSettingRoutes } from './area-settings.ts'
 import { boxRoutes } from './box.ts'
 import { budgetRoutes } from './budgets.ts'
+import { channelSettingRoutes } from './channel-settings.ts'
 import { channelRoutes } from './channels.ts'
+import { checkRoutes } from './checks.ts'
 import { connectRoutes } from './connect.ts'
 import { connectionRoutes } from './connections.ts'
 import { mcpServerRoutes } from './mcp-servers.ts'
@@ -23,6 +25,7 @@ import { identityRoutes } from './identities.ts'
 import { inboxRoutes } from './inbox.ts'
 import { meRoutes } from './me.ts'
 import { knowledgeBaseRoutes } from './knowledge-bases.ts'
+import { keptValueRoutes } from './kept-values.ts'
 import { memoryRoutes } from './memory.ts'
 import { modelRoutes } from './models.ts'
 import { myConnectionRoutes } from './my-connections.ts'
@@ -44,6 +47,7 @@ import { studioRoutes } from './studio.ts'
 import { telemetryRoutes } from './telemetry.ts'
 import { toolRoutes } from './tools.ts'
 import { troubleRoutes } from './troubles.ts'
+import { workRoutes } from './work.ts'
 import { workerRoutes } from './worker.ts'
 
 export const ROUTES: readonly Route[] = [
@@ -57,6 +61,7 @@ export const ROUTES: readonly Route[] = [
   ...areaAccountRoutes,
   ...connectRoutes,
   ...channelRoutes,
+  ...channelSettingRoutes,
   ...peopleRoutes,
   ...accessKeyRoutes,
   ...identityRoutes,
@@ -73,14 +78,17 @@ export const ROUTES: readonly Route[] = [
   ...pageRoutes,
   ...knowledgeBaseRoutes,
   ...memoryRoutes,
+  ...keptValueRoutes,
   ...boxRoutes,
   ...areaSettingRoutes,
   ...modelRoutes,
+  ...checkRoutes,
   ...toolRoutes,
   ...startRoutes,
   ...fileRoutes,
   ...filePageRoutes,
   ...conversationRoutes,
+  ...workRoutes,
   ...runRoutes,
   ...findRunRoutes,
   ...runPictureRoutes,

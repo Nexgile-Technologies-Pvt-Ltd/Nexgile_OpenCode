@@ -54,6 +54,8 @@ export interface ColumnDescription {
   items?: ColumnKind
   /** Different values of rows, only when the area allows it. Never of a column that looks personal. */
   examples?: string[]
+  /** Its values say who somebody is, or it points at a column that does, whatever its name is. */
+  aboutPerson?: boolean
 }
 
 export interface ForeignKey {

@@ -21,6 +21,8 @@ export interface Made {
 export interface VectorModel {
   /** Whose model it is, which one, and how long its vectors are. Two vectors are compared only when this is the same. */
   readonly name: string
+  /** What a rule about models calls it: the name in the settings, and the model that it is. */
+  readonly called: readonly string[]
   /** Nothing that it reads leaves this machine. */
   readonly isHere: boolean
   /** What holds for all that it reads, by the settings of its connection, such as `eu`. */

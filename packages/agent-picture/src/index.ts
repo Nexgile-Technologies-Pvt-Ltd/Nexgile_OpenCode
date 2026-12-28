@@ -4,6 +4,7 @@
  */
 export * from './arrange.ts'
 export * from './beside.ts'
+export * from './part.ts'
 export * from './picture.ts'
 export * from './run.ts'
 export * from './size.ts'

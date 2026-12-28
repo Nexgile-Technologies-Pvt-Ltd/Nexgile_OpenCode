@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Id } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
-import { correctWord, countOfPages, FilePage, FilePageSummary, mayCorrect, pagesOf, pictureOfPage, summaryOf, viewOfPage } from '../inbox/file-pages.ts'
+import { correctWord, countOfPages, FilePage, FilePageSummary, mayCorrect, pagesOf, PaperInFile, papersOf, pictureOfPage, summaryOf, viewOfPage } from '../inbox/file-pages.ts'
 import { filesOfCase, type Found, GivenFile, givenFile } from '../inbox/given-file.ts'
 import { runsOf } from '../runs/may-see.ts'
 
@@ -53,13 +53,15 @@ export const filePageRoutes = [
     params: z.object({ area: z.string(), file: Id }),
     answer: z.object({
       pages: z.array(FilePageSummary),
-      /** How many pages the file has, also those with a text of their own. Null: it is no picture and no PDF, or nobody can open it. */
+      /** How many pages the file has, also those with a text of their own. Null: no page of it can be shown, or nobody can open it. */
       count: z.int().nullable(),
+      /** The photos, scans and PDFs in an archive or on an email, in their order. Their pages have one row of numbers together. Empty for every other file. */
+      papers: z.array(PaperInFile),
     }),
     async handle(ctx) {
       const found = await fileOf(ctx, ctx.params.file)
-      const [pages, count] = await Promise.all([pagesOf(ctx.runtime, ctx.area, found), countOfPages(ctx.runtime, ctx.area, found, ctx.request.signal)])
-      return { pages: pages.map(summaryOf), count }
+      const [pages, count, papers] = await Promise.all([pagesOf(ctx.runtime, ctx.area, found), countOfPages(ctx.runtime, ctx.area, found, ctx.request.signal), papersOf(ctx.runtime, ctx.area, found, ctx.request.signal)])
+      return { pages: pages.map(summaryOf), count: papers.length > 0 ? papers.reduce((sum, paper) => sum + paper.count, 0) : count, papers }
     },
   }),
   route({

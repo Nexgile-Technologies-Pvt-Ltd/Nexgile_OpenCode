@@ -198,6 +198,8 @@ export interface CreateAgentJobInput {
   reviewFindings?: readonly string[]
   /** RVW-6's `comment_checks`: the comments on the document that the agent looks at (never taken from a request body). */
   commentChecks?: readonly string[]
+  /** MAP-4's `design_update`: the finished specs that a design takes in (never taken from a request body). */
+  designUpdate?: { specIds: readonly string[]; isFirst: boolean }
   /** RPO-16's `compare_features`: the comparison whose rules the agent compares (never taken from a request body). */
   comparisonId?: string
   /** RUL-5's `expert_questions` and `expert_answers`: the interview they write questions or read answers for (never taken from a request body). */

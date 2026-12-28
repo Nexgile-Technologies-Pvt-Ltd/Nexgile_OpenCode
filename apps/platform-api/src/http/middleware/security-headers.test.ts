@@ -47,6 +47,16 @@ describe('security headers and CORS', () => {
     }
   })
 
+  test('only what every origin may read may stand in the page of another (CWK-5: the picture in a pull request)', async () => {
+    const { applySecurityHeaders } = await import('./security-headers.ts')
+    const config = buildTestApp().config
+    for (const [corsAny, sent] of [[true, 'cross-origin'], [false, 'same-origin'], [undefined, 'same-origin']] as const) {
+      const headers = new Headers()
+      applySecurityHeaders(headers, { config, origin: null, credentialed: false, corsAny })
+      expect([corsAny, headers.get('cross-origin-resource-policy')]).toEqual([corsAny, sent])
+    }
+  })
+
   test('an allowed origin other than the public one gets exact-origin CORS with credentials; evil.example gets none', async () => {
     const t = buildTestApp({ config: { allowedOrigins: ['http://localhost:8080', 'http://localhost:5180'] } })
     const ok = await t.request('/healthz', { headers: { Origin: 'http://localhost:5180' } })

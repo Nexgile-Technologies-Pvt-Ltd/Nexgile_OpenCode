@@ -5,6 +5,8 @@ const REFUND = 'workflows/refund.yaml'
 const OFFER = 'workflows/offer.yaml'
 const PUBLISH = 'ontology/actions/publish-report.yaml'
 const COMPLAINT = 'workflows/complaint.yaml'
+const LETTERS_OF_A_DAY = 'workflows/letters-of-a-day.yaml'
+const ONE_LETTER = 'workflows/one-letter.yaml'
 
 const REFUND_RULE = 'ontology/rules/refund-allowed.yaml'
 const LEAD = 'agents/lead.yaml'
@@ -35,6 +37,16 @@ const NUMBER = `id: number
 title: It names the invoice
 check: { kind: pattern, pattern: "INV-[0-9]{1,6}" }
 for: every_test
+`
+/** The invoice as the shop gave it when the case happened. */
+const REAL_CASE = `id: real-case
+title: A lamp that arrived broken
+workflow: refund
+input: { invoiceId: INV-1, letter: The lamp arrived broken. I want my money back. }
+recorded:
+  - { read: get-invoice, with: { invoiceId: INV-1 }, gave: { invoiceId: INV-1, total: "120.00", status: paid } }
+  - { action: book-refund, with: { invoiceId: INV-1, amount: "120.00" }, gave: { refundId: RF-1 } }
+expect: { result: booked, actions: [{ action: book-refund, times: 1 }] }
 `
 /** The letters lie in a document system. */
 const HTTP_LETTERS = 'connection: ledgerly\ncall: { method: GET, path: "/customers/{customerId}/letters" }\n'
@@ -373,6 +385,11 @@ deadline`)),
       swap('ontology/reads/get-letter.yaml', 'connection: post-room\n', 'connection: archive\n'),
     ],
     repair: [swap('ontology/reads/get-letter.yaml', 'connection: archive\n', 'connection: post-room\n')],
+  },
+  {
+    code: 'RECORDED_DOES_NOT_FIT', name: 'an-answer-from-before-the-field-had-another-name', base: 'refund', at: { file: 'tests/real-case.yaml', path: 'recorded[0].gave.amount' },
+    changes: [write('tests/real-case.yaml', REAL_CASE)],
+    repair: [swap('tests/real-case.yaml', 'total: "120.00"', 'amount: "120.00"')],
   },
   {
     code: 'TEST_ONLY_JUDGED', name: 'only-a-model-says-whether-it-is-good', base: 'complaints', at: { file: 'tests/answered.yaml', path: 'expect' },
@@ -757,5 +774,19 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'SCRIPT_UNUSED', name: 'an-old-script', base: 'deliveries', at: { file: 'scripts/old.py' },
     changes: [copy(DAYS_LATE, 'scripts/old.py')],
+  },
+
+  // What a workflow keeps for its next run
+  {
+    code: 'KEPT_DOES_NOT_FIT', name: 'which-letter-is-forgotten', base: 'letters', at: { file: LETTERS_OF_A_DAY, path: 'steps[1].steps[0].forget' },
+    changes: [swap(LETTERS_OF_A_DAY, 'name: seen, forget: "${item}"', 'name: seen, forget: true')],
+  },
+  {
+    code: 'KEPT_WRITTEN_OVER', name: 'nobody-asks-whether-another-run-was-faster', base: 'letters', at: { file: LETTERS_OF_A_DAY, path: 'steps[7].set' },
+    changes: [swap(LETTERS_OF_A_DAY, '    only_if: ${steps.now.output.value}\n', '')],
+  },
+  {
+    code: 'KEPT_NEVER_CHANGED', name: 'nobody-writes-down-who-wrote', base: 'letters', at: { file: ONE_LETTER, path: 'kept.customers' },
+    changes: [swap(ONE_LETTER, 'name: customers, put: "${input.customer}"', 'name: customers, look: "${input.customer}"')],
   },
 ]

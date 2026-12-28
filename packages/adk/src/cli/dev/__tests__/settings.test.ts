@@ -172,10 +172,10 @@ test('the place of a mistake that the Runtime finds is that of the file, also wh
 test('mistakes of the form are found without the Runtime, and no text of the file is repeated', () => {
   const findings = (text: string) => settingsOf(text).file.findings.map(({ line, column, place: where, message }) => `${line}:${column} ${where}: ${message}`)
   expect(findings('model: x\nmodels: { role: {} }\n')).toEqual([
-    '1:1 model: There is no such setting here. Possible are connections, content, events, features, hashKeys, models, network, secrets, testWorkers, timeZone.',
+    '1:1 model: There is no such setting here. Possible are boxes, connections, content, events, features, hashKeys, models, network, secrets, testWorkers, timeZone.',
     '2:11 models.role: There is no such setting here. Possible are connections, exchangeRates, roles.',
   ])
-  expect(findings('- a\n')).toEqual(['1:1 : This file has no settings. Possible are connections, content, events, features, hashKeys, models, network, secrets, testWorkers, timeZone.'])
+  expect(findings('- a\n')).toEqual(['1:1 : This file has no settings. Possible are boxes, connections, content, events, features, hashKeys, models, network, secrets, testWorkers, timeZone.'])
   expect(findings('models: 3\n')).toEqual(['1:1 models: This is a group with connections, exchangeRates, roles.'])
   expect(findings('timeZone: UTC\ntimeZone: UTC\n')).toEqual(['2:1 : The same setting is there twice.'])
   expect(findings('secrets: "hidden-word\n').join()).not.toContain('hidden-word')
@@ -189,4 +189,22 @@ test('the roles of a package: of its models without those that only stand in, an
   if (!read.ok) throw new Error('the example cannot be read')
   expect(modelRoles(read.package.model)).toEqual(['main'])
   expect(rolesIn(read.package.model)).toEqual(['finance-head', 'finance-lead'])
+})
+
+test('sealed boxes: the service that the file names goes first, or else the one that this command has started, and both turn the part on', () => {
+  const started = { address: 'http://127.0.0.1:4220', key: 'the-key-of-the-boxes' }
+  const made = (text: string, boxes: typeof started | null) => {
+    writeFileSync(join(cwd, 'pkg/.nexgile-dev.yaml'), text)
+    const file = readDevFile(join(cwd, 'pkg'), undefined, around())
+    expect(file.findings).toEqual([])
+    const { text: settings, env, hasBoxes } = runtimeSettings(place, file, { port: 4170, database, model: null, roles: [], around: around(), boxes })
+    const { boxes: link, areas } = JSON.parse(settings) as { boxes?: object; areas: { development: { features?: string[] } } }
+    expect(settings).not.toContain('the-key-of-the-boxes')
+    return { link, features: areas.development.features, key: env.NEXGILE_DEV_BOXES_KEY as string | undefined, hasBoxes }
+  }
+  expect(made('', null)).toEqual({ link: undefined, features: undefined, key: undefined, hasBoxes: false })
+  expect(made('features: [files]\n', started)).toEqual({ link: { address: 'http://127.0.0.1:4220', key: { env: 'NEXGILE_DEV_BOXES_KEY' } }, features: ['files', 'sealed_box'], key: 'the-key-of-the-boxes', hasBoxes: true })
+  expect(made('features: [sealed_box]\nboxes: { address: "https://boxes.example.test", key: { env: MINE } }\n', null)).toEqual({ link: { address: 'https://boxes.example.test', key: { env: 'MINE' } }, features: ['sealed_box'], key: undefined, hasBoxes: true })
+  // what the Runtime says about it, at its line
+  expect(readDevFile(join(cwd, 'pkg'), undefined, around()).findingFor('boxes.address', 'is no address')).toMatchObject({ line: 2, column: 10, place: 'boxes.address' })
 })

@@ -24,9 +24,9 @@ project reads it, so it is the wrong place for a person's name.
 
 **The places** are read from the repository's host when somebody names them. A file or lines that are not there refuse the
 entry (422 `source_refused`, `details.places` says which and why); a host that does not answer does not, and the place then
-says that it could not be read. The lines are shown as they were then, with credentials masked. They are not followed after
-a push: **an entry counts for its whole file**, wherever its lines stand by now. An entry without a place warns nobody, and
-its page says so.
+says that it could not be read. The lines are shown as they were then, with credentials masked, and
+[follow the code after a push](#after-a-push). **An entry counts for its whole file**: whoever changes another line of it is told too.
+An entry without a place warns nobody, and its page says so.
 
 **Not twice.** The same words, or the same lines of the same file, are named with a way to the entry that is there,
 whatever became of it (409 `open_point_exists`). A person can add it all the same; an agent gets that entry as its answer.
@@ -51,8 +51,9 @@ For people who may edit the project's documents (`document.edit`). Both answers 
 | **Not known yet** | It stays open; who finds out and until when are needed |
 
 The bug says *that* somebody relies on it and names the entry, never who. After the decision an editor can still change who
-relies on it, the places and the date (**Change who relies on it, and where it is**); the rest is opened again first. The date of a decided
-entry sends no reminder: the list and the page show it.
+relies on it, the places and the date (**Change who relies on it, and where it is**); the rest is opened again first. When the day of
+**It stays until** comes, its owner is asked to look again, once for that day; without an owner, whoever added it. It stays until somebody
+answers.
 
 **A test that holds it.** Under what is kept stands **Plan a test that holds it**, for people who may write work items. It
 makes one work item, once: a test of what the product does today, on the lines of the entry, as
@@ -61,6 +62,40 @@ makes one work item, once: a test of what the product does today, on the lines o
 **After 30 days without a decision** an oddity is also on the list of open points, until somebody decides it. Before that
 it is only on the page Oddities, so that a search which finds twenty candidates does not bury the questions that wait.
 Oddities never keep a document from being approved.
+
+## Do not touch
+
+What is accepted and not to be fixed is a **"do not touch"** (MAP-5) at the piece of the system whose code it is in.
+
+**Where it belongs.** On the [map](design-documents.md#the-map-of-the-system) and in a design document it stands at the smallest piece
+that has the file: the piece that names the file, or the folder nearest above it, in its `code`. One with files in two pieces stands
+at both. What is in no piece belongs to the whole system. Nothing is written into the document: decide that it is to be fixed, or
+dismiss it, and it is gone there.
+
+**A difference that must stay.** When a [drift check](drift-checks.md#a-difference) finds that the code does something else than the
+documents, and it has to, the answer "It is not a difference" can say that **it must stay**, with a name and, when they are known, who relies
+on it and until when. That makes an entry at the lines of the difference, kept for the reason of the answer. One that is there
+for the same words or the same lines is taken instead of a second one; one that is to be fixed says the opposite, so the answer is refused with its
+key. The difference shows the entry. When the answer is taken back the entry stays: it was somebody's decision about the code.
+
+**The same difference is not found again** while each side says what it said, also not in the next pull request. When a side says something else,
+it is asked again.
+
+**Who sees where it is.** The name and the reason are for everybody who can read the designs. Files and lines are only for those who may open the
+repository; the others read that it is in code which they cannot open. A guest reads no places.
+
+## After a push
+
+A push to the default branch moves the places of a "do not touch" with their code, on every Git host.
+
+| What the push did | What becomes of the place |
+| --- | --- |
+| The lines stand elsewhere, or the file has another name | It is there now |
+| Other lines stand in their place | It has the new lines, the history says so, and its owner is asked whether it still holds |
+| They are gone, and no other file of the push has them | It is marked as gone, and they are asked, once. When a later push brings them back, it is there again |
+
+Asked is the owner, or without one whoever added it, and whoever stands in for them. The message
+names the project and the key only. An entry that is to be fixed is not followed: its bug says when the code changed.
 
 ## Who is warned
 
@@ -75,6 +110,8 @@ proposal nobody looked at, of one that was dismissed, or of a fix that is done.
   The order export has the customer number after the total. In `src/export/orders.ts`, lines 2 to 4. Who relies on it: …", with
   the instruction to leave them as they are, and to stop and ask when the work cannot be done without changing one. It
   is part of the item's brief, so every way of handing an item over has it: a [cloud run](run-in-cloud.md), the MCP server, a copied brief.
+- **The person who merges.** The [drift check](drift-checks.md#what-the-check-says) names in its comment, under **Do not touch**, each one in a file
+  that the pull request changes, with its lines, and says whether it changes these lines or others. It is told, never blocked: the check stays a success.
 - **The item that fixes it.** When the bug of the decision "to be fixed" is planned in the item (its page **links** it), the
   entry is not among those to leave alone. The brief has it under "What this item puts right", with what is right and who
   relies on how it is today, and the item's page and the dialog say **Fixed by this item**.
@@ -106,10 +143,13 @@ The routes are those of the [open points](open-points.md#api), with these additi
 | Route | |
 | --- | --- |
 | `GET /?view=oddities` | both kinds. Without `view` and `kind`, an oddity without a decision is left out until it is 30 days old |
-| `POST /` | `kind: "oddity"`, `title`, `note?`, `reliedOnBy?`, `code?` (`{ repository?, path, lineFrom?, lineTo? }`, at most 10), no `sides` |
+| `POST /` | `kind: "oddity"`, `title`, `note?`, `reliedOnBy?`, `code?` (`{ repository?, path, lineFrom?, lineTo? }`, at most 10), no `sides`; `keep?` (`{ reason }`): added and kept in one step, needs `document.edit` |
 | `PATCH /:number` | `reliedOnBy`, `code` |
 | `POST /:number/decisions` | `keep` and `fix` take `reliedOnBy` and `dueOn` |
 | `POST /:number/test` | `{ updatedAt }`: the work item of the test, once; `Idempotency-Key` |
+
+What stands beside a design is read with `GET …/design-map/marks?documentId=` or `?component=` (`specs.designMap.marks`). A difference is
+answered with `mustStay: { title, reliedOnBy?, until? }` beside `not_a_difference` and its `reason`.
 
 Agents read them with `list_open_points` (`kind: "oddity"`), propose them with `propose_open_point`, and see them in
 `get_spec_impact` and `get_work_item` ([mcp.md](mcp.md)). Who relies on something, the reason and the words of an entry are
@@ -118,4 +158,4 @@ never in a log, an audit entry or a metric.
 The kill switch is `specs.oddities` ([kill-switches.md](../runbooks/kill-switches.md#specsoddities)); `specs.open_points`
 turns the page off too. The columns are in `open_points`, the places in `open_point_code`
 ([database.md](../cloud/database.md)). The code is `apps/platform-api/src/specs/open-points/` (`oddities.ts`,
-`oddity-rows.ts`, `oddity-brief.ts`, `warned.ts`) and `apps/web/src/specs/open-points/`.
+`oddity-rows.ts`, `oddity-brief.ts`, `oddity-follow.ts`, `warned.ts`) and `apps/web/src/specs/open-points/`.

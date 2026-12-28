@@ -20,6 +20,7 @@ import type { FakeGithubHelpers } from '../support/fixtures.ts'
 import { en } from '../support/session-checks.ts'
 import { editorContent, seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -41,7 +42,6 @@ const WHO = 'The bookkeeping adds the lines again.'
 const featureUrl = (team: SpecsTeam) => `${specsPaths.project(team.orgSlug, KEY)}/features/refunds`
 const pointUrl = (team: SpecsTeam, n: number) => `${specsPaths.project(team.orgSlug, KEY)}/open-points/OP-${n}`
 const ready = (page: Page) => page.locator('[data-editor-ready="true"]')
-const rulesTab = (page: Page) => page.locator('[data-side-panel-tab="feature-rules"]')
 const rule = (page: Page, ref: string) => page.locator(`[data-rule][data-rule-ref="${ref}"]`)
 const mark = (page: Page) => editorContent(page).locator('[data-rule-mark][data-rule-decided]')
 const view = (page: Page, n = 1) => page.locator(`[data-open-point="OP-${n}"]`)
@@ -104,11 +104,11 @@ test('RUL-4: the rounding rule asked about by keyboard, not known yet, then a fi
   const editor = team.people[EDITOR]!.page
   const viewer = team.people[VIEWER]!.page
   await openShown(viewer, team, featureUrl(team), ready(viewer))
-  await rulesTab(viewer).click()
+  await openPanel(viewer, 'feature-rules')
   await expect(rule(viewer, 'REQ-REF-001')).toBeVisible({ timeout: 20_000 })
   await expect(viewer.locator('[data-rule-ask]')).toHaveCount(0)
   await openShown(editor, team, featureUrl(team), ready(editor))
-  await rulesTab(editor).click()
+  await openPanel(editor, 'feature-rules')
 
   await test.step('It looks wrong, by keyboard: what is missing is said, a double press asks once, the focus comes back to the rule', async () => {
     const ask = rule(editor, 'REQ-REF-001').locator('[data-rule-ask]')
@@ -199,14 +199,14 @@ test('RUL-4: the rounding rule asked about by keyboard, not known yet, then a fi
     await expect.poll(world.codeState, { timeout: 60_000 }).toBe('changed')
     await openShown(editor, team, featureUrl(team), ready(editor))
     await expect(mark(editor)).toHaveText(en('specs.rules.decision.mark.wording', { about: 'BUG-1' }), { timeout: 15_000 })
-    await rulesTab(editor).click()
+    await openPanel(editor, 'feature-rules')
     const suggest = rule(editor, 'REQ-REF-001').locator('[data-rule-suggest-wording]')
     await suggest.focus()
     await editor.keyboard.press('Enter')
     await expect(rule(editor, 'REQ-REF-001').locator('[data-rule-fix="suggested"]')).toBeVisible({ timeout: 15_000 })
     // what the product does today stands in the text until somebody accepts
     expect(await storedMarkdown(team, world.feature.id)).toBe(FEATURE)
-    await editor.locator('[data-side-panel-tab="suggestions"]').click()
+    await openPanel(editor, 'suggestions')
     await editor.locator('[data-suggestion-accept]').click()
     await expect.poll(() => storedMarkdown(team, world.feature.id), { timeout: 15_000 }).toBe(FEATURE.replace(DOWN, UP))
     await expect.poll(async () => (await world.point(1)).fix?.stage, { timeout: 15_000 }).toBe('done')
@@ -227,7 +227,7 @@ test('RUL-4: a rule that stays: the reason beside it and in the list of what was
 
   await test.step('a Commenter asks, and decides nothing', async () => {
     await openShown(commenter, team, featureUrl(team), ready(commenter))
-    await rulesTab(commenter).click()
+    await openPanel(commenter, 'feature-rules')
     await expect(rule(commenter, 'REQ-REF-001').locator('[data-rule-ask]')).toBeVisible({ timeout: 20_000 })
     await world.ask('REQ-REF-001', POLICY, TITLE, commenter)
     await openShown(commenter, team, pointUrl(team, 1), view(commenter))
@@ -289,7 +289,7 @@ test('RUL-4: a rule that stays: the reason beside it and in the list of what was
     await world.push({ [CODE]: code('ceil') }, 'Round up')
     await expect.poll(world.codeState, { timeout: 60_000 }).toBe('changed')
     await openShown(commenter, team, featureUrl(team), ready(commenter))
-    await rulesTab(commenter).click()
+    await openPanel(commenter, 'feature-rules')
     await expect(rule(commenter, 'REQ-REF-001').locator('[data-rule-decision-changed]')).toBeVisible({ timeout: 20_000 })
     await expect(rule(commenter, 'REQ-REF-001').locator('[data-rule-ask]')).toBeVisible()
     expect((await world.ask('REQ-REF-001', POLICY, 'Up or down, now?', commenter)).number).toBe(2)
@@ -320,7 +320,7 @@ test('RUL-4: a rule that stays: the reason beside it and in the list of what was
     await setFlag('specs.rule_decisions', '--deny-org', team.orgSlug)
     try {
       await openShown(editor, team, featureUrl(team), ready(editor))
-      await rulesTab(editor).click()
+      await openPanel(editor, 'feature-rules')
       await expect(rule(editor, 'REQ-REF-001')).toBeVisible({ timeout: 20_000 })
       await expect(editor.locator('[data-rule-ask], [data-rule-decision]')).toHaveCount(0)
       await openShown(editor, team, pointUrl(team, 2), view(editor, 2))

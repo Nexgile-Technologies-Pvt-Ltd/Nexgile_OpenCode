@@ -67,12 +67,13 @@ const project: OwnedKind = (() => {
   }
 })()
 
-// ── a spec, a feature: who wrote most of it in the last year ────────────────
+// ── a spec, a feature, a design page: who wrote most of it in the last year ─
 
-const authored = (kind: 'spec' | 'feature'): OwnedKind => {
+const authored = (kind: 'spec' | 'feature' | 'design'): OwnedKind => {
   const spec = kind === 'spec'
+  const documentKind = kind === 'design' ? 'system_design' : 'feature'
   const table = (tx: OrgTx) => (spec ? tx.fragment`specs x` : tx.fragment`spec_documents x`)
-  const open = (tx: OrgTx) => (spec ? tx.fragment`x.deleted_at is null and x.finished_at is null` : tx.fragment`x.deleted_at is null and x.kind = 'feature'`)
+  const open = (tx: OrgTx) => (spec ? tx.fragment`x.deleted_at is null and x.finished_at is null` : tx.fragment`x.deleted_at is null and x.kind = ${documentKind}`)
   const columns = (tx: OrgTx) => tx.fragment`x.id::text as id, x.project_id::text as "projectId", x.title, ${spec ? tx.fragment`x.slug` : tx.fragment`null::text`} as ref`
   const live = (tx: OrgTx) => tx.fragment`join spec_projects p on p.org_id = x.org_id and p.id = x.project_id and p.archived_at is null`
   return {
@@ -90,7 +91,7 @@ const authored = (kind: 'spec' | 'feature'): OwnedKind => {
             select distinct ${spec ? tx.fragment`d.spec_id` : tx.fragment`d.id`} as id
             from spec_documents d
             where d.org_id = ${tx.orgId} and d.deleted_at is null ${inScope(tx, tx.fragment`d.project_id`, scope.projectId)}
-              and ${spec ? tx.fragment`d.spec_id is not null` : tx.fragment`d.kind = 'feature'`}
+              and ${spec ? tx.fragment`d.spec_id is not null` : tx.fragment`d.kind = ${documentKind}`}
               and (d.authors_since_version @> array[${userId}::uuid] or exists (
                 select 1 from spec_document_versions v
                 where v.org_id = d.org_id and v.document_id = d.id and v.created_at > now() - interval '1 year'
@@ -316,4 +317,4 @@ const savedView = columnKind({
   title: (tx) => tx.fragment`x.name`,
 })
 
-export const SPEC_KINDS: readonly OwnedKind[] = [project, authored('spec'), authored('feature'), approvalStep, reviewRequest, securityContact, requestContact, savedView]
+export const SPEC_KINDS: readonly OwnedKind[] = [project, authored('spec'), authored('feature'), authored('design'), approvalStep, reviewRequest, securityContact, requestContact, savedView]

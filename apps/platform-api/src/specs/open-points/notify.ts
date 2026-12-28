@@ -7,14 +7,17 @@
  * - `specs.open_point.due`: who is to decide it, and without one who added it, two days before its date; an assumption's
  *   owner on the date (reminders.ts);
  * - `specs.open_point.overdue` (REG-4): the project's Admins, once an assumption is open five working days after its date.
+ * - `specs.open_point.look_again` (MAP-5): who looks after an oddity, and without one who added it: the date until which it
+ *   stays is over (reminders.ts), or a push changed its code or took it away (oddity-follow.ts).
  *
- * Whoever stands in for the person of the first and the last hears of it too (SGN-8).
+ * Whoever stands in for the person who is to decide or to look hears of it too (SGN-8).
  *
  * Payloads carry the project's id and key, the point's key, who acted, and the date or the outcome; never its title, a
  * decision or a quote. Nobody is told of a project they can no longer open (the catalogue's `resource`).
  */
 import type { OrgTx } from '@nexgile/db'
 import { isSettledPoint, openPointKey } from '@nexgile/platform-client'
+import type { OPEN_POINT_LOOK_AGAIN } from '../../notifications/catalogue.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { deputiesToTell, type DeputiesAt } from '../deputies/store.ts'
 import type { OpenPointRow } from './store.ts'
@@ -98,4 +101,21 @@ export async function notifyOverdue(tx: OrgTx, env: NotifyEnv, point: OpenPointR
     payload: { ...about.payload, ownerName: point.ownerName?.slice(0, 200) ?? null, dueOn: point.dueOn },
     dedupeKey: `open-point:${point.id}:overdue:${point.dueOn}`,
   })
+}
+
+/** `key`: the date, or the commit of the push: for each of them they are asked once. */
+export async function notifyLookAgain(tx: OrgTx, env: NotifyEnv, point: OpenPointRow, about: { why: (typeof OPEN_POINT_LOOK_AGAIN)[number]; key: string }): Promise<void> {
+  const recipient = point.ownerId ?? point.createdBy
+  const at = env.notifier && recipient ? await base(tx, point, null) : null
+  if (!at) return
+  const tell = (userId: string, why: { standsInFor?: string | null } = {}) =>
+    env.notifier!.notify(tx, {
+      type: 'specs.open_point.look_again',
+      orgId: tx.orgId,
+      recipients: [userId],
+      payload: { ...at.payload, why: about.why, dueOn: about.why === 'date_over' ? point.dueOn : null, ...why },
+      dedupeKey: `open-point:${point.id}:look-again:${about.key}`,
+    })
+  await tell(recipient!)
+  for (const d of await deputiesFor(tx, env, point, recipient!, null)) await tell(d.userId, { standsInFor: d.forName })
 }

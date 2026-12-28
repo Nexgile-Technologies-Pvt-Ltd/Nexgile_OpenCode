@@ -36,7 +36,7 @@ The page of a connection (`…/connections/http/<name>`) shows the same fields, 
 - A connection of the settings file is shown there and not changed. Operators and auditors see where a connection leads and how it signs in; builders see which there are.
 - It is the setting `connections.<name>`: every change stands on the page [Changes](area-settings.md) and can be taken back. **Remove** deletes the secret with it, and says before which packages lose it.
 
-Other programs do the same with `GET /api/v1/areas/{area}/connection-forms` (the fields of every way), `GET` and `PUT …/connections/{connection}`, and `PUT …/connections/{connection}/secret` with its parts.
+Other programs do the same with [the routes of the connections](connections.md#for-other-programs).
 
 ## The secret
 
