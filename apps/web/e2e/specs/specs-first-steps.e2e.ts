@@ -324,10 +324,10 @@ test('a step that another person or a program does is ticked within five seconds
   await ticks('work_items', async () => { item = await clientOf(team, editor).call('specs.workItems.create', { params, body: { title: 'Make the table', status: 'ready' } }) })
   await expect(next(page)).toHaveAttribute('data-first-step', 'build')
 
-  // undone: the only file is deleted. Nothing is said of it, and the step is the next one again
+  // undone: the only file is deleted. Nothing is said of it, and the step is open again. The change that is begun goes on
   const before = await said(page).textContent()
   await ticks('documents', () => clientOf(team, editor).call('specs.knowledge.delete', { params: { orgId: team.orgId, fileId: file } }), false)
-  await expect(next(page)).toHaveAttribute('data-first-step', 'documents')
+  await expect(next(page)).toHaveAttribute('data-first-step', 'build')
   await expect(count(page)).toHaveAttribute('data-get-started-count', '4')
   expect(await said(page).textContent()).toBe(before)
   // two people at the same moment
@@ -734,7 +734,7 @@ test('whoever makes a project meets the steps there; a copy of a project begins 
   await clientOf(team).call('specs.imports.apply', { params: { orgId: team.orgId, importId: plan.id }, body: {} })
   await openSteps(page, team, home(team, 'REPO'))
   await expect.poll(() => doneSteps(page)).toEqual(['code', 'requirement', 'design'])
-  await expect(next(page)).toHaveAttribute('data-first-step', 'documents')
+  await expect(next(page)).toHaveAttribute('data-first-step', 'work_items')
 
   await openShown(page, team, `/o/${team.orgSlug}/specs/new`, page.getByLabel(en('specs.project.form.name')))
   await page.getByLabel(en('specs.project.form.name')).fill('The till')
