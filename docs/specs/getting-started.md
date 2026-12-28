@@ -330,11 +330,12 @@ first five, and **Show all** opens the rest.
 The order is always the same, for everybody and for the agent:
 
 1. **Urgent, or its last day is over**: an urgent fix whose spec is owed; a blocked work item that has the priority Urgent or is
-   overdue; a clause of a contract or a set of questions whose last day is over; a call of an automation that is dropped
-   within a day.
+   overdue; a clause of a contract, a set of questions or an open point whose last day is over; a call of an automation that is
+   dropped within a day.
 2. **Somebody cannot go on without you**: an approval that you were asked for, a comment that asks you something, a blocked work item
    of yours, a call of an automation that waits, questions, rules to confirm, texts from restricted sources, a clause that is
-   due within 14 days, decisions of a meeting that somebody asked you to put into pages.
+   due within 14 days, an [open point](open-points.md) that you are to decide (who may only comment writes there what they know, and
+   it does not wait for them after that), decisions of a meeting that somebody asked you to put into pages.
 3. **Two things say something different**: a [difference](drift-checks.md#differences) that waits for you, and a comment in which the
    agent says what is wrong with a text.
 4. **Something of yours is not finished**: a chat in which the agent asked you something and goes on once you answered, for two
@@ -343,7 +344,8 @@ The order is always the same, for everybody and for the agent:
    them an [old system](old-systems.md) whose next step waits for a person, for everybody who may edit the project's documents. It
    is not there while an agent works on it, when its steps go on by themselves, and once its rules are published.
 5. **Only a proposal**: suggestions of other people and of the agent, what **Check against code** proposes, and what
-   [the agents learned](skills.md#deciding-about-a-proposal) and propose for a skill or an automation, if you may accept it,
+   [the agents learned](skills.md#deciding-about-a-proposal) and propose for a skill or an automation, if you may accept it, the open
+   points that the agent added while it worked for you and nobody accepted or dismissed yet, as one line,
    and [what a meeting decided](knowledge.md#what-a-meeting-decided) that you had an agent read, as long as it is on no page.
 
 Of the same weight, the one that waits longest is first. Among those that say something different, the code against a document comes before
@@ -351,9 +353,9 @@ two documents, and those before a flag. What somebody hid on a page with **Not n
 
 | The button says | It leads to |
 | --- | --- |
-| **Decide** | the difference, the call of the automation in its run, or the texts that wait for your word |
-| **Answer** | the comment in its document, your questions, the rules that you were asked about, or the questions of the agent in its chat |
-| **Review** | the document that waits for your approval, the first suggestion in its document, the decisions of a meeting beside its text, or the proposal for a status |
+| **Decide** | the difference, the open point, the call of the automation in its run, or the texts that wait for your word |
+| **Answer** | the comment in its document, your questions, the rules that you were asked about, the questions of the agent in its chat, or an open point on which you may only comment |
+| **Review** | the document that waits for your approval, the first suggestion in its document, the decisions of a meeting beside its text, the open points that the agent added, or the proposal for a status |
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
 | **Read** | a clause of a contract, what was made of your answers, a proposal of what the agents learned, or a page whose source or requirements changed |
 | **Unblock** | your blocked work item |

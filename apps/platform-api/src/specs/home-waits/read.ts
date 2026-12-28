@@ -10,7 +10,7 @@
  * - `hidden` are the entries that the person put off until tomorrow (put-off.ts): they are not counted, or only they are (`show`).
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import { DEMAND_LIMITS, HOME_PAGE_ALERTS, PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, type DifferencePlaceKind, type FindingKind, type FlagKey, type HomePageAlert, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
+import { DEMAND_LIMITS, HOME_PAGE_ALERTS, PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, type DifferencePlaceKind, type FindingKind, type FlagKey, type HomePageAlert, type OpenPointKind, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
 import { automationActionsOf } from '../../automations/authz.ts'
 import { waitsForSql, waitsSql, placesOf } from '../../drift/differences/store.ts'
 import { DIFFERENCES_FLAG } from '../../drift/differences/env.ts'
@@ -22,7 +22,8 @@ import { contractScopeOn } from '../demands/handlers.ts'
 import { deputiesNow, standsInFor, type DeputiesAt } from '../deputies/store.ts'
 import { expertInterviewsOn } from '../expert-interviews/env.ts'
 import { callsToDecide, clausesToDeliver, DOCUMENT_COLUMNS, expertQuestionsFor, iso, openApprovals, proposalsToDecide, suggestedTo } from '../home-lists.ts'
-import { pointDocuments } from '../open-points/store.ts'
+import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
+import { onListOfAll, pointDocuments } from '../open-points/store.ts'
 import { answersOf, notHidden } from '../page-alerts/answers.ts'
 import { alertsReader, findAlerts, type AlertsReader } from '../page-alerts/read.ts'
 import { questionSetsOn } from '../question-sets/flag.ts'
@@ -82,6 +83,8 @@ export function waitReader(deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, orgI
     expert_question: may('document.suggest') && expertInterviewsOn(deps, at),
     restricted_text: true,
     contract_clause: contractScopeOn(deps.flags, orgId, who.userId),
+    // who may only comment says there what they know
+    open_point: may('document.comment') && deps.flags.isEnabled(OPEN_POINTS_FLAG, at),
     difference: deps.flags.isEnabled(DIFFERENCES_FLAG, { orgId }),
     meeting: deps.flags.isEnabled(MEETING_POINTS_FLAG, at),
     chat_question: deps.flags.isEnabled('specs.agent_chat', at),
@@ -89,6 +92,7 @@ export function waitReader(deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, orgI
     page_alert: may('document.edit') && !who.seesNoCode,
     old_system: may('document.edit') && !who.seesNoCode,
     suggestion: may('suggestion.decide'),
+    proposed_point: may('document.edit') && deps.flags.isEnabled(OPEN_POINTS_FLAG, at),
     status_proposal: may('workItem.write'),
     // what people said in chats and comments of the whole project, as its page: nothing for a guest, or for somebody with a part of it
     skill_proposal: may('document.edit') && !who.seesNoCode,
@@ -381,6 +385,61 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       setId: r.id,
       waiting: r.waiting,
     }))
+  },
+
+  /**
+   * Those that this person is to decide, or somebody they stand in for; urgent once its day is over. Who may not edit the documents
+   * writes what they know as a comment, and an editor settles it: after that it does not wait for them any more.
+   */
+  async open_point(q) {
+    const { tx, project, reader } = q
+    const others = await standsInFor(tx, reader.userId, project.id, reader.deputies)
+    const today = dayOf(reader.now.getTime())
+    const isToAnswer = !reader.allowed.has('document.edit')
+    const rows = await tx.named('specs.home.waits.open_points')<Counted & { id: string; number: number; pointKind: OpenPointKind; title: string; dueOn: string | null; ownerId: string; since: Date; givenBy: string | null; by: string | null; isOverdue: boolean }>`
+      select p.id, p.number, p.kind as "pointKind", p.title, p.due_on::text as "dueOn", p.owner_user_id::text as "ownerId", coalesce(e.created_at, p.created_at) as since,
+        e.created_by::text as "givenBy", (select left(u.display_name, 200) from users u where u.id = e.created_by) as by, coalesce(p.due_on < ${today}::date, false) as "isOverdue", count(*) over ()::int as total
+      from open_points p
+      left join lateral (
+        select x.created_at, x.created_by from open_point_events x
+        where x.org_id = p.org_id and x.point_id = p.id and x.event = 'assigned' and x.person_id = p.owner_user_id order by x.created_at desc, x.id desc limit 1) e on true
+      where p.org_id = ${tx.orgId} and p.project_id = ${project.id} and p.state = 'open' and p.owner_user_id = any(${uuidArray([reader.userId, ...others.map((o) => o.userId)])}::uuid[])
+        and (not ${isToAnswer}::boolean or not exists (
+          select 1 from open_point_events a where a.org_id = p.org_id and a.point_id = p.id and a.event = 'comment' and a.created_by = ${reader.userId} and a.created_at >= coalesce(e.created_at, p.created_at)))
+        and ${asked(q, tx.fragment`p.id`)}
+      order by "isOverdue" desc, since, p.id
+      limit ${q.limit}`
+    return found(rows, (r) => {
+      const forOther = r.ownerId === reader.userId ? undefined : others.find((o) => o.userId === r.ownerId)
+      return {
+        id: `open_point:${r.id}`,
+        kind: 'open_point',
+        ...weighed('open_point', { isUrgent: r.isOverdue, isToAnswer }),
+        title: r.title,
+        // who took it themselves was asked by nobody
+        person: r.givenBy === r.ownerId || r.givenBy === reader.userId ? null : person(r.by),
+        byAgent: false,
+        since: iso(r.since),
+        dueOn: r.dueOn,
+        number: r.number,
+        pointKind: r.pointKind,
+        standsInFor: forOther ? { name: forOther.displayName } : null,
+      }
+    })
+  },
+
+  /** One entry for all that agents proposed for this person and that the list of the open points shows: somebody accepts or dismisses each there. */
+  async proposed_point(q) {
+    const { tx, project, reader } = q
+    if (!isAsked(q, project.id)) return NOTHING
+    const [row] = await tx.named('specs.home.waits.proposed_points')<{ waiting: number; first: Date | null; number: number; title: string }>`
+      select count(*)::int as waiting, min(p.created_at) as first, min(p.number) as number, min(p.title) as title from open_points p
+      where p.org_id = ${tx.orgId} and p.project_id = ${project.id} and p.state = 'proposed' and p.created_by = ${reader.userId} and ${onListOfAll(tx, reader.now)}`
+    if (!row?.first) return NOTHING
+    const isOne = row.waiting === 1
+    return foundAll(q, [
+      { id: `proposed_point:${project.id}`, kind: 'proposed_point', ...weighed('proposed_point'), title: isOne ? row.title : null, person: null, byAgent: true, since: iso(row.first), dueOn: null, waiting: row.waiting, number: isOne ? row.number : null },
+    ])
   },
 
   /**

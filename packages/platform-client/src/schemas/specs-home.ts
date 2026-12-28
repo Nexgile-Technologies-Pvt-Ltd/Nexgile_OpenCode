@@ -76,6 +76,7 @@ import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
 import { FINDING_KINDS } from './specs-comments.ts'
 import type { PageAlertKind } from './specs-page-alerts.ts'
 import { OLD_SYSTEM_STEPS } from './specs-old-system.ts'
+import { OPEN_POINT_KINDS } from './specs-open-point-kinds.ts'
 import { DIFFERENCE_PLACE_KINDS } from './specs-differences.ts'
 import { RuleCertaintyCounts } from './specs-feature-rules.ts'
 import { LearningSeen, SKILL_PROPOSAL_KINDS } from './specs-skill-proposals.ts'
@@ -377,7 +378,8 @@ export type ProjectStageRows = z.infer<typeof ProjectStageRows>
  * something that the agents learned from the work of the project and propose for a skill or an automation (LRN-5), for whoever may accept it.
  * A `page_alert` is one of the alerts beside a page that the person looks after (PGE-6): those of `HOME_PAGE_ALERTS`, because the heavier
  * ones are there as a `difference` or a `comment`. A `chat_question` is a chat of the person with the agent that ended with questions to
- * them (GRN-2): the agent goes on once they answered.
+ * them (GRN-2): the agent goes on once they answered. An `open_point` is one that somebody gave the person to decide (REG-1);
+ * `proposed_point` is one entry for all that their agent proposed and nobody accepted yet.
  */
 export const PROJECT_WAIT_KINDS = [
   'urgent_fix',
@@ -390,12 +392,14 @@ export const PROJECT_WAIT_KINDS = [
   'expert_question',
   'restricted_text',
   'contract_clause',
+  'open_point',
   'difference',
   'chat_question',
   'page_alert',
   'old_system',
   'meeting',
   'suggestion',
+  'proposed_point',
   'status_proposal',
   'skill_proposal',
 ] as const
@@ -439,6 +443,9 @@ const WaitFields = {
   dueOn: z.iso.date().nullable(),
 }
 const WaitDocument = z.strictObject(HomeDocumentFields)
+/** The person was not asked themselves: they stand in for this one (SGN-8). */
+const StandsInFor = z.strictObject({ name: z.string().max(200).nullable() }).nullable()
+const PointNumber = z.number().int().min(1)
 /** What every one of them has, whatever its kind. */
 export const ProjectWaitCommon = z.strictObject(WaitFields)
 
@@ -450,8 +457,7 @@ export const ProjectWait = z.discriminatedUnion('kind', [
     kind: z.literal('approval'),
     phase: SpecPhaseSchema,
     document: WaitDocument,
-    /** The person was not asked themselves: they stand in for this one (SGN-8). */
-    standsInFor: z.strictObject({ name: z.string().max(200).nullable() }).nullable(),
+    standsInFor: StandsInFor,
     /** The comments on the document that the person may read. */
     comments: z.strictObject({ open: Count, settled: Count }),
   }),
@@ -474,6 +480,8 @@ export const ProjectWait = z.discriminatedUnion('kind', [
   z.strictObject({ ...WaitFields, kind: z.literal('expert_question'), waiting: Count, toRead: Count }),
   z.strictObject({ ...WaitFields, kind: z.literal('restricted_text'), waiting: z.number().int().min(1) }),
   z.strictObject({ ...WaitFields, kind: z.literal('contract_clause'), demandId: Id, listId: Id, listName: z.string().max(200), number: z.string().max(60).nullable(), delivery: z.enum(['not_started', 'in_work']) }),
+  /** REG-1: `title` is the question, `person` gave it to them. */
+  z.strictObject({ ...WaitFields, kind: z.literal('open_point'), number: PointNumber, pointKind: z.enum(OPEN_POINT_KINDS), standsInFor: StandsInFor }),
   z.strictObject({
     ...WaitFields,
     kind: z.literal('difference'),
@@ -494,6 +502,8 @@ export const ProjectWait = z.discriminatedUnion('kind', [
   /** OLD-1: an old system that does not go on without a person. `title` is its name, `step` the one that is next. */
   z.strictObject({ ...WaitFields, kind: z.literal('old_system'), systemId: Id, step: z.enum(OLD_SYSTEM_STEPS) }),
   z.strictObject({ ...WaitFields, kind: z.literal('suggestion'), document: WaitDocument, suggestionId: Id, pending: z.number().int().min(1) }),
+  /** REG-1.2: `title` and `number` are those of the point when there is one alone. */
+  z.strictObject({ ...WaitFields, kind: z.literal('proposed_point'), waiting: z.number().int().min(1), number: PointNumber.nullable() }),
   z.strictObject({ ...WaitFields, kind: z.literal('status_proposal'), proposalId: Id, jobId: Id, key: z.string().max(40), verdict: z.enum(['done', 'partial']) }),
   /** `title` is the name of the skill or the automation; `saw` the one sentence about what was seen, `seen` in how many places. */
   z.strictObject({ ...WaitFields, kind: z.literal('skill_proposal'), proposalId: Id, change: z.enum(SKILL_PROPOSAL_KINDS), saw: z.string().max(600), seen: LearningSeen }),

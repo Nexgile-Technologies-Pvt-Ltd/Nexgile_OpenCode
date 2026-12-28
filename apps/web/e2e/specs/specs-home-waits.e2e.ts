@@ -69,6 +69,15 @@ const aMeetingFile = (team: SpecsTeam, projectId: string) => uploadFile({ team, 
 const suggestHourly = (team: SpecsTeam, design: string) =>
   clientOf(team).call('specs.suggestions.create', { params: { orgId: team.orgId, documentId: design }, body: { kind: 'replace', anchor: { quote: { exact: 'The job runs every night.' } }, text: 'The job runs every hour.' } })
 
+/** Says that there is nothing to decide about the open point that is shown. */
+async function dismiss(page: Page): Promise<void> {
+  await page.locator('[data-point-action="dismiss"]').click()
+  const dialog = page.getByRole('dialog', { name: en('specs.openPoints.dismiss.title', { key: (await page.locator('[data-open-point]').getAttribute('data-open-point'))! }) })
+  await dialog.locator('textarea').fill('Both say the same.')
+  await dialog.getByRole('button', { name: en('specs.openPoints.dismiss.submit') }).click()
+  await expect(page.locator('[data-open-point-state="dismissed"]')).toBeVisible()
+}
+
 /** What each button opens, and how the thing is done there by hand. */
 /** The question beside the document, with its **Approve** (PGE-2). */
 const approveOf = (page: Page, kind: 'requirements') =>
@@ -162,6 +171,11 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
       await expect(page.locator('[data-approve-confirm]')).toHaveCount(0)
     },
   },
+  open_point: {
+    // REG-1: the page of the point
+    opens: (page) => page.locator('[data-open-point] [data-point-heading]').filter({ hasText: 'Is a basket kept for 30 or for 90 days?' }),
+    does: (page) => dismiss(page),
+  },
   difference: {
     opens: (page) => page.locator('[data-difference-page] [data-difference-press="code_wrong"]'),
     async does(page) {
@@ -216,6 +230,11 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
       await expect(sheet.locator('[data-proposal-decided]')).toBeVisible()
     },
   },
+  proposed_point: {
+    // REG-1.2: the page of the one that there is
+    opens: (page) => page.locator('[data-open-point] [data-point-heading]').filter({ hasText: 'Who may empty a basket?' }),
+    does: (page) => dismiss(page),
+  },
   suggestion: {
     opens: (page) => page.locator('[data-suggestion-id]').getByText(/every hour|take gift cards/).first(),
     async does(page) {
@@ -225,7 +244,7 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
   },
 }
 
-const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
+const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'difference', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'proposed_point', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
 
 test('one of each kind: the first button of the home opens the exact place, the thing is done there, and coming back the line is gone, until nothing waits', async ({ browser, specsTeam, scriptedModel }) => {
   test.setTimeout(300_000)

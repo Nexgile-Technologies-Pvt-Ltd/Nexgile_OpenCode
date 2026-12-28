@@ -53,6 +53,7 @@ describe('the order', () => {
   test('what makes one entry another than its kind', () => {
     expect(weighed('comment')).toEqual({ weight: 'stops_others', action: 'answer' })
     expect(weighed('comment', { isFlag: true })).toEqual({ weight: 'differs', action: 'settle' })
+    expect(weighed('open_point', { isToAnswer: true })).toEqual({ weight: 'stops_others', action: 'answer' })
     expect(weighed('difference')).toEqual({ weight: 'differs', action: 'decide' })
     expect(weighed('difference', { isBetweenDocuments: true })).toEqual({ weight: 'differs', action: 'settle' })
     expect(weighed('expert_question', { isOnlyToRead: true })).toEqual({ weight: 'stops_others', action: 'read' })

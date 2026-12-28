@@ -24,9 +24,9 @@ export interface WaitsFor {
 }
 
 /** The light kinds are made first, so that a list in the order of its age is wrong. */
-export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'old_system', 'page_alert', 'chat_question', 'difference', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
+export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point', 'old_system', 'page_alert', 'chat_question', 'difference', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
 /** Their places in the list. */
-export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal'] as const satisfies readonly ProjectWaitKind[]
+export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'difference', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point'] as const satisfies readonly ProjectWaitKind[]
 
 export const dayAt = (now: number, days: number): string => new Date(now + days * DAY).toISOString().slice(0, 10)
 
@@ -118,6 +118,18 @@ export async function anOldSystem(sql: Admin, o: WaitsFor, of: { at?: Date; name
   return system
 }
 
+/** An open point that they were given to decide, or (`by`) one that the agent proposed for that person. */
+export async function anOpenPoint(sql: Admin, o: WaitsFor, of: { at?: Date; title?: string; kind?: 'contradiction' | 'assumption' | 'behaviour' | 'oddity'; dueOn?: string; owner?: string; by?: string } = {}): Promise<string> {
+  const point = id()
+  const at = of.at ?? new Date(o.now - MINUTE)
+  const owner = of.by ? null : (of.owner ?? o.person)
+  await sql`insert into open_points (id, org_id, project_id, number, kind, state, title, assumed, owner_user_id, due_on, source, created_by, created_at, updated_at) values (${point}, ${o.orgId}, ${o.projectId},
+    (select coalesce(max(number), 0) + 1 from open_points where org_id = ${o.orgId} and project_id = ${o.projectId}), ${of.kind ?? 'contradiction'}, ${of.by ? 'proposed' : 'open'}, ${of.title ?? 'Is a basket kept for 30 or for 90 days?'},
+    ${of.kind === 'assumption' ? 'It is kept for 30 days.' : null}, ${owner}, ${of.dueOn ?? null}::date, ${of.by ? 'agent' : 'person'}, ${of.by ?? o.other}, ${at}, ${at})`
+  if (owner) await sql`insert into open_point_events (id, org_id, project_id, point_id, event, person_id, source, created_by, created_at) values (${id()}, ${o.orgId}, ${o.projectId}, ${point}, 'assigned', ${owner}, 'person', ${o.other}, ${at})`
+  return point
+}
+
 /** A chat of the person's own whose answer ended with questions to them. */
 export async function aChatQuestion(sql: Admin, o: WaitsFor, of: { at?: Date; title?: string; questions?: number; person?: string } = {}): Promise<string> {
   const chat = id()
@@ -190,6 +202,8 @@ export async function oneOfEach(sql: Admin, o: WaitsFor, real?: { specId: string
   if (!real) await aSuggestion(sql, o, design, { at: at.suggestion, source: 'agent' })
   out.meeting = await aMeeting(sql, o, { at: at.meeting, ...real?.meeting && { fileId: real.meeting } })
   out.skill_proposal = await aSkillProposal(sql, o, { at: at.skill_proposal })
+  out.proposed_point = projectId
+  await anOpenPoint(sql, o, { at: at.proposed_point, by: person, title: 'Who may empty a basket?' })
   out.old_system = await anOldSystem(sql, o, { at: at.old_system })
   out.page_alert = (await anUntestedPage(sql, o, { at: at.page_alert })).id
   out.chat_question = await aChatQuestion(sql, o, { at: at.chat_question })
@@ -228,6 +242,7 @@ export async function oneOfEach(sql: Admin, o: WaitsFor, real?: { specId: string
   await sql`insert into question_asks (id, org_id, set_id, question_id, person_id, created_at) values (${id()}, ${orgId}, ${out.question_set}, ${question}, ${asked}, ${at.question_set})`
 
   out.automation_call = await aCall(sql, o, { at: at.automation_call })
+  out.open_point = await anOpenPoint(sql, o, { at: at.open_point })
   out.blocked_item = await aBlockedItem(sql, o, { at: at.blocked_item })
   out.comment = await aComment(sql, o, spec.documentId, { at: at.comment, quote: 'the basket' })
   out.approval = (await anApproval(sql, o, { at: at.approval })).id
