@@ -672,6 +672,13 @@ describe('triage (A4, A11, C5)', () => {
     expect((await list('source=api')).items).toEqual([])
     expect((await list('query=feedback%205')).items.map((i: { key: string }) => i.key)).toEqual(['FB-5'])
     expect((await list('query=100%25')).items).toEqual([])
+    // SHL-2: what came in during the last days, to the moment
+    await w.t.admin`update feedback_items set created_at = ${new Date(w.clock.now - 7 * 86_400_000 - 1000)} where id = ${ids[0]!}`
+    await w.t.admin`update feedback_items set created_at = ${new Date(w.clock.now - 7 * 86_400_000 + 60_000)} where id = ${ids[1]!}`
+    const all = (await list('limit=100')).items.map((i: { id: string }) => i.id)
+    expect((await list('limit=100&days=7')).items.map((i: { id: string }) => i.id)).toEqual(all.filter((i: string) => i !== ids[0]))
+    expect((await list('limit=100&days=8')).items.length).toBe(all.length)
+    for (const days of ['0', '367', '1.5', 'week']) expect([days, (await call(P.viewer, 'GET', `${org()}/spec-projects/${p.id}/feedback?days=${days}`)).status]).toEqual([days, 400])
     // a key finds its item whatever its text says, in any case; a key of no item finds nothing
     expect((await list('query=fb-3')).items.map((i: { key: string }) => i.key)).toEqual(['FB-3'])
     expect((await list('query=%20FB-3%20')).items.map((i: { key: string }) => i.key)).toEqual(['FB-3'])

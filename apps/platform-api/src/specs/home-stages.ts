@@ -45,12 +45,13 @@ interface Row {
 }
 
 /**
- * Specs, by their requirements or their bug report, and the features that are not retired. A comment that is open is a flag.
+ * Specs, by their requirements or their bug report, and the features that are not retired. A flag is an open comment that says what
+ * is wrong (its kind, RVW-1, on the index of 0425); a normal comment is none.
  * `n.criterion_ids` of a feature are none.
  */
 const requirementRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
   select n.*, null::text as "criterionId", 0 as position,
-    exists (select 1 from spec_comment_threads t where t.org_id = ${tx.orgId} and t.document_id = n."documentId" and t.status = 'open') as waiting
+    exists (select 1 from spec_comment_threads t where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.document_id = n."documentId" and t.status = 'open' and t.kind is not null) as waiting
   from (
     select d.id as "documentId", s.id as "specId", s.slug as "specSlug", left(s.title, 200) as "specName", d.kind, null::text as name, left(d.title, 200) as title,
       coalesce(d.is_written, false) as done, ${factsBehind(tx)} as behind, lower(left(s.title, 200)) as sort

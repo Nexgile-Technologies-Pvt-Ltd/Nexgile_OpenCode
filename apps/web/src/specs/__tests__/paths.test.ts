@@ -45,6 +45,13 @@ describe('matchSpecsRoute', () => {
     ['NEX/questions/1', { page: 'notFound' }],
     ['NEX/requirements-without-source', { page: 'requirementsWithoutSource', key: 'NEX' }],
     ['NEX/requirements-without-source/1', { page: 'notFound' }],
+    // SHL-2: the lists that the numbers of the home count
+    ['NEX/progress/requirements', { page: 'stageList', key: 'NEX', stage: 'requirements' }],
+    ['NEX/progress/designs', { page: 'stageList', key: 'NEX', stage: 'designs' }],
+    ['NEX/progress/tests', { page: 'stageList', key: 'NEX', stage: 'tests' }],
+    ['NEX/progress', { page: 'notFound' }],
+    ['NEX/progress/work', { page: 'notFound' }],
+    ['NEX/progress/tests/1', { page: 'notFound' }],
     // IMP-5: the project's urgent fixes, and one by its id
     ['NEX/urgent-fixes', { page: 'urgentFixes', key: 'NEX' }],
     ['NEX/waiting-texts', { page: 'waitingTexts', key: 'NEX' }],

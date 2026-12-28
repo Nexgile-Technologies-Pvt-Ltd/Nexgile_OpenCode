@@ -288,7 +288,7 @@ const StageCounts = { state: z.literal('counted'), total: Count, done: Count, wa
  * SHL-2: how far the project is, in five numbers. Null for a part that the person has no right to. Deleted specs, documents,
  * test cases and archived themes are not counted.
  * - `requirements`: specs and features. Done: written, that is with a text of its own and nothing of the starter text left to
- *   fill in. Waiting: with open comments, written or not.
+ *   fill in. Waiting: with open flags, that is comments with a kind (RVW-1), written or not.
  * - `designs`: designs of specs and system design documents that somebody began. Done: agreed, that is an approved phase, or a
  *   system design, and nothing that no longer matches. Waiting: it no longer matches (a file it names in the code is gone).
  * - `work`: the work items that are not canceled. Done: with the status Done. Waiting: Blocked.
@@ -316,6 +316,7 @@ export type ProjectStageShow = (typeof PROJECT_STAGE_SHOWS)[number]
 
 export const ProjectStageRow = z.strictObject({
   ...HomeDocumentFields,
+  kind: z.enum(['requirements', 'bugfix', 'feature', 'design', 'system_design']),
   /** `tests`: the criterion, with its words now (null when the text changed this moment); null in the other lists. */
   criterion: z.strictObject({ id: z.string().max(200), text: z.string().max(500).nullable() }).nullable(),
   done: z.boolean(),

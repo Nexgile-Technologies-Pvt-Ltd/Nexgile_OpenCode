@@ -144,7 +144,7 @@ describe('what is counted', () => {
     }
   })
 
-  test('requirements: starter text and a title alone are not written, a text of its own is; open comments are flags; deleted and retired ones are gone', async () => {
+  test('requirements: starter text and a title alone are not written, a text of its own is; an open comment that says what is wrong is a flag; deleted and retired ones are gone', async () => {
     const p = await newProject()
     const starter = await newSpec(p, 'Only the starter text')
     expect((await stagesOf(owner, p)).requirements).toEqual({ state: 'counted', total: 1, done: 0, waiting: 0 })
@@ -163,10 +163,14 @@ describe('what is counted', () => {
     expect((await stagesOf(owner, p)).requirements).toEqual({ state: 'counted', total: 5, done: 2, waiting: 0 })
 
     await ok(w.call(editor, 'POST', `/api/v1/orgs/${A}/documents/${written.docs.requirements}/comment-threads`, { anchor: { type: 'document' }, body: 'How long?' }), 201)
+    expect((await stagesOf(owner, p)).requirements).toMatchObject({ waiting: 0 })
+    const flag = (await ok(w.call(editor, 'POST', `/api/v1/orgs/${A}/documents/${written.docs.requirements}/comment-threads`, { anchor: { type: 'document' }, body: 'How long is a basket kept?', kind: 'missing' }), 201)) as { id: string }
     expect((await stagesOf(owner, p)).requirements).toEqual({ state: 'counted', total: 5, done: 2, waiting: 1 })
     const flagged = await rowsOf(owner, p, 'requirements', 'waiting')
     expect(flagged.items.map((i) => [i.specSlug, i.done, i.waiting])).toEqual([['saved-baskets', true, true]])
     await expectSame(owner, p)
+    await ok(w.call(editor, 'POST', `/api/v1/orgs/${A}/comment-threads/${flag.id}/resolve`))
+    expect((await stagesOf(owner, p)).requirements).toMatchObject({ waiting: 0 })
 
     // the text of a feature is written: the next answer says so, without any job
     await store(feature, '# Checkout\n\n## Overview\n\nA buyer pays here.\n')
@@ -323,12 +327,12 @@ describe('rights', () => {
     expect(mine.feedback).toBeNull()
 
     // a comment that only members read is no open flag of the guest's, not even as a number
-    const comment = (membersOnly: boolean) => ok(w.call(owner, 'POST', `/api/v1/orgs/${A}/documents/${shared.docs.requirements}/comment-threads`, { anchor: { type: 'document' }, body: 'Hm.', membersOnly }), 201)
-    await comment(true)
+    const comment = (membersOnly: boolean, body: string) => ok(w.call(owner, 'POST', `/api/v1/orgs/${A}/documents/${shared.docs.requirements}/comment-threads`, { anchor: { type: 'document' }, body, kind: 'unclear', membersOnly }), 201)
+    await comment(true, 'Which goods does the guest see?')
     expect((await stagesOf(owner, p)).requirements).toMatchObject({ waiting: 1 })
     expect((await stagesOf(guest, p)).requirements).toMatchObject({ waiting: 0 })
     expect((await rowsOf(guest, p, 'requirements', 'waiting')).items).toEqual([])
-    await comment(false)
+    await comment(false, 'Say how long an order may take.')
     expect((await stagesOf(guest, p)).requirements).toMatchObject({ waiting: 1 })
     await expectSame(guest, p)
 

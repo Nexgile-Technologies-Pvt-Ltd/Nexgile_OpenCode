@@ -39,6 +39,8 @@
  *   '<KEY>/design/<name>'                a system design document (SPC-09)
  *   '<KEY>/skills'                       the project's skills for the Specs agent (SSK-1)
  *   '<KEY>/skills/<name>'                a skill of the project (SSK-1)
+ *   '<KEY>/progress/<stage>'             the list that a number of the project's home counts (SHL-2), `requirements`, `designs` or
+ *                                        `tests`, with `?show=done|open|waiting`
  *   '<KEY>/contents[/<folderId>]'        the complete index of the specification, or of one folder (DOC-7)
  *   '<KEY>/features'                     the project's living feature documents (DOC-1)
  *   '<KEY>/features/<name>'              a feature document, with its Changes (DOC-1)
@@ -123,7 +125,7 @@
  *
  * The public feedback form is outside the area, at `/f/<orgId>/<token>` (WEB-01's `feedbackForm`): `publicFormPath`.
  */
-import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTERN, SPEC_PROJECT_KEY_PATTERN, THEME_KEY_PATTERN, type KnowledgeConnectionKind } from '@nexgile/platform-client'
+import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTERN, PROJECT_STAGE_LISTS, SPEC_PROJECT_KEY_PATTERN, THEME_KEY_PATTERN, type KnowledgeConnectionKind, type ProjectStageList, type ProjectStageShow } from '@nexgile/platform-client'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
@@ -262,6 +264,8 @@ export type SpecsRoute =
   | { page: 'openPoint'; key: string; number: number }
   /** TRC-7: the requirements that nobody named a source for. */
   | { page: 'requirementsWithoutSource'; key: string }
+  /** SHL-2: the list that a number of the project's home counts. */
+  | { page: 'stageList'; key: string; stage: ProjectStageList }
   /** SCP-12: the topics of the project. */
   | { page: 'topics'; key: string }
   | { page: 'questionSets'; key: string }
@@ -517,6 +521,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'merge') return third === undefined ? { page: 'merge', key } : NOT_FOUND
   if (second === 'recovery') return third === undefined ? { page: 'recovery', key } : NOT_FOUND
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
+  if (second === 'progress') {
+    const stage = PROJECT_STAGE_LISTS.find((s) => s === third)
+    return stage && fourth === undefined ? { page: 'stageList', key, stage } : NOT_FOUND
+  }
   if (second === 'places') return third === undefined ? { page: 'places', key } : NOT_FOUND
   if (second === 'shared-requirements') {
     if (third === undefined) return { page: 'sharedRequirements', key }
@@ -1024,6 +1032,11 @@ export function sourcesToCheckPath(orgSlug: string, key: string, documentId: str
 /** The project's questions about sources that wait for an answer (TRC-5), or only those that wait for the reader. */
 export function sourceQuestionsPath(orgSlug: string, key: string, mine = false): string {
   return `${projectPath(orgSlug, key)}/questions${mine ? '?mine=1' : ''}`
+}
+
+/** The list that a number of the project's home counts (SHL-2), narrowed to some of its lines. */
+export function stageListPath(orgSlug: string, key: string, stage: ProjectStageList, show: ProjectStageShow = 'all'): string {
+  return `${projectPath(orgSlug, key)}/progress/${stage}${show === 'all' ? '' : `?show=${show}`}`
 }
 
 /** The project's requirements that nobody named a source for (TRC-7). */

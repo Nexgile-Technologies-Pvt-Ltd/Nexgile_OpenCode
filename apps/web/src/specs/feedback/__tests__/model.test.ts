@@ -43,16 +43,18 @@ describe("the inbox's filters in the address", () => {
   const THEME = uuid('7e00', 3)
 
   test('read back what was written, in a fixed order', () => {
-    const filters = { status: 'triaged' as const, theme: THEME, source: 'api' as const, query: '  export to CSV ' }
+    const filters = { status: 'triaged' as const, theme: THEME, source: 'api' as const, days: 7, query: '  export to CSV ' }
     const search = searchOfFilters(filters)
-    expect(search).toBe(`?status=triaged&theme=${THEME}&source=api&q=export+to+CSV`)
+    expect(search).toBe(`?status=triaged&theme=${THEME}&source=api&days=7&q=export+to+CSV`)
     expect(filtersOfSearch(search)).toEqual({ ...filters, query: 'export to CSV' })
     expect(searchOfFilters(NO_FILTERS)).toBe('')
     expect(filtersOfSearch('')).toEqual(NO_FILTERS)
   })
 
   test('values it does not know are left out, never sent to the server', () => {
-    expect(filtersOfSearch('?status=bogus&theme=1%27%20or%201=1&source=fax&q=x')).toEqual({ status: null, theme: null, source: null, query: 'x' })
+    expect(filtersOfSearch('?status=bogus&theme=1%27%20or%201=1&source=fax&q=x')).toEqual({ status: null, theme: null, source: null, days: null, query: 'x' })
+    for (const days of ['0', '-7', '7.5', '367', '1e2', 'week', '07']) expect([days, filtersOfSearch(`?days=${days}`).days]).toEqual([days, null])
+    expect(filtersOfSearch('?days=366').days).toBe(366)
     expect(filtersOfSearch('?theme=none').theme).toBe('none')
     expect(filtersOfSearch(`?q=${'a'.repeat(500)}`).query).toHaveLength(200)
   })
@@ -61,11 +63,12 @@ describe("the inbox's filters in the address", () => {
     expect(hasFilters(NO_FILTERS)).toBe(false)
     expect(hasFilters({ ...NO_FILTERS, query: '   ' })).toBe(false)
     expect(hasFilters({ ...NO_FILTERS, theme: 'none' })).toBe(true)
+    expect(hasFilters({ ...NO_FILTERS, days: 7 })).toBe(true)
   })
 
   test("the list's query: a page of 50, only the filters that are on, and the cursor of the next page", () => {
     expect(listQueryOf(NO_FILTERS)).toEqual({ limit: 50 })
-    expect(listQueryOf({ status: 'new', theme: 'none', source: null, query: ' FB-12 ' }, 'next-1')).toEqual({ limit: 50, status: 'new', theme: 'none', query: 'FB-12', cursor: 'next-1' })
+    expect(listQueryOf({ status: 'new', theme: 'none', source: null, days: 30, query: ' FB-12 ' }, 'next-1')).toEqual({ limit: 50, status: 'new', theme: 'none', days: 30, query: 'FB-12', cursor: 'next-1' })
   })
 })
 

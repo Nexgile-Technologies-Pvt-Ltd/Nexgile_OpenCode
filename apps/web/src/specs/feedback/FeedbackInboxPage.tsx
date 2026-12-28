@@ -2,7 +2,7 @@
  * A project's feedback inbox, `/o/:orgSlug/specs/:projectKey/feedback` (SAG-05 step 6): every item from the public
  * form, the API, MCP and members, newest first, with its key, title, source, status, theme and age.
  *
- * - Filters: status, theme (or no theme), source and a search of title and text (a key, `FB-12`, finds that item);
+ * - Filters: status, theme (or no theme), source, when it came in and a search of title and text (a key, `FB-12`, finds that item);
  *   they live in the address, so a copied link shows the same list.
  * - People who may triage tick items and set their status or theme at once (one change per item, each with the version
  *   they saw: an item changed meanwhile is left as it is and counted), and run **Suggest themes** (its panel:
@@ -32,7 +32,7 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, themePath } from '../paths'
-import { feedbackProblem, filtersOfSearch, hasFilters, listQueryOf, mayTriage, NO_FILTERS, searchOfFilters, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, type FeedbackProblem, type InboxFilters } from './model'
+import { FEEDBACK_DAYS, feedbackProblem, filtersOfSearch, hasFilters, listQueryOf, mayTriage, NO_FILTERS, searchOfFilters, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, type FeedbackProblem, type InboxFilters } from './model'
 import { NewFeedbackForm } from './NewFeedbackForm'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, StatusBadge } from './parts'
 import { createSuggestStore, type SuggestStore } from './suggest-store'
@@ -97,6 +97,8 @@ export interface FeedbackInboxViewProps {
 function Filters({ filters, themes, onFilters }: Pick<FeedbackInboxViewProps, 'filters' | 'themes' | 'onFilters'>) {
   const { t } = useTranslation()
   const id = useId()
+  // an address may hold a number of days that is not offered: it stays the chosen one
+  const days = filters.days === null || (FEEDBACK_DAYS as readonly number[]).includes(filters.days) ? FEEDBACK_DAYS : [...FEEDBACK_DAYS, filters.days].sort((a, b) => a - b)
   return (
     <div className="spec-list-filters" role="search" aria-label={t('specs.feedback.filters.label')} data-feedback-filters="">
       <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
@@ -122,6 +124,10 @@ function Filters({ filters, themes, onFilters }: Pick<FeedbackInboxViewProps, 'f
       <LabelledSelect id={`${id}-source`} label={t('specs.feedback.field.source')} value={filters.source ?? ''} onChange={(event) => onFilters({ ...filters, source: (event.target.value || null) as InboxFilters['source'] })} data-filter="source">
         <option value="">{t('specs.feedback.filters.any')}</option>
         {FEEDBACK_SOURCES.map((source) => <option key={source} value={source}>{t(SOURCE_KEYS[source])}</option>)}
+      </LabelledSelect>
+      <LabelledSelect id={`${id}-days`} label={t('specs.feedback.filters.received')} value={filters.days ?? ''} onChange={(event) => onFilters({ ...filters, days: Number(event.target.value) || null })} data-filter="days">
+        <option value="">{t('specs.feedback.filters.anyTime')}</option>
+        {days.map((n) => <option key={n} value={n}>{t('specs.feedback.filters.lastDays', { count: n })}</option>)}
       </LabelledSelect>
       {hasFilters(filters) && <SecondaryButton onClick={() => onFilters(NO_FILTERS)} data-feedback-clear="">{t('specs.feedback.filters.clear')}</SecondaryButton>}
     </div>

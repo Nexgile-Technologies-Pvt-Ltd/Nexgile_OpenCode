@@ -47,6 +47,8 @@ import { readOnlyRow } from '../specs/authz.ts'
 import { attachmentsOfItem } from './attachment-store.ts'
 import { likeWords } from '../text-search/like-words.ts'
 
+const DAY_MS = 86_400_000
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** A Postgres uuid[] literal of checked ids (Bun binds a JS array as comma text, which PostgreSQL refuses as an array). */
@@ -229,13 +231,14 @@ const encodeCursor = (number: number): string => Buffer.from(`f.${number}`, 'utf
 /** `%`, `_` and `\` typed by a person match themselves. */
 
 /**
- * The inbox: newest first (by number), filtered by status, theme (`none`: no theme), source and a search of title and
- * body; a search that is an item's key (`FB-12`) also finds that item.
+ * The inbox: newest first (by number), filtered by status, theme (`none`: no theme), source, the days before `now` it came in
+ * and a search of title and body; a search that is an item's key (`FB-12`) also finds that item.
  */
-export async function listItems(tx: OrgTx, projectId: string, q: FeedbackListQuery): Promise<{ items: FeedbackSummary[]; nextCursor: string | null }> {
+export async function listItems(tx: OrgTx, projectId: string, q: FeedbackListQuery, now: number): Promise<{ items: FeedbackSummary[]; nextCursor: string | null }> {
   const before = decodeCursor(q.cursor)
   const theme = q.theme && q.theme !== 'none' ? q.theme : null
   const noTheme = q.theme === 'none'
+  const since = q.days === undefined ? null : new Date(now - q.days * DAY_MS)
   const like = q.query ? likeWords(q.query) : null
   // a key typed in the search (`FB-12`, any case) also finds that item, whatever its text says
   const keyed = q.query ? /^fb-([1-9][0-9]{0,8})$/i.exec(q.query.trim()) : null
@@ -249,6 +252,7 @@ export async function listItems(tx: OrgTx, projectId: string, q: FeedbackListQue
       and (${before}::int is null or i.number < ${before}::int)
       and (${q.status ?? null}::text is null or i.status = ${q.status ?? null}::text)
       and (${q.source ?? null}::text is null or i.source = ${q.source ?? null}::text)
+      and (${since}::timestamptz is null or i.created_at >= ${since}::timestamptz)
       and (${theme}::uuid is null or i.theme_id = ${theme}::uuid)
       and (not ${noTheme}::boolean or i.theme_id is null)
       and (${like}::text[] is null or concat_ws(' ', i.title, i.body) ilike all(${like}::text[]) or i.number = ${keyNumber}::int)

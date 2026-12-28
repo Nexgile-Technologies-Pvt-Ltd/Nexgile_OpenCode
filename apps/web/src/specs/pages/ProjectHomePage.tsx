@@ -18,6 +18,8 @@
  * ACC-4: at the top, the **Get started** checklist for people who may create specs, while one of its five steps is
  * open (`home/ChecklistBlock.tsx`); **Show checklist** in its place brings it back once hidden.
  *
+ * SHL-2: with the new screens, five numbers above everything: written, agreed, done, tested and said (`home/StagesRow.tsx`).
+ *
  * DOC-7: the specs show as **Contents**, the specification in folders with its product and design documents (`contents/ContentsView.tsx`),
  * or as **Latest changes**, the flat list. A project with folders starts with its contents; what the person chose is kept in this browser.
  *
@@ -33,7 +35,7 @@
  * RPL-4: in its place, once Get started asked about the areas of a product that is partly built, partly new, **Next
  * steps for each area** (`home/AreaSteps.tsx`), for people who may suggest.
  */
-import { useCallback, useContext, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Spec, SpecActivityEntry, SpecProjectDetail } from '@nexgile/platform-client'
 import { ListTree, ArrowLeft, Copy, FileText, Plus } from 'lucide-react'
@@ -74,6 +76,9 @@ import { askFromHome, fillFromHome, PROMPT_WORDS, type HomeAgent, type HomePlace
 import { LeftBehindBlock, LeftBehindPanel, useLeftBehind } from '../handover/LeftBehind'
 import { ContinueView, HomeAsk, NeedsAttentionView, RuleCountsView, SourceCountsView, useProjectHome } from '../home/ProjectHomeBlocks'
 import { readRecent } from '../home/recent'
+import { FAILED_STAGES } from '../home/stages'
+import { StagesRow } from '../home/StagesRow'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { specPath, specsHomePath } from '../paths'
 import { UrgentFixButton } from '../urgent/RecordUrgentFix'
 import { flowWords, phaseChoices, phaseOf, phaseWords, PHASE_FILTER_KEYS, TYPE_KEYS, type PhaseFilter } from '../phase'
@@ -256,6 +261,19 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   const { snapshot, store } = useProjectSpecs(org.orgId, project.id, client)
   // ACC-3: what waits for the person and the prompt chips, and what they opened last in this browser
   const { snapshot: home, refresh: refreshHome } = useProjectHome(org.orgId, project.id, client)
+  // SHL-2: the five numbers, which the answer has only while the new screens are on
+  const newScreens = useNewScreens()
+  const [recounting, setRecounting] = useState(false)
+  const recount = useCallback(() => {
+    setRecounting(true)
+    void refreshHome().finally(() => setRecounting(false))
+  }, [refreshHome])
+  const wasNew = useRef(newScreens)
+  useEffect(() => {
+    if (newScreens && !wasNew.current) void refreshHome()
+    wasNew.current = newScreens
+  }, [newScreens, refreshHome])
+  const stages = home.status === 'ready' ? (home.home.stages ?? null) : home.status === 'error' ? FAILED_STAGES : null
   // SGN-9: what nobody looks after since somebody left
   const left = useLeftBehind(client, org.orgId, project.id, !org.personal && !part)
   // GRN-1.3: whether Get started is offered to the person (and how far a run got)
@@ -335,6 +353,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="specs">
+      {newScreens && <StagesRow stages={stages} place={place} retrying={recounting} onRetry={recount} />}
       <ChecklistBlock
         items={checklist}
         place={place}

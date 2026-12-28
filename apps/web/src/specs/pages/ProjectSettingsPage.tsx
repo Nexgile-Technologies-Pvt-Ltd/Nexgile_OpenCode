@@ -50,8 +50,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FlagKey, SpecProjectDetail } from '@nexgile/platform-client'
-import { Archive, BadgeCheck, BookA, BookUp, Bot, Building2, FileText, FlaskConical, FolderGit2, FolderTree, Forward, Frame, GitPullRequest, History, House, Link, ListChecks, Lock, MessageSquareText, Network, Palette, Scale, ScanLine, Search, Settings2, Share2, ShieldAlert, Siren, Split, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
-import { isMac } from '@/lib/platform'
+import { Archive, BadgeCheck, BookA, BookUp, Building2, FileText, FlaskConical, FolderGit2, FolderTree, Forward, Frame, GitPullRequest, History, House, Link, ListChecks, Lock, MessageSquareText, Network, Palette, Scale, ScanLine, Settings2, Share2, ShieldAlert, Siren, Split, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
 import { toast } from '@/lib/host-toast'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
@@ -63,8 +62,6 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { usePageHeadingFocus } from '../../shell/page-heading'
-import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
-import { agentShortcutLabel, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
 import { MembersSettings } from '../components/MembersTable'
 import { PageBar } from '../components/PageBar'
 import { ROLE_KEYS, ShellLink, SpecsProblemNotice } from '../components/parts'
@@ -97,16 +94,15 @@ import { UrgentFixSettings } from '../urgent/UrgentFixSettings'
 import { VARIANTS_FLAG } from '../variants/flag'
 import { VariantsSettings } from '../variants/VariantsSettings'
 import { useFlag } from '../../shell/flags'
+import { useSearchAndAgent } from '../components/useSearchAndAgent'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { archivedProjectsStore, projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { setHomeNotice } from '../home-notice'
 import { KEY_MAX, normaliseKeyInput } from '../key-suggest'
-import { projectHistoryPath, projectPath, projectSettingsPath, searchPath, specsHomePath, type SettingsTab } from '../paths'
+import { projectHistoryPath, projectPath, projectSettingsPath, specsHomePath, type SettingsTab } from '../paths'
 import { projectAllows, visibleSettingsTabs } from '../permissions'
 import { checkProject, projectChanges, projectValues, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type ProjectFault, type ProjectValues } from '../project-form'
 import { useProjectPeople } from '../project-people'
-import { searchShortcutLabel } from '../search/model'
-import { useSearchShortcut } from '../search/search-shortcut'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { ProjectLoading, WithProject, type ProjectControls } from './ProjectHomePage'
 import { VisibilityField } from './NewProjectPage'
@@ -509,12 +505,9 @@ function SettingsBar({ org, project, client, controls }: { org: CurrentOrg; proj
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const { people } = useProjectPeople(client, org.orgId, project)
-  const drawer = useAgentDrawer()
+  const actions = useSearchAndAgent(org, project)
   const [archiving, setArchiving] = useState(false)
   const isPrivate = project.visibility === 'private'
-  const openSearch = () => navigateShell(searchPath(org.slug, `project:${project.key} `))
-  // The search box of the screens of before listens for its keys itself; here the button stands for it
-  useSearchShortcut(openSearch)
   const copyLink = () => void navigator.clipboard.writeText(window.location.href).then(() => toast.success(t('specs.pageBar.settings.copied')), () => toast.error(t('specs.pageBar.settings.copyFailed')))
   return (
     <>
@@ -525,10 +518,7 @@ function SettingsBar({ org, project, client, controls }: { org: CurrentOrg; proj
         fact={t('specs.pageBar.settings.fact', { name: project.name, projectKey: project.key, role: t(ROLE_KEYS[project.myRole]) })}
         people={people.map(person => ({ id: person.userId, name: person.displayName ?? t('specs.versions.someone') }))}
         peopleLabel={t('specs.pageBar.settings.people')}
-        actions={[
-          { id: 'search', label: t('specs.search.box.label'), icon: Search, shortcut: searchShortcutLabel(isMac), onSelect: openSearch },
-          { id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), expanded: drawer.open, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: from => toggleAgentDrawer({ from }) },
-        ]}
+        actions={actions}
         menu={[
           {
             id: 'goTo',

@@ -175,11 +175,16 @@ export interface InboxFilters {
   /** A theme's id, `none` (items without a theme), or null (any). */
   theme: string | null
   source: FeedbackSource | null
+  /** What came in during the last so many days; null: any time. */
+  days: number | null
   /** Searches title and body; a key (`FB-12`) finds that item. */
   query: string
 }
 
-export const NO_FILTERS: InboxFilters = { status: null, theme: null, source: null, query: '' }
+export const NO_FILTERS: InboxFilters = { status: null, theme: null, source: null, days: null, query: '' }
+
+/** The times the inbox offers. The home's number of this week opens the first (SHL-2). */
+export const FEEDBACK_DAYS = [7, 30, 90] as const
 
 const QUERY_MAX = 200
 
@@ -189,10 +194,12 @@ export function filtersOfSearch(search: string): InboxFilters {
   const status = params.get('status')
   const theme = params.get('theme')
   const source = params.get('source')
+  const days = params.get('days') ?? ''
   return {
     status: status && (FEEDBACK_STATUSES as readonly string[]).includes(status) ? (status as FeedbackStatus) : null,
     theme: theme && (theme === 'none' || UUID.test(theme)) ? theme : null,
     source: source && (FEEDBACK_SOURCES as readonly string[]).includes(source) ? (source as FeedbackSource) : null,
+    days: /^[1-9]\d{0,2}$/.test(days) && Number(days) <= FEEDBACK_LIMITS.queryDays ? Number(days) : null,
     query: (params.get('q') ?? '').slice(0, QUERY_MAX),
   }
 }
@@ -203,13 +210,14 @@ export function searchOfFilters(filters: InboxFilters): string {
   if (filters.status) params.set('status', filters.status)
   if (filters.theme) params.set('theme', filters.theme)
   if (filters.source) params.set('source', filters.source)
+  if (filters.days) params.set('days', String(filters.days))
   if (filters.query.trim()) params.set('q', filters.query.trim())
   const out = params.toString()
   return out ? `?${out}` : ''
 }
 
 export function hasFilters(filters: InboxFilters): boolean {
-  return Boolean(filters.status || filters.theme || filters.source || filters.query.trim())
+  return Boolean(filters.status || filters.theme || filters.source || filters.days || filters.query.trim())
 }
 
 /** `specs.feedback.list`'s query for `filters` (one page of 50, or the page after `cursor`). */
@@ -220,6 +228,7 @@ export function listQueryOf(filters: InboxFilters, cursor?: string | null, limit
     ...(filters.status ? { status: filters.status } : {}),
     ...(filters.theme ? { theme: filters.theme } : {}),
     ...(filters.source ? { source: filters.source } : {}),
+    ...(filters.days ? { days: filters.days } : {}),
     ...(query ? { query } : {}),
     ...(cursor ? { cursor } : {}),
   }

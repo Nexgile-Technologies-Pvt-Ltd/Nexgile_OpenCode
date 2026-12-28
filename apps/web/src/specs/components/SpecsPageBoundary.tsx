@@ -27,7 +27,7 @@ const pageTabs: Record<ProjectPage, ProjectTab | null> = {
   ask: 'ask', waitingTexts: 'ask', automations: 'automations', automation: 'automations', automationRun: 'automations',
   securityFindings: 'security', securityFinding: 'security', openPoints: 'openPoints', openPoint: 'openPoints', oddities: 'openPoints',
   questionSets: 'questionSets', questionSet: 'questionSets', questionAnswers: 'questionSets', topics: 'topics',
-  sourcesToCheck: 'sourcesToCheck', sourceQuestions: 'sourcesToCheck', requirementsWithoutSource: null,
+  sourcesToCheck: 'sourcesToCheck', sourceQuestions: 'sourcesToCheck', requirementsWithoutSource: null, stageList: 'specs',
   scope: 'scope', demands: 'demands', releases: 'releases', release: 'releases', releaseCompare: 'releases',
   changes: 'changes', change: 'changes', history: 'history', settings: 'settings',
 }

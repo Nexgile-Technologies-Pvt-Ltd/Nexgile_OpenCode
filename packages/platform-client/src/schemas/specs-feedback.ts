@@ -101,6 +101,8 @@ export const FEEDBACK_LIMITS = {
   pageItems: 100,
   /** What a search matches against (title and body), at most. */
   queryChars: 200,
+  /** The longest time the inbox's `days` filter looks back. */
+  queryDays: 366,
   /** WI-7: the `external` links of one item or one theme. */
   externalLinks: 20,
   /** FB-2: a theme's brief, in UTF-8 bytes (8 KB). */
@@ -352,11 +354,12 @@ export const SubmittedFeedback = z.strictObject({
 })
 export type SubmittedFeedback = z.infer<typeof SubmittedFeedback>
 
-/** The inbox's filters: status, theme (an id, or `none`), source and a search of title and body. */
+/** The inbox's filters: status, theme (an id, or `none`), source, what came in the last `days` days (SHL-2), and a search of title and body. */
 export const FeedbackListQuery = z.strictObject({
   status: z.enum(FEEDBACK_STATUSES).optional(),
   theme: z.union([Id, z.literal('none')]).optional(),
   source: z.enum(FEEDBACK_SOURCES).optional(),
+  days: z.coerce.number().int().min(1).max(FEEDBACK_LIMITS.queryDays).optional(),
   query: z.string().trim().min(1).max(FEEDBACK_LIMITS.queryChars).optional(),
   limit: z.coerce.number().int().min(1).max(FEEDBACK_LIMITS.pageItems).default(50),
   cursor: z.string().min(1).max(512).optional(),

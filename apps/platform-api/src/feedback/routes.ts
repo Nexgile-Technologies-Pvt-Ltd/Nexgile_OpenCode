@@ -214,7 +214,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
       async handle(ctx, { params, query }) {
         const { tx } = orgScope(ctx)
         traceProject(ctx, params.projectId)
-        return listItems(tx, params.projectId, query)
+        return listItems(tx, params.projectId, query, deps.now())
       },
     },
 
