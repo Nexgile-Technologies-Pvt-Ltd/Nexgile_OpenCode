@@ -2684,8 +2684,8 @@ the same as a chat that is not there, to project members, admins and other organ
   caps (workflow-caps.ts). `GET …/messages/:messageId/helpers/:helperId` is one with what it told the agent, `POST …/stop` ends it
   (60 a minute, 503 `unavailable` while the runner cannot be told); both are the chat owner's, 404 for anybody else. Titles
   and results are neither logged, audited nor in a shared copy.
-- **Going on in a new chat** (LIV-6, conversation.ts, summary.ts, summary-turn.ts, migrations `0471_agent_chat_continued.sql` and
-  `0472_agent_chat_continued_index.sql`, [ask-the-agent.md](../../docs/specs/ask-the-agent.md#going-on-in-a-new-chat)):
+- **Going on in a new chat** (LIV-6, conversation.ts, summary.ts, summary-turn.ts, migrations `0485_agent_chat_continued.sql` and
+  `0486_agent_chat_continued_index.sql`, [ask-the-agent.md](../../docs/specs/ask-the-agent.md#going-on-in-a-new-chat)):
   `GET …/:chatId/memory` (600 a minute) says how much of the chat the next answer gets: it reads the chat as `prepare` does, for the same
   model and without the same files, and asks the same `agentChatMemoryOf` as the prompt. `POST …/:chatId/continue` (30 an hour, 409
   `chat_empty` and `turn_in_progress`, 403 with `specs.agent_chat` off, and every limit of a question) makes, under the old chat's lock,

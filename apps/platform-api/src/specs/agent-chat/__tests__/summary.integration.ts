@@ -249,6 +249,7 @@ describe('how much the agent still knows', () => {
     ['two short messages', talk(1, 40), { used: 0, known: 100, isCut: false, offer: false }],
     ['a morning', talk(6, 2000), { used: 48, known: 100, isCut: false, offer: false }],
     ['just under what fits', talk(12, 2080), { used: 100, known: 100, isCut: false, offer: true }],
+    ['two words too much: it does not know all of it', [{ role: 'person', text: 'Hello'.padEnd(60, '!') }, { role: 'agent', text: 'Hello'.padEnd(60, '.') }, ...talk(12, 2080)], { used: 100, known: 99, isCut: true, offer: true }],
     ['twice what fits', talk(25, 2000), { used: 100, known: 50, isCut: true, offer: true }],
     ['one very long message among short ones', [...talk(2, 100), { role: 'agent', text: 'Long'.padEnd(20_000, 'l') }, ...talk(8, 1500)], { used: 89, known: 100, isCut: false, offer: true }],
     ['200 messages', talk(100, 600), { used: 100, known: 42, isCut: true, offer: true }],
@@ -411,6 +412,17 @@ describe('going on in a new chat', () => {
     expect([...new Set(answers.map((r) => `${r.status} ${r.body.error.code}`))]).toEqual(['404 not_found'])
     expect(answers.some((r) => r.text.includes('baskets') || r.text.includes(chat.id))).toBe(false)
     expect([await chatsNow(), await messagesNow()]).toEqual([chats, messages])
+  })
+
+  test('a chat of somebody else is never the next one, whatever stands in the database', async () => {
+    const chat = await chatWith(talk(1, 40))
+    const other = await chatWith([], { who: P.owner })
+    await w.t.admin`update spec_agent_chats set continued_from = ${chat.id} where id = ${other.id}`
+    expect((await memoryOf(chat.id)).continuedIn).toBeNull()
+    const { chat: next } = await wentOn(chat.id)
+    expect(next.id).not.toBe(other.id)
+    expect((await memoryOf(chat.id)).continuedIn?.id).toBe(next.id)
+    expect((await memoryOf(other.id, P.owner)).continuedFrom).toBeNull()
   })
 
   test('what stands in the way: no answer yet, an answer that streams, the limit of the day, the switch; and nothing is made', async () => {
@@ -596,6 +608,15 @@ describe('what the summary may hold', () => {
   test('a file that its label keeps from the model is not summed up', async () => {
     await rule('search_only')
     const chat = await chatOfFile()
+    await w.t.admin`update spec_agent_chat_messages set text = ${SAID.padEnd(20_000, '.')} where id = ${chat.ids[1]!}`
+    // the ring counts what the agent gets of that answer, a line in its place
+    const kept = (await memoryOf(chat.id)).usedPercent
+    await rule('allow')
+    const whole = (await memoryOf(chat.id)).usedPercent
+    await w.t.admin`update spec_agent_chats set left_out_files = array[${L.fileId}::uuid], left_out_at = now() where id = ${chat.id}`
+    expect([kept, whole, (await memoryOf(chat.id)).usedPercent]).toEqual([0, 40, 0])
+    await w.t.admin`update spec_agent_chats set left_out_files = '{}', left_out_at = null where id = ${chat.id}`
+    await rule('search_only')
     const { turn } = await wentOn(chat.id)
     expect([turn!.req.prompt.includes(SAID), turn!.req.prompt.includes(AGENT_CHAT_KEPT_ANSWER_NOTE)]).toEqual([false, true])
   })

@@ -1897,11 +1897,11 @@ The base tables:
   feature's design to the parts of a project that have the feature. Expand only.
 - `0484_feature_design_indexes.sql` builds the two indexes of `design_feature_id` concurrently: one live design for each feature, and the
   foreign key's.
-- `0471_agent_chat_continued.sql` (LIV-6, [../specs/ask-the-agent.md](../specs/ask-the-agent.md#going-on-in-a-new-chat)) adds to
+- `0485_agent_chat_continued.sql` (LIV-6, [../specs/ask-the-agent.md](../specs/ask-the-agent.md#going-on-in-a-new-chat)) adds to
   `spec_agent_chats` `continued_from`, the chat that a chat goes on from (null once that one was deleted), and `continue_offered_at`,
   when its person answered the offer to go on in a new one; and to `spec_agent_chat_messages` `is_summary`, the question and the answer
   that make the summary with which such a chat begins, and `edited_at`, when the person corrected it. Expand only.
-  `0472_agent_chat_continued_index.sql` indexes `continued_from`, outside a transaction.
+  `0486_agent_chat_continued_index.sql` indexes `continued_from`, outside a transaction.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

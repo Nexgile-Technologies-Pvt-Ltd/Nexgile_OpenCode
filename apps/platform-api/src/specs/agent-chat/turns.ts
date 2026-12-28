@@ -920,6 +920,7 @@ async function prepareSummary(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn:
         accessKey: facts.accessKey,
         notRead: [],
         chosenSkillId: null,
+        workSkillId: null,
         skillReads: [],
         model: connection.model,
       }
