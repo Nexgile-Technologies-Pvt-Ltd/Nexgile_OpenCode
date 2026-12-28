@@ -514,6 +514,24 @@ describe('who may', () => {
     const said = (await recorded(s)).flatMap((e) => (String(e.details.change).startsWith('names') ? [e.details.change] : []))
     expect(said.toSorted()).toEqual(['names_hidden', 'names_shown'])
   })
+
+  test('without names "Expert 1" is who came first, also when the same person confirms more later', async () => {
+    const s = await system()
+    const rules = (await rulesOf(s)).slice(0, 3)
+    for (const rule of rules) expect((await app.call(P.expert, 'PUT', `${org()}/documents/${s.feature}/rules/${rule.id}/confirmation`, { text: rule.text })).status).toBe(200)
+    const by = async () => {
+      const said = (await dataOf((await published(s, { forms: ['json'] })).id)).rules
+      return rules.map((r) => said.find((one) => one.id === r.id)!.confirmed!.by)
+    }
+    const at = (i: number, who: { userId: string }, time: string) => w.t.admin`update feature_rules set confirmed_by = ${who.userId}, confirmed_at = ${time} where id = ${rules[i]!.id}`
+    await at(0, P.expert, '2026-11-01T08:00:00Z')
+    await at(1, P.editor, '2026-11-02T08:00:00Z')
+    expect((await by()).slice(0, 2)).toEqual(['Expert 1', 'Expert 2'])
+    await at(2, P.expert, '2026-11-03T08:00:00Z')
+    expect(await by()).toEqual(['Expert 1', 'Expert 2', 'Expert 1'])
+    await at(1, P.editor, '2026-10-31T08:00:00Z')
+    expect(await by()).toEqual(['Expert 2', 'Expert 1', 'Expert 2'])
+  })
 })
 
 describe('what is asked for', () => {

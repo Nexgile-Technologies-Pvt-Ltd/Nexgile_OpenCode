@@ -912,6 +912,18 @@ describe('the budget and the agents', () => {
     expect((await get(s, id)).rules).toEqual(count({ all: 2, made: 2 }))
   })
 
+  test('switched off between the press and the agent: no agent is started, and nothing is paid', async () => {
+    const s = await scene()
+    await feature(s, some(2))
+    const { id } = ok(await create(s, exchange(PREMIUM, { grammar: true })), WordChange, 201)
+    await run(WORD_CHANGES_WORK_JOB)
+    on['specs.word_changes'] = false
+    await settle()
+    delete on['specs.word_changes']
+    expect(requests).toEqual([])
+    expect(await get(s, id)).toMatchObject({ rules: count({ all: 2, waiting: 2 }), spentUsd: 0 })
+  })
+
   test('a runner that went away with the work: its limit counts as its cost; the news of an end that comes twice counts once', async () => {
     const s = await scene()
     await feature(s, some(2))
