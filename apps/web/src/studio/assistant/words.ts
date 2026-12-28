@@ -2,7 +2,7 @@
 import type { StudioAnswerError } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { codeOf, detailNumber, detailString, isHandledBySession, reasonOf } from '../../shell/errors'
-import { studioProblem, type StudioProblem } from '../studio-errors'
+import { lockedOf, studioProblem, type StudioProblem } from '../studio-errors'
 import { documentProblem } from './attached'
 
 const BY_CODE: Readonly<Record<string, string>> = {
@@ -14,7 +14,7 @@ const BY_CODE: Readonly<Record<string, string>> = {
 }
 
 export function assistantProblem(error: unknown): StudioProblem {
-  if (isHandledBySession(error)) return studioProblem(error)
+  if (isHandledBySession(error) || lockedOf(error)) return studioProblem(error)
   const code = codeOf(error) ?? ''
   if (Object.hasOwn(BY_CODE, code)) return { key: BY_CODE[code]! }
   if (code === 'conflict') return { key: reasonOf(error) === 'same_place_changed' ? 'studio.assistant.errors.samePlace' : 'studio.assistant.errors.draftChanged' }

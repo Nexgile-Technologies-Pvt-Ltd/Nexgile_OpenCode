@@ -3,6 +3,7 @@
  *
  * - Ten versions become ten commits with the same bytes; a push becomes a version in less than a minute, with the findings of the check.
  * - The same place changed on both sides: each file is decided on the page. A deleted folder is put back.
+ * - A commit for a file that somebody has locked (ORG-4) waits, the page says so, and it is a version as soon as the lock ends.
  * - Pull requests: one that is merged, and one that is closed. A protected branch.
  * - What the form refuses, another folder, disconnecting. Who may do what. A phone (320 px), the keyboard, axe in both themes.
  */
@@ -16,7 +17,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
-import { leaveStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
+import { leaveStudio, expectNoSidewaysScroll, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -178,6 +179,41 @@ test('the same place changed on both sides is decided for each file, and a delet
   await gone.getByRole('button', { name: en('studio.git.decide.putBack', { version: 3 }) }).press('Enter')
   await inStep(page, 3)
   expect((await inFolder(fakeGithub, repository!.fullName))[FLOW]).toBe(titled(FLOW, 'Refund, says Git'))
+})
+
+test('a commit for a file that is locked waits and is shown, and nobody has to push it again', async ({ page, org, fakeGithub }) => {
+  test.slow()
+  await setGaps(page.request, org, 'org', true)
+  try {
+    const files = example('refund')
+    const { repositories: [repository] } = await fakeGithub.installApp(org)
+    const project = await makeProject(page.request, org, 'Refund a customer', files)
+    const [client, params] = [platformClient(page.request), { orgId: org.id, projectId: project.id }]
+    await connect(page, org, project, { repositoryId: repository!.id, folder: FOLDER })
+    await page.goto(gitPath(org, project))
+    await inStep(page, 1)
+    const { open } = await client.call('studio.locks.lock', { params, body: { path: FLOW, reason: 'Finance checks the steps', until: null } })
+
+    const flow = change(files, FLOW, 'title: Refund a customer', 'title: Refund, says Git')
+    await push(fakeGithub, repository!.fullName, { [FLOW]: flow.content }, 'Another title')
+    const card = problem(page, 'locked')
+    await expect(card).toBeVisible(A_WHILE)
+    await expect(card).toContainText(FLOW)
+    await expect(page.locator('[data-project-version]')).toHaveAttribute('data-project-version', '1')
+    await expectAccessible(page)
+    await shot(page, 'locked')
+    await card.locator('[data-to-locks]').click()
+    await expect(page.locator(`[data-lock="${FLOW}"]`)).toContainText('Finance checks the steps')
+    await page.goBack()
+    await client.call('studio.locks.unlock', { params: { ...params, lockId: open[0]!.id } })
+    await inStep(page, 2)
+    await expect(card).toHaveCount(0)
+    const { files: now } = await client.call('studio.versions.package', { params: { ...params, version: 2 } })
+    expect(now.find(({ path }) => path === FLOW)!.content).toBe(flow.content)
+  } finally {
+    await page.goto('about:blank')
+    await setGaps(page.request, org, 'org', false)
+  }
 })
 
 test('pull requests: a protected branch, one that is merged, and one that is closed', async ({ page, org, fakeGithub }) => {
