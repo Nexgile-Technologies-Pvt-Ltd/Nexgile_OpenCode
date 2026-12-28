@@ -1246,7 +1246,7 @@ async function codingAgentCall(team: SpecsTeam, projectKey: string): Promise<voi
   const owner = await signedInRequestContext(team.owner.email)
   try {
     const tokens = platformClient(owner.request)
-    const made = await tokens.call('me.apiTokens.create', { params: { orgId: team.orgId }, body: { name: `Agent ${hex()}`, scopes: API_TOKEN_SCOPES.filter((s) => !s.madeElsewhere).map((s) => s.scope), expiresInDays: 1 } })
+    const made = await tokens.call('me.apiTokens.create', { params: { orgId: team.orgId }, body: { name: `Agent ${hex()}`, scopes: API_TOKEN_SCOPES.filter((s) => !s.madeElsewhere && s.area !== 'studio').map((s) => s.scope), expiresInDays: 1 } })
     const client = new Client({ name: 'acc4-e2e', version: '1.0.0' })
     try {
       await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', stack.web), { requestInit: { headers: { Authorization: `Bearer ${made.token}` } } }))
