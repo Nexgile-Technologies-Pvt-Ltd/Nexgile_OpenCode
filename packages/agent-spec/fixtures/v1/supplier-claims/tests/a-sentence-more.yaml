@@ -1,0 +1,22 @@
+id: a-sentence-more
+title: The purchasing lead wants a sentence more, and the second letter goes out
+workflow: claim-delivery
+input:
+  order: O-4711
+  delivered: 2027-03-01
+  supplier: { id: S-7, name: Nordwind Parts, city: 20095 Test Town, contact: Ms Jansen }
+  lines:
+    - { part: P-1, name: Seal ring, ordered: 10, came: 8, price: "2.50" }
+    - { part: P-2, name: Impeller, ordered: 4, came: 4, price: "80.00" }
+    - { part: P-3, name: Housing, ordered: 2, came: 1, price: "210.00", note: The box was open. }
+answers:
+  - { step: look, by: role:purchasing, value: { answer: again, sentence: Please close the boxes with tape. } }
+  - { step: look, by: role:purchasing, value: { answer: send } }
+  - { step: send, by: role:finance-lead, answer: "yes" }
+expect:
+  result: claimed
+  output:
+    - ${output.total} == 215.00
+    - not is_missing(${output.letter}) and not is_missing(${output.table})
+  actions:
+    - { action: send-claim, times: 1, with: { order: O-4711, total: "215.00" } }

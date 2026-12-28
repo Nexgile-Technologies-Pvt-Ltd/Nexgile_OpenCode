@@ -16,12 +16,16 @@ const ownField = (type: ExprType, name: string): ExprField | null => (type.kind 
 
 /**
  * A name is looked for in the entry first, and then in what surrounds it. What counts is the type and not the value, so an entry that leaves a
- * field out never shows the one of the same name outside.
+ * field out never shows the one of the same name outside. Only where no schema describes what surrounds the place, `holds` says whether it has
+ * the name.
  */
-export function meantBy(way: readonly string[], around: TypesAround): Meant {
+export function meantBy(way: readonly string[], around: TypesAround, holds: (depth: number, name: string) => boolean = () => false): Meant {
   if (way.length === 0) return { depth: 0, type: around[0]!, optional: [] }
   const [first, ...others] = way
-  const depth = around.findIndex((type) => ownField(type, first!) !== null)
+  const depth = around.findIndex((type, at) => (type.kind === 'unknown' ? holds(at, first!) : ownField(type, first!) !== null))
+  // no schema says what is in it, so the name can be one of its own
+  const unknown = depth < 0 ? around.findIndex((type) => type.kind === 'unknown') : around[depth]!.kind === 'unknown' ? depth : -1
+  if (unknown >= 0) return { depth: unknown, type: { kind: 'unknown' }, optional: [] }
   if (depth < 0) {
     const names = [...new Set(around.flatMap((type) => (type.kind === 'object' ? Object.keys(type.fields) : [])))]
     return { unknown: first!, names, of: around[0]! }
@@ -146,7 +150,10 @@ export class NotWritten extends Error {
 export const isMissing = (value: Json | undefined): value is null | undefined => value === null || value === undefined
 
 export function lookUp(way: readonly string[], levels: readonly Level[]): { value: Json | undefined; type: ExprType } {
-  const meant = meantBy(way, levels.map(({ type }) => type))
+  const meant = meantBy(way, levels.map(({ type }) => type), (depth, name) => {
+    const { value } = levels[depth]!
+    return value !== null && typeof value === 'object' && !Array.isArray(value) && Object.hasOwn(value, name)
+  })
   if ('unknown' in meant) throw new NotWritten(unknownName(sayMark({ kind: 'value', way }), meant))
   let value: Json | undefined = levels[meant.depth]!.value
   for (const name of way) value = value !== null && typeof value === 'object' && !Array.isArray(value) && Object.hasOwn(value, name) ? value[name] : undefined

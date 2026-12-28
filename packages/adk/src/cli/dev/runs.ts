@@ -309,6 +309,8 @@ export class Runs {
       }
       case 'file.made':
         return `the program made the file ${event.name} (${Math.ceil(Number(event.size) / 1000).toLocaleString('en-US')} kB)`
+      case 'file.written':
+        return event.isNew === true ? `wrote the file ${event.name}, version ${event.version} (${Math.ceil(Number(event.size) / 1000).toLocaleString('en-US')} kB)` : `the file ${event.name} is as it was, version ${event.version}`
       case 'action.asked':
         return `${event.tool.kind} ${event.tool.id} with ${valueText(event.input)}`
       case 'action.done': {

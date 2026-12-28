@@ -177,6 +177,11 @@ const KINDS: Record<string, Kind> = {
     output: { refundId: 'G-1' },
     fails: { options: () => ({ gateway: withoutWorker(saysNo('refused', 'closed')().gateway) }), code: 'closed' },
   },
+  'write-file': {
+    steps: '- { id: it, title: It, kind: write-file, name: "Letter ${input.invoiceId}", content: "Dear **{{who}}**", with: { who: "${input.invoiceId}" } }',
+    output: { file: 'file-case-1-Letter R-1.docx-1', name: 'Letter R-1.docx', version: 1 },
+    fails: { steps: '- { id: it, title: It, kind: write-file, name: Letter, content: "Dear **{{who}}**", with: { who: "${input.amount}" } }', code: 'file_not_written' },
+  },
   remember: {
     steps: '- { id: it, title: It, kind: remember, name: seen, put: "${input.invoiceId}" }',
     beside: 'kept: { seen: { schema: { type: array, maxItems: 3, items: { type: string, maxLength: 20 } }, begin: [R-0], keep: 30d } }',

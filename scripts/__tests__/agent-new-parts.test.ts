@@ -37,7 +37,9 @@ describe.each([
   test('is named again when a kind that it knows is taken out of it', () => {
     for (const place of places) {
       for (const kind of kinds.filter((one) => place.knows(read(place.file), one))) {
-        const without = read(place.file).replaceAll(new RegExp(`(?<![A-Za-z])${kind}(?![a-z])`, 'g'), 'gone')
+        // `write-file` is `writeFile` in TypeScript and `write_file` in Python
+        const spellings = [place.by?.[kind] ?? kind, kind.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase()), kind.replaceAll('-', '_')].join('|')
+        const without = read(place.file).replaceAll(new RegExp(`(?<![A-Za-z])(?:${spellings})(?![a-z])`, 'g'), 'gone')
         expect([place.file, kind, forgotten([place], kind, () => without).length]).toEqual([place.file, kind, 1])
       }
     }

@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'mails' | 'questions' | 'scripts' | 'calculations'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'mails' | 'questions' | 'scripts' | 'calculations' | 'written'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -37,6 +37,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   documents: { title: 'Documents', about: 'What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first.' },
   scripts: { title: 'Scripts', about: 'A script is read before the release, and never run by the check. It runs in a sealed box, and finds there only what [the guide of the box](sealed-box.md) lists.' },
   calculations: { title: 'Agents that calculate with code', about: 'Nobody has read a program that an agent writes. What it gives is a number of the agent, and no word of a rule or of a system ([Calculate with code](calculate.md)).' },
+  written: { title: 'Files that a step writes', about: 'The places of a template are compared with the shape of the data that the step gives them. [The guide of the templates](written-files.md) says what stands between the braces.' },
 }
 
 const codes = <Code extends string>(all: Readonly<Record<Code, CodeInfo>>) => all
@@ -538,6 +539,42 @@ export const CODES = codes({
     group: 'calculations', severity: 'warning',
     says: 'An agent calculates with code, and an amount of money for an action can come from there.',
     why: 'An amount for an action comes from a rule or from a system. When neither of them says it, the action waits for a person every time.',
+  },
+
+  TEMPLATE_BROKEN: {
+    group: 'written', severity: 'error',
+    says: 'A template, or a text with places in it, has a mistake.',
+    why: 'Nobody could fill it. Every run would fail at the step that uses it.',
+  },
+  PLACE_NOT_FILLED: {
+    group: 'written', severity: 'error',
+    says: 'A place has a name that the step does not give, or a value that does not fit there, such as a list.',
+    why: 'The file would not be written. A letter with "{{amount}}" in it never leaves the company.',
+  },
+  PLACE_MAY_BE_EMPTY: {
+    group: 'written', severity: 'warning',
+    says: 'The value for a place can be missing.',
+    why: 'Then the file is not written and the step fails, because a sentence with a hole in it says something else.',
+  },
+  VALUE_NOT_PLACED: {
+    group: 'written', severity: 'warning',
+    says: 'A step gives a value that no place of the file uses.',
+    why: 'Somebody has forgotten the place, or thinks that the file says something that it does not say.',
+  },
+  WRONG_COLUMNS: {
+    group: 'written', severity: 'error',
+    says: 'A list cannot become a table: its entries have no fields, a column names a field that is not there, or a cell would hold a list.',
+    why: 'The table would lack what somebody expects in it.',
+  },
+  TEMPLATE_UNUSED: {
+    group: 'written', severity: 'warning',
+    says: 'Nothing uses a template.',
+    why: 'Whoever approves the package reads every file of it, and this one for nothing.',
+  },
+  FILE_NAME_CHANGED: {
+    group: 'written', severity: 'warning',
+    says: 'A file would get another name than the step says.',
+    why: 'Whoever looks for the file does not find it under that name.',
   },
 })
 export type CheckCode = keyof typeof CODES

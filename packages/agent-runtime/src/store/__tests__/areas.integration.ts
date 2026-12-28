@@ -1066,12 +1066,15 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   putFileKey: { call: (tx) => store.putFileKey(tx, { id: FILE.ready, ...OTHER }), answer: undefined },
   forgetFile: { call: (tx) => store.forgetFile(tx, FILE.gone), answer: undefined },
   addMadeFile: { call: (tx, ids) => store.addMadeFile(tx, { ...madeFile(FILE.other, ids), name: 'other.png' }), answer: 'refused' },
+  addWrittenFile: { call: async (tx, ids) => (await store.addWrittenFile(tx, { ...writtenFile(FILE.other, ids), name: 'other.docx' }, MOST_WRITTEN)).kind, answer: 'refused' },
+  lastWritten: { call: (tx, ids) => store.lastWritten(tx, { caseId: ids.caseId, name: 'letter.docx' }), answer: null },
+  listWritten: { call: (tx, ids) => store.listWritten(tx, { caseId: ids.caseId, name: 'letter.docx' }), answer: [] },
   replacedBy: { call: (tx, ids) => store.replacedBy(tx, { id: FILE.made, runId: ids.runId }), answer: null },
   countMadeFiles: { call: (tx, ids) => store.countMadeFiles(tx, { runId: ids.runId, step: 'read' }), answer: 0 },
   listMadeFiles: { call: (tx, ids) => store.listMadeFiles(tx, [ids.runId]), answer: [] },
   isMadeForTalkOf: { call: (tx, ids) => store.isMadeForTalkOf(tx, { runId: ids.runId, personId: PERSON }), answer: false },
   receiptOfProgram: { call: (tx, ids) => store.receiptOfProgram(tx, { runId: ids.runId, requestKey: 'program' }), answer: null },
-  placeOfMadeFile: { call: (tx, ids) => store.placeOfMadeFile(tx, { id: FILE.made, runId: ids.runId }), answer: null },
+  placesOfMadeFile: { call: (tx, ids) => store.placesOfMadeFile(tx, { id: FILE.made, caseId: ids.caseId }), answer: [] },
   // file-readings.ts
   readingsOf: { call: (tx, ids) => store.readingsOf(tx, [{ id: FILE.given, caseId: ids.caseId }]), answer: new Map() },
   // read-pages.ts
@@ -1280,13 +1283,15 @@ const approvalIn = (runId: string, id: string): store.NewApproval => ({ ...WAITS
 const questionIn = (runId: string, id: string): store.NewQuestion => ({ ...WAITS, id, runId, requestKey: 'ask', title: 't', request: { inline: {} }, role: 'operator', toPeople: null, standIn: null, about: null })
 const fileOf = (id: string): store.QuestionFile => ({ id, questionId: 'question', personId: PERSON, field: 'photo', name: 'a.jpg', type: 'image/jpeg', digest: 'a'.repeat(64), size: 1, told: null, addedAt: at })
 const fileNumber = (n: number) => `file-0190a1b2-0000-7000-8000-${String(n).padStart(12, '0')}`
-const FILE = { coming: fileNumber(1), waiting: fileNumber(2), ready: fileNumber(3), given: fileNumber(4), gone: fileNumber(5), new: fileNumber(6), rule: fileNumber(7), next: fileNumber(8), scan: fileNumber(9), older: fileNumber(10), made: fileNumber(11), other: fileNumber(12) }
+const FILE = { coming: fileNumber(1), waiting: fileNumber(2), ready: fileNumber(3), given: fileNumber(4), gone: fileNumber(5), new: fileNumber(6), rule: fileNumber(7), next: fileNumber(8), scan: fileNumber(9), older: fileNumber(10), made: fileNumber(11), other: fileNumber(12), letter: fileNumber(13), nextLetter: fileNumber(14) }
 const givenFile = (id: string): store.NewFile => ({ id, name: 'a.jpg', type: 'image/jpeg', size: 1, digest: null, givenBy: { kind: 'person', id: PERSON }, addedAt: at, until: new Date('2030-01-01'), dataKey: SEALED })
 /** What a program of an agent has written in the run of this area. */
 const madeFile = (id: string, { runId, caseId }: Pick<Ids, 'runId' | 'caseId'>): store.MadeFile => ({
   id, name: 'chart.png', type: 'image/png', size: 1, hasPassword: false, lookedBy: null, givenBy: { kind: 'agent', id: 'refund-agent' }, addedAt: at, digest: 'a'.repeat(64), parts: [{ name: 'e'.repeat(64), size: 1 }], dataKey: SEALED,
   runId, caseId, step: 'read', requestKey: 'program',
 })
+const writtenFile = (id: string, ids: Pick<Ids, 'runId' | 'caseId'>): store.WrittenFile => ({ ...madeFile(id, ids), name: 'letter.docx', givenBy: { kind: 'workflow', id: 'refund' }, step: 'letter', requestKey: 'letter', digest: id.slice(-1).repeat(64), template: 'claim.docx', madeFrom: null, told: null })
+const MOST_WRITTEN: store.MostWritten = { files: 9, bytes: 100 }
 const PARTNER = { domain: 'partner.test', reason: 'r', by: PERSON, at }
 const OUTSIDE_MAIL = 'mail of jonas'
 /** Tests out of cases: a draft, one that waits for a second look, and one on its way. */
@@ -1459,6 +1464,7 @@ beforeAll(async () => {
     await store.putPage(tx, { fileId: FILE.given, page: 2 }, { state: 'read', words: 2, unsure: 1, certainty: 90, content: new Uint8Array([3]), at })
     await store.dropFile(tx, FILE.gone)
     for (const id of [FILE.older, FILE.made]) await store.addMadeFile(tx, madeFile(id, { runId, caseId: 'c' }))
+    for (const id of [FILE.letter, FILE.nextLetter]) await store.addWrittenFile(tx, writtenFile(id, { runId, caseId: 'c' }), MOST_WRITTEN)
     await store.appendRunEvent(tx, runId, 'program', () => ({ ...NEW_EVENT, type: 'code.kept', v: 1, details: { inline: { type: 'code.kept', v: 1, step: 'read', requestKey: 'program', receipt: 'kept-1' } } }))
     await store.appendRunEvent(tx, runId, `file.made:${FILE.made}`, () => ({ ...NEW_EVENT, type: 'file.made', v: 1, details: { inline: { type: 'file.made', v: 1, file: FILE.made } } }))
     // somebody who has no role any more, in every sense: what is theirs would be deleted, and only in their own area
@@ -1732,8 +1738,8 @@ describe('no function reaches a row of another area', () => {
       expect(await store.takeWebhookCalls(tx, { now: at, until: new Date('2030-01-02'), atOnce: 10, limit: 10 })).toEqual([])
       await sqlOf(tx)`update recoveries set opened_at = ${at}, opened_by = 'p', look_until = ${at}`
       expect((await store.takeWebhookCalls(tx, { now: at, until: new Date('2030-01-02'), atOnce: 10, limit: 10 })).map(({ id, address }) => [id, address])).toEqual([[WAITING_CALL.id, HOOK.address]])
-            expect(await store.listNamedObjects(tx, { after: '', limit: 20 })).toHaveLength(6 + 3 + 2)
-      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 4 }, { keyId: 'k1', use: 'file', count: 8 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'secret', count: 4 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
+            expect(await store.listNamedObjects(tx, { after: '', limit: 20 })).toHaveLength(6 + 3 + 2 + 2)
+      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 4 }, { keyId: 'k1', use: 'file', count: 10 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'secret', count: 4 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
       expect(await store.readStudioArea(tx)).toEqual({ open: 2, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       // nobody but a person can look at this server, so its age says nothing
       await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { sign_in: { person: { client_id: 'x' } } }, secret: 'desk-key', by: 'p', at })
@@ -1751,10 +1757,12 @@ describe('no function reaches a row of another area', () => {
       expect((await store.getApproval(tx, 'used'))?.state).toBe('used')
       const [file] = await store.listQuestionFiles(tx, 'question')
       expect(await store.getQuestionFile(tx, file!.id)).toMatchObject({ ...file, runId: ids.runId, caseId: ids.caseId })
-      expect([(await store.getFile(tx, FILE.coming))?.state, (await store.getFiles(tx, [FILE.waiting, FILE.ready, FILE.gone])).size, await store.listGoneFiles(tx), (await store.takeFileKeys(tx, { ...OLD_KEY, after: '' })).length]).toEqual(['coming', 2, [FILE.gone, FILE.scan], 8])
-      expect([await store.listFilesOfRuns(tx, [ids.runId]), await store.listFilesBehind(tx, ids.runId), await store.listGivenFilesOfCase(tx, ids.caseId)].map((list) => list.map(({ id }) => id))).toEqual([[FILE.given, FILE.older, FILE.made], [FILE.given, FILE.made], [FILE.given, FILE.made]])
-      expect([(await store.listMadeFiles(tx, [ids.runId])).map(({ id }) => id), await store.replacedBy(tx, { id: FILE.made, runId: ids.runId }), await store.countMadeFiles(tx, { runId: ids.runId, step: 'read' })]).toEqual([[FILE.made], FILE.older, 1])
-      expect([await store.receiptOfProgram(tx, { runId: ids.runId, requestKey: 'program' }), await store.placeOfMadeFile(tx, { id: FILE.made, runId: ids.runId })]).toEqual(['kept-1', expect.any(Number)])
+      expect([(await store.getFile(tx, FILE.coming))?.state, (await store.getFiles(tx, [FILE.waiting, FILE.ready, FILE.gone])).size, await store.listGoneFiles(tx), (await store.takeFileKeys(tx, { ...OLD_KEY, after: '' })).length]).toEqual(['coming', 2, [FILE.gone, FILE.scan], 10])
+      expect([await store.listFilesOfRuns(tx, [ids.runId]), await store.listFilesBehind(tx, ids.runId), await store.listGivenFilesOfCase(tx, ids.caseId)].map((list) => list.map(({ id }) => id))).toEqual([[FILE.given, FILE.older, FILE.made, FILE.letter, FILE.nextLetter], [FILE.given, FILE.made, FILE.nextLetter], [FILE.given, FILE.made, FILE.nextLetter]])
+      expect([(await store.listMadeFiles(tx, [ids.runId])).map(({ id }) => id), await store.replacedBy(tx, { id: FILE.made, runId: ids.runId }), await store.countMadeFiles(tx, { runId: ids.runId, step: 'read' })]).toEqual([[FILE.made, FILE.nextLetter], FILE.older, 1])
+      const letter = { caseId: ids.caseId, name: 'letter.docx' }
+      expect([(await store.lastWritten(tx, letter))?.id, (await store.listWritten(tx, letter)).map(({ id, version, newer, template }) => [id, version, newer, template])]).toEqual([FILE.nextLetter, [[FILE.letter, 1, FILE.nextLetter, 'claim.docx'], [FILE.nextLetter, 2, null, 'claim.docx']]])
+      expect([await store.receiptOfProgram(tx, { runId: ids.runId, requestKey: 'program' }), await store.placesOfMadeFile(tx, { id: FILE.made, caseId: ids.caseId })]).toEqual(['kept-1', [{ runId: ids.runId, number: expect.any(Number) }]])
       expect(await store.listEventsOfFamily(tx, ids.runId, ['code.kept'])).toMatchObject({ events: [{ type: 'code.kept', runId: ids.runId, caseId: ids.caseId }], firstRunIds: [ids.runId] })
       expect((await store.listReadPages(tx, FILE.given)).map(({ page, state, content, version }) => [page, state, content, version])).toEqual([[1, 'reading', null, 1], [2, 'read', new Uint8Array([3]), 1]])
       expect(await store.listAskedWithFile(tx, { id: FILE.given, runId: ids.runId }, at)).toContainEqual({ role: 'operator', standIn: null, isStandInAsked: false })

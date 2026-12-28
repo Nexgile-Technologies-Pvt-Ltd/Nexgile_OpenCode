@@ -3,7 +3,7 @@
  * changed between two states of it, and texts whose lines end differently on Windows.
  */
 import { pathProblem, wordsOf } from '@nexgile/agent-spec/files'
-import { partOfPath } from '@nexgile/agent-spec/schema'
+import { PACKAGE_PARTS, partOfPath } from '@nexgile/agent-spec/schema'
 import type { GitTreeEntry } from '../../specs/repo-sync/git-host.ts'
 
 /** Tells Git to keep the ends of lines, so that a package is the same bytes on Windows: without it, a checkout there can change every line. */
@@ -52,9 +52,10 @@ export function withLineEndsOf(text: string, like: string): string {
 }
 
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-/** What a project holds of a file. A file of a skill can be of any kind, and `wordsOf` keeps its bytes. Null for others that are no text. */
+/** What a project holds of a file. A file of a skill can be of any kind, and a template is one of Word, Excel or PowerPoint: `wordsOf` keeps their bytes. Null for others that are no text. */
 export function textOf(path: string, bytes: Uint8Array): string | null {
-  if (partOfPath(path)?.part === 'skillFiles') return wordsOf(bytes)
+  const part = partOfPath(path)?.part
+  if (part && PACKAGE_PARTS[part].format === 'file') return wordsOf(bytes)
   try {
     return utf8.decode(bytes)
   } catch {

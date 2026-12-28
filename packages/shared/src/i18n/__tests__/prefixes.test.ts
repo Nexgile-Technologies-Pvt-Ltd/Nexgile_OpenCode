@@ -219,6 +219,7 @@ describe("prefix registry", () => {
       "studio.changes.say.*": "apps/web/src/studio/changes/sentences.ts",
       "studio.changes.unknown.*": "apps/web/src/studio/changes/sentences.ts",
       "studio.changes.word.*": "apps/web/src/studio/changes/values.ts",
+      "studio.canvas.what.write.*": "apps/web/src/studio/canvas/facts.ts",
       "studio.registry.csv.*": "apps/platform-api/src/studio/registry/csv.ts",
       "studio.registry.kind.*": "apps/platform-api/src/studio/registry/csv.ts",
       "studio.registry.nobody": "apps/platform-api/src/studio/registry/csv.ts",

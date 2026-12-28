@@ -2773,6 +2773,214 @@
             },
             "kind": {
               "type": "string",
+              "const": "write-file"
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "What the file is called, without its ending: \"Letter to ${input.supplier}\". In one case, a file with the name of an earlier one is the next version of it."
+            },
+            "template": {
+              "type": "string",
+              "maxLength": 69,
+              "description": "A file in templates/: \"claim.docx\", \"differences.xlsx\" or \"report.pptx\". Its places, such as {{invoice.number}}, are filled from \"with\"."
+            },
+            "content": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100000,
+              "description": "In place of a template: the document itself, as Markdown. It has the same places as a template."
+            },
+            "rows": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "In place of a template: a list, \"${steps.compare.output.differences}\". It becomes a table with a row for each entry."
+            },
+            "columns": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                    "maxLength": 64,
+                    "description": "A field of an entry."
+                  },
+                  "heading": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "What stands above the column. The name of the field when nothing is written."
+                  }
+                },
+                "required": [
+                  "field"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Of \"rows\": which fields of an entry are written, in this order. Without it, all of them."
+            },
+            "with": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "What the places are filled with: { invoice: \"${steps.read.output.invoice}\" }."
+            },
+            "as": {
+              "type": "string",
+              "enum": [
+                "docx",
+                "xlsx",
+                "pptx",
+                "pdf",
+                "md",
+                "txt",
+                "csv"
+              ],
+              "description": "The kind of the file. Without it, a template stays what it is, a text becomes a file of Word, and a list one of Excel. With \"pdf\" there is a PDF, and the file that it was made of."
+            },
+            "language": {
+              "type": "string",
+              "enum": [
+                "en",
+                "de",
+                "de-AT",
+                "de-CH",
+                "fr",
+                "es",
+                "it",
+                "nl",
+                "pl",
+                "pt",
+                "cs",
+                "hu",
+                "ro",
+                "da",
+                "sv",
+                "nb",
+                "fi",
+                "tr"
+              ],
+              "description": "How numbers and dates are written: \"de\" for 1.234,50 and 28.12.2026. Without it, they stand there as in the data: 1234.50 and 2026-12-28."
+            },
+            "retry": {
+              "type": "object",
+              "properties": {
+                "attempts": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10,
+                  "description": "All attempts, with the first one."
+                },
+                "wait": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                  "description": "The time before the second attempt. It doubles for each one after it."
+                }
+              },
+              "required": [
+                "attempts",
+                "wait"
+              ],
+              "additionalProperties": false,
+              "description": "Trying again when a PDF could not be made. All other files are written by the Runtime itself, and what does not fit into a template will not fit the next time."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "kind",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "kind": {
+              "type": "string",
               "const": "code"
             },
             "after": {

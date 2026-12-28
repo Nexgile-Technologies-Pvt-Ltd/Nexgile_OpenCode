@@ -12,15 +12,11 @@
  * web page, a web archive or lines of text named `.xls` or `.doc`; a new format under an old name). Anything else is
  * refused: LibreOffice would open it as plain text and show its bytes.
  */
-import { mkdir, mkdtemp } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { fileKind, hasStream, type FileKind } from './file-kind.ts'
-import { OFFICE_COMMAND, type OldOfficeContentType, type ReadableContentType } from './file-types.ts'
+import type { OldOfficeContentType, ReadableContentType } from './file-types.ts'
 import { FileLocked } from './locked.ts'
 import { oldFileNeedsPassword } from './office-lock.ts'
-import { OFFICE_PROFILE } from './office-profile.ts'
+import { runOffice } from './office-run.ts'
 
 type Family = 'document' | 'workbook' | 'presentation'
 
@@ -84,7 +80,7 @@ export async function modernFile(bytes: Uint8Array, contentType: OldOfficeConten
   const from = kind && target.from[kind]
   if (!from || (kind === 'ole' && !hasStream(bytes, target.streams))) throw new Error('the file is not what its type says')
   try {
-    return { bytes: await convertWithOffice(bytes, from, target.extension), contentType: target.contentType }
+    return { bytes: await runOffice(bytes, from, target.extension), contentType: target.contentType }
   } catch (err) {
     // LibreOffice says nothing of a password; it opens some of these files without one
     throw hasPassword(bytes) ? new FileLocked('needs_password') : err
@@ -97,27 +93,4 @@ function hasPassword(bytes: Uint8Array): boolean {
   } catch {
     return false
   }
-}
-
-/**
- * Runs LibreOffice on the bytes. Whoever started this process stops both at the time limit; everything is written below
- * TMPDIR, which goes with it.
- */
-async function convertWithOffice(bytes: Uint8Array, from: string, to: string): Promise<Uint8Array> {
-  const dir = await mkdtemp(join(tmpdir(), 'office-'))
-  const profile = join(dir, 'profile')
-  await mkdir(join(profile, 'user'), { recursive: true })
-  await Bun.write(join(profile, 'user', 'registrymodifications.xcu'), OFFICE_PROFILE)
-  const source = join(dir, `file.${from}`)
-  await Bun.write(source, bytes)
-  const child = Bun.spawn(
-    [OFFICE_COMMAND, `-env:UserInstallation=${pathToFileURL(profile)}`, '--headless', '--nologo', '--norestore', '--nodefault', '--nolockcheck', '--convert-to', to, '--outdir', join(dir, 'out'), source],
-    // what it prints names the file's path only, and nobody reads it
-    { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore', env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: dir, TMPDIR: dir } },
-  )
-  await child.exited
-  // it ends with 0 also when it wrote nothing
-  const made = Bun.file(join(dir, 'out', `file.${to}`))
-  if (!(await made.exists())) throw new Error('LibreOffice could not read the file')
-  return made.bytes()
 }

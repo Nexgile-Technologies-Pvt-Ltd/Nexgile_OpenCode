@@ -23,6 +23,7 @@ import { PACKAGE_LIMITS } from './limits.ts'
 import { STEP_KINDS, type StepKind } from './step-kinds.ts'
 import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, RoleSchema, TitleSchema, text } from './text.ts'
 import { AnswerTimeSchema, DurationSchema, ExpressionSchema, JsonSchema, MoneySchema, TemplateSchema, TimeZoneSchema, durationMs, type Json, type Money } from './values.ts'
+import { kindOfTemplate, KINDS_OF_WAY, TemplateNameSchema, WRITTEN_KINDS, type WrittenKind } from './written-files.ts'
 
 export interface Retry {
   /** All attempts, with the first one. */
@@ -138,6 +139,43 @@ export interface ScriptStep extends Failing {
   limits?: ScriptLimits
   retry?: Retry
 }
+/** One column of a table that a step writes. Above it stands the heading, or the name of the field when nothing is written. */
+export interface WrittenColumn { field: string; heading?: string }
+/** Writes a file into the case: from a template of the package, from a text in Markdown, or from a list. It changes nothing outside. */
+export interface WriteFileStep extends Failing {
+  kind: 'write-file'
+  /** Its name, without the ending. In one case, a file with the name of an earlier one is the next version of it. */
+  name: string
+  /** Exactly one of these three. */
+  template?: string
+  content?: string
+  rows?: string
+  /** Of `rows`: which fields, in this order. */
+  columns?: WrittenColumn[]
+  /** What the places of a template or of a text are filled with. */
+  with?: StepInput
+  as?: WrittenKind
+  language?: string
+  retry?: Retry
+}
+/** The ways in which a step `write-file` makes a file. */
+export const WRITING_WAYS = ['template', 'content', 'rows'] as const
+export type WritingWay = (typeof WRITING_WAYS)[number]
+/** The way of a step, or null when it has none or several, as a half-written one. */
+export function wayOfWriting(step: Pick<WriteFileStep, WritingWay>): WritingWay | null {
+  const given = WRITING_WAYS.filter((way) => step[way] !== undefined)
+  return given.length === 1 ? given[0]! : null
+}
+/** The kinds of files that a step can make in its way, the usual one first. */
+export function kindsToWrite(step: Pick<WriteFileStep, WritingWay>): readonly WrittenKind[] {
+  const way = wayOfWriting(step)
+  if (way === null) return []
+  if (way !== 'template') return KINDS_OF_WAY[way]
+  const kind = kindOfTemplate(step.template!)
+  return kind === null ? [] : KINDS_OF_WAY.template[kind]
+}
+/** The kind of file that a step makes. */
+export const kindToWrite = (step: Pick<WriteFileStep, WritingWay | 'as'>): WrittenKind => step.as ?? kindsToWrite(step)[0] ?? 'docx'
 export interface CodeStep extends Working { kind: 'code'; connection: string; function: string; version: string; with?: StepInput; output: DataSchema }
 /** The ways in which a step `remember` works with a value that the workflow keeps. */
 export const REMEMBER_WAYS = ['set', 'add', 'put', 'look', 'forget'] as const
@@ -166,7 +204,7 @@ export interface WorkflowStep extends Failing { kind: 'workflow'; workflow: stri
 export interface EndStep extends StepBase { kind: 'end'; result: string; state?: 'done' | 'failed'; message?: string }
 
 export type Step =
-  | AgentStep | ReadStep | RuleStep | ActionStep | AskStep | ChooseStep | ParallelStep | EachStep | RepeatStep | WaitStep | DataStep | ScriptStep | CodeStep | RememberStep | WorkflowStep | EndStep
+  | AgentStep | ReadStep | RuleStep | ActionStep | AskStep | ChooseStep | ParallelStep | EachStep | RepeatStep | WaitStep | DataStep | ScriptStep | WriteFileStep | CodeStep | RememberStep | WorkflowStep | EndStep
 
 const withSchema = z.record(FieldNameSchema, JsonSchema).describe('The input: for each field a fixed value or a reference, { invoiceId: "${input.invoiceId}" }.').optional()
 const outputMap = z.record(FieldNameSchema, JsonSchema)
@@ -377,6 +415,45 @@ const STEP_SCHEMAS = [
     })
     .superRefine((value, ctx) => {
       if (value.with !== undefined && Object.keys(value.with).length > 0 && value.input === undefined) ctx.addIssue({ code: 'custom', message: 'Say which shape the input of the script has: "input".', path: ['input'] })
+    }),
+  z
+    .strictObject({
+      ...head('write-file'),
+      name: TemplateSchema.describe('What the file is called, without its ending: "Letter to ${input.supplier}". In one case, a file with the name of an earlier one is the next version of it.'),
+      template: TemplateNameSchema.describe('A file in templates/: "claim.docx", "differences.xlsx" or "report.pptx". Its places, such as {{invoice.number}}, are filled from "with".').optional(),
+      content: text({ max: PACKAGE_LIMITS.writtenContent }).describe('In place of a template: the document itself, as Markdown. It has the same places as a template.').optional(),
+      rows: ExpressionSchema.describe('In place of a template: a list, "${steps.compare.output.differences}". It becomes a table with a row for each entry.').optional(),
+      columns: z
+        .array(z.strictObject({
+          field: FieldNameSchema.describe('A field of an entry.'),
+          heading: text({ max: 255, lines: 'one' }).describe('What stands above the column. The name of the field when nothing is written.').optional(),
+        }))
+        .min(1)
+        .max(PACKAGE_LIMITS.resultFields)
+        .superRefine((columns, ctx) => {
+          columns.forEach(({ field }, index) => {
+            if (columns.findIndex((one) => one.field === field) < index) ctx.addIssue({ code: 'custom', message: `The column "${field}" is there twice.`, path: [index, 'field'] })
+          })
+        })
+        .describe('Of "rows": which fields of an entry are written, in this order. Without it, all of them.')
+        .optional(),
+      with: z.record(FieldNameSchema, JsonSchema).describe('What the places are filled with: { invoice: "${steps.read.output.invoice}" }.').optional(),
+      as: z.enum(WRITTEN_KINDS).describe('The kind of the file. Without it, a template stays what it is, a text becomes a file of Word, and a list one of Excel. With "pdf" there is a PDF, and the file that it was made of.').optional(),
+      language: z.enum(LANGUAGE_NAMES as [string, ...string[]]).describe('How numbers and dates are written: "de" for 1.234,50 and 28.12.2026. Without it, they stand there as in the data: 1234.50 and 2026-12-28.').optional(),
+      retry: RetrySchema.omit({ errors: true }).describe('Trying again when a PDF could not be made. All other files are written by the Runtime itself, and what does not fit into a template will not fit the next time.').optional(),
+      on_failure,
+    })
+    .superRefine((value, ctx) => {
+      const given = WRITING_WAYS.filter((way) => value[way] !== undefined)
+      if (given.length !== 1) {
+        ctx.addIssue({ code: 'custom', message: `A "write-file" has exactly one of "template", "content" and "rows". ${given.length === 0 ? 'None is there.' : `Here are ${given.map((way) => `"${way}"`).join(' and ')}.`}` })
+        return
+      }
+      const kinds = kindsToWrite(value)
+      if (value.as !== undefined && kinds.length > 0 && !kinds.includes(value.as)) ctx.addIssue({ code: 'custom', message: `From ${{ template: `the template "${value.template}"`, content: 'a text', rows: 'a list' }[given[0]!]} comes a file of the kind ${kinds.map((kind) => `"${kind}"`).join(', ').replace(/, ([^,]*)$/, ' or $1')}, and not "${value.as}".`, path: ['as'] })
+      if (value.columns !== undefined && value.rows === undefined) ctx.addIssue({ code: 'custom', message: '"columns" belongs to "rows".', path: ['columns'] })
+      if (value.with !== undefined && value.rows !== undefined) ctx.addIssue({ code: 'custom', message: 'A list has no places that would be filled. Take "with" out, or write a template with a part {{#lines}} … {{/lines}}.', path: ['with'] })
+      if (value.retry !== undefined && kindToWrite(value) !== 'pdf') ctx.addIssue({ code: 'custom', message: '"retry" belongs to a PDF. What else a step writes comes out the same each time.', path: ['retry'] })
     }),
   z.strictObject({
     ...head('code'),

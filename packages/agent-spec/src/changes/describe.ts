@@ -23,7 +23,7 @@ interface File {
 }
 type Files = Map<string, File>
 
-const EMPTY: Version = { model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, policies: {}, python: {}, javascript: {}, skills: {}, skillFiles: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {} }, files: new Map(), broken: new Set() }
+const EMPTY: Version = { model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, policies: {}, python: {}, javascript: {}, skills: {}, skillFiles: {}, templates: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {} }, files: new Map(), broken: new Set() }
 const NOTHING: Around = { weight: 'none', feeds: false, matters: false, wide: false }
 /**
  * The Runtime knows by these ids what was done: the key and the limits of an action, the limits of an agent, the cases of a workflow, and the
@@ -86,6 +86,11 @@ export function describeChanges(before: Version | null, after: Version | null): 
       if (earlier.value !== value) note(out, at, 'skill_file', 'changed', riskOfSkillFile(id!), sayingOf(earlier.value), sayingOf(value))
       continue
     }
+    if (part === 'templates') {
+      if (from !== path) note(out, at, 'template', 'renamed', 'neutral', earlier.id, id)
+      if (earlier.value !== value) note(out, at, 'template', 'changed', 'unclear', sizeOf(earlier.value), sizeOf(value))
+      continue
+    }
     const { shape } = FILES[part]
     if (from !== path) note(out, at, shape.name, 'renamed', COUNTED_BY_ID.has(part) ? 'unclear' : 'neutral', earlier.id, id)
     let then = renamed.size === 0 ? earlier.value : withNewNames(part, earlier.value, newId, value)
@@ -117,7 +122,9 @@ function startedBy(workflow: Workflow): string[] {
 /** A program has to be read, as the one of a step. Any other file only tells an agent something, as the text of the skill does. */
 const riskOfSkillFile = (id: string): Risk => (isProgram(id) ? 'unclear' : 'neutral')
 /** What a page shows of a file: its text, or how large it is when it is none. */
-const sayingOf = (value: Json): Json => (isNoText(value as string) ? { bytes: sizeOfWords(value as string) } : value)
+const sayingOf = (value: Json): Json => (isNoText(value as string) ? sizeOf(value) : value)
+/** A template is a file of Word, Excel or PowerPoint, so a page shows never more of it than how large it is. */
+const sizeOf = (value: Json): Json => ({ bytes: sizeOfWords(value as string) })
 
 /** A file that is only on one side. */
 function whole(out: Sink, kind: 'added' | 'removed', path: string, { part, id, value }: File, { model }: Version): void {
@@ -129,6 +136,7 @@ function whole(out: Sink, kind: 'added' | 'removed', path: string, { part, id, v
   }
   if (isScriptLanguage(part)) return note(out, at, 'script', kind, 'unclear', before, after)
   if (part === 'skillFiles') return note(out, at, 'skill_file', kind, riskOfSkillFile(id!), before && sayingOf(before), after && sayingOf(after))
+  if (part === 'templates') return note(out, at, 'template', kind, 'neutral', before && sizeOf(before), after && sizeOf(after))
   const { shape, one } = FILES[part] as { shape: Shape; one: RiskRule }
   if (part === 'connections' || part === 'models') {
     // what counts is each connection, not the file around them

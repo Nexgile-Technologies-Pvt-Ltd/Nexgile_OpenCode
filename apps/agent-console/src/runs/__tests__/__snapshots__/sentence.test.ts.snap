@@ -122,6 +122,23 @@ exports[`every event has a sentence in every language en 1`] = `
     In place of: the file with the same name that it made before"
 ,
   
+"file.written: “Read the letter” wrote a file: Word document, 34 kB, version 1. ClamAV found no virus in it.
+    (good)
+    File: Letter to Ada Example.docx
+    Template: claim.docx"
+,
+  
+"file.written: “Read the letter” wrote a file: Word document, 34 kB, version 2. Nobody looked for viruses in it.
+    (good)
+    File: Letter to Ada Example.docx"
+,
+  
+"file.written: “Read the letter” wrote the file again, and nothing in it changed. Version 2 stays the newest.
+    (good)
+    File: Letter to Ada Example.docx
+    Template: claim.docx"
+,
+  
 "code.kept: What this program of the agent “Letter reader” gave is kept, so that a decision can rest on it.
     (plain)"
 ,
@@ -1398,6 +1415,23 @@ exports[`every event has a sentence in every language de 1`] = `
     (good)
     Datei: Spend of Ada Example.png
     Ersetzt: die gleichnamige Datei, die es vorher erstellt hat"
+,
+  
+"file.written: „Read the letter“ hat eine Datei geschrieben: Word-Dokument, 34 kB, Version 1. ClamAV hat keinen Virus darin gefunden.
+    (good)
+    Datei: Letter to Ada Example.docx
+    Vorlage: claim.docx"
+,
+  
+"file.written: „Read the letter“ hat eine Datei geschrieben: Word-Dokument, 34 kB, Version 2. Niemand hat darin nach Viren gesucht.
+    (good)
+    Datei: Letter to Ada Example.docx"
+,
+  
+"file.written: „Read the letter“ hat die Datei noch einmal geschrieben, und nichts darin ist anders. Version 2 bleibt die neueste.
+    (good)
+    Datei: Letter to Ada Example.docx
+    Vorlage: claim.docx"
 ,
   
 "code.kept: Was dieses Programm des Agenten „Letter reader“ ergeben hat, wird aufbewahrt, damit eine Entscheidung darauf beruhen kann.

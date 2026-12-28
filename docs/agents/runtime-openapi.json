@@ -39470,15 +39470,25 @@
                           "type": "object",
                           "properties": {
                             "agent": {
-                              "type": "string"
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             },
                             "step": {
                               "type": "string"
+                            },
+                            "template": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
                             "agent",
-                            "step"
+                            "step",
+                            "template"
                           ],
                           "additionalProperties": false
                         },
@@ -39910,15 +39920,25 @@
                           "type": "object",
                           "properties": {
                             "agent": {
-                              "type": "string"
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             },
                             "step": {
                               "type": "string"
+                            },
+                            "template": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
                             "agent",
-                            "step"
+                            "step",
+                            "template"
                           ],
                           "additionalProperties": false
                         },
@@ -56156,15 +56176,25 @@
                           "type": "object",
                           "properties": {
                             "agent": {
-                              "type": "string"
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             },
                             "step": {
                               "type": "string"
+                            },
+                            "template": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
                             "agent",
-                            "step"
+                            "step",
+                            "template"
                           ],
                           "additionalProperties": false
                         },
@@ -56588,15 +56618,25 @@
                           "type": "object",
                           "properties": {
                             "agent": {
-                              "type": "string"
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             },
                             "step": {
                               "type": "string"
+                            },
+                            "template": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
                             "agent",
-                            "step"
+                            "step",
+                            "template"
                           ],
                           "additionalProperties": false
                         },
@@ -57114,15 +57154,25 @@
                           "type": "object",
                           "properties": {
                             "agent": {
-                              "type": "string"
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             },
                             "step": {
                               "type": "string"
+                            },
+                            "template": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
                             "agent",
-                            "step"
+                            "step",
+                            "template"
                           ],
                           "additionalProperties": false
                         },
@@ -57617,15 +57667,25 @@
                                 "type": "object",
                                 "properties": {
                                   "agent": {
-                                    "type": "string"
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   },
                                   "step": {
                                     "type": "string"
+                                  },
+                                  "template": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
                                   "agent",
-                                  "step"
+                                  "step",
+                                  "template"
                                 ],
                                 "additionalProperties": false
                               },
@@ -76829,15 +76889,25 @@
                                 "type": "object",
                                 "properties": {
                                   "agent": {
-                                    "type": "string"
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   },
                                   "step": {
                                     "type": "string"
+                                  },
+                                  "template": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
                                   "agent",
-                                  "step"
+                                  "step",
+                                  "template"
                                 ],
                                 "additionalProperties": false
                               },
@@ -78822,15 +78892,25 @@
                                     "type": "object",
                                     "properties": {
                                       "agent": {
-                                        "type": "string"
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
                                       },
                                       "step": {
                                         "type": "string"
+                                      },
+                                      "template": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
                                       }
                                     },
                                     "required": [
                                       "agent",
-                                      "step"
+                                      "step",
+                                      "template"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -80614,15 +80694,25 @@
                                     "type": "object",
                                     "properties": {
                                       "agent": {
-                                        "type": "string"
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
                                       },
                                       "step": {
                                         "type": "string"
+                                      },
+                                      "template": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
                                       }
                                     },
                                     "required": [
                                       "agent",
-                                      "step"
+                                      "step",
+                                      "template"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -82387,15 +82477,25 @@
                                     "type": "object",
                                     "properties": {
                                       "agent": {
-                                        "type": "string"
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
                                       },
                                       "step": {
                                         "type": "string"
+                                      },
+                                      "template": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
                                       }
                                     },
                                     "required": [
                                       "agent",
-                                      "step"
+                                      "step",
+                                      "template"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -83983,15 +84083,25 @@
                                       "type": "object",
                                       "properties": {
                                         "agent": {
-                                          "type": "string"
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
                                         },
                                         "step": {
                                           "type": "string"
+                                        },
+                                        "template": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "agent",
-                                        "step"
+                                        "step",
+                                        "template"
                                       ],
                                       "additionalProperties": false
                                     },

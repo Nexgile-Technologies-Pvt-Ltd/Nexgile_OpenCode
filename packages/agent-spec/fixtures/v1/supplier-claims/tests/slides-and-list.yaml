@@ -1,0 +1,13 @@
+id: slides-and-list
+title: Slides and a list for a week with one claim
+workflow: claims-of-the-week
+input:
+  from: 2027-03-01
+  until: 2027-03-07
+  claims:
+    - { order: O-4711, supplier: Nordwind Parts, missing: 3, value: "215.00" }
+  plan: We ask **Nordwind Parts** to close the boxes.
+expect:
+  result: written
+  output:
+    - not is_missing(${output.slides}) and not is_missing(${output.list})

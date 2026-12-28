@@ -1,8 +1,106 @@
-# Files that an agent writes
+# Files that a workflow writes
 
-A letter to a supplier, a table with the differences, a protocol: many tasks end with a file. A program writes it from the data of the run, so an amount in the letter is the amount of the run. Only what is marked for it in the template is written by a model.
+A letter to a supplier, a table with the differences, a protocol: many tasks end with a file. A program writes it from the data of the run, so an amount in the letter is the amount of the run, and no model types it.
 
-The step and the agents' tool that use it are being built ([#2025](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2025)). The code that fills a template is `packages/agent-spec/src/file-templates`. It is pure, so the check of a package, Studio, the Console and the Runtime use the same one.
+The code that fills a template is `packages/agent-spec/src/file-templates`. It is pure, so the check of a package, Studio, the Console and the Runtime use the same one.
+
+## The step
+
+```yaml
+- id: letter
+  title: Write the letter
+  kind: write-file
+  name: Letter to ${input.supplier.name}
+  template: claim.docx            # in templates/ of the package
+  with: { order: "${input.order}", lines: "${steps.compare.output.short}" }
+  language: en
+```
+
+It has one of three things to write from:
+
+| Field | What is written |
+| --- | --- |
+| `template` | The file of Word, Excel or PowerPoint with this name in `templates/`, with its places filled from `with` |
+| `content` | A text in Markdown with the same places, as a document of Word, slides, Markdown or plain text (`as`) |
+| `rows` | A list, as a sheet of Excel or a CSV file. `columns` says which fields of an entry, in which order and under which headings |
+
+`language` says how numbers and days are written: `de` for 1.234,50. The time zone is that of the workflow. All fields are in the [package format](package-format.md#workflows).
+
+It gives `file`, `name` and `version` to the steps after it. `file` goes into every input that takes a file: that of an [action or a read](files.md#files-that-go-to-a-system-and-that-come-from-one), of an agent, of a question.
+
+Such a step needs an area that [works with files](files.md). In another one it fails with `files_not_here`.
+
+### PDF
+
+With `as: pdf` the step writes the file of Word, Excel or PowerPoint as always, and then a PDF of it. Both are there: `file` is the PDF, and `madeFrom` the file that it was made of.
+
+```yaml
+- id: letter
+  title: Write the letter
+  kind: write-file
+  name: Letter to ${input.supplier.name}
+  template: claim.docx
+  as: pdf
+  retry: { attempts: 3, wait: 30s }
+  with: { order: "${input.order}", lines: "${steps.compare.output.short}" }
+```
+
+LibreOffice prints it, in the [service that also opens files of old Office programs](files.md#files-of-old-office-programs). An operator sets that service up once. A letter takes about a second. Its fonts are in the PDF, so it looks the same everywhere, and headings, tables and links are marked in it, so a screen reader can read it. The comments of a template are not printed. A workbook is printed with the results of its formulas.
+
+- **A PDF that takes too long fails, and the other file stays.** The step ends with `pdf_not_made` and says so, and `retry` tries again. The file of Word is in the record and in the case, and the next attempt takes it as it is.
+- **While the service is away,** the step waits, and goes on by itself when the service is back.
+- **In a test of a package, and in a try where no service is set up,** a text stands in for the PDF. A real run fails with `pdf_not_made` there.
+
+The image `agent-office` has fonts of the same width as Calibri, Cambria, Arial, Times New Roman and Courier New, so lines and pages end where they end in Word, and letters for Arabic, Chinese, Hebrew, Hindi, Japanese, Korean, Thai and many other scripts. A template with another font needs that one in the image, or in the folder `/usr/local/share/fonts` of its container. Without it, LibreOffice takes the most similar one.
+
+### Versions
+
+A file belongs to its case, with the name of the step and the ending of its kind. Another one with this name in the same case is its **next version**, whether the same step writes it in another round, another step, or another run of the case. The earlier one stays as it was, under its own number. When the data have not changed, the bytes are the same, and there is no new version.
+
+So a yes to a file holds for exactly this file. The input of an action names it by its number, the page of the approval shows the input, and an approval counts only for [the input that a person has seen](approvals.md). Whoever changes the letter afterwards has a new version with another number, and that one needs a yes of its own.
+
+### When no file is written
+
+| Code | Why |
+| --- | --- |
+| `file_not_written` | A value is missing at a place, a value does not fit, the file would be larger than 50 MB, it takes more than a minute or 1 GB of memory, its name is empty, or the program that looks for viruses found one in it. The message names the place, and never what stands in the data |
+| `pdf_not_made` | Making the PDF took more than a minute or 1 GB of memory, it would be larger than 50 MB, or nothing here makes one. The file that it was to be made of is there |
+| `too_many_files` | The case has 1,000 written files, or 1 GB of them, with all versions |
+| `files_not_here` | The area does not work with files |
+
+`on_failure` can answer each of them. While the [program for viruses](files.md) gives no answer, the service that makes PDFs is away, or the server has no memory left, the step waits and tries again by itself.
+
+### Who can open it
+
+Whoever sees all that went into it: who may read the values of the run up to this step. Whoever decides about an action with the file opens it too, and whoever is asked a question that names it. The record has `file.written` with the name, the size, the SHA-256, the version and the template, so it can be shown later which file it was. What the area [hides](content-checks.md) from models and people stands in the file as it is, because a letter without the account number is of no use. The name of the file keeps the signs in its place.
+
+A file is deleted with the case.
+
+### In code
+
+```ts
+import { template } from '@nexgile/adk'
+import { readFileSync } from 'node:fs'
+
+const claimLetter = template('claim.docx', readFileSync(new URL('./claim.docx', import.meta.url)))
+
+// in the steps of a workflow
+const letter = w.writeFile('letter', { name: `Letter to ${w.input.supplier.name}`, template: claimLetter, with: { order: w.input.order } })
+w.action('send', sendClaim, { letter: letter.output.file })
+```
+
+```python
+from pathlib import Path
+from nexgile_adk import template
+
+claim_letter = template("claim.docx", Path("claim.docx"))
+
+# in the steps of a workflow
+letter = w.write_file("letter", f"Letter to {w.input.supplier.name}", template=claim_letter, input={"order": w.input.order})
+w.action("send", send_claim, {"letter": letter.output.file})
+```
+
+A whole package with such steps is [`supplier-claims`](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/tree/main/packages/agent-spec/fixtures/v1/supplier-claims).
 
 ## A template
 
@@ -58,4 +156,4 @@ A value is a text and nothing else. One with `{{`, with `<w:p>` or with `=HYPERL
 
 A file never has a hole. When a value is missing at a place, no file is written, and the message says at which one. The check of the package finds this before: it asks for `{{#discount}} … {{/discount}}` around a value that can be missing.
 
-The same data give the same bytes. No date and no name of the person who made the file is added.
+The same data give the same bytes. No date and no name of the person who made the file is added. The same holds for a PDF, as long as the service has the same LibreOffice and the same fonts. A PDF that was made once is not made again for the same file.

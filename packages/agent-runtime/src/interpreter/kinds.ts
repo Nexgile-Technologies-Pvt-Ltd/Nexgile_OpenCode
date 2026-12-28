@@ -1,7 +1,7 @@
 /** What each kind of step does. `workflow-run.ts` has done its `when` before, and does its `on_failure` after. */
 import {
-  type ActionStep, type AgentStep, type AskStep, checkData, type ChooseStep, type CodeStep, type DataSchema, type DataStep, type EachStep, type EndStep, filePath, fitData, formDetails, formShape, itemsOfKept, type ObjectData, type ParallelStep, type ReadStep,
-  type RepeatStep, type RememberStep, REMEMBER_WAYS, type Retry, type RuleStep, type ScriptStep, type Step, USUAL_SCRIPT_LIMITS, VALUE_LIMIT, type WaitStep, type WorkflowStep,
+  type ActionStep, type AgentPackage, type AgentStep, type AskStep, checkData, type ChooseStep, type CodeStep, type DataSchema, type DataStep, type EachStep, type EndStep, filePath, fitData, formDetails, formShape, itemsOfKept, type ObjectData, type ParallelStep, type ReadStep,
+  type RepeatStep, type RememberStep, REMEMBER_WAYS, type Retry, type RuleStep, type ScriptStep, type Step, type TemplateKind, USUAL_SCRIPT_LIMITS, VALUE_LIMIT, type WaitStep, type WorkflowStep, type WriteFileStep, kindOfTemplate, kindToWrite, wayOfWriting,
 } from '@nexgile/agent-spec/schema'
 import { behindResult, calculateResults, resultPlaces, resultsOfFiles, type Calculated, type Calculation, type ResultPath, type RowsRead, type RowsWanted } from '@nexgile/agent-spec/data-step'
 import { hashKeysIn, opensText, sizeOf } from '@nexgile/agent-spec/expr'
@@ -28,6 +28,8 @@ import { notReadable, placeOf, StepProblem } from './problems.ts'
 import { readAgain } from './read-again.ts'
 import { tooLarge } from './size.ts'
 import { eventSignal, goOnSignal, runSignal, type RunStart } from './services.ts'
+import type { FileRow } from '../store/index.ts'
+import type { FileSource, FileWritten, NotWritten } from '../written-files/index.ts'
 import {
   type Back, broughtBy, type Done, type Failed, type Frame, hasActed, InsideFailed, ITEM, leftOut, type ListEnd, newStretch, OVERDUE, passedIn, type Read, together, type Tries,
   type Work,
@@ -53,7 +55,7 @@ const TURN_MS = 20
 const NAMED_ITEMS = 20
 
 const KINDS: { [Kind in Step['kind']]: (run: WorkflowRun, work: Work<Extract<Step, { kind: Kind }>>) => Promise<Done> } = {
-  agent, read: callSystem, action: callSystem, rule, ask, choose, parallel, each, repeat, wait, data, script, code, remember, workflow, end,
+  agent, read: callSystem, action: callSystem, rule, ask, choose, parallel, each, repeat, wait, data, script, 'write-file': writeFile, code, remember, workflow, end,
 }
 export const doStep = (run: WorkflowRun, work: Work): Promise<Done> => KINDS[work.step.kind](run, work as never)
 
@@ -297,6 +299,63 @@ async function script(run: WorkflowRun, work: Work<ScriptStep>): Promise<Done> {
     retries = kept.retries
     if (kept.by === 'person') failures = 0
     else await ctx.sleepUntil(later(ctx.now(), waitMs * 2 ** failures++))
+  }
+}
+
+/**
+ * Writes a file of Word, Excel or PowerPoint, a text or a table out of data (FIL-4). No model takes part, and nothing leaves the company here. The
+ * true values of what the area hides stand in the file. Its name has their signs, because names stand in the record.
+ */
+async function writeFile(run: WorkflowRun, work: Work<WriteFileStep>): Promise<Done> {
+  const { step, name: { key }, frame } = work
+  const { scope, start, checked: { pkg, workflow: { time_zone: timeZone } }, services: { writtenFiles, content, record } } = run
+  const name = run.text(step, frame, 'name')
+  const isRows = step.rows !== undefined
+  const data: Read<Json> = isRows ? run.expression(step, frame, 'rows') : run.input(work)
+  const input: Read<Json> = 'problem' in name ? name : 'problem' in data ? data : { value: { name: name.value, [isRows ? 'rows' : 'with']: data.value }, rests: together(name.rests, data.rests) }
+  /** It is in the record at once: a file stays when what comes after it fails. */
+  const written = async (result: FileWritten | NotWritten): Promise<FileRow> => {
+    if (result.kind === 'refused') throw new StepProblem(result.code, result.message, result.again)
+    const { id, name: called, type: mediaType, size, digest, lookedBy, version, template, madeFrom } = result.file
+    await record.append({
+      scope, eventKey: `file.written:${key}:${id}`, actor: run.actor,
+      event: { type: 'file.written', v: 1, step: key, file: id, name: called, mediaType, size, digest: digest!, lookedBy, version: version!, isNew: result.isNew, template, madeFrom },
+    })
+    return result.file
+  }
+  const done = await run.first(work, input, async signal => {
+    const { value, rests } = data as Extract<typeof data, { value: Json }>
+    const title = (name as Extract<typeof name, { value: string }>).value
+    const as = kindToWrite(step)
+    if (!writtenFiles) throw new StepProblem('files_not_here', 'Files cannot be written on this server.')
+    const { value: known, unknown } = await content.reveal({ areaId: scope.areaId, caseId: scope.caseId, value })
+    if (unknown[0]) throw new StepProblem('content_refused', notPutBack(unknown[0].sign))
+    const type = isRows ? run.checked.partOf('expression', step, 'rows')!.checked.type : run.checked.partOf('value', step, 'with')?.type
+    const by = { scope, by: { kind: 'workflow', id: start.workflow }, step: key } as const
+    const own = await writtenFiles.write(by, {
+      name: title, as: as === 'pdf' ? printedFrom(step) : as, template: step.template ?? null,
+      order: { source: sourceOf(step, pkg, title), data: known, type: type ?? { kind: 'object', fields: {} }, ...(step.language !== undefined && { language: step.language }), timeZone },
+    }, signal)
+    let file = await written(own)
+    if (as === 'pdf') file = await written(await writtenFiles.print(by, { file, bytes: (own as Extract<typeof own, { bytes: Uint8Array }>).bytes, isTrial: start.trial !== undefined }, signal))
+    const output = { file: file.id, name: file.name, version: file.version!, ...(as === 'pdf' && { madeFrom: file.madeFrom! }) }
+    return run.writeDone(work, output, together((name as Extract<typeof name, { value: string }>).rests, rests))
+  }, triesOf(step.retry, ATTEMPT_MS))
+  return done === null ? OVERDUE : { kind: 'done', ...done.value }
+}
+
+/** Of which kind the file is that a PDF is made of. */
+const printedFrom = (step: WriteFileStep): TemplateKind => (step.template === undefined ? 'docx' : kindOfTemplate(step.template)!)
+
+function sourceOf(step: WriteFileStep, pkg: AgentPackage, name: string): FileSource {
+  const as = kindToWrite(step)
+  switch (wayOfWriting(step)!) {
+    case 'template':
+      return { way: 'template', kind: kindOfTemplate(step.template!)!, words: pkg.templates[step.template!]! }
+    case 'content':
+      return { way: 'content', as: as === 'pdf' ? 'docx' : (as as 'docx' | 'pptx' | 'md' | 'txt'), text: step.content! }
+    case 'rows':
+      return { way: 'rows', as: as as 'xlsx' | 'csv', name, ...(step.columns && { columns: step.columns }) }
   }
 }
 

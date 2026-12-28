@@ -580,6 +580,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.changes.say.*': 'apps/web/src/studio/changes/sentences.ts',
   'studio.changes.unknown.*': 'apps/web/src/studio/changes/sentences.ts',
   'studio.changes.word.*': 'apps/web/src/studio/changes/values.ts',
+  'studio.canvas.what.write.*': 'apps/web/src/studio/canvas/facts.ts',
   // FLW-9: what an email of an approval says, by its part.
   'studio.words.mail.*': 'apps/web/src/studio/words.ts',
   'studio.registry.csv.*': 'apps/platform-api/src/studio/registry/csv.ts',

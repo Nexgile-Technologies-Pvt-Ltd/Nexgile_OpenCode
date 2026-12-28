@@ -26,7 +26,7 @@ export interface StoryLine {
   bytes?: number
   /** The receipt of an action that can be taken back, and that nobody has taken back yet. */
   receipt?: string
-  /** A file that an agent has made, by its number. */
+  /** A file that an agent has made or the workflow has written, by its number. */
   file?: string
   /** A program that an agent has written, by the number of the event that says what came out: it can run once more. */
   program?: number
@@ -49,7 +49,7 @@ const isLoop = (step: StepState): boolean => step.kind === 'each' || step.kind =
 /** Whether a step holds others in the story. A `choose` does not: what was chosen is told as if it stood there. */
 const isHolder = (step: StepState): boolean => isLoop(step) || step.kind === 'parallel'
 /** Steps whose good end says nothing, because another event has told already how it went. */
-const TOLD_BY_OTHERS = new Set(['rule', 'action', 'read', 'ask', 'choose', 'each', 'repeat', 'parallel'])
+const TOLD_BY_OTHERS = new Set(['rule', 'action', 'read', 'ask', 'choose', 'each', 'repeat', 'parallel', 'write-file'])
 
 /** Whether an event belongs to the first depth. */
 function isTold(event: RunEvent, index: RunIndex): boolean {

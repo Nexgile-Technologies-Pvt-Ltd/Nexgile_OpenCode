@@ -132,16 +132,19 @@ FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3
 # FIL-3: `--build-arg OFFICE=libreoffice` adds LibreOffice, without its screen, for the service that opens files of old Office programs
 # ("office serve", docs/agents/files.md). That image is called `agent-office` and differs from `agent-runtime` in this alone: a file that is
 # made to take LibreOffice over finds neither the database nor a secret beside it (docs/adr/0024-old-office-files.md)
+# FIL-4: it also prints files as PDFs, so it has letters as wide as those of Word's usual fonts (Calibri, Cambria, Arial, Times New Roman), for the same lines
+# and pages, and letters for the other scripts of the world. A company puts its own fonts into /usr/local/share/fonts
 ARG OFFICE=none
 RUN set -eu; \
     case "$OFFICE" in \
-      none) office="" ;; \
-      libreoffice) office="libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui fonts-liberation" ;; \
+      none) office=""; fonts="" ;; \
+      libreoffice) office="libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui fonts-liberation"; \
+        fonts="fonts-crosextra-carlito fonts-crosextra-caladea fonts-noto-core fonts-noto-cjk" ;; \
       *) echo "OFFICE is none or libreoffice, not $OFFICE" >&2; exit 1 ;; \
     esac; \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends; \
-    if [ -n "$office" ]; then DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $office; fi; \
+    if [ -n "$office" ]; then DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $office $fonts; fi; \
     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
 # `nexgile-agent-runtime check` is the same in the container and in a pod. Bun reads no settings of its own from the folder that it is
 # started in. The folder /var/lib/nexgile-agents is for `objects.folder`, on one machine

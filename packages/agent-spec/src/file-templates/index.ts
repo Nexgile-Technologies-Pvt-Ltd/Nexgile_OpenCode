@@ -1,6 +1,7 @@
 /** Files that a program writes from data: templates of Word, Excel and PowerPoint, and documents from Markdown. docs/agents/written-files.md */
 import type { ExprType } from '../expr/index.ts'
 import type { Json } from '../schema/values.ts'
+import type { TemplateKind } from '../schema/written-files.ts'
 import { type Level, NotWritten, type Writing } from './data.ts'
 import { fillExcel, readExcel } from './excel.ts'
 import { Room } from './fill.ts'
@@ -10,13 +11,12 @@ import { fillPowerPoint, readPowerPoint } from './powerpoint.ts'
 import { fillWord, readWord } from './word.ts'
 import { type RowsToWrite, writeCsv, writePlain, writeSheet, writeSlides, writeWordText } from './write.ts'
 
+export { type Content, readContent } from './content.ts'
 export { checkPlaces, type PlaceFinding, unusedNames, type Writing } from './data.ts'
 export type { RowsToWrite } from './write.ts'
 export { asPlainMarkdown, blocksOf, plainLines, type Block, type Words } from './markdown.ts'
 export type { Place, TemplateProblem } from './pieces.ts'
-
-export const TEMPLATE_KINDS = ['docx', 'xlsx', 'pptx'] as const
-export type TemplateKind = (typeof TEMPLATE_KINDS)[number]
+export { TEMPLATE_KINDS, type TemplateKind } from '../schema/written-files.ts'
 
 export type Written = { ok: true; bytes: Uint8Array } | { ok: false; message: string }
 

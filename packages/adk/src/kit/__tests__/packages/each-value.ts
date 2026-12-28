@@ -181,6 +181,8 @@ export const store = workflow(
       outside: { people: [{ email: 'store@partner.test' }], files: ['${input.photo}'] },
     })
     w.remember('count', counted, { put: 7 })
+    for (const as of ['docx', 'pdf', 'pptx', 'md', 'txt'] as const) w.writeFile(`text-${as}`, { name: 'Part', content: 'The part {{partId}}.', with: with_, as })
+    for (const as of ['xlsx', 'csv'] as const) w.writeFile(`table-${as}`, { name: 'Parts', rows: '${steps.find.output}', as })
     w.end('stored')
   },
 )

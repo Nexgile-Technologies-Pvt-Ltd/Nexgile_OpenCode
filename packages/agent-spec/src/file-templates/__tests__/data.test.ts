@@ -6,7 +6,7 @@ import { checkPlaces, readTemplate, unusedNames } from '../index.ts'
 import type { ExprType } from '../../expr/index.ts'
 import type { Json } from '../../schema/values.ts'
 import { LANGUAGE_NAMES } from '../../expr/languages.ts'
-import { date, decimal, fields, list, money, text, time, whole, WRITING, yes } from './office.ts'
+import { date, decimal, fields, list, money, partsOf, text, time, whole, WRITING, yes } from './office.ts'
 
 const placesIn = (words: string) => readTemplate('docx', wordFile(words.split('\n').map((line) => `<w:p><w:r><w:t>${line}</w:t></w:r></w:p>`).join('')).bytes()).places
 const TYPE = fields({ number: text, 'due?': date, 'owner?': fields({ name: text, 'phone?': text }), lines: list(fields({ part: text, 'due?': text, number: text })), tags: list(text), 'extra?': list(text), isLate: yes, letter: text, total: money, any: { kind: 'unknown' } })
@@ -15,7 +15,7 @@ const check = (words: string) => checkPlaces(placesIn(words), TYPE).map(({ code,
 describe('the check', () => {
   test.each([
     '{{number}} {{total}} {{isLate}} {{any}} {{any.of.it}}', '{{#lines}}{{part}} {{total}} {{@number}}{{/lines}}', '{{#tags}}{{.}}{{/tags}}', '{{#due}}until {{due}}{{/due}}', '{{#owner}}{{name}} {{owner.name}}{{/owner}}', '{{#owner.name}}{{owner.name}}{{/owner.name}}',
-    '{{#owner}}{{#phone}}{{phone}}{{/phone}}{{/owner}}', '{{^extra}}none{{/extra}}{{#extra}}{{.}}{{/extra}}', '{{#lines}}{{#due}}{{due}}{{/due}}{{/lines}}', '{{#isLate}}{{number}}{{/isLate}}', '{{free letter}}', '{{#any}}{{any}} {{.}}{{/any}}', '{{#due}}{{#lines}}{{part}}{{/lines}} {{due}}{{/due}}',
+    '{{#owner}}{{#phone}}{{phone}}{{/phone}}{{/owner}}', '{{^extra}}none{{/extra}}{{#extra}}{{.}}{{/extra}}', '{{#lines}}{{#due}}{{due}}{{/due}}{{/lines}}', '{{#isLate}}{{number}}{{/isLate}}', '{{free letter}}', '{{#any}}{{any}} {{.}}{{/any}}', '{{#any}}{{part}} {{#lines}}{{part}} {{colour}}{{/lines}}{{/any}}', '{{#due}}{{#lines}}{{part}}{{/lines}} {{due}}{{/due}}',
   ])('takes %s', (words) => {
     expect(check(words)).toEqual([])
   })
@@ -83,6 +83,28 @@ test('what the check lets through is written for any data of this type', () => {
   expect(counts.refused).toBeGreaterThan(300)
   expect(counts.written).toBeGreaterThan(300)
 }, 60_000)
+
+test('what no schema describes is known by what stands there', () => {
+  const unknown: ExprType = { kind: 'unknown' }
+  const words = '{{#lines}}{{part}}: {{count}} of {{weight}}{{#note}}, {{note}}{{/note}}{{#sizes}} {{.}}{{/sizes}}. {{/lines}}{{#owner}}{{owner.name}} {{#isHere}}is here{{/isHere}}{{/owner}} {{order}}'
+  const lines: Json[] = [{ part: 'P-1', count: 2, weight: 1.5, sizes: [1, 2] }, { part: 'P-2', count: 3, weight: 4, note: 'broken', order: 'inside' }]
+  const template = readTemplate('docx', wordFile(`<w:p><w:r><w:t>${words}</w:t></w:r></w:p>`).bytes())
+  const said = (data: Json, type: ExprType) => {
+    const written = template.fill(data, type, WRITING)
+    return written.ok ? partsOf(written.bytes)['word/document.xml']!.replace(/<[^>]*>/g, '').trim() : written.message
+  }
+  const all: { [name: string]: Json } = { lines, owner: { name: 'Ada', isHere: true }, order: 'O-1' }
+  const text1 = 'P-1: 2 of 1.5 1 2. P-2: 3 of 4, broken. Ada is here O-1'
+  for (const type of [unknown, fields({ lines: unknown, owner: unknown, order: text }), fields({ lines: list(unknown), owner: fields({ name: unknown, isHere: unknown }), order: text })]) {
+    expect(checkPlaces(template.places, type)).toEqual([])
+    expect(said(all, type)).toBe(text1)
+  }
+  // an entry shows its own value in place of the one outside, and one that leaves it out has none
+  expect(said({ ...all, lines: [null, lines[1]!] }, unknown)).toStartWith('There is no value for {{part}} in “')
+  expect(said({ lines: [], order: 'O-1' }, unknown)).toBe('O-1')
+  expect(said({ lines: [{ part: 'P-1', count: 1 }], order: 'O-1' }, unknown)).toStartWith('There is no value for {{weight}}')
+  expect(said({ lines: null, owner: null, order: null }, unknown)).toStartWith('There is no value for {{order}}')
+})
 
 test('a value is written as each language writes it', () => {
   const said = LANGUAGE_NAMES.map((language) => `${language}: ${textOfValue('2026-03-09', date, { ...WRITING, language })} ${textOfValue('1234.50', money, { ...WRITING, language })} ${textOfValue(true, yes, { ...WRITING, language })} ${textOfValue(false, yes, { ...WRITING, language })}`)

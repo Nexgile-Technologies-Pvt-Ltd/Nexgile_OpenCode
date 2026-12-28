@@ -4918,8 +4918,9 @@ export interface ApiRoutes {
       size: number
       givenBy: string | null
       madeBy: {
-        agent: string
+        agent: string | null
         step: string
+        template: string | null
       } | null
       addedAt: string
       question: string | null
@@ -4972,8 +4973,9 @@ export interface ApiRoutes {
       size: number
       givenBy: string | null
       madeBy: {
-        agent: string
+        agent: string | null
         step: string
+        template: string | null
       } | null
       addedAt: string
       question: string | null
@@ -6991,8 +6993,9 @@ export interface ApiRoutes {
       size: number
       givenBy: string | null
       madeBy: {
-        agent: string
+        agent: string | null
         step: string
+        template: string | null
       } | null
       addedAt: string
       question: string | null
@@ -7044,8 +7047,9 @@ export interface ApiRoutes {
       size: number
       givenBy: string | null
       madeBy: {
-        agent: string
+        agent: string | null
         step: string
+        template: string | null
       } | null
       addedAt: string
       question: string | null
@@ -7105,8 +7109,9 @@ export interface ApiRoutes {
       size: number
       givenBy: string | null
       madeBy: {
-        agent: string
+        agent: string | null
         step: string
+        template: string | null
       } | null
       addedAt: string
       question: string | null
@@ -7167,8 +7172,9 @@ export interface ApiRoutes {
         size: number
         givenBy: string | null
         madeBy: {
-          agent: string
+          agent: string | null
           step: string
+          template: string | null
         } | null
         addedAt: string
         question: string | null
@@ -9595,8 +9601,9 @@ export interface ApiRoutes {
         size: number
         givenBy: string | null
         madeBy: {
-          agent: string
+          agent: string | null
           step: string
+          template: string | null
         } | null
         lookedBy: string | null
         read: {
@@ -9875,8 +9882,9 @@ export interface ApiRoutes {
           size: number
           givenBy: string | null
           madeBy: {
-            agent: string
+            agent: string | null
             step: string
+            template: string | null
           } | null
           lookedBy: string | null
           read: {
@@ -10130,8 +10138,9 @@ export interface ApiRoutes {
           size: number
           givenBy: string | null
           madeBy: {
-            agent: string
+            agent: string | null
             step: string
+            template: string | null
           } | null
           lookedBy: string | null
           read: {
@@ -10383,8 +10392,9 @@ export interface ApiRoutes {
           size: number
           givenBy: string | null
           madeBy: {
-            agent: string
+            agent: string | null
             step: string
+            template: string | null
           } | null
           lookedBy: string | null
           read: {
@@ -10614,8 +10624,9 @@ export interface ApiRoutes {
           size: number
           givenBy: string | null
           madeBy: {
-            agent: string
+            agent: string | null
             step: string
+            template: string | null
           } | null
           lookedBy: string | null
           read: {

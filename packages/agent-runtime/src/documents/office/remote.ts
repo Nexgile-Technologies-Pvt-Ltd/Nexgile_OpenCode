@@ -1,4 +1,4 @@
-/** The service that opens files of old Office programs as the Runtime sees it: on another machine, or in another container, and it may be away. */
+/** The service that opens files of old Office programs, and prints files as PDFs, as the Runtime sees it: on another machine, or in another container, and it may be away. */
 import { pause, systemClock } from '../../clock/index.ts'
 import { type Clock, NotNow } from '../../contracts/index.ts'
 import type { OwnProcess, OwnProcessAnswer, RunOptions } from '../../own-process/index.ts'
@@ -19,7 +19,7 @@ const MOST_BROKEN = 3
  */
 export class OfficeAway extends NotNow {
   constructor(readonly why: string) {
-    super(`A file of an old Office program cannot be opened now: ${why}`)
+    super(`A file of an Office program cannot be opened or printed now: ${why}`)
   }
 }
 

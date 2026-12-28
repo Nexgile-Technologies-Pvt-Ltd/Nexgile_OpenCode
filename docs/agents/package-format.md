@@ -104,6 +104,7 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `models.yaml` | [The models](#connections-and-models) by role |
 | `skills/<name>/SKILL.md` | [Know-how](#skills) that an agent reads when it needs it |
 | `skills/<name>/…` | [The files of this skill](#skills): more to read, programs, pictures. Of any kind |
+| `templates/<id>.docx` | [One template](#templates): a file of Word that a step fills. One of Excel ends with `.xlsx`, and one of PowerPoint with `.pptx` |
 | `documents/<id>.md` | [One document](#documents) that agents search |
 | `facts/<id>.yaml` | [What one document says](#facts) about the things of the company |
 | `tests/<id>.yaml` | [One test](#tests): a case, and what is true at its end |
@@ -596,7 +597,7 @@ For `agent`, `read`, `code`:
 | --- | --- | --- | --- |
 | `retry` |  | fields | Trying again after a failure. Without it, there is one attempt. |
 
-For `agent`, `read`, `action`, `script`, `code`:
+For `agent`, `read`, `action`, `script`, `write-file`, `code`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -610,13 +611,13 @@ For `agent`, `read`, `action`, `code`:
 | `retry.errors` |  | `before_effect`, `any_error` | "before_effect": only when it is proven that nothing has happened. This holds when nothing is written. |
 | `timeout` |  | text | The longest time of one attempt. |
 
-For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `code`, `remember`, `workflow`:
+For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `remember`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure` |  | `stop`, `continue` or fields | What happens when this step fails: "stop", "continue", or steps of its own and then one of the two. |
 
-For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `code`, `remember`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `remember`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -770,6 +771,22 @@ For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `rep
 | `limits.seconds` |  | whole number | The longest time. 10 when nothing is written. |
 | `limits.memory_mb` |  | whole number | The most memory, in MB. 256 when nothing is written. |
 | `retry` |  | fields | Trying again when no box could be had. A mistake of the script itself comes again each time, so it is not tried again. |
+
+**`kind: write-file`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `name` | yes | text | What the file is called, without its ending: "Letter to ${input.supplier}". In one case, a file with the name of an earlier one is the next version of it. |
+| `template` |  | text | A file in templates/: "claim.docx", "differences.xlsx" or "report.pptx". Its places, such as {{invoice.number}}, are filled from "with". |
+| `content` |  | text | In place of a template: the document itself, as Markdown. It has the same places as a template. |
+| `rows` |  | text | In place of a template: a list, "${steps.compare.output.differences}". It becomes a table with a row for each entry. |
+| `columns` |  | list: fields | Of "rows": which fields of an entry are written, in this order. Without it, all of them. |
+| `columns[].field` | yes | text | A field of an entry. |
+| `columns[].heading` |  | text | What stands above the column. The name of the field when nothing is written. |
+| `with` |  | by name: any value | What the places are filled with: { invoice: "${steps.read.output.invoice}" }. |
+| `as` |  | `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv` | The kind of the file. Without it, a template stays what it is, a text becomes a file of Word, and a list one of Excel. With "pdf" there is a PDF, and the file that it was made of. |
+| `language` |  | `en`, `de`, `de-AT`, `de-CH`, `fr`, `es`, `it`, `nl`, `pl`, `pt`, `cs`, `hu`, `ro`, `da`, `sv`, `nb`, `fi`, `tr` | How numbers and dates are written: "de" for 1.234,50 and 28.12.2026. Without it, they stand there as in the data: 1234.50 and 2026-12-28. |
+| `retry` |  | fields | Trying again when a PDF could not be made. All other files are written by the Runtime itself, and what does not fit into a template will not fit the next time. |
 
 **`kind: code`**
 
@@ -1799,6 +1816,31 @@ This is the open form of skills ([agentskills.io](https://agentskills.io/specifi
 skill of a package can be used elsewhere. How a skill comes in, who approves it and what an agent does with its files stands
 in the [guide to skills](skills.md).
 
+## Templates
+
+`templates/claim.docx`, `templates/differences.xlsx` and `templates/week.pptx` are files as somebody has made them in Word, Excel and PowerPoint, with
+places such as `{{order}}` in them. A step of the kind `write-file` fills them with its data, and [the guide of the templates](written-files.md)
+says what else can stand between the braces: a part for each entry of a list, or one that is only there with a value.
+
+```yaml
+# steps
+- id: letter # templates/claim.docx becomes "Letter to Nordwind Parts.pdf"
+  title: Write the letter
+  kind: write-file
+  name: Letter to ${input.supplier.name}
+  template: claim.docx
+  as: pdf
+  language: en
+  with: { order: "${input.order}", supplier: "${input.supplier}", lines: "${steps.compare.output.short}" }
+```
+
+The step gives `file`, the number of the file for the steps after it, `name`, and `version`. Beside a PDF it gives `madeFrom`, the file that the PDF
+was made of.
+
+A template is kept to the last byte. The check opens each one and compares its places with the data of the step, so a wrong name shows before the first
+letter. A template with macros is not taken. The [example with a letter, a table and slides](../../packages/agent-spec/fixtures/v1/supplier-claims) has one
+of each kind.
+
 ## Documents
 
 A handbook, a price list, a policy as a text: what agents search and quote. A read searches in them
@@ -2305,6 +2347,8 @@ note whose step or workflow is gone stays, and says so.
 | Fields of an object, an input or an output | 200 |
 | Rows of a decision table | 1,000 |
 | Rows that one read asks for | 1,000 |
+| Templates of files | 100 |
+| Characters of the text of a file that a step writes | 100,000 |
 | Other words for a table, a column or a number | 20 |
 | Example values of a column | 20 |
 | Words for the values of a column | 100 |

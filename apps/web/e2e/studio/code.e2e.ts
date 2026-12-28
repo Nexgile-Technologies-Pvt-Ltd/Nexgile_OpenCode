@@ -117,6 +117,7 @@ const EACH_KIND: readonly (readonly [kind: StepKind, step: string, words: string
   ['wait', 'rest', 'for: 1h', 'for: 3h', '3 hours'],
   ['data', 'reshape', 'base64_encode', 'url_encode', 'texts for addresses'],
   ['script', 'counted', 'title: Count again', 'title: Count it once more', 'Count it once more'],
+  ['write-file', 'table', 'as: csv', 'as: xlsx', 'an Excel workbook'],
   ['code', 'compute', 'function: sum', 'function: add', 'add in own'],
   ['remember', 'one-more', 'add: 1', 'add: 2', 'Adds 2 to “rounds”'],
   ['workflow', 'more', 'title: More', 'title: More of it', 'More of it'],

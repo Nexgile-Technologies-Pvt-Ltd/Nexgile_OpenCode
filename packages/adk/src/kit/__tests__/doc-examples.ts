@@ -5,9 +5,9 @@
  *
  * The examples tell one story, so that they fit together: a customer writes a letter and wants money back.
  */
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fieldNames, fields, fieldValues, file, integer, isMissing, judge, kept, largest, link, list, money, not, number, object, oneOf, openapi, optional, person, policy, read, role, rule, script, skill, smallest, sql, testCase, text, time, today, uri, workflow, workingDaysBetween } from '@nexgile/adk'
+import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fieldNames, fields, fieldValues, file, integer, isMissing, judge, kept, largest, link, list, money, not, number, object, oneOf, openapi, optional, person, policy, read, role, rule, script, skill, smallest, sql, template, testCase, text, time, today, uri, workflow, workingDaysBetween } from '@nexgile/adk'
 import type { ActionEntry, Condition, DateExpr, DecimalExpr, ObjectExpr, Shape } from '@nexgile/adk'
 // the package of this file, for the example of build()
 import refundPackage from './doc-examples.ts'
@@ -297,6 +297,10 @@ def run(input):
 
 // --- The agent -------------------------------------------------------------------------------------------------------------------------------
 
+// @example written-files.ts template
+export const refundLetter = template('refund.docx', readFileSync(new URL('./templates/refund.docx', import.meta.url)))
+// @end
+
 // @example skill.ts skill
 export const refundLetters = skill('refund-letters', { description: 'How customers write about refunds.', body: '# Letters\n\nA customer may name the invoice …' })
 // @end
@@ -445,6 +449,14 @@ export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key:
   // @example workflow.ts StepBuilder.script
   const late = w.script('days-late', daysLate, { due: delivery.output.due, came: delivery.output.came })
   // @end
+  // @example workflow.ts StepBuilder.writeFile
+  w.writeFile('table', { name: 'Invoices', rows: every.output, columns: [{ field: 'id', heading: 'Invoice' }, { field: 'total' }], as: 'csv', language: 'de' })
+  // @end
+  // @example workflow.ts StepBuilder.writeFile
+  const letter = w.writeFile('letter', { name: `Refund ${facts.output.invoiceId}`, template: refundLetter, with: { invoice: facts.output.invoiceId, amount: facts.output.amount }, as: 'pdf', language: 'en' })
+  // it gives letter.output.file, .name and .version, and beside a PDF .madeFrom, which is the file of Word
+  w.writeFile('note', { name: 'Note', content: 'Invoice **{{invoice}}**: {{amount}} go back.', with: { invoice: facts.output.invoiceId, amount: facts.output.amount } })
+  // @end
   // @example workflow.ts StepBuilder.code
   const score = w.code('score', { connection: 'worker', function: 'riskScore', version: '3', with: { amount: facts.output.amount }, output: { score: 'integer' } })
   // @end
@@ -457,7 +469,7 @@ export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key:
   // @example workflow.ts StepBuilder.end
   w.end('risky', { when: score.output.score.above(80), state: 'failed', message: `The refund for ${facts.output.invoiceId} needs a person.` })
   // @end
-  return { refundId: allowed.yes.output.refundId, status: look.branches.invoice.output.status }
+  return { refundId: allowed.yes.output.refundId, status: look.branches.invoice.output.status, letter: letter.output.madeFrom }
 })
 
 // --- The test and the package ----------------------------------------------------------------------------------------------------------------

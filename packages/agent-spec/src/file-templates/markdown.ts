@@ -131,5 +131,18 @@ export function plainLines(blocks: readonly Block[]): string {
 /** Whether a text begins in a script that runs from right to left: Hebrew, Arabic, Syriac, Thaana, N'Ko. */
 export const runsLeft = (text: string): boolean => /^[^\p{L}]*[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/u.test(text)
 
-/** A text in which nothing is Markdown, for a value that somebody puts between words that are. */
-export const asPlainMarkdown = (text: string): string => text.replace(/([\\`*_{}[\]()#+\-.!|<>~&:@=])/g, '\\$1').replace(/\r?\n/g, ' ')
+/**
+ * A text in which nothing is Markdown, for a value that somebody puts between words that are. Only what could mean something gets a mark before it: a
+ * person reads such a file too.
+ */
+export const asPlainMarkdown = (text: string): string =>
+  text
+    .replace(/\s*\n\s*/g, ' ')
+    .replace(/[\\`*_[\]<~|]|&(?=[#a-z])|:(?=\/\/)|!(?=\[|$)/gi, '\\$&')
+    // an address without "https://" is a link too
+    .replace(/(?<=www)\./gi, '\\.')
+    // what begins a line begins a heading, a list, a quote, or a line under a heading or in a table
+    .replace(/^(\s*)(#(?=#*(?:\s|$))|[-+](?=[-+:\s]|$)|:(?=[-:\s]*$)|=(?==*\s*$)|>)/, '$1\\$2')
+    .replace(/^(\s*\d+)([.)])(?=\s|$)/, '$1\\$2')
+    // and at its end, these belong to the heading that they close
+    .replace(/(?<=\s)#+(?=\s*$)/, '\\$&')

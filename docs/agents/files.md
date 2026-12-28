@@ -226,7 +226,7 @@ The same readers work for the documents of a [knowledge base](knowledge-bases.md
 
 ### Files of old Office programs
 
-LibreOffice opens them and turns them into today's format, which is then read like any other file. It is a large program, and a file can be made to take such a program over. So it is not in the image of the Runtime, but in a service of its own, from the image `agent-office` ([ADR 0024](../adr/0024-old-office-files.md)). The service has the key that the Runtime sends and no other secret, no right and no way out of its machine. It gets the bytes of a file and gives back its text. It keeps neither, and its log has the kind of a file, its size and how long it took.
+LibreOffice opens them and turns them into today's format, which is then read like any other file. It is a large program, and a file can be made to take such a program over. So it is not in the image of the Runtime, but in a service of its own, from the image `agent-office` ([ADR 0024](../adr/0024-old-office-files.md)). The service has the key that the Runtime sends and no other secret, no right and no way out of its machine. It gets the bytes of a file and gives back its text. It keeps neither, and its log has the kind of a file, its size and how long it took. The same service makes the PDFs of [files that a workflow writes](written-files.md#pdf).
 
 **In a cluster**, the [chart of the Runtime](install.md) brings it:
 
@@ -280,7 +280,7 @@ The variable `NEXGILE_AGENTS_LISTEN` tells the health check of the image which p
 | `office state` | Asks the service that the settings of the Runtime name: its version, how many files it opens now and how many wait |
 | `office try <file>` | Prints the text of a file as an agent gets it, and what was not read |
 
-- **While the service is away,** no work is lost: a run that needs an old file waits and goes on by itself, a document of a knowledge base stays "waiting", and all other files are read. Operators see it under [what they have to repair](runtime.md#what-an-operator-has-to-repair), until the service answers again.
+- **While the service is away,** no work is lost: a run that needs an old file or a PDF waits and goes on by itself, a document of a knowledge base stays "waiting", and all other files are read. Operators see it under [what they have to repair](runtime.md#what-an-operator-has-to-repair), until the service answers again.
 - **A file that brings the service down** three times in a row is given up. The agent hears that it cannot be read.
 - **Without `office` in the settings,** the Runtime takes the LibreOffice of its own machine, where there is one. That is for the machine of a developer: beside the Runtime, a file that takes LibreOffice over finds its secrets.
 
@@ -368,9 +368,11 @@ A read or an action can hand a file of the case to its system, and get files bac
 - **The same file has the same number.** When a read brings the same bytes again in the same run, nothing is kept twice, and the check whether something has changed since sees that nothing has.
 - **The record** has `file.sent` for each file before it leaves, with the connection, the name, the size and the SHA-256, and `file.came` for each one that came.
 
-## Files that agents make
+## Files that agents and workflows make
 
 An agent that [calculates with code](calculate.md#charts-and-tables) can draw a chart and write a table. Such a file belongs to the case like one that somebody gave to it, after the same look into it. Where the pages name who gave a file, they say "made by a program of the agent". Its first rows, when it is a table, come from `GET /api/v1/areas/<area>/files/<file>/table`.
+
+A workflow [writes files from its data](written-files.md) with a step: a letter from a template of the package, a table, a note. The pages say "written by the workflow from the template".
 
 ## Who can open a file
 
@@ -379,7 +381,7 @@ An agent that [calculates with code](calculate.md#charts-and-tables) can draw a 
 
 An action rests on the files as it rests on what the run has read. So the page of an approval has a list **The files it began with**, and a stand-in sees it once they are asked. The decision keeps the name and the SHA-256 of each. When an approver must not see a file, let the workflow start another one for the part that they decide about, and leave the file out of its input: a run that another one has started shows only the files that its own input names. An input of more than 64 KB names none.
 
-The record of the run has `file.made` for each file of an agent, and `file.given` for each one that somebody gave, behind its beginning: the field, the name, the kind, the size, the SHA-256 and the program that looked for viruses. So it can be shown later that the file in your archive is the one with which the run began.
+The record of the run has `file.made` for each file of an agent, `file.written` for each one of a step, and `file.given` for each one that somebody gave, behind its beginning: the field, the name, the kind, the size, the SHA-256 and the program that looked for viruses. So it can be shown later that the file in your archive is the one with which the run began.
 
 ## Where the bytes lie, and how long
 

@@ -25,6 +25,7 @@ import { checkRecorded } from './recorded.ts'
 import { checkRights } from './rights.ts'
 import { checkScripts } from './scripts.ts'
 import { checkCalculations } from './calculate.ts'
+import { WrittenFiles } from './written-files.ts'
 import { checkMail, checkOutside } from './mails.ts'
 import { checkKept } from './kept.ts'
 import { checkMemory } from './memory.ts'
@@ -93,17 +94,19 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
     else addUnplaced({ severity, ...found })
   }
 
-  const known = new Known(pkg, broken, apps)
+  const known = new Known(pkg, broken, apps, files)
   const conditions = new Conditions(known)
   const writes = new Writes(known, add)
   const unsent = new Unsent(known, add)
   const unfilled = new Unfilled(known, add)
+  const writtenFiles = new WrittenFiles(known, add, memory)
   const inExpressions = checkExpressions(pkg, (place, check) => {
     between()
     conditions.see(place, check)
     writes.see(place, check)
     unsent.see(place, check)
     unfilled.see(place)
+    writtenFiles.see(place)
     checkGivenFiles(known, place, check, add)
     checkMail(known, place, check, add)
   }, apps)
@@ -139,6 +142,8 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   between()
   checkScripts(known, add)
   checkCalculations(known, add)
+  between()
+  writtenFiles.check()
   between()
   checkFacts(known, add)
   checkRights(known, cedar, add)

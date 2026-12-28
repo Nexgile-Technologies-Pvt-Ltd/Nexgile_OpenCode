@@ -17,6 +17,7 @@ import type { With as WithMore } from './list-types.ts'
 import type { ActionEntry, ReadEntry, RuleEntry, Sent } from './map.ts'
 import type { ScriptEntry } from './scripts.ts'
 import { callerPlace, sayPlace, type CodePlace } from './place.ts'
+import { givenByWriting, WRITTEN_FIELDS, writtenFields, type FileFromRows, type FileWithPlaces, type WrittenFile } from './written-files.ts'
 
 export const WORKFLOW_FIELDS = ['title', 'description', 'timeZone', 'case', 'triggers', 'input', 'kept', 'deadline', 'budget', 'onFailure', 'decidesAbout'] as const
 export const TRIGGER_FIELDS = ['id', 'title', 'kind', 'openTo', 'caseKey', 'limit', 'proof', 'cron', 'timeZone', 'whenMissed', 'connection', 'start', 'version', 'with', 'input'] as const
@@ -35,6 +36,7 @@ export const STEP_FIELDS = {
   column: ['heading', 'column', 'type', 'optional'],
   code: ['connection', 'function', 'version', 'with', 'output'],
   remember: WAY_FIELDS,
+  writeFile: WRITTEN_FIELDS,
   end: ['id', 'title', 'description', 'after', 'when', 'state', 'message'],
   retry: ['attempts', 'wait', 'errors'],
   formField: ['id', 'label', 'kind', 'help', 'required', 'options', 'min', 'max', 'maxLength', 'maxBytes', 'types'],
@@ -124,6 +126,12 @@ export interface WorkOptions<I extends Shape = Shape> extends StepOptions<I> {
 /** What the step of a script can say. */
 export interface ScriptOptions<I extends Shape = Shape> extends StepOptions<I> {
   /** Asking for a box again when there was none. Without it, there is one attempt. */
+  retry?: { attempts: number; wait: Duration }
+}
+
+/** What a step that writes a file can say beside the file. */
+export interface WritingOptions<I extends Shape = Shape> extends StepOptions<I> {
+  /** Trying again when a PDF could not be made. Without it, there is one attempt. What does not fit into a template will not fit the next time. */
   retry?: { attempts: number; wait: Duration }
 }
 
@@ -339,6 +347,23 @@ export interface StepBuilder<I extends Shape = Shape> {
    */
   script<SI extends Shape, SO extends FieldSpec>(id: string, script: Ref<ScriptEntry<SI, SO>>, ...rest: {} extends With<SI> ? [input?: With<SI>, options?: ScriptOptions<I>] : [input: With<SI>, options?: ScriptOptions<I>]): Step<ExprOf<SO>>
   /**
+   * Writes a list as a table: a file of Excel, or CSV. Each entry is one row.
+   *
+   * @example
+   * w.writeFile('table', { name: 'Invoices', rows: every.output, columns: [{ field: 'id', heading: 'Invoice' }, { field: 'total' }], as: 'csv', language: 'de' })
+   */
+  writeFile<Item extends FieldSpec>(id: string, what: FileFromRows<Item> & WritingOptions<I>): Step<WrittenFile>
+  /**
+   * Writes a file of Word, Excel or PowerPoint, a PDF, or a text: from a template of the package, or from Markdown. A program fills in the
+   * values, and no model does. A file that is written again under the same name in the same case is its next version.
+   *
+   * @example
+   * const letter = w.writeFile('letter', { name: `Refund ${facts.output.invoiceId}`, template: refundLetter, with: { invoice: facts.output.invoiceId, amount: facts.output.amount }, as: 'pdf', language: 'en' })
+   * // it gives letter.output.file, .name and .version, and beside a PDF .madeFrom, which is the file of Word
+   * w.writeFile('note', { name: 'Note', content: 'Invoice **{{invoice}}**: {{amount}} go back.', with: { invoice: facts.output.invoiceId, amount: facts.output.amount } })
+   */
+  writeFile<const What extends FileWithPlaces>(id: string, what: What & WritingOptions<I>): Step<WrittenFile<What>>
+  /**
    * Calls a function of the company that only reads or calculates.
    *
    * @example
@@ -473,6 +498,8 @@ type Path = (string | number)[]
 
 /** What a step can say that does no work itself: no "retry" and no "timeout". */
 const FAILING = STEP_OPTIONS.filter((name) => name !== 'retry' && name !== 'timeout')
+/** What has a time of its own. */
+const BOXED = STEP_OPTIONS.filter((name) => name !== 'timeout')
 
 /** One workflow while it is written down: every id is there once, and each step remembers its line. */
 class Whole {
@@ -741,7 +768,14 @@ class Builder {
       language: entry.part, script: entry.id, input: objectOf(entry.input), output: dataOf(entry.output),
       with: input === undefined ? undefined : passedOn(input, `the input of the step "${id}"`),
       limits: limits && said({ seconds: limits.seconds, memory_mb: limits.memoryMb }),
-    }), () => this.out(id, dataOf(entry.output), `the script "${entry.id}"`), STEP_OPTIONS.filter((name) => name !== 'timeout'))
+    }), () => this.out(id, dataOf(entry.output), `the script "${entry.id}"`), BOXED)
+  }
+
+  writeFile(id: string, what: Record<string, unknown> & WritingOptions) {
+    if (!isGroup(what)) throw new DescriptionError(`The step "${id}" says which file it writes: { name: 'Letter', template: claimLetter, with: { order: w.input.order } }.`)
+    only(what, `The step "${id}" (write-file)`, [...WRITTEN_FIELDS, ...BOXED])
+    const options = Object.fromEntries(Object.entries(what).filter(([name]) => !(WRITTEN_FIELDS as readonly string[]).includes(name)))
+    return this.add(id, 'write-file', options, () => writtenFields(id, what, this.whole.compiler), () => this.out(id, objectOf(givenByWriting(what.as)), 'the file that it wrote'), BOXED)
   }
 
   code(id: string, call: Record<string, unknown> & WorkOptions) {

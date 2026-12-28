@@ -13,6 +13,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'file.sent', v: 1, requestKey: 'work/2', connection: 'drive', file: 'file-1', name: 'Invoice of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-of-ada' },
   { type: 'file.given', v: 1, file: 'file-1', field: 'papers.2', name: 'Invoice of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-of-ada', lookedBy: 'ClamAV' },
   { type: 'file.made', v: 1, step: 'check-order', requestKey: 'check-order/tool-1', file: 'file-3', name: 'Orders of Ada Example.png', mediaType: 'image/png', size: 4321, digest: 'digest-of-the-chart', lookedBy: null, replaces: 'file-2' },
+  { type: 'file.written', v: 1, step: 'letter', file: 'file-4', name: 'Letter to Ada Example.docx', mediaType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 9876, digest: 'digest-of-the-letter', lookedBy: 'ClamAV', version: 2, isNew: true, template: 'claim.docx', madeFrom: null },
   { type: 'file.read', v: 1, file: 'file-1', pages: 2, words: 245, unsure: 1, unread: 1 },
   { type: 'file.read', v: 2, file: 'file-2', why: null, holds: [{ what: 'sheets', count: 4 }, { what: 'rows', count: 212 }], noticed: [{ code: 'hidden_sheets', count: 1 }], recognised: null },
   { type: 'file.rows', v: 1, step: 'lines', file: 'file-1', result: 'ordered', sheet: 'Order', rows: 212 },
