@@ -101,6 +101,15 @@ describe('a run goes through its steps', () => {
     expect(step('tests').numbers).toMatchObject({ passed: 14, total: 22 })
   })
 
+  it('a few tests that ran with two runners do not take the place of all of them, one of which fails', async () => {
+    await start()
+    await agent.edit('src/basket.ts', 'a\n')
+    await agent.bash('bun test', FAIL, true)
+    const few = ' 14 pass\n 0 fail\nRan 14 tests across 1 file. [80.00ms]\n'
+    await agent.bash('node --test basket.test.mjs; bun test basket.test.mjs', `# tests 14\n# pass 14\n# fail 0\n${few}`)
+    expect(step('tests').numbers).toMatchObject({ passed: 14, failed: 8, total: 22 })
+  })
+
   it('reads the tests of a command that went on in the background', async () => {
     await start()
     await agent.edit('src/basket.ts', 'a\n')

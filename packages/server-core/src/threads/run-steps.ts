@@ -428,7 +428,7 @@ export class RunStepsKeeper {
       }
     }
     if (isTestCommand(command)) {
-      const seen = readTestOutput(outputOf(result))
+      const seen = readTestOutput(outputOf(result), command)
       const followed = this.of(threadId)
       const { edits } = followed
       void this.queue(threadId, async () => {
