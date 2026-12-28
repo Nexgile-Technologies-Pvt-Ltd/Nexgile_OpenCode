@@ -2,7 +2,7 @@
  * One sentence for each event of a run, made by code and never by a model. A sentence says what happened, to what and by whom. The values
  * of the case stand beside it (`facts`), so that a person without the right to them reads the same sentences.
  */
-import type { ContentFinding, Json, LeftOut, RunEvent } from '@nexgile/agent-runtime/contracts'
+import type { ContentFinding, HarmFinding, Json, LeftOut, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { kindName } from '../files/words.ts'
 import { keyNamed, type TextKey } from '../i18n/index.ts'
 import { sizeOf } from '../ui/FormField.tsx'
@@ -324,18 +324,25 @@ function contentSentence(event: EventOf<'content.checked'>, words: Words): Sente
   const { sentence } = bound(words)
   const counted = (found: readonly ContentFinding[]): string => words.list(found.map(({ kind, by, count }) => (kind === 'own' ? words.t('runs.content.kind.own', { count, name: by ?? '' }) : words.t(`runs.content.kind.${kind}`, { count }))))
   const by = (rule: ContentFinding['rule']): ContentFinding[] => event.found.filter((finding) => finding.rule === rule)
+  const harms = event.harms ?? []
+  const named = (found: readonly HarmFinding[]): string[] => found.map(({ harm, level }) => words.t('runs.content.harm', { harm: words.t(`runs.content.harm.${harm}`), level: words.t(`content.harm.level.${level}`) }))
+  const isHeld = ({ rule }: HarmFinding): boolean => (event.verdict === 'refuse' && rule === 'refuse') || (event.verdict === 'ask' && rule === 'ask')
+  const held = named(harms.filter(isHeld))
+  const went = named(harms.filter((one) => !isHeld(one)))
   const parts: string[] = []
   // what holds the text back comes first
+  if (held.length > 0) parts.push(sentence(event.verdict === 'refuse' ? 'runs.story.contentRefuse' : 'runs.story.contentAsk', { what: words.list(held) }))
   if (event.verdict === 'refuse' && by('refuse').length > 0) parts.push(sentence('runs.story.contentRefuse', { what: counted(by('refuse')) }))
   if (by('ask').length > 0) parts.push(sentence('runs.story.contentAsk', { what: counted(by('ask')) }))
   if (by('hide').length > 0) parts.push(sentence('runs.story.contentHid', { what: counted(by('hide')) }))
   if (by('note').length > 0) parts.push(sentence('runs.story.contentNoted', { what: counted(by('note')) }))
+  if (went.length > 0) parts.push(sentence(event.verdict === 'pass' ? 'runs.story.contentHarmNoted' : 'runs.story.contentHarmAlso', { what: words.list(went) }))
   const orders = event.marks.filter(({ kind }) => kind !== 'topic')
   const topics = event.marks.filter(({ kind }) => kind === 'topic')
   if (orders.length > 0) parts.push(sentence('runs.story.contentMarks', { what: words.list([...new Set(orders.map(({ kind }) => words.t(`runs.content.mark.${kind}`)))]) }))
   if (topics.length > 0) parts.push(sentence('runs.story.contentTopics', { what: words.list(topics.map(({ by: name }) => words.t('runs.content.mark.topic', { name: name ?? '' }))) }))
   if (event.gaps.length > 0) parts.push(sentence('runs.story.contentGaps', { what: words.list([...new Set(event.gaps.map(({ kind }) => words.t(`runs.content.gap.${kind}`)))]) }))
-  if (event.verdict === 'refuse' && by('refuse').length === 0) parts.push(sentence('runs.story.contentStopped'))
+  if (event.verdict === 'refuse' && by('refuse').length === 0 && held.length === 0) parts.push(sentence('runs.story.contentStopped'))
   if (event.raisesApproval) parts.push(sentence('runs.story.contentRaises'))
   return { text: parts.join(' '), tone: event.verdict === 'pass' ? 'plain' : event.verdict === 'ask' ? 'waiting' : 'bad', facts: words.facts(words.fact('runs.fact.details', words.t(`runs.content.place.${event.place}`))) }
 }

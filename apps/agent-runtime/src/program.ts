@@ -6,7 +6,7 @@ import { MemoryDesk } from '@nexgile/agent-runtime/agent-memory'
 import { RemoteBoxes } from '@nexgile/agent-runtime/box'
 import { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Clock, ModelClient } from '@nexgile/agent-runtime/contracts'
-import { asksForMeanings, type ContentPolicy, createContentChecks, hidesInNames, type MeaningFinder, processMeaningFinder, storedHiddenValues, topicCheck } from '@nexgile/agent-runtime/content-checks'
+import { asksForHarm, asksForMeanings, type ContentPolicy, createContentChecks, harmDesk, hidesInNames, type MeaningFinder, processMeaningFinder, storedHiddenValues, topicCheck } from '@nexgile/agent-runtime/content-checks'
 import { pause, systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { Identities, tellKeyEnds } from '@nexgile/agent-runtime/identity'
@@ -14,6 +14,7 @@ import { checkKeys } from '@nexgile/agent-runtime/keys'
 import { PageDesk, StoredPages } from '@nexgile/agent-runtime/knowledge'
 import { KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import { SignsOfLife } from '@nexgile/agent-runtime/signs'
+import { tellsOfHarm } from '@nexgile/agent-runtime/people'
 import { StoredStops } from '@nexgile/agent-runtime/stops'
 import { createRecordVerifier, currentSigner, recordRetry, setRecordDays, signersOf, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { holdRunThatGoesOn, type ReleasesOptions } from '@nexgile/agent-runtime/releases'
@@ -285,11 +286,14 @@ const sayStillOpen = (count: number): string =>
   `is missing, and ${count === 1 ? 'one of its runs is' : `${count} of its runs are`} not over. Put it back: an area keeps its id, and only its "name" can change. To close it, end its runs first with a stop of the whole area, and take it out then. Nothing was changed`
 
 /**
- * An area that hides names or addresses takes nothing in while they cannot be looked for: with too little memory. The others go on, and this
+ * An area that hides names or addresses, or looks for hate and threats, takes nothing in while they cannot be looked for: with too little memory. The others go on, and this
  * one does as soon as there is room again, without a new start.
  */
 async function lookAtMeanings(areas: readonly string[], areaSettings: AreaSettingsNow, meanings: MeaningFinder, log: Log): Promise<void> {
-  const asking = areas.filter((area) => asksForMeanings(areaSettings.of(area, 'content')))
+  const asking = areas.filter((area) => {
+    const policy = areaSettings.of(area, 'content')
+    return asksForMeanings(policy) || (asksForHarm(policy) && policy.harm!.away === 'wait')
+  })
   const why = asking.length === 0 ? null : await meanings.whyNot()
   if (why !== null) log.error('names_not_possible_here', { areas: asking.join(', '), why, needs: 'the area takes nothing in until 200 MB of memory are free' })
 }
@@ -328,9 +332,10 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { areaSettings, settingsDesk, part: areaSettingsPart } = await createAreaSettings({ settings, store, clock, log, serverRules: rules })
     connectionsNow.andSaved(areaSettings)
     await putConnections(connectionsNow, settings, store, log, clock.now())
-    const record = new StoredRunRecord({ store, clock, keys: settings.encryptionKeys })
-    const engine = createEngine({ settings, objects, log, clock, onRetry: (retry) => recordRetry({ store, record, clock, beforeItGoesOn: (tx, release) => holdRunThatGoesOn(tx, clock, release) }, retry) })
     const policyOf = (area: string): ContentPolicy => areaSettings.of(area, 'content')
+    const harm = harmDesk(policyOf)
+    const record = new StoredRunRecord({ store, clock, keys: settings.encryptionKeys, tell: tellsOfHarm(harm) })
+    const engine = createEngine({ settings, objects, log, clock, onRetry: (retry) => recordRetry({ store, record, clock, beforeItGoesOn: (tx, release) => holdRunThatGoesOn(tx, clock, release) }, retry) })
     // the models come later, and nobody asks one before the Runtime is ready
     const askModel: ModelClient['call'] = (...args) => models.call(...args)
     const contentRules = { policyOf, outside: [topicCheck({ models: { call: askModel }, policyOf, labelsOf: (area) => labelsOfAgents(releases)(area) })], meanings }
@@ -339,7 +344,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     await lookAtMeanings(settings.areas.map(({ id }) => id), areaSettings, meanings, log)
     areaSettings.onChange(({ areaId, names }) => void (names.includes('content') && lookAtMeanings([areaId], areaSettings, meanings, log)))
     const { part: filesPart, files } = createFiles({ settings, store, record, clock, log, fetchFile: (...args) => connectors.fetchFile(...args) })
-    const { part: inbox, approvals, questions, outside } = createInbox({ settings, store, record, engine, content, files, isInTests: options.inTest !== undefined, log, clock })
+    const { part: inbox, approvals, questions, outside } = createInbox({ settings, store, record, engine, content, harm, files, isInTests: options.inTest !== undefined, log, clock })
     const stops = new StoredStops({ store, record, clock })
     const code = new CodeDesk({ store, clock, record, content, stops, boxes: settings.boxes && new RemoteBoxes({ ...settings.boxes, fetch: network.fetch }), isHere: (area) => hasFeature(settings, area, 'sealed_box') })
     const releases = createReleases({ settings, areaSettings, store, clock, inTest: options.inTest, onChange: () => search.ring(), accounts: (tx, pkg) => readyConnections.needsIn(tx, pkg) }, closing.signal)
@@ -368,7 +373,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const approvedPages = new StoredPages({ store, clock })
     const pages = new PageDesk({ store, clock, connectors, stops, pages: approvedPages, ownersOf: (area) => areaSettings.of(area, 'pageOwners') })
     const live = createLiveTalks({ settings, areaSettings, store, content, log })
-    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, facts, workers, hashKeys: hashKeysOf(settings, secrets), live, files, clock, log, ...(tape ? { around: tape } : {}) })
+    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, harm, models, stops, releases, facts, workers, hashKeys: hashKeysOf(settings, secrets), live, files, clock, log, ...(tape ? { around: tape } : {}) })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const [secretsOf, secretsOfConnection] = [eventSecrets(settings, secrets), connectionEventSecrets(settings, secrets)]
     const { budgets, part: budgetsPart } = await createBudgets({ settings, areaSettings, store, releases, clock, log, onMore: () => line.onWaits() })
@@ -377,7 +382,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     await lookAtEventSecrets(settings, secretsOf, secretsOfConnection, log)
     await lookAtHashKeys(settings, secrets, log)
     const appEvents = createAppEvents({ store, secrets, eventSecretsOf: secretsOfConnection, readyConnections, clock })
-    const { part: startKeeper, starts, line, eventDoor, appAsker, appEventDoor } = createStarts({ settings, connectionsNow, store, releases, content, hidesInName, engine, workflows, stops, files, secretsOf, apps: { happened: connectors.happened, lookAtAccount: (...args) => readyConnections.look(...args), read: (...args) => appEvents.read(...args) }, asks: !options.inTest && !play, budgets, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
+    const { part: startKeeper, starts, line, eventDoor, appAsker, appEventDoor } = createStarts({ settings, connectionsNow, store, releases, content, hidesInName, harm, engine, workflows, stops, files, secretsOf, apps: { happened: connectors.happened, lookAtAccount: (...args) => readyConnections.look(...args), read: (...args) => appEvents.read(...args) }, asks: !options.inTest && !play, budgets, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
     const { part: triesPart, tries } = createTries({ settings, areaSettings, store, keys: settings.encryptionKeys, record, engine, content, approvals, questions, files, workflows, systems: trySystems, budgets, clock, log }, options.tryTimes)
     const tests = createStudioTests({ settings, env, log, fileOf: (release, signal) => studio!.fileForOrder(release, signal) })
     const studio: StudioLink | null = createStudio({
@@ -388,7 +393,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       },
     })
     const signs = new SignsOfLife({ store, clock, models, stops, content, releasesOf: (area) => releases.activeReleases(area), log })
-    const { conversations, part: conversationsPart } = createConversations({ settings, areaSettings, connectionsNow, store, releases, content, engine, workflows, line, clock, files, live, budgets, log, runtime: () => runtime })
+    const { conversations, part: conversationsPart } = createConversations({ settings, areaSettings, connectionsNow, store, releases, content, harm, engine, workflows, line, clock, files, live, budgets, log, runtime: () => runtime })
     const { part: channelsPart, channels } = createChannels({ settings, store, talks: talksIn(settings, conversations, files), clock, log }, options.channels)
     const identities = new Identities({ store, clock, switches })
     const { origin, path } = settings.address

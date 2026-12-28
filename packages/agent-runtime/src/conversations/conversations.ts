@@ -7,12 +7,14 @@
 import { type ChatAgent, chatWorkflowId } from '@nexgile/agent-spec/chats'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { type BudgetStop, OverBudget, toldOf } from '../budgets/index.ts'
+import { harmDesk } from '../content-checks/harm/desk.ts'
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import type { Json } from '../contracts/index.ts'
 import { CannotRun, type ChatTurn, inputOfTurn } from '../interpreter/index.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
+import { tellOfRefused } from '../people/harm.ts'
 import { newCaseKey, wrapCaseKey } from '../record/case-keys.ts'
 import { addAreaEvent, CaseIsOpen, deletePersonalData, readCaseKey } from '../record/index.ts'
 import { sizeOfPrivate } from '../record/private-part.ts'
@@ -122,7 +124,7 @@ export class Conversations {
 
     const at = clock.now()
     const [conversation, caseId, runId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
-    const checked = await this.check(areaId, caseId, text, saidFiles(handed), passOn)
+    const checked = await this.check(areaId, caseId, text, { files: saidFiles(handed), by: { person: person.id, agent }, passOn })
     // of a conversation that did not come into being, nothing stays
     const forget = async (...parts: Uint8Array[]): Promise<void> => {
       if ('hides' in checked ? checked.hides : checked.found) await store.inArea(areaId, (tx) => forgetHiddenValues(tx, caseId), 'conversations.forget')
@@ -190,7 +192,7 @@ export class Conversations {
     if (row.turns >= most) return tooMany(most)
 
     const { caseId } = row
-    const checked = await this.check(areaId, caseId, text, saidFiles(handed), passOn)
+    const checked = await this.check(areaId, caseId, text, { files: saidFiles(handed), by: { person: person.id, agent: row.agent }, passOn })
     if ('refusal' in checked) return checked.refusal
     const runId = Bun.randomUUIDv7()
     const said = await this.texts.closeSaid({ areaId, runId }, caseKey, saidOf(checked))
@@ -259,10 +261,16 @@ export class Conversations {
     return read(await releases.load(areaId, active.releaseDigest), row.agent, active.releaseId, active.releaseDigest) ?? RELEASE_UNUSABLE
   }
 
-  /** The names of files are words of the person too. What stands in a file is checked when the agent reads it. */
-  private async check(areaId: string, caseId: string, said: string, files: readonly SaidFile[] = [], passOn: PassedOn = {}): Promise<Checked | { refusal: TalkRefused; found: boolean }> {
+  /** The names of files are words of the person too. What stands in a file is checked when the agent reads it. `by`: it is a message, and not the name that somebody gives to a conversation. */
+  private async check(areaId: string, caseId: string, said: string, { files = [], by, passOn = {} }: { files?: readonly SaidFile[]; by?: { person: string; agent: string }; passOn?: PassedOn } = {}): Promise<Checked | { refusal: TalkRefused; found: boolean }> {
     const { value, ...note } = await this.options.content.check({ areaId, caseId, place: 'input', value: files.length === 0 ? said : { text: said, files: files.map(({ name }) => name) } })
     const hides = note.found.length > 0
+    const harms = (note.harms ?? []).filter(({ rule }) => rule === 'refuse')
+    if (harms.length > 0) {
+      const { store, clock, harm = harmDesk() } = this.options
+      if (by) await store.inArea(areaId, (tx) => tellOfRefused(tx, { from: { agent: by.agent }, by: by.person, harms, tells: harm.tells(areaId), at: clock.now() }), 'conversations.harm')
+      return { found: hides, refusal: refused('content_refused', harm.answer(areaId, harms, said)) }
+    }
     if (note.verdict === 'refuse') {
       return { found: hides, refusal: refused('content_refused', note.refusedBy ? `The check "${note.refusedBy.name}" does not let this message in: ${note.refusedBy.reason}` : 'The rules of this area do not let this message in. It holds something that must not be written here.') }
     }

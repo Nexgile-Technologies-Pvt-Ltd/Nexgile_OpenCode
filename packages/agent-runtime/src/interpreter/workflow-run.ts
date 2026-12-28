@@ -12,10 +12,11 @@
  */
 import { evaluate, evaluateCondition, evaluateTemplate, evaluateValue, type ExprCode, type ExprValues, writeInto } from '@nexgile/agent-spec/expr'
 import { type AskStep, type DataSchema, type Step, VALUE_LIMIT } from '@nexgile/agent-spec/schema'
+import { wordsForHarms } from '../content-checks/harm/held.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import { pause } from '../clock/index.ts'
 import {
-  type Actor, type DurableContext, type Json, type JsonObject, NothingHappened, NotNow, type Problem, type SeenBy, StepFailed, type StepOptions, type StopQuestion,
+  type Actor, type ContentAllowed, type DurableContext, type Json, type JsonObject, NothingHappened, NotNow, type Problem, type SeenBy, StepFailed, type StepOptions, type StopQuestion,
 } from '../contracts/index.ts'
 import { besideTheStep } from '../engine/step-at-work.ts'
 import { isKeyAway } from '../keys/not-here.ts'
@@ -24,6 +25,7 @@ import { isDown } from '../store/index.ts'
 import { untilContinued } from '../stops/index.ts'
 import { type CheckedWorkflow, hasStop, type Part } from './checked.ts'
 import { holdsSigns, knownValues } from './hidden.ts'
+import { letIn } from './let-in.ts'
 import { doStep } from './kinds.ts'
 import { nextSteps, type Standing, stopThatCounts } from './next.ts'
 import { notReadable, StepProblem } from './problems.ts'
@@ -58,6 +60,9 @@ export class WorkflowRun {
   /** How often each action has sent the run back since a person decided about that. */
   private readonly sentBack = new Map<string, number>()
 
+  /** What a person let through before the first step. */
+  allowed: readonly ContentAllowed[] = []
+
   constructor(
     readonly ctx: DurableContext,
     readonly start: RunStart,
@@ -80,7 +85,7 @@ export class WorkflowRun {
     const { workflow, deadlineMs } = this.checked
     const deadline = new Date(Date.parse(this.start.startedAt) + deadlineMs)
     const frame: Frame = { loops: [], items: [], steps: {}, rests: new Map(), passed: new Map(), because: this.start.rests?.because ?? [], deadline, stretch: newStretch(workflow.steps, readBefore(together(this.start.rests?.because ?? [], this.start.rests?.input ?? []))) }
-    const notBegun = this.start.trial?.from ? await this.takeOver(this.start.trial.from, frame) : null
+    const notBegun = (await this.waitsForWord(deadline)) ?? (this.start.trial?.from ? await this.takeOver(this.start.trial.from, frame) : null)
     let end = notBegun ?? (await this.stretch(frame))
     let output: Json = null
     let observationIds: string[] = []
@@ -110,6 +115,15 @@ export class WorkflowRun {
     // The engine offers this step to an operator, who can let it go again
     if (end.kind === 'failed') throw end.cause
     return { result, end: last && { step: last.step, result: last.result, message: last.message } }
+  }
+
+  /** The text that began it can hurt somebody, and a person says whether it is worked on. Null: it is. */
+  private async waitsForWord(deadline: Date): Promise<Failed | Overdue | null> {
+    const word = await letIn(this.ctx, this.start, this.services, deadline)
+    if (word === 'overdue') return OVERDUE
+    if ('problem' in word) return this.failing('@not-let-in', word.problem)
+    this.allowed = word.allowed
+    return null
   }
 
   /**
@@ -567,8 +581,9 @@ export class WorkflowRun {
   async noted(work: Work, place: 'input' | 'from_outside' | 'to_system', checked: Json, note: ContentNote): Promise<Json> {
     const { refusedBy } = note
     await writeNote(this.start, this.services, this.actor, work.name.key, place, note)
+    const harmful = (note.harms ?? []).filter(({ rule }) => rule === 'refuse')
     if (note.verdict === 'ask' && place === 'to_system') throw new StepProblem('content_refused', 'A person has to allow that this leaves, and nobody is asked for it here.')
-    if (note.verdict === 'refuse') throw new StepProblem('content_refused', refusedBy ? `The check "${refusedBy.name}" does not let this go on: ${refusedBy.reason}` : 'The rules of the area do not let this go on.')
+    if (note.verdict === 'refuse') throw new StepProblem('content_refused', refusedBy ? `The check "${refusedBy.name}" does not let this go on: ${refusedBy.reason}` : `The rules of the area do not let this go on${harmful.length > 0 ? `, because it has ${wordsForHarms(harmful)}` : ''}.`)
     return checked
   }
 

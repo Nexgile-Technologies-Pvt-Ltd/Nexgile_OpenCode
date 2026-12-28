@@ -115,6 +115,11 @@ const SETTING_AREAS: Record<string, string> = {
   registry: '',
   salon: '',
 }
+// and those of harmful content (#2036): where the page alone says it, for each test one; where the settings file says it too; and where only the file may
+const HARM_IN_FILE = "{ places: { input: { hate: { medium: refuse }, threats: refuse, sexual: refuse, self_harm: ask }, from_outside: { hate: { medium: refuse }, threats: refuse, sexual: refuse, self_harm: ask }, to_system: { hate: { medium: refuse }, threats: refuse, sexual: refuse } }, says: { self_harm: { de: 'Bitte rufen Sie uns gleich an: 0800 123. Wir sind Tag und Nacht da.', en: 'Please call us now: 0800 123. We are there day and night.' } }, tell: [operator, care-team] }"
+for (const area of ['haven', 'refuge', 'shelter', 'cloister', 'abode', 'nest']) SETTING_AREAS[area] = ''
+SETTING_AREAS.bastion = `    content: { harm: ${HARM_IN_FILE} }\n`
+SETTING_AREAS.convent = `    locked: [content]\n    content: { harm: ${HARM_IN_FILE} }\n`
 BOOKING_AREAS.push(...Object.keys(SETTING_AREAS))
 // and those of the ready connections (#2011), with the made-up Todoist. The last one has none yet
 const APP_AREAS = ['bakery', 'brewery', 'cannery', 'dyery', 'foundry', 'glassworks', 'grindery', 'hatchery']
@@ -372,6 +377,15 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const { caseId } = await scopeOf(program!, run, 'clinic')
     const { value: input } = await runtime.content.check({ areaId: 'clinic', caseId, place: 'to_model', value: letter as JsonObject })
     return { run, input, id: await askApproval(program!, { run, area: 'clinic', role, input, amount: null, limits: [], actionId: 'send-letter', title: 'Send the letter', askedBy: 'action:send-letter', because: null }) }
+  },
+  /** Another administrator changes what happens with harmful content in an area: at once, or it waits for a second one when more goes through. `harm` null: nobody looks any more. */
+  async harm({ area, harm, reason = 'For a test' }) {
+    const { settingsDesk } = program!.runtime
+    const { value, change } = settingsDesk.one(area, 'content')
+    const { id } = await addPerson(program!, 'Quinn', { [area]: ['administrator'] })
+    const answer = await settingsDesk.change(area, { name: 'content', value: { ...(value as JsonObject), harm }, replaces: change?.row.number ?? null, reason, by: id })
+    if (answer.kind === 'refused') throw new Error(JSON.stringify(answer))
+    return answer
   },
   /** `reads`: as for `ask`. */
   async question({ caseKey, run, reads = [], ...options }) {

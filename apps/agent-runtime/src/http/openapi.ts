@@ -12,6 +12,8 @@ const ErrorBody = z.object({
     message: z.string(),
     /** Says more than the code, for some routes: `unknown_key`. */
     reason: z.string().optional(),
+    /** For whoever wrote a text that did not get in because it can hurt people: where help is, or that a person looks at it. Show it to them. */
+    say: z.string().optional(),
     fields: z.array(z.object({ field: z.string(), message: z.string(), code: z.string().optional() })).optional(),
     /** With the reason `budget_over`: which budget of the area holds it back. */
     budget: BudgetStop.optional(),
@@ -26,7 +28,7 @@ const RpcErrorBody = z.object({
   error: z.object({
     code: z.int().min(400).max(599),
     message: z.string(),
-    data: ErrorBody.shape.error.omit({ message: true }),
+    data: ErrorBody.shape.error.omit({ message: true, say: true }),
   }),
 })
 

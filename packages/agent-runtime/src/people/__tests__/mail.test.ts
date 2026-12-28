@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileMailer, inboxLink, MailDelayed, MailRefused, smtpMailer } from '../index.ts'
-import { pagesLink, sourcesLink, stopsLink } from '../mail/outbox.ts'
+import { harmLink, pagesLink, sourcesLink, stopsLink } from '../mail/outbox.ts'
 import { mailText, type Line } from '../mail/texts.ts'
 import { startMailServer, type TestMailServer } from '../testing/index.ts'
 
@@ -42,6 +42,16 @@ describe('the words', () => {
     expect(subject).toBe('Finance: a stop still holds')
     expect(text.split('\n').slice(0, 3)).toEqual(['A stop still holds after one day. Let it go on, or leave it as it is.', 'https://agents.example.com/areas/finance/stops', ''])
     expect(mailText({ area, lines: [stop, line()], hasMore: false, inbox }).subject).toBe('Finance: 2 things wait')
+  })
+
+  test('a text that can hurt somebody: the subject says it, also between other things, and nothing says what it is', () => {
+    const text = line({ about: 'harm', until: null, link: harmLink('https://agents.example.com/', 'finance', 'run:r 1') })
+    const mail = mailText({ area, lines: [text], hasMore: false, inbox })
+    expect(mail.subject).toBe('Finance: look at a text now, somebody may need help')
+    expect(mail.text.split('\n').slice(0, 3)).toEqual(['A text came in that can hurt somebody, or that says that somebody may hurt themselves. Look at it now, and help if somebody needs it.', 'https://agents.example.com/areas/finance/runs/r%201', ''])
+    expect(mailText({ area, lines: [text, line()], hasMore: true, inbox }).subject).toBe(mail.subject)
+    // what did not get in has no run: the first page of the area names it
+    expect(harmLink('https://agents.example.com', 'finance', 'refused:t1:500')).toBe('https://agents.example.com/areas/finance')
   })
 
   test('a yes that led to nothing does not wait for an answer', () => {

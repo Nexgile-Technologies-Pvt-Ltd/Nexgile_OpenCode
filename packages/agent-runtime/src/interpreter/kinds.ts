@@ -7,8 +7,10 @@ import { behindResult, calculateResults, resultPlaces, type ResultPath } from '@
 import { hashKeysIn, opensText, sizeOf } from '@nexgile/agent-spec/expr'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
 import { type AgentStepResult, type AnswerReader, type ChatAnswer, memoryProblem, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
+import { harmDesk } from '../content-checks/harm/desk.ts'
+import { heldHarms } from '../content-checks/harm/held.ts'
 import { notPutBack } from '../content-checks/signs.ts'
-import { type ActionRequest, approvalSignal, busyPauseMs, type Json, type JsonObject, LONGEST_BUSY_MS, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, TOO_MANY_CALLS, workerSignal } from '../contracts/index.ts'
+import { type ActionRequest, approvalSignal, busyPauseMs, type HarmFinding, type Json, type JsonObject, LONGEST_BUSY_MS, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, TOO_MANY_CALLS, workerSignal } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { spelled } from '../ledger/key.ts'
 import { startOfDay } from '../ledger/window.ts'
@@ -258,6 +260,8 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
   })
   if (begun === null) return OVERDUE
   const { before } = begun.value
+  const held = turn ? heldHarms(start.content) : []
+  if (turn && held.length > 0) return { kind: 'done', ...(await run.durable(`${name.key}@area`, async () => run.writeDone(work, await answerOfArea(run, turn, held, 0), []))) }
   const { value } = input as Extract<typeof input, { value: unknown }>
   const rests = before?.observationIds ?? (input as Extract<typeof input, { value: unknown }>).rests
   const words = turn && before ? await readAgain(services.clock, () => chatsOf(run).words(scope, turn, before)) : undefined
@@ -275,7 +279,7 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
     const request = services.agents.requestFor({ pkg: run.checked.pkg, agentId: step.agent, key, scope, workflowId: start.workflow, forPerson: start.forPerson, input: value, observationIds: rests, ...run.seen(rests), startedAt: start.startedAt, ...(start.trial?.model !== undefined && { model: start.trial.model }) })
     const { limits } = request.agent
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
-    const result = await runAgentStep({ ...request, ...(words && { chat: words.message, files: words.files, isWatched: true }), ...(reader && { reader }), budgets, until: frame.deadline, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
+    const result = await runAgentStep({ ...request, ...(words && { chat: words.message, files: words.files, isWatched: true }), ...(reader && { reader }), budgets, until: frame.deadline, allowed: run.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
     if (result.receipts.length > 0 || (result.kind === 'failed' && result.code === 'action_unknown')) hasActed(step.id, frame.stretch)
     if (result.kind === 'failed' && result.code === 'overdue') return OVERDUE
     if (result.kind === 'failed') failures++
@@ -288,6 +292,9 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
     }
     const seen = retries
     const kept = await run.durable(`${key}@end`, async () => {
+      // whoever has written it hears where help is, and not that something has failed. What a document or a system brought is not theirs
+      const theirs = turn && result.kind === 'failed' ? (result.harms ?? []).filter(({ harm }) => start.content?.harms?.some((one) => one.harm === harm)) : []
+      if (turn && theirs.length > 0) return run.writeDone(work, await answerOfArea(run, turn, theirs, result.use.tokens), [])
       const said = turn && (await chatsOf(run).answer(scope, turn, { answer: result.kind === 'done' ? (result.output as unknown as ChatAnswer) : null, tokens: result.use.tokens }))
       if (result.kind === 'done') return run.writeDone(work, turn ? said! : result.output, result.observationIds)
       const isWorthIt = failures < (step.retry?.attempts ?? 1) && mayGoAgain(step.retry, result)
@@ -300,6 +307,14 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
     if (kept.by === 'person') failures = 0
     else await ctx.sleepUntil(later(ctx.now(), lengthOf(step.retry!.wait) * 2 ** (failures - 1)))
   }
+}
+
+/** The answer that the area has written, for whoever sent a text that can hurt somebody or got one (SAF-4). No model has seen the message then. */
+async function answerOfArea(run: WorkflowRun, turn: ChatTurn, harms: readonly HarmFinding[], tokens: number): Promise<Json> {
+  const { services: { harm = harmDesk() }, scope } = run
+  const said = await chatsOf(run).words(scope, turn, { turns: [], isCut: false, observationIds: [] })
+  if (said === null) throw new StepProblem('data_deleted', 'What was said in this conversation is deleted.')
+  return chatsOf(run).answer(scope, turn, { answer: { text: harm.answer(scope.areaId, harms, said.message.text), sources: [], by: 'area' }, tokens })
 }
 
 function chatsOf({ services: { chats } }: WorkflowRun): ChatTurns {

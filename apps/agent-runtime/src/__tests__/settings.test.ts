@@ -1,4 +1,4 @@
-import { DEFAULT_CONTENT_POLICY } from '@nexgile/agent-runtime/content-checks'
+import { DEFAULT_CONTENT_POLICY, DEFAULT_HARM_POLICY } from '@nexgile/agent-runtime/content-checks'
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -279,6 +279,22 @@ describe('what happens with personal data in texts', () => {
     })
   })
 
+  test('harmful content: nobody looks for it until the area says so, one rule stands for every level, and a level goes on to those above it', () => {
+    expect(read(content('{}')).areas[0]!.content.harm).toBeNull()
+    expect(read(content('{ harm: null }')).areas[0]!.content.harm).toBeNull()
+    expect(read(content('{ harm: {} }')).areas[0]!.content.harm).toEqual(DEFAULT_HARM_POLICY)
+    const text = 'Bitte rufen Sie uns gleich an: 0800 123.'
+    const { harm } = read(content(`{ harm: { places: { input: { hate: { medium: refuse }, threats: note }, to_system: { sexual: { low: note, high: ask } } }, away: go_on, says: { self_harm: '${text}', refused: { de: '${text}', any: 'Please call us now: 0800 123.' } }, tell: [care, care, operator] } }`)).areas[0]!.content
+    expect(harm).toEqual({
+      places: {
+        ...DEFAULT_HARM_POLICY.places,
+        input: { ...DEFAULT_HARM_POLICY.places.input, hate: { low: 'let_through', medium: 'refuse', high: 'refuse' }, threats: { low: 'note', medium: 'note', high: 'note' } },
+        to_system: { ...DEFAULT_HARM_POLICY.places.to_system, sexual: { low: 'note', medium: 'note', high: 'ask' } },
+      },
+      away: 'go_on', says: { self_harm: { any: text }, refused: { de: text, any: 'Please call us now: 0800 123.' } }, tell: ['care', 'operator'],
+    })
+  })
+
   test('a topic needs the model that judges in this area', () => {
     const topics = content('{ topics: [{ name: Legal advice, about: Advice about a lawsuit. }] }')
     expect(problems(topics)).toMatchObject([{ field: 'areas.finance.content.topics', message: expect.stringContaining('"models.areas.finance.judge"') }])
@@ -298,6 +314,16 @@ describe('what happens with personal data in texts', () => {
     ['two rules with one name', '{ own: [{ name: a, words: [hidden-word] }, { name: a, words: [other] }] }', 'own', 'the same name twice'],
     ['a name that looks like a sign', "{ own: [{ name: '[card 1]', words: [other] }] }", 'own.0.name', 'without quotes, square brackets'],
     ['a mark that belongs to topics', '{ marks: { topic: note } }', 'marks.topic', 'is not a setting'],
+    ['a harmful subject that does not exist', '{ harm: { places: { input: { insults: ask } } } }', 'harm.places.input.insults', 'is not a setting'],
+    ['harmful content that is hidden', '{ harm: { places: { input: { hate: hide } } } }', 'harm.places.input.hate', 'is one of let_through, note, ask, refuse'],
+    ['a level that does not exist', '{ harm: { places: { input: { hate: { low: note, worst: ask } } } } }', 'harm.places.input.hate.worst', 'is not a setting'],
+    ['a worse text with less care', '{ harm: { places: { input: { hate: { low: refuse, high: note } } } } }', 'harm.places.input.hate', 'less care than one of a lower level'],
+    ['a level without a rule', '{ harm: { places: { input: { hate: {} } } } }', 'harm.places.input.hate', 'names no level'],
+    ['nobody who is told', '{ harm: { tell: [] } }', 'harm.tell', 'names nobody'],
+    ['a role that is none', '{ harm: { tell: [Hidden-Word] } }', 'harm.tell.0', 'is not a role'],
+    ['a text that helps nobody', '{ harm: { says: { self_harm: hidden-word } } }', 'harm.says.self_harm.any', 'fewer than 20 characters'],
+    ['a text in no language', "{ harm: { says: { refused: { german: 'Bitte rufen Sie uns gleich an.' } } } }", 'harm.says.refused.german', 'is not a language'],
+    ['nothing or something while the model is away', '{ harm: { away: hidden-word } }', 'harm.away', 'Invalid option'],
   ])('%s is a mistake, so that nobody believes in a rule that does not hold', (_, yaml, field, says) => {
     expect(problems(content(yaml))).toMatchObject([{ field: `areas.finance.content.${field}`, line: expect.any(Number), message: expect.stringContaining(says) }])
     expect(JSON.stringify(problems(content(yaml)))).not.toContain('hidden-word')

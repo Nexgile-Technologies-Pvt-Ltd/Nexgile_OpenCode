@@ -1,4 +1,5 @@
 /** What a person hears when an approval or a question does not take what they sent. */
+import { wordsForHarms } from '../content-checks/harm/held.ts'
 import type { ContentNote } from '../content-checks/note.ts'
 import type { Problem } from '../contracts/index.ts'
 import { isSaveable } from '../store/index.ts'
@@ -32,8 +33,11 @@ export const NOT_FOUND = refused('not_found', 'This does not exist any more.')
 export const contentRefused = (why: string): Refused => refused('content_refused', `This was not kept. ${why}`)
 
 /** Why the content checks do not let something in, for the person who wrote it. */
-export const whyNotTaken = ({ refusedBy }: ContentNote): string =>
-  refusedBy ? `The check "${refusedBy.name}" does not let it in: ${refusedBy.reason}` : 'The rules of this area do not take something that it holds, such as the number of a card.'
+export const whyNotTaken = ({ refusedBy, harms = [] }: ContentNote): string => {
+  if (refusedBy) return `The check "${refusedBy.name}" does not let it in: ${refusedBy.reason}`
+  const harmful = harms.filter(({ rule }) => rule === 'refuse')
+  return harmful.length > 0 ? `The rules of this area do not take it, because it has ${wordsForHarms(harmful)}.` : 'The rules of this area do not take something that it holds, such as the number of a card.'
+}
 
 /** What is wrong with a sentence that a person wrote, or null. */
 export function sentenceProblem(text: string): Refused | null {

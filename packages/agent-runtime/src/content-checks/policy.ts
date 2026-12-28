@@ -4,6 +4,7 @@
  */
 
 import { CONTENT_MEANINGS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS, type ContentPlace, type ContentRule, type ContentShape, type OrderMark } from '../contracts/index.ts'
+import { type HarmPolicy, looksForHarm, parseHarmPolicy } from './harm/rules.ts'
 import type { OwnRule } from './own-rules.ts'
 
 /** `approval`: the next action of the case that changes something waits for a person. `note`: it only stands in the record. */
@@ -31,6 +32,8 @@ export interface ContentPolicy {
   readable: readonly string[]
   /** Whoever decides about an approval or answers a question reads the true values of these kinds, and no signs. */
   shownToPeople: readonly ContentShape[]
+  /** Hate, threats, sexual content and self-harm. Null: nobody looks for them. */
+  harm: HarmPolicy | null
   /** What follows when an outside check cannot be reached or takes too long. */
   outsideCheckFails: 'approval' | 'note' | 'refuse'
 }
@@ -52,9 +55,13 @@ export const DEFAULT_CONTENT_POLICY: ContentPolicy = {
   own: [],
   topics: [],
   readable: [],
+  harm: null,
   shownToPeople: SHOWN_AT_FIRST,
   outsideCheckFails: 'approval',
 }
+
+/** Whether a text of the area is looked at for what can hurt people, somewhere. */
+export const asksForHarm = ({ harm }: ContentPolicy): boolean => CONTENT_PLACES.some((place) => looksForHarm(harm, place))
 
 /** Whether the area does something with what only the small model finds: names, addresses, user names. */
 export const asksForMeanings = ({ places }: ContentPolicy): boolean => CONTENT_PLACES.some((place) => CONTENT_MEANINGS.some((kind) => places[place][kind] !== 'let_through'))
@@ -88,6 +95,7 @@ export function parseContentPolicy(stored: unknown): ContentPolicy {
       then: pick(own(topic, 'then'), TOPIC_RULES, 'refuse'),
     })),
     readable: list(own(stored, 'readable')).filter((entry) => typeof entry === 'string'),
+    harm: parseHarmPolicy(own(stored, 'harm')),
     shownToPeople: own(stored, 'shownToPeople') === undefined ? SHOWN_AT_FIRST : SHAPES_FOR_PEOPLE.filter((kind) => list(own(stored, 'shownToPeople')).includes(kind)),
     outsideCheckFails: pick(own(stored, 'outsideCheckFails'), ['approval', 'note', 'refuse'] as const, DEFAULT_CONTENT_POLICY.outsideCheckFails),
   }
@@ -101,6 +109,8 @@ export function parseContentPolicy(stored: unknown): ContentPolicy {
  * - `passwords`: one without a known shape
  * - `spread`: a number that is spread over several fields of a system, or written in words
  * - `own_words`: a word or a pattern of the area in other words, in another language, spelled letter by letter, or longer than 500 characters
+ * - `harm`: a few harmful sentences in a hundred that the small model misses, those in another language than English or German, and what is
+ *   only harmful because of what was said before
  * - `other_orders`: the marks know the usual sentences in English, German and Spanish, and somebody who knows the rules can write around them
  */
-export const CONTENT_CHECK_LIMITS = ['pictures', 'names', 'passwords', 'spread', 'other_orders', 'own_words'] as const
+export const CONTENT_CHECK_LIMITS = ['pictures', 'names', 'passwords', 'spread', 'other_orders', 'own_words', 'harm'] as const

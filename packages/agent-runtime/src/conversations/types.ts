@@ -2,6 +2,7 @@
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { AnswerSource } from '../agent-step/index.ts'
 import type { BudgetDesk, BudgetStopTold } from '../budgets/index.ts'
+import type { HarmDesk } from '../content-checks/index.ts'
 import type { Clock, ContentChecks, ContentKind, Decimal, ToolRef } from '../contracts/index.ts'
 import type { CancelRequest, RunStart } from '../interpreter/index.ts'
 import type { ForgettingEngine, RuntimeKeys } from '../record/index.ts'
@@ -214,6 +215,8 @@ export interface ConversationsOptions {
   store: Store
   releases: { load(areaId: string, digest: string): Promise<AgentPackage | null> }
   content: ContentChecks
+  /** Whom to tell and what to say when a message can hurt people. Left out: what holds until an area writes something else. */
+  harm?: HarmDesk
   keys: RuntimeKeys
   clock: Clock
   /** Without it, no message brings a file. */

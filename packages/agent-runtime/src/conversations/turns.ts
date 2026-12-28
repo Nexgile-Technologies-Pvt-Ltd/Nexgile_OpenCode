@@ -23,6 +23,8 @@ const NO_ANSWER: Record<Exclude<ChatBefore['turns'][number]['end'], 'answered'>,
 }
 /** Behind the words of an answer that broke off. */
 const BROKE_OFF = '[This answer broke off here, because something went wrong.]'
+/** In the place of a message that no model has read, because the area has answered it itself (SAF-4). */
+const LEFT_OUT = '[This message was handed to a person and is left out here.]'
 
 export interface StoredChatTurnsOptions {
   store: Store
@@ -107,7 +109,7 @@ export class StoredChatTurns implements ChatTurns {
       if (isNow) files.this.push(...came.map(({ id }): InputFile => ({ field: { message: 'this' }, id })))
       // the newest first: there may be no room for all of them
       else files.earlier.unshift(...came.map(({ id }): InputFile => ({ field: { message: 'earlier' }, id })))
-      const one = { text: isNow || came.length === 0 ? said.text : [said.text, `[With this came: ${came.map(({ name }) => `"${name}"`).join(', ')}.]`].filter((part) => part !== '').join('\n\n'), sentAt: row.saidAt.toISOString() }
+      const one = { text: answer?.by === 'area' && !isNow ? LEFT_OUT : isNow || came.length === 0 ? said.text : [said.text, `[With this came: ${came.map(({ name }) => `"${name}"`).join(', ')}.]`].filter((part) => part !== '').join('\n\n'), sentAt: row.saidAt.toISOString() }
       if (isNow) now = { ...one, history, sources: [] }
       else history.push({ by: 'person', ...one }, { by: 'agent', text: end === 'answered' ? withSigns(answer!, sources) : await this.unfinished(areaId, conversation, key, row, end!, sources) })
     }

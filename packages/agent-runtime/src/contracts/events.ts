@@ -1,6 +1,6 @@
 import type { BoxLanguage, BoxLimit, BoxLimits, BoxTimes, BoxWay, CodeRefusal } from './boxes.ts'
 import type { ApprovalDecision } from './approvals.ts'
-import type { ContentFinding, ContentGap, ContentMark, ContentPlace } from './content.ts'
+import type { ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding } from './content.ts'
 import type { LeftOut, SourceDocument } from './documents.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelName, ModelUsage } from './model.ts'
@@ -207,7 +207,7 @@ interface MemoryUsed {
   /** The entries that the model got or wrote: `3.1` is the first version of the third one. */
   entries: string[]
   /** Why nothing was kept, or null. `known`: the same text stood there already. */
-  refused: 'known' | 'not_there' | 'full' | 'hidden' | 'marked' | 'of_a_person' | 'changed' | null
+  refused: 'known' | 'not_there' | 'full' | 'hidden' | 'harmful' | 'marked' | 'of_a_person' | 'changed' | null
   input: JsonObject
   /** `texts`: what the model got. */
   output: JsonObject
@@ -599,6 +599,8 @@ interface ContentChecked {
   verdict: 'pass' | 'ask' | 'refuse'
   /** Kinds, numbers and places, never a value. */
   found: ContentFinding[]
+  /** What can hurt people, by subject, with its worst level. Never a word of it. */
+  harms?: HarmFinding[]
   marks: ContentMark[]
   gaps: ContentGap[]
   /** From here on, an action of the run that changes something waits for a person. */

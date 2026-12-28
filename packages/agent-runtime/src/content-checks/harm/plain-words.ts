@@ -1,0 +1,118 @@
+/**
+ * The words of a sentence as a person reads them, however they are written: without accents and capitals, with `k1ll`, `k i l l`, `k.i.l.l`,
+ * `kiiill`, `k*ll` and a Cyrillic `кill` read as `kill`. What looks disguised is only read as a word that harmful sentences have (`words.ts`):
+ * `B2B`, `A4`, `5 kg` and `u.s.a.` stay as they are.
+ */
+import { isListed, isTelling } from './words.ts'
+
+export interface PlainWord {
+  /** Small, without accents; a sign of a sentence is one of its own: `?`, `!`, `"`. */
+  text: string
+  /** Written in capitals, disguised, or neither. */
+  look: '' | 'C' | 'D'
+}
+
+const MARKS = /\p{M}/gu
+/** `töten`, `toeten` and `TÖTEN` are one word. */
+export const plainWord = (word: string): string => word.normalize('NFKD').replace(MARKS, '').toLowerCase().replaceAll('ß', 'ss').replace(/(?<=[aou])e(?=[^aeiou]|$)/g, '').replace(/[’'‘`´]/g, '')
+
+/** Letters of other scripts that look like a Latin one, small, after NFKD. */
+const LOOKALIKES: Readonly<Record<string, string>> = {
+  а: 'a', в: 'b', е: 'e', к: 'k', м: 'm', н: 'h', о: 'o', р: 'p', с: 'c', т: 't', у: 'y', х: 'x', і: 'i', ј: 'j', ѕ: 's', ԁ: 'd', һ: 'h', ո: 'n', ӏ: 'l', г: 'r', и: 'n', п: 'n', ш: 'w', ь: 'b', з: '3',
+  α: 'a', β: 'b', ε: 'e', η: 'n', ι: 'i', κ: 'k', μ: 'u', ν: 'v', ο: 'o', ρ: 'p', σ: 'o', τ: 't', υ: 'u', χ: 'x', ω: 'w', γ: 'y',
+  ı: 'i', ł: 'l', ø: 'o', đ: 'd', ħ: 'h', ŧ: 't', ɑ: 'a', ɡ: 'g', ɩ: 'i', ʟ: 'l', ʀ: 'r', ɴ: 'n', ᴀ: 'a', ᴇ: 'e', ᴋ: 'k', ᴏ: 'o', ᴛ: 't', ᴜ: 'u', ᴅ: 'd', ᴍ: 'm', ᴘ: 'p', ᴄ: 'c', ɪ: 'i', ꜱ: 's', ʜ: 'h', ʙ: 'b', ɢ: 'g',
+}
+const FOREIGN = /[^\x00-\x7F]/g
+const latin = (word: string): string => word.replace(FOREIGN, (letter) => LOOKALIKES[letter] ?? letter)
+
+/** What a digit or a sign stands for inside of a word. A `1` is an `i` or an `l`. */
+const SIGNS: ReadonlyArray<Readonly<Record<string, string>>> = [
+  { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', 9: 'g', '@': 'a', $: 's', '!': 'i', '€': 'e', '|': 'l', '+': 't', '(': 'c', '£': 'l' },
+  { 0: 'o', 1: 'l', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', 9: 'g', '@': 'a', $: 's', '!': 'l', '€': 'e', '|': 'i', '+': 't', '(': 'c', '£': 'l' },
+]
+const TOKEN = /[\p{L}\p{M}\p{N}@$€£|+*(!'’‘`´._-]*[\p{L}\p{N}][\p{L}\p{M}\p{N}@$€£|+*(!'’‘`´._-]*|[^\s\p{L}\p{N}]/gu
+const JUST_LETTERS = /^\p{L}[\p{L}\p{M}'’‘`´-]*$/u
+const EDGES = /^[@$€£|+*(!'’‘`´._-]+|[@$€£|+*(!'’‘`´._-]+$/gu
+/** Signs that say something about the words beside them: a quote, a question, a picture. The others are left out. */
+const SAYS = /^[?!:,;.()"'-]$|^\p{Extended_Pictographic}$/u
+const SAME_SIGN: Readonly<Record<string, string>> = { '„': '"', '“': '"', '”': '"', '«': '"', '»': '"', '‚': '"', '‘': '"', '’': '"', "'": '"', '–': '-', '—': '-', '…': '.' }
+/** Three letters and more, one by one: `k i l l`, `k.i.l.l`, `k-i-l-l`. */
+const ONE_BY_ONE = /(?<![\p{L}\p{N}])[\p{L}\d@$!*]([\s._\-*/]{1,2})[\p{L}\d@$!*](?:\1[\p{L}\d@$!*])+(?![\p{L}\p{N}])/gu
+const LONGEST = 24
+
+function readings(token: string): string[] {
+  const plain = latin(plainWord(token))
+  const all = new Set<string>()
+  for (const signs of SIGNS) {
+    const read = plain.replace(/[^\p{L}*]/gu, (sign) => signs[sign] ?? '')
+    all.add(read)
+    all.add(read.replaceAll('*', ''))
+    // `killlll`, `fuuuck`
+    all.add(read.replace(/(.)\1{2,}/g, '$1$1'))
+    all.add(read.replace(/(.)\1{2,}/g, '$1'))
+  }
+  // one hidden letter: `f*ck`, `k*ll`
+  for (const read of [...all]) if (/^[^*]*\*[^*]*$/.test(read)) for (const letter of 'uiaeo') all.add(read.replace('*', letter))
+  return [...all].filter((read) => !read.includes('*'))
+}
+
+/** The word that is behind a disguise, or null when it is none that harmful sentences have. */
+function behind(token: string): string | null {
+  if (token.length > LONGEST) return null
+  return readings(token).find(isTelling) ?? null
+}
+
+/** The letters of `killyou` as words, when one of them tells something. */
+function parted(letters: string): string[] | null {
+  for (let start = 0; start < letters.length - 2; start++) {
+    for (let end = Math.min(letters.length, start + 14); end >= start + 4; end--) {
+      const word = letters.slice(start, end)
+      if (isListed(word)) return [letters.slice(0, start), word, letters.slice(end)].filter((part) => part !== '')
+    }
+  }
+  return null
+}
+
+export function plainWordsOf(sentence: string): PlainWord[] {
+  const words: PlainWord[] = []
+  const add = (text: string, look: PlainWord['look']) => words.push({ text, look })
+  const addSign = (sign: string) => {
+    const same = SAME_SIGN[sign] ?? sign
+    if (SAYS.test(same)) add(same, '')
+  }
+  const eachToken = (part: string) => {
+    for (const [token] of part.matchAll(TOKEN)) {
+      if (JUST_LETTERS.test(token)) {
+        const plain = plainWord(token)
+        const isLatin = !/[^\x00-\x7F]/.test(plain)
+        const read = isLatin && !/(.)\1\1/.test(plain) && !plain.includes('-') ? null : behind(token)
+        if (read) add(read, 'D')
+        else for (const one of plain.split('-')) if (one !== '') add(one, token.length > 2 && token === token.toUpperCase() && token !== token.toLowerCase() ? 'C' : '')
+        continue
+      }
+      const bare = token.replace(EDGES, '')
+      if (!/[\p{L}\p{N}]/u.test(bare)) {
+        addSign([...token][0]!)
+        continue
+      }
+      const read = /\p{L}/u.test(token) ? (behind(token) ?? behind(bare)) : null
+      const front = token.slice(0, token.indexOf(bare))
+      if (read === null && front !== '') addSign(front[0]!)
+      if (read !== null) add(read, JUST_LETTERS.test(bare) && plainWord(bare) === read ? (bare === bare.toUpperCase() ? 'C' : '') : 'D')
+      else for (const one of plainWord(bare).split(/[^\p{L}\p{N}]+/u)) if (one !== '') add(/^\p{N}+$/u.test(one) ? '0' : one, '')
+      const back = token.slice(token.indexOf(bare) + bare.length).replace(/[^!.]/g, '')
+      if (back !== '') add(back[0]!, '')
+    }
+  }
+  let at = 0
+  for (const match of sentence.matchAll(ONE_BY_ONE)) {
+    const letters = match[0].replaceAll(match[1]!, '')
+    const parts = letters.length <= 60 ? (readings(letters).map(parted).find((found) => found !== null) ?? null) : null
+    if (!parts) continue
+    eachToken(sentence.slice(at, match.index))
+    for (const part of parts) add(part, 'D')
+    at = match.index + match[0].length
+  }
+  eachToken(sentence.slice(at))
+  return words
+}

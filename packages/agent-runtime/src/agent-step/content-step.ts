@@ -20,6 +20,7 @@ import {
   questionSignal,
   type RunScope,
 } from '../contracts/index.ts'
+import { HARM_WORDS } from '../content-checks/harm/held.ts'
 import type { ContentNote } from '../content-checks/note.ts'
 import { type InputFile, placeOf } from './input-files.ts'
 import { RECORD_OPTIONS } from './steps.ts'
@@ -55,6 +56,7 @@ const WORDS: Readonly<Record<ContentShape, readonly [one: string, several: strin
   location: ['place on the map', 'places on the map'],
 }
 
+
 /** The request as the model may get it. The ids, the names of the tools and what the vendor wants back unchanged stay. */
 export async function checkForModel(
   checks: ContentChecks,
@@ -79,6 +81,8 @@ export async function checkForModel(
       },
       allowed,
       ...(request.labels && { modelLabels: request.labels }),
+      // what the package says to its model, such as "answer kindly to threats", hurts nobody
+      notForHarm: ['instructions', 'tools'],
     },
     signal,
   )
@@ -164,13 +168,15 @@ export function whyInputHeld(note: ContentNote): string {
 }
 
 export function kindsWith(note: ContentNote, rule: 'ask' | 'refuse'): ContentAllowed[] {
-  return note.found.filter((finding) => finding.rule === rule).map(({ kind, by }) => (kind === 'own' ? (`own:${by!}` as const) : kind))
+  const kinds = note.found.filter((finding) => finding.rule === rule).map(({ kind, by }): ContentAllowed => (kind === 'own' ? `own:${by!}` : kind))
+  return [...kinds, ...(note.harms ?? []).filter((finding) => finding.rule === rule).map(({ harm }): ContentAllowed => `harm:${harm}`)]
 }
 
-/** "2 card numbers, 1 × "Customer number"", never the values themselves. */
-function counted(note: ContentNote, rule: 'ask' | 'refuse'): string {
-  const parts = note.found.filter((finding) => finding.rule === rule)
-  return parts.map(({ kind, by, count }) => (kind === 'own' ? `${count} × "${by}"` : `${count} ${WORDS[kind][count === 1 ? 0 : 1]}`)).join(', ')
+/** "2 card numbers, 1 × "Customer number", 1 sentence with threats (high)", never the values themselves. */
+export function counted(note: ContentNote, rule: 'ask' | 'refuse'): string {
+  const values = note.found.filter((finding) => finding.rule === rule).map(({ kind, by, count }) => (kind === 'own' ? `${count} × "${by}"` : `${count} ${WORDS[kind][count === 1 ? 0 : 1]}`))
+  const harms = (note.harms ?? []).filter((finding) => finding.rule === rule).map(({ harm, level, count }) => `${count} ${count === 1 ? 'sentence' : 'sentences'} with ${HARM_WORDS[harm]} (${level})`)
+  return [...values, ...harms].join(', ')
 }
 
 /**
@@ -193,7 +199,7 @@ export async function askPerson(
         title: `May the agent "${agentId}" give its model ${what}?`,
         text:
           `The step "${key}" is about to send texts to a model, and the area wants a person to decide about ${what} in them. ` +
-          'With a yes, all values of these kinds go to the model until the step ends. With a no, the step ends.',
+          'With a yes, all of this goes to the model until the step ends. With a no, the step ends.',
         form: {
           type: 'object',
           properties: { letThrough: { type: 'boolean' } },

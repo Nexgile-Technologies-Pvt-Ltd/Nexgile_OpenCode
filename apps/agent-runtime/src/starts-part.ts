@@ -1,6 +1,6 @@
 /** How runs begin in the program (RTM-7), and the part that brings each of them to the engine. */
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
-import type { HidesInName } from '@nexgile/agent-runtime/content-checks'
+import type { HarmDesk, HidesInName } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Store } from '@nexgile/agent-runtime/store'
@@ -19,6 +19,7 @@ export interface StartsBase {
   releases: StartsOptions['releases']
   content: ContentChecks
   hidesInName: HidesInName
+  harm: HarmDesk
   engine: PostgresEngine
   workflows: Pick<Workflows, 'cancel'>
   stops: SchedulesOptions['stops']
@@ -37,7 +38,7 @@ export interface StartsBase {
 /** How a run gets to the engine whose rows are written, and how the keeper hears of one that has to wait for another. */
 export type StartLine = Pick<StartsOptions, 'onReady' | 'onWaits'>
 
-export function createStarts({ settings, connectionsNow, store, releases, content, hidesInName, engine, workflows, stops, files, secretsOf, apps, asks, budgets, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; line: StartLine; eventDoor: EventDoor; appAsker: AppAsker; appEventDoor: AppEventDoor } {
+export function createStarts({ settings, connectionsNow, store, releases, content, hidesInName, harm, engine, workflows, stops, files, secretsOf, apps, asks, budgets, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; line: StartLine; eventDoor: EventDoor; appAsker: AppAsker; appEventDoor: AppEventDoor } {
   const isTest = settings.development !== null
   const keeper = new StartKeeper({ store, engine, clock, log, isTest, budgets, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), openAnswers: () => starts.openAnswers })
   const stopped = new AbortController()
@@ -52,6 +53,7 @@ export function createStarts({ settings, connectionsNow, store, releases, conten
     releases,
     content,
     hidesInName,
+    harm,
     keys: settings.encryptionKeys,
     clock,
     files,

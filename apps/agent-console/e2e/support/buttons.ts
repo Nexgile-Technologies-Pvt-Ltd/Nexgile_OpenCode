@@ -144,6 +144,26 @@ async function unknown(bench: Bench, context: BrowserContext, more: object = {})
   return { ...opened, view: (): Promise<any> => opened.get(`unknown-results/${id}`) }
 }
 
+/** The rules for harmful content on the overview of an area of its own. `isAsked`: another administrator wants to let more through. */
+async function rules(bench: Bench, context: BrowserContext, isAsked = false) {
+  const area = 'refuge'
+  const strict = { places: { input: { threats: 'refuse' } } }
+  const { page, get } = await at(bench, context, area, 'overview', ['administrator'], {
+    async first() {
+      const waiting = await context.request.get(`${bench.address}/api/v1/areas/${area}/settings/proposals`)
+      const { proposals } = await waiting.json()
+      for (const { id } of proposals) await context.request.post(`${bench.address}/api/v1/areas/${area}/settings/proposals/${id}/refuse`, { headers: { origin: new URL(bench.address).origin }, data: { reason: 'For a test' } })
+      await bench.tell('harm', { area, harm: { ...strict, says: { refused: { en: `Please call us at once: ${unique('0800')}.` } } } })
+      if (isAsked) await bench.tell('harm', { area, harm: {} })
+    },
+  })
+  // the page has no button before a rule is changed, so it is the card that shows it is there
+  await expect(main(page).getByRole('region', { name: 'Harmful content' })).toBeVisible()
+  await page.waitForTimeout(800)
+  const change = async (): Promise<number> => (await get('settings')).settings.find(({ name }: { name: string }) => name === 'content').change?.number ?? 0
+  return { page, change, waits: async (): Promise<boolean> => (await get('settings/proposals')).proposals.length > 0 }
+}
+
 const saw = (what: string): PressedButton['open'] => async (bench, context) => {
   const { page, view } = await unknown(bench, context)
   const answer = page.getByRole('region', { name: 'What did you see?' })
@@ -922,6 +942,42 @@ export const BUTTONS: Record<string, PressedButton> = {
         page, file: { name: 'letter.txt', mimeType: 'text/plain', buffer }, carries: buffer, button: () => page.getByLabel(/^The letter/), shows: says(page, /^letter\.txt \(.*\) is here/),
         count: async () => (await seen()).files,
       }
+    },
+  },
+  'the rules for harmful content that are saved': {
+    route: 'settings.set',
+    hears: /^Saved\. It holds within five seconds\.$/,
+    async open(bench, context) {
+      const { page, change } = await rules(bench, context)
+      const card = main(page).getByRole('region', { name: 'Harmful content' })
+      await card.getByText('The levels, who is told, and what people read').click()
+      await card.getByRole('group', { name: 'What somebody reads whose text is stopped' }).getByLabel('English').fill(`Please call us at 0800 123, and say ${unique('letter')}.`)
+      await card.getByRole('button', { name: 'Save' }).click()
+      const written = (): Locator => dialog(page).getByLabel('Why? It stands in the record.')
+      await written().fill('The new number')
+      return { page, written, words: 'The new number', button: () => dialog(page).getByRole('button', { name: 'Save' }), shows: says(page, 'Saved. It holds within five seconds.'), count: change }
+    },
+  },
+  'a change of the rules that another administrator agrees to': {
+    route: 'settings.approve',
+    hears: /^Saved\. It holds within five seconds\.$/,
+    async open(bench, context) {
+      const { page, change } = await rules(bench, context, true)
+      const button = (): Locator => main(page).getByRole('button', { name: 'Agree' })
+      await button().click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Agree' }), shows: isGone(button), count: change }
+    },
+  },
+  'a change of the rules that another administrator refuses': {
+    route: 'settings.refuse',
+    hears: /^Everything stays as it is\.$/,
+    async open(bench, context) {
+      const { page, waits } = await rules(bench, context, true)
+      const button = (): Locator => main(page).getByRole('button', { name: 'Refuse' })
+      await button().click()
+      const written = (): Locator => dialog(page).getByLabel('Why? It stands in the record.')
+      await written().fill('We need it')
+      return { page, written, words: 'We need it', button: () => dialog(page).getByRole('button', { name: 'Refuse' }), shows: isGone(button), count: async () => ((await waits()) ? 0 : 1) }
     },
   },
   'the way out': {

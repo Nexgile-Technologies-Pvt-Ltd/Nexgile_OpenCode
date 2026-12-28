@@ -44,8 +44,8 @@ function check(schema: z.ZodType | undefined, value: unknown, what: string, anyT
 }
 
 export function errorResponse(error: HttpError, requestId: string): Response {
-  const { fields, headers, reason, budget } = error.more
-  return Response.json({ error: { code: error.code, message: error.message, ...(reason === undefined ? {} : { reason }), ...(fields ? { fields } : {}), ...(budget ? { budget } : {}), requestId } }, { status: HTTP_ERRORS[error.code], headers })
+  const { fields, headers, reason, say, budget } = error.more
+  return Response.json({ error: { code: error.code, message: error.message, ...(reason === undefined ? {} : { reason }), ...(say === undefined ? {} : { say }), ...(fields ? { fields } : {}), ...(budget ? { budget } : {}), requestId } }, { status: HTTP_ERRORS[error.code], headers })
 }
 
 /**

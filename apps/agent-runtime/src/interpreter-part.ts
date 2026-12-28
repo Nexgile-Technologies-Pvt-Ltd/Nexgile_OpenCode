@@ -3,6 +3,7 @@
  * open runs go on at once.
  */
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
+import type { HarmDesk } from '@nexgile/agent-runtime/content-checks'
 import { agentRequests } from '@nexgile/agent-runtime/agent-step'
 import type { ActionGateway, Approvals, Clock, ContentChecks, ModelClient, Questions, Stops } from '@nexgile/agent-runtime/contracts'
 import { type LiveTalks, StoredChatTurns } from '@nexgile/agent-runtime/conversations'
@@ -29,6 +30,7 @@ export interface InterpreterBase {
   approvals: Approvals
   questions: Questions
   content: ContentChecks
+  harm: HarmDesk
   models: ModelClient
   stops: Stops
   releases: Releases & RulesInUseParts['releases']

@@ -1,6 +1,6 @@
 /** Every event has its sentence in every language, and the sentence never holds a value of the case. */
 import { describe, expect, test } from 'bun:test'
-import type { Actor, BoxLimit, CodeRefusal, ContentGapKind, ContentKind, ContentMarkKind, ContentPlace, LeftOut, NotAsked, PassedOver, PassedOverReason, Refusal, RunEvent, RunEventType } from '@nexgile/agent-runtime/contracts'
+import type { Actor, BoxLimit, CodeRefusal, ContentGapKind, ContentHarm, ContentKind, ContentMarkKind, ContentPlace, HarmLevel, LeftOut, NotAsked, PassedOver, PassedOverReason, Refusal, RunEvent, RunEventType } from '@nexgile/agent-runtime/contracts'
 import { LANGUAGES, LOCALES, makeTexts } from '../../i18n/all.ts'
 import { sentenceOf } from '../sentence.ts'
 import { NO_NAMES } from '../types.ts'
@@ -22,10 +22,13 @@ const CONTENT_KINDS = all<ContentKind>({
   driving_licence: true, number_plate: true, bank_code: true, ip_address: true, mac_address: true, location: true, own: true,
 })
 const CONTENT_MARKS = all<ContentMarkKind>({ speaks_to_model: true, invisible_characters: true, unseen_text: true, coded_part: true, foreign_sign: true, topic: true })
-const CONTENT_GAPS = all<ContentGapKind>({ picture: true, outside_check_failed: true, own_check_failed: true, too_deep: true })
+const CONTENT_GAPS = all<ContentGapKind>({ picture: true, outside_check_failed: true, own_check_failed: true, too_deep: true, harm_not_checked: true })
 const NOT_ASKED = all<NotAsked>({ address: true, twice: true, domain: true, account: true, no_mail: true, content: true })
 const OUTSIDE_MAILS = all<Extract<RunEvent, { type: 'outside.sent' }>['kind']>({ asked: true, remind: true, again: true, taken_back: true })
 const OUTSIDE_ENDS = all<Extract<RunEvent, { type: 'outside.ended' }>['result']>({ not_needed: true, taken_back: true, over: true, closed: true, not_delivered: true, not_allowed: true })
+const HARMS = all<ContentHarm>({ hate: true, threats: true, sexual: true, self_harm: true })
+const LEVELS = all<HarmLevel>({ low: true, medium: true, high: true })
+const harms = (rule: string, level: string = 'high') => HARMS.map((harm) => ({ harm, level, rule, count: 1, paths: ['/a'] }))
 const CONTENT_PLACES = all<ContentPlace>({ input: true, from_outside: true, to_model: true, to_system: true })
 
 const deadline = '2026-12-06T09:00:00.000Z'
@@ -90,7 +93,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'step.retried', v: 1, step: 'read-letter', person: 'person-2', reason: 'Ada Example has called.' },
   rule({}), rule({ row: 'small' }), rule({ row: 'otherwise' }), rule({ by: 'expressions', row: null }), rule({ by: 'person', row: null, person: 'person-3' }),
   ...[[], ['3.1'], ['3.1', '4.2']].map((entries): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, memory({ does: 'recall', memory: entries.length > 0 ? 'memory-1' : null, entries, input: { words: 'letters' }, output: { texts: entries.map((entry) => `Ada Example ${entry}`) } })]),
-  ...[{}, { refused: 'known' }, ...(['not_there', 'full', 'hidden', 'marked', 'of_a_person'] as const).map((refused) => ({ refused, memory: null, entries: [] })), { refused: 'changed' }].map((more): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, memory(more)]),
+  ...[{}, { refused: 'known' }, ...(['not_there', 'full', 'hidden', 'harmful', 'marked', 'of_a_person'] as const).map((refused) => ({ refused, memory: null, entries: [] })), { refused: 'changed' }].map((more): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, memory(more)]),
   program({}), [letterReader, program({ writtenBy: 'agent', files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }], sites: ['prices.acme.test'] })],
   ended('done', { files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }] }), ended('failed', { exit: 1, errors: 'Ada Example is missing' }), ended('lost', { exit: null, output: '' }),
   ...LIMITS.map((limit) => ended('broke_off', { limit, exit: null })),
@@ -156,6 +159,10 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   checked({ place: 'to_system', verdict: 'refuse', found: found('refuse', ['secret']) }),
   checked({ marks: CONTENT_MARKS.map((kind) => ({ kind, count: 1, paths: ['/a'], ...(kind === 'topic' && { by: 'Legal advice' }) })), raisesApproval: true }),
   checked({ place: 'to_system', verdict: 'refuse', marks: [{ kind: 'topic', count: 1, paths: [''], by: 'Legal advice' }] }),
+  ...LEVELS.map((level) => checked({ place: 'input', harms: harms('note', level) })),
+  checked({ harms: harms('ask'), raisesApproval: true }),
+  checked({ place: 'input', verdict: 'ask', harms: [...harms('ask').slice(3), ...harms('note', 'low').slice(0, 1)] }),
+  checked({ place: 'to_system', verdict: 'refuse', found: found('hide', ['card']), harms: [...harms('refuse').slice(1, 3), ...harms('ask', 'medium').slice(3)] }),
   checked({ gaps: CONTENT_GAPS.map((kind) => ({ kind, count: 1, paths: ['/a'] })) }),
   { type: 'run.stopped', v: 1, stopId: 'stop-1', form: 'pause', person: 'person-2', reason: 'Ada Example has called.' },
   { type: 'run.stopped', v: 1, stopId: 'stop-1', form: 'end', person: 'person-2', reason: 'Ada Example has called.' },

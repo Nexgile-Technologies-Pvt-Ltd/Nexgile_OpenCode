@@ -210,6 +210,8 @@ export interface QuestionRequest {
    * say that they do not answer: then the answer is null.
    */
   system?: string
+  /** No step has begun, and none does before the answer: so the run waits for a person, and does not count as one that works. */
+  beforeFirstStep?: true
   people: AskedPeople
   mail?: AskedMail
   outside?: AskedOutside

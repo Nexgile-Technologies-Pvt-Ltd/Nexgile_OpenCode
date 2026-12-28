@@ -209,7 +209,110 @@ export interface ApiRoutes {
         readable: Array<string>
         shownToPeople: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
         namesNotPossible: "too_little_memory" | "does_not_start" | "closed" | null
-        limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words">
+        harm: {
+          places: {
+            input: {
+              hate: {
+                low: "let_through" | "note" | "ask" | "refuse"
+                medium: "let_through" | "note" | "ask" | "refuse"
+                high: "let_through" | "note" | "ask" | "refuse"
+              }
+              threats: {
+                low: "let_through" | "note" | "ask" | "refuse"
+                medium: "let_through" | "note" | "ask" | "refuse"
+                high: "let_through" | "note" | "ask" | "refuse"
+              }
+              sexual: {
+                low: "let_through" | "note" | "ask" | "refuse"
+                medium: "let_through" | "note" | "ask" | "refuse"
+                high: "let_through" | "note" | "ask" | "refuse"
+              }
+              self_harm: {
+                low: "let_through" | "note" | "ask" | "refuse"
+                medium: "let_through" | "note" | "ask" | "refuse"
+                high: "let_through" | "note" | "ask" | "refuse"
+              }
+            }
+            from_outside: {
+              hate: {
+                low: "let_through" | "note" | "ask" | "refuse"
+                medium: "let_through" | "note" | "ask" | "refuse"
+                high: "let_through" | "note" | "ask" | "refuse"
+              }
+              threats: {
+                low: "let_through" | "note" | "ask" | "refuse"
+                medium: "let_through" | "note" | "ask" | "refuse"
+                high: "let_through" | "note" | "ask" | "refuse"
+              }
+              sexual: {
+                low: "let_through" | "note" | "ask" | "refuse"
+                medium: "let_through" | "note" | "ask" | "refuse"
+                high: "let_through" | "note" | "ask" | "refuse"
+              }
+              self_harm: {
+                low: "let_through" | "note" | "ask" | "refuse"
+                medium: "let_through" | "note" | "ask" | "refuse"
+                high: "let_through" | "note" | "ask" | "refuse"
+              }
+            }
+            to_model: {
+              hate: {
+                low: "let_through" | "note" | "ask" | "refuse"
+                medium: "let_through" | "note" | "ask" | "refuse"
+                high: "let_through" | "note" | "ask" | "refuse"
+              }
+              threats: {
+                low: "let_through" | "note" | "ask" | "refuse"
+                medium: "let_through" | "note" | "ask" | "refuse"
+                high: "let_through" | "note" | "ask" | "refuse"
+              }
+              sexual: {
+                low: "let_through" | "note" | "ask" | "refuse"
+                medium: "let_through" | "note" | "ask" | "refuse"
+                high: "let_through" | "note" | "ask" | "refuse"
+              }
+              self_harm: {
+                low: "let_through" | "note" | "ask" | "refuse"
+                medium: "let_through" | "note" | "ask" | "refuse"
+                high: "let_through" | "note" | "ask" | "refuse"
+              }
+            }
+            to_system: {
+              hate: {
+                low: "let_through" | "note" | "ask" | "refuse"
+                medium: "let_through" | "note" | "ask" | "refuse"
+                high: "let_through" | "note" | "ask" | "refuse"
+              }
+              threats: {
+                low: "let_through" | "note" | "ask" | "refuse"
+                medium: "let_through" | "note" | "ask" | "refuse"
+                high: "let_through" | "note" | "ask" | "refuse"
+              }
+              sexual: {
+                low: "let_through" | "note" | "ask" | "refuse"
+                medium: "let_through" | "note" | "ask" | "refuse"
+                high: "let_through" | "note" | "ask" | "refuse"
+              }
+              self_harm: {
+                low: "let_through" | "note" | "ask" | "refuse"
+                medium: "let_through" | "note" | "ask" | "refuse"
+                high: "let_through" | "note" | "ask" | "refuse"
+              }
+            }
+          }
+          away: "wait" | "go_on"
+          says: {
+            self_harm: Record<string, string>
+            refused: Record<string, string>
+          }
+          tell: Array<string>
+          notPossible: "too_little_memory" | "does_not_start" | "closed" | null
+        } | null
+        harmWords: {
+          self_harm: Record<string, string>
+          refused: Record<string, string>
+        }
+        limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
       features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "models" | "outside_index" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
     }

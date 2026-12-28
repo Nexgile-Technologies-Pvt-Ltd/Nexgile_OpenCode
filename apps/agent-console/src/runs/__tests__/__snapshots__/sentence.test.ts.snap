@@ -201,6 +201,11 @@ exports[`every event has a sentence in every language en 1`] = `
     With: text Ada Example wants letters on paper."
 ,
   
+"memory.used: “Letter reader” wanted to keep something for later cases, and nothing was kept: the text holds what this area stops as harmful.
+    (plain)
+    With: text Ada Example wants letters on paper."
+,
+  
 "memory.used: “Letter reader” wanted to keep something for later cases, and nothing was kept: a text in this case looks like a hidden order.
     (plain)
     With: text Ada Example wants letters on paper."
@@ -781,7 +786,37 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: on the way to another system"
 ,
   
-"content.checked: The check of the content could not look at this: a picture, a check of another service that failed, a pattern of the area that took too long, and a part that is nested too deeply.
+"content.checked: The check of the content noted a text with hate or insults (low), threats (low), sexual content (low), and self-harm (low) and let it through.
+    (plain)
+    Details: in what a person or the start gave"
+,
+  
+"content.checked: The check of the content noted a text with hate or insults (medium), threats (medium), sexual content (medium), and self-harm (medium) and let it through.
+    (plain)
+    Details: in what a person or the start gave"
+,
+  
+"content.checked: The check of the content noted a text with hate or insults (high), threats (high), sexual content (high), and self-harm (high) and let it through.
+    (plain)
+    Details: in what a person or the start gave"
+,
+  
+"content.checked: The check of the content noted a text with hate or insults (high), threats (high), sexual content (high), and self-harm (high) and let it through. From here on, every change waits for a person.
+    (plain)
+    Details: in what came back from outside"
+,
+  
+"content.checked: The check of the content held a text with self-harm (high) back until a person decides. Also noted: a text with hate or insults (low).
+    (waiting)
+    Details: in what a person or the start gave"
+,
+  
+"content.checked: The check of the content stopped a text with threats (high) and sexual content (high). The check of the content hid 1 card number. Also noted: a text with self-harm (medium).
+    (bad)
+    Details: on the way to another system"
+,
+  
+"content.checked: The check of the content could not look at this: a picture, a check of another service that failed, a pattern of the area that took too long, a part that is nested too deeply, and harmful content, because the small model was away.
     (plain)
     Details: in what came back from outside"
 ,
@@ -1123,6 +1158,11 @@ exports[`every event has a sentence in every language de 1`] = `
 ,
   
 "memory.used: „Letter reader“ wollte etwas für spätere Fälle behalten, und nichts wurde behalten: der Text enthält einen Wert, den dieser Bereich verbirgt.
+    (plain)
+    Mit: text Ada Example wants letters on paper."
+,
+  
+"memory.used: „Letter reader“ wollte etwas für spätere Fälle behalten, und nichts wurde behalten: der Text enthält, was dieser Bereich als verletzend stoppt.
     (plain)
     Mit: text Ada Example wants letters on paper."
 ,
@@ -1707,7 +1747,37 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: auf dem Weg zu einem anderen System"
 ,
   
-"content.checked: Das konnte die Prüfung des Inhalts nicht ansehen: ein Bild, eine ausgefallene Prüfung eines anderen Dienstes, ein Muster des Bereichs mit zu langer Laufzeit und ein zu tief verschachtelter Teil.
+"content.checked: Die Prüfung des Inhalts hat einen Text mit Hass oder Beleidigungen (leicht), Drohungen (leicht), sexuellen Inhalten (leicht) und Selbstverletzung (leicht) vermerkt und durchgelassen.
+    (plain)
+    Einzelheiten: in dem, was eine Person oder der Start angegeben hat"
+,
+  
+"content.checked: Die Prüfung des Inhalts hat einen Text mit Hass oder Beleidigungen (mittel), Drohungen (mittel), sexuellen Inhalten (mittel) und Selbstverletzung (mittel) vermerkt und durchgelassen.
+    (plain)
+    Einzelheiten: in dem, was eine Person oder der Start angegeben hat"
+,
+  
+"content.checked: Die Prüfung des Inhalts hat einen Text mit Hass oder Beleidigungen (schwer), Drohungen (schwer), sexuellen Inhalten (schwer) und Selbstverletzung (schwer) vermerkt und durchgelassen.
+    (plain)
+    Einzelheiten: in dem, was eine Person oder der Start angegeben hat"
+,
+  
+"content.checked: Die Prüfung des Inhalts hat einen Text mit Hass oder Beleidigungen (schwer), Drohungen (schwer), sexuellen Inhalten (schwer) und Selbstverletzung (schwer) vermerkt und durchgelassen. Ab hier wartet jede Änderung auf eine Person.
+    (plain)
+    Einzelheiten: in dem, was von außen zurückkam"
+,
+  
+"content.checked: Die Prüfung des Inhalts hat einen Text mit Selbstverletzung (schwer) zurückgehalten, bis eine Person entscheidet. Auch vermerkt: ein Text mit Hass oder Beleidigungen (leicht).
+    (waiting)
+    Einzelheiten: in dem, was eine Person oder der Start angegeben hat"
+,
+  
+"content.checked: Die Prüfung des Inhalts hat einen Text mit Drohungen (schwer) und sexuellen Inhalten (schwer) gestoppt. Die Prüfung des Inhalts hat 1 Kartennummer verdeckt. Auch vermerkt: ein Text mit Selbstverletzung (mittel).
+    (bad)
+    Einzelheiten: auf dem Weg zu einem anderen System"
+,
+  
+"content.checked: Das konnte die Prüfung des Inhalts nicht ansehen: ein Bild, eine ausgefallene Prüfung eines anderen Dienstes, ein Muster des Bereichs mit zu langer Laufzeit, ein zu tief verschachtelter Teil und verletzende Inhalte, weil das kleine Modell nicht erreichbar war.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,

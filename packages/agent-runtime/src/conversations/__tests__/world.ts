@@ -4,14 +4,14 @@ import { join, relative, resolve } from 'node:path'
 import { withChats } from '@nexgile/agent-spec/chats'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { BudgetDesk, type Budgets } from '../../budgets/index.ts'
-import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, type MeaningFinder, storedHiddenValues } from '../../content-checks/index.ts'
+import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, harmDesk, type MeaningFinder, storedHiddenValues } from '../../content-checks/index.ts'
 import type { ModelClient } from '../../contracts/index.ts'
 import { type FileRules, Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { cancelRun } from '../../interpreter/index.ts'
 import { KEYS, RunsWorld } from '../../runs/__tests__/world.ts'
 import { activateRelease, deactivateRelease, type FileRow, getActiveRelease, setReleaseState, sha256 } from '../../store/index.ts'
 import { addTestRelease } from '../../store/testing/index.ts'
-import { MemoryGateway, type Reply, type ScriptedAnswer, ScriptedModel } from '../../testing/index.ts'
+import { MadeUpHarms, MemoryGateway, type Reply, type ScriptedAnswer, ScriptedModel } from '../../testing/index.ts'
 import { StartKeeper } from '../../triggers/index.ts'
 import { followRelease } from '../../triggers/rows.ts'
 import { Conversations, type ConversationsOptions, type MessageTaken, type MessageView, type TalkRefused } from '../index.ts'
@@ -30,11 +30,8 @@ export interface TalkProgram {
   budgets: BudgetDesk
 }
 
-/** In the place of the small model: the only name that it knows is Rosa Winter's. */
-const ROSA: MeaningFinder = {
+const ROSA_ONLY: Pick<MeaningFinder, 'find'> = {
   find: async (texts) => texts.map((text) => [...text.matchAll(/Rosa Winter/g)].map(({ index }) => ({ kind: 'name', start: index, end: index + 11 }))),
-  whyNot: async () => null,
-  close: async () => {},
 }
 
 export interface MoreOfMessage {
@@ -49,6 +46,8 @@ export class TalkWorld {
   /** What the connections of the area pass on from the headers of a message. */
   passesOn: string[] = []
   private rules: ContentPolicy = DEFAULT_CONTENT_POLICY
+  /** It finds what a test writes as `<threats high>`, and the only name that it knows is Rosa Winter's. */
+  readonly meanings = Object.assign(new MadeUpHarms(), ROSA_ONLY)
   releaseDays = 30
   recordDays: number | null = null
   /** Null: the area takes no files. */
@@ -65,7 +64,8 @@ export class TalkWorld {
 
   private constructor(readonly w: RunsWorld) {
     w.outside.shownToPeople = this.rules.shownToPeople
-    const content = createContentChecks({ values: storedHiddenValues({ store: w.t.store, keys: KEYS }), policyOf: () => this.policy, meanings: ROSA })
+    const content = createContentChecks({ values: storedHiddenValues({ store: w.t.store, keys: KEYS }), policyOf: () => this.policy, meanings: this.meanings })
+    w.outside.harm = harmDesk(() => this.policy)
     w.outside.content = content.check
     w.outside.reveal = content.reveal
     w.outside.settledTo = content.settledTo!
@@ -94,7 +94,7 @@ export class TalkWorld {
       cancel: (run) => cancelRun({ ...w.services, engine: w.engine }, run), startSchedules: () => Promise.resolve(), pauseMs: 100,
     })
     const talks = new Conversations({
-      store, budgets, releases: w.packageSource, content: { check: (...args) => w.outside.content(...args), reveal: (...args) => w.outside.reveal(...args) }, keys: KEYS, clock, settingsOf: () => ({ releaseDays: this.releaseDays, recordDays: this.recordDays, shownToPeople: this.policy.shownToPeople }), passesOn: () => this.passesOn,
+      store, budgets, releases: w.packageSource, content: { check: (...args) => w.outside.content(...args), reveal: (...args) => w.outside.reveal(...args) }, harm: w.harm, keys: KEYS, clock, settingsOf: () => ({ releaseDays: this.releaseDays, recordDays: this.recordDays, shownToPeople: this.policy.shownToPeople }), passesOn: () => this.passesOn,
       files: { isOn: () => this.fileRules !== null, whenAllLookedAt: (...args) => this.files.whenAllLookedAt(...args) },
       onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), cancel: (run) => cancelRun({ ...w.services, engine: w.engine }, run),
       goOn: async (_area, runId, { person, reason }) => {

@@ -39,8 +39,31 @@ export type ContentKind = (typeof CONTENT_KINDS)[number]
 export const CONTENT_RULES = ['let_through', 'note', 'hide', 'ask', 'refuse'] as const
 export type ContentRule = (typeof CONTENT_RULES)[number]
 
-/** What a person let through: a kind, or one of the rules that the area has written itself, by its name. */
-export type ContentAllowed = ContentShape | `own:${string}`
+/**
+ * What can hurt people in a text (SAF-4), found by a small model that runs beside the Runtime, in the same process as the one of
+ * `CONTENT_MEANINGS`. There is nothing to hide in such a text, since the whole sentence is it.
+ *
+ * - `hate`: insults, and hate against people for what they are
+ * - `threats`: somebody is to be harmed
+ * - `sexual`: sexual content, and pressing somebody
+ * - `self_harm`: somebody wants to die or to hurt themselves
+ */
+export const CONTENT_HARMS = ['hate', 'threats', 'sexual', 'self_harm'] as const
+export type ContentHarm = (typeof CONTENT_HARMS)[number]
+/** How bad it is. What is of one level is of all below it. */
+export const HARM_LEVELS = ['low', 'medium', 'high'] as const
+export type HarmLevel = (typeof HARM_LEVELS)[number]
+/**
+ * What an area does with a subject from a level on. The names are those of `CONTENT_RULES`.
+ *
+ * - `ask`: a person is told at once. A text that comes in waits for this person before anything is done with it; whoever talks with an agent gets
+ *   the answer that the area has written; what is to go out waits, or is written again
+ */
+export const HARM_RULES = ['let_through', 'note', 'ask', 'refuse'] as const satisfies readonly ContentRule[]
+export type HarmRule = (typeof HARM_RULES)[number]
+
+/** What a person let through: a kind, a subject that can hurt, or one of the rules that the area has written itself, by its name. */
+export type ContentAllowed = ContentShape | `harm:${ContentHarm}` | `own:${string}`
 
 /**
  * What makes a text look as if it held a hidden order. A mark raises the need for an approval. It never refuses by itself, because each
@@ -59,7 +82,7 @@ export const CONTENT_MARKS = [...ORDER_MARKS, 'topic'] as const
 export type ContentMarkKind = (typeof CONTENT_MARKS)[number]
 
 /** What was not looked at. The record says so, so that nobody takes silence for "nothing there". */
-export const CONTENT_GAPS = ['picture', 'outside_check_failed', 'own_check_failed', 'too_deep'] as const
+export const CONTENT_GAPS = ['picture', 'outside_check_failed', 'own_check_failed', 'harm_not_checked', 'too_deep'] as const
 export type ContentGapKind = (typeof CONTENT_GAPS)[number]
 
 /** What was found, how many and where, never the value itself: it goes into the record. */
@@ -70,6 +93,16 @@ export interface ContentFinding {
   rule: ContentRule
   count: number
   /** The first places as JSON pointers (RFC 6901); '' is the value itself. */
+  paths: string[]
+}
+
+/** A subject that can hurt, with the worst level of it, how many sentences there are and where. Never a word of them. */
+export interface HarmFinding {
+  harm: ContentHarm
+  level: HarmLevel
+  /** What the area does with it at this level, in this place. */
+  rule: HarmRule
+  count: number
   paths: string[]
 }
 
@@ -98,6 +131,8 @@ export interface ContentRequest<T extends Json = Json> {
   place: ContentPlace
   /** A text, or a whole input or answer: the names of its fields are looked at too. */
   value: T
+  /** Texts in which nothing that can hurt is looked for, by the beginning of their path: what the package itself says to its model. */
+  notForHarm?: readonly string[]
   /** Kinds with the rule `ask` that a person let through for this value. `refuse` and `hide` stay what they are. */
   allowed?: readonly ContentAllowed[]
   /** Look for what the area has written itself alone, its words, patterns and topics: what a model says in its answer to people. */
@@ -124,6 +159,8 @@ export interface ContentAnswer<T extends Json = Json> {
    */
   value: Checked<T>
   found: ContentFinding[]
+  /** Left out where the area does not look for it, or nothing is there. */
+  harms?: HarmFinding[]
   marks: ContentMark[]
   /** The case holds something that looks like a hidden order: its next action that changes something waits for a person. */
   raisesApproval: boolean
@@ -167,7 +204,8 @@ export interface ContentChecks {
   /**
    * How many characters of a text for a person nothing can change any more, while a model is still writing it (`forPerson`, `isBeginning`). A
    * check of this part gives the beginning of what a check of the whole text will give, whatever comes behind it. Null: nothing can be shown
-   * before the whole text is there, by the rules of the area. Without this method: null.
+   * before the whole text is there, by the rules of the area. Without this method: null. Where the area holds what can hurt people, only whole
+   * sentences count.
    *
    * - Repeat: the same answer, until an administrator changes the settings of the area.
    * - Restart: nothing is kept here.

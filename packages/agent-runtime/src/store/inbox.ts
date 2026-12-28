@@ -651,8 +651,8 @@ export async function countInbox(tx: AreaTx, q: Pick<InboxQuestion, 'personId' |
 // The outbox of the emails
 
 export type NoticeKind = 'asked' | 'remind' | 'stand_in' | 'answered' | 'nobody' | 'nobody_else' | 'still_stopped' | 'not_done' | 'changed' | 'no_look'
-/** What an email is about: what waits in the inbox, a stop that still holds, entries of the business map whose source has changed, or approved pages that have a new version. */
-export type NoticeAbout = InboxKind | 'stop' | 'map' | 'page'
+/** What an email is about: what waits in the inbox, a stop that still holds, entries of the business map whose source has changed, approved pages that have a new version, or a text that can hurt somebody. */
+export type NoticeAbout = InboxKind | 'stop' | 'map' | 'page' | 'harm'
 export type NoticeResult = 'sent' | 'not_needed' | 'no_address' | 'refused' | 'given_up'
 
 /** One notice of a kind for a person and a thing, however often it is asked for. */
@@ -693,10 +693,10 @@ const MOST_NOTICES = 10_000
 
 /**
  * Takes the notices of one person that are due, so that one email says all of them: whose oldest one has waited longest, and who got no
- * email after `quietSince`. Nobody else takes them until `leaseUntil`; when this process stops before it is done, somebody tries again
+ * email after `quietSince`. Where somebody may be in danger, that is short (`quietForHarmSince`), and those come before all others. Nobody else takes them until `leaseUntil`; when this process stops before it is done, somebody tries again
  * then.
  */
-export async function takeNotices(tx: AreaTx, now: Date, quietSince: Date, leaseUntil: Date): Promise<{ person: string; notices: NoticeRow[] } | null> {
+export async function takeNotices(tx: AreaTx, now: Date, quietSince: Date, leaseUntil: Date, quietForHarmSince = quietSince): Promise<{ person: string; notices: NoticeRow[] } | null> {
   const sql = sqlOf(tx)
   // one program after the other, or two would share what waits for a person, and send two emails
   await sql`select pg_advisory_xact_lock(hashtextextended(${`notices:${tx.area}`}, 0))`
@@ -704,8 +704,8 @@ export async function takeNotices(tx: AreaTx, now: Date, quietSince: Date, lease
   const [next] = await sql<{ person: string }>`
     select person_id as person from notices
     where area_id = ${tx.area} and next_at <= ${now}
-      and person_id not in (select s.person_id from notices s where s.area_id = ${tx.area} and s.ended_at > ${quietSince} and s.result = 'sent')
-    order by next_at, id limit 1`
+      and person_id not in (select s.person_id from notices s where s.area_id = ${tx.area} and s.ended_at > case when notices.about = 'harm' then ${quietForHarmSince}::timestamptz else ${quietSince}::timestamptz end and s.result = 'sent')
+    order by about = 'harm' desc, next_at, id limit 1`
   if (!next) return null
   const notices = await sql<NoticeRow>`
     update notices set next_at = ${leaseUntil}, tries = tries + 1

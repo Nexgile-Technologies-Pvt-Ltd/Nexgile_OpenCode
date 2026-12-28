@@ -11,7 +11,7 @@
 import { z } from 'zod'
 import { BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, NOT_ASKED, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
 import { LEFT_OUT } from '../contracts/documents.ts'
-import { CONTENT_GAPS, CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES } from '../contracts/content.ts'
+import { CONTENT_GAPS, CONTENT_HARMS, CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES, HARM_LEVELS, HARM_RULES } from '../contracts/content.ts'
 
 const personalFields = new WeakSet<z.ZodType>()
 
@@ -153,7 +153,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       does: z.enum(['recall', 'remember']),
       memory: name.nullable(),
       entries: z.array(name).max(1_000),
-      refused: z.enum(['known', 'not_there', 'full', 'hidden', 'marked', 'of_a_person', 'changed']).nullable(),
+      refused: z.enum(['known', 'not_there', 'full', 'hidden', 'harmful', 'marked', 'of_a_person', 'changed']).nullable(),
       input: personal(jsonObject),
       output: personal(jsonObject),
     }),
@@ -431,6 +431,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       place: z.enum(CONTENT_PLACES),
       verdict: z.enum(['pass', 'ask', 'refuse']),
       found: z.array(z.strictObject({ kind: z.enum(CONTENT_KINDS), by: name.optional(), rule: z.enum(CONTENT_RULES), count, paths: places })).max(100),
+      harms: z.array(z.strictObject({ harm: z.enum(CONTENT_HARMS), level: z.enum(HARM_LEVELS), rule: z.enum(HARM_RULES), count, paths: places })).max(CONTENT_HARMS.length).optional(),
       marks: z.array(z.strictObject({ kind: z.enum(CONTENT_MARKS), count, paths: places, by: name.optional() })).max(1_000),
       gaps: z.array(z.strictObject({ kind: z.enum(CONTENT_GAPS), count, paths: places, by: name.optional() })).max(1_000),
       raisesApproval: z.boolean(),

@@ -40,8 +40,8 @@ const CODES: Record<StartRefusal, HttpErrorCode> = {
   budget_over: 'too_many',
 }
 
-export const refusedStart = ({ reason, message, fields, stop }: StartRefused): HttpError =>
-  new HttpError(CODES[reason], message, { reason, ...(fields ? { fields } : {}), ...(reason === 'files_wait' ? { headers: { 'retry-after': '10' } } : {}), ...(stop && overBudget(stop)) })
+export const refusedStart = ({ reason, message, fields, stop, say }: StartRefused): HttpError =>
+  new HttpError(CODES[reason], message, { reason, ...(say !== undefined && { say }), ...(fields ? { fields } : {}), ...(reason === 'files_wait' ? { headers: { 'retry-after': '10' } } : {}), ...(stop && overBudget(stop)) })
 
 /** The name that a caller gives to a request, so that it can send it again after an answer that did not arrive. */
 export function idempotencyKey(request: Request): string | undefined {

@@ -1714,6 +1714,778 @@
                             }
                           ]
                         },
+                        "harm": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "places": {
+                                  "type": "object",
+                                  "properties": {
+                                    "input": {
+                                      "type": "object",
+                                      "properties": {
+                                        "hate": {
+                                          "type": "object",
+                                          "properties": {
+                                            "low": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "medium": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "high": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "low",
+                                            "medium",
+                                            "high"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "threats": {
+                                          "type": "object",
+                                          "properties": {
+                                            "low": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "medium": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "high": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "low",
+                                            "medium",
+                                            "high"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "sexual": {
+                                          "type": "object",
+                                          "properties": {
+                                            "low": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "medium": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "high": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "low",
+                                            "medium",
+                                            "high"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "self_harm": {
+                                          "type": "object",
+                                          "properties": {
+                                            "low": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "medium": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "high": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "low",
+                                            "medium",
+                                            "high"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "required": [
+                                        "hate",
+                                        "threats",
+                                        "sexual",
+                                        "self_harm"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "from_outside": {
+                                      "type": "object",
+                                      "properties": {
+                                        "hate": {
+                                          "type": "object",
+                                          "properties": {
+                                            "low": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "medium": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "high": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "low",
+                                            "medium",
+                                            "high"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "threats": {
+                                          "type": "object",
+                                          "properties": {
+                                            "low": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "medium": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "high": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "low",
+                                            "medium",
+                                            "high"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "sexual": {
+                                          "type": "object",
+                                          "properties": {
+                                            "low": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "medium": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "high": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "low",
+                                            "medium",
+                                            "high"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "self_harm": {
+                                          "type": "object",
+                                          "properties": {
+                                            "low": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "medium": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "high": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "low",
+                                            "medium",
+                                            "high"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "required": [
+                                        "hate",
+                                        "threats",
+                                        "sexual",
+                                        "self_harm"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "to_model": {
+                                      "type": "object",
+                                      "properties": {
+                                        "hate": {
+                                          "type": "object",
+                                          "properties": {
+                                            "low": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "medium": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "high": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "low",
+                                            "medium",
+                                            "high"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "threats": {
+                                          "type": "object",
+                                          "properties": {
+                                            "low": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "medium": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "high": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "low",
+                                            "medium",
+                                            "high"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "sexual": {
+                                          "type": "object",
+                                          "properties": {
+                                            "low": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "medium": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "high": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "low",
+                                            "medium",
+                                            "high"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "self_harm": {
+                                          "type": "object",
+                                          "properties": {
+                                            "low": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "medium": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "high": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "low",
+                                            "medium",
+                                            "high"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "required": [
+                                        "hate",
+                                        "threats",
+                                        "sexual",
+                                        "self_harm"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "to_system": {
+                                      "type": "object",
+                                      "properties": {
+                                        "hate": {
+                                          "type": "object",
+                                          "properties": {
+                                            "low": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "medium": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "high": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "low",
+                                            "medium",
+                                            "high"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "threats": {
+                                          "type": "object",
+                                          "properties": {
+                                            "low": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "medium": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "high": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "low",
+                                            "medium",
+                                            "high"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "sexual": {
+                                          "type": "object",
+                                          "properties": {
+                                            "low": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "medium": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "high": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "low",
+                                            "medium",
+                                            "high"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "self_harm": {
+                                          "type": "object",
+                                          "properties": {
+                                            "low": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "medium": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            },
+                                            "high": {
+                                              "type": "string",
+                                              "enum": [
+                                                "let_through",
+                                                "note",
+                                                "ask",
+                                                "refuse"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "low",
+                                            "medium",
+                                            "high"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "required": [
+                                        "hate",
+                                        "threats",
+                                        "sexual",
+                                        "self_harm"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": [
+                                    "input",
+                                    "from_outside",
+                                    "to_model",
+                                    "to_system"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "away": {
+                                  "type": "string",
+                                  "enum": [
+                                    "wait",
+                                    "go_on"
+                                  ]
+                                },
+                                "says": {
+                                  "type": "object",
+                                  "properties": {
+                                    "self_harm": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string"
+                                      },
+                                      "additionalProperties": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "refused": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string"
+                                      },
+                                      "additionalProperties": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "self_harm",
+                                    "refused"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "tell": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "notPossible": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "too_little_memory",
+                                        "does_not_start",
+                                        "closed"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "places",
+                                "away",
+                                "says",
+                                "tell",
+                                "notPossible"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "harmWords": {
+                          "type": "object",
+                          "properties": {
+                            "self_harm": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "refused": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "self_harm",
+                            "refused"
+                          ],
+                          "additionalProperties": false
+                        },
                         "limits": {
                           "type": "array",
                           "items": {
@@ -1724,7 +2496,8 @@
                               "passwords",
                               "spread",
                               "other_orders",
-                              "own_words"
+                              "own_words",
+                              "harm"
                             ]
                           }
                         }
@@ -1737,6 +2510,8 @@
                         "readable",
                         "shownToPeople",
                         "namesNotPossible",
+                        "harm",
+                        "harmWords",
                         "limits"
                       ],
                       "additionalProperties": false
@@ -59182,6 +59957,9 @@
                 "type": "string"
               },
               "reason": {
+                "type": "string"
+              },
+              "say": {
                 "type": "string"
               },
               "fields": {

@@ -73,3 +73,16 @@ The Agent Runtime holds a small model that finds names of people, postal address
 - Names, and how many people bear them, from Wikidata (https://www.wikidata.org), CC0.
 - How often words are written small in Wikipedia (https://www.wikipedia.org, CC-BY-SA) and in the sentences of Tatoeba (https://tatoeba.org,
   CC-BY 2.0 FR): only counts.
+
+---
+
+The Agent Runtime holds a small model that finds hate, threats, sexual content and signs of self-harm in texts
+(packages/agent-runtime/src/content-checks/harm/model.bin). Nexgile trained it. The file holds numbers and no text. What it learned from:
+
+- "Nemotron-Safety-Guard-Dataset-v3" (https://huggingface.co/datasets/nvidia/Nemotron-Safety-Guard-Dataset-v3), made by NVIDIA, CC-BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/).
+- "Civil Comments" (https://huggingface.co/datasets/google/civil_comments), published by Jigsaw and Google, CC0.
+- "GermEval-2018 Corpus" (https://doi.org/10.11588/data/0B5VML), by Michael Wiegand, Melanie Siegel and Josef Ruppenhofer, CC-BY 4.0.
+- Sentences of Tatoeba (https://tatoeba.org), CC-BY 2.0 FR, and WikiNER and "synthetic_pii_finance_multilingual", both named above.
+- What "multilingual-e5-small" (https://huggingface.co/intfloat/multilingual-e5-small, MIT) says about these sentences after it had learned from
+  the first three. That model is not a part of the product.

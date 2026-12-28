@@ -11,6 +11,7 @@ export const TROUBLES = [
   'budget.used_up',
   'connection.account',
   'connection.refused',
+  'content.harm',
   'event.refused',
   'files.scanner_away',
   'files.virus',
@@ -65,7 +66,7 @@ export const titleOf = (code: string): TextKey => {
 /** The page on which somebody repairs it, as its parts below the area. Null: that is done in the settings, or at another system. */
 export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): { parts: string[]; text: TextKey } | null {
   const [group] = code.split('.')
-  if (code === 'record.wrong' && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
+  if ((code === 'record.wrong' || code === 'content.harm') && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
   if (group === 'release') return about.release ? { parts: ['releases', about.release], text: 'problems.to.release' } : { parts: ['releases'], text: 'problems.to.releases' }
   if (group === 'budget') return { parts: ['cost'], text: 'problems.to.cost' }
   if (group === 'key') return { parts: ['access'], text: 'problems.to.access' }

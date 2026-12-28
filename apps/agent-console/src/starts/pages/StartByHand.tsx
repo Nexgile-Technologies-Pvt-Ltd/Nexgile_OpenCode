@@ -154,6 +154,7 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
           <Notice kind="bad" title={t(refused)}>
             {/* what a check of the area says is in the words of the area */}
             {refusal.reason === 'content_refused' && <p className="break-words">{visible(refusal.message)}</p>}
+            {refusal.say !== null && <p className="mt-2 break-words whitespace-pre-line">{visible(refusal.say)}</p>}
           </Notice>
         )}
         {there !== null && (

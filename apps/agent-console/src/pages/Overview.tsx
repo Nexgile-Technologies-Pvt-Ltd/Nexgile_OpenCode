@@ -55,7 +55,7 @@ function NewParts({ features }: { features: readonly Feature[] }) {
   )
 }
 
-export function Overview({ area }: ConsolePageProps) {
+export function Overview({ area, me }: ConsolePageProps) {
   const { t, language } = useTexts()
   const known = useAnswer('area.get', { params: { area: area.id } })
   const now = useNow()
@@ -76,7 +76,7 @@ export function Overview({ area }: ConsolePageProps) {
       </section>
       {known.data && <p className="mt-6 text-label text-secondary">{t('overview.timeZone', { zone: known.data.timeZone, time: clockIn(language, now, known.data.timeZone) })}</p>}
       {known.data?.features && <NewParts features={known.data.features} />}
-      {known.data && <ContentRules {...known.data.content} />}
+      {known.data && <ContentRules area={area} me={me} content={known.data.content} refresh={() => void known.refresh()} />}
     </Page>
   )
 }

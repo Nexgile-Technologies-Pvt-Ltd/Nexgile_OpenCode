@@ -2,7 +2,7 @@
 import type { PersonNeed } from '@nexgile/agent-spec/changes'
 import type { AgentPackage, ObjectData } from '@nexgile/agent-spec/schema'
 import type { BudgetDesk, BudgetStopTold } from '../budgets/index.ts'
-import type { HidesInName } from '../content-checks/index.ts'
+import type { HarmDesk, HidesInName } from '../content-checks/index.ts'
 import type { Clock, ContentChecks, JsonObject } from '../contracts/index.ts'
 import type { BroughtFiles, FileBeside, Files } from '../files/index.ts'
 import type { RunStart } from '../interpreter/index.ts'
@@ -48,6 +48,8 @@ export interface StartRefused {
   kind: 'refused'
   reason: StartRefusal
   message: string
+  /** For whoever wrote the input, when it can hurt people: where help is, or that a person looks at it (SAF-4). In German or English. */
+  say?: string
   /** What is wrong in the input, by the way to the field: `customer.address`. */
   fields?: Array<{ field: string; message: string; code: FieldCode }>
   /** Of `budget_over`. */
@@ -149,6 +151,8 @@ export interface StartsOptions {
   }
   content: Pick<ContentChecks, 'check'>
   hidesInName: HidesInName
+  /** Whom to tell and what to say when an input can hurt people. Left out: what holds until an area writes something else. */
+  harm?: HarmDesk
   /** The keys of the Runtime, for the digest of an input or of a name that holds something hidden. */
   keys: RuntimeKeys
   clock: Pick<Clock, 'now'>

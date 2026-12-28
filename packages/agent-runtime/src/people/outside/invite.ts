@@ -45,7 +45,7 @@ function withoutSigns<T extends Json>(value: T): T {
 
 /**
  * The words of an email and of the page leave the company, so they go through the checks of the area before anything of them is kept. When a
- * rule refuses them, nobody outside is asked, and the people of the area get the email that only says that something waits.
+ * rule refuses them or wants a person to look first, nobody outside is asked, and the people of the area get the email that only says that something waits.
  */
 export async function lookedAt<R extends With>(deps: Pick<PeopleDeps, 'content' | 'outside'>, { areaId, caseId }: RunScope, request: R): Promise<Looked<R>> {
   const { mail, outside, ...rest } = request
@@ -54,7 +54,8 @@ export async function lookedAt<R extends With>(deps: Pick<PeopleDeps, 'content' 
   if (!deps.outside?.isOn(areaId)) return without
   const words = { mail: mail ? { subject: mail.subject, text: mail.text } : null, people: (outside?.people ?? []).map(({ subject, text, page, fields }) => ({ subject, text, page, fields: fields ?? null })) }
   const { value, ...note } = await deps.content.check({ areaId, caseId, place: 'to_system', value: words as unknown as JsonObject })
-  if (note.verdict === 'refuse') return { ...without, note }
+  // nobody can be asked whether it may leave: whoever decides that is in the area, and gets the question itself
+  if (note.verdict !== 'pass') return { ...without, note }
   const checked = withoutSigns(value) as unknown as { mail: Pick<AskedMail, 'subject' | 'text'> | null; people: Array<Pick<AskedOutside['people'][number], 'subject' | 'text' | 'page'> & { fields: AskedOutside['people'][number]['fields'] | null }> }
   return {
     note,

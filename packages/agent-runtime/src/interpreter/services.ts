@@ -4,6 +4,7 @@ import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema
 import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CaseFiles, RulesInUse } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { SourceAnswers } from '../knowledge/index.ts'
+import type { HarmDesk } from '../content-checks/harm/desk.ts'
 import type { ContentNote } from '../content-checks/note.ts'
 import type {
   ActionGateway, Approvals, Clock, ContentChecks, DurableEngine, Json, JsonObject, ModelClient, Problem, Questions, RunEvent, RunRecord, RunScope, SeenBy, Stops, Time,
@@ -249,6 +250,8 @@ export interface InterpreterServices {
   questions: Questions
   approvals: Pick<Approvals, 'withdraw'>
   content: ContentChecks
+  /** Whom to ask and what to say when a text can hurt people. Left out: the words and the role that hold until an area names others. */
+  harm?: HarmDesk
   stops: Stops
   /** The right to change an object, which one agent hands over to its helper. */
   rights: Pick<WriteRights, 'give' | 'takeBack'>

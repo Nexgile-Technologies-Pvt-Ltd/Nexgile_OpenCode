@@ -9,6 +9,8 @@ import { personNeedOf } from '@nexgile/agent-spec/changes'
 import { type CheckedExpression, evaluate, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, withFilesAs } from '@nexgile/agent-spec/schema'
 import { OverBudget, toldOf } from '../budgets/index.ts'
+import { harmDesk } from '../content-checks/harm/desk.ts'
+import { wordsForHarms } from '../content-checks/harm/held.ts'
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { type BroughtFiles, fieldOf, type FileFieldProblem, fileIdsIn, type FilePlace, filePlaces, fileProblems, isWaiting, withFilesBeside } from '../files/index.ts'
@@ -16,6 +18,7 @@ import { CannotRun, nameOfCase, type RunStart, shortened } from '../interpreter/
 import { spelled } from '../ledger/key.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
+import { tellOfRefused } from '../people/harm.ts'
 import {
   addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, type FileGiver, type FileRow, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, giveFilesToRun, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
   type TriggerEventRow, type TriggerKind,
@@ -457,7 +460,14 @@ export class Starts {
     const value = withNumbers(workflow.input, checked, files)
     const hides = note.found.length > 0
     if (note.verdict === 'refuse') {
-      return { hides, refusal: await this.refuse(asked, row.id, 'content_refused', note.refusedBy ? `The check "${note.refusedBy.name}" does not let this input in: ${note.refusedBy.reason}` : 'The rules of the area do not let this input in.') }
+      const harms = (note.harms ?? []).filter(({ rule }) => rule === 'refuse')
+      const why = harms.length > 0 ? `The rules of the area do not let this input in, because it has ${wordsForHarms(harms)}.` : 'The rules of the area do not let this input in.'
+      const refusal = await this.refuse(asked, row.id, 'content_refused', note.refusedBy ? `The check "${note.refusedBy.name}" does not let this input in: ${note.refusedBy.reason}` : why)
+      if (harms.length === 0) return { hides, refusal }
+      const { store, clock, harm = harmDesk() } = this.options
+      // a trial is of whoever tries it, and nobody is in danger
+      if (!asked.isTrial) await store.inArea(areaId, (tx) => tellOfRefused(tx, { from: { trigger: row.id }, by: asked.by.kind === 'person' ? asked.by.id : null, harms, tells: harm.tells(areaId), at: clock.now() }), 'starts.harm')
+      return { hides, refusal: { ...refusal, say: harm.answer(areaId, harms, JSON.stringify(input)) } }
     }
     // Lists, logs and searches show the key of a case to people who may not see its values
     if ((await content.check({ areaId, caseId, place: 'input', value: key })).value !== key) {

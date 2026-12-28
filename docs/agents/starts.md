@@ -88,7 +88,7 @@ The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case
 | `input_wrong` | 400 | Repair the fields of `error.fields` |
 | `no_case_key` | 400 | Give the fields of `error.fields` a value: `case.key` is made of them. Without `fields`, the workflow makes the key of something else |
 | `case_key_hidden` | 400 | Let the workflow make the key of another field |
-| `content_refused` | 400 | The rules of the area do not let this input in |
+| `content_refused` | 400 | The rules of the area do not let this input in. When it is [a text that hurts people](harmful-content.md), `say` holds the words of the area for whoever sent it |
 | `header_wrong` | 400 | [A header that goes on to a system](#headers-that-go-on-to-the-systems) has a line break or another sign that no header holds, more than 1,000 characters, or something that the area hides |
 | `say_which` | 400 | Name `package` or `trigger` |
 | `no_such_workflow` | 404 | No active release has it, or it has no start for you |

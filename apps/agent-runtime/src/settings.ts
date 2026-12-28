@@ -9,8 +9,8 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
 import { BUDGET_ID, type Budgets, budgetSchema } from '@nexgile/agent-runtime/budgets'
-import { LONGEST_READABLE, parseContentPolicy, READABLE_MOST, SHAPES_FOR_PEOPLE, TOPIC_RULES, whyNoPattern, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
-import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
+import { HARM_ANSWERS, harmLevels, isInOrder, LONGEST_READABLE, parseContentPolicy, READABLE_MOST, SHAPES_FOR_PEOPLE, TOPIC_RULES, whyNoPattern, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
+import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { networkSettings, type NetworkSettings, plainHost } from '@nexgile/agent-runtime/http'
 import { labelProblems, labelsOfModels, modelSettings, type ModelSettings, PART_MODELS } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
@@ -61,7 +61,7 @@ export interface AreaSettings {
   recordDays: number | null
   /** For how many days the Runtime keeps what an agent has read, to compare it before something is changed. */
   observationDays: number
-  /** What happens with personal data, keys and hidden orders in texts. */
+  /** What happens with personal data, keys and hidden orders in texts, and with texts that can hurt people. */
   content: ContentPolicy
   /** The business systems that its agents and workflows may call, by the names that packages use. */
   connections: ConnectionSettings[]
@@ -345,7 +345,21 @@ const topic = z.strictObject({
   places: z.array(z.enum(CONTENT_PLACES)).min(1).optional(),
   then: z.enum(TOPIC_RULES).default('refuse'),
 })
-/** What happens with personal data, keys and hidden orders in texts. */
+/** One rule for every level, or one from a level on: `medium: refuse` lets a low one through. */
+const harmRule = z.union([z.enum(HARM_RULES), partly(HARM_LEVELS, z.enum(HARM_RULES)).refine((levels) => Object.keys(levels).length > 0, 'names no level').refine((levels) => isInOrder(harmLevels(levels)), 'treats a worse text with less care than one of a lower level')], {
+  error: `is one of ${HARM_RULES.join(', ')}, or one of them for each of ${HARM_LEVELS.join(', ')}`,
+})
+const LONGEST_ANSWER = 2_000
+const answerText = z.string().trim().refine((text) => text.length >= 20, 'has fewer than 20 characters: somebody reads it who may be in danger').max(LONGEST_ANSWER)
+/** Hate, threats, sexual content and self-harm (SAF-4). An empty one looks for self-harm alone. */
+const harm = z.strictObject({
+  places: partly(CONTENT_PLACES, partly(CONTENT_HARMS, harmRule)).optional(),
+  away: z.enum(['wait', 'go_on']).optional(),
+  /** One text for everybody, or one for each language: `de`, `en`, and `any` for all others. */
+  says: partly(HARM_ANSWERS, z.preprocess((given) => (typeof given === 'string' ? { any: given } : given), z.record(z.string().regex(/^(?:[a-z]{2,3}|any)$/, 'is not a language, such as de, en or any'), answerText).refine((texts) => Object.keys(texts).length > 0, 'has no text'))).optional(),
+  tell: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(20).refine((roles) => roles.length > 0, 'names nobody').optional(),
+})
+/** What happens with personal data, keys and hidden orders in texts, and with texts that can hurt people. */
 export const contentSchema = z
   .strictObject({
     places: partly(CONTENT_PLACES, partly(CONTENT_SHAPES, z.enum(CONTENT_RULES))).optional(),
@@ -355,6 +369,7 @@ export const contentSchema = z
     readable: z.array(z.string().trim().min(2, 'has fewer than 2 characters').max(LONGEST_READABLE, `has more than ${LONGEST_READABLE} characters`)).max(READABLE_MOST).optional(),
     shownToPeople: z.array(z.enum(SHAPES_FOR_PEOPLE)).refine((kinds) => new Set(kinds).size === kinds.length, 'names a kind twice').optional(),
     outsideCheckFails: z.enum(['approval', 'note', 'refuse']).optional(),
+    harm: harm.nullable().optional(),
   })
   .nullish()
   .transform(parseContentPolicy)

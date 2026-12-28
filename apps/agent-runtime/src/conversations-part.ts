@@ -2,6 +2,7 @@
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Talks } from '@nexgile/agent-runtime/channels'
+import type { HarmDesk } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
 import { Conversations, type ConversationsOptions, LiveTalks, talksOf } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
@@ -37,6 +38,7 @@ export interface ConversationsBase {
   store: Store
   releases: ConversationsOptions['releases']
   content: ContentChecks
+  harm: HarmDesk
   engine: PostgresEngine
   workflows: Pick<Workflows, 'cancel'>
   line: StartLine
@@ -49,10 +51,10 @@ export interface ConversationsBase {
   runtime(): Runtime
 }
 
-export function createConversations({ settings, areaSettings, connectionsNow, store, releases, content, engine, workflows, line, clock, files, live, budgets, log, runtime }: ConversationsBase): { conversations: Conversations; part: Part } {
+export function createConversations({ settings, areaSettings, connectionsNow, store, releases, content, harm, engine, workflows, line, clock, files, live, budgets, log, runtime }: ConversationsBase): { conversations: Conversations; part: Part } {
   const areas = new Map(settings.areas.map((area) => [area.id, area]))
   const conversations = new Conversations({
-    store, releases, content, keys: settings.encryptionKeys, clock, engine, files, budgets, ...line,
+    store, releases, content, harm, keys: settings.encryptionKeys, clock, engine, files, budgets, ...line,
     passesOn: headersPassedOn(connectionsNow),
     // an area that was closed keeps what it has until its time is over
     settingsOf: (id) => ({ releaseDays: areas.get(id)?.conversations.releaseDays ?? CONVERSATION_DAYS, recordDays: areas.get(id)?.recordDays ?? null, shownToPeople: areaSettings.of(id, 'content').shownToPeople }),
