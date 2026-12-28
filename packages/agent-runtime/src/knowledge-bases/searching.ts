@@ -13,7 +13,7 @@ import { dayOf } from '../ledger/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { EARLIER_SETTINGS, type FoundPart, MOST_PARTS_ASKED, type NotSorted, settingsProblem, type WithoutMeaning } from '../search/index.ts'
 import {
-  type AreaTx, type BaseDocumentRow, type BaseRow, draftCostOf, dropRebuild, findKnownQuestion, getArea, getPersonInArea, getRebuild, getVersion, listAreaPeople, type MadeBy, makeSettingsVersion, type Mark, needsRebuild, type RebuildProgress, rebuildProgress, type RebuildRow, type SearchSettings, setFirstSettings, setRebuild, type Store,
+  type AreaTx, type BaseDocumentRow, type BaseRow, draftCostOf, dropRebuild, findKnownQuestion, getArea, getPersonInArea, getRebuild, getVersion, listAreaPeople, type MadeBy, makeSettingsVersion, type Mark, needsRebuild, type RebuildProgress, rebuildProgress, type RebuildRow, type SearchSettings, setFirstSettings, setRebuild, type Store, versionTimes,
 } from '../store/index.ts'
 import { baseFor, BaseRefused, editionFor } from './allowed.ts'
 import { approvedOn } from './approval.ts'
@@ -43,7 +43,7 @@ export interface HowItSearches {
 }
 
 export interface FoundInBase extends Pick<FoundPart, 'place' | 'text' | 'by' | 'inWords' | 'inMeaning' | 'likeness' | 'score'> {
-  document: Pick<BaseDocumentRow, 'id' | 'name' | 'title'> & { address: string | null; version: string }
+  document: Pick<BaseDocumentRow, 'id' | 'name' | 'title'> & { address: string | null; version: string; /** When this version came. Null: the base does not keep it any more. */ at: Date | null }
   /** The number of the part in its document. */
   number: number
   /** The names of others with the same text. */
@@ -189,7 +189,8 @@ export class BaseSearching {
     const by = own.by ?? (settings === null ? 'both' : undefined)
     const { answer, draft, notDrafted, limit: given } = await askBase(this.parts, { areaId, base: id, version: edition, settings, reader, question, day, isForDecision, isTry: tries !== undefined, ...(where && { where }), ...(by !== undefined && { by }), ...(limit !== undefined && { limit }), ...(signal && { signal }) })
     if (!answer) return { ...nothing, version: edition, draft, notDrafted }
-    const shown = shownFor(question, known?.marks ?? [])
+    const numbers = [...answer.parts, ...answer.under, ...answer.alike].map(({ of }) => Number(of.about.version))
+    const shown = shownFor(question, known?.marks ?? [], await store.inArea(areaId, (tx) => versionTimes(tx, id, [...new Set(numbers)]), 'bases.found'))
     const { underCount, without, sortedBy, notSorted, ms } = answer
     const { chosen } = choose(answer, given, isForDecision)
     return { version: edition, mayNot: false, known: known?.id ?? null, parts: chosen.map(shown), more: answer.more || answer.parts.length > chosen.length, isHeld, under: answer.under.map(shown), underCount, alike: answer.alike.map(shown), without, sortedBy, notSorted, draft, notDrafted, ms: Math.round(ms) }
@@ -251,13 +252,13 @@ const tokenOf = ({ settings }: Pick<BaseRow, 'settings'>, rebuild: RebuildRow | 
   createHash('sha256').update(JSON.stringify([settings, rebuild?.settings ?? null, rebuild?.madeAt.toISOString() ?? null])).digest('hex').slice(0, 24)
 
 /** Each part with the words of the question that stand in it, and with what somebody has said of it. */
-function shownFor(question: string, marks: readonly Mark[]): (part: FoundPart) => FoundInBase {
+function shownFor(question: string, marks: readonly Mark[], times: ReadonlyMap<number, Date>): (part: FoundPart) => FoundInBase {
   const words = [...new Set(tellingWords(searchWords(question)))]
   const finder = new Finder(words)
   return ({ of, alsoIn, number, place, text, by, inWords, inMeaning, likeness, score }) => ({
     number, place, text, by, inWords, inMeaning, likeness, score, alsoIn: alsoIn.map(({ name }) => name),
     words: [...finder.countIn(wordsOf(`${of.title} ${place} ${text}`)).keys()].sort((a, b) => a - b).map((at) => words[at]!),
     is: saidOfPart(marks, { names: [of.name, ...alsoIn.map(({ name }) => name)], text }),
-    document: { id: of.id, name: of.name, title: of.title, address: (of.about.address ?? null) as string | null, version: String(of.about.version) },
+    document: { id: of.id, name: of.name, title: of.title, address: (of.about.address ?? null) as string | null, version: String(of.about.version), at: times.get(Number(of.about.version)) ?? null },
   })
 }

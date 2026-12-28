@@ -153,7 +153,7 @@ const HowSearched = z.object({
   seen: z.string(),
 })
 const Found = z.object({
-  document: z.object({ name: z.string(), title: z.string(), address: z.string().nullable(), version: z.int() }),
+  document: z.object({ name: z.string(), title: z.string(), address: z.string().nullable(), version: z.int(), /** When this version came. Null: the base does not keep it any more. */ at: Time.nullable() }),
   /** Of the part in its document, from 1. */
   number: z.int(),
   place: z.string(),
@@ -295,7 +295,7 @@ async function versionsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, 
 const documentOf = ({ name, title, about, parts, words, readers }: BaseDocumentRow, seesReaders: boolean): z.input<typeof Document> => ({
   name, title, address: about.address, changedOn: about.changedAt, version: Number(about.version), type: about.type, bytes: about.bytes, parts, words, notes: about.notes, noticed: about.noticed, isInPart: about.isInPart, fields: about.fields, said: Object.keys(about.set), ...(seesReaders && { readers }),
 })
-const foundOf = ({ document: { name, title, address, version }, ...part }: FoundInBase): z.input<typeof Found> => ({ document: { name, title, address, version: Number(version) }, ...part })
+const foundOf = ({ document: { name, title, address, version, at: cameAt }, ...part }: FoundInBase): z.input<typeof Found> => ({ document: { name, title, address, version: Number(version), at: cameAt }, ...part })
 /** What is left out stays as it is, and so does what was sent without a value. */
 export const named = (changed: { [Name in keyof SearchSettings]?: SearchSettings[Name] | undefined }): Partial<SearchSettings> => Object.fromEntries(Object.entries(changed).filter(([, value]) => value !== undefined))
 async function howOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, { rebuild, ...how }: HowItSearches): Promise<z.input<typeof HowSearched>> {

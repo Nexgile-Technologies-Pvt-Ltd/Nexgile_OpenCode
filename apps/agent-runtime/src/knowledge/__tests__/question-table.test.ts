@@ -81,6 +81,6 @@ describe('what somebody takes away', () => {
     expect(new Set(german.map((line) => line.split(';').length))).toEqual(new Set([15]))
   })
   test('settings are said by their names, and conditions as they are', () => {
-    expect(settingsText({ by: 'words', where: [{ field: 'country', is: 'any_of', values: ['AT'], today: false, orEmpty: false }] })).toBe('by=words, where=[{"field":"country","is":"any_of","values":["AT"],"today":false,"orEmpty":false}]')
+    expect(settingsText({ by: 'words', where: [{ field: 'country', is: 'one_of', values: ['AT'], today: false, orEmpty: false }] })).toBe('by=words, where=[{"field":"country","is":"one_of","values":["AT"],"today":false,"orEmpty":false}]')
   })
 })

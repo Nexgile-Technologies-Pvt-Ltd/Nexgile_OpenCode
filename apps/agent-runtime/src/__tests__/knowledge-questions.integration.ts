@@ -77,7 +77,7 @@ describe('with the switch on', () => {
     const search = `${BASES}/${base}/search`
     const found = await good(as('eddie', 'POST', search, { question: 'What is the refund for a night?', tries: { by: 'words' } }))
     expect(found).toMatchObject({ version: 1, isHeld: false, mayNot: false, known: null })
-    expect(found.parts[0]).toMatchObject({ number: 1, words: ['refund', 'night'], is: null, document: { name: 'limits', version: 1 } })
+    expect(found.parts[0]).toMatchObject({ number: 1, words: ['refund', 'night'], is: null, document: { name: 'limits', version: 1, at: expect.stringMatching(/^2\d{3}-/) } })
 
     const seen = { document: 'limits', version: 1, part: 1 }
     const mark = (body: object, who: Who = 'eddie') => as(who, 'PUT', `${BASES}/${base}/questions/mark`, { question: 'What is the refund for a night?', ...seen, ...body })

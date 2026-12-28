@@ -882,6 +882,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   deleteBase: { call: (tx) => store.deleteBase(tx, BASE), answer: undefined },
   getVersion: { call: (tx) => store.getVersion(tx, 'rules', 1), answer: null },
   listVersions: { call: (tx) => store.listVersions(tx, 'rules'), answer: [] },
+  versionTimes: { call: async (tx) => [...(await store.versionTimes(tx, 'rules', [1, 2]))], answer: [] },
   noteBaseTold: { call: (tx) => store.noteBaseTold(tx, 'rules', 'waits', BASE_MESSAGE), answer: undefined },
   getBaseOfMessage: { call: (tx) => store.getBaseOfMessage(tx, BASE_MESSAGE), answer: null },
   withdrawApproval: { call: (tx) => store.withdrawApproval(tx, 'rules', 1, { by: 'p', at, note: 'No.' }), answer: undefined },
