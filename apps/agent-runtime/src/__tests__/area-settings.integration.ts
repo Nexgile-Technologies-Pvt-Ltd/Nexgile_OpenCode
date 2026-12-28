@@ -192,6 +192,23 @@ describe('two administrators', () => {
     }
     expect(program.runtime.areaSettings.of('finance', 'confirmWithinDays')).toBe(3)
   })
+
+  test('an area that is stopped: a change is taken and works, the stop stays, and lifting it changes no setting', async () => {
+    const t = await createInstallation(lines())
+    installed.push(t)
+    t.env.MODEL_KEY = SECRET
+    const program = await t.start({ parts: ({ areaSettingsPart, stopKeeper }) => [areaSettingsPart, stopKeeper] })
+    const [ada, otto] = [await addPerson(program, 'Ada', { finance: ['administrator'] }), await addPerson(program, 'Otto', { finance: ['operator'] })]
+    const stops = '/api/v1/areas/finance/stops'
+    const { body: { stop } } = await call(program, otto, 'POST', stops, { covers: 'area', id: null, form: 'pause', reason: 'We look at it' })
+    const held = (await call(program, ada, 'GET', stops)).body.stops
+    expect(held).toMatchObject([{ stopId: stop.stopId, covers: 'area' }])
+    expect((await set(program, ada, 'observationDays', 30)).body).toMatchObject({ state: 'changed', number: 1 })
+    expect(program.runtime.areaSettings.of('finance', 'observationDays')).toBe(30)
+    expect((await call(program, ada, 'GET', stops)).body.stops).toEqual(held)
+    expect((await call(program, otto, 'DELETE', `${stops}/${stop.stopId}`, { reason: 'Looked at' })).status).toBe(204)
+    expect([(await call(program, ada, 'GET', stops)).body.stops, program.runtime.areaSettings.of('finance', 'observationDays')]).toEqual([[], 30])
+  })
 })
 
 describe('two copies of the program with one database', () => {

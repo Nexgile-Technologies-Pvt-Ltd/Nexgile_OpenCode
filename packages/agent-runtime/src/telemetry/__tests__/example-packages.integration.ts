@@ -170,7 +170,9 @@ async function send(): Promise<void> {
 
 describe('the example packages', () => {
   test('are those that this test runs', () => {
-    expect(EXAMPLES).toEqual(['complaints', 'credit', 'everything', 'helpdesk', 'refund', 'smallest'])
+    // these three add nothing that is sent: a chat, judges, which only the tests ask, and a ready connection, which is one over HTTP by then
+    const others = ['helpdesk', 'judges', 'tasks']
+    expect(EXAMPLES).toEqual(['complaints', 'credit', 'everything', 'refund', 'smallest', ...others].sort())
   })
 
   test('run, and none of 20 values of the business is in what goes to the collector', async () => {
