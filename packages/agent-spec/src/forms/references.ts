@@ -1,4 +1,5 @@
 /** What a person can choose for a value or an expression at one place: a field of the input, or what a step before gives. */
+import type { KnownSystems } from '../apps/index.ts'
 import type { PackageFiles } from '../files/read.ts'
 import { Here, withText } from '../hints/here.ts'
 import { columnsAt } from '../hints/names.ts'
@@ -26,10 +27,10 @@ export interface Reference {
  * Those that fit stand first, and among them the ones with the name of the field. A whole group is seldom meant, so it comes after single
  * values. The rest keeps its order: the step right before first.
  */
-export function referencesFor(files: PackageFiles, file: string, path: StepPath): Reference[] {
-  const now = hereIn(files, file)
+export function referencesFor(files: PackageFiles, file: string, path: StepPath, systems?: KnownSystems): Reference[] {
+  const now = hereIn(files, file, systems)
   if (!now) return []
-  const here = new Here(files, now.part, now.id, withText(now.file, path))
+  const here = new Here(files, now.part, now.id, withText(now.file, path), systems)
   const rows = columnsAt(here, path)
   if (rows) return referencesInRows(rows)
   const found = around(here, path)

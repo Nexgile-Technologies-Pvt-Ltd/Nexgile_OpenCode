@@ -8,6 +8,7 @@ import { createContext, useContext, useEffect, useId, useMemo, useRef, useState,
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, ChevronRight, CircleHelp, Plus, X } from 'lucide-react'
 import { formAt, isSettled, isWord, newEntry, textOfValue, valueInWay, waysOfEntry, type FormField } from '@nexgile/agent-spec/forms'
+import type { KnownSystems } from '@nexgile/agent-spec/apps'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { FIELD_NAME_PATTERN, ID_PATTERN, type Json, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
@@ -39,6 +40,8 @@ export interface FormContext {
   hasConnections?: boolean
   /** The same for knowledge bases. */
   hasBases?: boolean
+  /** What is known about the ready connections: their names, and what the systems of this package can do. */
+  systems?: KnownSystems
   /** Fields that the page shows in its own way, or not at all. */
   isHidden?(path: StepPath, field: FormField): boolean
   /** What the page shows below a field, such as how somebody will read it. */
@@ -219,7 +222,7 @@ function Input({ field, label, id = '', first, last, opened, isRoot, asksWay, de
 
 function Value({ field, label, id, first, last, opened, describedBy, isWrong, isInWay }: Omit<InputProps, 'id' | 'isRoot'> & { id: string; isInWay?: boolean }) {
   const { t } = useTranslation()
-  const { part, files, file, disabled, onSet, titles = NO_TITLES, asTyped, hasConnections, hasBases } = useForm()
+  const { part, files, file, disabled, onSet, titles = NO_TITLES, asTyped, hasConnections, hasBases, systems } = useForm()
   const { input, value, path, takes } = field
   // Below the choice of a form, and in a file that is one text, no label stands beside the control
   const control = { id, label: isInWay || path.length === 0 ? label : undefined, describedBy, isWrong, disabled, asTyped }
@@ -227,7 +230,7 @@ function Value({ field, label, id, first, last, opened, describedBy, isWrong, is
   const set = (next: Json | undefined) => onSet(path, next === '' || next === undefined ? (field.isMark || isInWay ? '' : undefined) : next, label)
   const given = useFilesIn(field)
   const isReference = takes !== undefined && typeof value === 'string' && value.includes('${')
-  const choose = takes && !disabled && <ValueChoice files={files} file={file} field={field} label={label} titles={titles} onChoose={(text) => onSet(path, text, label)} />
+  const choose = takes && !disabled && <ValueChoice files={files} systems={systems} file={file} field={field} label={label} titles={titles} onChoose={(text) => onSet(path, text, label)} />
   const asText = (form: Parameters<typeof TextInput>[0]['form'], most?: number) => <TextInput {...control} form={form} example={form === 'expression' && !DECIDES.has(String(path.at(-1))) ? '${input.amount}' : undefined} most={most} isLong={path.length === 0} value={typeof value === 'string' ? value : isEmpty(value) ? '' : textOfValue(value)} onCommit={set} />
   const isOffered = (kind: unknown): boolean => {
     const needs = kindNeeds(part, path, kind)
@@ -296,7 +299,12 @@ function Name({ field: { value, isRequired }, input, onCommit, ...control }: Con
     <div className="flex min-w-0 items-center gap-2">
       <select
         {...(({ id, label: own, disabled, describedBy, isWrong }) => ({ id, disabled, 'aria-label': own, 'aria-describedby': describedBy, 'aria-invalid': isWrong || undefined }))(control)} value={name} className={`${CONTROL} select-long-label h-9 truncate`}
-        onChange={({ target }) => (target.value.startsWith(NEW) ? onNew!(input.of[Number(target.value.slice(NEW.length))]!.part, (id) => onCommit(input.of[Number(target.value.slice(NEW.length))]!.before + id)) : onCommit(target.value || undefined))}
+        onChange={({ target: { value: chosen } }) => {
+          if (!chosen.startsWith(NEW)) return void onCommit(chosen || undefined)
+          // The new one gets its name later, when the list shows the old choice again
+          const made = input.of[Number(chosen.slice(NEW.length))]!
+          onNew!(made.part, (id) => onCommit(made.before + id))
+        }}
       >
         {(name === '' || !isRequired) && <option value="" disabled={isRequired}>{t(isRequired ? 'studio.form.choose' : 'studio.form.notSaid')}</option>}
         {name !== '' && !isThere && <option value={name}>{t('studio.form.missing', { name })}</option>}
@@ -482,8 +490,8 @@ function Single({ field, label }: { field: FormField; label: string }) {
 /** The next entry of a list of simple values. It is written as soon as it says something. */
 function NewSimple({ path, index, label, onDone }: { path: StepPath; index: number; label: string; onDone(): void }) {
   const form = useForm()
-  const { files, file } = form
-  const field = useMemo(() => formAt(files, file, [...path, index]), [files, file, path, index])
+  const { files, file, systems } = form
+  const field = useMemo(() => formAt(files, file, [...path, index], systems), [files, file, path, index, systems])
   if (!field) return null
   return (
     <Context.Provider value={{ ...form, onSet: (at, value, name) => {
@@ -499,7 +507,7 @@ const NAME_FORMS = { id: ID_PATTERN, field_name: FIELD_NAME_PATTERN, any: /^[^\p
 
 function Named({ field, input, label }: { field: FormField; input: Extract<FormField['input'], { kind: 'named' }>; label: string }) {
   const { t } = useTranslation()
-  const { files, file, disabled, onSet } = useForm()
+  const { files, file, disabled, onSet, systems } = useForm()
   const keyOf = useKeyOf()
   const labelOf = useLabel()
   const id = useId()
@@ -521,7 +529,7 @@ function Named({ field, input, label }: { field: FormField; input: Extract<FormF
     const problem = problemOf(wanted)
     setWrong(problem)
     if (problem) return
-    const made = formAt(files, file, [...path, wanted])
+    const made = formAt(files, file, [...path, wanted], systems)
     // Only what has several forms or fields of its own can begin empty
     onSet([...path, wanted], made && (made.ways.length > 0 || made.input.kind === 'group') ? {} : '', label)
     setName('')

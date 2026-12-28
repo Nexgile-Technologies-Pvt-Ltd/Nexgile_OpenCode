@@ -38,6 +38,7 @@ changes the lines that it is about, and comments, the order and fields that this
   decision is filled in for the person.
 - **What a step uses**, such as its action, opens beside it with the arrow behind the choice, and so do the business system and the object
   behind the action. **All parts** lists everything that the project has, and makes more of it.
+  With **Ready connections** there, an action, a read or a start comes [from the catalogue of systems](ready-connections.md#choosing-it-in-studio).
 - **A new action** asks four questions: what it may change, how much it may do, who has to say yes before, and what happens when it fails. Each
   one is open until a person has answered it, and no answer is filled in. The step can be saved before; the check has a finding for each
   open question that a release cannot do without. The first three answers belong to the action, so they hold for every step that uses it, and

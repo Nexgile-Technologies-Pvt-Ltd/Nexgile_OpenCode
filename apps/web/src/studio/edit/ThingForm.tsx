@@ -9,6 +9,7 @@ import { titlesOf } from '../canvas/facts'
 import { isError, pictureOf } from '../canvas/picture'
 import { FieldForm, type FieldFormProps } from '../form/FieldForm'
 import { isOfOtherKind } from '../form/labels'
+import { followsOf } from '../ready/systems'
 import { ABOUT_RIGHTS } from './AllowIt'
 import { isAboutMail, MailPreview } from './MailPreview'
 import type { Editing } from './use-editing'
@@ -30,12 +31,12 @@ export interface ThingFormProps extends Pick<FieldFormProps, 'first' | 'last' | 
 const NEXT_TO_LAST = ['description'] as const
 export function ThingForm({ editing, file, path, step, title, onOpen, onNew, onRenamed, first = ['title'], last = NEXT_TO_LAST, opened, isHidden, asksWay }: ThingFormProps) {
   const { t } = useTranslation()
-  const { files, findings, run, isLocked, hasMails, hasConnections, hasBases } = editing
+  const { files, findings, run, isLocked, hasMails, hasConnections, hasBases, systems } = editing
   const { part } = partOfPath(file)!
   // The path is a new list each time the page is drawn
   const place = path.join('.')
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const field = useMemo(() => formAt(files, file, path), [files, file, place])
+  const field = useMemo(() => formAt(files, file, path, systems), [files, file, place, systems])
   const problems = useMemo(() => {
     const found = new Map<string, string>()
     for (const finding of findings) if (finding.file === file && isError(finding) && !ABOUT_RIGHTS.has(finding.code) && !found.has(finding.path.join('.'))) found.set(finding.path.join('.'), finding.message)
@@ -48,14 +49,14 @@ export function ThingForm({ editing, file, path, step, title, onOpen, onNew, onR
     const own = at.slice(path.length)
     const set = { do: 'setField', file, ...(step === undefined ? { path: at } : { step, path: own }), ...(value !== undefined && { value }) } as const
     // Nothing takes a final action back, so that is no second question
-    const follows = part === 'actions' && own.join('.') === 'effect' && value === 'final' ? [{ do: 'setField' as const, file, path: ['undo'], value: null }] : []
+    const follows = part === 'actions' && own.join('.') === 'effect' && value === 'final' ? [{ do: 'setField' as const, file, path: ['undo'], value: null }] : followsOf(files, systems, { part, file }, at, value).map((one) => ({ do: 'setField' as const, file, ...one }))
     const done = run([set, ...follows], t(value === undefined ? 'studio.edit.did.taken' : 'studio.edit.did.changed', { field: label, title }))
     if (done && own.length === 1 && own[0] === (part === 'skills' ? 'name' : 'id') && typeof value === 'string') onRenamed(value)
     return done !== null
   }
   return (
     <FieldForm
-      field={field} title={title} files={files} file={file} part={part} titles={titles} hasConnections={hasConnections} hasBases={hasBases} disabled={isLocked} first={first} last={[...last, 'id']} opened={opened} onSet={onSet} onOpen={onOpen} onNew={onNew} asksWay={asksWay}
+      field={field} title={title} files={files} file={file} part={part} titles={titles} hasConnections={hasConnections} hasBases={hasBases} systems={systems} disabled={isLocked} first={first} last={[...last, 'id']} opened={opened} onSet={onSet} onOpen={onOpen} onNew={onNew} asksWay={asksWay}
       // What the package has shows in any case: it holds, whatever is offered here
       isHidden={(at, one) => (isHidden?.(at, one) ?? false) || (one.value === undefined && ((!hasMails && isAboutMail(part, at, path)) || (kind !== undefined && isOfOtherKind(at.at(-1), kind))))}
       below={(at) => hasMails && at.at(-1) === 'mail' && isAboutMail(part, at, path) && <MailPreview model={editing.model} file={file} path={at} />}

@@ -4,12 +4,12 @@
  *
  * The address keeps what is open (`?workflow=&step=&thing=`), so a link and the way back open it again.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Boxes, Plus, Workflow, X } from 'lucide-react'
 import { clipOf, readClip, tryMoves, type Command, type EditProblem } from '@nexgile/agent-spec/edit'
 import { lookAt } from '@nexgile/agent-spec/files'
-import { filePath, STEP_KINDS, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
+import { filePath, STEP_KINDS, type Json, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
 import { STUDIO_MAP_KINDS } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -37,11 +37,14 @@ import { useNotes } from '../notes/use-notes'
 import { studioProjectPath } from '../paths'
 import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
+import { headFor, takeAction, takeStart } from '../ready/take'
+import type { Adding } from '../ready/TakeIn'
+import type { Wanted } from '../ready/ReadyDialog'
 import type { TriesOf } from '../reshape/use-values'
 import { queryOf } from '../try/place'
 import { EditNotes, EditTools } from './EditNotes'
 import { MoveToDialog } from './MoveToDialog'
-import { idOf, newStep, newThing, today } from './new-things'
+import { newStep, newThing, today } from './new-things'
 import { NewStepPanel } from './NewStepPanel'
 import { NewThingDialog } from './NewThingDialog'
 import { PANEL_BUTTON } from './panel'
@@ -54,7 +57,10 @@ import { nameOfThing, partWord, sameThing, thingOfName, titleOfThing, type Thing
 import { deskOf, FileDeskContext } from '../given/kept-files'
 import { useEditing } from './use-editing'
 
-/** The day where the person is, as the year, the month and the day. */
+// The catalogue comes along only for whoever opens it
+const ReadyDialog = lazy(() => import('../ready/ReadyDialog').then(({ ReadyDialog: dialog }) => ({ default: dialog })))
+const NewConnection = lazy(() => import('../ready/NewConnection').then(({ NewConnection: dialog }) => ({ default: dialog })))
+
 const isWriting = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
 
 const WITHOUT_DATA = STEP_KINDS.filter((kind) => kind !== 'data')
@@ -238,14 +244,12 @@ export default function EditWorkflows({ project, version, files: saved, findings
   // --- Things ----------------------------------------------------------------------------------------------------------------------------
 
   const [making, setMaking] = useState<{ part: PartName; use?: (id: string) => void; problem: string | null } | null>(null)
-  const adds = (part: PartName, id: string, title: string): Command => {
-    const value = newThing(part, id, { title, files, day: today(), workflow: shownId, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
-    return part === 'manifest' ? { do: 'setField', file: filePath('manifest'), path: [], value } : { do: 'addThing', part, id, value }
-  }
-  const make = (part: PartName, id: string, title: string) => {
-    // Every package has a head, and nobody should have to know that before the first workflow
-    const head = part !== 'manifest' && !files.has(filePath('manifest')) ? [adds('manifest', idOf(project.title, 'manifest', new Set()), project.title)] : []
-    const done = attempt([...head, adds(part, id, title)], t('studio.edit.did.added', { title }))
+  /** What of a ready connection is taken into the project (`../ready`). */
+  const [taking, setTaking] = useState<{ wanted: Wanted; use?: (id: string) => void; problem: string | null } | null>(null)
+  const make = (part: PartName, id: string, title: string, value?: Json) => {
+    const own = value ?? newThing(part, id, { title, files, day: today(), workflow: shownId, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+    const added: Command = part === 'manifest' ? { do: 'setField', file: filePath('manifest'), path: [], value: own } : { do: 'addThing', part, id, value: own }
+    const done = attempt([...(part === 'manifest' ? [] : headFor(files, project.title, today())), added], t('studio.edit.did.added', { title }))
     if (!done.ok) return setMaking((last) => last && { ...last, problem: done.problem.message })
     making?.use?.(id)
     setMaking(null)
@@ -254,10 +258,22 @@ export default function EditWorkflows({ project, version, files: saved, findings
       setTrail([])
       wanted.current = { heading: true }
       go({ workflow: id, thing: { part, id } })
-    } else if (part === 'actions' && making?.use && !thing) {
-      // The step asks the four questions about its new action, so the person stays there
-      wanted.current = { heading: true }
-    } else openThing({ part, id: part === 'manifest' ? '' : id }, thing)
+    } else showMade({ part, id: part === 'manifest' ? '' : id }, making?.use !== undefined)
+  }
+  const showMade = (made: Thing, isUsed: boolean) => {
+    // The step asks the four questions about its new action, so the person stays there
+    if (made.part === 'actions' && isUsed && !thing) wanted.current = { heading: true }
+    else openThing(made, thing && !sameThing(thing, made) ? thing : null)
+  }
+  const take = (adding: Adding) => {
+    const done = adding.kind === 'start' ? takeStart(files, adding.facts, adding.taken, workflow) : takeAction(files, adding.facts, adding.taken, today())
+    if (!done) return
+    const title = adding.kind === 'start' ? (adding.facts.starts[adding.taken.id]?.[0]?.title ?? adding.taken.id) : adding.taken.title
+    const edited = attempt([...headFor(files, project.title, today()), ...done.commands], t('studio.edit.did.added', { title }))
+    if (!edited.ok) return setTaking((last) => last && { ...last, problem: edited.problem.message })
+    taking?.use?.(done.made.id)
+    setTaking(null)
+    showMade(done.made, taking?.use !== undefined)
   }
   const removeThing = (gone: Thing) => remove({ do: 'removeThing', part: gone.part, id: gone.id }, titleOfThing(files, gone), () => {
     setTrail([])
@@ -353,7 +369,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const aside = panel?.kind === 'step'
     ? <NewStepPanel key={panel.at} context={context} picture={picture} at={panel.at} disabled={isLocked} kinds={offersData ? STEP_KINDS : WITHOUT_DATA} onAdd={addStep} onClose={closePanel} />
     : panel?.kind === 'parts'
-      ? <PartsPanel ref={heading} editing={editing} onOpen={(next) => openThing(next)} onNew={(part) => setMaking({ part, problem: null })} onClose={closePanel} />
+      ? <PartsPanel ref={heading} editing={editing} onOpen={(next) => openThing(next)} onNew={(part) => setMaking({ part, problem: null })} onReady={editing.hasConnections ? () => setTaking({ wanted: 'all', problem: null }) : undefined} onClose={closePanel} />
       : thing && (
         <FileDeskContext.Provider value={desk}>
           <ThingPanel
@@ -453,7 +469,21 @@ export default function EditWorkflows({ project, version, files: saved, findings
           if (run(question.commands, t('studio.edit.did.removed', { title: question.title }))) question.after()
         }} />
       )}
-      {making && <NewThingDialog part={making.part} files={files} problem={making.problem} onClose={() => setMaking(null)} onMake={(id, title) => make(making.part, id, title)} />}
+      {making && (making.part === 'connections' && editing.hasConnections
+        ? <Suspense><NewConnection files={files} problem={making.problem} onClose={() => setMaking(null)} onMake={(id, title, value) => make('connections', id, title, value)} /></Suspense>
+        : (
+            <NewThingDialog
+              part={making.part} files={files} problem={making.problem} onClose={() => setMaking(null)} onMake={(id, title) => make(making.part, id, title)}
+              instead={editing.hasConnections && (making.part === 'reads' || making.part === 'actions') && (
+                <button type="button" onClick={() => { setTaking({ wanted: making.part as Wanted, use: making.use, problem: null }); setMaking(null) }} className={`${PANEL_BUTTON} self-start`} data-ready-instead="">{t('studio.ready.instead')}</button>
+              )}
+            />
+          ))}
+      {taking && (
+        <Suspense>
+          <ReadyDialog files={files} wanted={taking.wanted} hasWorkflow={shown !== undefined} problem={taking.problem} onAdd={take} onClose={() => setTaking(null)} />
+        </Suspense>
+      )}
       {leave && (
         <SettingsDialog
           name="leave-canvas" title={t('studio.code.leave.title')} onClose={() => setLeave(null)} onSubmit={() => setLeave(null)}

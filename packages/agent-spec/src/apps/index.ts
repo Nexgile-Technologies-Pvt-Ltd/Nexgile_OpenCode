@@ -50,6 +50,16 @@ export const NO_APPS: AppCatalogue = {}
 /** The systems of the catalogue that a package names, each once: whoever loads the catalogue system by system needs these. */
 export const appsNamed = ({ connections }: Pick<Partial<AgentPackage>, 'connections'>): string[] => [...new Set(Object.values(connections?.connections ?? {}).flatMap(({ kind, app }) => (kind === 'app' && app !== undefined ? [app] : [])))].sort()
 
+/**
+ * What a page knows of the catalogue while somebody writes: the systems that the package names in full, and the names of all of them. Without
+ * it, the places of ready connections take any text.
+ */
+export interface KnownSystems {
+  apps: AppCatalogue
+  /** `name` is the id. */
+  all?: ReadonlyArray<{ name: string; title: string; about?: string }>
+}
+
 const own = <T>(all: Readonly<Record<string, T>> | undefined, id: string): T | undefined => (all && Object.hasOwn(all, id) ? all[id] : undefined)
 
 export const appOf = (apps: AppCatalogue, id: string | undefined): AppFacts | undefined => (id === undefined ? undefined : own(apps, id))
@@ -85,3 +95,5 @@ export function sharedFields(schema: DataSchema, other: DataSchema): DataSchema 
   const both = Object.entries(schema.properties).filter(([name]) => Object.hasOwn(other.properties, name))
   return { ...schema, properties: Object.fromEntries(both.map(([name, one]) => [name, sharedFields(one, other.properties[name]!)])), ...(schema.required && { required: schema.required.filter((name) => Object.hasOwn(other.properties, name)) }) }
 }
+
+export * from './entry.ts'

@@ -8,6 +8,7 @@
  * `files` is the package. `text` is the open file as it stands in the editor, which may be no YAML at that moment. Everything comes from
  * the same schemas and the same list of places as the check, so what is offered is what the check takes.
  */
+import type { KnownSystems } from '../apps/index.ts'
 import { partOfPath, PACKAGE_PARTS, type ProblemPath } from '../schema/index.ts'
 import { splitMarkdown, type PackageFiles } from '../files/read.ts'
 import { isKeptWord } from '../expr/index.ts'
@@ -198,14 +199,14 @@ function inText(here: Here, place: Place, writer: Writer, text: string, offset: 
   return { from: offset - word.length, to: offset, hints: [...found.references.map((one) => referenceHint(one, `\${${one.name}}`, false)), ...functions, ...words] }
 }
 
-function inYaml(files: PackageFiles, part: Here['part'], id: string | undefined, text: string, offset: number): Hints | null {
+function inYaml(files: PackageFiles, part: Here['part'], id: string | undefined, text: string, offset: number, systems?: KnownSystems): Hints | null {
   // A name that is just begun, in the line above another field: only its colon makes it one
   const line = text.slice(text.lastIndexOf('\n', offset - 1) + 1, offset)
   const rest = /^[^\n]*/.exec(text.slice(offset))![0]
   const isBegun = /^[ \t]*(?:- +)*[^\s"'#{}[\],]*$/.test(line) && rest.trim() === ''
   const place = placeAt(isBegun ? `${text.slice(0, offset)}:${text.slice(offset)}` : text, offset)
   if (!place || (place.is === 'field' && place.isLong)) return null
-  const here = new Here(files, part, id, place.file)
+  const here = new Here(files, part, id, place.file, systems)
   const { path, from, to } = place
   const writer = new Writer(text, place, from)
   const schemas = schemasAt(part, place.file, path)
@@ -215,7 +216,7 @@ function inYaml(files: PackageFiles, part: Here['part'], id: string | undefined,
   if (place.is === 'field' && (groups.length > 0 || schemas.length === 0)) return { from, to, hints: fieldHints(here, groups, path, place.hasColon && isBegun ? new Writer(text, { ...place, hasColon: false }, from) : writer) }
 
   // What is being typed counts as a text for the list of places, although it says nothing yet
-  const typed = new Here(files, part, id, withText(place.file, path))
+  const typed = new Here(files, part, id, withText(place.file, path), systems)
   const inside = inText(typed, place, writer, text, offset)
   if (inside !== undefined) return inside
   if (place.isLong) return null
@@ -233,17 +234,20 @@ function inYaml(files: PackageFiles, part: Here['part'], id: string | undefined,
   return { from, to, hints }
 }
 
-/** What can be written at this place. Null when nothing is known about it: in a comment, in a sentence, in a file of another kind. */
-export function hintsAt(files: PackageFiles, path: string, text: string, offset: number): Hints | null {
+/**
+ * What can be written at this place. Null when nothing is known about it: in a comment, in a sentence, in a file of another kind. `systems`: the
+ * ready connections, for whoever may use them.
+ */
+export function hintsAt(files: PackageFiles, path: string, text: string, offset: number, systems?: KnownSystems): Hints | null {
   const { part, id } = partOfPath(path) ?? {}
   if (part === undefined) return null
   const none = (found: Hints | null) => (found && found.hints.length > 0 ? found : null)
   switch (PACKAGE_PARTS[part].format) {
-    case 'yaml': return none(inYaml(files, part, id, text, offset))
+    case 'yaml': return none(inYaml(files, part, id, text, offset, systems))
     case 'markdown': {
       const head = splitMarkdown(text)
       if (!head || offset < head.headStart || offset > head.headStart + head.head.length) return null
-      const found = none(inYaml(files, part, id, head.head, offset - head.headStart))
+      const found = none(inYaml(files, part, id, head.head, offset - head.headStart, systems))
       return found && { ...found, from: found.from + head.headStart, to: found.to + head.headStart }
     }
     case 'text': {
@@ -264,7 +268,7 @@ export interface About {
   type?: HintType
 }
 /** What the field under the pointer means, or the thing whose name it is. */
-export function aboutAt(files: PackageFiles, path: string, text: string, offset: number): About | null {
+export function aboutAt(files: PackageFiles, path: string, text: string, offset: number, systems?: KnownSystems): About | null {
   const { part, id } = partOfPath(path) ?? {}
   if (part === undefined || PACKAGE_PARTS[part].format === 'text') return null
   const head = PACKAGE_PARTS[part].format === 'markdown' ? splitMarkdown(text) : { head: text, headStart: 0 }
@@ -274,7 +278,7 @@ export function aboutAt(files: PackageFiles, path: string, text: string, offset:
   const { from, to } = place
   const word = head.head.slice(from, to)
   const spot = { from: from + head.headStart, to: to + head.headStart }
-  const here = new Here(files, part, id, place.file)
+  const here = new Here(files, part, id, place.file, systems)
   if (place.is === 'value') {
     const thing = (namesAt(here, place.path) ?? []).find(({ name }) => name === word)
     return thing?.title === undefined ? null : { ...spot, title: thing.title, about: thing.about }

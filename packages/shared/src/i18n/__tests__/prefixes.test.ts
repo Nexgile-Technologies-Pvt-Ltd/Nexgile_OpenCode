@@ -210,6 +210,8 @@ describe("prefix registry", () => {
       "studio.code.mark.*": "apps/web/src/studio/code/FileList.tsx",
       "studio.code.newFile.about.*": "apps/web/src/studio/code/NewFile.tsx",
       "studio.code.newFile.kinds.*": "apps/web/src/studio/code/NewFile.tsx",
+      "studio.ready.about.*": "apps/web/src/studio/ready/ReadyDialog.tsx",
+      "studio.ready.group.*": "apps/web/src/studio/ready/ReadyDialog.tsx",
       "studio.reshape.days.*": "apps/web/src/studio/reshape/RecipeForm.tsx",
       "studio.reshape.merge.*": "apps/web/src/studio/reshape/RecipeForm.tsx",
       "studio.reshape.sums.*": "apps/web/src/studio/reshape/RecipeForm.tsx",

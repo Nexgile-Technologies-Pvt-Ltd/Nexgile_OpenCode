@@ -6,12 +6,13 @@ import type { AppActionFacts, AppCatalogue } from '../../apps/index.ts'
 import type { DataSchema, ObjectData } from '../../schema/index.ts'
 
 const number = { type: 'string', title: 'Number of the task' } as const
-const priority = { type: 'string', enum: ['urgent', 'high', 'medium', 'normal'] } satisfies DataSchema
+const link = { type: 'string', title: 'Link to the task', format: 'uri' } as const
+const priority = { type: 'string', title: 'Priority', enum: ['urgent', 'high', 'medium', 'normal'] } satisfies DataSchema
 const TASK: ObjectData = {
   type: 'object',
   properties: {
-    task: number, title: { type: 'string' }, text: { type: 'string' }, due: { type: 'string', title: 'Due', nullable: true }, priority,
-    labels: { type: 'array', items: { type: 'string' } }, project: { type: 'string', title: 'Number of the project' }, link: { type: 'string', format: 'uri' },
+    task: number, title: { type: 'string', title: 'Title' }, text: { type: 'string', title: 'Text' }, due: { type: 'string', title: 'Due', nullable: true }, priority,
+    labels: { type: 'array', title: 'Labels', items: { type: 'string' } }, project: { type: 'string', title: 'Number of the project' }, link,
   },
   required: ['task', 'title', 'priority'],
 }
@@ -37,25 +38,25 @@ export const EXAMPLE_APPS: AppCatalogue = {
           type: 'object',
           properties: {
             title: { type: 'string', title: 'Title', maxLength: 500 }, text: { type: 'string', title: 'Text', maxLength: 16_383 },
-            due: { type: 'string', title: 'Due, such as "2027-03-31" or "every friday"', maxLength: 150 }, priority: { title: 'Priority', ...priority },
+            due: { type: 'string', title: 'Due, such as "2027-03-31" or "every friday"', maxLength: 150 }, priority,
             labels: { type: 'array', title: 'Labels', items: { type: 'string' }, maxItems: 100 }, project: { type: 'string', title: 'Number of the project' },
           },
           required: ['title'],
         },
-        output: { type: 'object', properties: { task: number, link: { type: 'string', format: 'uri' } }, required: ['task'] },
+        output: { type: 'object', properties: { task: number, link }, required: ['task'] },
       }],
       'delete-task': [{ ...CHANGE, title: 'Delete a task', input: ONE, output: NOTHING, rights: [{ name: 'data:delete', title: 'Delete tasks' }] }],
       'finish-task': [{ ...CHANGE, title: 'Finish a task', undo: 'reopen-task', input: ONE, output: NOTHING }],
       'reopen-task': [{ ...CHANGE, title: 'Open a finished task again', undo: 'finish-task', input: ONE, output: NOTHING }],
       'comment-on-task': [{
-        ...CHANGE, title: 'Comment on a task', output: { type: 'object', properties: { comment: { type: 'string' } }, required: ['comment'] },
+        ...CHANGE, title: 'Comment on a task', output: { type: 'object', properties: { comment: { type: 'string', title: 'Number of the comment' } }, required: ['comment'] },
         input: { type: 'object', properties: { task: number, text: { type: 'string', title: 'Text', maxLength: 15_000 } }, required: ['task', 'text'] },
       }],
     },
     starts: {
       'task-finished': [{
         version: '1', title: 'A task was finished', input: { type: 'object', properties: { project: { type: 'string', title: 'Only this project' } } }, rights: READ.rights,
-        output: { type: 'object', properties: { ...TASK.properties, finishedAt: { type: 'string', format: 'date-time' } }, required: ['task', 'title', 'finishedAt'] },
+        output: { type: 'object', properties: { ...TASK.properties, finishedAt: { type: 'string', title: 'Finished at', format: 'date-time' } }, required: ['task', 'title', 'finishedAt'] },
       }],
     },
   },

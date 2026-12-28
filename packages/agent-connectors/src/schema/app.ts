@@ -191,6 +191,8 @@ export const StartDescriptionSchema = z
     if (start.ask.answer.list === undefined && start.ask.answer.value !== undefined) ctx.addIssue({ code: 'custom', path: ['ask', 'answer'], message: 'The answer is a list. Write "list".' })
     for (const name of Object.keys(start.only ?? {})) if (!Object.hasOwn(start.input.properties, name)) ctx.addIssue({ code: 'custom', path: ['only', name], message: `The input has no field "${name}".` })
     fieldsAreThere(start.output, start.fields, ['fields'], ctx)
+    titlesAreThere(start.input, ['input'], ctx)
+    titlesAreThere(start.output, ['output'], ctx)
   })
 export type StartDescription = z.infer<typeof StartDescriptionSchema>
 
@@ -245,11 +247,17 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
   if (isMany && answer?.value !== undefined) say(['answer', 'value'], 'The output is a list. Write "list".')
   if (isMany && changes) say(['output'], 'One that changes something gives one entry, not a list.')
   fieldsAreThere(output, answer?.fields, ['answer', 'fields'], ctx)
+  titlesAreThere(input, ['input'], ctx)
+  titlesAreThere(output, ['output'], ctx)
   for (const name of Object.keys(codes ?? {})) if (!Object.hasOwn((input).properties, name) && !Object.hasOwn(entryOf(output), name)) say(['codes', name], `Neither the input nor the output has a field "${name}".`)
   for (const name of Object.keys(bounds ?? {})) if (!Object.hasOwn((input).properties, name)) say(['bounds', name], `The input has no field "${name}".`)
   for (const [, name] of (record ?? '').matchAll(/\{([^{}]*)\}/g)) if (!Object.hasOwn((input).properties, name!)) say(['record'], `The input has no field "${name}".`)
 }
 
+/** People choose the fields by their titles, on a page. */
+function titlesAreThere(data: DataSchema, path: string[], ctx: Report): void {
+  for (const [name, field] of Object.entries(entryOf(data))) if (field.title === undefined) ctx.addIssue({ code: 'custom', path: [...path, name], message: `Say in "title" what "${name}" is called. People choose the fields by it.` })
+}
 
 function fieldsAreThere(output: DataSchema, fields: Record<string, unknown> | undefined, path: string[], ctx: Report): void {
   for (const name of Object.keys(fields ?? {})) if (!Object.hasOwn(entryOf(output), name)) ctx.addIssue({ code: 'custom', path: [...path, name], message: `The output has no field "${name}".` })

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Finding } from '@nexgile/agent-spec/check'
+import type { KnownSystems } from '@nexgile/agent-spec/apps'
 import type { Command, Edited, EditProblem } from '@nexgile/agent-spec/edit'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
 import { studioLockHolds, type StudioProject } from '@nexgile/platform-client'
@@ -16,6 +17,7 @@ import { WAIT_FOR_CHECK_MS, within } from '../code/notes'
 import { secretsToSave } from '../code/secrets'
 import { useCheck } from '../code/use-check'
 import { useGap } from '../gaps'
+import { useSystems } from '../ready/systems'
 import type { StudioClient } from '../home-store'
 import { useLockEnd } from '../locks/SaveCopy'
 import { readFiles } from '../project/check'
@@ -39,6 +41,8 @@ export interface Editing {
   hasConnections: boolean
   /** Knowledge bases are offered (KBS-2). */
   hasBases: boolean
+  /** What the forms know about the ready connections. */
+  systems: KnownSystems | undefined
   /** Why the last thing was not done. */
   refusal: EditProblem | null
   setRefusal(problem: EditProblem | null): void
@@ -85,6 +89,7 @@ export function useEditing({ client, project, version, files: saved, findings: f
   }, [client, orgId, project.id, userId, history, keeper])
   const now = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const { files, toDecide, changes } = now.code
+  const systems = useSystems(files, hasConnections)
   const { checked, findingsOf } = useCheck(files, first)
   page.current = { onReload, findingsOf, locks: project.locks }
   const { model } = useMemo(() => readFiles(files), [files]).package
@@ -140,5 +145,5 @@ export function useEditing({ client, project, version, files: saved, findings: f
   }, [store, t])
   const undo = useCallback(() => takeBack('undo'), [takeBack])
   const redo = useCallback(() => takeBack('redo'), [takeBack])
-  return { client, project, store, now, files, model, findings: checked.findings, isLocked: toDecide.size > 0, hasMails, hasConnections, hasBases, refusal, setRefusal, said, run, attempt, undo, redo }
+  return { client, project, store, now, files, model, findings: checked.findings, isLocked: toDecide.size > 0, hasMails, hasConnections, hasBases, systems, refusal, setRefusal, said, run, attempt, undo, redo }
 }

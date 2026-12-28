@@ -43,13 +43,13 @@ export interface FourQuestionsProps {
 
 export function FourQuestions({ editing, context, step, at, path, onOpenThing, onNewThing }: FourQuestionsProps) {
   const { t } = useTranslation()
-  const { files, findings, isLocked } = editing
+  const { files, findings, isLocked, systems } = editing
   const title = step.title || t('studio.canvas.noTitle')
   const id = typeof step.value.action === 'string' ? step.value.action : ''
   const file = filePath('actions', id)
-  const action = id !== '' && files.has(file) ? formAt(files, file, []) : null
+  const action = id !== '' && files.has(file) ? formAt(files, file, [], systems) : null
   const name = titleOfThing(files, { part: 'actions', id })
-  const stepForm = formAt(files, path, step.path)
+  const stepForm = formAt(files, path, step.path, systems)
   const isWrong = (where: string, place: StepPath) => findings.some((finding) => finding.file === where && isError(finding) && !ABOUT_RIGHTS.has(finding.code) && place.every((one, index) => finding.path[index] === one))
   /** An answer is one that is complete and that the check has nothing against. */
   const isAnswered = (form: FormField | null, where: string, names: readonly string[]) => names.every((one) => {
