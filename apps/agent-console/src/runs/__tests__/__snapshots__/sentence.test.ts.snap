@@ -857,8 +857,8 @@ exports[`every event has a sentence in every language en 1`] = `
     What the company's check says: Export control 101 pieces"
 ,
   
-"content.checked: The check of the company “Export control” did not answer. The text did not go on.
-    (bad)
+"content.checked: The check of the company “Export control” did not answer.
+    (waiting)
     Details: on the way to another system"
 ,
   
@@ -1901,8 +1901,8 @@ exports[`every event has a sentence in every language de 1`] = `
     Was die Prüfung des Unternehmens sagt: Export control 101 pieces"
 ,
   
-"content.checked: Die Prüfung des Unternehmens „Export control“ hat nicht geantwortet. Der Text ging nicht weiter.
-    (bad)
+"content.checked: Die Prüfung des Unternehmens „Export control“ hat nicht geantwortet.
+    (waiting)
     Einzelheiten: auf dem Weg zu einem anderen System"
 ,
   
