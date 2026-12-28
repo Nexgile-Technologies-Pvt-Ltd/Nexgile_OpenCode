@@ -125,6 +125,11 @@ describe('what does not fit', () => {
     expect([[first.tasks[0].id, second.tasks[0].id].sort(), second.nextPageToken]).toEqual([mine, ''])
   })
 
+  test('a message that is larger than an agent without files takes is refused, and one that fits is not', async () => {
+    const [large, fits] = [await send('tells', message({ order: 'F-2', note: 'x', more: 'x'.repeat(1_100_000) })), await send('tells', message({ order: 'F-3', note: 'x'.repeat(90_000) }))]
+    expect([large.status, large.error.message, fits.status]).toEqual([413, 'The request is larger than 1048576 bytes.', 200])
+  })
+
   test('is refused with 400 in the address too', async () => {
     for (const [query, field] of [['pageSize=0', 'pageSize'], ['pageSize=ten', 'pageSize'], ['historyLength=-1', 'historyLength'], [`contextId=${long}`, 'contextId'], ['pageToken=none', 'pageToken']] as const) {
       const { status, body } = await call(w.program, partner, 'GET', `/a2a/finance/tells/tasks?${query}`, undefined, VERSION)
@@ -145,6 +150,25 @@ describe('what does not fit', () => {
     }
     expect((await rpc('tells%00', 'GetTask', { id: task })).status).toBe(404)
   })
+})
+
+test('an open line ends at once when its Runtime ends, whoever waits for an answer gets it, and the task is followed at another one', async () => {
+  const { result: { task } } = await send('waits', message({ order: 'A-20' }), { returnImmediately: true })
+  const second = await w.start({ goodbyeMs: 0, parts: ({ programs }) => [programs] })
+  const follow = (program: AskedWorld['program']) => fetch(`${program.url}/a2a/finance/waits/tasks/${task.id}:subscribe`, { headers: { ...partner.headers, ...VERSION } })
+  const line = (await follow(second)).body!.getReader()
+  expect(new TextDecoder().decode((await line.read()).value)).toContain(task.id)
+  const waiting = call(second, partner, 'POST', '/a2a/finance/waits', { jsonrpc: '2.0', id: 1, method: 'SendMessage', params: { message: message({ order: 'A-21' }) } }, VERSION)
+  await until('the second one is begun', async () => (await rpc('waits', 'ListTasks', {})).result.tasks[0].id !== task.id)
+  const from = performance.now()
+  const stopped = second.stop()
+  expect((await waiting).body.result.task.status.state).toMatch(/^TASK_STATE_(SUBMITTED|WORKING)$/)
+  while (!(await line.read()).done);
+  expect(performance.now() - from).toBeLessThan(3_000)
+  await stopped
+  const other = await follow(w.program)
+  expect(other.status).toBe(200)
+  await other.body!.cancel()
 })
 
 test('a key that only asks does nothing else', async () => {
