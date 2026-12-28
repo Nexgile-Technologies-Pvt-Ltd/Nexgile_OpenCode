@@ -114,7 +114,7 @@ export const TEST_HOST_ANSWERS: Record<string, TestAnswer> = {
   [RPC_CHANNELS.releaseNotes.GET_LATEST_VERSION]: undefined,
   [RPC_CHANNELS.deeplink.LISTENER_READY]: [],
   [RPC_CHANNELS.keybindings.GET]: { path: `${TEST_CONFIG_DIR}/keybindings.json`, overrides: {}, issues: [], editable: false },
-  [RPC_CHANNELS.coworkSpecs.GET_STATUS]: { state: 'none', projects: [] },
+  [RPC_CHANNELS.coworkSpecs.GET_STATUS]: { state: 'none', offBy: null, projects: [] },
   [RPC_CHANNELS.threads.GET_SETTINGS]: normalizeThreadsSettings(undefined),
   [RPC_CHANNELS.rtk.GET_ENABLED]: false,
   [RPC_CHANNELS.rtk.GET_STATUS]: { installed: false, path: null, version: null, outdated: false, minSafeVersion: '0.0.0', foundPath: null, updateCommand: '' },

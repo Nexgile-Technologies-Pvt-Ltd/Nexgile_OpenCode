@@ -4,16 +4,17 @@ import { I18nextProvider } from 'react-i18next'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { cloudChannel } from '@nexgile/shared/protocol/cloud-availability'
-import type { CoworkSpecs } from '@nexgile/shared/specs/cowork-specs'
+import { NO_COWORK_SPECS, type CoworkSpecs } from '@nexgile/shared/specs/cowork-specs'
 import { installAppHost, resetAppHostForTests } from '@/host'
 import type { WorkspaceAccess } from '@/host/types'
 import { CoworkSpecsLine } from '../CoworkSpecsLine'
 
 setupI18n()
-const SHOP = { id: '0b7b1f9e-5f0c-4f0e-9a53-2f1f6f3f0a01', key: 'SHOP', name: 'Storefront <checkout>', path: '/o/acme/specs/SHOP' }
+const SHOP = { id: '0b7b1f9e-5f0c-4f0e-9a53-2f1f6f3f0a01', key: 'SHOP', name: 'Storefront <checkout>', path: '/o/acme/specs/SHOP', repositories: ['acme/shop'] }
 const BILL = { ...SHOP, id: '0b7b1f9e-5f0c-4f0e-9a53-2f1f6f3f0a02', key: 'BILL', name: 'Zones and billing' }
 
-function line(specs: CoworkSpecs, workspaceAccess: WorkspaceAccess = 'owner'): string {
+function line(told: Partial<CoworkSpecs>, workspaceAccess: WorkspaceAccess = 'owner'): string {
+  const specs: CoworkSpecs = { ...NO_COWORK_SPECS, ...told }
   resetAppHostForTests()
   installAppHost({
     capabilities: { kind: 'web', isMethodAvailable: () => true },
@@ -45,7 +46,7 @@ describe('the line about the specs of a chat', () => {
   })
 
   test('switched off for the workspace: its owner switches it on there', () => {
-    const off: CoworkSpecs = { state: 'off', offBy: 'workspace', projects: [] }
+    const off: Partial<CoworkSpecs> = { state: 'off', offBy: 'workspace', projects: [] }
     expect(line(off)).toContain('The specs are switched off for this workspace')
     expect(line(off, 'owner')).toContain('Switch on</button>')
     for (const access of ['editor', 'viewer'] as const) {
