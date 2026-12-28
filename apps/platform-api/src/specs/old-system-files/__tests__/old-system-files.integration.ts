@@ -790,6 +790,29 @@ describe('the job', () => {
     expect([...log.lines, ...w.lines].join('\n')).not.toContain(secret)
   })
 
+  test('nor with a password in the reason of a decision or in the words of the handbook', async () => {
+    const s = await system()
+    const secret = `ghp_${'z9Y8x7W6v5'.repeat(4).slice(0, 36)}`
+    const all = (await called(P.editor, 'GET', `${s.url}/${s.plan}/differences?`, undefined, OldSpecDifferences)).differences
+    const loan = all.find((d) => d.handbook?.quote === SAYS.loan.text)!
+    expect((await app.call(P.editor, 'POST', `${s.url}/${s.plan}/decisions`, { differences: [loan.id], outcome: 'code', reason: 'The board decided it.' })).status).toBe(200)
+    // as rows that were written before a secret of this kind was known
+    const places = {
+      reason: [(text: string) => w.t.admin`update old_spec_decisions set reason = ${text} where project_id = ${s.projectId}`, 'The board decided it.'],
+      differs: [(text: string) => w.t.admin`update old_spec_findings set quote = ${text} where project_id = ${s.projectId} and quote in (${SAYS.loan.text}, ${`Sign in with ${secret}.`})`, SAYS.loan.text],
+      same: [(text: string) => w.t.admin`update old_spec_rules set quote = ${text} where plan_id = ${s.plan} and quote in (${SAYS.cancel.text}, ${`Sign in with ${secret}.`})`, SAYS.cancel.text],
+    } as const
+    for (const [place, [put, before]] of Object.entries(places)) {
+      await put(`Sign in with ${secret}.`)
+      const { id } = await asked(s, { forms: ['json'] })
+      expect(await make()).toEqual([null])
+      expect([place, await get(s, id)]).toMatchObject([place, { state: 'failed', failure: 'secret', files: [] }])
+      await put(before)
+    }
+    await published(s, { forms: ['json'] })
+    expect([...log.lines, ...w.lines].join('\n')).not.toContain(secret)
+  })
+
   test('the choice, the person or the system is gone before it begins', async () => {
     const s = await system()
     await confirm(s, 'log')
