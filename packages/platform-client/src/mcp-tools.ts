@@ -126,6 +126,7 @@ import { TEST_RULE_LIMITS, TEST_RULE_LINK_STATUSES } from './schemas/specs-test-
 import { TEST_DATA_LIMITS, TEST_DATA_PLAN_LIMITS } from './schemas/specs-test-data.ts'
 import { DRAWING_KINDS, DRAWINGS_LIMITS } from './schemas/specs-drawings.ts'
 import { WORK_ITEM_NEXT_HELD_BY } from './schemas/work-item-next.ts'
+import { SUMMARIES_LIMITS, SUMMARY_PART_NAMES, type SummaryPartName } from './schemas/specs-summaries.ts'
 import {
   WORK_ITEM_CONTEXT_KINDS,
   WORK_ITEM_LIMITS,
@@ -5670,6 +5671,43 @@ const ReadDrawingOutput = z.strictObject({
     .nullable(),
 })
 
+/** PGE-7: where a statement of a one-page summary comes from: one of these. */
+const SummarySourceInput = z.strictObject({
+  document: DocumentId.optional(),
+  place: z.string().trim().min(1).max(300).optional().describe('With document: a heading in it'),
+  item: z.string().max(20).optional().describe('SHOP-12'),
+  theme: z.string().max(20).optional().describe('THM-1'),
+  point: z.string().max(20).optional().describe('OP-3'),
+  phase: z.string().max(100).optional().describe('Its name'),
+  release: ReleaseName.optional(),
+})
+const SummaryStatementInput = z.strictObject({
+  text: z.string().trim().min(1).max(SUMMARIES_LIMITS.statementChars).describe('Without links'),
+  sources: z.array(SummarySourceInput).max(SUMMARIES_LIMITS.statementSources).optional().describe('Needed unless isOpen'),
+  isOpen: z.boolean().optional().describe('Not decided yet: text says what is missing'),
+  decides: z.string().trim().min(1).max(100).optional().describe('In decisions: the person, as a source names them'),
+})
+const SummaryPartInput = z.array(SummaryStatementInput).max(SUMMARIES_LIMITS.statements)
+
+const ProposeSummaryInput = z.strictObject({
+  folder: FolderPathInput.optional().describe('Of a folder: names from the top'),
+  spec: SpecRef.optional().describe('Of a spec. Without both: of the product'),
+  summary: DocumentId.optional().describe('One that changes'),
+  title: ProposedTitle,
+  parts: z.strictObject(Object.fromEntries(SUMMARY_PART_NAMES.map((part) => [part, SummaryPartInput])) as Record<SummaryPartName, typeof SummaryPartInput>),
+  requestId: RequestId.optional(),
+})
+
+const ProposeSummaryOutput = z.strictObject({
+  summary: z.strictObject({ id: Id, title: z.string().max(1000), url: Url, isDraft: z.boolean() }),
+  words: z.number().int().min(0),
+  /** The parts that say that something is not decided. */
+  notDecided: z.array(z.enum(SUMMARY_PART_NAMES)),
+  /** Of a change: the suggestions that wait for a person, and the parts that changed meanwhile and were left out. */
+  suggestions: z.number().int().min(0),
+  skipped: z.number().int().min(0),
+})
+
 const ListTestCasesOutput = z.strictObject({
   project: z.strictObject({ id: Id, key: z.string().max(6), name: Name }),
   cases: z
@@ -6104,7 +6142,8 @@ function tool<I extends z.ZodType, O extends z.ZodType>(def: SpecsMcpToolDefinit
  * `propose_test_links` (which rule a test case checks, for a person to accept), LRN-3 the chat's own client's `note_for_next_run`
  * (what the next run of an automation has to know, in a run of it and in that run's chat alone), SHL-3 the chat's `read_what_waits`
  * (the list "Waits for you" of the person's home, one thing at a time, to go through it with them), KNW-5 the chat's `propose_drawing`
- * and `read_drawing` (clickable designs of requirements and slides, each a page of its own).
+ * and `read_drawing` (clickable designs of requirements and slides, each a page of its own), PGE-7 the chat's `propose_summary` (the
+ * one-page summary of a product, a folder or a spec).
  */
 export const SPECS_MCP_TOOLS = {
   whoami: tool({
@@ -6772,6 +6811,15 @@ export const SPECS_MCP_TOOLS = {
       'A draft for the person, on a page of its own: a clickable design of a requirement, each part with its criterion (data-criterion="1.2"), or up to 20 slides (<section data-slide>). New: kind and title. A change: drawing and version.',
     input: ProposeDrawingInput,
     output: ProposeDrawingOutput,
+  }),
+  propose_summary: tool({
+    access: 'write',
+    chatOnly: true,
+    title: 'Write a one-page summary',
+    description:
+      "A draft page of its own that sums up the product, a folder or a spec for managers: at most 350 words, each statement with its source; a number or date that no source has is refused. With summary: what differs from the page becomes suggestions. Read the skill executive-summary first.",
+    input: ProposeSummaryInput,
+    output: ProposeSummaryOutput,
   }),
   suggest_quality_targets: tool({
     access: 'write',

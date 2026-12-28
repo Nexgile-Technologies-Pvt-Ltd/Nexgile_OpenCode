@@ -161,6 +161,7 @@ export const FLAG_KEYS = [
   'specs.code_uploads',
   'specs.test_data',
   'specs.drawings',
+  'specs.summaries',
   'specs.contracts',
   'specs.returned_files',
   'specs.repository_templates',

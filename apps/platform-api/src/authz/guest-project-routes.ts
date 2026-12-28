@@ -59,6 +59,12 @@ const MORE = [
   'specs.openPoints.suggestWording',
   'specs.openPoints.keepQuestions',
 
+  // one-page summaries
+  'specs.summaries.list',
+  'specs.summaries.get',
+  'specs.summaries.right',
+  'specs.summaries.later',
+
   // clickable designs and slides
   'specs.drawings.list',
   'specs.drawings.ofDocument',

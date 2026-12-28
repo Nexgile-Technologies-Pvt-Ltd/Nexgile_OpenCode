@@ -342,6 +342,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'spec_security_contacts.added_by',
     'spec_suggestions.author_user_id',
     'spec_suggestions.decided_by',
+    'spec_summaries.made_by',
+    'spec_summaries.right_by',
     'spec_templates.updated_by',
     'spec_terms.created_by',
     'spec_terms.updated_by',

@@ -333,6 +333,8 @@ describe('what the report reads', () => {
   /** Columns that cannot hold 40 characters of a file: one word of ours, a name of a branch, an id, a digest, a cursor, an address. */
   const NOT_READ: Record<string, string> = {
     spec_drawings: 'kind requirement',
+    // ids and hashes; its text is a document
+    spec_summaries: 'of_kind sources put_off right_sha256',
     // the ids of criteria, and names of hosts
     spec_drawing_versions: 'marks reaches',
     spec_drawing_comments: '',

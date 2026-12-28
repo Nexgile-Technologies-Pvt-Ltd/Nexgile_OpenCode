@@ -1274,6 +1274,9 @@
   "spec_suggestions": {
     "optional": true
   },
+  "spec_summaries": {
+    "optional": true
+  },
   "spec_sync_states": {
     "optional": true
   },

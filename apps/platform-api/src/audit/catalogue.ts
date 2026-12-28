@@ -127,6 +127,7 @@ import {
   TEST_DATA_WAYS,
   THEME_LIVE_SOURCES,
   DRAWING_KINDS,
+  SUMMARY_OF_KINDS,
   THEME_VERDICT_SOURCES,
   THEME_VERDICT_ANSWERS,
   THEME_VERDICTS,
@@ -3608,6 +3609,19 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ projectId: Uuid, way: z.enum(TEST_DATA_WAYS), format: z.enum(['csv', 'sql']), tables: Count, rows: Count }),
     description: 'Someone downloaded test data, a whole set or the rows of a test case, as CSV or SQL. For rows of several sets `way` is `real` when one of them is.',
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', way: 'made_up', format: 'csv', tables: 1, rows: 6 },
+  },
+  // PGE-7: the one-page summary, beside the events of its document. Never a word of it.
+  'specs.summary.right': {
+    targetType: 'spec_document',
+    details: z.strictObject({ of: z.enum(SUMMARY_OF_KINDS), sources: Count }),
+    description: 'Someone said that a one-page summary is right; it is a draft again when its text changes.',
+    sample: { of: 'product', sources: 9 },
+  },
+  'specs.summary.put_off': {
+    targetType: 'spec_document',
+    details: z.strictObject({ of: z.enum(SUMMARY_OF_KINDS), sources: Count }),
+    description: 'Someone said that a one-page summary does not have to follow what changed in its sources for now.',
+    sample: { of: 'spec', sources: 2 },
   },
   // KNW-5: clickable designs and slides. Never a title, a word of the page or of a comment.
   'specs.drawing.created': {

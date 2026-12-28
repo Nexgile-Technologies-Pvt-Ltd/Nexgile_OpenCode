@@ -1938,6 +1938,10 @@ The base tables:
   checks are added `not valid` and validated afterwards. An open page hears of a change of a row as of other work of agents (`agents_at_work`).
   Expand only.
 - `0496_work_item_runs_automation_index.sql` (CWK-6) indexes the runs in the cloud by the automation's run they belong to, `concurrently`.
+- `0503_summaries.sql` (PGE-7, [one-page-summary.md](../specs/one-page-summary.md)) adds one table on the tenant convention, with
+  `area_limit` and `private_area`: `spec_summaries` (which product page is the one-page summary of the product, a folder or a spec, the ids
+  and hashes of what it was made from, and the text that a person said is right). It goes with its document, its folder or its spec.
+  Expand only.
 - `0497_drawings.sql` (KNW-5, [clickable-designs.md](../specs/clickable-designs.md)) adds three tables on the tenant convention, with
   `area_limit`: `spec_drawings` (a clickable design or slides of a project, of a document or of a requirement in it, with which it goes),
   `spec_drawing_versions` (each one a whole page of at most 2 MB, with what the agent drafted and nobody kept yet) and

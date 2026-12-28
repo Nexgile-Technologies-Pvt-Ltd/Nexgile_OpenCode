@@ -167,6 +167,10 @@ const ROUTES = [
   'specs.attachments.listForItem',
   'specs.attachments.delete',
 
+  // whether one of their documents is a one-page summary; those of the product are not theirs
+  'specs.summaries.list',
+  'specs.summaries.get',
+
   // clickable designs and slides of their documents
   'specs.drawings.list',
   'specs.drawings.ofDocument',

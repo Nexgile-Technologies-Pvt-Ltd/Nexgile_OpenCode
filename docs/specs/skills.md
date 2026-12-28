@@ -360,6 +360,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Wireframe this requirement | UX-1 (#774); UX-2 (#775) adds design references; UX-3 (#776) the design system | Yes, version 3 (UX-3) |
 | Design system | UX-3 (#776) | Yes, version 1 |
 | Clickable designs and slides | KNW-5 (#1944) | Yes, version 1 |
+| One-page summary | PGE-7 (#1886) | Yes, version 1 |
 
 ### Plan
 
@@ -1461,6 +1462,17 @@ declined it does not propose again.
   `greenfield-clinics` with 20 requirements: a run that proposes a goal for 18 and names the two that serve none passes; one that
   stretches a goal, says nothing of what serves none, gives every requirement the first goal, stops after a spec or writes into
   a document fails its Musts. No run with a real model was made yet.
+
+### One-page summary
+
+`executive-summary` (category General, PGE-7, issue #1886) writes the [one-page summary](one-page-summary.md) of the product, a folder or a
+spec: eight fixed parts, at most 350 words, each statement with its source. **One-page summary** in the menu of the product overview, of a
+folder and of a spec chooses it, and so do **Bring it up to date**, **Shorter** and **For the board** on the page of a summary. The agent:
+
+1. reads what the summary is about, and looks for dates in the phases and releases, for the reason in the themes, and for what is open;
+2. proposes the page with `propose_summary`: a draft of its own, which refuses a number, a date or a person that no source names;
+3. writes "Not decided yet" where no page says something, and asks one question about it;
+4. changes a page with suggestions only, which people accept.
 
 ### Clickable designs and slides
 

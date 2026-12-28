@@ -476,6 +476,7 @@ describe('bun run db:migrate', () => {
       'spec_security_contacts',
       'spec_skill_uses',
       'spec_suggestions',
+      'spec_summaries',
       'spec_sync_states',
       'spec_templates',
       'spec_terms',

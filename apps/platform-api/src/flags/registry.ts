@@ -1707,6 +1707,17 @@ export const FLAGS = [
     enforcedIn: 'testing/test-data/service.ts (workOnSet: the job)',
   },
   {
+    key: 'specs.summaries',
+    description:
+      'The one-page summary (PGE-7): while off, the agent makes and changes none, and nobody says that one is right or puts off what changed in its sources (403 feature_disabled). A summary that is there stays a page of the project, to read, edit, download and delete.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.summaries.right', 'specs.summaries.later'] },
+    enforcedIn: 'mcp/tools/propose-summary.ts (the agent of a chat), specs/summaries/routes.ts (the list says that none can be made)',
+  },
+  {
     key: 'specs.drawings',
     description:
       'Clickable designs and slides (KNW-5): while off, none is made, changed, kept or commented on, by a person or by the agent (403 feature_disabled). What is there can still be read, pressed through and deleted.',

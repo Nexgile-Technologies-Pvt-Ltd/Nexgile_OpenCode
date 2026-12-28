@@ -2447,6 +2447,17 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
 - **Command and back on**: `kill specs.test_case_rules`, then `set specs.test_case_rules --enabled true`. Guide:
   [../specs/tests.md](../specs/tests.md#cases-and-rules).
 
+### specs.summaries
+
+- **When**: one-page summaries (PGE-7) misbehave: they say what no page says, or are made where nobody asked for one.
+- **What stops**: the agent's tool `propose_summary` is not listed, so none is made or changed. **One-page summary** is gone from the menu
+  of the product overview, a folder and a spec where there is none yet, and nobody can say **This is right** or **Not now** (403
+  `feature_disabled`).
+- **What people see**: a summary that is there stays a page of the project, to read, edit, download and delete. A draft stays a draft.
+- **What stays**: every summary, and what it was made from.
+- **Command and back on**: `kill specs.summaries`, then `set specs.summaries --enabled true`. Guide:
+  [../specs/one-page-summary.md](../specs/one-page-summary.md).
+
 ### specs.drawings
 
 - **When**: clickable designs and slides (KNW-5) misbehave: they are made in great numbers, or the page of one harms who opens it.

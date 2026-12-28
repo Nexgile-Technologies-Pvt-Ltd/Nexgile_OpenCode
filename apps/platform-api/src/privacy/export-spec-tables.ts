@@ -85,6 +85,15 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
+  // PGE-7: its text is the document
+  spec_summaries: {
+    columns: ['org_id', 'document_id', 'project_id', 'of_kind', 'folder_id', 'spec_id', 'sources', 'put_off', 'made_by', 'made_at', 'right_sha256', 'right_by', 'right_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_spec_summaries')<Row>`
+        select t.org_id, t.document_id, t.project_id, t.of_kind, t.folder_id, t.spec_id, t.sources, t.put_off, t.made_by, t.made_at, t.right_sha256, t.right_by, t.right_at
+        from spec_summaries t
+        where t.org_id = ${tx.orgId} and (${afterKey(after, 'document_id')}::uuid is null or t.document_id > ${afterKey(after, 'document_id')}::uuid)
+        order by t.document_id limit ${limit}`,
+  },
   spec_document_shares: {
     columns: ['org_id', 'project_id', 'document_id', 'user_id', 'role', 'shared_by', 'created_at', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_document_shares')<Row>`

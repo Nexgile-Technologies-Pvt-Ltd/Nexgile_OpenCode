@@ -65,7 +65,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
   ([ask-the-agent.md](ask-the-agent.md)). The eight proposal tools (`propose_document`, DOC-7's `propose_structure`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
-  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, DBR-7's `propose_test_links`, OLD-8's `propose_test_data`, KNW-5's `propose_drawing` and `read_drawing`, SCP-5's `suggest_quality_targets`, IMP-8's `suggest_measured_targets`, SCP-10's `suggest_from_copy`, SCP-12's `list_topics` and `record_topics`, SCP-1's
+  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, DBR-7's `propose_test_links`, OLD-8's `propose_test_data`, KNW-5's `propose_drawing` and `read_drawing`, PGE-7's `propose_summary`, SCP-5's `suggest_quality_targets`, IMP-8's `suggest_measured_targets`, SCP-10's `suggest_from_copy`, SCP-12's `list_topics` and `record_topics`, SCP-1's
   `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons`, RPL-9's `propose_closing`, IMP-9's `check_platform_upgrade`, RPL-8's `propose_merge`, SCP-6's `propose_question_sets`, SCP-14's `propose_goal_links` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. The one exception is
@@ -2067,6 +2067,22 @@ The person must be able to write test cases. Errors: `invalid_input` (what is wr
 looks like the data of a person), `forbidden`, `not_found`, `version_conflict` (a person kept the draft), `limit_reached`,
 `feature_disabled` (`specs.test_data` or `specs.tests` is off; the tool is not listed then).
 
+### `propose_summary`
+
+Write (PGE-7, `specs:write`, an Ask the agent answer only, [one-page-summary.md](one-page-summary.md)). The one-page summary of the product,
+of a `folder` (its names from the top) or of a `spec`, with a `title` and eight `parts`: `what`, `why`, `in`, `out`, `when`, `needs`,
+`decisions` and `risk`. Each part is a list of statements: `text`, its `sources` (one of `document` with a `place` in it, `item`, `theme`,
+`point`, `phase` or `release` each), `isOpen` for what is not decided, and in `decisions` who `decides`. A new one is a product document of
+its own, a draft until a person says that it is right; there is one for each thing. With `summary`, what differs from the page becomes
+suggestions, and what it was made from is written down again.
+
+The answer has the `summary` (`id`, `title`, `url`, `isDraft`), its `words`, the parts that are `notDecided`, and for a change the
+number of `suggestions` and of places that were `skipped`. Errors: `invalid_input` (a statement without a source, a source that is not in the
+project, a number, a date or a person that no source names, more than 350 words, dates that the project has and the page does not say, a
+summary that is there already), `version_conflict` (the page changed meanwhile), `secret_found`, `limit_reached`, `needs_person` (the words
+rest on a [restricted file](restricted-sources.md)), `forbidden` for people who may not add documents, `feature_disabled` while the kill
+switch `specs.summaries` is off (the tool is not listed then).
+
 ### `propose_drawing`
 
 Write (KNW-5, `specs:write`, an Ask the agent answer only, [clickable-designs.md](clickable-designs.md)). A page of its own beside the text:
@@ -2902,6 +2918,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (PGE-7):** `propose_summary`, a tool of the Ask the agent chat only: a one-page summary for managers, a draft of its own whose
+  statements name their sources.
 - **2026-12 (CWK-8):** `get_next_work_item`, a read tool of every client, and `start_next_work_item`, a write tool of every client but the
   Ask the agent chat: which item to build next and why, and taking it. To make room for the first in a turn's list, the descriptions of
   `comment_on_document`, `list_parity`, `propose_contract`, `propose_demands`, `propose_parity`, `propose_terms`, `propose_wireframe`,
