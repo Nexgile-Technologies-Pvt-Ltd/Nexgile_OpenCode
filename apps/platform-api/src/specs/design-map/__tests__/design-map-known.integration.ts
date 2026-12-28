@@ -128,7 +128,7 @@ describe('the state of a box', () => {
       { links: 'ok', document: ['text_wrong', 'open'], code: [] },
       { links: 'ok', document: ['not_a_difference'], code: [] },
       { links: 'ok', document: ['gone'], code: ['gone'] },
-      { links: 'ok', document: ['open'], code: [], beforeMerge: true },
+      { links: 'ok', document: ['open', 'code_wrong'], code: [], beforeMerge: true },
       { links: 'missing', document: [], code: [] },
       { links: 'missing', document: ['open'], code: [] },
       { links: 'missing', document: ['code_wrong'], code: [] },
