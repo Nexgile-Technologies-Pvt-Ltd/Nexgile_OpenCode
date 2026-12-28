@@ -4,7 +4,7 @@ import type { Program } from '../program.ts'
 import { addKey, call, type TestCaller } from './callers.ts'
 import { doubles, EventReader } from './event-reader.ts'
 import { activate } from './orders.ts'
-import { calls, type CallingWorld, callingWorld, FOLLOWS, STARTS, TWO_WORKFLOWS } from './programs-world.ts'
+import { calls, type CallingWorld, callingWorld, FOLLOWS, STARTS, WORKFLOWS } from './programs-world.ts'
 import { until } from './test-runs.ts'
 
 setDefaultTimeout(180_000)
@@ -19,7 +19,7 @@ beforeAll(async () => {
   w = await callingWorld()
   works = await w.t.start({ fetch: undefined })
   shows = await w.t.start({ fetch: undefined, parts: ({ programs }) => [programs] })
-  await activate(works, TWO_WORKFLOWS)
+  await activate(works, WORKFLOWS)
   shop = await addKey(works, 'finance', 'operator')
   await calls(works, w.receiver)
 }, 60_000)

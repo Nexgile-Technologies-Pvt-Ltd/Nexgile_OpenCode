@@ -12,7 +12,7 @@ import { addKey, call, type TestCaller } from '../src/__tests__/callers.ts'
 import { doubles, EventReader } from '../src/__tests__/event-reader.ts'
 import { activate } from '../src/__tests__/orders.ts'
 import { killProcess, startProcess } from '../src/__tests__/own-process.ts'
-import { callingWorld, FOLLOWS, STARTS, TWO_WORKFLOWS } from '../src/__tests__/programs-world.ts'
+import { callingWorld, FOLLOWS, STARTS, WORKFLOWS } from '../src/__tests__/programs-world.ts'
 import { until } from '../src/__tests__/test-runs.ts'
 
 const [streams = 2_000, seconds = 30] = process.argv.slice(2).map(Number)
@@ -28,7 +28,7 @@ const say = (what: string): void => console.error(`${(performance.now() / 1_000)
 const w = await callingWorld()
 try {
   const first = await w.t.start({ fetch: undefined })
-  await activate(first, TWO_WORKFLOWS)
+  await activate(first, WORKFLOWS)
   const keys: TestCaller[] = []
   while (keys.length < Math.ceil(streams / PER_KEY)) keys.push(await addKey(first, 'finance', 'operator'))
   await first.stop()
