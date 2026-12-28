@@ -15,7 +15,7 @@ import type { PagedListSnapshot } from '../../../settings/components/paged-list'
 import type { RowAction } from '../../components/ListRow'
 import { ShellLink, SkeletonRows } from '../../components/parts'
 import { SPECS_LINK_ACTION } from '../../components/specs-styles'
-import { automationsPath, feedbackItemPath, themePath } from '../../paths'
+import { automationRunsPath, automationsPath, feedbackItemPath, themePath } from '../../paths'
 import { alarmLine } from '../alarm-model'
 import { HourLine } from '../FromProduction'
 import { feedbackProblem, SOURCE_KEYS } from '../model'
@@ -46,6 +46,8 @@ export interface DeskListProps {
   saving: ReadonlySet<string>
   /** Whether the agent sorts what comes in; null: not known, and nothing is said. */
   sorts: 'on' | 'paused' | 'off' | null
+  /** How many of its proposals wait for a person's yes. */
+  sortsWaiting?: number
   onChoose(item: Movable, isChosen: boolean): void
   onMove(items: readonly Movable[]): void
   onDecline(item: Movable): void
@@ -133,7 +135,7 @@ const SORTS_KEYS: Readonly<Record<'on' | 'paused' | 'off', string>> = {
 }
 
 export function DeskList(props: DeskListProps) {
-  const { place, news, openKey, canTriage, sorts } = props
+  const { place, news, openKey, canTriage, sorts, sortsWaiting = 0 } = props
   const { t } = useTranslation()
   const [showsAll, setShowsAll] = useState(false)
   const themes = props.themes && growingThemes(props.themes, props.now)
@@ -168,10 +170,10 @@ export function DeskList(props: DeskListProps) {
       </section>
 
       {sorts && (
-        <ShellLink href={automationsPath(place.orgSlug, place.projectKey)} className="mt-auto flex min-w-0 items-center gap-2 rounded-lg border border-border bg-raised px-3 py-2.5 text-label-sm outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent" data-desk-sorts={sorts}>
+        <ShellLink href={sortsWaiting > 0 ? automationRunsPath(place.orgSlug, place.projectKey, { of: 'waited' }) : automationsPath(place.orgSlug, place.projectKey)} className="mt-auto flex min-w-0 items-center gap-2 rounded-lg border border-border bg-raised px-3 py-2.5 text-label-sm outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent" data-desk-sorts={sorts}>
           <Zap aria-hidden="true" className="size-4 shrink-0 text-secondary" />
           <span className="min-w-0 flex-1">{t('specs.feedback.desk.sorts.title')}</span>
-          <span className={`shrink-0 font-medium ${sorts === 'on' ? 'text-accent' : 'text-secondary'}`}>{t(SORTS_KEYS[sorts])}</span>
+          {sortsWaiting > 0 ? <span className="shrink-0 font-medium text-accent" data-desk-sorts-waiting={sortsWaiting}>{t('specs.feedback.desk.sorts.waiting', { count: sortsWaiting })}</span> : <span className={`shrink-0 font-medium ${sorts === 'on' ? 'text-accent' : 'text-secondary'}`}>{t(SORTS_KEYS[sorts])}</span>}
         </ShellLink>
       )}
     </div>

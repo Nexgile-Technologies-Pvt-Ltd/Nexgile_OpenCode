@@ -43,9 +43,12 @@ import { NewFeedbackForm } from '../NewFeedbackForm'
 import { ThemeForm } from '../ThemesPage'
 import { ThemeProposalsPanel } from '../ThemeProposalsPanel'
 import { DeskList } from './DeskList'
-import { BESIDE_FROM, growingThemes, NEW_ITEMS_PAGE, sortsNewItems } from './model'
+import { BESIDE_FROM, growingThemes, NEW_ITEMS_PAGE, sorters, sortsNewItems, sortsWaiting } from './model'
 import { MoveDialog, MoveNotice, useMoves, type Movable } from './moves'
 import { ThemePane } from './ThemePane'
+
+/** The agent answers some seconds after a message came, and no event says that its proposal waits. */
+const PROPOSALS_REFRESH_MS = 20_000
 
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
@@ -94,6 +97,8 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
   const [moving, setMoving] = useState<readonly Movable[] | null>(null)
   const [dragged, setDragged] = useState<readonly Movable[] | null>(null)
   const [sorts, setSorts] = useState<'on' | 'paused' | 'off' | null>(null)
+  const [sorterIds, setSorterIds] = useState<readonly string[]>([])
+  const [waiting, setWaiting] = useState(0)
   // whether there is any feedback at all: asked only when nothing stands in the list
   const [hasAny, setHasAny] = useState<boolean | null>(null)
 
@@ -111,8 +116,21 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
   useEffect(() => void readThemes(), [readThemes])
   useEffect(() => {
     // whoever may not read the automations is told nothing about them
-    client.call('specs.automations.list', { params }).then((answer) => setSorts(sortsNewItems(answer.items, answer.orgPause)), () => setSorts(null))
+    client.call('specs.automations.list', { params }).then(
+      (answer) => {
+        setSorts(sortsNewItems(answer.items, answer.orgPause))
+        setSorterIds(sorters(answer.items).map((a) => a.id))
+      },
+      () => setSorts(null),
+    )
   }, [client, params])
+  const readWaiting = useCallback(() => {
+    if (sorterIds.length === 0) return
+    // a number that did not come leaves the last one
+    client.call('specs.automations.overview', { params }).then((answer) => setWaiting(sortsWaiting(answer.facts, sorterIds)), () => {})
+  }, [client, params, sorterIds])
+  useEffect(readWaiting, [readWaiting])
+  usePeriodicRefresh(readWaiting, PROPOSALS_REFRESH_MS)
   const refresh = useCallback(() => {
     void readThemes()
     void newsList.refresh()
@@ -321,6 +339,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
                     chosen={chosen}
                     saving={moves.saving}
                     sorts={sorts}
+                    sortsWaiting={waiting}
                     onChoose={choose}
                     onMove={setMoving}
                     onDecline={(item) => void moves.decline([item])}

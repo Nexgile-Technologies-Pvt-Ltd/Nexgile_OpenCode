@@ -18461,6 +18461,8 @@
   "specs.feedback.desk.sorts.on": "On",
   "specs.feedback.desk.sorts.paused": "Paused",
   "specs.feedback.desk.sorts.title": "The agent sorts new items at once",
+  "specs.feedback.desk.sorts.waiting_one": "{{count}} proposal waits",
+  "specs.feedback.desk.sorts.waiting_other": "{{count}} proposals wait",
   "specs.feedback.desk.started": "Cowork builds it now:",
   "specs.feedback.desk.suggested": "The agent would take this one.",
   "specs.feedback.desk.theme": "Theme {{key}}",

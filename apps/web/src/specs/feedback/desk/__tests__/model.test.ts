@@ -4,7 +4,7 @@
  * message, and what "Connected" shows once.
  */
 import { describe, expect, test } from 'bun:test'
-import { PlatformApiError, THEME_VERDICT_ANSWERS, THEME_VERDICT_PROBLEMS, THEME_VERDICTS, type Connections, type FeedbackItem, type ThemeDetail, type ThemeVerdictRef } from '@nexgile/platform-client'
+import { PlatformApiError, THEME_VERDICT_ANSWERS, THEME_VERDICT_PROBLEMS, THEME_VERDICTS, type Automation, type Connections, type FeedbackItem, type ThemeDetail, type ThemeVerdictRef } from '@nexgile/platform-client'
 import { en } from '../../../__tests__/fixtures'
 import type { SpecsClient } from '../../../hooks/useSpecsProject'
 import { ALL_FEEDBACK, asksForList } from '../../model'
@@ -25,7 +25,9 @@ import {
   LOOK_PROBLEM_KEYS,
   monthAhead,
   peopleWords,
+  sorters,
   sortsNewItems,
+  sortsWaiting,
   suggestedOf,
   themeChip,
   verdictKey,
@@ -199,6 +201,13 @@ describe('the agent that sorts', () => {
     expect(sortsNewItems([automation()], { pausedAt: T0 } as never)).toBe('paused')
     expect(sortsNewItems([automation({ enabled: false }), automation({ triggers: [{ type: 'code_push' }] })], null as never)).toBe('off')
     expect(sortsNewItems([], null as never)).toBe('off')
+  })
+  test('the runs that wait for a yes are counted for the automations that sort, not for others', () => {
+    const facts = [{ automationId: 'a', waiting: 2 }, { automationId: 'b', waiting: 5 }, { automationId: 'c', waiting: 1 }]
+    expect(sortsWaiting(facts, ['a', 'c'])).toBe(3)
+    expect(sortsWaiting(facts, [])).toBe(0)
+    const all: Pick<Automation, 'id' | 'enabled' | 'triggers'>[] = [automation({ id: 'a' }), automation({ id: 'b', enabled: false }), automation({ id: 'c', triggers: [{ type: 'code_push' }] })]
+    expect(sorters(all).map((a) => a.id)).toEqual(['a'])
   })
 })
 
