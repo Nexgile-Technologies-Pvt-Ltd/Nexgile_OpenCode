@@ -72,7 +72,6 @@ function RunPage({ org, project, itemKey, runId, client }: { org: CurrentOrg; pr
   const isOfItem = !run || run.itemKey === itemKey || run.itemKeys.includes(itemKey)
   if (state.is === 'missing' || !isOfItem || (run && run.projectId !== project.id)) return <NotFoundPage />
   const now = serverNow()
-  const chip = run && STAGE_CHIPS[stageOf(run, pullRequestStateOf(item, run))]
   const allowed = project.allowed
   const me = session?.user.id ?? ''
   return (
@@ -81,7 +80,7 @@ function RunPage({ org, project, itemKey, runId, client }: { org: CurrentOrg; pr
       project={project}
       current="items"
       title={t('specs.cloudRun.page.title', { key: itemKey })}
-      bar={<PageBar title={t('specs.cloudRun.page.title', { key: itemKey })} isHeading={!run} state={chip && { label: t(chip.key), tone: chip.tone }} actions={actions} />}
+      bar={<PageBar title={t('specs.cloudRun.page.title', { key: itemKey })} isHeading={!run} actions={actions} />}
     >
       <div className="run-page">
         {state.is === 'loading' && <SkeletonRows rows={6} label={t('specs.cloudRun.page.loading')} />}
@@ -89,7 +88,10 @@ function RunPage({ org, project, itemKey, runId, client }: { org: CurrentOrg; pr
           ? <RunOnPage org={org} project={project} itemKey={itemKey} item={item} run={run} me={me} now={now} isStopping={state.isStopping} onStop={() => void state.stop()} onAsk={state.askForChange} />
           : (
             <>
-              <RunHeading org={org} project={project} itemKey={itemKey} item={item} run={run} now={now} />
+              <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3">
+                <RunHeading org={org} project={project} itemKey={itemKey} item={item} run={run} now={now} />
+                <ReadPullRequest run={run} />
+              </div>
               <CloudRunPanelView orgSlug={org.slug} projectKey={project.key} runs={[run]} me={me} allowed={allowed} now={now} stopping={state.isStopping} onStop={() => void state.stop()} />
             </>
           ))}
@@ -131,6 +133,17 @@ function RunHeading({ org, project, itemKey, item, run, now }: OfRun) {
   )
 }
 
+function ReadPullRequest({ run }: { run: CloudRun }) {
+  const { t } = useTranslation()
+  if (!run.prUrl) return null
+  const number = pullRequestNumber(run.prUrl)
+  return (
+    <a href={run.prUrl} target="_blank" rel="noopener noreferrer" className={`${PRIMARY_BUTTON_CLASS} h-8 !px-3 text-label-sm`} data-run-pr={run.prUrl}>
+      {number ? t('specs.cloudRun.page.readPullRequest', { number }) : t('specs.cloudRun.page.readAPullRequest')}
+    </a>
+  )
+}
+
 /** The page as data (unit tests render it with `react-dom/server`). */
 export function RunOnPage({ org, project, itemKey, item, run, me, now, isStopping, onStop, onAsk }: OfRun & { me: string; isStopping: boolean; onStop(): void; onAsk(text: string, key: string): Promise<void> }) {
   const { t, i18n } = useTranslation()
@@ -140,7 +153,6 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, isStoppin
   const stage = stageOf(run, pullRequestStateOf(item, run))
   const steps = stepsOf(run, run.round)
   const atWork = stepNow(run)
-  const number = run.prUrl && pullRequestNumber(run.prUrl)
   const effort = effortWords(run, now, t, locale)
   const chip = STAGE_CHIPS[stage]
   return (
@@ -151,15 +163,11 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, isStoppin
           <span className="item-state" data-tone={chip.tone} data-run-stage={stage}>{t(chip.key)}</span>
           {run.mayAskForChange && <SecondaryButton onClick={() => setIsAsking(true)} className="h-8 !px-3 text-label-sm" data-run-ask-change="">{t('specs.cloudRun.change.title')}</SecondaryButton>}
           {canStop(run, me, project.allowed) && (
-            <SecondaryButton onClick={onStop} disabled={isStopping} aria-disabled={isStopping} className="h-8 !px-3 text-label-sm text-destructive" data-run-stop="">
+            <SecondaryButton onClick={onStop} disabled={isStopping} aria-disabled={isStopping} className="h-8 !px-3 text-label-sm !text-destructive" data-run-stop="">
               {t(isStopping ? 'specs.cloudRun.panel.stopping' : 'specs.cloudRun.panel.stop')}
             </SecondaryButton>
           )}
-          {run.prUrl && (
-            <a href={run.prUrl} target="_blank" rel="noopener noreferrer" className={`${PRIMARY_BUTTON_CLASS} h-8 !px-3 text-label-sm`} data-run-pr={run.prUrl}>
-              {number ? t('specs.cloudRun.page.readPullRequest', { number }) : t('specs.cloudRun.page.readAPullRequest')}
-            </a>
-          )}
+          <ReadPullRequest run={run} />
         </div>
       </div>
       <p aria-live="polite" aria-atomic="true" className="sr-only" data-run-aloud="">{t(chip.key)}{atWork ? `. ${barWords(steps, steps.indexOf(atWork), t)}` : ''}</p>
@@ -199,7 +207,7 @@ function Rounds({ run, now }: { run: CloudRun; now: number }) {
     <>
       {run.round > 1 && (
         <div className="flex flex-col gap-1">
-          <h3 className="text-label-sm font-semibold" data-run-round={run.round}>
+          <h3 className="text-label-sm font-semibold [overflow-wrap:anywhere]" data-run-round={run.round}>
             {asked
               ? t('specs.cloudRun.page.roundAsked', { n: run.round, name: asked.askedByName ?? t('specs.cloudRun.panel.deletedUser'), when: relativeTime(asked.at, now, locale) ?? '' })
               : t('specs.cloudRun.page.round', { n: run.round })}

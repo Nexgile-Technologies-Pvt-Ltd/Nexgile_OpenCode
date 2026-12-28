@@ -11852,6 +11852,7 @@
   "specs.cloudRun.box.finished": "Cowork is finished",
   "specs.cloudRun.box.look": "See what was done",
   "specs.cloudRun.box.starting": "Cowork is about to build this",
+  "specs.cloudRun.box.stepFailed": "{{step}}: {{why}}",
   "specs.cloudRun.box.stopped": "Cowork was stopped",
   "specs.cloudRun.box.waits": "Cowork will build this",
   "specs.cloudRun.box.watch": "Watch",

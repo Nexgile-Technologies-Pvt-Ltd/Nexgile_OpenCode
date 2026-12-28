@@ -56,8 +56,10 @@ export interface ItemScreenProps extends Omit<WorkItemViewProps, 'attachments' |
   tasksHref: string | null
   spec: { title: string; href: string } | null
   contextLinks: ItemContextState
-  /** The run of the item, or the button that starts one. */
+  /** The runs of the item. */
   run: ReactNode
+  /** The button that starts one. An item that says nothing yet has none. */
+  toStart: ReactNode
   /** Opens the agent with the question for criteria; null: there is no agent for this person. */
   onPropose: (() => void) | null
   /** The tests at each line of Done when (WRK-3). */
@@ -324,7 +326,8 @@ export function ItemScreen(props: ItemScreenProps) {
               </div>
             )}
 
-            {!isEmpty && props.run}
+            {props.run}
+            {!isEmpty && props.toStart}
 
             {item.children.length > 0 && (
               <section aria-labelledby={`${uid}-children`} className="flex min-w-0 flex-col gap-1.5" data-item-children="">

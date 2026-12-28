@@ -28,8 +28,19 @@
 .run-box[data-stage=asks] .run-box-icon { color: var(--info-text); }
 .run-box[data-stage=failed] .run-box-icon { color: var(--destructive-text); }
 .run-box:is([data-stage=ready], [data-stage=merged]) .run-box-icon { color: var(--success-text); }
-.run-box:is([data-stage=stopped], [data-stage=waits], [data-stage=finished], [data-stage=closed]) .run-box-icon { color: var(--text-secondary); }
+.run-box[data-trouble] .run-box-icon { color: var(--destructive-text); }
+.run-box:is([data-stage=stopped], [data-stage=waits], [data-stage=finished], [data-stage=closed]):not([data-trouble]) .run-box-icon { color: var(--text-secondary); }
 .run-box-effort { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+/* What goes on now, and at the end of its line what a person can do; under it where there is no room */
+.run-box-foot {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+
+  & > p { flex: 1 1 12rem; }
+}
 
 /* ── The bars ────────────────────────────────────────────────────────────────────────────────────────────────── */
 
@@ -89,6 +100,14 @@
 @media (prefers-reduced-motion: reduce) { .run-bar > span { transition: none; } }
 @keyframes run-turn { to { rotate: 360deg; } }
 @keyframes run-breathe { 50% { opacity: .45; } }
+
+/* What a thumb presses is as high as a thumb is wide */
+@media (pointer: coarse) {
+  :is(.run-box, .run-page) {
+    & :is(button, a.h-8) { min-height: 2.75rem; }
+    & summary { padding-block: .875rem; }
+  }
+}
 
 /* ── The page ────────────────────────────────────────────────────────────────────────────────────────────────── */
 

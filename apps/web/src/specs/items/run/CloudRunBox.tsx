@@ -17,7 +17,7 @@ import { cloudRunPath, workItemPath } from '../../paths'
 import type { SpecsProblem } from '../../specs-errors'
 import { awaitsPullRequest, canStop, runEndKey, runStatusKey } from '../cloud-run-model'
 import { useSectionHeading } from '../ItemFold'
-import { barWords, dollars, effortWords, nowWords, STAGE_TITLES, stageOf, startedWords, stepNow, stepsOf, type PullRequestState, type RunStage } from './run-model'
+import { barWords, dollars, effortWords, nowWords, reasonWords, STAGE_TITLES, stageOf, startedWords, STEP_NAMES, STEP_STATES, stepNow, stepsOf, type PullRequestState, type RunStage } from './run-model'
 import { asksInThread, RUN_LINK, RunNotes, RunWays } from './RunNotes'
 import { RunBars } from './RunSteps'
 import './run.css'
@@ -57,10 +57,12 @@ export const CloudRunBox = forwardRef<HTMLHeadingElement, CloudRunBoxProps>(func
   const steps = stepsOf(run, run.round)
   const atWork = stepNow(run)
   const effort = effortWords(run, now, t, locale)
-  const Icon = STAGE_ICONS[stage]
   const isOver = !isActiveCloudRunStatus(run.status)
+  // A run that came to its end can still have tests that fail: the box says so, and has no tick
+  const failed = isOver ? steps.filter((step) => step.state === 'failed') : []
+  const Icon = failed.length > 0 && STAGE_ICONS[stage] === CircleCheck ? CircleAlert : STAGE_ICONS[stage]
   return (
-    <section aria-labelledby={`${id}-h`} className="run-box" data-cloud-run={run.id} data-run-status={run.status} data-stage={stage}>
+    <section aria-labelledby={`${id}-h`} className="run-box" data-cloud-run={run.id} data-run-status={run.status} data-stage={stage} data-trouble={failed.length > 0 ? '' : undefined}>
       <header>
         <Heading ref={heading} id={`${id}-h`} tabIndex={-1} className="flex min-w-0 items-center gap-2 text-label font-semibold outline-none">
           <Icon aria-hidden="true" className="run-box-icon size-4 shrink-0" />
@@ -82,17 +84,18 @@ export const CloudRunBox = forwardRef<HTMLHeadingElement, CloudRunBoxProps>(func
       <RunBars steps={steps} />
       {/* The numbers change every few seconds: read aloud is only which step it is at */}
       <p aria-live="polite" aria-atomic="true" className="sr-only" data-run-aloud="">{t(STAGE_TITLES[stage])}{atWork ? `. ${barWords(steps, steps.indexOf(atWork), t)}` : ''}</p>
-      {stage === 'works' && run.status === 'running' && <p className="text-label-sm" data-run-now="">{t('specs.cloudRun.now.line', { what: nowWords(atWork, t, locale) })}</p>}
-      {stage === 'starting' && <p className="text-label-sm" data-run-starting="">{t('specs.cloudRun.now.starting')}</p>}
       {awaitsPullRequest(run, now) && <p className="text-label-sm" data-run-pr-pending="">{t('specs.cloudRun.steps.reason.awaitsPullRequest')}</p>}
       <RunNotes orgSlug={orgSlug} projectKey={projectKey} run={run} now={now} />
-      <div className="flex flex-wrap gap-2">
+      {failed.map((step) => <p key={step.step} className="text-label-sm" data-run-failed={step.step}>{t('specs.cloudRun.box.stepFailed', { step: t(STEP_NAMES[step.step]), why: reasonWords(step, t, locale) ?? t(STEP_STATES.failed) })}</p>)}
+      <div className="run-box-foot">
+        {stage === 'works' && run.status === 'running' && <p data-run-now="">{t('specs.cloudRun.now.line', { what: nowWords(atWork, t, locale) })}</p>}
+        {stage === 'starting' && <p data-run-starting="">{t('specs.cloudRun.now.starting')}</p>}
         <ShellLink href={cloudRunPath(orgSlug, projectKey, itemKey, run.id)} className={isOver && !asksInThread(orgSlug, run) ? `${PRIMARY_BUTTON_CLASS} h-8 px-3 text-label-sm` : RUN_LINK} data-run-watch="">
           {t(isOver ? 'specs.cloudRun.box.look' : 'specs.cloudRun.box.watch')}
         </ShellLink>
         {(asksInThread(orgSlug, run) || runEndKey(run) !== null) && <RunWays orgSlug={orgSlug} projectKey={projectKey} run={run} />}
         {canStop(run, me, allowed) && (
-          <SecondaryButton onClick={() => props.onStop(run)} disabled={isStopping} aria-disabled={isStopping} className="h-8 !px-3 text-label-sm text-destructive" data-run-stop="">
+          <SecondaryButton onClick={() => props.onStop(run)} disabled={isStopping} aria-disabled={isStopping} className="h-8 !px-3 text-label-sm !text-destructive" data-run-stop="">
             {t(isStopping ? 'specs.cloudRun.panel.stopping' : 'specs.cloudRun.panel.stop')}
           </SecondaryButton>
         )}

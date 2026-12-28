@@ -47,6 +47,7 @@ function screen(item: WorkItemDetail, more: Partial<ItemScreenProps> = {}): stri
       spec={null}
       contextLinks={context}
       run={null}
+      toStart={null}
       onPropose={noop}
       lineTests={{ state: null, onDraft: null, find: async () => [] }}
       onTick={async () => {}}
@@ -202,12 +203,14 @@ describe('the parts of an item', () => {
   test('an empty item says what is missing and lets the agent propose; one button, and nothing else about criteria', () => {
     const empty = bare()
     expect(isEmptyItem(empty)).toBe(true)
-    const html = screen(empty, { run: <div data-the-run="" /> })
+    const html = screen(empty, { run: <div data-the-run="" />, toStart: <button data-to-start="">Run in cloud</button> })
     expect(html).toContain('data-item-say="purpose"')
     expect(textOf(html)).toContain(en('specs.workItems.fields.sayWhat'))
     expect(attributes(html, 'data-item-propose')).toHaveLength(1)
     expect(html).not.toContain('data-item-section="acceptance"')
-    expect(html).not.toContain('data-the-run')
+    // Nothing to start yet; but a run that was started before its words went is still its run
+    expect(html).not.toContain('data-to-start')
+    expect(html).toContain('data-the-run')
     // Without an agent there is no button; a Viewer reads that nobody has said it yet
     expect(screen(empty, { onPropose: null })).not.toContain('data-item-propose')
     const read = screen(empty, { project: VIEWER })
