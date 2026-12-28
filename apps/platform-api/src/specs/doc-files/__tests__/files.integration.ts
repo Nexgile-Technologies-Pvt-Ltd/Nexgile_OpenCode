@@ -487,12 +487,12 @@ describe('when it does not work out', () => {
   test('a maker that runs too long, uses too much memory or breaks; the last is tried again', async () => {
     const project = await newProject()
     await newSpec(project.id, 'Slow', { requirements: '# Requirements\n\nx\n' })
-    const failing = async (maker: NonNullable<Parameters<typeof makeFile>[0]['maker']>, attempts: number) => {
+    const failing = async (maker: NonNullable<Parameters<typeof makeFile>[0]['maker']>, attempts: number, signal = new AbortController().signal) => {
       const { id } = fileOf(await ofSet(P.owner, project.id, { module: 'specs' }))
       const env = { ...documentFilesEnv(w.deps), maker }
       const errors: unknown[] = []
       for (let attempt = 1; attempt <= attempts; attempt++) {
-        await makeFile(env, A, id, { attempt, maxAttempts: 2, signal: new AbortController().signal, log: log.logger, queue }).catch((err: unknown) => errors.push(err))
+        await makeFile(env, A, id, { attempt, maxAttempts: 2, signal, log: log.logger, queue }).catch((err: unknown) => errors.push(err))
       }
       const { status, failure } = (await get(P.owner, id)).body as SpecDocumentFile
       return { status, failure, thrown: errors.length }
@@ -501,6 +501,8 @@ describe('when it does not work out', () => {
     if (process.platform === 'linux') expect(await failing({ command: ['bun', '-e', 'globalThis.x = new Uint8Array(3e8).fill(1); setTimeout(() => {}, 20000)'], maxRssMb: 100 }, 1)).toEqual({ status: 'failed', failure: 'too_large', thrown: 0 })
     expect(await failing({ command: ['bun', '-e', 'process.exit(3)'] }, 1)).toEqual({ status: 'working', failure: null, thrown: 1 })
     expect(await failing({ command: ['bun', '-e', 'process.exit(3)'] }, 2)).toEqual({ status: 'failed', failure: 'failed', thrown: 1 })
+    // the job's lock passed to another process, which makes the file: this one does not say that it failed
+    expect(await failing({}, 2, AbortSignal.abort(new Error('the lock passed on')))).toEqual({ status: 'working', failure: null, thrown: 2 })
     await w.t.admin`update jobs set status = 'done' where kind = ${MAKE_JOB} and status = 'queued'`
     const problems = await told(P.owner, project.id)
     expect(new Set(problems.map((p) => p.type))).toEqual(new Set(['specs.document_file.failed']))
