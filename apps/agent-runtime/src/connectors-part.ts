@@ -397,12 +397,13 @@ function consentIn({ settings, store, network, secrets, clock }: Pick<Base, 'set
 export const createAreaAccess = (base: Parameters<typeof consentIn>[0]): AreaAccess => new AreaAccess(consentIn(base))
 
 /** What the systems of the catalogue tell by themselves. */
-export const createAppEvents = ({ store, secrets, eventSecretsOf, readyConnections, clock }: Pick<Base, 'store' | 'clock'> & { secrets: AreaSecrets; readyConnections: Pick<ReadyConnections, 'accountId'> } & Pick<AppEventsDeps, 'eventSecretsOf'>): AppEvents =>
+export const createAppEvents = ({ store, network, secrets, eventSecretsOf, readyConnections, clock }: Pick<Base, 'store' | 'network' | 'clock'> & { secrets: AreaSecrets; readyConnections: Pick<ReadyConnections, 'accountOf'> } & Pick<AppEventsDeps, 'eventSecretsOf'>): AppEvents =>
   new AppEvents({
     connectionsIn: async (areaId) => (await store.inArea(areaId, (tx) => listConnections(tx), 'app_events.connections')).filter(({ kind }) => kind === 'app'),
     secretOf: (areaId, name) => secrets.toTry(areaId, name),
     eventSecretsOf,
-    accountIdOf: (areaId, connection) => readyConnections.accountId(areaId, connection, AbortSignal.timeout(ACCOUNT_MS)),
+    accountOf: (areaId, connection) => readyConnections.accountOf(areaId, connection, AbortSignal.timeout(ACCOUNT_MS)),
+    fetch: network.fetch,
     now: () => clock.now(),
   })
 /** The system that sent an event waits for the answer. */

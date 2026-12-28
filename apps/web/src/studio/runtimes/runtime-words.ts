@@ -91,6 +91,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'secret.new_refused': 'studio.runtimes.trouble.secret.new_refused',
   'secret.unreadable': 'studio.runtimes.trouble.secret.unreadable',
   'start.not_asked': 'studio.runtimes.trouble.start.not_asked',
+  'start.not_told': 'studio.runtimes.trouble.start.not_told',
   'start.refused': 'studio.runtimes.trouble.start.refused',
   'studio.clock': 'studio.runtimes.trouble.studio.clock',
   'studio.refused': 'studio.runtimes.trouble.studio.refused',

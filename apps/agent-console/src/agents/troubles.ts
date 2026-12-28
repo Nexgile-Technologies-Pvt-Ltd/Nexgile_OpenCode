@@ -68,6 +68,7 @@ export const TROUBLES = [
   'secret.new_refused',
   'secret.unreadable',
   'start.not_asked',
+  'start.not_told',
   'start.refused',
   'studio.clock',
   'studio.refused',

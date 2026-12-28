@@ -473,7 +473,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { door, part: doorPart } = createDoor({ settings, areaSettings, store, record, gateway, approvals, releases, hidesInName, budgets, clock, log })
     await lookAtEventSecrets(settings, secretsOf, secretsOfConnection, log)
     await lookAtHashKeys(settings, secrets, log)
-    const appEvents = createAppEvents({ store, secrets, eventSecretsOf: secretsOfConnection, readyConnections, clock })
+    const appEvents = createAppEvents({ store, network, secrets, eventSecretsOf: secretsOfConnection, readyConnections, clock })
     const { part: startKeeper, starts, repeats, line, eventDoor, appAsker, appEventDoor } = createStarts({ settings, connectionsNow, store, record, releases, content, hidesInName, harm, engine, workflows, stops, files, secretsOf, apps: { happened: connectors.happened, lookAtAccount: (...args) => readyConnections.look(...args), read: (...args) => appEvents.read(...args), whyNotApp }, asks: !options.inTest && !play, budgets, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
     const { part: triesPart, tries } = createTries({ settings, areaSettings, store, keys: settings.encryptionKeys, record, engine, content, harm, rules: policies, approvals, questions, files, workflows, systems: trySystems, budgets, clock, log }, options.tryTimes)
     const orderPrograms = OrderPrograms.of({ settings, env, log, modelsOf: (area) => modelsForTests({ settings, areaSettings, keys: modelKeys }, area) })

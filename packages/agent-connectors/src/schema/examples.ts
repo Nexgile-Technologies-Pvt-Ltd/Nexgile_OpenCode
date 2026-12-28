@@ -76,7 +76,10 @@ export type ActionExample = z.infer<typeof ActionExampleSchema>
 const StartExampleSchema = z.strictObject({
   input: values,
   event: z.strictObject({ headers: z.record(z.string(), z.string()).optional(), body: wire }).optional(),
-  ask: z.strictObject({ request: SentSchema, answer: wire }),
+  /** `then` and `nothing` are for a function: what it sends after the first request, and what that one gives while nothing is new. */
+  ask: z.strictObject({ request: SentSchema, answer: wire, then: z.array(ExchangeSchema).min(1).optional(), nothing: wire.optional() }),
+  /** What is sent so that the system tells what is new (`event.renew`). */
+  renew: z.strictObject({ request: SentSchema, answer: wire.optional() }).optional(),
   /** What the function in `prepare` has made, when a place in `fields` names it. */
   made: z.record(z.string(), line).optional(),
   output: values,

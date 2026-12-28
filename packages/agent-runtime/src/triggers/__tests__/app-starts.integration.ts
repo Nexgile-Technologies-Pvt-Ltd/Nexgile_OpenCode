@@ -23,6 +23,8 @@ class System {
   unread = 0
   most = 1_000
   hasUntil = true
+  /** Whether it was asked to tell by itself what is new, and why not. */
+  toldByItself: string | null | undefined
   /** What a look waits for before it has its answer. */
   hold: Promise<void> | null = null
 
@@ -33,7 +35,7 @@ class System {
       if (this.problem) return { ok: false, ...this.problem }
       const [from, to] = [Math.floor(since.getTime() / 1000) * 1000, until.getTime() + 1000]
       const found = this.entries.filter(({ at }) => at.getTime() >= from && (!this.hasUntil || at.getTime() < to)).sort((a, b) => a.at.getTime() - b.at.getTime())
-      return { ok: true, system: 'Todoist', entries: found.slice(-this.most), more: found.length > this.most, hasUntil: this.hasUntil, unread: this.unread }
+      return { ok: true, system: 'Todoist', entries: found.slice(-this.most), more: found.length > this.most, hasUntil: this.hasUntil, unread: this.unread, ...(this.toldByItself !== undefined && { toldByItself: this.toldByItself }) }
     }
   }
 
@@ -189,6 +191,22 @@ describe('when something goes wrong', () => {
     area.whyNotApp = () => null
     await later(5 * MINUTE)
     expect([await orders(), await troubles(), (await row()).problem]).toEqual([['A-1'], [], null])
+  })
+
+  test('a system that does not tell by itself what is new is asked all the same, and the operators read it once', async () => {
+    await area.activate(waits())
+    system.toldByItself = 'It says: "Topic not found".'
+    system.happens('A-1')
+    for (let count = 0; count < 3; count++) await later(5 * MINUTE)
+    expect(await area.troubles()).toMatchObject([{ code: 'start.not_told', about: { trigger: TRIGGER }, times: 1, message: expect.stringContaining('It says: "Topic not found".') }])
+    expect([await orders(), (await row()).problem]).toEqual([['A-1'], null])
+    // it does now, and later nobody has to ask it for that
+    system.toldByItself = null
+    await later(5 * MINUTE)
+    expect(await troubles()).toEqual([])
+    system.toldByItself = undefined
+    await later(5 * MINUTE)
+    expect(await troubles()).toEqual([])
   })
 
   test('what the operators read about the account already, they do not read twice', async () => {

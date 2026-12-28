@@ -39,7 +39,16 @@ const fileIn = (app: Record<string, any>): Record<string, any> => {
 function withServiceAccount(app: Record<string, any>): Record<string, any> {
   app.sign_in.service_account = { token_url: 'https://oauth2.todoist.com/token', person: 'person', title: { en: 'Key file', de: 'Schlüsseldatei' }, from: 'https://todoist.com/keys', page: 'https://todoist.com/rights' }
   for (const { input } of [...Object.values<any>(app.actions), ...Object.values<any>(app.starts)]) input.properties.person = { type: 'string', format: 'email', title: 'In whose name' }
+  app.starts['task-finished'].event.account_by = 'name'
   return app
+}
+/** The events of the start come in the messages of another service, and only as long as somebody asks for them. */
+function withToken(app: Record<string, any>): Record<string, any> {
+  const { event } = app.starts['task-finished']
+  delete event.signature
+  const title = { en: 'x', de: 'x' }
+  app.settings = { sender: { title, example: 'push@todoist.com', pattern: '^[^@]+@[^@]+$', optional: true }, topic: { title, example: 'tasks', optional: true } }
+  return Object.assign(event, { token: { issuer: 'https://todoist.com', keys: 'https://todoist.com/keys', email: 'sender' }, inside: 'message.data', account_by: 'name', renew: { every: '1d', request: { method: 'POST', path: '/watch', body: { topic: '${settings.topic}' } } } })
 }
 
 const REFUSED: Array<[string, Change, string]> = [
@@ -113,6 +122,20 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a start with one name for everything', (a) => { a.starts['task-finished'].ask.id = 'task' }, 'Without a field, all entries would be the same one.'],
   ['a start with the id of an action', (a) => { a.starts['read-task'] = a.starts['task-finished'] }, 'An action has this id already.'],
   ['an event that only tells and holds something', (a) => { a.starts['task-finished'].event.tells_only = true }, 'holds no entry'],
+  ['an event that shows nothing of its sender', (a) => { delete a.starts['task-finished'].event.signature }, 'Say how an event shows who sent it'],
+  ['an event that shows it in two ways', (a) => { withToken(a).signature = structuredClone(good.starts!['task-finished']!.event!.signature) }, 'Say how an event shows who sent it'],
+  ['a sender that nobody writes down', (a) => { withToken(a); delete a.settings.sender }, 'starts.task-finished.event.token.email: "settings" has no field "sender".'],
+  ['an event by the name of nothing', (a) => { delete withToken(a).account }, 'Say in "account" where the event names it.'],
+  ['a service account that nobody knows by its id', (a) => { withServiceAccount(a); delete a.starts['task-finished'].event.account_by }, 'write "account_by: name"'],
+  ['a setting that can be missing in a request', (a) => { withToken(a); a.actions['read-task'].request.query = { x: '${settings.topic}' } }, 'The setting "topic" can be missing, so it can stand nowhere but in "event" of a start.'],
+  ['a setting that can be missing in an address', (a) => { withToken(a); a.addresses.api = 'https://${settings.topic}.todoist.com' }, 'The setting "topic" can be missing'],
+  ['a setting that can be missing in a page for people', (a) => { withToken(a).page = 'https://${settings.topic}.todoist.com' }, 'The setting "topic" can be missing'],
+  ['events that are asked for at an address that is not there', (a) => { withToken(a).renew.request.at = 'files' }, 'starts.task-finished.event.renew.request.at: "addresses" has no "files".'],
+  ['events that are asked for with something that is not there', (a) => { withToken(a).renew.request.body = { of: '${input.nothing}', at: '${run.since}' } }, 'Nothing here has the name "input.nothing".'],
+  ['a start with a request and a function', (a) => { a.starts['task-finished'].ask.code = 'since' }, 'one of the two'],
+  ['a start that asks for nothing', (a) => { delete a.starts['task-finished'].ask.request }, 'one of the two'],
+  ['a start with two functions', (a) => { const { ask } = a.starts['task-finished']; delete ask.request; Object.assign(ask, { code: 'since', prepare: 'since' }) }, 'The function in "code" makes its requests itself.'],
+  ['a start that does not say where its entries are', (a) => { delete a.starts['task-finished'].ask.answer }, 'Say where the entries stand in the answer.'],
   ['the secret of a program where nobody has one', (a) => { delete a.sign_in.consent }, 'so there is no such secret. Write "own".'],
   ['a start at an address that is not there', (a) => { a.starts['task-finished'].ask.request.at = 'files' }, '"addresses" has no "files".'],
   ['an older start with the same number', (a) => { a.older_starts = { 'task-finished': [a.starts['task-finished']] } }, 'Two of its versions have the same number.'],
@@ -162,6 +185,8 @@ const TAKEN: Array<[string, Change]> = [
   ['a value of a linked record', (a) => { a.actions['read-task'].answer.fields.title = { linked: 'content.text' } }],
   ['an older start beside the new one', (a) => { a.older_starts = { 'task-finished': [structuredClone(a.starts['task-finished'])] }; a.starts['task-finished'].version = '2' }],
   ['a start that only hears that something is new', (a) => { delete a.starts['task-finished'].event.value; a.starts['task-finished'].event.tells_only = true }],
+  ['a start whose sender shows a token, and that is asked for again and again', (a) => { withToken(a) }],
+  ['a function in place of the question of a start', (a) => { const { ask } = a.starts['task-finished']; delete ask.request; delete ask.answer; ask.code = 'since' }],
   ['an older version beside the new one', (a) => { a.older = { 'read-task': [structuredClone(a.actions['read-task'])] }; a.actions['read-task'].version = '2' }],
 ]
 test.each(TAKEN)('takes %s', (_, change) => {

@@ -432,9 +432,35 @@ task-finished:
 
 **`tells_only: true`**: the event says only that something is new. The Runtime then asks at once. **`secret: own`**: the system has a secret that is only for its events. **`time`** names the header with the time that is signed too, in seconds or thousandths since 1970 or written out, and an event that is older than five minutes is refused. **`{address}`** in what is signed is the address that the event was sent to. **`list: true`**: the system sends several events at once, and each one counts by itself.
 
+**A token in place of a signature.** Some systems send their events through a service for messages, and that one shows with a token who it is (OpenID Connect). `inside` is where the event lies in the message, as JSON in Base64:
+
+```yaml
+settings:
+  mail_topic: { title: { en: Topic for new mails, de: Topic für neue Mails }, example: projects/acme/topics/mail, pattern: "^projects/[a-z0-9-]+/topics/[A-Za-z0-9-]+$", optional: true }
+  push_account: { title: { en: Account that sends the events, de: Konto, das die Ereignisse sendet }, example: push@acme.iam.gserviceaccount.com, pattern: "^[^\\s@]+@[^\\s@]+$", optional: true }
+starts:
+  mail-came:
+    event:
+      token: { issuer: https://accounts.google.com, keys: https://www.googleapis.com/oauth2/v3/certs, email: push_account }
+      page: https://console.cloud.google.com/cloudpubsub/subscription/list
+      inside: message.data
+      account: emailAddress
+      account_by: name             # the event names the mailbox, and not the id of its account
+      tells_only: true
+      renew: { every: 1d, request: { method: POST, path: /users/me/watch, body: { topicName: "${settings.mail_topic}" } } }
+```
+
+The Runtime takes the event only when one of the issuer's keys has signed the token, when it is made for the address of this connection and holds now, and when its `email` is the account that stands in the settings under this name. While the keys cannot be read, the answer is 503 and the system sends it again.
+
+**`renew`** is for a system that tells what is new only after it was asked to, and only for a time. The Runtime asks for it with the first look and then as often as `every` says. When the system says no, the operators have the entry `start.not_told`, and everything new is still found by asking.
+
+**`optional: true`** of a setting: the connection works without it, and only the events do not come. So such a setting can stand nowhere but in `event`.
+
+**`code` in place of `request`** names a [function](#a-function-in-code) that gives the entries of this time, for a system whose list has only numbers. It gets `run.since` and `run.until`, and `limit` as the most that it should give. When there is more, it can give the list as it is, without asking for each entry: the Runtime takes a shorter time then.
+
 **What the format cannot say yet**, because no system of the catalogue needed it: the answer that some systems want when somebody gives them the address, one header that holds the time and the signature together, an event that comes as a form, and a signature with SHA-1 only, which is too weak to start anything. The first system that needs one adds it to `event` in `packages/agent-connectors/src/schema/app.ts` and to `packages/agent-runtime/src/connectors/app/events.ts`, with a test in `start-tests.ts`. Until then such a system starts workflows with `ask` alone.
 
-**Its tests** are the common ones, from the example in `examples.yaml`: the list has an entry, an event brings the same one with the same name, and a wrong signature, an old time, another account and something else start nothing.
+**Its tests** are the common ones, from the example in `examples.yaml`: the list has an entry, an event brings the same one with the same name, and a wrong signature or token, an old time, another account and something else start nothing. For a function, `ask.then` has its further requests, and `ask.nothing` the first answer while nothing is new. `renew` has the request for the events.
 
 ## Change an action or a start
 

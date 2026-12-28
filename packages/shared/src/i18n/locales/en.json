@@ -44415,6 +44415,7 @@
   "studio.runtimes.trouble.secret.new_refused": "A system does not take the new secret of its connection yet",
   "studio.runtimes.trouble.secret.unreadable": "A secret cannot be read",
   "studio.runtimes.trouble.start.not_asked": "The Runtime cannot ask a business system what is new",
+  "studio.runtimes.trouble.start.not_told": "A business system does not tell by itself what is new",
   "studio.runtimes.trouble.start.refused": "A run could not be started",
   "studio.runtimes.trouble.studio.clock": "The clock of this server is wrong",
   "studio.runtimes.trouble.studio.refused": "Studio does not hear this Runtime any more",

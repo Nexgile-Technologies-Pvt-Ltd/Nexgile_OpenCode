@@ -113,9 +113,9 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   /** The addresses at the made-up copy, without the part of the scene: `/api.todoist.com/api/v1`. */
   const addresses = Object.fromEntries(Object.entries(app.addresses).map(([name, address]) => [name, `/${address.replace(/\$\{settings\.(\w+)\}/g, (_, field: string) => fields[field] ?? '').replace(/^https:\/\//, '').replace(/\/+$/, '')}`]))
 
-  function connected(play: Play): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
+  function connected(play: Play, given: Record<string, string> = fields): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
     const { url, seen } = stage.scene((one, count) => (one.path.endsWith('/made-up-token') || (way !== 'key' && 'program' in way && one.body?.includes('grant_type=client_credentials')) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)))
-    const settings: JsonObject = { app: app.id, sign_in: way, ...(Object.keys(fields).length > 0 && { fields }), only: onlyOf(app, examples), made_up: url }
+    const settings: JsonObject = { app: app.id, sign_in: way, ...(Object.keys(given).length > 0 && { fields: given }), only: onlyOf(app, examples), made_up: url }
     return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, connectionOf: async () => ({ settings, secret: SECRET, scope: null }) }), seen, url, settings }
   }
 
@@ -166,12 +166,14 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     const { request } = example
     return { ...example, request: size.in === 'body' ? { ...request, body: withPage(request.body, { [size.as]: entries }) } : { ...request, query: { ...request.query, [size.as]: String(entries) } } }
   }
+  /** The same for a request of a function, which names its address itself. */
+  const strictAnywhere = (seen: Seen, request: SentExample): string | null => (isAsked(seen, { request }) ? null : strict(app, addresses, 'api', seen, request))
   /** Plays the example, request by request. */
   const playing = (action: ActionDescription, example: ActionExample): Play => (seen, count) => {
     const one = exchangesOf(example)[count - 1]
     if (!one) return { status: 400, body: { message: `There is no request ${count} in the example.` } }
     const { request, status, headers, answer } = one
-    const wrong = action.request ? strict(app, addresses, action.request.at, seen, request) : Object.keys(addresses).some((at) => strict(app, addresses, at, seen, request) === null) ? null : strict(app, addresses, 'api', seen, request)
+    const wrong = action.request ? strict(app, addresses, action.request.at, seen, request) : strictAnywhere(seen, request)
     return wrong === null ? { status, headers, body: asSent(answer) } : { status: 400, body: { message: wrong } }
   }
 
@@ -569,6 +571,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     // a function may ask first which fields there are
     connected: (play) => connected((seen, count) => { const known = early({}, seen); return known ? { status: known.status, body: known.answer } : play(seen, count) }),
     strict: (seen, example, at) => strict(app, addresses, at, seen, example),
+    strictAnywhere,
   })
 
   /** Without the place that leads to another page. */

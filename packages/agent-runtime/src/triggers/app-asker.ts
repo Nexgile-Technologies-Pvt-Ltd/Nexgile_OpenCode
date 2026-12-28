@@ -10,7 +10,7 @@ import { APPS } from '@nexgile/agent-connectors/all'
 import { lengthOf } from '../interpreter/index.ts'
 import { pause } from '../clock/index.ts'
 import { type AppEntry, type AppStartWanted, type AskedForStart, type AskForStart, type Clock, DAY_USED_UP } from '../contracts/index.ts'
-import { addTrouble, type AppStartRow, dueAppStarts, endAppAsk, findTriggers, holdAppStart, hurryAppStarts, listAppStarts, listTriggers, type NewTrouble, type ReadyTrigger, settleTroubles, type Store, takeAppStart } from '../store/index.ts'
+import { addTrouble, type AppStartRow, deleteTrouble, dueAppStarts, endAppAsk, findTriggers, hasTrouble, holdAppStart, hurryAppStarts, listAppStarts, listTriggers, type NewTrouble, type ReadyTrigger, settleTroubles, type Store, takeAppStart } from '../store/index.ts'
 import { coveringStop, type StoredStops } from '../stops/index.ts'
 import { nameOfError } from './keeper.ts'
 import { appStartOf } from './rows.ts'
@@ -40,6 +40,8 @@ const OF_THE_ACCOUNT = new Set(['no_secret', 'sign_in_needed', 'right_missing'])
 const TOLD_THERE = new Set([...OF_THE_ACCOUNT, DAY_USED_UP])
 /** The entry for operators, one for each start. */
 export const ASK_TROUBLE = 'start.not_asked'
+/** The system was asked to tell by itself what is new, and said no. */
+export const TOLD_TROUBLE = 'start.not_told'
 
 export interface AppAskerOptions {
   store: Store
@@ -189,6 +191,7 @@ export class AppAsker {
       const entries = asked.entries.filter(({ at }) => at >= taken.since || (at.getMilliseconds() === 0 && at.getTime() >= Math.floor(taken.since.getTime() / 1000) * 1000))
       const stands = await this.startAll(areaId, trigger.id, await starts.newOf(areaId, trigger.id, entries), lease, signal)
       if (stands) return { ...known, nextMs: Math.min(every, 60_000 * 2 ** Math.min(taken.failed, 5)), problem: stands }
+      if (asked.toldByItself !== undefined) await this.tellOfEvents(areaId, trigger.id, asked.system, asked.toldByItself, clock.now())
       await this.tellLost(areaId, trigger.id, asked, clock.now())
       known = { askedUntil: until }
       if (until >= end) return { ...known, nextMs: every, problem: null }
@@ -216,6 +219,17 @@ export class AppAsker {
     if (unread > 0) troubles.push({ code: 'start.refused', about: { trigger, reason: 'unread' }, message: `"${trigger}" could not start a run for ${unread} ${unread === 1 ? 'entry' : 'entries'} of ${system}: something is missing that the catalogue says is always there. Look there by hand.`, at })
     if (more) troubles.push({ code: 'start.refused', about: { trigger, reason: 'too_many' }, message: `More happened in ${system} at the same time than "${trigger}" can read at once. Some of it has no run. Look there by hand, and let the start wait for less, such as for one project.`, at })
     if (troubles.length > 0) await this.options.store.inArea(areaId, async (tx) => { for (const one of troubles) await addTrouble(tx, one) }, 'app_starts.lost')
+  }
+
+  /** `why`: the system does not tell by itself what is new. Null: it does, so what was said about it before is over. */
+  private async tellOfEvents(areaId: string, trigger: string, system: string, why: string | null, at: Date): Promise<void> {
+    const code = TOLD_TROUBLE
+    const about = { trigger }
+    await this.options.store.inArea(areaId, async (tx) => {
+      if (why === null) return deleteTrouble(tx, { code, about })
+      // it is tried again with each look, and is news once
+      if (!(await hasTrouble(tx, { code, about }))) await addTrouble(tx, { code, about, message: `"${trigger}" starts its runs a little later than it could: ${system} does not tell by itself what is new. ${why} Nothing is lost: the Runtime asks for it again and again.`, at })
+    }, 'app_starts.tell_of_events')
   }
 
   /** The operators read which starts nobody can ask for, and it goes from their list when it works again. */

@@ -12,9 +12,13 @@ test('one that signs in with a key, and none whose program signs the events with
 })
 
 test('a system that has a secret only for its events needs it whatever the way to sign in', () => {
-  const own = Object.values(APPS).filter(({ starts = {} }) => Object.values(starts).some(({ event }) => event?.signature.secret === 'own'))
+  const own = Object.values(APPS).filter(({ starts = {} }) => Object.values(starts).some(({ event }) => event?.signature?.secret === 'own'))
   expect(own.length).toBeGreaterThan(0)
   for (const { id } of own) for (const way of ['key', { area: { client_id: 'agents' } }]) expect([id, needs({ app: id, sign_in: way })]).toEqual([id, true])
+})
+
+test('none for a system that sends a signed token', () => {
+  expect(needs({ app: 'google-workspace', sign_in: { person: { client_id: 'agents' } } })).toBe(false)
 })
 
 test('none where the settings let nothing start work, and none of what is no system', () => {
