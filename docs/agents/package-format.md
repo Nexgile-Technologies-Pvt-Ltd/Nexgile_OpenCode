@@ -850,7 +850,7 @@ For `classify`, `rank`, `improve`:
 | `classes[].description` | yes | text | What belongs to it, and what does not: "The customer wants to buy something. A question about a price is no order." |
 | `classes[].examples` |  | list: text | Made-up texts that belong to it. |
 | `model` | yes | text | The role of the model in models.yaml, such as "small". |
-| `votes` |  | whole number | How often the model is asked, each time with the classes in another order. The mean is the score. 3 when nothing is written. |
+| `votes` |  | whole number | How often the model is asked, each time with the classes in another order. The mean is the score. When nothing is written: 3 times, and twice when the vendor of the model says how likely its words are. |
 | `set_right` |  | fields | What a score of the model is worth, as it was measured with cases that people have marked. Studio writes it. Without it, a score is what the model says, and most models are too sure of themselves. |
 | `set_right.cases` | yes | whole number | How many marked cases it was made from. |
 | `set_right.of` | yes | text | The digest of the question, the classes and the model that were measured. When they are others now, the check says that the scores have to be measured again. |

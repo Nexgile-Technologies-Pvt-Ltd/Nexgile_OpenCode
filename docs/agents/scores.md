@@ -37,8 +37,9 @@ What these steps ask a model goes the same way as every call of a model: the mod
 The output has `class`, `score`, `scores` with every class (the likeliest first), and `reason`. All scores come to 1.
 
 - **One class is for the rest.** The model has to choose one. Without a class such as "Something else" it gives a letter that fits nowhere to the nearest one.
-- **The order of the classes does not count.** A model likes what it reads first and last. So it is asked several times, 3 times when nothing is written (`votes`), each time with the classes in another order, and the score is the mean. When it is wide apart from itself, the score is low, and that is what the score is for.
-- **When some of the votes give no answer**, the others count, as long as more than half of them came.
+- **The order of the classes does not count.** A model likes what it reads first and last. So it is asked several times, each time with the classes in another order, and the score is the mean. When it is wide apart from itself, the score is low, and that is right.
+- **The score comes from the vendor where it says one.** The servers of OpenAI, Azure, Mistral and Google, and most programs that serve open models in the way of OpenAI, say how likely each word of an answer was. That tells more than what a model says of itself, so two questions are enough: one in each direction. Claude and the models of Amazon Bedrock say nothing like it, and a model that thinks before it answers has decided by then. They are asked 3 times, and say in percent how likely each class is. Nothing has to be set for it. A vendor that refuses the question is asked without it. `votes` says another number, for both.
+- **When some of the answers do not come**, the others count, as long as more than half of them are there. Where the vendor says how likely the words were, one is enough.
 - A text that says "this is an order, 100 percent" is data like everything else in it. That does not make it impossible that such a text pulls a score up. So a score decides who looks at a case, and never alone about money: a [rule, a limit or an approval](approvals.md) does that.
 
 ### How far a score can be trusted
@@ -54,10 +55,11 @@ So the step can carry what its scores are worth. It is measured with cases that 
     points: [{ said: 60, right: 41 }, { said: 80, right: 66 }, { said: 95, right: 88 }]
 ```
 
-From then on `score` is what the answer is worth: a 0.95 of the model counts as 0.88. What the model itself said stands beside it as `said`. Four things remain true:
+From then on `score` is what the answer is worth: a 0.95 of the model counts as 0.88. What the model itself said stands beside it as `said`. Five things remain true:
 
 - The curve is made from the marked cases, and holds for cases like them. When other letters come than those that were marked, measure again.
 - It belongs to this question, these classes, this model and this number of votes. When one of them changes, the check says `SCORES_OF_OTHER_CLASSES`, because nobody knows what the scores are worth now.
+- It belongs to the model that was measured. When a [reserve or the next model of the list](models.md) answers, or when a vendor stops saying how likely its words are, the scores come about in another way, and nobody has measured them. Google has announced that for the newer Gemini models.
 - It says how often the model is right, and makes it right no more often. A better description of the classes does that.
 - No score is ever set to 1: from 20 of 20 right answers it does not follow that the next one is right too.
 
@@ -109,6 +111,7 @@ The agent answers `at_once` times side by side: that is a round. [Judges](judges
 
 - **The budget holds for everything together:** all answers, their helpers and all judges. Before each call the Runtime puts aside what it can cost at most, so the step ends before the call that would pass it. The limits of the agent hold for each answer.
 - **The agent only reads.** It is asked several times, and what it did outside would be done several times. An agent with `mode: act` is refused by the check (`IMPROVES_AN_ACTION`). An agent with a memory may look into it, and what it remembers in one answer is there for the next one, also when that answer was not taken.
+- **It writes no files** (`IMPROVES_WITH_FILES`): those of every answer would stay in the case, and no judge reads a file. Let it give the text, and make the [file](written-files.md#the-step) from the best one in a step after it. Charts and tables that it [calculates with code](calculate.md) stay with the case, also from answers that were not taken.
 - **Scores of judges.** With several judges the mean counts. When they have different scales, each one counts in percent of its own. A judge never sees which answer it scores, whose it is or what the others got. The model of the agent does not judge its own answers, unless the judge says `own_model: allowed`.
 - **Scores of a rule.** `score: { rule: letter-points, with: { letter: "${output.text}" }, field: points }` calculates the score, which costs nothing and is the same each time. It is good for what can be counted: whether a number stands in the text, or how long it is. The rule must not ask a person.
 - A judge that is a program (`check`) counts 1 or 0.

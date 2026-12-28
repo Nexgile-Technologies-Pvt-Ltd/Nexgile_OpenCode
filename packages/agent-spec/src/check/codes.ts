@@ -557,6 +557,11 @@ export const CODES = codes({
     says: 'A step lets an agent answer several times, and this agent can change something in a business system.',
     why: 'Every answer would change it once more, also those that nobody takes.',
   },
+  IMPROVES_WITH_FILES: {
+    group: 'scores', severity: 'error',
+    says: 'A step lets an agent answer several times, and this agent writes files.',
+    why: 'The files of the answers that nobody takes would stay in the case, beside those of the best one. And no judge reads a file, so nobody would know which file is the good one.',
+  },
   SCORE_IMPOSSIBLE: {
     group: 'scores', severity: 'error',
     says: 'The score from which an answer is good enough does not lie on the scale of who scores it.',

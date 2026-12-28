@@ -3,6 +3,7 @@
  * person, and who sees what of the scores. How each step works is tested in packages/agent-runtime/src/interpreter.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { likelyLetter } from '@nexgile/agent-runtime/testing'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import type { Heard, Says } from './helpdesk.ts'
@@ -62,6 +63,14 @@ const eventsOf = async (name: keyof typeof who, run: string, type?: string): Pro
   ((await ask(name, 'GET', `/runs/${run}/events?limit=500`)).body.events as Shown[]).filter(({ event }) => type === undefined || event.type === type)
 const outputOf = async (run: string, step: string) => (await eventsOf('otto', run, 'step.finished')).find(({ event }) => event.step === step)!.event.output
 
+/** The one question that is open, which Clara answers. */
+async function openQuestion(): Promise<string> {
+  const { entries } = (await ask('clara', 'GET', '/inbox')).body
+  expect(entries).toHaveLength(1)
+  return entries[0].id
+}
+const say = async (question: string, about: string) => expect((await ask('clara', 'POST', `/questions/${question}/answer`, { answer: { about } })).status).toBe(200)
+
 const EARLIER = [{ id: 'A-1', text: 'Not about this, worth 1 of 5' }, { id: 'A-2', text: 'The same question, worth 4 of 5' }]
 const SURE = 'Two chairs, please. 93 % order, 5 % question, 2 % complaint.'
 const UNSURE = 'Is the chair still there? 55 % question, 40 % order, 5 % complaint.'
@@ -78,16 +87,35 @@ describe('a letter', () => {
     expect(answers.map(({ round, score }: { round: number; score: string }) => `${round}: ${score}`).toSorted()).toEqual(['1: 3', '1: 4', '2: 3', '2: 5'])
   })
 
+  test('whose model says it is sure while its vendor says it is not waits for a person', async () => {
+    const says = lettersModel(drafts(5))
+    world.script = async (heard) => {
+      const said = await says(heard)
+      if (!heard.asked[0]!.includes('Answer with {"class"')) return said
+      // the answer itself says 100 percent, and how likely the letter was says what stands in the text
+      const { class: letter, percent } = JSON.parse(said as string)
+      return { likely: likelyLetter(letter, Object.fromEntries(Object.entries<number>(percent).map(([one, share]) => [one, share / 100]))) }
+    }
+    const sure = await begin(SURE)
+    expect(await comesTo(sure, 'done')).toMatchObject({ output: { about: 'order' } })
+    expect([(await outputOf(sure, 'about')).score, (await eventsOf('otto', sure, 'model.called')).filter(({ event }) => event.step === 'about').length]).toEqual(['0.93', 2])
+    const unsure = await begin(UNSURE)
+    await comesTo(unsure, 'waiting')
+    expect(await outputOf(unsure, 'about')).toMatchObject({ class: 'question', score: '0.55' })
+    await say(await openQuestion(), 'answer')
+    await comesTo(unsure, 'done')
+  })
+
   test('that it is not sure of waits for a person, who sees what it said, and goes on with what they say', async () => {
     const run = await begin(UNSURE, EARLIER)
     await comesTo(run, 'waiting')
     expect(await outputOf(run, 'about')).toMatchObject({ class: 'question', score: '0.55' })
-    const [entry] = (await ask('clara', 'GET', '/inbox')).body.entries
-    const { status, body } = await ask('clara', 'GET', `/questions/${entry.id}`)
+    const question = await openQuestion()
+    const { status, body } = await ask('clara', 'GET', `/questions/${question}`)
     expect([status, JSON.stringify(body)]).toEqual([200, expect.stringContaining('The model says \\"question\\", but it is not sure.')])
     // nobody has written a draft before
     expect(await eventsOf('otto', run, 'answer.scored')).toEqual([])
-    expect((await ask('clara', 'POST', `/questions/${entry.id}/answer`, { answer: { about: 'answer' } })).status).toBe(200)
+    await say(question, 'answer')
     expect(await comesTo(run, 'done')).toMatchObject({ output: { about: 'question', score: '5' } })
   })
 

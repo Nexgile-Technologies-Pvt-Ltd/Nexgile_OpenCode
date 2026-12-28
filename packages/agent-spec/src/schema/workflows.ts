@@ -578,7 +578,7 @@ const STEP_SCHEMAS = [
       .superRefine(eachOnce('classes'))
       .describe('The classes. One of them is the result, so one is for what fits nowhere else.'),
     model: IdSchema.describe('The role of the model in models.yaml, such as "small".'),
-    votes: z.int().min(1).max(PACKAGE_LIMITS.votes).describe(`How often the model is asked, each time with the classes in another order. The mean is the score. ${USUAL_VOTES} when nothing is written.`).optional(),
+    votes: z.int().min(1).max(PACKAGE_LIMITS.votes).describe(`How often the model is asked, each time with the classes in another order. The mean is the score. When nothing is written: ${USUAL_VOTES} times, and twice when the vendor of the model says how likely its words are.`).optional(),
     set_right: SetRightSchema.optional(),
     budget: stepBudget('What this step may cost. It ends before the call that would pass it.'),
     retry: working.retry,

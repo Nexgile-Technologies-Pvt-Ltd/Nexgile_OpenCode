@@ -32,6 +32,14 @@ function checkImprove(known: Known, step: ImproveStep, file: string, path: Probl
       fix: `Take ${listed(tools, 3)} out of ${filePath('agents', acting.id)}, and let a step after this one do it with the best answer. Or use another agent ${HERE} that only reads.`,
     })
   }
+  const writing = agent && known.teamOf(agent).find((one) => one.write_files !== undefined)
+  if (writing) {
+    add({
+      code: 'IMPROVES_WITH_FILES', file, path: [...path, 'agent'],
+      message: `The step "${step.id}" lets the agent "${step.agent}" answer up to ${step.max} times, and ${writing.id === step.agent ? 'it' : `its helper "${writing.id}"`} writes files. Those of every answer would stay in the case, and no judge reads them.`,
+      fix: `Take "write_files" out of ${filePath('agents', writing.id)}, and write the file from the best answer with a step "write-file" after this one.`,
+    })
+  }
   const scale = 'rule' in step.score ? scaleOfRule(known, step, step.score, file, path, add) : scaleOfStep(known, step, step.score.judges, agent, file, path, add)
   if (scale === null) return
   const { least, most, isPercent } = scale

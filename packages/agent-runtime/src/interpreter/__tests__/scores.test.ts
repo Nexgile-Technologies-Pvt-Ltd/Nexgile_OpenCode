@@ -56,6 +56,57 @@ describe('a step that decides between classes', () => {
     expect(calls(workflows).map(({ actor, event }) => [actor, (event as { step: string }).step])).toEqual(Array(3).fill([{ kind: 'workflow', id: 'flow' }, 'sort']))
   })
 
+  describe('of a model whose vendor says how likely its words are', () => {
+    /** `share`: how likely the vendor says each class was, by its title. The model itself is always sure. */
+    const saying = (share: (titles: readonly string[], place: number) => Record<string, number> | null): ScriptedModel => {
+      const models: ScriptedModel = new ScriptedModel((request) => {
+        let offered: readonly string[] = []
+        const text = scoreReply(request, { classOf: (_, titles) => ((offered = titles), { Order: 100 }) })!
+        const shares = share(offered, models.requests.length)
+        return { text, ...(shares && { chances: Object.fromEntries(offered.map((title, at) => [String.fromCharCode(65 + at), shares[title] ?? 0])) }) }
+      })
+      return models
+    }
+    const sorted = async (models: ScriptedModel, more = '') => {
+      const workflows = made(SORT(more), { models })
+      return [await workflows.run('flow', { invoiceId: 'A' }), output(workflows, 'sort'), models.requests.length] as const
+    }
+
+    test('it is asked twice, in both directions, and what the vendor says counts', async () => {
+      const models = saying((titles) => (titles[0] === 'Order' ? { Order: 0.7, Question: 0.3 } : { Order: 0.5, Question: 0.5 }))
+      const [ended, said, asked] = await sorted(models)
+      expect(ended).toMatchObject({ result: 'done' })
+      expect(asked).toBe(2)
+      expect(said).toMatchObject({ class: 'order', score: '0.60', scores: [{ class: 'order', score: '0.60' }, { class: 'question', score: '0.40' }, { class: 'other', score: '0.00' }] })
+      expect(models.requests.map(({ chances }) => chances)).toEqual(Array(2).fill({ field: 'class', of: ['A', 'B', 'C'] }))
+    })
+
+    test('it is asked as often as the step says', async () => {
+      expect((await sorted(saying(() => ({ Order: 1 })), 'votes: 1'))[2]).toBe(1)
+      expect((await sorted(saying(() => ({ Order: 1 })), 'votes: 5'))[2]).toBe(5)
+    })
+
+    test('the likeliest class counts, also when the model wrote another one', async () => {
+      expect((await sorted(saying(() => ({ Order: 0.4, Question: 0.6 }))))[1]).toMatchObject({ class: 'question', score: '0.60' })
+    })
+
+    test('numbers that say the written letter was impossible are no numbers of this answer', async () => {
+      const [, said, asked] = await sorted(saying(() => ({ Question: 1 })))
+      expect([said, asked]).toEqual([expect.objectContaining({ class: 'order', score: '1.00' }), 3])
+    })
+
+    test('one answer is enough when the second one does not come', async () => {
+      const models: ScriptedModel = new ScriptedModel((request) =>
+        models.requests.length > 1 ? { fails: 'filtered' } : { text: scoreReply(request, { classOf: () => ({ Order: 100 }) })!, chances: { A: 0.9, B: 0.1, C: 0 } })
+      expect((await sorted(models)).slice(0, 2)).toMatchObject([{ result: 'done' }, { class: 'order', score: '0.90' }])
+    })
+
+    test('another model steps in that says nothing of it: its own word counts for its answer', async () => {
+      const [, said, asked] = await sorted(saying((_, place) => (place === 1 ? { Order: 0.6, Other: 0.4 } : null)))
+      expect([said, asked]).toEqual([expect.objectContaining({ class: 'order', score: '0.80' }), 2])
+    })
+  })
+
   test('a later condition uses the score: 0.93 goes on, and 0.55 goes to a person', async () => {
     const steps = `${SORT()}
 - id: way

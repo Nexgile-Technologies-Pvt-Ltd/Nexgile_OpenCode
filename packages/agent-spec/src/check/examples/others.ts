@@ -840,6 +840,11 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     repair: ONLY_READS,
   },
   {
+    code: 'IMPROVES_WITH_FILES', name: 'six-letters-in-word', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].agent' },
+    changes: [...again(), write('judges/polite.yaml', POLITE_POINTS), ...ONLY_READS, swap(CLERK, 'mode: read\n', 'mode: read\nwrite_files: { kinds: [docx] }\n')],
+    repair: [swap(CLERK, 'write_files: { kinds: [docx] }\n', '')],
+  },
+  {
     code: 'SCORE_IMPOSSIBLE', name: 'nine-of-five-points', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].good_from' },
     changes: [...again(['"4.5"', '"9"']), write('judges/polite.yaml', POLITE_POINTS), ...ONLY_READS],
     repair: [swap(COMPLAINT, 'good_from: "9"', 'good_from: "4.5"')],

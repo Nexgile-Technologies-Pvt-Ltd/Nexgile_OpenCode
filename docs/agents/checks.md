@@ -1849,6 +1849,21 @@ A step lets an agent answer several times, and this agent can change something i
 - **The check says:** The step "write" lets the agent "clerk" answer up to 6 times, and it can use "action:unmark-invoice". Each answer could do that once more.
 - **Repair:** Take "action:unmark-invoice" out of agents/clerk.yaml, and let a step after this one do it with the best answer. Or use another agent in line 44 of workflows/complaint.yaml that only reads.
 
+### IMPROVES_WITH_FILES
+
+A step lets an agent answer several times, and this agent writes files. The files of the answers that nobody takes would stay in the case, beside those of the best one. And no judge reads a file, so nobody would know which file is the good one.
+
+`agents/clerk.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ mode: read
+-write_files: { kinds: [docx] }
+ tools: [read:get-invoice]
+```
+
+- **The check says:** The step "write" lets the agent "clerk" answer up to 6 times, and it writes files. Those of every answer would stay in the case, and no judge reads them.
+- **Repair:** Take "write_files" out of agents/clerk.yaml, and write the file from the best answer with a step "write-file" after this one.
+
 ### SCORE_IMPOSSIBLE
 
 The score from which an answer is good enough does not lie on the scale of who scores it. Either every answer would be good enough, or none ever is, and the whole budget is spent each time.

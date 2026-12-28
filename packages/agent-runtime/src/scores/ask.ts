@@ -52,6 +52,8 @@ export interface Asking {
   form: Form
   mostTokens: number
   modelLabels?: readonly string[]
+  /** As in `ModelRequest`. */
+  chances?: ModelRequest['chances']
 }
 /** The shape of an answer, and what checks it. */
 export interface Form {
@@ -61,12 +63,13 @@ export interface Form {
 export const formOf = (schema: JsonSchema): Form => ({ schema, validator: compileSchema(schema) })
 
 export type NotAsked = { kind: 'failed'; code: AgentStepFailure; message: string }
-export type Asked = { kind: 'answered'; value: Json; model: Extract<ModelAnswer, { kind: 'answer' }>['model'] } | NotAsked
+type Answered = Extract<ModelAnswer, { kind: 'answer' }>
+export type Asked = ({ kind: 'answered'; value: Json } & Pick<Answered, 'model' | 'chances'>) | NotAsked
 
 const OVERDUE: NotAsked = { kind: 'failed', code: 'overdue', message: 'The time of the run was over before the step had its answer.' }
 
 /** One question. `key`: its place in the run, for its durable steps. */
-export async function askModel(key: string, { role, instructions, text, form, mostTokens, modelLabels }: Asking, of: Asker, services: AskServices): Promise<Asked> {
+export async function askModel(key: string, { role, instructions, text, form, mostTokens, modelLabels, chances: wanted }: Asking, of: Asker, services: AskServices): Promise<Asked> {
   const { ctx, content, record, questions } = services
   const { scope, workflowId, step, until, allowed } = of
   const about: ContentAbout = { run: scope.runId, workflow: workflowId }
@@ -77,7 +80,7 @@ export async function askModel(key: string, { role, instructions, text, form, mo
   let counted = { messages: 0, tokens: 0 }
   for (let asked = 1; ; asked++) {
     const request: ModelRequest = {
-      areaId: scope.areaId, runId: scope.runId, releaseDigest: scope.releaseDigest, role, instructions, messages: [...messages], tools: [], maxOutputTokens: mostTokens, ...(modelLabels?.length && { labels: modelLabels }),
+      areaId: scope.areaId, runId: scope.runId, releaseDigest: scope.releaseDigest, role, instructions, messages: [...messages], tools: [], maxOutputTokens: mostTokens, ...(modelLabels?.length && { labels: modelLabels }), ...(wanted && { chances: wanted }),
     }
     const result = await callModel({
       ...services,
@@ -109,7 +112,7 @@ export async function askModel(key: string, { role, instructions, text, form, mo
       case 'overdue': return OVERDUE
       case 'failed': return whyNoAnswer(result.answer, result.triedOften)
     }
-    const { message, ended, usage, model } = result.answer
+    const { message, ended, usage, model, chances } = result.answer
     const reading = readAnswer(message.text, form.validator)
     let problem = ended === 'length' ? `The answer was cut off at ${mostTokens} tokens. Answer again, and shorter.` : reading.ok ? null : reading.message
     let code: AgentStepFailure = ended === 'length' ? 'answer_cut' : 'answer_invalid'
@@ -118,7 +121,7 @@ export async function askModel(key: string, { role, instructions, text, form, mo
       const checked = (await looksAtAnswers({ content }, scope, about))
         ? await checkAnswer({ ctx, content, record }, { scope, name: `${key}/answer-${asked}`, actor, output: value, isForPerson: false, about, ...(modelLabels?.length && { modelLabels }) })
         : { output: value, why: null }
-      if (checked.why === null) return { kind: 'answered', value: checked.output, model }
+      if (checked.why === null) return { kind: 'answered', value: checked.output, model, ...(chances && { chances }) }
       problem = `${checked.why} Write the whole answer again without that.`
       code = 'content_refused'
     }

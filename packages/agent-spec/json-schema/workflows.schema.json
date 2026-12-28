@@ -3223,7 +3223,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 9,
-              "description": "How often the model is asked, each time with the classes in another order. The mean is the score. 3 when nothing is written."
+              "description": "How often the model is asked, each time with the classes in another order. The mean is the score. When nothing is written: 3 times, and twice when the vendor of the model says how likely its words are."
             },
             "set_right": {
               "type": "object",

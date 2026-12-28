@@ -1,7 +1,7 @@
 /**
  * The step `classify` (FLW-6, docs/agents/scores.md): which class something belongs to, and how sure that is. The model names a class and says for
- * each one how likely it is. One answer alone is often surer than it should be, so several are asked with the classes in another order, and the
- * score is their mean.
+ * each one how likely it is. Where its vendor says how likely the letter was that the model wrote, that counts and not what the model says of itself.
+ * One answer alone is often surer than it should be, so several are asked with the classes in another order, and the score is their mean.
  */
 import { meanOfVotes, setSharesRight, type Vote, writeShare } from '@nexgile/agent-spec/scores'
 import { type ClassifyStep, USUAL_VOTES } from '@nexgile/agent-spec/schema'
@@ -20,6 +20,8 @@ const INSTRUCTIONS = `You say which class something belongs to. You get a questi
 - Give the reason in one short sentence, in the language of the question, and name no letter in it.
 - Answer with one JSON value and no other text.`
 
+/** So often a model is asked whose vendor says how likely its words are: with the classes in their order, and the other way round. */
+const VOTES_WITH_CHANCES = 2
 /** With the thoughts of a model that thinks before it answers. */
 const MOST_TOKENS = 2_000
 /** What is looked at, in characters. Of a longer text the model gets the beginning and the end. */
@@ -77,29 +79,35 @@ export type ScoreResult = { kind: 'done'; output: Json; /** What each answer has
 
 interface Said extends Vote {
   reason: string
+  /** The shares come from the vendor, and not from what the model says of itself. */
+  isKnown: boolean
 }
 
 /** `of`: what is looked at. `key`: the place of the step in its run. */
 export async function classify(step: Pick<ClassifyStep, 'question' | 'title' | 'classes' | 'model' | 'votes' | 'set_right'>, of: Json, key: string, asker: Asker, services: AskServices): Promise<ScoreResult> {
-  const { classes, model: role, votes: count = USUAL_VOTES, set_right: setRight } = step
+  const { classes, model: role, set_right: setRight } = step
   const ids = classes.map(({ id }) => id)
   const given = shorten(typeof of === 'string' ? of : JSON.stringify(of, null, 2), '', MOST_TO_READ, false).text
-  const vote = async (nth: number): Promise<Said | NotAsked> => {
-    const order = orderOfVote(classes.length, nth, count)
-    const asked = await askModel(`${key}/vote-${nth + 1}`, { role, instructions: INSTRUCTIONS, text: textFor(step, order, given), form: formFor(classes.length), mostTokens: MOST_TOKENS }, asker, services)
+  const letters = classes.map((_, place) => letterOf(place))
+  const vote = async (nth: number, votes: number): Promise<Said | NotAsked> => {
+    const order = orderOfVote(classes.length, nth, votes)
+    const asked = await askModel(`${key}/vote-${nth + 1}`, { role, instructions: INSTRUCTIONS, text: textFor(step, order, given), form: formFor(classes.length), mostTokens: MOST_TOKENS, chances: { field: 'class', of: letters } }, asker, services)
     if (asked.kind === 'failed') return asked
     const { class: letter, percent, reason } = asked.value as { class: string; percent: Record<string, number>; reason: string }
+    const isKnown = (asked.chances?.[letter] ?? 0) > 0
     const idOf = (one: string): string => ids[order[one.charCodeAt(0) - 65]!]!
-    return { class: idOf(letter), shares: Object.fromEntries(Object.entries(percent).map(([one, share]) => [idOf(one), share])), reason }
+    return { class: idOf(letter), shares: Object.fromEntries(Object.entries(isKnown ? asked.chances! : percent).map(([one, share]) => [idOf(one), share])), reason, isKnown }
   }
 
-  const first = await vote(0)
+  // the first one is asked in the same way whatever the number, and says how many it takes
+  const first = await vote(0, 1)
   if ('kind' in first) return first
-  const others = await services.ctx.all(Array.from({ length: count - 1 }, (_, index) => () => vote(index + 1)), { atOnce: Math.max(count - 1, 1) })
+  const count = step.votes ?? (first.isKnown ? VOTES_WITH_CHANCES : USUAL_VOTES)
+  const others = await services.ctx.all(Array.from({ length: count - 1 }, (_, index) => () => vote(index + 1, count)), { atOnce: Math.max(count - 1, 1) })
   const said = [first, ...others.filter((one): one is Said => !('kind' in one))]
   const missing = others.find((one): one is NotAsked => 'kind' in one)
-  // some of them can fail. With less than half of them, the score would be the mean of too few
-  if (missing && (missing.code === 'overdue' || said.length * 2 <= count)) return missing
+  // some of them can fail. With less than half of them, the score would be the mean of too few, unless a vendor has said how likely the words were
+  if (missing && (missing.code === 'overdue' || (!first.isKnown && said.length * 2 <= count))) return missing
 
   const shares = meanOfVotes(said, ids)
   const right = setRight ? setSharesRight(shares, setRight.points) : shares

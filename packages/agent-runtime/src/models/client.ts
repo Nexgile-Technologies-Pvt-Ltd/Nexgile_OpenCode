@@ -13,6 +13,7 @@ import { pause } from '../clock/index.ts'
 import type { Clock, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelRequest, ModelTry, ModelUsage, ModelWatch, PassedOverReason, Stops } from '../contracts/index.ts'
 import type { Network } from '../http/index.ts'
 import { azureTokens, type AzureTokens } from './azure.ts'
+import { chancesOf } from './chances.ts'
 import { type Chosen, nameOf, type NextChosen, placeOf, seesPictures } from './chosen.ts'
 import { compare, highest, sum } from './decimal.ts'
 import { failureOf, MAY_PASS, retryAfterOf, sentenceFor, withAnswer } from './failures.ts'
@@ -90,6 +91,8 @@ const LONGEST_WAIT_MS = 20_000
 const SAME_NOTICE_MS = 60 * 60_000
 /** So long a model gets no pictures after its vendor has refused a request with some and taken it without them. */
 const BLIND_MS = 60 * 60_000
+/** So often a vendor may fall over the question how likely the words of its model were. Then the question is left out until the program begins again. */
+const ASKED_FOR_CHANCES = 3
 /** A model that has not answered for so long is told. A shorter time passes by itself before anybody has read of it. */
 const AWAY_MS = 5 * 60_000
 /** Of an answer, at least so much is read, and more for a model that may write more: a vendor sends some hundred bytes around each token. */
@@ -117,6 +120,8 @@ interface Asking {
   slowAfter?: number | undefined
   /** It gets the texts alone. */
   isBlind?: boolean
+  /** Its vendor is asked how likely each word of `ModelRequest.chances` was. */
+  withChances?: boolean
 }
 
 /** What a model costs: what the settings say, and else the list that comes with the program. */
@@ -138,6 +143,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   const states = parts.states ?? statesInMemory()
   /** The values that a vendor has said its model does not take, until the program begins again. */
   const refused = new Map<string, ReadonlySet<LeftOutValue>>()
+  /** How often a vendor did not say how likely the words of its model were, and answered without that. */
+  const noChances = new Map<string, number>()
   /** The models whose vendor has refused pictures, and when. */
   const blind = new Map<string, Date>()
   /** The requests that went out with their pictures. */
@@ -320,17 +327,29 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const learned: LeftOutValue[] = []
     const hasPictures = sees(chosen) && request.messages.some(message => sentPictures(message).length > 0)
     let isBlind = !hasPictures
+    // a model that thinks has chosen before it writes the word
+    let withChances = request.chances !== undefined && chosen.choice.thinking === 'off' && (noChances.get(keyOf(chosen)) ?? 0) < ASKED_FOR_CHANCES
+    let refusedChances = 0
     let why = ''
     for (;;) {
       const leftOut = [...known, ...learned]
       const values = without(chosen.values, leftOut)
-      const answer = await once(request, chosen, values, tries, about, { ...asking, isBlind })
+      const answer = await once(request, chosen, values, tries, about, { ...asking, isBlind, withChances })
       const isRefused = answer.kind === 'failed' && answer.code === 'bad_request'
       const value = isRefused ? refusedValue(about.said, values) : null
       if (value !== null) {
         learned.push(value)
         continue
       }
+      // vendors refuse this question with several codes, and some fall over it. The answer matters more
+      if (withChances && answer.kind === 'failed' && !about.isSilent && (isRefused || answer.code === 'not_allowed' || answer.code === 'server_error')) {
+        withChances = false
+        // whoever says no says it again, and whoever falls over it may only have a bad day
+        refusedChances = answer.code === 'server_error' ? 1 : ASKED_FOR_CHANCES
+        continue
+      }
+      if (answer.kind === 'answer' && withChances) noChances.delete(keyOf(chosen))
+      if (answer.kind === 'answer' && refusedChances > 0) noChances.set(keyOf(chosen), (noChances.get(keyOf(chosen)) ?? 0) + refusedChances)
       // the text of the pages is there too, so the work can go on without the pictures
       if (!isBlind && (isRefused || (answer.kind === 'failed' && answer.code === 'too_long'))) {
         isBlind = true
@@ -351,7 +370,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   }
 
   /** One request to one vendor. */
-  async function once(request: ModelRequest, chosen: Chosen, values: ModelValues, tries: ModelTry[], about: AboutCall, { signal, reader, slowAfter, isBlind }: Asking): Promise<ModelAnswer> {
+  async function once(request: ModelRequest, chosen: Chosen, values: ModelValues, tries: ModelTry[], about: AboutCall, { signal, reader, slowAfter, isBlind, withChances }: Asking): Promise<ModelAnswer> {
     const ended = new AbortController()
     const both = AbortSignal.any([ended.signal, ...(signal ? [signal] : []), ...(reader ? [reader.enough] : [])])
     const seen: { status: number | null; retryAfterMs: number | null; networkError: string | null; tooLarge: string | null } = { status: null, retryAfterMs: null, networkError: null, tooLarge: null }
@@ -359,7 +378,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const fail = async (code: ModelFailure, said: string, usage: ModelUsage | null = null, repeatsQuestion = false, why: string | null = null): Promise<Failed> => {
       const answer = { ...failed(code, chosen, said, tries, usage, seen.retryAfterMs), ...(why !== null && { message: withAnswer(why, said) }) }
       about.forOperators = repeatsQuestion ? `${why ?? sentenceFor(code, placeOf(chosen), '')} Its answer repeats a part of the question, so it is not shown here.` : answer.message
-      if (code === 'model_gone' || code === 'not_allowed' || code === 'not_set_up') {
+      // a vendor that does not allow this question may allow the next one, without it
+      if (code === 'model_gone' || (code === 'not_allowed' && !withChances) || code === 'not_set_up') {
         await tell({ areaId: request.areaId, code, about: placeOf(chosen), message: about.forOperators })
       }
       return answer
@@ -411,6 +431,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       throw error
     }
 
+    const chances = withChances && request.chances ? chancesOf(request.chances, vendor.model.api, vendor.options) : null
     const counted = { usage: 'none' as 'none' | 'input' | 'all', version: null as string | null }
     let pieces = 0
     let late: 'first' | 'next' | null = null
@@ -421,7 +442,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       const context = normalizeContext(toPi(request, { ...placeOf(chosen), api: vendor.model.api, provider: vendor.model.provider, sees: !isBlind }))
       if (!isBlind) shown.add(request)
       const stream = vendor.stream(context, {
-        ...vendor.options,
+        ...(chances?.options ?? vendor.options),
         maxTokens: Math.max(request.maxOutputTokens, Math.min(request.maxOutputTokens + vendor.roomToThink, vendor.model.maxTokens)),
         onResponse: response => {
           seen.status = response.status
@@ -430,6 +451,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
           pieces++
           clearTimeout(timer)
           timer = endAfter('next', chosen.connection.nextPieceWithin)
+          chances?.take(piece)
           const facts = vendor.factsOf(piece)
           if (facts.usage !== 'none') counted.usage = facts.usage
           counted.version ??= facts.version
@@ -464,6 +486,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       record(null)
       const tokens = usage.estimated ? null : usage.input + usage.cacheRead + usage.cacheWrite + usage.output
       const message = fromPi(answer, { ...placeOf(chosen), api: vendor.model.api, tokens, countedFor: beginningOf(request) })
+      const likely = chances?.result()
       return {
         kind: 'answer',
         message,
@@ -472,6 +495,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
         usage,
         costUsd: chosen.prices ? costOf(chosen.prices, usage) : null,
         tries,
+        ...(likely && { chances: likely }),
       }
     }
 

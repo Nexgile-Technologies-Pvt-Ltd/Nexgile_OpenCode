@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { Conversations } from '@nexgile/agent-runtime/conversations'
 import { activateRelease, getRelease, markStartsGiven, moveRun } from '@nexgile/agent-runtime/store'
+import { type LikelyText, logprobsOf } from '@nexgile/agent-runtime/testing'
 import { followRelease } from '@nexgile/agent-runtime/triggers'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
@@ -36,6 +37,8 @@ export type Says =
   | { status: number }
   /** Comes piece by piece, `everyMs` apart. A function between them is waited for. `tool`: then it asks for one. `breaks`: then it ends without a last word. */
   | { pieces: ReadonlyArray<string | (() => unknown)>; everyMs?: number; tool?: { tool: string; input: JsonObject }; breaks?: true }
+  /** Each piece says how likely it was, to a request that asks for it. */
+  | { likely: readonly LikelyText[] }
 
 interface Sent { role: string; content: string | null | Array<{ text?: string }>; tool_calls?: unknown[] }
 const textOf = ({ content }: Sent): string => (typeof content === 'string' ? content : (content ?? []).map((part) => part.text ?? '').join('\n'))
@@ -78,7 +81,7 @@ export class HelpdeskWorld {
   private async answer(request: Request): Promise<Response> {
     const url = new URL(request.url)
     if (url.pathname.startsWith('/issuer')) return Response.json({ issuer: `${this.origin}/issuer`, authorization_endpoint: `${this.origin}/issuer/authorize`, token_endpoint: `${this.origin}/issuer/token`, jwks_uri: `${this.origin}/issuer/keys` })
-    if (url.pathname === '/v1/chat/completions') return this.say((await request.json()) as { model: string; messages: Sent[]; tools?: Array<{ function: { name: string } }> })
+    if (url.pathname === '/v1/chat/completions') return this.say((await request.json()) as Parameters<HelpdeskWorld['say']>[0])
     const [, , kind, id] = url.pathname.split('/')
     if (kind === 'invoices' && this.invoices.has(id!)) return Response.json(this.invoices.get(id!))
     if (kind === 'refunds' && request.method === 'POST') {
@@ -93,7 +96,7 @@ export class HelpdeskWorld {
     return Response.json({ error: 'not_found' }, { status: 404 })
   }
 
-  private async say({ model, messages, tools = [] }: { model: string; messages: Sent[]; tools?: Array<{ function: { name: string } }> }): Promise<Response> {
+  private async say({ model, messages, tools = [], logprobs }: { model: string; messages: Sent[]; logprobs?: boolean; tools?: Array<{ function: { name: string } }> }): Promise<Response> {
     const number = ++this.calls
     const last = messages.findLastIndex(({ role }) => role === 'user')
     const heard: Heard = {
@@ -105,14 +108,16 @@ export class HelpdeskWorld {
     const says = await this.script(heard)
     if (typeof says === 'object' && 'status' in says) return Response.json({ error: { message: 'Not now' } }, { status: says.status })
     const piece = (value: object) => `data: ${JSON.stringify({ id: `c${number}`, object: 'chat.completion.chunk', model: this.versionOf(model), ...value })}\n\n`
-    const { pieces, everyMs = 0, breaks = false, tools: calls = [] } = typeof says === 'string' ? { pieces: [says] } : 'pieces' in says ? { ...says, tools: says.tool ? [says.tool] : [] } : { pieces: [], tools: 'tools' in says ? says.tools : [says] }
-    const delta = (words: object) => piece({ choices: [{ index: 0, delta: { role: 'assistant', ...words }, finish_reason: null }] })
+    const { pieces, everyMs = 0, breaks = false, tools: calls = [] } = typeof says === 'string' ? { pieces: [says] } : 'pieces' in says ? { ...says, tools: says.tool ? [says.tool] : [] } : { pieces: [], tools: 'tools' in says ? says.tools : 'likely' in says ? [] : [says] }
+    const delta = (words: object, more: object = {}) => piece({ choices: [{ index: 0, delta: { role: 'assistant', ...words }, finish_reason: null, ...more }] })
+    const likely = typeof says === 'object' && 'likely' in says ? says.likely : []
     const written = async function* () {
       for (const one of pieces) {
         if (typeof one === 'function') await one()
         else yield delta({ content: one })
         if (everyMs > 0) await Bun.sleep(everyMs)
       }
+      for (const one of likely) yield delta({ content: typeof one === 'string' ? one : one.text }, logprobs ? { logprobs: { content: logprobsOf(one) } } : {})
       if (breaks) return
       for (const [index, { tool, input }] of calls.entries()) yield delta({ tool_calls: [{ index, id: `call_${number}${index || ''}`, type: 'function', function: { name: tool, arguments: JSON.stringify(input) } }] })
       yield `${piece({ choices: [{ index: 0, delta: {}, finish_reason: calls.length > 0 ? 'tool_calls' : 'stop' }] })}${piece({ choices: [], usage: { prompt_tokens: 1000, completion_tokens: 50, total_tokens: 1050 } })}data: [DONE]\n\n`
