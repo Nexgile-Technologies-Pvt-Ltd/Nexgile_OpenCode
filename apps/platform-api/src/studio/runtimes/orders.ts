@@ -16,7 +16,7 @@ import { ApiError } from '../../http/errors.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
 import type { StudioActor } from '../projects/service.ts'
-import { knownVersion, openProject } from '../projects/service.ts'
+import { knownVersion, openProject, tokenIdOf } from '../projects/service.ts'
 import { standIn, stateOf, usableRuntime } from './store.ts'
 
 /** Payload: the id of a Runtime. There is something new for it. */
@@ -46,7 +46,7 @@ export type OrderFailure = StudioLinkFailure | 'not_taken' | 'lost' | 'key_taken
  * What Studio does with what an order brought, before the answer is stored: the answer that comes back is stored in its place. It runs in
  * the transaction of the answer, for an order that somebody still waits for.
  */
-export type OrderKeeper = (tx: OrgTx, order: Pick<OrderState, 'id' | 'projectId' | 'version' | 'createdBy'>, answer: StudioLinkAnswer) => Promise<StudioLinkAnswer>
+export type OrderKeeper = (tx: OrgTx, order: Pick<OrderState, 'id' | 'projectId' | 'version' | 'createdBy' | 'tokenId'>, answer: StudioLinkAnswer) => Promise<StudioLinkAnswer>
 export type OrderKeepers = { [K in StudioLinkOrderKind]?: OrderKeeper }
 
 export interface OrderEnv {
@@ -112,8 +112,8 @@ export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, or
   }
   const encrypted = packEncrypted(await env.encryptForOrg(tx, { label: ORDER_LABEL, id: orderId }, text))
   await tx.named('studio.orders.insert')`
-    insert into studio_runtime_orders (id, org_id, runtime_id, kind, link, area, project_id, project_version, order_encrypted, created_by, created_at, expires_at)
-    values (${orderId}, ${tx.orgId}, ${rowId}, ${work.do}, ${LINK_OF[work.do]}, ${work.area}, ${projectId}, ${version}, ${encrypted}, ${actor.userId}, ${at}, ${new Date(at.getTime() + WAITS_MS)})`
+    insert into studio_runtime_orders (id, org_id, runtime_id, kind, link, area, project_id, project_version, order_encrypted, created_by, token_id, created_at, expires_at)
+    values (${orderId}, ${tx.orgId}, ${rowId}, ${work.do}, ${LINK_OF[work.do]}, ${work.area}, ${projectId}, ${version}, ${encrypted}, ${actor.userId}, ${tokenIdOf(actor)}, ${at}, ${new Date(at.getTime() + WAITS_MS)})`
   await env.audit.record({ orgId: tx.orgId, actor: actor.audit, action: 'studio.runtime.ordered', target: { type: 'studio_runtime', id: runtimeId }, outcome: 'success', ...actor.meta, details: { kind: work.do, orderId, projectId, version } }, tx)
   await tellRuntime(tx, runtimeId)
   return { orderId }
@@ -127,6 +127,8 @@ export interface OrderState {
   projectId: string
   version: number
   createdBy: string | null
+  /** The API token through which they gave it (OPN-1). */
+  tokenId: string | null
   createdAt: Date
   state: 'waiting' | 'taken' | 'done' | 'failed' | 'stopped'
   /** When a Runtime took it for the first time. */
@@ -138,7 +140,7 @@ export interface OrderState {
 /** The Runtime of an order, for whoever tells it something: for a row that stands for ours, ours. */
 const RUNTIME = (tx: OrgTx) => tx.fragment`(select coalesce(r.stands_for, r.id) from studio_runtimes r where r.org_id = studio_runtime_orders.org_id and r.id = studio_runtime_orders.runtime_id)`
 const COLUMNS = (tx: OrgTx) => tx.fragment`
-  id, ${RUNTIME(tx)} as "runtimeId", kind, area, project_id as "projectId", project_version as version, created_by as "createdBy", created_at as "createdAt", state, taken_at as "takenAt", ended_at as "endedAt", failed`
+  id, ${RUNTIME(tx)} as "runtimeId", kind, area, project_id as "projectId", project_version as version, created_by as "createdBy", token_id as "tokenId", created_at as "createdAt", state, taken_at as "takenAt", ended_at as "endedAt", failed`
 
 /** How far an order is, and what came back: the result, or the sentence that says why there is none. */
 export async function readOrder(decryptForOrg: DecryptForOrg, tx: OrgTx, orderId: string): Promise<{ order: OrderState; answer: StudioLinkAnswer | null } | null> {

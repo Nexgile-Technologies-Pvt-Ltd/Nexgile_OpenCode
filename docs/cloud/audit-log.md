@@ -114,10 +114,14 @@ default (`limit` 1 to 100, `nextCursor` for the next page):
 | `targetType`, `targetId` | The target of the event (`organization`, `user`, `invitation`, …), as the table of [what is recorded](#what-is-recorded) names it: a change to a member has the target `user`. |
 | `outcome` | `success`, `denied` or `failure`. |
 
-Each item: `{ id, occurredAt, actor: { type, id, displayName }, action, target, outcome, ip, userAgent, requestId,
+Each item: `{ id, occurredAt, actor: { type, id, displayName, token? }, action, target, outcome, ip, userAgent, requestId,
 details, sealed, chainSeq }`. `sealed` is false for the few seconds before the sealer puts the row in its chain. The
 list allows 60 calls a minute per person (an API token counts as its person, and has [its own limits](rest-api.md#rate-limits)
 on top) and 600 a minute per organisation; answers are never cached (`Cache-Control: no-store`).
+
+What a program did with an API token has the actor `{ type: "api_token", id, token: { name, owner: { id, displayName } } }`: what the token is
+called, and whose it is (`owner` is null for a service token). The name stays after the token ended. It goes with the person, because it is their
+words.
 
 ```sh
 curl -s -b jar.txt "$BASE/api/v1/orgs/$ORG/audit-events?action=member.*&limit=10"
@@ -180,7 +184,8 @@ in code, `client.download('audit.export', …)` returns the raw `Response`.
 - CSV (`text/csv`): the columns `seq, timestamp, actor_type, actor_id, actor_name, action, target_type, target_id,
   outcome, ip, user_agent, request_id, details, chain_seq, chain_hash`. Every cell, and every string inside the
   `details` JSON, that starts with `=`, `+`, `-`, `@`, tab or CR gets a leading `'`, so a spreadsheet never runs it as
-  a formula. CSV is for reading; only JSON Lines can be verified.
+  a formula. For an API token `actor_name` is its name with its person behind it, as in `build-server (Eddie Editor)`. CSV is for
+  reading; only JSON Lines can be verified.
 - Limits: one export at a time per organisation (409 `conflict` with `reason: "export_running"`), 5 an hour per
   organisation (429 `rate_limited`), at most 1,000,000 rows (409 `conflict` with `reason: "export_too_large"`; narrow the
   range or the filters), a range of at most 400 days and 20 `action` values (400 `validation_failed`).

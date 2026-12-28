@@ -11,7 +11,8 @@ import type { PackageFile } from './files.ts'
 
 const DAY_MS = 86_400_000
 
-export const person = (id: string | null, name: string | null): StudioPerson | null => (id ? { id, name: name?.slice(0, 200) ?? null } : null)
+/** `token`: the name of the API token through which they did it. */
+export const person = (id: string | null, name: string | null, token: string | null = null): StudioPerson | null => (id ? { id, name: name?.slice(0, 200) ?? null, ...(token !== null && { token }) } : null)
 
 // ── projects ─────────────────────────────────────────────────────────────────
 
@@ -127,6 +128,7 @@ export interface VersionRow {
   madeBy: StudioMadeBy
   createdBy: string | null
   createdByName: string | null
+  tokenName: string | null
   createdAt: Date
   message: string
   basedOn: number | null
@@ -143,7 +145,7 @@ export interface VersionRow {
 export const versionJson = (v: VersionRow): StudioVersion => ({
   version: v.version,
   madeBy: v.madeBy,
-  author: person(v.createdBy, v.createdByName),
+  author: person(v.createdBy, v.createdByName, v.tokenName),
   at: v.createdAt.toISOString(),
   message: v.message,
   basedOn: v.basedOn,
@@ -158,7 +160,7 @@ export const versionJson = (v: VersionRow): StudioVersion => ({
 })
 
 export const versionsWith = (tx: OrgTx) => tx.fragment`
-  v.version, v.made_by as "madeBy", v.created_by as "createdBy", u.display_name as "createdByName", v.created_at as "createdAt", v.message, v.based_on as "basedOn",
+  v.version, v.made_by as "madeBy", v.created_by as "createdBy", u.display_name as "createdByName", api_token_name(v.org_id, v.token_id) as "tokenName", v.created_at as "createdAt", v.message, v.based_on as "basedOn",
   v.joined, v.restored_from as "restoredFrom", v.file_count as "fileCount", v.size_bytes as "sizeBytes", v.changed_count as "changedCount", v.stands_for as "standsFor",
   v.stands_for > 1 and cardinality(array_remove(v.written_by, v.created_by)) > 0 as "withOthers",
   (select max(b.version) from studio_versions b where b.org_id = v.org_id and b.project_id = v.project_id and b.version < v.version) as previous
@@ -183,9 +185,11 @@ export async function findVersion(tx: OrgTx, projectId: string, version: number)
   return row ?? null
 }
 
-export interface NewVersion extends Omit<VersionRow, 'createdByName' | 'previous' | 'standsFor' | 'withOthers'> {
+export interface NewVersion extends Omit<VersionRow, 'createdByName' | 'tokenName' | 'previous' | 'standsFor' | 'withOthers'> {
   /** Everybody beside `createdBy` whose words this version brings in. Null: somebody nobody knows any more. */
   writtenBy?: ReadonlyArray<string | null>
+  /** The API token through which `createdBy` saved it. */
+  tokenId?: string | null
   /** A person wrote `message`. */
   named?: boolean
 }
@@ -197,9 +201,9 @@ const writersArray = (ids: ReadonlyArray<string | null>): string => {
 
 export async function insertVersion(tx: OrgTx, projectId: string, v: NewVersion): Promise<void> {
   await tx.named('studio.versions.insert')`
-    insert into studio_versions (org_id, project_id, version, made_by, created_by, created_at, message, based_on, joined, restored_from, file_count, size_bytes, changed_count, written_by, kept_for)
+    insert into studio_versions (org_id, project_id, version, made_by, created_by, created_at, message, based_on, joined, restored_from, file_count, size_bytes, changed_count, written_by, kept_for, token_id)
     values (${tx.orgId}, ${projectId}, ${v.version}, ${v.madeBy}, ${v.createdBy}, ${v.createdAt}, ${v.message}, ${v.basedOn}, ${v.joined}, ${v.restoredFrom}, ${v.fileCount}, ${v.sizeBytes}, ${v.changedCount},
-      ${writersArray(v.writtenBy ?? [])}::uuid[], case when ${v.named ?? false}::boolean then '{words}'::text[] else '{}' end)`
+      ${writersArray(v.writtenBy ?? [])}::uuid[], case when ${v.named ?? false}::boolean then '{words}'::text[] else '{}' end, ${v.tokenId ?? null})`
 }
 
 /** The project's newest version is `v` now. `storedBytes`: what it added. */

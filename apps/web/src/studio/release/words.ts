@@ -2,12 +2,13 @@
 import type { TFunction } from 'i18next'
 import type { StudioRelease, StudioReleaseNeed, StudioReleaseState } from '@nexgile/platform-client'
 import { activeLanguage, formatDateTime, formatNumber, numberFormat } from '../../format'
+import { whoWords, type Who } from '../who'
 
 /** "refund 1.4.0" */
 export const nameOf = ({ package: name, version }: Pick<StudioRelease, 'package' | 'version'>): string => `${name} ${version}`
 
-/** An account that is gone, or one that has no name. */
-export const nameOr = (t: TFunction, person: { name: string | null } | null): string => person?.name ?? t('studio.releases.somebody')
+/** Who it was, with the token through which they did it. */
+export const nameOr = (t: TFunction, person: Who | null): string => whoWords(t, person, t('studio.releases.somebody'))
 
 /** "97.6%", as the report itself says it. */
 export const percentWords = (percent: number): string => numberFormat(activeLanguage(), { style: 'percent', maximumFractionDigits: 1 }).format(percent / 100)
@@ -39,7 +40,7 @@ export function timeWords(t: TFunction, ms: number): string {
 
 /** The last thing that happened, with who did it and when: "Olivia Owner approved it on 25 December 2026, 14:05." */
 export function stateWords(t: TFunction, { state, asked, reviewed, published, takenBack }: StudioRelease): string {
-  const words = (key: string, said: { by: { name: string | null } | null; at: string } | null) => t(key, { name: nameOr(t, said?.by ?? null), time: formatDateTime((said ?? asked).at) })
+  const words = (key: string, said: { by: Who | null; at: string } | null) => t(key, { name: nameOr(t, said?.by ?? null), time: formatDateTime((said ?? asked).at) })
   switch (state) {
     case 'asked': return words('studio.releases.happened.asked', asked)
     // without a second person: for tests

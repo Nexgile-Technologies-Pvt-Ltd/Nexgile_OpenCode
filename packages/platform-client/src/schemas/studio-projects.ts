@@ -74,7 +74,12 @@ export const StudioProjectDescription = z.string().trim().max(L.description).ref
 export const StudioMessage = line(L.message)
 
 /** Somebody who changed something. `name` is null for a person who has left the organisation or deleted their account. */
-export const StudioPerson = z.strictObject({ id: Id, name: z.string().max(200).nullable() })
+export const StudioPerson = z.strictObject({
+  id: Id,
+  name: z.string().max(200).nullable(),
+  /** The name of the API token through which they did it (OPN-1). Left out: they did it themselves, or it is not said here. */
+  token: z.string().max(80).optional(),
+})
 export type StudioPerson = z.infer<typeof StudioPerson>
 
 /**

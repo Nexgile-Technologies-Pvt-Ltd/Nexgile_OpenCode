@@ -36,6 +36,9 @@ export interface StudioActor {
   meta: { requestId: string | null; ip: string | null; userAgent: string | null }
 }
 
+/** The API token through which they do it (OPN-1), or null: a person in Studio, or the customer's Git. */
+export const tokenIdOf = ({ audit }: Pick<StudioActor, 'audit'>): string | null => (audit.type === 'api_token' ? audit.id : null)
+
 export interface StudioEnv {
   audit: AuditSink
   now: () => number
@@ -116,7 +119,7 @@ export async function createProject(
   // before anything else: a project of some people is there only for the people it names
   if (actor.userId) await insertEntry(tx, { projectId: id, who: { kind: 'person', id: actor.userId }, may: 'manage', how: 'made', by: actor.userId, at })
   await insertVersion(tx, id, {
-    version: 1, madeBy: 'person', writtenBy, createdBy: actor.userId, createdAt: at, message: input.message, basedOn: null, joined: false, restoredFrom: null, fileCount: size.count, sizeBytes: size.sizeBytes, changedCount: size.count,
+    version: 1, madeBy: 'person', writtenBy, createdBy: actor.userId, tokenId: tokenIdOf(actor), createdAt: at, message: input.message, basedOn: null, joined: false, restoredFrom: null, fileCount: size.count, sizeBytes: size.sizeBytes, changedCount: size.count,
   })
   await writeFiles(tx, id, 1, [], files)
   await record(env, tx, actor, 'studio.project.created', id, { files: size.count, sizeBytes: size.sizeBytes, ...(copiedFrom && { copiedFrom }), ...(seenBy === 'people' && { access: seenBy }) })
@@ -255,7 +258,7 @@ async function nextVersion(
   if (room.versions > 0) {
     await record(env, tx, { ...actor, audit: { type: 'system', id: null } }, 'studio.versions.put_together', project.id, { versions: room.versions, left: await countVersions(tx, project.id), freedBytes: room.bytes })
   }
-  const version: NewVersion = { ...about, createdBy: actor.userId, version: project.version + 1, fileCount: size.count, sizeBytes: size.sizeBytes, changedCount: changed.length }
+  const version: NewVersion = { ...about, createdBy: actor.userId, tokenId: tokenIdOf(actor), version: project.version + 1, fileCount: size.count, sizeBytes: size.sizeBytes, changedCount: changed.length }
   await insertVersion(tx, project.id, version)
   await advanceProject(tx, project.id, version, storedBytes)
   return version

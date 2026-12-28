@@ -449,8 +449,8 @@ export class StudioLinkService {
   async answer(me: SignedIn, orderId: string, answer: StudioLinkAnswer): Promise<void> {
     const { now, encryptForOrg, keepers } = this.deps
     const done = await this.withOrderOf(me, orderId, 'studio.link.answer', async (tx, runtimeId) => {
-      const [order] = await tx.named('studio.link.answered')<{ id: string; kind: StudioLinkOrderKind; state: string; projectId: string; version: number; createdBy: string | null }>`
-        select id, kind, state, project_id as "projectId", project_version as version, created_by as "createdBy" from studio_runtime_orders
+      const [order] = await tx.named('studio.link.answered')<{ id: string; kind: StudioLinkOrderKind; state: string; projectId: string; version: number; createdBy: string | null; tokenId: string | null }>`
+        select id, kind, state, project_id as "projectId", project_version as version, created_by as "createdBy", token_id as "tokenId" from studio_runtime_orders
         where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and id = ${orderId} for update`
       if (!order) throw new ApiError('not_found', 'There is no such order.')
       if (order.state !== 'taken') return null

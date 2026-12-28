@@ -162,6 +162,39 @@ export function isMemberNow(names: ReadonlyMap<string, string | null>, row: { ac
   return row.actor_type === 'user' && row.actor_id !== null && names.has(row.actor_id.toLowerCase())
 }
 
+export interface TokenNames {
+  name: string
+  ownerId: string | null
+  ownerName: string | null
+}
+
+/**
+ * The API tokens among the actors of `rows`, by id, in one query: what each is called and whose it is, also after it ended (OPN-1). The name of
+ * somebody who is no longer a member is not shown, as in `displayNames`.
+ */
+export async function tokenNames(tx: OrgTx, rows: ReadonlyArray<{ actor_type: string; actor_id: string | null }>): Promise<Map<string, TokenNames>> {
+  const ids = [...new Set(rows.filter((r) => r.actor_type === 'api_token' && r.actor_id !== null && UUID.test(r.actor_id)).map((r) => (r.actor_id as string).toLowerCase()))]
+  if (ids.length === 0) return new Map()
+  const wanted = `{${ids.join(',')}}`
+  const found = await tx.named('audit.token_names')<TokenNames & { id: string }>`
+    select t.id::text as id, t.name, t.user_id::text as "ownerId", u.display_name as "ownerName"
+    from (
+      select id, name, user_id from api_tokens where org_id = ${tx.orgId} and id = any(${wanted}::uuid[])
+      union all select id, name, user_id from ended_api_tokens where org_id = ${tx.orgId} and id = any(${wanted}::uuid[])
+    ) t left join users u on u.id = t.user_id`
+  return new Map(found.map(({ id, ...token }) => [id, token]))
+}
+
+const tokenOf = (tokens: ReadonlyMap<string, TokenNames>, row: { actor_type: string; actor_id: string | null }): TokenNames | undefined =>
+  row.actor_type === 'api_token' && row.actor_id !== null ? tokens.get(row.actor_id.toLowerCase()) : undefined
+
+/** The name in the export's CSV: the person's, or the token's with its owner behind it. */
+export function writtenName(names: ReadonlyMap<string, string | null>, tokens: ReadonlyMap<string, TokenNames>, row: { actor_type: string; actor_id: string | null }): string | null {
+  const token = tokenOf(tokens, row)
+  if (!token) return nameOf(names, row)
+  return token.ownerName === null ? token.name : `${token.name} (${token.ownerName})`
+}
+
 interface ListRow {
   id: string
   occurred_at: Date
@@ -179,10 +212,13 @@ interface ListRow {
   seq_text: string | null
 }
 
-const summaryOf = (r: Omit<ListRow, 'us'>, names: ReadonlyMap<string, string | null>): AuditEventSummary => ({
+const tokenJson = (token: TokenNames | undefined): Pick<AuditEventSummary['actor'], 'token'> =>
+  token ? { token: { name: token.name, owner: token.ownerId === null ? null : { id: token.ownerId, displayName: token.ownerName } } } : {}
+
+const summaryOf = (r: Omit<ListRow, 'us'>, names: ReadonlyMap<string, string | null>, tokens: ReadonlyMap<string, TokenNames>): AuditEventSummary => ({
   id: r.id,
   occurredAt: r.occurred_at.toISOString(),
-  actor: { type: r.actor_type, id: r.actor_id, displayName: nameOf(names, r), isMember: isMemberNow(names, r) },
+  actor: { type: r.actor_type, id: r.actor_id, displayName: nameOf(names, r), isMember: isMemberNow(names, r), ...tokenJson(tokenOf(tokens, r)) },
   action: r.action,
   target: r.target_type !== null && r.target_id !== null ? { type: r.target_type, id: r.target_id } : null,
   outcome: r.outcome,
@@ -222,9 +258,9 @@ export async function listAuditEvents(tx: OrgTx, f: AuditFilters, page: { limit:
   const more = rows.length > page.limit
   const items = rows.slice(0, page.limit)
   const last = items[items.length - 1]
-  const names = await displayNames(tx, items)
+  const [names, tokens] = [await displayNames(tx, items), await tokenNames(tx, items)]
   return {
-    items: items.map((r) => summaryOf(r, names)),
+    items: items.map((r) => summaryOf(r, names, tokens)),
     nextCursor: more && last ? encodeCursor(last.us, last.id) : null,
   }
 }
@@ -249,6 +285,6 @@ export async function followAuditEvents(tx: OrgTx, page: { after: number | 'late
     order by e.seq
     limit ${page.limit + 1}`
   const items = rows.slice(0, page.limit)
-  const names = await displayNames(tx, items)
-  return { items: items.map((r) => summaryOf(r, names)), after: Number(items.at(-1)?.seq_text ?? page.after), more: rows.length > page.limit }
+  const [names, tokens] = [await displayNames(tx, items), await tokenNames(tx, items)]
+  return { items: items.map((r) => summaryOf(r, names, tokens)), after: Number(items.at(-1)?.seq_text ?? page.after), more: rows.length > page.limit }
 }

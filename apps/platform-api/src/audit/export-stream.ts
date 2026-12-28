@@ -24,7 +24,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { ApiError } from '../http/errors.ts'
 import type { Logger } from '../observability/logger.ts'
 import { CSV_HEADER_LINE, csvEventLine, exportEventRecord, exportFileName, exportFooterRecord, exportHeaderRecord, JsonlChain, type ExportRow } from './export-format.ts'
-import { actionMatch, displayNames, filtersRecord, nameOf, planWithValues, type AuditFilters } from './search.ts'
+import { actionMatch, displayNames, filtersRecord, planWithValues, tokenNames, writtenName, type AuditFilters } from './search.ts'
 import type { AuditActorType, AuditMetrics, AuditSink } from './sink.ts'
 
 export const AUDIT_EXPORT_PAGE_ROWS = 1000
@@ -268,8 +268,8 @@ export async function startAuditExport(o: AuditExportOptions): Promise<AuditExpo
         const rows = await readRows(tx, f, { afterSeq, untilSeq: Math.min(afterSeq + seqWindow, lastSeq), limit: pageRows })
         // Names only for the CSV's actor_name column (JSON Lines holds ids only).
         if (o.format === 'csv' && rows.length > 0) {
-          const names = await displayNames(tx, rows)
-          for (const row of rows) row.display_name = nameOf(names, row)
+          const [names, tokens] = [await displayNames(tx, rows), await tokenNames(tx, rows)]
+          for (const row of rows) row.display_name = writtenName(names, tokens, row)
         }
         return rows
       },

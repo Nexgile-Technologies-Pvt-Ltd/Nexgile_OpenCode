@@ -3,11 +3,12 @@
  * record holds of it. Run by `bun run test:platform studio/programs` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { STUDIO_SCOPES, StudioProject, StudioProjectList } from '@nexgile/platform-client'
+import { STUDIO_SCOPES, StudioProject, StudioProjectList, StudioSittingList, StudioVersionList, type AuditEventSummary } from '@nexgile/platform-client'
 import { callWith, mintToken, type MintedToken } from '../../../../test/helpers/api-tokens.ts'
 import type { Answer, Person } from '../../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
 import { registerApiTokenHooks } from '../../../modules/api-tokens/hooks.ts'
+import { runTokenCleanup } from '../../../modules/api-tokens/jobs.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { accessWorld, FILE, type AccessWorld } from '../../access/__tests__/access-world.ts'
 
@@ -178,4 +179,58 @@ test('what a token saves is the work of its person, whom the second person of a 
   const [{ editors }] = (await s.w.t.admin`select array_agg(distinct created_by::text) as editors from studio_versions where project_id = ${project.id}`) as [{ editors: string[] }]
   expect(editors).toEqual([olivia.userId])
   expect((await studio(await mintToken(s.w, s.A, victor, STUDIO_SCOPES), 'POST', `/projects/${project.id}/versions`, { base: 1, files: [FILE] })).status).toBe(403)
+})
+
+describe('the record names the token and its person', () => {
+  const audit = async (query: string) => (await s.w.call(olivia, 'GET', `/api/v1/orgs/${s.A}/audit-events?${query}`)).body.items as AuditEventSummary[]
+  const DAY = 86_400_000
+
+  test('in the list of versions: what a token saved is a line of its own, beside what the same person did by hand', async () => {
+    const who = await someone()
+    const token = await mintToken(s.w, s.A, who, STUDIO_SCOPES, { name: 'build-server' })
+    const id = await s.project('By hand and by a token', who)
+    const save = (base: number) => ({ base, files: [{ path: 'agents/a.yaml', content: `id: a\n# ${base}\n` }] })
+    expect((await s.call(who, 'POST', `/projects/${id}/versions`, save(1))).status).toBe(200)
+    for (const base of [2, 3]) expect((await studio(token, 'POST', `/projects/${id}/versions`, save(base))).status).toBe(200)
+    expect((await s.call(who, 'POST', `/projects/${id}/versions`, save(4))).status).toBe(200)
+    const { versions } = StudioVersionList.parse(await s.ok(who, 'GET', `/projects/${id}/versions`))
+    const me = { id: who.userId, name: expect.any(String) }
+    expect(versions.map(({ version, author }) => [version, author])).toEqual([[5, me], [4, { ...me, token: 'build-server' }], [3, { ...me, token: 'build-server' }], [2, me], [1, me]])
+    // four versions within a minute, and three sittings: nobody reads the work of a program as the work of a hand
+    const { sittings } = StudioSittingList.parse(await s.ok(who, 'GET', `/projects/${id}/sittings`))
+    expect(sittings.map(({ first, last }) => [first, last.version])).toEqual([[5, 5], [3, 4], [1, 2]])
+  })
+
+  test('in the audit log and its export, also a month after the token ended', async () => {
+    const who = await someone()
+    const [mine, service] = [await mintToken(s.w, s.A, who, STUDIO_SCOPES, { name: 'nightly "build"' }), await mintToken(s.w, s.A, olivia, ['members:write'], { name: 'invites', service: 'admin' })]
+    const project = StudioProject.parse((await studio(mine, 'POST', '/projects', { title: 'For the record' })).body)
+    expect((await callWith(s.w, service, 'POST', `/api/v1/orgs/${s.A}/invitations`, { email: `x-${Date.now()}@a.test`, role: 'viewer' })).status).toBe(201)
+    const owner = { id: who.userId, displayName: expect.any(String) }
+    const looked = async () => {
+      const [made] = await audit(`action=studio.project.created&targetId=${project.id}`)
+      const [invited] = await audit(`action=invitation.created&actorId=${service.id}`)
+      return [made!.actor, invited!.actor]
+    }
+    const expected = [
+      { type: 'api_token', id: mine.id, displayName: null, isMember: false, token: { name: 'nightly "build"', owner } },
+      { type: 'api_token', id: service.id, displayName: null, isMember: false, token: { name: 'invites', owner: null } },
+    ]
+    expect(await looked()).toEqual(expected as never)
+    // a person has none
+    const byHand = await s.project('By hand', who)
+    expect((await audit(`targetId=${byHand}`)).map(({ actor }) => 'token' in actor)).toEqual([false])
+
+    for (const { id } of [mine, service]) expect((await s.w.call(olivia, 'DELETE', `/api/v1/orgs/${s.A}/api-tokens/${id}`)).status).toBe(204)
+    await runTokenCleanup(s.w.t.db, new Date(s.w.clock.now + 31 * DAY))
+    expect(await s.w.t.admin`select 1 from api_tokens where id = any(${`{${mine.id},${service.id}}`}::uuid[])`).toHaveLength(0)
+    expect(await looked()).toEqual(expected as never)
+    const [version] = StudioVersionList.parse(await s.ok(who, 'GET', `/projects/${project.id}/versions`)).versions
+    expect(version!.author).toMatchObject({ id: who.userId, token: 'nightly "build"' })
+    // of the token itself only its name is left
+    const [left] = await s.w.t.admin`select * from ended_api_tokens where id = ${mine.id}`
+    expect(Object.keys(left).sort()).toEqual(['ended_at', 'id', 'name', 'org_id', 'user_id'])
+    // organisation B sees nothing of it
+    expect(await s.w.t.db.withOrg(s.B, (tx) => tx.named('test.other')`select api_token_name(${s.A}, ${mine.id}) as name`)).toEqual([{ name: null }] as never)
+  })
 })

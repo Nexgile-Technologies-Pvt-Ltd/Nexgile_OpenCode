@@ -149,6 +149,13 @@ export const TABLE_FILES: Record<string, TableFile> = {
       from api_tokens where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
+  // OPN-1: the names of tokens that are gone, for the record of what was done with them
+  ended_api_tokens: {
+    columns: ['org_id', 'id', 'user_id', 'name', 'ended_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_ended_api_tokens')<Row>`
+      select org_id, id, user_id, name, ended_at from ended_api_tokens where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
   activity_events: {
     columns: ['id', 'org_id', 'occurred_at', 'actor_type', 'actor_id', 'verb', 'object_type', 'object_id', 'workspace_id', 'visibility', 'summary'],
     page: (tx, after, limit) => tx.named('privacy.export_t_activity_events')<Row>`

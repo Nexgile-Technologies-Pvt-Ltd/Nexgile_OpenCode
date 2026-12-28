@@ -14,6 +14,7 @@ import { withFileNames } from '../given/given'
 import { FileDeskContext, useFileDesk } from '../given/kept-files'
 import { useNameInTitle } from '../project/title'
 import { SUMMARY } from '../tests/parts'
+import { whoWords } from '../who'
 import { MakeTest } from './MakeTest'
 import { Shown } from './parts'
 import type { TryPlace } from './place'
@@ -96,7 +97,7 @@ export function TryPage({ client, params, tryId, read, version, mayEdit, heading
   const { try: one, newestVersion } = seen
   const thing = thingOf(model, start)
   const newest = Math.max(version, newestVersion)
-  const name = one.startedBy?.name
+  const name = one.startedBy?.name && whoWords(t, one.startedBy, '')
   // for the eye, a file is its name
   const input = typed.value && (thing ? withFileNames(thing.input, typed.value.input, typed.value.files) : typed.value.input)
   const text = typed.value ? JSON.stringify(input) : ''

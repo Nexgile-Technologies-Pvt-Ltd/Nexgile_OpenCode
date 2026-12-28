@@ -25,7 +25,7 @@ import { ApiError } from '../../http/errors.ts'
 import { approvedHere } from '../ontology/catch-up.ts'
 import { callerOf, nameInPackage } from '../ontology/view.ts'
 import { refuseLocked } from '../locks/check.ts'
-import { holdProject, openProject, type StudioActor, type StudioEnv } from '../projects/service.ts'
+import { holdProject, openProject, tokenIdOf, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { person, readFiles, type ProjectRow } from '../projects/store.ts'
 import { noProjectRight, releaseApprovalOf, requireSecondPerson } from '../rights.ts'
 import { releasesChanged } from '../runtimes/releases.ts'
@@ -39,7 +39,7 @@ import { missingFor, needsFor, type ReleaseFacts } from './needs.ts'
 import { tellDecided, tellOthers } from './notices.ts'
 import {
   activeKey, approversByName, cameBack, changedBy, digestOf, findRelease, findReport, insertRelease, insertReport, isOpen, listReleases, lockNumbers, namesOf, newestReport, nextReportId, numbersOf, openReleases, othersOf, publishedOf, readArchive, releaseJson, reportDays, setPublished,
-  setReviewed, setTakenBack, setWithdrawn, statementOf, type Published, type ReleaseRow, type ReportRow,
+  setReviewed, setTakenBack, setWithdrawn, statementOf, type NewReport, type Published, type ReleaseRow, type ReportRow,
 } from './store.ts'
 import type { Looked, ShownReport, Texts } from './tasks.ts'
 import { lastRun, placesOf, workPlacesOf } from './test-runs-view.ts'
@@ -113,7 +113,7 @@ interface Situation {
 }
 
 const reportJson = (row: ReportRow, shown: ShownReport, reasons: Looked['reasons'], days: number | null): StudioTestReport => ({
-  ...shown, id: row.id, source: row.source, addedBy: person(row.addedBy, row.addedByName), addedAt: row.addedAt.toISOString(), reasons: reasons.slice(0, 20), countsDays: { ...shown.countsDays, organization: days },
+  ...shown, id: row.id, source: row.source, addedBy: person(row.addedBy, row.addedByName, row.addedToken), addedAt: row.addedAt.toISOString(), reasons: reasons.slice(0, 20), countsDays: { ...shown.countsDays, organization: days },
 })
 
 /** What a report proves about these files, with the organisation's own limit for its age. */
@@ -294,7 +294,7 @@ export async function askFor(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
     statement = made.envelope
   }
   await insertRelease(tx, projectId, {
-    id, projectVersion: project.version, package: name, version, digest: at.digest, forTests: body.forTests, statement, beforeId: at.editors.before?.id ?? null, userId: actor.userId, at: new Date(now), words: body.words,
+    id, projectVersion: project.version, package: name, version, digest: at.digest, forTests: body.forTests, statement, beforeId: at.editors.before?.id ?? null, userId: actor.userId, tokenId: tokenIdOf(actor), at: new Date(now), words: body.words,
   })
   await record(env, tx, actor, 'studio.release.asked', projectId, { releaseId: id, version, projectVersion: project.version, digest: at.digest, forTests: body.forTests })
   if (!body.forTests) await tellOthers(env, tx, actor, project, { id, version }, body.to === undefined ? at.others : [body.to])
@@ -448,7 +448,7 @@ async function countsSince(env: StudioEnv, tx: OrgTx, projectId: string, digest:
  * count: an older report is refused, or one that passed yesterday would hide what failed an hour ago.
  */
 export async function keepReport(
-  env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, { bytes, source, order }: { bytes: Uint8Array; source: StudioReportSource; order?: { id: string; version: number } },
+  env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, { bytes, source, order }: { bytes: Uint8Array; source: StudioReportSource; order?: { id: string; version: number; tokenId: string | null } },
 ): Promise<StudioTestReport> {
   const newest = await holdProject(tx, projectId)
   const project = order ? { ...newest, version: order.version } : newest
@@ -463,7 +463,7 @@ export async function keepReport(
   if (testedAt > env.now() + CLOCK_MS) throw refuseReport('from_the_future', `The tests ran on ${minute(testedAt)}, which is in the future. Look at the clock of the machine that ran them.`)
   const since = await countsSince(env, tx, projectId, digest)
   if (testedAt < since) throw refuseReport('older_tests', `These tests ran on ${minute(testedAt)}, before those of the report that counts now (${minute(since)}). The newest tests count. Run them again, and add the new report.`)
-  const row: ReportRow = { id: await nextReportId(tx, projectId), projectVersion: project.version, digest, source, orderId: order?.id ?? null, addedBy: actor.userId, addedByName: null, addedAt: new Date(env.now()), report: bytes }
+  const row: NewReport = { id: await nextReportId(tx, projectId), projectVersion: project.version, digest, source, orderId: order?.id ?? null, addedBy: actor.userId, tokenId: order ? order.tokenId : tokenIdOf(actor), addedAt: new Date(env.now()), report: bytes }
   await insertReport(tx, projectId, row)
   await record(env, tx, actor, 'studio.test_report.added', projectId, { reportId: row.id, projectVersion: project.version, digest, source, result: shown.result })
   const days = await reportDays(tx)
