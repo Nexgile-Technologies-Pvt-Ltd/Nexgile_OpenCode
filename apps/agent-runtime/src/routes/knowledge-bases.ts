@@ -23,7 +23,7 @@ import { namesIn, personOf } from './people.ts'
 
 const CODES: Record<BaseRefusal, HttpErrorCode> = {
   not_there: 'not_found', not_allowed: 'forbidden', exists: 'conflict', too_many: 'too_many', too_many_files: 'too_many', in_use: 'conflict', bad_file: 'bad_request', file_too_large: 'too_large', twice: 'bad_request',
-  not_waiting: 'conflict', is_gone: 'conflict', no_difference: 'conflict', bad_day: 'bad_request', bad_settings: 'bad_request', changed: 'conflict', bad_question: 'bad_request', too_many_questions: 'too_many', nothing_to_measure: 'conflict',
+  not_waiting: 'conflict', is_gone: 'conflict', no_difference: 'conflict', bad_day: 'bad_request', bad_settings: 'bad_request', changed: 'conflict', bad_question: 'bad_request', bad_place: 'bad_request', too_many_questions: 'too_many', nothing_to_measure: 'conflict',
 }
 /** What the desk refuses, as an answer of this program. `reason` says to programs what it was. */
 export async function asked<T>(work: Promise<T>): Promise<T> {
@@ -866,6 +866,8 @@ export const knowledgeBaseRoutes = [
       /** The best of those that lie under the lowest score, and how many there are. No agent gets them. */
       under: z.array(Found),
       underCount: z.int(),
+      /** The lowest score that was asked for. */
+      least: z.number(),
       /** They made room for others, because a better part says nearly the same. */
       alike: z.array(Found),
       /** Why only words were compared. Null: nothing was left out. */

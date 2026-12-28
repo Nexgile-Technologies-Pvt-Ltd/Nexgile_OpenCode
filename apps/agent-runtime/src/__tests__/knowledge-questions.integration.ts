@@ -60,7 +60,7 @@ async function change(id: string, texts: Record<string, string | { text: string;
 const RULES = { limits: '# Limits\n\nThe refund is 80 euros for a night.', times: '# Times\n\nThe money comes after 14 days.', people: '# People\n\nAsk Mia when a letter is missing.' }
 
 async function measured(id: string): Promise<any> {
-  const { number } = await good(as('eddie', 'POST', `${BASES}/${id}/measurements`), 201)
+  const { number } = await good(as('eddie', 'POST', `${BASES}/${id}/measurements`, {}), 201)
   return over(id, number)
 }
 async function over(id: string, number: number): Promise<any> {
@@ -94,7 +94,7 @@ describe('with the switch on', () => {
     // taken back, nothing is left of a question that was there for the mark alone
     expect((await good(mark({ is: null }))).question).toBeNull()
     expect(await good(as('eddie', 'GET', `${BASES}/${base}/questions`))).toMatchObject({ questions: [], count: 0, counts: { known: 0, marked: 0, drafts: 0, most: 1_000 }, drafting: null, next: null })
-    expect(reasonOf(await as('eddie', 'POST', `${BASES}/${base}/measurements`))).toEqual([409, 'nothing_to_measure'])
+    expect(reasonOf(await as('eddie', 'POST', `${BASES}/${base}/measurements`, {}))).toEqual([409, 'nothing_to_measure'])
   })
 
   test('a part that is not there cannot be marked, and a mark for an old version says that the text is another one now', async () => {
@@ -177,13 +177,19 @@ describe('with the switch on', () => {
     expect((await good(as('eddie', 'GET', `${BASES}/${base}/settings`))).settings.limit).toBe(5)
     expect((await good(as('eddie', 'DELETE', `${now}/compared/${compared[0].key}`))).compared).toEqual(compared.slice(1))
     expect(await good(as('eddie', 'GET', now))).toMatchObject({ newest: { number: 1, state: 'done' }, complete: null })
+    // others in the same request: it says no to both, or measures both
+    const both = `${now.replace('/measured', '')}/measurements`
+    expect((await as('eddie', 'POST', both, { compare: { limit: 0 } })).status).toBe(400)
+    expect((await good(as('eddie', 'GET', now))).compared).toHaveLength(2)
+    const { ways: more } = await good(as('eddie', 'POST', both, { compare: { alike: 'once' } }), 201)
+    expect(more.map(({ tries }: any) => tries)).toEqual([null, ...compared.slice(1).map(({ tries }: any) => tries), { alike: 'once' }])
   })
 
   test('two measurements beside each other are one, somebody stops it, and what is not there is not found', async () => {
     const base = await newBase(RULES)
     const measurements = `${BASES}/${base}/measurements`
     await good(as('eddie', 'POST', `${BASES}/${base}/questions`, { question: 'How much for a night?', right: [{ document: 'limits' }] }), 201)
-    const both = await Promise.all([1, 2, 3, 4].map(() => good(as('eddie', 'POST', measurements), 201)))
+    const both = await Promise.all([1, 2, 3, 4].map(() => good(as('eddie', 'POST', measurements, {}), 201)))
     expect(new Set(both.map(({ number }) => number)).size).toBe(1)
     // one that is over stays as it is
     const { state } = await over(base, 1)
@@ -243,7 +249,7 @@ describe('with the switch on', () => {
     const mine = `${BASES}/${base}`
     const calls: Array<[string, string, unknown?]> = [
       ['GET', '/questions'], ['POST', '/questions', { question: 'x y' }], ['PUT', '/questions/mark', { question: 'x y', document: 'limits', version: 1, part: 1, is: 'right' }], ['PATCH', `/questions/${known.id}`, { question: 'x y' }], ['POST', '/questions/remove', { questions: [known.id] }], ['GET', '/questions/file'],
-      ['POST', '/questions/file', table('question\nWhat is it?\n')], ['POST', '/questions/drafting', { count: 1 }], ['DELETE', '/questions/drafting'], ['GET', '/measured'], ['PUT', '/measured/compared', { limit: 3 }], ['DELETE', '/measured/compared/0123456789ab'], ['GET', '/measurements'], ['POST', '/measurements'], ['GET', '/measurements/1'], ['POST', '/measurements/1/stop'], ['GET', '/measurements/1/file'], ['GET', '/people'],
+      ['POST', '/questions/file', table('question\nWhat is it?\n')], ['POST', '/questions/drafting', { count: 1 }], ['DELETE', '/questions/drafting'], ['GET', '/measured'], ['PUT', '/measured/compared', { limit: 3 }], ['DELETE', '/measured/compared/0123456789ab'], ['GET', '/measurements'], ['POST', '/measurements', { compare: { limit: 3 } }], ['GET', '/measurements/1'], ['POST', '/measurements/1/stop'], ['GET', '/measurements/1/file'], ['GET', '/people'],
     ]
     for (const [method, path, body] of calls) {
       for (const where of [mine, mine.replace('finance', 'sales')]) expect({ method, path, status: (await as('nora', method, `${where}${path}`, body)).status }).toEqual({ method, path, status: 404 })
@@ -278,6 +284,25 @@ describe('with the switch on', () => {
     for (const receipt of ['nothing', 'x'.repeat(10)]) expect(reasonOf(await as('olga', 'GET', `${AREA}/runs/${runId}/searches/${receipt}`))).toEqual([404, 'no_search'])
   })
 
+  test('a run names its searches only for whoever may ask such a base themselves', async () => {
+    const [open, closed] = [await newBase(RULES), `closed-${++count}`]
+    await good(as('ada', 'POST', BASES, { id: closed, title: 'Rules for houses', owner: 'editors', editors: [], searchers: ['clerk'], agents: ['*'] }), 201)
+    await good(as('eddie', 'POST', `${BASES}/${closed}/changes`, { put: [{ name: 'limits', text: RULES.limits }] }), 201)
+    const searches = async (options: HandbookOptions) => {
+      await activated(options)
+      const { runId } = await good(as('olga', 'POST', `${AREA}/workflows/ask/runs`, { input: { number: `r-${++count}`, question: 'refund' } }), 201)
+      await until('the case is over', async () => isOver((await as('olga', 'GET', `${AREA}/runs/${runId}`)).body))
+      return [runId, (await as('olga', 'GET', `${AREA}/runs/${runId}`)).body.searches]
+    }
+    const [run, named] = await searches({ base: open })
+    expect(Object.values(named)).toEqual([open])
+    // the page puts the link beside the answer of this read
+    const events = (await good(as('olga', 'GET', `${AREA}/runs/${run}/events`))).events.map((one: any) => one.event)
+    expect(Object.keys(named)).toEqual([events.find(({ type }: any) => type === 'action.asked').tool.id])
+    expect((await searches({ base: closed }))[1]).toEqual({})
+    expect((await searches({}))[1]).toEqual({})
+  })
+
   test('a search in the documents of a package is no search in a base, and a condition of the case is named', async () => {
     const base = await newBase({ de: '---\ncountry: DE\n---\n\nThe refund is 80 euros.' })
     const searchOf = async (options: HandbookOptions, input: object) => {
@@ -303,7 +328,11 @@ describe('with the switch off', () => {
   test('none of it is there, for nobody', async () => {
     const base = await newBase(RULES)
     await good(as('eddie', 'POST', `${BASES}/${base}/questions`, { question: 'How much?', right: [{ document: 'limits' }] }), 201)
+    await activated({})
+    const { runId } = await good(as('olga', 'POST', `${AREA}/workflows/ask/runs`, { input: { number: `r-${++count}`, question: 'refund' } }), 201)
+    expect((await as('olga', 'GET', `${AREA}/runs/${runId}`)).body).toHaveProperty('searches')
     await startWith([])
+    expect((await as('olga', 'GET', `${AREA}/runs/${runId}`)).body).not.toHaveProperty('searches')
     for (const [method, path] of [['GET', '/questions'], ['POST', '/measurements'], ['GET', '/measured'], ['GET', '/people'], ['GET', '/questions/file']] as const) expect({ path, status: (await as('ada', method, `${BASES}/${base}${path}`)).status }).toEqual({ path, status: 404 })
     expect((await as('olga', 'GET', `${AREA}/runs/${crypto.randomUUID()}/searches/r-1`)).status).toBe(404)
     // and all of it is there again when somebody switches it on

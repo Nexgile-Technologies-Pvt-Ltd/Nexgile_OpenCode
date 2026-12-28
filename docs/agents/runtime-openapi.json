@@ -50177,6 +50177,9 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "least": {
+                      "type": "number"
+                    },
                     "alike": {
                       "type": "array",
                       "items": {
@@ -50365,6 +50368,7 @@
                     "isHeld",
                     "under",
                     "underCount",
+                    "least",
                     "alike",
                     "withoutMeaning",
                     "sortedBy",
@@ -55004,6 +55008,111 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "compare": {
+                    "type": "object",
+                    "properties": {
+                      "by": {
+                        "type": "string",
+                        "enum": [
+                          "words",
+                          "meaning",
+                          "both"
+                        ]
+                      },
+                      "meaning": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "limit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 50
+                      },
+                      "least": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 0.95
+                      },
+                      "alike": {
+                        "type": "string",
+                        "enum": [
+                          "keep",
+                          "once"
+                        ]
+                      },
+                      "sort": {
+                        "type": "boolean"
+                      },
+                      "draft": {
+                        "type": "boolean"
+                      },
+                      "where": {
+                        "maxItems": 10,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "field": {
+                              "type": "string"
+                            },
+                            "is": {
+                              "type": "string",
+                              "enum": [
+                                "equals",
+                                "not_equals",
+                                "less",
+                                "at_most",
+                                "more",
+                                "at_least",
+                                "one_of",
+                                "begins_with",
+                                "is_empty",
+                                "is_not_empty"
+                              ]
+                            },
+                            "values": {
+                              "default": [],
+                              "maxItems": 50,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              }
+                            },
+                            "today": {
+                              "default": false,
+                              "type": "boolean"
+                            },
+                            "orEmpty": {
+                              "default": false,
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "is"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Done",
@@ -55488,6 +55597,26 @@
           },
           "409": {
             "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
             "content": {
               "application/json": {
                 "schema": {
@@ -85294,6 +85423,15 @@
                         "agents"
                       ],
                       "additionalProperties": false
+                    },
+                    "searches": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "string"
+                      }
                     },
                     "facts": {
                       "anyOf": [

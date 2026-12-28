@@ -7,10 +7,11 @@ import { KNOWLEDGE } from '@nexgile/agent-runtime/connectors/knowledge'
 import { getObservations, listRuns, placesOfReceipts, type SearchSettings } from '@nexgile/agent-runtime/store'
 import { valuesOf } from '@nexgile/agent-spec/documents'
 import { fillFromInput } from '@nexgile/agent-spec/expr'
-import { SearchReadCallSchema, type SearchWay } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, SearchReadCallSchema, type SearchWay } from '@nexgile/agent-spec/schema'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import type { Runtime } from '../runtime.ts'
+import { askerOf } from '../routes/knowledge-bases.ts'
 import { namesIn } from '../routes/people.ts'
 import { runsOf } from './may-see.ts'
 import { maySeeValuesOf } from './others-data.ts'
@@ -33,6 +34,24 @@ const noSuch = () => new HttpError('not_found', 'There is no such search of a ru
 /** The version of the base stands in the observation as `refund-rules 3`. */
 const VERSION = / (\d+)$/
 
+/** The reads of a package that search a knowledge base of the area, by their ids. */
+export function searchesIn({ reads, connections }: AgentPackage): Record<string, string> {
+  const places = connections?.connections ?? {}
+  return Object.fromEntries(
+    Object.entries(reads).flatMap(([id, { connection, call }]) => {
+      const place = Object.hasOwn(places, connection) ? places[connection]! : null
+      return place?.kind === KNOWLEDGE && place.base && SearchReadCallSchema.safeParse(call).success ? [[id, place.base]] : []
+    }),
+  )
+}
+/** Of these, the ones that somebody can ask once more: in a base where they may search, or that they look after. */
+export async function searchesFor(runtime: Runtime, area: string, caller: Caller, pack: AgentPackage | null): Promise<Record<string, string>> {
+  const all = Object.entries(pack ? searchesIn(pack) : {})
+  if (all.length === 0) return {}
+  const open = await runtime.bases.testedBy(area, askerOf(caller, area), all.map(([, base]) => base))
+  return Object.fromEntries(all.filter(([, base]) => open.has(base)))
+}
+
 export async function searchOfRun(runtime: Runtime, area: string, caller: Caller, runId: string, receipt: string): Promise<SearchOfRun> {
   const { store, record } = runtime
   const found = await store.inArea(area, async (tx) => {
@@ -47,10 +66,8 @@ export async function searchOfRun(runtime: Runtime, area: string, caller: Caller
 
   const pack = await packageOf(runtime, area, done.releaseDigest)
   const read = pack && Object.hasOwn(pack.reads, seen.tool.id) ? pack.reads[seen.tool.id]! : null
-  const connections = pack?.connections?.connections ?? {}
-  const connection = read && Object.hasOwn(connections, read.connection) ? connections[read.connection]! : null
-  const call = connection?.kind === KNOWLEDGE ? SearchReadCallSchema.safeParse(read!.call) : null
-  const base = connection?.base
+  const base = pack ? searchesIn(pack)[seen.tool.id] : undefined
+  const call = read && SearchReadCallSchema.safeParse(read.call)
   if (!call?.success || !base) throw noSuch()
   if (!(await maySeeValuesOf(runtime, area, place.runId, { event: done.event, number: place.done }, caller))) throw new HttpError('forbidden', 'You may not see what this search has found, so you cannot see what was asked either.')
   if (done.personalDataDeleted) throw new HttpError('conflict', 'The personal data of this case is deleted, and the question with it.', { reason: 'deleted' })

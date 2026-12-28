@@ -6180,6 +6180,7 @@ export interface ApiRoutes {
         is: "right" | "wrong" | null
       }>
       underCount: number
+      least: number
       alike: Array<{
         document: {
           name: string
@@ -6799,7 +6800,24 @@ export interface ApiRoutes {
       base: string
     }
     query: undefined
-    body: undefined
+    body: {
+      compare?: {
+        by?: "words" | "meaning" | "both"
+        meaning?: number
+        limit?: number
+        least?: number
+        alike?: "keep" | "once"
+        sort?: boolean
+        draft?: boolean
+        where?: Array<{
+          field: string
+          is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+          values?: Array<string>
+          today?: boolean
+          orEmpty?: boolean
+        }>
+      }
+    }
     answer: {
       number: number
       version: number
@@ -10573,6 +10591,7 @@ export interface ApiRoutes {
         }>
         agents: Record<string, string>
       }
+      searches?: Record<string, string>
       facts?: {
         version: string
         tookMs: number | null

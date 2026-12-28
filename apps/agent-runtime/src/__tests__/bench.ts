@@ -23,7 +23,7 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import { readPublicKey } from '@nexgile/agent-spec/release'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
-import { startAzure, startEmbeddingVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
+import { handbookFiles, startAzure, startEmbeddingVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { activateRelease, addApproval, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdSettings, linkChannelPerson, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
 import { DEV_ENTRA, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, PEOPLE, slackUser, startFakeApps, type World } from '../../../../infra/dev/fake-apps.ts'
 import { DEV_LEDGERLY, DEV_SERVICELY, startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys } from '../../../../infra/dev/fake-business.ts'
@@ -326,18 +326,32 @@ const appsIn = (area: string): string => {
 const BASE_AREAS = ['scriptorium', 'papyrus', 'parchment', 'vellum']
 BOOKING_AREAS.push(...BASE_AREAS)
 const embeddings = startEmbeddingVendors()
-/** The model of `papyrus` makes no vector while a test holds it. */
-const meaning = { isHeld: false }
+/** The model of `papyrus` makes no vector while a test holds it. The one that writes there takes so long for each text. */
+const meaning = { isHeld: false, writesMs: 0 }
 const holdable = Bun.serve({
   port: 0,
   hostname: '127.0.0.1',
   async fetch(request) {
     if (meaning.isHeld) return Response.json({ error: { code: 'busy' } }, { status: 503 })
+    if (request.url.endsWith('/chat/completions')) return writtenBy(await request.json())
     const answer = await fetch(`${embeddings.address}${new URL(request.url).pathname}`, { method: request.method, headers: request.headers, body: await request.arrayBuffer() })
     return new Response(await answer.arrayBuffer(), { status: answer.status, headers: { 'content-type': 'application/json' } })
   },
 })
-MODEL_AREAS.papyrus = { roles: "{ main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } }, embedding: { connection: meanings, model: text-embedding-3-small, dimensions: 256 } }" }
+/** A question to the part of a document that it gets, or a draft of an answer. */
+async function writtenBy({ messages }: { messages: Array<{ role: string; content: unknown }> }): Promise<Response> {
+  await Bun.sleep(meaning.writesMs)
+  const said = messages.map(({ content }) => (typeof content === 'string' ? content : JSON.stringify(content))).join('\n')
+  const title = /# (.+)/.exec(said)?.[1]
+  const piece = (value: object) => `data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', model: 'made-up', ...value })}\n\n`
+  const text = [
+    { choices: [{ index: 0, delta: { role: 'assistant', content: said.includes('Write one question') ? `What does “${title}” say about it?` : 'A hotel costs at most 120 euros a night.' }, finish_reason: null }] },
+    { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+    { choices: [], usage: { prompt_tokens: 300, completion_tokens: 20, total_tokens: 320 } },
+  ].map(piece).join('')
+  return new Response(`${text}data: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } })
+}
+MODEL_AREAS.papyrus = { roles: "{ main: { connection: meanings, model: made-up, prices: { input: '3.00', output: '15.00' } }, embedding: { connection: meanings, model: text-embedding-3-small, dimensions: 256 } }" }
 // and those whose workflows keep something between their runs (#2084): for all tests, for a thousand values, and where nothing is kept
 const KEPT_AREAS = ['mailroom', 'archive', 'pantry']
 BOOKING_AREAS.push(...KEPT_AREAS)
@@ -772,9 +786,20 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     })
     await installation.owner`analyze search_documents, search_parts`
   },
-  /** The model for the meaning answers nothing until this is said again with `false`, so an index of `papyrus` that is being made is not finished. */
-  async holdMeaning({ isHeld }: { isHeld: boolean }) {
-    meaning.isHeld = isHeld
+  /** A run that has asked a knowledge base, by whoever is named, and ended with what it found. Its workflow is `ask` of the package `handbook`. */
+  async searchingRun({ area, base, question, person, limit = 3 }: { area: string; base: string; question: string; person: string; limit?: number }) {
+    const { runtime } = program!
+    const releaseId = await installedRelease(program!, { files: handbookFiles({ base, by: null, limit }) }, area)
+    const active = await runtime.releases.activate({ areaId: area, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
+    if (active.kind === 'refused') throw new Error(active.message)
+    const result = await runtime.starts.start({ areaId: area, workflow: 'ask', input: { number: crypto.randomUUID(), question }, by: { kind: 'person', id: person } })
+    if (result.kind === 'refused') throw new Error(JSON.stringify(result))
+    await until('the run is over', async () => ['done', 'failed'].includes((await runtime.store.inArea(area, (tx) => getRun(tx, result.runId)))!.state))
+    return { id: result.runId }
+  },
+  /** The model for the meaning answers nothing until this is said again with `false`, so an index of `papyrus` that is being made is not finished. `writesMs`: how long the other one takes for a text. */
+  async holdMeaning({ isHeld = meaning.isHeld, writesMs = 0 }: { isHeld?: boolean; writesMs?: number }) {
+    Object.assign(meaning, { isHeld, writesMs })
     return {}
   },
   /** More events of a run, and its end when `to` names one. */

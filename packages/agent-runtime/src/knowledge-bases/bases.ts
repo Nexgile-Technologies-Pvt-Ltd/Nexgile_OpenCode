@@ -113,6 +113,12 @@ export class KnowledgeBases {
     })
   }
 
+  /** In which of these bases this one can test a search. */
+  async testedBy(areaId: string, asker: Asker, ids: readonly string[]): Promise<Set<string>> {
+    const rows = await this.parts.store.inArea(areaId, (tx) => listBases(tx, [...new Set(ids)]), 'bases.tested')
+    return new Set(rows.flatMap((row) => (((may) => may.search || may.change)(rightsOf(row, asker)) ? [row.id] : [])))
+  }
+
   /** Whether there is a base for somebody with these roles, or one can be for them: whoever sees all of them sees that there is none yet. */
   async hasFor(areaId: string, roles: readonly string[]): Promise<boolean> {
     return seesAll(new Set(roles)) || this.parts.store.inArea(areaId, (tx) => hasBaseFor(tx, roles), 'bases.has')

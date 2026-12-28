@@ -378,10 +378,15 @@ export const knowledgeQuestionRoutes = [
     feature,
     summary: 'Asks all known questions in the version that answers, in the background. While a measurement is open, the answer is that one. After a change it happens by itself.',
     params: BasePath,
+    body: z.strictObject({ /** These settings are measured beside the others from now on, as with `knowledge_bases.compare_settings`. In one request, so that nobody has the one without the other when an answer gets lost. */ compare: OtherGiven.optional() }),
     answer: Measurement,
     status: 201,
     errors: ['conflict'],
-    handle: async (ctx) => measurementOf(ctx, await asked(ctx.runtime.measurements.start(...at(ctx)))),
+    async handle(ctx) {
+      const { measurements } = ctx.runtime
+      if (ctx.body.compare) await asked(measurements.compare(...at(ctx), named(ctx.body.compare)))
+      return measurementOf(ctx, await asked(measurements.start(...at(ctx))))
+    },
   }),
   route({
     id: 'knowledge_bases.measurement',

@@ -203,7 +203,7 @@ There are four ways to get one:
 
 ## Measure a base
 
-`POST …/measurements` asks every known question as an agent would, in the version that answers, in the background. The answer is a list of `ways`: first the settings of the base, then the others that are compared with them. When nobody has said anything, these are the words alone and the meaning alone. `PUT …/measured/compared` adds other ones, up to six, and nothing changes for an agent by it.
+`POST …/measurements` asks every known question as an agent would, in the version that answers, in the background. The answer is a list of `ways`: first the settings of the base, then the others that are compared with them. When nobody has said anything, these are the words alone and the meaning alone. `PUT …/measured/compared` adds other ones, up to six, and nothing changes for an agent by it. The body of `POST …/measurements` is `{}`, or `{"compare": {"limit": 8}}` to do both in one request.
 
 | Number | What it says |
 | --- | --- |
