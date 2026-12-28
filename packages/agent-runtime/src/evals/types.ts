@@ -96,6 +96,23 @@ export interface Evidence {
   models: ReadonlySet<string>
 }
 
+/** What an agent has answered to a message. */
+export interface AnswerInRoom {
+  /** With the true values, and with the signs of its sources. */
+  text: string
+  /** The same with the signs of what the area hides. A model that judges gets no other. */
+  shown: string
+  /** The reads that its sources come from, in the order of their signs: `read:get-invoice`. */
+  sources: string[]
+}
+
+export interface TalkRoom {
+  /** The person sends this message of the test, the first one is 0, and all of them stand in one conversation. `refused`: the Runtime does not take it. */
+  say(test: PackageTest, message: number): Promise<{ kind: 'taken'; runId: string } | { kind: 'refused'; message: string }>
+  /** Null: the run has ended without an answer. */
+  answerOf(runId: string): Promise<AnswerInRoom | null>
+}
+
 /** One area of a Runtime with its own systems and its own time, for one case alone. */
 export interface Room {
   readonly areaId: string
@@ -104,6 +121,8 @@ export interface Room {
   readonly systems: ReadonlyMap<string, TestSystem>
   /** Starts what the case tests. The answer is the id of the run. */
   start(test: PackageTest): Promise<string>
+  /** For a test with `chat`. Left out: nobody can talk with an agent here. */
+  readonly talk?: TalkRoom
   look(runId: string): Promise<Look>
   /** Somebody with this role answers, or with `outside` one of the people outside the company whom the step asks. A file in `value` has its name and its text, as in the test. `refused`: the Runtime does not take the answer. */
   answer(ask: OpenAsk, by: { role: string; answer: 'yes' | 'no' | null; value: JsonObject | null; reason: string | null }): Promise<{ kind: 'taken' } | { kind: 'refused'; message: string }>

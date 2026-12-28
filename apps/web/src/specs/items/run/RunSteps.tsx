@@ -2,7 +2,7 @@
 import { useTranslation } from 'react-i18next'
 import { Ban, Check, CircleDashed, Eye, FlaskConical, GitPullRequest, Hammer, LoaderCircle, MousePointerClick, Search, Square, X, type LucideIcon } from 'lucide-react'
 import type { CloudRunStep, CloudRunStepName, CloudRunStepState } from '@nexgile/platform-client'
-import { barOf, barWords, factWords, reasonWords, stateWords, STEP_NAMES, stepTime, stepTitle } from './run-model'
+import { barOf, barWords, factWords, lacksAnswer, modelsOf, reasonWords, stateWords, STEP_NAMES, stepTime, stepTitle } from './run-model'
 
 const STEP_ICONS: Readonly<Record<CloudRunStepName, LucideIcon>> = { plan: Search, build: Hammer, check: Eye, tests: FlaskConical, try: MousePointerClick, pull_request: GitPullRequest }
 const STATE_ICONS: Readonly<Record<CloudRunStepState, LucideIcon>> = { waits: CircleDashed, running: LoaderCircle, done: Check, not_possible: Ban, failed: X, stopped: Square }
@@ -47,6 +47,7 @@ function StepRow({ step, now }: { step: CloudRunStep; now: number }) {
   const time = stepTime(step, now, t, locale)
   const facts = factWords(step, t, locale)
   const reason = reasonWords(step, t, locale)
+  const models = modelsOf(step, t, locale)
   return (
     <li className="run-step" data-run-step={step.step} data-state={step.state} data-reason={step.reason ?? undefined}>
       <span aria-hidden="true" className="run-step-icon"><Icon className="size-3.5" /></span>
@@ -58,6 +59,12 @@ function StepRow({ step, now }: { step: CloudRunStep; now: number }) {
         {facts && <p className="text-foreground/70" data-run-step-facts="">{facts}</p>}
         {reason && <p className="run-step-reason" data-run-step-reason="">{reason}</p>}
         {step.summary && <p dir="auto" className="text-foreground/70 [overflow-wrap:anywhere]" data-run-step-summary="">{step.summary}</p>}
+        {models.length > 0 && (
+          <p className="run-step-models" data-run-step-models="">
+            {models.map(({ words, tip }, n) => <span key={n} title={tip}>{words}</span>)}
+          </p>
+        )}
+        {lacksAnswer(step) && <p className="run-step-reason" data-run-step-replaced="">{t('specs.cloudRun.models.noAnswer')}</p>}
       </div>
       <span className="run-step-state">
         <StateIcon state={step.state} />

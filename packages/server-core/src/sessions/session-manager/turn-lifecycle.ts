@@ -16,7 +16,7 @@ import { finishLargeResultExcerpts } from '../../decisions/large-results'
 import { sessionLog, sessionRuntimeHooks, turnTimeLimitMs } from './runtime'
 import { translated } from './project-usage'
 import type { ManagedSession } from './managed-session'
-import { lastErrorText, type SessionCompletionEvent } from './turn-helpers'
+import { lastError, lastErrorText, type SessionCompletionEvent } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
 import { stopChainAbove, stopDelegationsOf } from './delegation'
 import { findUnprintedOutput } from './output-check'
@@ -500,7 +500,7 @@ export async function onProcessingStopped(
         finalText: completionResult ?? (turnFinalMessageId
           ? managed.messages.find(m => m.id === turnFinalMessageId)?.content
           : undefined),
-        ...(reason === 'error' ? { errorText: lastErrorText(managed.messages) } : reason !== 'complete' && limitNotice ? { errorText: limitNotice } : {}),
+        ...(reason === 'error' ? { errorText: lastErrorText(managed.messages), errorCode: lastError(managed.messages)?.errorCode } : reason !== 'complete' && limitNotice ? { errorText: limitNotice } : {}),
         backgroundWorkRunning: this.countRunningBackgroundWork(managed),
         fromUser: managed.turnFromUser !== false,
         tokenUsage: managed.tokenUsage,

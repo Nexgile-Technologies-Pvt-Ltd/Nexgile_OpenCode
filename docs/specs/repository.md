@@ -25,6 +25,7 @@ where an export writes nothing, and the steering folder cannot be the specs fold
 | System design documents | the document's export path: `<steering folder>/design-<name>.md` unless set otherwise when it was made ([design documents](design-documents.md)) |
 | Project skills | `.nexgile/skills/<name>/SKILL.md`, whatever the two folders are: where the desktop app reads a repository's skills; the front matter's `name` line is set to the skill's name ([skills](skills.md)) |
 | Feature documents | `.nexgile/features/<name>.md`, whatever the two folders are ([features](features.md)) |
+| The pages of Knowledge that everybody in the project may read, when the export has them | `.nexgile/knowledge/<folders>/<name>.md`, a page with others below it as the `index.md` of its folder, whatever the two folders are ([knowledge](knowledge.md#knowledge-in-an-export)) |
 | Where the spec's requirements come from | `<specs folder>/<slug>/sources.json`, only for a spec with [sources](sources.md) ([below](#sources)) |
 | Who signed the spec's approvals | `<specs folder>/<slug>/signatures.md`, only for a spec with [signatures](signatures.md), with the SHA-256 of each text that was signed. An import leaves it alone: a signature is given in Nexgile and nowhere else |
 | The project's folders ([spec folders](spec-folders.md)) | `<specs folder>/contents.md`, the index with links, and `<specs folder>/contents.json`, the same for programs; only for a project with folders ([below](#folders)) |
@@ -44,8 +45,8 @@ such a file is never brought back.
 
 An export writes nothing else. A file under `.github/`, a path with `..` or a `.git` folder, a symlink, an `assets/`
 file whose name is not `<attachment id>-<safe name>`, or anything outside the two folders (other than a system design
-document's own export path, a `.md` file outside the specs folder, a skill's `.nexgile/skills/<name>/SKILL.md` and a
-feature's `.nexgile/features/<name>.md`) is refused (`path_not_allowed`) before anything
+document's own export path, a `.md` file outside the specs folder, a skill's `.nexgile/skills/<name>/SKILL.md`, a
+feature's `.nexgile/features/<name>.md` and what lies in `.nexgile/knowledge/`) is refused (`path_not_allowed`) before anything
 reaches the repository, whatever the folders were set to. An export to a repository writes the system design documents
 of that repository and those that belong to none.
 
@@ -150,7 +151,7 @@ checks say so (`SPEC_LANGUAGE_UNKNOWN`).
 
 **Export to repository** on a project (Editors, Admins and Owners) picks the connected repository, the specs (all of
 them; on a spec's page that spec or all), whether to include the product, steering and design documents, the skills and the
-features, the base
+features, whether to include the pages of [Knowledge](knowledge.md#knowledge-in-an-export) (not unless somebody says so), the base
 branch (the repository's default branch unless changed) and the pull request's title.
 
 1. Before anything is written to the repository, the export checks the files: a file that looks like it holds a
@@ -321,7 +322,7 @@ Anyone who can read a spec can download it, also while exports are turned off:
   signed, a section with the [signatures](signatures.md) follows the text, here and in one file of many documents.
 - **Download spec**: a zip of the spec's files at their repository paths, `workflow.json` included (`<slug>.zip`).
 - **Download project**: a zip of every spec and the product, steering and system design documents
-  (`<project key>.zip`).
+  (`<project key>.zip`), and with `?knowledge=true` the pages of [Knowledge](knowledge.md#knowledge-in-an-export) too.
 
 A zip holds exactly the paths and bytes an export would commit, the specs' `assets/` images included, with the
 folders of the project's first connected repository (or the defaults). The credential check applies as for an export. Each download is recorded in the

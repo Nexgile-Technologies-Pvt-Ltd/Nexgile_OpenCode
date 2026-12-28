@@ -100,7 +100,15 @@ const Place = {
   after: KnowledgeTreeRef.nullable().optional(),
 }
 
-export const KnowledgeTreeMoveBody = z.strictObject({ item: KnowledgeTreeRef, ...Place })
+export const KnowledgeTreeMoveBody = z.strictObject({
+  item: KnowledgeTreeRef,
+  ...Place,
+  /**
+   * It may leave a page that only some people may open, so that others can open it where it goes: 409 `conflict` with `details.reason`
+   * `would_open` without it.
+   */
+  openToAll: z.boolean().optional(),
+})
 export type KnowledgeTreeMoveBody = z.infer<typeof KnowledgeTreeMoveBody>
 
 export const KnowledgeTreeMoved = z.strictObject({
@@ -211,8 +219,8 @@ export type KnowledgeDeletionsQuery = z.input<typeof KnowledgeDeletionsQuery>
 
 export const KnowledgeTreeRestoreBody = z.strictObject({
   /**
-   * The person said that everybody may open it. Asked for when it was below a page that only some people may open, which is not there any
-   * more, so that it goes to the top: 409 `conflict` with `details.reason` `would_open` without it.
+   * The person said that others may open it. Asked for when it was below a page that only some people may open and would not be there any
+   * more, for example because it goes to the top: 409 `conflict` with `details.reason` `would_open` without it.
    */
   openToAll: z.boolean().default(false),
 })
@@ -243,7 +251,7 @@ export const KNOWLEDGE_TREE_ROUTES = {
   'specs.knowledge.tree.createPage': defineRoute({ id: 'specs.knowledge.tree.createPage', path: '/api/v1/orgs/:orgId/knowledge-places/:placeId/tree/pages', params: PlaceParams, body: KnowledgeTreePageBody, response: KnowledgeTreePage, status: 201, method: 'POST', maxBodyBytes: 2 * KNOWLEDGE_NOTE_MAX_BYTES, idempotency: 'supported', ...writes }),
   /** Gives the folder a page. A folder that has one keeps it, and the answer is that page: asking twice makes one. */
   'specs.knowledge.tree.write': defineRoute({ id: 'specs.knowledge.tree.write', path: '/api/v1/orgs/:orgId/knowledge-places/:placeId/tree/folders/:folderId/page', params: z.strictObject({ orgId: Id, placeId: KnowledgePlaceId, folderId: Id }), body: KnowledgeTreeWriteBody, response: KnowledgeTreePage, method: 'PUT', maxBodyBytes: 2 * KNOWLEDGE_NOTE_MAX_BYTES, ...writes }),
-  /** Moves it with everything below it. 409 `tree_invalid` (`cycle`, `too_deep`), or `conflict` with `details.reason`: `connected`, `neighbour_moved`. */
+  /** Moves it with everything below it. 409 `tree_invalid` (`cycle`, `too_deep`), or `conflict` with `details.reason`: `connected`, `neighbour_moved`, `would_open`. */
   'specs.knowledge.tree.move': defineRoute({ id: 'specs.knowledge.tree.move', path: '/api/v1/orgs/:orgId/knowledge-places/:placeId/tree/moves', params: PlaceParams, body: KnowledgeTreeMoveBody, response: KnowledgeTreeMoved, method: 'POST', idempotency: 'supported', ...writes }),
   /**
    * Copies it with everything below it, as it is now: a page gets a document of its own, and nothing of the history, the comments and the

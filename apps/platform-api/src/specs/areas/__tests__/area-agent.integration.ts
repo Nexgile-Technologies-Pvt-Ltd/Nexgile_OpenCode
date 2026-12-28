@@ -163,6 +163,8 @@ const across: Record<string, Record<string, unknown>> = {
   search_knowledge: { project: KEY, query: SECRET },
   list_test_cases: { project: KEY },
   list_linked_documents: { project: KEY },
+  get_next_work_item: { project: KEY },
+  start_next_work_item: { project: KEY },
 }
 /** Of a part, but not to be asked with these rows (a picture, a wireframe, the web, a skill): what they read is a table with the policy, or nothing of the project. */
 const elsewhere = ['view_knowledge_image', 'read_wireframe', 'read_skill', 'search_web', 'read_web_page']
@@ -222,7 +224,7 @@ describe('the tools with the token of somebody who has a part', () => {
     }
     expect(told).toEqual({})
     // the same calls do tell somebody with a role on the project of it
-    expect(loud).toEqual(['list_work_items', 'list_spec_documents', 'read_spec_index', 'search_specs', 'search_knowledge', 'list_test_cases'])
+    expect(loud).toEqual(['list_work_items', 'list_spec_documents', 'read_spec_index', 'search_specs', 'search_knowledge', 'list_test_cases', 'get_next_work_item', 'start_next_work_item'])
   })
 
   test('any other tool does not know the project', async () => {

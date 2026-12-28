@@ -27,7 +27,7 @@ import { classifyModeTool, EXPLORE_MODE_SLUG } from '@nexgile/shared/modes'
 import { parseMcpToolName } from '@nexgile/shared/agent/tool-categories'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import {
-  beginRunRound, beginRunStep, checkNumbers, countTestRun, endRunStep, judgeRunCheck, judgeRunStep, restRunSteps, resumeRunSteps, runStepAtWork, runStepOf, spendOnRunStep, testNumbers, tryNumbers, waitAgain,
+  beginRunRound, beginRunStep, checkNumbers, countTestRun, endRunStep, judgeRunCheck, judgeRunStep, restRunSteps, resumeRunSteps, runStepAtWork, runStepOf, spendOnRunStep, useModelOnRunStep, useModelsOnRunStep, testNumbers, tryNumbers, waitAgain,
   REPORTED_RUN_STEPS, RUN_PLAN_READERS, RUN_STEP_LIMITS,
   type ReportedRunStep, type RunStep, type RunStepFacts, type RunStepNumbers, type RunTests, type ThreadRunSteps,
 } from '@nexgile/shared/threads/run-steps'
@@ -38,6 +38,7 @@ import {
   type FindingAnswer, type RunCheck, type RunCheckResult, type RunClaim,
 } from '@nexgile/shared/threads/run-check'
 import { runLeft } from '@nexgile/shared/threads/run-left'
+import { usedSince, type GivenRunModel, type RunModelUse } from '@nexgile/shared/threads/run-models'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { cutText } from '@nexgile/shared/threads'
 import type { SessionActivityEvent } from '../handlers/session-manager-interface'
@@ -67,6 +68,8 @@ export interface RunStepsHost {
   stateTree(folder: string, key: string): Promise<string>
   /** CWK-3: a second agent reads the thread's change as it is now. Absent: there is none here. */
   check?(request: RunStepCheckRequest): Promise<{ result: RunCheckResult; noCriteria: boolean }>
+  /** CWK-7: a sentence on the pull request, by the model that the run names for it. Absent, or undefined: none. */
+  summarize?(thread: ThreadRecord, onCost: RunStepCheckRequest['onCost']): Promise<string | undefined>
   now(): Date
   log?: { info(message: string): void; warn(message: string): void }
 }
@@ -77,8 +80,8 @@ export interface RunStepCheckRequest {
   claims: readonly RunClaim[]
   /** The run was stopped: nobody waits for the check any more. */
   signal: AbortSignal
-  /** Hears what each request cost (USD). */
-  onCost(usd: number): void
+  /** Hears what each request cost (USD), which model answered it, and what the run said of that one (CWK-7). */
+  onCost(usd: number, model?: string, given?: GivenRunModel): void
 }
 
 /** What `report_step` is given. */
@@ -450,9 +453,9 @@ export class RunStepsKeeper {
 
   /**
    * How the thread stands: a step's time runs only while it works. Called for each change of the project's threads. `spentUsd` is
-   * what the thread spent, its sub-tasks included.
+   * what the thread spent, its sub-tasks included; `uses`: which model of it used what (CWK-7).
    */
-  follow(thread: ThreadRecord, spentUsd?: number): void {
+  follow(thread: ThreadRecord, spentUsd?: number, uses: readonly RunModelUse[] = []): void {
     const { runSteps } = thread
     if (!runSteps) return
     const works = !!thread.running && !thread.needsYou && !thread.budget?.ask && !thread.retry && !thread.resolvedAt
@@ -462,11 +465,12 @@ export class RunStepsKeeper {
     // The program started again: the step was at work until the thread was last heard of, and is again from now on
     const heardAt = thread.lastActivityAt
     const lost = first && !!atWork?.activeSince && !!heardAt
-    const more = spentUsd !== undefined && spentUsd > runSteps.spentUsd + 0.00005
+    const more = (spentUsd !== undefined && spentUsd > runSteps.spentUsd + 0.00005) || usedSince(uses, runSteps.seen ?? {}).length > 0
     if (!lost && !more && (works ? !!atWork?.activeSince || (!atWork && !runSteps.ended) : !atWork?.activeSince)) return
     const at = this.host.now().toISOString()
     this.host.change(thread.id, record => {
       let changed = lost && restRunSteps(record, heardAt)
+      changed = useModelsOnRunStep(record, uses, thread.runModels) || changed
       if (spentUsd !== undefined) changed = spendOnRunStep(record, spentUsd) || changed
       return (works ? resumeRunSteps(record, at) : restRunSteps(record, at)) || changed
     })
@@ -663,9 +667,10 @@ export class RunStepsKeeper {
       tree = await this.host.stateTree(place.folder, `check-${threadId}`).catch(() => undefined)
       const answer = await this.host.check({
         thread, claims: thread.runSteps.check?.claims ?? [], signal: controller.signal,
-        onCost: usd => this.host.change(threadId, record => {
-          if (!(usd > 0)) return false
-          record.checkSpentUsd = (record.checkSpentUsd ?? 0) + usd
+        onCost: (usd, model, given) => this.host.change(threadId, record => {
+          if (model) useModelOnRunStep(record, { role: 'checker', model, usd: Math.max(0, usd), aside: true }, given)
+          else if (usd > 0) record.checkSpentUsd = (record.checkSpentUsd ?? 0) + usd
+          else return false
           return true
         }),
       })
@@ -815,14 +820,29 @@ export class RunStepsKeeper {
       if (!thread || !row || row.reason === 'not_wanted' || row.state === 'done' || row.state === 'stopped' || (!thread.pr && !final)) return
       const facts = await this.facts(thread)
       const verdict = judgeRunStep('pull_request', facts)
+      const summary = verdict.state === 'done' && !row.summary ? await this.summarized(thread) : undefined
       const at = this.host.now().toISOString()
       this.host.change(threadId, record => {
-        endRunStep(record, 'pull_request', verdict.state === 'running' ? { state: 'failed', reason: 'no_pull_request' } : verdict, at)
+        endRunStep(record, 'pull_request', verdict.state === 'running' ? { state: 'failed', reason: 'no_pull_request' } : { ...verdict, ...(summary ? { summary } : {}) }, at)
         const build = runStepOf(record, 'build')
         if (thread.pr && build) build.numbers = { ...build.numbers, ...facts.changes }
         return true
       })
     }).then(() => undefined)
+  }
+
+  /** The sentence on the pull request (CWK-7). One that cannot be written holds nothing up. */
+  private async summarized(thread: ThreadRecord): Promise<string | undefined> {
+    try {
+      return await this.host.summarize?.(thread, (usd, model, given) => this.host.change(thread.id, record => {
+        if (!model) return false
+        useModelOnRunStep(record, { role: 'summary', model, usd: Math.max(0, usd), aside: true }, given)
+        return true
+      }))
+    } catch (error) {
+      this.host.log?.warn(`[threads] thread ${thread.id}: its pull request has no sentence: ${error instanceof Error ? error.message : String(error)}`)
+      return undefined
+    }
   }
 
   /**

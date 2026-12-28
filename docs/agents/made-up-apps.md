@@ -67,14 +67,16 @@ An order holds for the next `times` calls or messages that match its `service`, 
 
 Tests that run side by side must not see each other. `POST /_dev/worlds` makes all services once more below an address of its own, `http://127.0.0.1:4154/_worlds/<id>`, with their own messages, faults, log, time and `/_dev`. `DELETE /_dev/worlds/<id>` takes it away. There are at most 1,000.
 
-A world can begin with something else than the services start with, where a service says that it can (Todoist does):
+A world can begin with something else than the services start with, where a service says that it can (Todoist and the [agent of another company](#a2a-the-agent-of-another-company-and-an-assistant-that-asks-ours) do):
 
 ```sh
 curl -X POST http://127.0.0.1:4154/_dev/worlds -H 'Content-Type: application/json' \
   -d '{"start":{"todoist":{"tasks":[{"id":"t-1","person":"mia","title":"Call the supplier","due":"2027-03-31"}]}}}'
 ```
 
-The answer has the address of each service in `urls`. With that, and with `POST <url>/_dev/accounts` for the access of a person, a world is what the [tests of a package](tests.md) need: `test: { worlds: "http://127.0.0.1:4154/_dev/worlds", system: todoist }`.
+For `a2a` it is `{"card": …, "shipments": […], "next": […]}`, each as the command of that name takes it.
+
+The answer has the address of each service in `urls`; for `a2a` that is the one of the freight company, where its card lies. With that, and with `POST <url>/_dev/accounts` for the access of a person, a world is what the [tests of a package](tests.md) need: `test: { worlds: "http://127.0.0.1:4154/_dev/worlds", system: todoist }`.
 
 In a test of this repository:
 

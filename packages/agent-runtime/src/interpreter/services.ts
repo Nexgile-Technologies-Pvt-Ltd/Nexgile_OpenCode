@@ -9,7 +9,7 @@ import type { CodeDesk } from '../code/index.ts'
 import type { HarmDesk } from '../content-checks/harm/desk.ts'
 import type { ContentNote } from '../content-checks/note.ts'
 import type {
-  ActionGateway, Approvals, Clock, ContentChecks, DurableEngine, Json, JsonObject, ModelClient, Problem, Questions, RunEvent, RunRecord, RunScope, SeenBy, Stops, Time,
+  ActionGateway, Approvals, Clock, ContentChecks, DurableEngine, Json, JsonObject, ModelClient, ModelRequest, Problem, Questions, RunEvent, RunRecord, RunScope, SeenBy, Stops, Time,
 } from '../contracts/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { ChatTurns } from './chat-turn.ts'
@@ -236,6 +236,8 @@ export interface TrySupport {
   stepsOf(scope: RunScope, runId: string, ids: readonly string[]): Promise<DoneBefore[]>
   /** The try `scope` keeps what these steps of the try `runId` had kept, and what the workflows that they started had. */
   takeKept(scope: RunScope, runId: string, ids: readonly string[]): Promise<void>
+  /** Of a chat with an agent of a draft: keeps what its model gets now, until the next call of this answer. */
+  keepTold(scope: RunScope, given: { request: ModelRequest; call: number }): Promise<void>
 }
 
 /** Which step of a run something is about. */

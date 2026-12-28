@@ -48,9 +48,10 @@ export const WHOLE_EVENT: PageSize = { ofOne: Number.MAX_SAFE_INTEGER, ofAll: Nu
 
 /** The people and the access keys that an event names, with the key of the call of an agent of another kit. */
 function idsIn(event: RunEvent | NewerEvent, actor: Actor): { people: string[]; keys: string[] } {
-  const people: Array<string | null> = []
+  // whoever took back what was given out stands only there
+  const people: Array<string | null> = [actor.kind === 'person' ? actor.id : null]
   const keys: string[] = actor.kind === 'agent' && actor.key !== undefined ? [actor.key] : []
-  if (event.type === 'newer') return { people: [], keys }
+  if (event.type === 'newer') return { people: people.filter((id) => id !== null), keys }
   if (event.type === 'run.started') {
     if (event.startedBy.kind === 'person') people.push(event.startedBy.id)
     if (event.startedBy.kind === 'api') keys.push(event.startedBy.id)
@@ -59,6 +60,7 @@ function idsIn(event: RunEvent | NewerEvent, actor: Actor): { people: string[]; 
   if ('forPerson' in event) people.push(event.forPerson)
   if ('people' in event) people.push(...event.people)
   if ('role' in event) people.push(personIn(event.role))
+  if ('agreedBy' in event) people.push(event.askedBy, event.agreedBy)
   if ('decisions' in event) people.push(...event.decisions.map(({ person }) => person))
   return { people: people.filter((id) => id !== null), keys }
 }

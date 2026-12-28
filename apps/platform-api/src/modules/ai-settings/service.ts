@@ -20,6 +20,9 @@ import {
   AI_CONNECTION_ERROR_CODES,
   AI_CONNECTIONS_PER_ORG,
   HOSTED_CONNECTION_SLUG,
+  MODEL_KINDS,
+  MODEL_WORD_OF_KIND,
+  MODEL_WORDS,
   ORG_CONNECTION_SLUG_PREFIX,
   type AiConnection,
   type AiHostedModel,
@@ -30,7 +33,9 @@ import {
   type AiProviderType,
   type AiWorkspaceScope,
   type CreateAiConnectionBody,
+  type OrgModelWords,
   type PutAiPolicyBody,
+  type PutOrgModelWordsBody,
   type UpdateAiConnectionBody,
 } from '@nexgile/platform-client'
 import type { RunnerAiConnection, RunnerAiPolicy, RunnerAiSettingsResponse } from '@nexgile/platform-client/internal'
@@ -43,6 +48,7 @@ import { bytes } from '../keys/crypto.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { textArray } from '../oauth/clients.ts'
 import { hostedModelAnswer, hostedModelState, hostedRunnerConnection, isSpecsAgentWorkspace, type HostedModelGate } from './hosted-model.ts'
+import { chosenWords, gone, isSame, offerOf, standing, suggestWords } from './model-words.ts'
 import { connectionIssues, last4, modelDetailsFor, refuseIssues, scopeIssues, uniqueList } from './validate.ts'
 
 /** PLT-09's label of a connection key (associated data `org-ai-connection:<orgId>:<connectionId>:<keyVersion>`). */
@@ -486,6 +492,53 @@ export class AiSettingsService {
       await this.audit(tx, actor, 'ai_hosted_model.updated', { type: 'organization', id: tx.orgId }, { enabled })
     }
     return this.getHostedModel(tx, true)
+  }
+
+  /** CWK-7: what stands behind Recommended, Strong and Quick, and what may (model-words.ts). */
+  async getModelWords(tx: OrgTx, mayChange: boolean): Promise<OrgModelWords> {
+    const [offer, { words, version, at }] = [await offerOf(tx), await chosenWords(tx)]
+    const lost = gone(words, offer)
+    return {
+      chosen: words,
+      suggested: suggestWords(offer),
+      gone: lost,
+      standIns: Object.fromEntries(
+        MODEL_KINDS.flatMap((kind) => {
+          const now = lost.includes(MODEL_WORD_OF_KIND[kind]) ? standing(kind, offer, words) : null
+          return now ? [[MODEL_WORD_OF_KIND[kind], { connection: now.connection, model: now.model }]] : []
+        }),
+      ),
+      models: offer.models.map(({ connection, connectionName, model }) => ({ connection, connectionName, model })),
+      mayChange,
+      version,
+      updatedAt: at ? iso(at) : null,
+    }
+  }
+
+  /**
+   * CWK-7: an admin says which model stands behind each word, or takes that back (null). Each must be on offer now: 400 at the word's own
+   * field otherwise. The policy's version stays, so an open policy form still saves; the workspaces are told nothing, because a run
+   * names its models itself. Audited `ai_model_words.updated` when it changed.
+   */
+  async putModelWords(tx: OrgTx, actor: AiSettingsActor, body: PutOrgModelWordsBody): Promise<OrgModelWords> {
+    await this.lock(tx)
+    const current = await chosenWords(tx)
+    if (current.version !== body.expectedVersion) throw versionConflict(current.version)
+    const { models } = body
+    if (models) {
+      const refused = gone(models, await offerOf(tx)).filter((word) => !isSame(models[word], current.words?.[word]))
+      if (refused.length) refuseIssues(refused.map((word) => ({ path: `body.models.${word}`, message: 'web.settings.ai.words.notOffered' })))
+    }
+    const changed = MODEL_WORDS.filter((word) => (models === null) !== (current.words === null) || (models !== null && !isSame(models[word], current.words?.[word])))
+    if (changed.length) {
+      const now = new Date(this.o.now())
+      await tx.named('ai_settings.model_words.put')`
+        insert into org_ai_policies (org_id, model_words, model_words_version, model_words_at, updated_by, updated_at)
+        values (${tx.orgId}, ${models}::jsonb, 1, ${now}, ${actor.userId}, ${now})
+        on conflict (org_id) do update set model_words = excluded.model_words, model_words_version = org_ai_policies.model_words_version + 1, model_words_at = excluded.model_words_at`
+      await this.audit(tx, actor, 'ai_model_words.updated', { type: 'organization', id: tx.orgId }, models ? { changed, ...Object.fromEntries(MODEL_WORDS.map((word) => [word, `${models[word].connection}/${models[word].model}`.slice(0, 200)])) } : { changed, cleared: true })
+    }
+    return this.getModelWords(tx, true)
   }
 
   /**

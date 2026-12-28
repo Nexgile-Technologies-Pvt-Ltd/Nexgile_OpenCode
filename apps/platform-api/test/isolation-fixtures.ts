@@ -3200,7 +3200,7 @@ async function aSpecExport(ctx: TwoOrgContext): Promise<{ id: string; ids: strin
   await ctx.world.t.db.withOrg(
     ctx.orgA.id,
     async (tx) => {
-      await insertExport(tx, { id, projectId: p.projectId, repositoryId: p.connectionId as string, specIds: [p.specId], includeProjectDocuments: false, overwriteRepositoryChanges: false, title: null, baseBranch: 'main', createdBy: owner, at: new Date(ctx.world.clock.now) })
+      await insertExport(tx, { id, projectId: p.projectId, repositoryId: p.connectionId as string, specIds: [p.specId], includeProjectDocuments: false, includeKnowledge: false, overwriteRepositoryChanges: false, title: null, baseBranch: 'main', createdBy: owner, at: new Date(ctx.world.clock.now) })
       await updateExport(tx, id, { status: 'failed', branch, error: 'repository_changed', errorDetails: { paths: [`.nexgile/specs/${p.slug}/requirements.md`] } })
     },
     { userId: owner },
@@ -4983,6 +4983,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       ids: [],
     }),
   },
+  'ai.modelWords.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'ai.modelWords.put': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { expectedVersion: 0, models: null } }, ids: [] }) },
   'ai.agentLimits.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'ai.agentLimits.put': {
     setup: async (ctx) => ({
@@ -6055,6 +6057,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.agentChats.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),
   // AGT-7: another organisation's project is not found for its models
   'specs.agentModels.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.modelWords.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.agentChats.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { context: { documentId: p.documentIds[0] } } })),
   'specs.agentChats.get': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
   'specs.agentChats.events': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
@@ -6117,6 +6120,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.rehearsals.delete': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, rehearsalId: '01a2273d-97a2-7000-9e62-918f72541c9c' } })),
   // SPC-10: work items of A's project, named by key (or by A's project); B's owner gets 404 and nothing is made or changed in A
   'specs.workItems.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),
+  'specs.workItems.next': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: {} })),
   'specs.workItems.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { title: 'Made by B' } })),
   'specs.workItems.get': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, query: { include: 'brief' } })),
   'specs.workItems.update': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { version: 1, title: 'Renamed by B' } })),
@@ -6161,6 +6165,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // item, phase or view.
   'specs.workItems.groups': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { groupBy: 'status' } })),
   'specs.workItems.export': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { columns: 'key,title,status' } })),
+  'specs.workItems.next': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId }, query: { tz: 'Europe/Berlin' } })),
   'specs.workItems.bulk': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId }, body: { items: [{ key: i.key, version: 1 }], set: { priority: 'urgent' } } })),
   'specs.workItems.move': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { version: 1, after: i.otherKey, status: 'in_review' } })),
   'specs.workItems.myWork': {

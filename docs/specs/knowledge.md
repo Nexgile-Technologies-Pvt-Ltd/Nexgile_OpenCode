@@ -601,6 +601,7 @@ in a folder says so on its row ("In Interviews / 2026"), and so do search result
 - **Agents.** `search_knowledge` and `read_knowledge_file` give the folders a file is in (`folderPath`), and the read
   tool `list_knowledge_folders` lists a place's folders and which folder each file is in. In **Ask the agent**, the
   agent can propose a reorganisation with `propose_move`: filing a file in a folder, taking it out, or moving a folder.
+  A page goes with everything below it, as when a person moves it.
   Each proposal waits for a person, who confirms it in a dialog naming the file or folder; it needs the right to manage
   the project's knowledge files ([ask-the-agent.md](ask-the-agent.md), [mcp.md](mcp.md#list_knowledge_folders)).
 - **Old specs.** Keep earlier specs, requirements documents and PRDs in a folder named **Old specs** (or Legacy specs):
@@ -633,15 +634,15 @@ text.
 - **Who reads what.** Whoever may read a page may read what is below it, unless a page below is stricter. A page for
   [named people](#files-for-named-people) is there for them alone, with everything below it: its folder, its files, its text in the
   editor, its comments and its versions. The others are told how many pages there are that they cannot open, and nothing else: "1 page you
-  cannot open". Moving a page below such a page closes it for the others at once, also where one of them has it open; moving it out
-  opens it again. In a [private area](private-area.md) the tree is its person's alone.
+  cannot open". Moving a page below such a page closes it for the others at once, also where one of them has it open. Moving it out
+  opens it again, so you are asked first, and an agent does not propose it. In a [private area](private-area.md) the tree is its person's alone.
 - **Deleting one page** over the route of a file leaves its folder behind, as a folder without text, with what was below. Deleting it in
   the tree takes everything below it along, [and brings it back](#delete-and-bring-back).
 - **Over the API** ([rest-api.md](../cloud/rest-api.md)): `GET /api/v1/orgs/:orgId/knowledge-places/:placeId/tree` reads one level, up to
   200 at a time, where the place is a project, a private area or `org`; `POST …/tree/pages` makes a page below another, `PUT
   …/tree/folders/:folderId/page` gives a folder its page, and `POST …/tree/moves` moves something. What is refused says why in
-  `details.reason`: `cycle`, `too_deep`, `connected`, `not_a_page`, `neighbour_moved` or `too_many`. The routes for files, notes and
-  folders go on as before.
+  `details.reason`: `cycle`, `too_deep`, `connected`, `not_a_page`, `neighbour_moved`, `too_many`, or `would_open` for a move out of a page
+  that only some people may open, which is done with `openToAll: true`. The routes for files, notes and folders go on as before.
 - **What a level says** (KNW-1). `?of=ours` reads what the people of the place keep, `?of=<source id>` what one connected source brought;
   a folder in which both have files is in both, each time with its own files. `needs` of a page or file says why it needs somebody:
   `secret` (a secret was found, so it was refused), `unread` (it could not be read, or never arrived), `personal_data` (it holds some that
@@ -682,7 +683,7 @@ A page, a folder or a file is deleted in the tree with everything below it, and 
   When the folder it was in is gone, holds a connected source now or would have more than five levels, it goes to the top. A name that something
   else got meanwhile gets a number. What was sent, read or changed when it was deleted is read again.
 - **It stays closed.** A page for [named people](#files-for-named-people) is closed when it is back, with everything below it. What was
-  below such a page that is gone by now goes to the top, where everybody can open it, only after you said so. A deletion that holds
+  below such a page, and would not be when it is back, for example because that page is gone, comes back only after you said that others may open it. A deletion that holds
   something you may not open, or that was below such a page, is not in your list, and you are not told that there is one.
 - **What is refused.** Something in it that only other people may open (`hidden`, with how many), what a [source keeps](#files-a-source-keeps)
   (`connected`), and a file that proves an entry of a document's [earlier history](past-versions.md) (`file_is_proof`).
@@ -696,6 +697,26 @@ A page, a folder or a file is deleted in the tree with everything below it, and 
   `GET …/tree/deletions` lists what can be brought back, the last first, `POST …/tree/deletions/:deletionId/restore` brings it back and
   `DELETE …/tree/deletions/:deletionId` deletes it for good. The reasons in `details.reason` are `changed`, `hidden`, `connected` and `would_open`.
   The log has `specs.knowledge.tree_deleted`, `tree_restored` and `tree_purged` with the numbers, never a name.
+
+## Knowledge in an export
+
+The pages leave the app as the folders they are in the tree (KNW-2): a page with others below it is the `index.md` of its folder, any other page is a file
+with its name and `.md`, and a folder is a folder. A link from one page to another leads to its file, and a picture lies in `assets/` beside its page.
+
+- **The download of a project and the pull request to a repository** have the pages when you ask for them, below `.nexgile/knowledge/`. Everybody who reads the
+  repository reads them then, so only what everybody in the project may read goes there. A page for [named people](#files-for-named-people) and what is
+  below it stays here, and so does a page with a [label](#confidentiality-labels) that keeps words from a model or from being copied, one that is
+  [withdrawn](#withdrawn-files) or was refused, and one with personal data that nobody has decided about. The pull request says how many pages stayed here,
+  without a name: where others below such a page do go, their folder is called `Page`.
+- **What it never has:** files that somebody added or that a source brought, private pages, and the pages of the organisation. The files are where they came from; the pages
+  are written here.
+- **A second export** sends what changed. A page that was moved or deleted here since then leaves its old file in the repository: delete it there. An import passes
+  `.nexgile/knowledge/` over, so what somebody changes in these files there does not come back.
+- **The [archive of the organisation](../cloud/organisation-settings.md#data)** has the pages of every project in its `knowledge` folder and the organisation's own below
+  `specs/organisation/knowledge/`: all that the person who asks for it may open. A [person's own archive](private-area.md#exports) has their private pages and files as they stand in their tree.
+- **Names.** What a system cannot have in the name of a file is left out or replaced, long names are cut, and two pages that would have the same name get a number.
+- **Limits.** 2,000 files and 50 MB, as for [every export](repository.md#limits).
+- **Over the API**: `includeKnowledge` in the body of `POST …/exports`, and `?knowledge=true` for `GET …/archive.zip`.
 
 ## Previews
 
@@ -1094,8 +1115,8 @@ down, a note, and a picture with a description (KNW-4). It says what was decided
   came and why, and **Go on reading** goes on from there. Of a meeting of more than eight hours the end is not read, and the panel says so.
 - **A new text of the file**: the panel says that the cards are of the older one. **Read it again** starts from the beginning and keeps what
   became something.
-- **Who said it** stands on the card. In **Settings → General** of the project an Admin can switch the names off: then it says "a participant",
-  also for who has to do something, for the source of a requirement and in its connections. The names in the text of the file stay.
+- **Who said it** stands on the card. In **Settings → General** of the project an Admin can take the tick from **Show who said something**: then it
+  says "a participant", also for who has to do something, for the source of a requirement and in its connections. The names in the text of the file stay.
 - **Where nobody is named** in a transcript, the minute is the one at which its paragraph begins.
 - **A file for named people**: only they see the cards. What you suggest from it is for everybody who can read the page, and the panel says so
   before you press. A file in **Only you** has to be published first.

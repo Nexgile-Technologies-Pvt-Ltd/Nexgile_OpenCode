@@ -456,7 +456,8 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
   **Send it to Cowork**, which asks up to five people who may.
 - **Somebody else must say** asks a person. Nexgile proposes the next one of [those who can be asked](#who-is-asked) and writes the
   question; change both as you like. Whoever asked can take the question back. **It is not a difference** wants a reason, which the
-  agent is told when it finds the same again; through the API it can also say that the code [must stay](oddities.md#do-not-touch). **Give it to somebody else** asks another person instead of you, with a line for them that
+  agent is told when it finds the same again; tick **The code must stay as it is: do not touch** when somebody relies on it, and it is an
+  [entry](oddities.md#do-not-touch) that whoever changes these lines is told of. **Give it to somebody else** asks another person instead of you, with a line for them that
   stands above the answers, and **Not today** takes it off your home until tomorrow.
 - **What the agent thinks** stands under the answers, with its reason. It never fills in an answer. **Ask about it** opens a chat with
   the question and what each side says; nothing is sent before you press Send.

@@ -22,7 +22,7 @@ export const WORK_ITEM_BRANCH_WAIT_MS = 10_000
 /** The longest **What went wrong?** waits for the model; its channel waits longer (`SLOW_CHANNEL_TIMEOUTS_MS`). */
 export const INSIGHTS_TIMEOUT_MS = 300_000
 import { resolve as resolvePath, sep } from 'node:path'
-import { isFolderTrusted } from '@nexgile/shared/config'
+import { getLlmConnection, isFolderTrusted } from '@nexgile/shared/config'
 import { loadProject, loadProjectById, loadWorkspaceProjects, updateProject } from '@nexgile/shared/projects'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import type { ProjectTools } from '@nexgile/shared/projects/tools'
@@ -132,6 +132,7 @@ import { StatusBoardKeeper } from './status-board'
 import { contractsProblem, dropRunContracts, keepRunContracts } from './contract-files'
 import { dropRunFiles, keepRunFiles, runFilesOf } from './run-files'
 import { beginRunRound, RUN_STEP_LIMITS, runStepOf } from '@nexgile/shared/threads/run-steps'
+import { modelsHere, parseRunModels, type RunModels } from '@nexgile/shared/threads/run-models'
 import { runRoundNote } from '@nexgile/shared/threads/run-steps-prompt'
 import { WorkItemThreadEvents, type WorkItemEventTimers, type WorkItemThreadChanged, type WorkItemThreadStepsChanged, type WorkItemThreadTried } from './work-item-events'
 import { RESUMABLE_STOPS, stoppedNoteText, RUNNING_ELSEWHERE_REFUSAL } from '@nexgile/shared/threads/lifecycle'
@@ -159,6 +160,8 @@ export interface ThreadsServiceHost {
     // THR-12: Restore and Edit on a message of a thread's chat
     | 'editCheckpointMessage' | 'previewCheckpointRestore'
   >>
+  /** CWK-7: whether this workspace has a model connection. Absent: as its settings say. */
+  hasConnection?: (slug: string) => boolean
   /** THR-24: every workspace's folder, for the Daily cap (new threads of all projects together). */
   workspaceRoots?: () => string[]
   /** The `threads.*` settings as they are now. */
@@ -1608,6 +1611,9 @@ export class ThreadsService {
     // CWK-2: a run that builds an item goes through its steps; one that reads only, or has no item, has none
     const steps = request.steps === true && !!workItem && !readOnly
 
+    // CWK-7: a model that is not here any more is no reason to refuse the run
+    const models = request.models === undefined ? undefined : modelsHere(parseRunModels(request.models) ?? {}, this.host.hasConnection ?? (slug => !!getLlmConnection(slug)))
+
     // The same run again (a retry after a lost answer): its first thread, wherever it is
     for (const project of loadWorkspaceProjects(root)) {
       let threads: ThreadRecord[]
@@ -1618,7 +1624,7 @@ export class ThreadsService {
       }
       const same = threads.find(th => threadCloudRunId(th) === runId)
       if (same) {
-        if (request.change) return this.runChange(workspaceId, project, same, request.change, request.check === true)
+        if (request.change) return this.runChange(workspaceId, project, same, request.change, request.check === true, models)
         this.host.log?.info(`[threads] ${project.config.slug}: run ${runId} already has thread ${same.id}`)
         return { ok: true, projectId: project.config.id, threadId: same.id, ...(same.branch && same.mode !== 'chat' ? { branch: same.branch } : {}), ...(same.runSteps ? { round: same.runSteps.round } : {}) }
       }
@@ -1679,6 +1685,7 @@ export class ThreadsService {
         ...(baseBranch ? { baseBranch } : {}),
         ...(noPullRequest ? { noPullRequest: true } : workItem && request.openPullRequest === true ? { opensPullRequest: true } : {}),
         ...(sources !== undefined ? { sources: [...new Set(sources.map(text))] } : {}),
+        ...(models ? { runModels: models } : {}),
         ...(steps ? {
           runSteps: beginRunRound({
             round: 1, at: new Date().toISOString(), opensPullRequest: !noPullRequest, checks: request.check === true,
@@ -1727,7 +1734,7 @@ export class ThreadsService {
    * again (the platform did not hear the answer) changes nothing, but words that did not reach the chat are sent. `checks`: a second agent
    * reads what comes of it (CWK-3).
    */
-  private async runChange(workspaceId: string, project: LoadedProject, thread: ThreadRecord, change: WorkItemThreadAsk, checks: boolean): Promise<StartWorkItemThreadResult> {
+  private async runChange(workspaceId: string, project: LoadedProject, thread: ThreadRecord, change: WorkItemThreadAsk, checks: boolean, models?: RunModels): Promise<StartWorkItemThreadResult> {
     const { config, workspaceRootPath: root } = project
     const refuse = (code: WorkItemThreadRefusal, message: string): StartWorkItemThreadResult => {
       this.host.log?.info(`[threads] ${config.slug}: a change for thread ${thread.id} refused: ${code}`)
@@ -1749,6 +1756,7 @@ export class ThreadsService {
     const running = this.runChanges.get(key)
     if (running) return running
     const run = (async () => {
+      if (models) await this.runner.takeModels(workspaceId, project, thread, models)
       const { began, takeBack } = await this.runner.runSteps.begin(thread.id, round, words, checks)
       try {
         await this.runner.sendFromPerson(workspaceId, config.id, thread.id, words, {

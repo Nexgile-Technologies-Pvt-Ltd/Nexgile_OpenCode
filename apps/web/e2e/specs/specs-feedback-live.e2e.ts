@@ -281,8 +281,9 @@ test('FDB-3: sent, fixed, released, told once; an older version is fixed by upda
       await page.screenshot({ path: test.info().outputPath('back.png') })
       await expect.poll(async () => {
         const { items } = await s.editor.call('me.notifications.list', { query: { orgId: team.orgId } })
-        return items.filter((n) => n.type === 'specs.theme_live.back').length
-      }, { timeout: 30_000 }).toBe(1)
+        return items.filter((n) => n.type === 'specs.theme_live.back').map((n) => n.readAt !== null)
+      }, { timeout: 30_000 }).toEqual([true]) // the theme's page is open and says it: the notification is read, and no toast covers the page
+      await expect(page.locator('[data-sonner-toast]').filter({ hasText: theme.key })).toHaveCount(0)
       // nobody outside heard of it, and nobody twice
       for (const address of [ann, ben, cleo]) expect(await toldBy(address)).toHaveLength(1)
     })

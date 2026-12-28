@@ -4,7 +4,7 @@
  */
 import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { innerName, inputFileName, isSameInput, named, ordered, ownValues, RecordingSchema, stepName, tapeLines, withNamesOfFiles, type AskedOfModel, type GivenFile, type OwnValues, type RecordedCall, type RecordedRun, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
+import { asAsked, innerName, inputFileName, isSameInput, named, ordered, ownValues, RecordingSchema, stepName, tapeLines, withNamesOfFiles, type AskedOfModel, type GivenFile, type OwnValues, type RecordedCall, type RecordedRun, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
 import { AT_WORK, type JsonObject, type ModelClient, type ModelRequest, type ToolConnector, type ToolOutcome } from '@nexgile/agent-runtime/contracts'
 import { stepAtWork } from '@nexgile/agent-runtime/engine'
 import { type Files, filesStandingIn } from '@nexgile/agent-runtime/files'
@@ -62,7 +62,7 @@ export const stepOf = (key: string): string => /^@?[^/@]+(?:\/\d+)*(?:\/back-\d+
 const DRAWN = /<\/?data-[0-9a-f]{16}\b|\b(?:observation|receipt|attempt) [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g
 
 const askedOf = ({ role, instructions, messages, tools }: ModelRequest, own: OwnValues): AskedOfModel => {
-  const digest = (value: unknown): string => inputDigest(ordered(named(value, own)).replaceAll(DRAWN, '')).slice(0, 16)
+  const digest = (value: unknown): string => inputDigest(ordered(asAsked(value, own)).replaceAll(DRAWN, '')).slice(0, 16)
   return { role, instructions: digest(instructions), tools: digest(tools), messages: messages.map((message) => ({ role: message.role, ...(message.role === 'tool' ? { by: message.name } : {}), digest: digest(withoutPictures(message)) })) }
 }
 /** The text of a page says what stands in its picture, and another setting of the area lets the picture go along or not. */
@@ -228,7 +228,7 @@ export class Tape {
     const { player } = this
     const place = await this.place(areaId)
     if (!place) return player ? { kind: 'not_sent', code: 'no_replay', message: misfit('This is no call of a run.') } : send()
-    const asked = named({ connection, operation, input }, place.own)
+    const asked = asAsked({ connection, operation, input }, place.own)
     if (player) return withBytes(player.askSystem(place, kind, asked, JSON.stringify(input)))
     const answer = await send()
     if (answer.kind === 'done' || !ASKED_AGAIN.has(answer.code)) this.keep(place, { kind, asked, answer: withText(answer) })
@@ -241,7 +241,7 @@ export class Tape {
       call: async (call, signal) => {
         const place = await this.place(call.scope.areaId)
         if (!place) return functions.call(call, signal)
-        const asked = named({ connection: call.connection, operation: { function: call.function, version: call.version }, input: call.input }, place.own)
+        const asked = asAsked({ connection: call.connection, operation: { function: call.function, version: call.version }, input: call.input }, place.own)
         if (player) return player.askFunction(place, asked, JSON.stringify(call.input))
         const answer = await functions.call(call, signal)
         // the run waits, and asks once more
@@ -257,7 +257,7 @@ export class Tape {
     const through = async <T extends object>(areaId: string, connection: string, operation: JsonObject, input: JsonObject, ask: () => Promise<T | KeptRefusal>): Promise<T | KeptRefusal> => {
       const place = await this.place(areaId)
       if (!place) return ask()
-      const asked = named({ connection, operation, input }, place.own)
+      const asked = asAsked({ connection, operation, input }, place.own)
       if (player) return player.askKept<T>(place, asked, JSON.stringify(input))
       const answer = await ask()
       this.keep(place, { kind: 'kept', asked, answer })

@@ -69,6 +69,7 @@ import { lockKnowledge } from './files.ts'
 import { hiddenOfPages, IMAGE_PAGE, ownPages, recognisedText, reportOfPages, textOfPages, textsOfPages, wordsOf, type OwnPage } from './file-pages.ts'
 import type { HiddenLines } from './hidden-lines.ts'
 import { findingOf, hideInFile, keptPart, recordHidden, refusesSecretFiles, secretIn, secretInTyped, SecretsRefused, tooManyHidden } from './hide-secrets.ts'
+import { imageLine } from './image-line.ts'
 import { humanBytes, imageInfo, type ImageInfo } from '@nexgile/file-readers/image-info'
 import { takeContents } from './labels/contents.ts'
 import { mustNotBeHere, storeInsideLabels } from './labels/found.ts'
@@ -197,7 +198,7 @@ export function checkImage(bytes: Uint8Array, contentType: string): CheckedImage
 export function imageText(image: CheckedImage, name: string, description: string | null): string {
   const { info } = image
   const pixels = info.width && info.height ? `, ${info.width} × ${info.height} pixels` : ''
-  const line = `Image ${name} (${IMAGE_KIND[info.contentType] ?? info.contentType}${pixels}, ${humanBytes(image.sizeBytes)}): look at it with view_knowledge_image.`
+  const line = imageLine(name, `${IMAGE_KIND[info.contentType] ?? info.contentType}${pixels}, ${humanBytes(image.sizeBytes)}`)
   return description ? `${line}\n\n${description}` : line
 }
 

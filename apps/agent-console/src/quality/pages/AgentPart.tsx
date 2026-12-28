@@ -1,16 +1,17 @@
 /** One agent below the cards: its score by day with the releases, its runs with a low score, and what each judge and people say. */
-import { type ReactNode, useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { CaseTestPart } from '../../case-tests/pages/CaseTest.tsx'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
-import { useAnswer, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { dayIn, shortDayIn } from '../../ui/time.ts'
 import { useHeard } from '../../ui/Voice.tsx'
-import { type AgentScore, HIGHEST, problemText, type ScoreDays, scoreIn, warningText } from '../words.ts'
-import { LowRuns } from './LowRuns.tsx'
+import { type AgentScore, type CaseTestsAre, HIGHEST, problemText, type ScoreDays, scoreIn, warningText } from '../words.ts'
+import { LowRuns, RUNS_HEADING } from './LowRuns.tsx'
 import { dayText, Gaps, ScoreChart } from './ScoreChart.tsx'
 
 /** So many days a person can choose. The first one is what the page shows. */
@@ -18,6 +19,9 @@ export const PERIODS = [14, 30, 90] as const
 
 export interface AgentPartProps {
   area: AreaOfMe
+  me: { id: string }
+  /** Whether a test can be made out of a run here. */
+  caseTests: CaseTestsAre
   agent: AgentScore
   name: string
   asked: URLSearchParams
@@ -26,7 +30,8 @@ export interface AgentPartProps {
   isPressed: { current: boolean }
 }
 
-export function AgentPart({ area, agent, name, asked, pathOf, isPressed }: AgentPartProps) {
+export function AgentPart({ area, me, caseTests, agent, name, asked, pathOf, isPressed }: AgentPartProps) {
+  const { address } = useConsole()
   const texts = useTexts()
   const { t } = texts
   const part = useRef<HTMLElement>(null)
@@ -43,6 +48,15 @@ export function AgentPart({ area, agent, name, asked, pathOf, isPressed }: Agent
   })
   // these stay in the address when somebody goes from one part to the other
   const kept: Record<string, string> = days === PERIODS[0] ? {} : { days: String(days) }
+  const test = asked.get('test')
+  /** The keyboard goes to the test that somebody has just made or opened. */
+  const isNew = useRef(false)
+  /** How often something became of a test, so that the list asks anew. */
+  const [changes, setChanges] = useState(0)
+  const testAt = (id: string | null): string => {
+    const [runs, before] = [asked.get('runs'), asked.get('before')]
+    return pathOf({ ...kept, ...(runs !== null && { runs }), ...(before !== null && { before }), ...(id !== null && { test: id }) })
+  }
   return (
     <>
       <section ref={part} aria-labelledby="quality-days" className="scroll-mt-4 rounded-lg border bg-paper px-4 py-3.5">
@@ -77,8 +91,19 @@ export function AgentPart({ area, agent, name, asked, pathOf, isPressed }: Agent
           )}
         </KnownPart>
       </section>
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-        <LowRuns area={area} agent={agent} asked={asked} pathOf={(more) => pathOf({ ...kept, ...more })} />
+      {/* the test stands beside the runs, and what the judges say goes below them then */}
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] xl:grid-rows-[auto_1fr]">
+        <LowRuns area={area} agent={agent} caseTests={caseTests} asked={asked} changes={changes} open={test} testAt={testAt} onOpen={() => (isNew.current = true)} pathOf={(more) => pathOf({ ...kept, ...more })} />
+        {test !== null && (
+          <CaseTestPart
+            key={test} area={area} me={me} test={test} isNew={isNew} onChanged={() => setChanges((count) => count + 1)}
+            onGone={() => {
+              setChanges((count) => count + 1)
+              address.go(testAt(null))
+              document.getElementById(RUNS_HEADING)?.focus()
+            }}
+          />
+        )}
         {data && (data.judges.length > 0 || data.people.good + data.people.bad > 0) && <Opinions data={data} />}
       </div>
     </>

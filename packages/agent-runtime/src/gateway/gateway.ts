@@ -27,7 +27,7 @@ import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues } from '
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import { answeredBy, ANSWERS_QUESTION, howToAnswer } from '@nexgile/agent-spec/a2a'
 import {
-  ASKS_BACK, type ActionGateway, type ActionRequest, type ActionResult, type Actor, type AnsweredBack, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type AskedBack, type ContentAnswer, type Exchange, type FoundDocument, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type Principal, recordedProblem, type Refusal, type RunEvent, type RunScope, type SourceDocument, type Stop, TOO_MANY_CALLS, undoKey,
+  ASKS_BACK, type ActionGateway, type ActionRequest, type ActionResult, type Actor, type AnsweredBack, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type AskedBack, type ContentAnswer, type Exchange, type FoundDocument, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type Principal, recordedProblem, type Refusal, type RunEvent, type RunScope, type SentFile, type SourceDocument, type Stop, TOO_MANY_CALLS, undoKey,
   type ContentAbout,
   type CheckFinding,
 } from '../contracts/index.ts'
@@ -43,6 +43,7 @@ import { approvalDigest, askedWords, type AskedWords, OPERATOR_ROLE } from '../p
 import { SecretUnreadable } from '../secrets/index.ts'
 import { noStandIn, notForTests } from '../tries/not-for-tests.ts'
 import { HELD_BACK } from '../workers/index.ts'
+import { fieldOf, filePlaces } from '../files/index.ts'
 import { isKeyAway, keyNotHere } from '../keys/not-here.ts'
 import { isDown, NO_WORKER, unsaveableIn } from '../store/index.ts'
 import { plainAmounts } from './amounts.ts'
@@ -52,7 +53,7 @@ import { inputPutBack } from './put-back.ts'
 import { AccessMissing, Refused, RefusedForNow, SystemAsks, SystemSilent, WorkerMissing } from './refused.ts'
 import { type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedRead, type PreparedTool } from './release.ts'
 import { isSignInRefused } from './sign-ins.ts'
-import { type Asking, type Back, errorName, personOf, type Seen, Systems, writeWithinMs } from './systems.ts'
+import { type Asking, type Back, errorName, NO_SUCH_FILE, personOf, type Seen, Systems, writeWithinMs } from './systems.ts'
 
 export interface GatewayOptions {
   /** Aborted when the program ends: calls that are out get their answer, and nothing new begins. */
@@ -402,7 +403,10 @@ export class Gateway implements ActionGateway {
     const { request, release } = p
     // Whatever was decided since: what this request did already is told, and never as a refusal. Unless a person takes it back: then it is not done
     const before = await this.parts.ledger.findRequest(request.scope.areaId, { runId: request.scope.runId, requestKey: request.requestKey, actionId: request.tool.id })
-    if (before && before.state !== 'claimed' && this.parts.ledger.inputs.isSame(noteOf(before).asked, request.input) && !(await this.undoOfDone(p, before))) return this.answer(p, await this.outcome(p, before))
+    if (before && before.state !== 'claimed' && this.parts.ledger.inputs.isSame(noteOf(before).asked, request.input) && !(await this.undoOfDone(p, before))) {
+      const end = await this.outcome(p, before)
+      if (!(await this.stillAsks(p, end))) return this.answer(p, end)
+    }
 
     const known = release.tool(request.tool)
     await this.stop(p, known) // 1
@@ -631,8 +635,8 @@ export class Gateway implements ActionGateway {
   }
 
   /** An agent of another platform is at work, and the run waits until its task goes on. Comes back when it has gone on in this moment. */
-  private async otherAgent({ request: { scope, requestKey } }: Pick<Passage, 'request'>, waitsFor: string): Promise<void> {
-    const waitId = await this.parts.tasks?.wait(scope.areaId, waitsFor, { runId: scope.runId, requestKey })
+  private async otherAgent({ request: { scope, requestKey } }: Pick<Passage, 'request'>, waitsFor: string, attemptId?: string): Promise<void> {
+    const waitId = await this.parts.tasks?.wait(scope.areaId, waitsFor, { runId: scope.runId, requestKey, ...(attemptId && { attemptId }) })
     if (waitId === undefined) throw new Error('gateway: nobody can wait for an agent of another platform')
     if (waitId !== null) throw new WorkerMissing(waitId, true)
   }
@@ -681,6 +685,15 @@ export class Gateway implements ActionGateway {
     return before !== undefined && now !== undefined && now.answers.length > before.answers.length
   }
 
+  /**
+   * The system asked something back when nobody was there to hear it: an agent of another platform after hours, or a system whose question came
+   * when the program was gone. Nothing was done, and the rest of the way asks a person now.
+   */
+  private async stillAsks({ request }: Passage, { state, contradiction, problem }: LedgerAttempt): Promise<boolean> {
+    if (state !== 'failed' || contradiction || (problem?.code !== ASKS_BACK && problem?.code !== 'not_there')) return false
+    return (await this.parts.asksBack?.answers(askedAbout(request)))?.isOpen === true
+  }
+
   private async state(p: Passage, { holder, caller }: Who, tool: PreparedTool): Promise<void> {
     const { areaId } = p.request.scope
     const entries = tool.kind === 'action' ? [...tool.entries, ...holder.rules, ...(caller?.rules ?? [])] : tool.entries
@@ -721,7 +734,36 @@ export class Gateway implements ActionGateway {
       })
       throw new Refused('bad_input', `The input does not fit. ${said.join(' ')}`)
     }
-    return { value: value as JsonObject, shown: p.shown, needsPerson: checked.verdict === 'ask', checks: (checked.checks ?? []).filter(({ says }) => says === 'ask'), raisesApproval: checked.verdict === 'ask' || checked.raisesApproval || (p.run.isMarked && p.undoes === null) }
+    const answers = [checked, ...(await this.openedFiles(p, tool, sent.value as JsonObject))]
+    const needsPerson = answers.some(({ verdict }) => verdict === 'ask')
+    return { value: value as JsonObject, shown: p.shown, needsPerson, checks: answers.flatMap(({ checks = [] }) => checks.filter(({ says }) => says === 'ask')), raisesApproval: needsPerson || answers.some(({ raisesApproval }) => raisesApproval) || (p.run.isMarked && p.undoes === null) }
+  }
+
+  /**
+   * Of the files of the case that the system gets with this, what the checks of the content say to what stands in them. In an area whose rules hold
+   * something back, one that nobody can read needs a person: what it holds would leave unseen.
+   */
+  private async openedFiles(p: Passage, tool: PreparedTool, input: JsonObject): Promise<ContentAnswer[]> {
+    const { scope } = p.request
+    const ids = await this.systems.opens(this.asking(p), tool, input)
+    if (ids.length === 0) return []
+    const { filesToSend, content } = this.parts
+    const files = await filesToSend?.of(scope, ids)
+    const fieldOfFile = (id: string): string => fieldOf(filePlaces(tool.input, input).find((place) => place.id === id) ?? { path: ['file'] })
+    const missing = ids.filter((id) => !files?.has(id))
+    if (missing.length > 0) throw new Refused('bad_input', `The input does not fit. ${missing.map(fieldOfFile).join(', ')}: ${filesToSend ? NO_SUCH_FILE : 'No file can leave here.'}`)
+    if (!filesToSend!.mustBeRead(scope.areaId)) return []
+    const answers: ContentAnswer[] = []
+    for (const id of ids) {
+      const field = fieldOfFile(id)
+      const texts = await filesToSend!.textsOf(scope, id, p.signal)
+      const checked = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'to_system', value: { [field]: [files!.get(id)!.name, ...(texts ?? [])] }, about: aboutOf(p.request, p.run) }, p.signal)
+      const answer: ContentAnswer = texts !== null ? checked : { ...checked, verdict: checked.verdict === 'pass' ? 'ask' : checked.verdict, gaps: [...checked.gaps, { kind: 'file', count: 1, paths: [`/${field}`] }] }
+      await this.noteContent(p, answer)
+      if (answer.verdict === 'refuse') throw new Refused('content', `The file in "${field}" holds something that must not leave.`, { file: id, found: answer.found.map(({ kind, count }) => ({ kind, count })), by: answer.refusedBy?.name ?? null })
+      answers.push(answer)
+    }
+    return answers
   }
 
   /**
@@ -1166,7 +1208,7 @@ export class Gateway implements ActionGateway {
     const asksBack = askedBackTo(tool, { agentId: null }) === 'person' && !isUndoKey(requestKey) ? this.parts.asksBack : undefined
     const work: AskedAbout = { scope, requestKey, retries }
     const known = new Map(connectionsOf(tool).map((name) => [name, accounts[name] ?? name]))
-    const asking = (signal: AbortSignal): Asking => ({ scope, requestKey, accounts: known, onlyForTests: run.isTry, passOn: run.passOn, about: { run: scope.runId, workflow: run.workflowId }, ...(retries > 0 && { retries }), signal, note: (answer) => this.writeContent(scope, requestKey, 'from_outside', answer), noteTold: (answer) => this.writeContent(scope, requestKey, 'to_system', answer), exchanged: (connection, one) => this.writeExchange(scope, requestKey, connection, one) })
+    const asking = (signal: AbortSignal): Asking => ({ scope, requestKey, accounts: known, onlyForTests: run.isTry, passOn: run.passOn, about: { run: scope.runId, workflow: run.workflowId }, ...(retries > 0 && { retries }), signal, note: (answer) => this.writeContent(scope, requestKey, 'from_outside', answer), noteTold: (answer) => this.writeContent(scope, requestKey, 'to_system', answer), sends: (connection, attemptId, files) => this.writeFiles(scope, requestKey, connection, attemptId, files), exchanged: (connection, one) => this.writeExchange(scope, requestKey, connection, one) })
     const timeZone = release.workflow(run.workflowId)?.timeZone ?? run.timeZone
     const callOf = (a: LedgerAttempt) => ({ input, forPerson: personOf(tool, forPerson), attemptId: a.attemptId, key: tool.takesKey ? a.sentKey : null, expectVersion: version })
     const backFor = async (signal: AbortSignal): Promise<Back> => {
@@ -1230,7 +1272,7 @@ export class Gateway implements ActionGateway {
     const { requestKey, scope } = p.request
     const { attemptId, state } = attempt
     if (isWithOther(attempt, this.parts.clock.now())) {
-      await this.otherAgent(p, attempt.waitsFor!)
+      await this.otherAgent(p, attempt.waitsFor!, attemptId)
       return this.change(p)
     }
     if (state === 'claimed' || state === 'sent') {
@@ -1321,11 +1363,16 @@ export class Gateway implements ActionGateway {
   }
 
   private asking(p: Passage): Asking {
-    return { scope: p.request.scope, requestKey: p.request.requestKey, agentId: p.request.agentId, accounts: p.accounts, onlyForTests: p.run.isTry, passOn: p.run.passOn, about: aboutOf(p.request, p.run), signal: p.signal ?? this.closing, note: (answer) => this.writeContent(p.request.scope, p.request.requestKey, 'from_outside', answer), noteTold: (answer) => this.noteContent(p, answer), exchanged: (connection, one) => this.writeExchange(p.request.scope, p.request.requestKey, connection, one), ...(p.request.retries && { retries: p.request.retries }) }
+    return { scope: p.request.scope, requestKey: p.request.requestKey, agentId: p.request.agentId, accounts: p.accounts, onlyForTests: p.run.isTry, passOn: p.run.passOn, about: aboutOf(p.request, p.run), signal: p.signal ?? this.closing, note: (answer) => this.writeContent(p.request.scope, p.request.requestKey, 'from_outside', answer), noteTold: (answer) => this.noteContent(p, answer), sends: (connection, attemptId, files) => this.writeFiles(p.request.scope, p.request.requestKey, connection, attemptId, files), exchanged: (connection, one) => this.writeExchange(p.request.scope, p.request.requestKey, connection, one), ...(p.request.retries && { retries: p.request.retries }) }
   }
 
   private noteContent(p: Passage, answer: ContentAnswer): Promise<void> {
     return this.writeContent(p.request.scope, p.request.requestKey, 'to_system', answer)
+  }
+
+  /** Which files leave with a call, each once for a call. It does not go out before this is written. */
+  private async writeFiles(scope: ActionRequest['scope'], requestKey: string, connection: string, attemptId: string | null, files: readonly SentFile[]): Promise<void> {
+    for (const { id, name, mediaType, size, digest } of files) await this.parts.record.append({ scope, eventKey: `file.sent:${attemptId ?? requestKey}:${id}`, actor: { kind: 'system' }, event: { type: 'file.sent', v: 1, requestKey, connection, file: id, name, mediaType, size, digest } })
   }
 
   /** What was said to an agent of another platform, and what it said to that, each once. As everywhere, with signs in place of what the area hides. */

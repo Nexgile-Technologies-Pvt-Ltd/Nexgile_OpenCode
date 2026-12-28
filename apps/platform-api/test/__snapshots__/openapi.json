@@ -10309,6 +10309,9 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "openToAll": {
+                    "type": "boolean"
                   }
                 },
                 "required": [

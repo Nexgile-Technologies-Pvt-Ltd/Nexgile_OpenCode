@@ -4,7 +4,7 @@
  * breadcrumbs with the kind and type only.
  */
 import { describe, expect, test } from 'bun:test'
-import { alertKindFor, alertOf, showBrowserNotification, showsProjectOf, TOAST_ONLY_TYPES, type Alert, type AlertDeps, type NotificationConstructor } from '../alerts'
+import { alertKindFor, alertOf, isSaidOn, showBrowserNotification, showsProjectOf, TOAST_ONLY_TYPES, type Alert, type AlertDeps, type NotificationConstructor } from '../alerts'
 import type { CenterEvent } from '../stream'
 import { item } from './fixtures'
 
@@ -75,7 +75,7 @@ describe('alertOf', () => {
     const at = { pathname: '/o/acme/agents/w/ws-1', search: '?route=projects%2Fproject%2Fshop&ws=cloud' }
     const link = (slug: string) => `/o/acme/agents/w/ws-1?route=${encodeURIComponent(`projects/project/${slug}`)}`
     const watching = (slug: string, overrides: Partial<AlertDeps> = {}) =>
-      deps({ describe: () => ({ title: 'The coordinator posted', subject: slug, link: link(slug) }), isOnScreen: l => showsProjectOf(l, at), ...overrides })
+      deps({ describe: () => ({ title: 'The coordinator posted', subject: slug, link: link(slug) }), isOnScreen: (type, l) => isSaidOn(type, l, at), ...overrides })
 
     for (const isLeader of [() => true, () => false]) {
       const shop = watching('shop', { isLeader })
@@ -92,6 +92,28 @@ describe('alertOf', () => {
     expect(showsProjectOf(link('shop'), { ...at, pathname: '/o/acme/agents/w/ws-2' })).toBe(false)
     expect(showsProjectOf('/o/acme/agents/w/ws-1', { pathname: at.pathname, search: '' })).toBe(false)
     expect(showsProjectOf(null, at)).toBe(false)
+  })
+
+  test('a feedback theme that is live or came back alerts nobody whose page of it is open, and is read; every other page and type alerts', () => {
+    const link = '/o/acme/specs/SHOP/feedback/themes/THM-4'
+    const on = (pathname: string) => deps({ describe: () => ({ title: 'Live', subject: 'SHOP · THM-4', link }), isOnScreen: (type, l) => isSaidOn(type, l, { pathname, search: '?tab=1' }) })
+    for (const type of ['specs.theme_live.ready', 'specs.theme_live.back']) {
+      const open = on(link)
+      const event = fresh(4, { type })
+      expect(alertOf(event, open.d)).toBeNull()
+      expect([open.toasts.length, open.shown.length, open.read]).toEqual([0, 0, [event.kind === 'notification' ? event.item.id : '']])
+      for (const elsewhere of ['/o/acme/specs/SHOP/feedback', '/o/acme/specs/SHOP/feedback/themes/THM-40', '/o/acme/specs/OTHER/feedback/themes/THM-4', '/']) {
+        const other = on(elsewhere)
+        expect(alertOf(event, other.d)).toBe('toast')
+        expect(other.read).toEqual([])
+      }
+    }
+    // a comment is not said by the page itself: its panel may be closed
+    const comment = on(link)
+    expect(alertOf(fresh(4, { type: 'specs.comment.mention' }), comment.d)).toBe('toast')
+    expect(comment.read).toEqual([])
+    expect(isSaidOn('specs.theme_live.ready', `${link}#case`, { pathname: link, search: '' })).toBe(true)
+    expect(isSaidOn('specs.theme_live.ready', null, { pathname: link, search: '' })).toBe(false)
   })
 
   test('a browser notification the browser refuses falls back to a toast', () => {

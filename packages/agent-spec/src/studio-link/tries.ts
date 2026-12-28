@@ -24,6 +24,12 @@ export const TRY_LIMITS = {
   files: 50,
   /** Bytes of one of them. */
   fileBytes: 20 * 1024 * 1024,
+  /** What a model was given in a chat, as JSON. */
+  toldBytes: 512 * 1024,
+  /** Characters of an answer in a chat. */
+  answer: 400_000,
+  /** Roles of the person who is played. */
+  roles: 20,
 } as const
 const L = TRY_LIMITS
 
@@ -69,6 +75,8 @@ const tool = z.object({
   state: z.enum(['asked', 'done', 'refused', 'failed', 'unknown']),
   output: TryValue.nullable(),
   problem: Problem.nullable(),
+  /** How long it worked, without the time for which it waited for a person. Only in a chat, and only when it is over. */
+  ms: Milliseconds.optional(),
 })
 
 /** What a person is asked: whether an action may be done, or a question of the package. */
@@ -100,6 +108,41 @@ const asked = z.object({
 })
 
 const list = <T extends z.ZodType>(entry: T) => z.array(entry).max(L.perStep)
+
+/** A message of a chat with an agent of the draft (#1988). One order for each message and each model that answers it. */
+export const TryChat = z.object({
+  text: z.string().max(PACKAGE_LIMITS.chatMessage),
+  files: z.array(StudioLinkFile.omit({ path: true })).max(PACKAGE_LIMITS.chatFiles).optional(),
+  /** The order of the message before this one, of the same chat and the same model. Left out: this is the first one. */
+  after: z.uuid().optional(),
+  /** Who writes: a made-up person with these roles. One of them has to stand in `open_to` of the agent. */
+  as: z.object({ roles: z.array(Id).min(1).max(L.roles) }),
+})
+export type TryChat = z.infer<typeof TryChat>
+
+/** On what an answer rests: `[source 2]` in its text stands for the one with the number 2. */
+const source = z.object({
+  number: z.int().min(1),
+  title: Name,
+  /** `read:get-invoice` */
+  tool: Name,
+  /** The `key` of the tool of the step that has read it. Null: an answer before this one has. */
+  key: z.string().max(2_000).nullable(),
+  /** Of a document: where it stands, which version was read, and in which parts of it. */
+  document: z.object({ address: z.string().max(2_000), version: Name, places: z.array(Name).max(10) }).nullable(),
+})
+
+/** The answer of a chat, as far as it is written. */
+const talk = z.object({
+  text: z.string().max(L.answer),
+  /** `area`: no model wrote it, because the message can hurt somebody (SAF-4). */
+  by: z.enum(['agent', 'area']),
+  sources: list(source),
+  /** From the moment the Runtime had the message until the person could have read the first word. Null: there is none yet. */
+  firstWordMs: Milliseconds.nullable(),
+})
+export type TryTalk = z.infer<typeof talk>
+export type TrySource = TryTalk['sources'][number]
 
 export const TryStep = z.object({
   key: StepKey,
@@ -153,6 +196,8 @@ export const TryStep = z.object({
   })).optional(),
   /** The names of the files whose numbers stand in the input or the output, by their number. A Runtime from before #2022 does not say it. */
   files: z.record(z.string().max(100), Name).optional(),
+  /** Of the step that answers in a chat. */
+  talk: talk.optional(),
   /** How many of `rules`, `memory`, `models`, `tools`, `asks` and `code` are left out. */
   leftOut: z.int().min(0),
   /** What it waits for beside people. Somebody who tries a draft can say "go on now". */
@@ -162,6 +207,26 @@ export const TryStep = z.object({
   ]).nullable(),
 })
 export type TryStep = z.infer<typeof TryStep>
+/**
+ * The key of an entry that is no step: `input` is what the model of a chat was given for its last call (`TryToldInput`), after the content checks. So
+ * it comes once, and not again with each word of the answer.
+ */
+export const TRY_TOLD = 'answer@told'
+/** What `input` of that entry is, when it was not cut. */
+export const TryToldInput = z.object({
+  /** The role of the model, and how often one was asked for this answer until now. */
+  role: Name,
+  call: z.int().min(1),
+  instructions: z.string(),
+  messages: z.array(z.object({
+    by: z.enum(['person', 'agent', 'tool']), text: z.string(),
+    /** What the agent asked for in this message, or the tool whose answer this is. */
+    tools: z.array(z.object({ name: z.string(), input: z.unknown() })).optional(),
+    pictures: z.int().min(1).optional(),
+  })),
+  tools: z.array(z.object({ name: z.string(), description: z.string(), input: z.unknown() })),
+})
+export type TryToldInput = z.infer<typeof TryToldInput>
 export type TryAsk = TryStep['asks'][number]
 export type TryMemory = NonNullable<TryStep['memory']>[number]
 export type TryTool = TryStep['tools'][number]

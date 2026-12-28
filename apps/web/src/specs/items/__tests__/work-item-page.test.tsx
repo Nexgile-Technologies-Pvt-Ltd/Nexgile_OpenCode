@@ -553,6 +553,9 @@ describe('the model', () => {
   test('a dependency and a pull request in history are named', () => {
     const t = (k: string) => en(k)
     // a phase and a parent by their names, never by an id
+    // CWK-7: nothing chosen is Recommended
+    expect(historyWords({ field: 'model', old: null, new: 'strong' }, t, () => null)).toEqual({ key: 'specs.workItems.history.changed', values: { field: 'Model', from: 'Recommended', to: 'Strong' } })
+    expect(historyWords({ field: 'model', old: 'quick', new: null }, t, () => null).values).toEqual({ field: 'Model', from: 'Quick', to: 'Recommended' })
     expect(historyWords({ field: 'phase', old: null, new: { id: '01a2', name: 'Build' } }, t, () => null)).toEqual({ key: 'specs.workItems.history.set', values: { field: 'Phase', to: 'Build' } })
     expect(historyWords({ field: 'phase', old: { id: '01a2' }, new: { id: '01a3', name: 'Launch' } }, t, () => null)).toEqual({ key: 'specs.workItems.history.changed', values: { field: 'Phase', from: 'a phase that was deleted', to: 'Launch' } })
     expect(historyWords({ field: 'parent', old: { id: '01a2', key: 'NEX-4' }, new: { id: '01a3' } }, t, () => null)).toEqual({ key: 'specs.workItems.history.changed', values: { field: 'Parent', from: 'NEX-4', to: 'an item that was deleted' } })

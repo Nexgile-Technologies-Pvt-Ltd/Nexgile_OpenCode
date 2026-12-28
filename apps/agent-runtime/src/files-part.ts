@@ -2,7 +2,7 @@
 import { pause } from '@nexgile/agent-runtime/clock'
 import { createDocumentReader, RemoteOffice } from '@nexgile/agent-runtime/documents'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
-import { type ContentPolicy, keepsFromModels } from '@nexgile/agent-runtime/content-checks'
+import { type ContentPolicy, holdsBackFromSystems, keepsFromModels } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ContentPlace } from '@nexgile/agent-runtime/contracts'
 import { BroughtFiles, type FetchFile, type FileRules, Files, ScannerAway, USUAL_FILE_RULES } from '@nexgile/agent-runtime/files'
 import type { ShownToModels } from '@nexgile/agent-runtime/people'
@@ -34,6 +34,8 @@ export type FileDesk = Files & {
   /** The photos, scans and PDFs in a file, also in an archive and on an email. */
   papers: PapersOfFiles
   shownToModels(areaId: string): ShownToModels
+  /** The rules of the area or of the company look at what goes to a system. */
+  looksBeforeSystems(areaId: string): boolean
 }
 
 /** `fetchFile`: that of the connectors. `fetch`: that of the network. */
@@ -52,6 +54,7 @@ export function createFiles({ settings, store, record, clock, log, policyOf, com
     shower: createPageShower(),
     office,
     papers: new PapersOfFiles(createDocumentReader({ office })),
+    looksBeforeSystems: (areaId: string) => holdsBackFromSystems(policyOf(areaId)) || companyLooks(areaId, 'to_system'),
     shownToModels: (areaId: string): ShownToModels => {
       const { toModels } = picturesIn(areaId)
       // what the company hides in what comes from outside is not black in a picture, unless its server is asked about the words for the model too

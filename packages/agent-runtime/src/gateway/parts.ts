@@ -3,7 +3,7 @@
  * here beside them are facts that only the gateway needs, and `StoredFacts` of `facts.ts` reads them from the database.
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, JsonObject, Observations, PolicyDecider, RunRecord, SeenPage, Stops, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef } from '../contracts/index.ts'
+import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, JsonObject, Observations, PolicyDecider, RunRecord, SeenPage, SentFile, Stops, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef } from '../contracts/index.ts'
 import type { ApprovedPages } from '../knowledge/index.ts'
 import type { PostgresLedger } from '../ledger/index.ts'
 import type { Eyes } from '../observations/index.ts'
@@ -139,14 +139,30 @@ export interface AsksBack {
 
 /** The runs that wait for agents of other platforms: `StoredTalks` of `connectors/a2a`. */
 export interface TaskWaits {
-  /** The number whose `workerSignal` the run gets when the task goes on; the same for the same request until then. Null: it has gone on already. */
-  wait(areaId: string, waitsFor: string, by: { runId: string; requestKey: string }): Promise<string | null>
+  /**
+   * The number whose `workerSignal` the run gets when the task goes on; the same for the same request until then. Null: it has gone on already, and
+   * the attempt that waited for it can be looked at now.
+   */
+  wait(areaId: string, waitsFor: string, by: { runId: string; requestKey: string; attemptId?: string }): Promise<string | null>
 }
 
 /** Keeps the files that come with the answer of a system as files of the run: `StoredCameAlong` of `../files`. */
 export interface CameAlongFiles {
-  /** For each of them, in their order, its number, or why nobody gets it. The same `key` gives the same numbers. */
-  keep(scope: ActionRequest['scope'], from: { key: string; requestKey: string; connection: string; field: string }, files: readonly CameAlong[], signal: AbortSignal): Promise<Array<{ id: string } | { why: string }>>
+  /**
+   * For each of them, in their order, its number, or why nobody gets it. The same bytes at the same place of the same `key` give the same numbers.
+   * `field`: where the number stands, for people.
+   */
+  keep(scope: ActionRequest['scope'], from: { key: string; requestKey: string; connection: string }, files: ReadonlyArray<CameAlong & { field: string }>, signal: AbortSignal): Promise<Array<{ id: string } | { why: string }>>
+}
+
+/** The files of a case for a system that opens them: `StoredFilesToSend` of `../people`. */
+export interface FilesToSend {
+  /** Those of these that the case has. One that somebody still looks into, or that was refused, is not among them. */
+  of(scope: ActionRequest['scope'], ids: readonly string[]): Promise<ReadonlyMap<string, SentFile>>
+  /** What stands in it, for the checks of the content. Null: nobody can read it. */
+  textsOf(scope: ActionRequest['scope'], id: string, signal?: AbortSignal): Promise<string[] | null>
+  /** A rule of the area holds something back from systems, so a file that nobody can read leaves only when a person says so. */
+  mustBeRead(areaId: string): boolean
 }
 
 /** The operators, after a restore from a backup: `Recoveries` of `../recovery`. */
@@ -211,6 +227,8 @@ export interface GatewayParts {
   tasks?: TaskWaits
   /** Without it, a file in an answer is left out, and a note says so. */
   cameAlong?: CameAlongFiles
+  /** Without it, no file leaves. */
+  filesToSend?: FilesToSend
   /** Without them, no document is approved, so a search for a decision finds nothing that may be used. */
   pages?: ApprovedPages
   /** The index over the documents of releases, for a search by meaning. Without it, their words are compared. */

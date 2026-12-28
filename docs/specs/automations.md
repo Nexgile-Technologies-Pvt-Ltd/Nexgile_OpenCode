@@ -379,6 +379,19 @@ review the design" (runs as <person>)**; a finding that an open thread already m
 [not a problem](comments.md#not-a-problem), is not written again. A change that a finding offers changes nothing until a person takes it. With `comment_on_document`
 on **Deny**, the run comments nothing and its answer lists the findings instead.
 
+### How hard its work is
+
+**Model** in the form of an automation says **Recommended**, **Strong** or **Quick** instead of the name of a model ([Models for hard and for simple
+work](../cloud/organisation-ai.md#models-for-hard-and-for-simple-work)). It is there while the organisation has more than one model, for every action
+that runs an agent.
+
+- **Run the agent with a prompt.** Without a choice the word of [the skill it follows](skills.md#how-hard-its-work-is) holds, and without that
+  Recommended: the model between, or the quick one for the recommended automations that only sort.
+- **An agent job.** Without a choice Recommended: the strong model for what checks documents, the model between for the rest.
+- **Start a cloud task.** Without a choice each run takes what its work item says.
+
+A model that does not answer fails the run as before; the automation's next run asks again. In the API it is `action.model`.
+
 ### The knowledge file it checks against
 
 The instructions can also name one knowledge file (SYNC-5, `knowledgeFileId`): a file or note of the project's

@@ -42,7 +42,8 @@ With the [new screens](screen-pieces.md#the-switch), **Feedback** opens on one s
 left stand the **Themes that grow**, those that most people wrote about this week first, with how many people that are and what asks
 for the theme already (**In work, SHOP-2**, **Requirement exists**, **No requirement**), that it **Came back**, or since when it is
 live (**Live since 12 January**, at the end of the list for a week), and under them what is **New, not sorted yet**
-with the symbol of the way it came. At the right stands the theme, or the message, that is open. On a narrow window and on a phone the
+with the symbol of the way it came. The foot of the list says whether the agent sorts new items at once, and while proposals of it
+wait for a yes how many (**3 proposals wait**, which leads to them). At the right stands the theme, or the message, that is open. On a narrow window and on a phone the
 list comes first, and what you open takes its place, with a way back.
 
 The theme begins with the sentence that says [what it is](#what-a-theme-is), and with four answers. The one the agent would take is
@@ -269,7 +270,7 @@ project has no releases, a person says it: **It is live now** in Connected or **
 and, if there is one, the version. **It is not live** takes that back.
 
 At the top then stands **Live since 12 January, with 4.12**, in the place of the question, and under it the message as a draft.
-Whoever looks after the theme gets a notice in Nexgile that it waits.
+Whoever looks after the theme gets a notice in Nexgile that it waits, unless the theme is open in front of them.
 
 **Read it, change it, send it.** The draft says what people wrote about, and since when it is there. The button says how many people
 get it: **Send to 6 people**.

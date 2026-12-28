@@ -364,6 +364,12 @@ test.describe('what differs, and what is being built, on the map', () => {
         await shows(phone, 'work').tap()
         await expect(row(phone, job!)).toHaveAttribute('data-state', 'waits')
         await expectNoSeriousViolations(phone)
+        // the switch stays while the list is scrolled, and what its words mean is at the end of the list
+        await phone.locator('[data-map-legend] .map-meanings').scrollIntoViewIfNeeded()
+        await expect(phone.locator('[data-map-legend] .map-meanings')).toBeInViewport({ ratio: 1 })
+        await expect(shows(phone, 'tests')).toBeInViewport({ ratio: 1 })
+        const [rows, means] = [(await list(phone).boundingBox())!, (await phone.locator('[data-map-legend] .map-meanings').boundingBox())!]
+        expect(means.y, `${width}`).toBeGreaterThanOrEqual(rows.y + rows.height)
       }
       await context.close()
     })

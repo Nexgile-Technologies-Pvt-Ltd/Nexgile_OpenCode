@@ -152,6 +152,7 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
           ...(body.budgetUsd !== undefined ? { budgetUsd: body.budgetUsd } : {}),
           ...(body.mode !== undefined ? { mode: body.mode } : {}),
           ...(body.openPullRequest !== undefined ? { openPullRequest: body.openPullRequest } : {}),
+          ...(body.model !== undefined ? { model: body.model } : {}),
           ...(body.takeOver !== undefined ? { takeOver: body.takeOver } : {}),
           ...(body.force !== undefined ? { force: body.force } : {}),
           requestedBy: actor.userId,
@@ -182,7 +183,7 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
       async handle(ctx, { params, body }) {
         const actor = actorOf(ctx)
         const { tx } = orgScope(ctx)
-        const { baseBranch, budgetUsd, takeOver } = body
+        const { baseBranch, budgetUsd, model, takeOver } = body
         const runs = await createStoryRuns(envOf(), tx, {
           specId: params.specId,
           stories: body.stories,
@@ -191,6 +192,7 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
           repositoryId: body.repositoryId,
           ...(baseBranch !== undefined ? { baseBranch } : {}),
           ...(budgetUsd !== undefined ? { budgetUsd } : {}),
+          ...(model !== undefined ? { model } : {}),
           ...(takeOver !== undefined ? { takeOver } : {}),
           requestedBy: actor.userId,
           ...(actor.meta ? { meta: actor.meta } : {}),

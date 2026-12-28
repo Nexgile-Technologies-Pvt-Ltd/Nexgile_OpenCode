@@ -378,12 +378,12 @@ export const TABLE_FILES: Record<string, TableFile> = {
       order by connection_id, workspace_id limit ${limit}`,
   },
   org_ai_policies: {
-    columns: ['org_id', 'allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug', 'hosted_model_enabled', 'version', 'updated_by', 'updated_at'],
+    columns: ['org_id', 'allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug', 'hosted_model_enabled', 'model_words', 'model_words_version', 'model_words_at', 'version', 'updated_by', 'updated_at'],
     page: async (tx, after) =>
       after
         ? []
         : tx.named('privacy.export_t_org_ai_policies')<Row>`
-            select org_id, allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections, default_connection_slug, hosted_model_enabled, version, updated_by, updated_at
+            select org_id, allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections, default_connection_slug, hosted_model_enabled, model_words, model_words_version, model_words_at, version, updated_by, updated_at
             from org_ai_policies where org_id = ${tx.orgId}`,
   },
   org_agent_limits: {
@@ -427,6 +427,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     workspace_repositories: ['workspace_id', 'org_id', 'repository_id', 'position'],
     // audit-log.jsonl (PLT-10's export of the sealed rows)
     [AUDIT_EXPORT_COLUMNS.table]: AUDIT_EXPORT_COLUMNS.columns,
+    // KNW-2: the pages of Knowledge at their places in the tree (specs/org-export.ts): their names and those of their folders are the paths
+    knowledge_files: ['name'],
+    knowledge_folders: ['name'],
     // specs/<project key>/feedback.json, themes.json, feedback-links.json, feedback-quotes.json, theme-cases.json, theme-verdicts.json, theme-answers.json and theme-lives.json (SAG-05's part, FB-1's quotes, SCP-8's cases, FDB-1's verdicts, feedback/privacy.ts)
     feedback_items: ['id', 'org_id', 'project_id', 'number', 'source', 'status', 'created_at', 'updated_at', 'title', 'body', 'metadata', 'submitter', 'theme_id', 'duplicate_of', 'kind', 'errors', 'times', 'last_at'],
     // BTN-4: what an alarm has besides, in feedback.json too

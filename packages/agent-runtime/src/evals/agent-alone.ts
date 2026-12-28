@@ -2,6 +2,7 @@
  * A test of one part alone: an agent, a rule or an action gets a workflow with nothing else in it, and the Runtime runs it as any other. So
  * an action goes through the same gateway, with its approval, its limit and its key.
  */
+import { chatWorkflowId } from '@nexgile/agent-spec/chats'
 import { type AgentPackage, type ObjectData, type PackageTest, type Step, testedBy, withoutLimits, type Workflow } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { CannotTest } from './check.ts'
@@ -14,6 +15,8 @@ export function runnableOf(pkg: AgentPackage, test: PackageTest): { pkg: AgentPa
   const files = { workflow: pkg.workflows, agent: pkg.agents, rule: pkg.rules, action: pkg.actions }[kind]
   if (!Object.hasOwn(files, tested)) throw new CannotTest('bad_test', `The package has no ${kind} "${tested}".`)
   if (kind === 'workflow') return { pkg, workflow: tested, outputOf: (output) => output }
+  // the Runtime adds this workflow to each release, and a conversation begins it
+  if (test.chat) return { pkg, workflow: chatWorkflowId(tested), outputOf: (output) => output }
 
   const { title, input, hasOutput } = partOf(pkg, kind, tested)
   // the step has the name of its kind, so that a test can answer for it

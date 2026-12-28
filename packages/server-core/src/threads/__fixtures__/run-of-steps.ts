@@ -33,6 +33,8 @@ export let github: GitHub
 export let service: ThreadsService
 export let told: WorkItemThreadStepsChanged[]
 export let heard: WorkItemThreadChanged[]
+/** CWK-7: the model connections that the workspace has. */
+export const connections = new Set<string>()
 
 function makeService(): ThreadsService {
   return new ThreadsService({
@@ -45,6 +47,7 @@ function makeService(): ThreadsService {
     github: new ThreadGitHub(github.run),
     idleSweepMs: 0,
     retries: false,
+    hasConnection: (slug: string) => connections.has(slug),
     workItemChanged: (change: WorkItemThreadChanged) => { heard.push(change) },
     workItemStepsChanged: (steps: WorkItemThreadStepsChanged) => { told.push(steps) },
   } as never)

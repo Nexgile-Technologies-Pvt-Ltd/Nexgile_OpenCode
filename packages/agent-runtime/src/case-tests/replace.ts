@@ -260,9 +260,15 @@ export class CaseReplacer {
       case 'own': return `(left out ${this.count('own', real.toLowerCase())})`
       case 'by_hand': return this.byHandFor(real)
       case 'phone': return this.phoneFor(real, key)
-      case 'id': return this.inOrder.has(key ?? keyOf(kind, real)) ? digitsAs(real, this.inOrder.get(key ?? keyOf(kind, real))!) : this.counted(kind, real, key ?? keyOf(kind, real), (text, n) => uuidLike(text, n) ?? numberLike(text, n, this.saysWhatItIs(text)))
+      case 'id': return this.inOrder.has(key ?? keyOf(kind, real)) ? digitsAs(real, this.inOrder.get(key ?? keyOf(kind, real))!) : this.counted(kind, real, key ?? keyOf(kind, real), (text, n) => uuidLike(text, n) ?? numberLike(text, n, this.keptOf(text)))
       default: return this.counted(kind, real, key ?? keyOf(kind, real), MAKERS[kind])
     }
+  }
+
+  /** So many places at the beginning of a number keep their letters: all, or those in front of a number that has letters in itself too, as in `INV-68fdf922`. */
+  private keptOf(text: string): number {
+    const first = /^\p{L}+/u.exec(text)?.[0] ?? ''
+    return [text, first].find((one) => one !== '' && this.saysWhatItIs(one))?.length ?? 0
   }
 
   /** Whether the letters of a number say what it is, as in `INV-2071` and `letter-88231`, and not whose. */
@@ -300,7 +306,7 @@ export class CaseReplacer {
       if (is === 'street') return madeStreet(text, this.count('street', streetKey(text)) - 1)
       if (is === 'town') return this.townFor(text)
       if (is === 'number') return madeHouse(text, this.count('house', compactOf(text)))
-      if (is === 'postcode') return numberLike(text, this.count('postcode', compactOf(text)), false)
+      if (is === 'postcode') return numberLike(text, this.count('postcode', compactOf(text)), 0)
       return text
     }).join('')
   }
@@ -318,11 +324,11 @@ export class CaseReplacer {
       out += real.slice(at, start) + write(movedBy(day, move))
       at = end
     }
-    return at === 0 ? numberLike(real, this.count('birth_date', real), false) : out + real.slice(at)
+    return at === 0 ? numberLike(real, this.count('birth_date', real), 0) : out + real.slice(at)
   }
 
   private byHandFor(real: string): string {
-    if (/\d/.test(real)) return numberLike(real, this.count('by_hand', compactOf(real)), false)
+    if (/\d/.test(real)) return numberLike(real, this.count('by_hand', compactOf(real)), 0)
     // one to four words with a capital are a name, and everything else is left out
     if (/^\p{Lu}[\p{L}'’.-]*(?:\s+[\p{L}'’.-]+){0,3}$/u.test(real)) {
       this.names.learn(real)
@@ -441,7 +447,7 @@ export class CaseReplacer {
         if (phone.national.length < 5) return
         const n = this.count('phone', phone.national)
         // the number of a country is no secret
-        return this.add('phone', phone.national, `${NOT_IN_A_NUMBER[0]}${phonePattern(phone)}${NOT_IN_A_NUMBER[1]}`, (text) => this.piece('phone', text, false, phone.national), { rest: (text) => this.pieceOf('phone', text, () => (text.length < 4 ? text : numberLike(text, n, false))) })
+        return this.add('phone', phone.national, `${NOT_IN_A_NUMBER[0]}${phonePattern(phone)}${NOT_IN_A_NUMBER[1]}`, (text) => this.piece('phone', text, false, phone.national), { rest: (text) => this.pieceOf('phone', text, () => (text.length < 4 ? text : numberLike(text, n, 0))) })
       }
       case 'user_name': case 'secret': case 'own': case 'by_hand': case 'location': case 'ip_address': {
         const text = value.trim()
@@ -463,7 +469,7 @@ export class CaseReplacer {
     if (digits === compact.length && digits < 5) return this.add(kind, compact, `(?<=(?<![\\p{L}\\p{N}])(?:${WORDS_FOR_NUMBERS})[\\s:#.=-]{0,3})${compact}(?![\\p{L}\\p{N}]|[.,]\\p{N})`, (text) => this.piece(kind, text, false, key))
     // the number of an order is written in its groups, and a long one in any
     const pattern = kind === 'id' ? (compact.match(/\p{L}+|\p{N}+/gu) ?? []).map(quoted).join('[\\s._/#:-]{0,3}') : numberPattern(compact)
-    const rest = (text: string) => this.pieceOf(kind, text, () => numberLike(text, this.count(kind, key), false))
+    const rest = (text: string) => this.pieceOf(kind, text, () => numberLike(text, this.count(kind, key), 0))
     this.add(kind, squashed(value), `${NOT_IN_A_NUMBER[0]}${pattern}${NOT_IN_A_NUMBER[1]}`, (text) => this.piece(kind, text, false, key), { rest })
   }
 
@@ -546,7 +552,7 @@ export class CaseReplacer {
     for (const [at, { text, is }] of parts.entries()) {
       const compact = compactOf(text)
       if (is === 'postcode' && compact.length >= 5) {
-        const postcode = (one: string) => this.pieceOf('address', one, () => numberLike(one, this.count('postcode', compact), false))
+        const postcode = (one: string) => this.pieceOf('address', one, () => numberLike(one, this.count('postcode', compact), 0))
         this.add('address', compact, `${NOT_IN_A_NUMBER[0]}${/\p{L}/u.test(text) ? numberPattern(compact, '\\s{0,2}') : compact}${NOT_IN_A_NUMBER[1]}`, postcode, { rest: postcode })
       }
       if ((is !== 'street' && is !== 'town') || compact.length < 4) continue
@@ -625,7 +631,7 @@ function keyOf(kind: ReplacedKind, value: string): string {
 }
 
 type Maker = (real: string, count: number) => string
-const byForm: Maker = (real, count) => numberLike(real, count, false)
+const byForm: Maker = (real, count) => numberLike(real, count, 0)
 const MAKERS: Readonly<Record<Exclude<ReplacedKind, 'name' | 'email' | 'phone' | 'address' | 'user_name' | 'birth_date' | 'date' | 'secret' | 'own' | 'by_hand' | 'id'>, Maker>> = {
   card: cardLike, iban: ibanLike, us_ssn: ssnLike,
   tax_id: byForm, national_id: byForm, health_id: byForm, passport: byForm, driving_licence: byForm, number_plate: byForm, bank_code: byForm,

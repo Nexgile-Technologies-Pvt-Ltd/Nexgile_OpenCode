@@ -592,7 +592,7 @@ export async function startFakeApps(options: FakeAppsOptions = {}): Promise<Fake
       ...set.apps,
       id,
       url,
-      urls: Object.fromEntries([...set.services.keys()].map(name => [name, url])),
+      urls: Object.fromEntries([...set.services].map(([name, { leadsTo }]) => [name, leadsTo === undefined ? url : `${url}/${leadsTo}`])),
       close() {
         // What waits for its time is not done any more
         set.apps.reset()

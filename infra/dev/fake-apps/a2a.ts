@@ -19,6 +19,7 @@ export function createA2a(around: Around): AppService {
     name: 'a2a',
     label: 'A2A: the agent of another company, and an assistant that asks ours',
     hosts: [FREIGHT_HOST, ELSEWHERE_HOST, CALLER_HOST],
+    leadsTo: FREIGHT_HOST,
     handle: call => (call.host === CALLER_HOST ? caller.handle(call) : agent.handle(call)),
     failure(kind, call, retryAfter) {
       if (kind === 'token_ended') {
@@ -28,6 +29,7 @@ export function createA2a(around: Around): AppService {
       return kind === 'limit_429' ? agent.refuse(call, 'INTERNAL', 429, 'too many calls', { 'retry-after': String(retryAfter) }) : agent.refuse(call, 'INTERNAL', 500, 'this failed (ordered)')
     },
     state: () => ({ agent: agent.state(), caller: caller.state() }),
+    begin: start => agent.begin(start),
     signIns: () => ({ agent: agent.signIns(), caller: caller.signIns() }),
     messages: () => [...agent.messages(), ...caller.messages()].sort((a, b) => a.at.localeCompare(b.at)),
     guide: {

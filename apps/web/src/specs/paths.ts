@@ -1067,6 +1067,7 @@ export function knowledgeFilePath(orgSlug: string, key: string | null, fileId: s
 /** KNW-4: the file with what the meeting decided beside it. */
 export const MEETING_PANEL = 'meeting'
 export const meetingPath = (orgSlug: string, key: string, fileId: string): string => `${knowledgeFilePath(orgSlug, key, fileId)}?panel=${MEETING_PANEL}`
+export const asksForMeeting = (search: string): boolean => new URLSearchParams(search).get('panel') === MEETING_PANEL
 
 /** The place that an address names; what makes no sense in it is left out. */
 export function knowledgePlaceOf(search: string): KnowledgePlace {

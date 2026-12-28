@@ -22,7 +22,7 @@
  *   once its runner's start no longer changes the machine's networks.
  */
 import type { Page } from '@playwright/test'
-import type { PlatformClient, Workspace } from '@nexgile/platform-client'
+import type { AiModelDetails, PlatformClient, Workspace } from '@nexgile/platform-client'
 import { expect, type FakeGithubHelpers, type InstalledApp, type TestOrg } from './fixtures.ts'
 import { signedInRequestContext } from './people.ts'
 import { stack } from './stack.ts'
@@ -156,13 +156,17 @@ export async function asOwner<T>(org: TestOrg, fn: (client: PlatformClient) => P
   }
 }
 
-/** `model` as the organisation's shared AI connection and its default, so that a new workspace has one at once. */
-export async function shareModel(org: TestOrg, model: ModelEndpoint): Promise<void> {
+/** `model` as the organisation's shared AI connection (`house`) and its default, so that a new workspace has one at once. */
+export const shareModel = (org: TestOrg, model: ModelEndpoint): Promise<void> => shareModels(org, model, { [model.model]: {} }, model.model)
+
+/** The same with several models of `model`'s address, each with what it can do and costs. */
+export async function shareModels(org: TestOrg, { baseUrl }: Pick<ModelEndpoint, 'baseUrl'>, models: Readonly<Record<string, AiModelDetails>>, defaultModel: string): Promise<void> {
   await asOwner(org, async (client) => {
     const params = { orgId: org.id }
+    const modelDetails = Object.fromEntries(Object.entries(models).filter(([, details]) => Object.keys(details).length > 0))
     await client.call('ai.connections.create', {
       params,
-      body: { slug: 'house', name: 'House model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], defaultModel: model.model, apiKey: TEST_MODEL_KEY, workspaceScope: 'all' },
+      body: { slug: 'house', name: 'House model', presetId: 'custom', providerType: 'pi_compat', baseUrl, models: Object.keys(models), modelDetails, defaultModel, apiKey: TEST_MODEL_KEY, workspaceScope: 'all' },
     })
     const { policy: { version, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections } } = await client.call('ai.policy.get', { params })
     await client.call('ai.policy.put', { params, body: { expectedVersion: version, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections, defaultConnectionSlug: 'house' } })

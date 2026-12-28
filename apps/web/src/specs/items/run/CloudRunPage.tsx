@@ -28,6 +28,7 @@ import { ProjectFrame } from '../../components/ProjectFrame'
 import { useSearchAndAgent } from '../../components/useSearchAndAgent'
 import { useProjectEvents, type SpecsClient } from '../../hooks/useSpecsProject'
 import { WithProject } from '../../pages/ProjectHomePage'
+import { MODEL_WORD_NAMES } from '../../model-words/model-words'
 import { cloudRunPath, workItemPath } from '../../paths'
 import { awaitsPullRequest, canStop } from '../cloud-run-model'
 import { CloudRunPanelView } from '../CloudRunPanel'
@@ -35,7 +36,7 @@ import { NextAfterRun } from '../next/NextAfterRun'
 import { AskForChange } from './AskForChange'
 import { filmPlaceOf, withFilmPlace } from './film-model'
 import { useCloudRun } from './run-live'
-import { barWords, dollars, effortWords, hasSteps, nowWords, pullRequestNumber, pullRequestStateOf, STAGE_CHIPS, stageOf, startedWords, stepNow, stepsOf } from './run-model'
+import { barWords, dollars, effortWords, hasSteps, nowWords, pullRequestNumber, pullRequestStateOf, replacedWords, showsModel, STAGE_CHIPS, stageOf, startedWords, stepNow, stepsOf } from './run-model'
 import { hasLeft, RunLeftCard } from './RunLeft'
 import { shownTry } from './try-model'
 import { RunNotes, RunWays } from './RunNotes'
@@ -168,6 +169,7 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, client, i
   const chip = STAGE_CHIPS[stage]
   const place = filmPlaceOf(useShellSearch())
   const path = cloudRunPath(org.slug, project.key, itemKey, run.id)
+  const replaced = replacedWords({ replacedModels: run.replacedModels, steps }, t)
   return (
     <>
       <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3">
@@ -194,6 +196,7 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, client, i
           {stage === 'starting' && <p className="text-label-sm" data-run-starting="">{t('specs.cloudRun.now.starting')}</p>}
           {awaitsPullRequest(run, now) && <p className="text-label-sm" data-run-pr-pending="">{t('specs.cloudRun.steps.reason.awaitsPullRequest')}</p>}
           <RunNotes orgSlug={org.slug} projectKey={project.key} run={run} now={now} />
+          {replaced.length > 0 && <p className="text-label-sm" title={replaced.join('\n')} data-run-replaced="">{t('specs.cloudRun.models.notOffered')}</p>}
           <Rounds run={run} now={now} path={path} triedRound={shownTry(run, place.round)?.tried.round ?? null} />
           {stage === 'ready' && <p className="text-label-sm font-medium" data-run-left="">{t(run.mayAskForChange ? 'specs.cloudRun.page.leftOrChange' : 'specs.cloudRun.page.left')}</p>}
           {next}
@@ -270,6 +273,12 @@ function About({ org, project, run }: { org: CurrentOrg; project: SpecProjectDet
           <>
             <dt>{t('specs.cloudRun.film.video')}</dt>
             <dd data-run-video-until="">{t('specs.cloudRun.film.keptUntil', { date: formatDate(video.until, { locale }) })}</dd>
+          </>
+        )}
+        {showsModel(run) && (
+          <>
+            <dt>{t('specs.modelWord.label')}</dt>
+            <dd data-run-model={run.model}>{t(MODEL_WORD_NAMES[run.model])}</dd>
           </>
         )}
         {run.seesCosts && (

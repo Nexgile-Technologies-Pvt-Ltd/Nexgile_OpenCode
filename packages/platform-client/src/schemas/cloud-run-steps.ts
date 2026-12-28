@@ -9,6 +9,7 @@
  */
 import { z } from 'zod'
 import { Id, Timestamp } from './common.ts'
+import { CLOUD_RUN_STEP_MODELS_MAX, CloudRunStepModel } from './model-words.ts'
 
 /** In the order they are shown and done. */
 export const CLOUD_RUN_STEPS = ['plan', 'build', 'check', 'tests', 'try', 'pull_request'] as const
@@ -153,6 +154,8 @@ export const CloudRunStep = z.strictObject({
   numbers: CloudRunStepNumbers,
   /** US dollars; null for who may not see costs. */
   costUsd: z.number().min(0).nullable(),
+  /** CWK-7: which models did it; none where the workspace did not say. */
+  models: z.array(CloudRunStepModel).max(CLOUD_RUN_STEP_MODELS_MAX),
 })
 export type CloudRunStep = z.infer<typeof CloudRunStep>
 

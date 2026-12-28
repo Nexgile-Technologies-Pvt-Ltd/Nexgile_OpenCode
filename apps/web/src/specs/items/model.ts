@@ -6,10 +6,11 @@
  *
  * Every i18n key is spelt out in full here, so the coverage lint finds it.
  */
-import type { UpdateWorkItemBody, WorkItem, WorkItemEvent, WorkItemEventSource, WorkItemPriority, WorkItemStatus, WorkItemTicketField, WorkItemType } from '@nexgile/platform-client'
+import type { ModelWord, UpdateWorkItemBody, WorkItem, WorkItemEvent, WorkItemEventSource, WorkItemPriority, WorkItemStatus, WorkItemTicketField, WorkItemType } from '@nexgile/platform-client'
 import { trackerName, WORK_ITEM_KEY_PATTERN, type WORK_ITEM_PR_STATES } from '@nexgile/platform-client'
 import { tasksLeftOut } from '@nexgile/spec-model/scope'
 import { isPullRequestHost, pullRequestName } from '../prs/model'
+import { MODEL_WORD_NAMES } from '../model-words/model-words'
 import { trackerOfKey } from '../trackers/words'
 import { wordsForInitials } from '../../initials'
 
@@ -99,6 +100,7 @@ export const FIELD_KEYS: Readonly<Record<string, string>> = {
   links: 'specs.workItems.field.links',
   detached: 'specs.workItems.field.detached',
   context: 'specs.workItems.field.context',
+  model: 'specs.modelWord.label',
 }
 
 /** The statuses the status menu offers, in the order of the work: Canceled is its own button (cancel and restore). */
@@ -194,6 +196,11 @@ export function historyWords(event: Pick<WorkItemEvent, 'field' | 'old' | 'new'>
     }
     case 'priority':
       return { key: 'specs.workItems.history.changed', values: { field, from: t(PRIORITY_KEYS[event.old as WorkItemPriority] ?? String(event.old)), to: t(PRIORITY_KEYS[event.new as WorkItemPriority] ?? String(event.new)) } }
+    case 'model': {
+      // CWK-7: nothing chosen is Recommended
+      const word = (v: unknown) => t(MODEL_WORD_NAMES[(typeof v === 'string' && Object.hasOwn(MODEL_WORD_NAMES, v) ? v : 'recommended') as ModelWord])
+      return { key: 'specs.workItems.history.changed', values: { field, from: word(event.old), to: word(event.new) } }
+    }
     case 'putRight': {
       // JSY-2.2: `{ field, value }` as the ticket had it, and as the item has it; a description without its text
       const [was, now] = [event.old, event.new] as Array<{ field?: unknown; value?: unknown } | null>

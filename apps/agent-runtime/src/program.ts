@@ -434,7 +434,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     await lookAtHashKeys(settings, secrets, log)
     const appEvents = createAppEvents({ store, secrets, eventSecretsOf: secretsOfConnection, readyConnections, clock })
     const { part: startKeeper, starts, repeats, line, eventDoor, appAsker, appEventDoor } = createStarts({ settings, connectionsNow, store, record, releases, content, hidesInName, harm, engine, workflows, stops, files, secretsOf, apps: { happened: connectors.happened, lookAtAccount: (...args) => readyConnections.look(...args), read: (...args) => appEvents.read(...args), whyNotApp }, asks: !options.inTest && !play, budgets, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
-    const { part: triesPart, tries } = createTries({ settings, areaSettings, store, keys: settings.encryptionKeys, record, engine, content, approvals, questions, files, workflows, systems: trySystems, budgets, clock, log }, options.tryTimes)
+    const { part: triesPart, tries } = createTries({ settings, areaSettings, store, keys: settings.encryptionKeys, record, engine, content, harm, approvals, questions, files, workflows, systems: trySystems, budgets, clock, log }, options.tryTimes)
     const tests = createStudioTests({ settings, env, log, fileOf: (release, signal) => studio!.fileForOrder(release, signal), modelsOf: (area) => modelsForTests({ settings, areaSettings, keys: modelKeys }, area) })
     const caseTests = createCaseTests({ settings, areaSettings, store, record, releases, files, content, policyOf, meanings, stops, clock })
     const studio: StudioLink | null = createStudio({

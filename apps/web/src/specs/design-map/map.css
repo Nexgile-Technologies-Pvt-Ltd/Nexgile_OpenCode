@@ -364,6 +364,8 @@
     @media (forced-colors: active) { &[aria-pressed=true] { outline: 2px solid Highlight; } }
   }
 }
+/* On a phone the list begins at the top, and the switch is where a thumb is */
+.frame-foot .map-switch { font-size: var(--fs-label-sm); & > button { flex: 1 1 auto; } }
 .map-bar[data-narrow] .map-switch { gap: 0; & > button { border-color: transparent; background: none; } & > button[aria-pressed=true] { background: var(--accent-tint); } }
 
 .map-bar-button {

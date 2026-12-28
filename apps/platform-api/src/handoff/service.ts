@@ -25,7 +25,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { createJobQueue, sqlState } from '@nexgile/db'
-import { CLOUD_RUN_ACTIVE_LIMIT_KEY, CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, CLOUD_RUN_ERRORS, CLOUD_RUN_LIMITS, CLOUD_RUN_WAITING_LIMIT_KEY, type CloudRunMode, type CloudRunStatus } from '@nexgile/platform-client'
+import { CLOUD_RUN_ACTIVE_LIMIT_KEY, CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, CLOUD_RUN_ERRORS, CLOUD_RUN_LIMITS, CLOUD_RUN_WAITING_LIMIT_KEY, type CloudRunMode, type CloudRunStatus, type ModelWord } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import { CLOUD_TASK_PROMPT_MAX, cloudTaskThreadTitle, workItemSyncText } from '@nexgile/shared/threads/work-items'
 import { handoffConfigOf } from '../agent-limits/limits.ts'
@@ -48,6 +48,7 @@ import { dependenciesOf, keyOf, readItem, requireItem, type WorkItemRow } from '
 import { textArray, uuidArray } from '../specs/work-items/rules.ts'
 import { addComment, setByTicket, updateWorkItem, type WorkItemsContext } from '../specs/work-items/service.ts'
 import { lockOrgHandoff, noRoomFor, personRateDecision, personRunsLastHour, runsWaiting, type HandoffLimit, type NoRoom } from './limits.ts'
+import { wordOf } from './models.ts'
 import type { RunPullRequests } from './pull-requests.ts'
 import { closeSteps, makeSteps } from './steps.ts'
 import { activeRunOfItem, heldRuns, isFinal, itemKeyOf, itemKeysOf, readRun, roundAskedAt, runActor, waitingRuns, type RunRow } from './store.ts'
@@ -105,8 +106,8 @@ export interface HandoffEnv {
   now: () => number
   logger: Logger
   metrics: HandoffMetrics
-  /** OPS-16: `specs.run_in_cloud` (and DSI-1's `specs.contracts`, CWK-2's `specs.run_steps`, CWK-3's `specs.run_check`, `specs.knowledge` for the meetings it reads, `specs.tests` for the results of a try) for the organisation (and the person). */
-  flagEnabled: (key: 'specs.run_in_cloud' | 'specs.contracts' | 'specs.run_steps' | 'specs.run_check' | 'specs.knowledge' | 'specs.tests', ctx: { orgId: string; userId?: string }) => boolean
+  /** OPS-16: `specs.run_in_cloud` (and DSI-1's `specs.contracts`, CWK-2's `specs.run_steps`, CWK-3's `specs.run_check`, `specs.knowledge` for the meetings it reads, `specs.tests` for the results of a try, CWK-7's `specs.model_words`) for the organisation (and the person). */
+  flagEnabled: (key: 'specs.run_in_cloud' | 'specs.contracts' | 'specs.run_steps' | 'specs.run_check' | 'specs.knowledge' | 'specs.tests' | 'specs.model_words', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-15's runner calls. */
   runnerCalls: Pick<RunnerCallDeps, 'callRunner'>
   /** The pull requests of the runs, at their Git hosts (CWK-4). */
@@ -292,6 +293,8 @@ export interface CreateCloudRunInput {
   baseBranch?: string
   budgetUsd?: number
   mode?: CloudRunMode
+  /** CWK-7: how hard it is; absent: as its items say. */
+  model?: ModelWord
   openPullRequest?: boolean
   takeOver?: boolean
   force?: boolean
@@ -427,10 +430,10 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
   try {
     await tx.named('handoff.runs.insert')`
       insert into work_item_runs (id, org_id, project_id, work_item_id, workspace_id, repository_id, base_branch, requested_by, source, automation_run_id,
-                                  budget_usd, mode, open_pull_request, forced_waits, enabled_source_slugs, story_id, story_title, waits_for, held_by, request_id, status, created_at, updated_at)
+                                  budget_usd, mode, open_pull_request, forced_waits, enabled_source_slugs, story_id, story_title, waits_for, held_by, request_id, model_word, status, created_at, updated_at)
       values (${id}, ${tx.orgId}, ${item.projectId}, ${item.id}, ${input.workspaceId}, ${repository.id}, ${input.baseBranch ?? null}, ${input.requestedBy},
               ${input.source}, ${input.automationRunId ?? null}, ${budget}, ${input.mode ?? 'code'}, ${input.openPullRequest ?? true},
-              ${textArray(forced)}::text[], ${slugs}::text[], ${input.story?.id ?? null}, ${input.story?.title ?? null}, ${textArray(waits ? waitsFor : [])}::text[], ${room?.heldBy ?? null}, ${input.requestId ?? null}, 'queued', ${at}, ${at})`
+              ${textArray(forced)}::text[], ${slugs}::text[], ${input.story?.id ?? null}, ${input.story?.title ?? null}, ${textArray(waits ? waitsFor : [])}::text[], ${room?.heldBy ?? null}, ${input.requestId ?? null}, ${input.model ?? wordOf(items)}, 'queued', ${at}, ${at})`
   } catch (err) {
     // The partial unique index (one run not final per item). The item's lock above orders requests, so only a run
     // inserted outside this function gets here.
@@ -457,7 +460,7 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
       actor,
       target: { type: 'work_item', id: item.id },
       outcome: 'success',
-      details: { ...runAuditDetails(run), workspaceId: run.workspaceId, repositoryId: run.repositoryId, budgetUsd: run.budgetUsd, mode: run.mode, ...(forced.length ? { forcedWaits: forced.length } : {}), ...(items.length > 1 ? { items: items.length } : {}), ...(waits ? { waitsFor: waitsFor.length } : {}) },
+      details: { ...runAuditDetails(run), workspaceId: run.workspaceId, repositoryId: run.repositoryId, budgetUsd: run.budgetUsd, mode: run.mode, ...(run.model === 'recommended' ? {} : { model: run.model }), ...(forced.length ? { forcedWaits: forced.length } : {}), ...(items.length > 1 ? { items: items.length } : {}), ...(waits ? { waitsFor: waitsFor.length } : {}) },
       ...meta,
     },
     tx,
@@ -502,6 +505,8 @@ export interface CreateCloudTaskInput {
   baseBranch?: string
   budgetUsd?: number
   mode?: CloudRunMode
+  /** CWK-7: how hard it is (absent: Recommended). */
+  model?: ModelWord
   openPullRequest?: boolean
   /** The person the automation runs as. */
   requestedBy: string
@@ -536,10 +541,10 @@ export async function createCloudTaskRun(env: HandoffEnv, tx: OrgTx, input: Crea
   const at = new Date(nowMs)
   await tx.named('handoff.runs.insert_task')`
     insert into work_item_runs (id, org_id, project_id, work_item_id, task_title, task_prompt, enabled_source_slugs, workspace_id, repository_id, base_branch,
-                                requested_by, source, automation_run_id, budget_usd, mode, open_pull_request, status, created_at, updated_at)
+                                requested_by, source, automation_run_id, budget_usd, mode, open_pull_request, model_word, status, created_at, updated_at)
     values (${id}, ${tx.orgId}, ${input.projectId}, null, ${cloudTaskThreadTitle(prompt)}, ${prompt}, ${slugs}::text[], ${input.workspaceId}, ${repository.id},
             ${input.baseBranch ?? null}, ${input.requestedBy}, 'automation', ${input.automationRunId ?? null}, ${budget}, ${input.mode ?? 'code'},
-            ${input.openPullRequest ?? true}, 'queued', ${at}, ${at})`
+            ${input.openPullRequest ?? true}, ${input.model ?? 'recommended'}, 'queued', ${at}, ${at})`
   await enqueueRunJobs(env, tx, id, nowMs, 1)
   const run = await readRun(tx, id)
   if (!run) throw new Error('work_item_runs: the insert returned no row')
@@ -549,7 +554,7 @@ export async function createCloudTaskRun(env: HandoffEnv, tx: OrgTx, input: Crea
       orgId: tx.orgId,
       actor: { type: 'system', id: 'automation' },
       outcome: 'success',
-      details: { ...runAuditDetails(run), workspaceId: run.workspaceId, repositoryId: run.repositoryId, budgetUsd: run.budgetUsd, mode: run.mode },
+      details: { ...runAuditDetails(run), workspaceId: run.workspaceId, repositoryId: run.repositoryId, budgetUsd: run.budgetUsd, mode: run.mode, ...(run.model === 'recommended' ? {} : { model: run.model }) },
     },
     tx,
   )

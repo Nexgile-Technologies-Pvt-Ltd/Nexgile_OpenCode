@@ -3,8 +3,9 @@
  * on now, and what the run is for the person who reads it. `CloudRunBox` (in the item) and `CloudRunPage` draw it;
  * `run-model.test.ts` checks it. The platform decides which step is done (`cloud-run-steps.ts`); nothing here does.
  */
-import { isActiveCloudRunStatus, isShownStep, type CloudRun, type CloudRunStep, type CloudRunStepName, type CloudRunStepReason, type CloudRunStepState, type WorkItemDetail } from '@nexgile/platform-client'
+import { isActiveCloudRunStatus, isShownStep, type CloudRun, type CloudRunStep, type CloudRunStepModel, type CloudRunStepName, type CloudRunStepReason, type CloudRunStepState, type WorkItemDetail } from '@nexgile/platform-client'
 import { formatList, formatNumber, numberFormat, startSentence } from '../../../format'
+import { MODEL_KIND_NAMES } from '../../model-words/model-words'
 import { awaitsPullRequest, threadGoesOn, waitsForRoom, waitsForTurn, waitsForWork } from '../cloud-run-model'
 
 type T = (key: string, values?: Record<string, unknown>) => string
@@ -230,6 +231,48 @@ export function nowWords(step: CloudRunStep | null, t: T, locale: string, steps:
     pull_request: step.reason === 'awaits_pull_request' ? 'specs.cloudRun.steps.reason.awaitsPullRequest' : 'specs.cloudRun.now.pullRequest',
   } as const)[step.step])
 }
+
+/* ---- the models ---- */
+
+const MODEL_ROLES: Readonly<Record<CloudRunStepModel['role'], string>> = {
+  builder: 'specs.cloudRun.models.role.builder',
+  checker: 'specs.cloudRun.models.role.checker',
+  readers: 'specs.cloudRun.models.role.readers',
+  tester: 'specs.cloudRun.models.role.tester',
+  summary: 'specs.cloudRun.models.role.summary',
+}
+
+export interface StepModel {
+  /** "Strong model, $1.50"; with the agent before it where more than one worked on the step: "Readers: Recommended model, $0.10". */
+  words: string
+  /** The name of the model, for the tooltip: nothing else on the page needs it. */
+  tip: string
+}
+
+/** CWK-7: which model did a step, by the word that stands for it, and what it cost. Nothing for a run that did not say. */
+export function modelsOf(step: Pick<CloudRunStep, 'models'>, t: T, locale: string): StepModel[] {
+  const isShared = new Set(step.models.map((one) => one.role)).size > 1
+  return step.models.map((one) => {
+    const model = one.kind ? t('specs.cloudRun.models.word', { word: t(MODEL_KIND_NAMES[one.kind]) }) : t('specs.cloudRun.models.own')
+    // A model whose price nobody knows says nothing rather than "$0"
+    const said = one.costUsd ? t('specs.cloudRun.models.cost', { model, cost: dollars(one.costUsd, locale) }) : model
+    return {
+      words: isShared ? t('specs.cloudRun.models.by', { who: t(MODEL_ROLES[one.role]), model: said }) : said,
+      tip: one.insteadOf ? t('specs.modelWord.tipInstead', { model: one.model, insteadOf: one.insteadOf.model }) : one.model,
+    }
+  })
+}
+
+/** The model of a step did not answer, so another one went on. */
+export const lacksAnswer = (step: Pick<CloudRunStep, 'models'>): boolean => step.models.some((one) => one.insteadOf?.why === 'no_answer')
+
+/** The models that were chosen and are no longer offered, each with the one that does its work: said once for the run, not at each of its steps. */
+export function replacedWords(run: Pick<CloudRun, 'replacedModels' | 'steps'>, t: T): string[] {
+  const met = run.steps.flatMap((step) => step.models.flatMap(({ model, insteadOf }) => (insteadOf?.why === 'not_offered' ? [{ model, insteadOf: insteadOf.model }] : [])))
+  return [...new Set([...run.replacedModels, ...met].map((one) => t('specs.modelWord.tipInstead', { ...one })))]
+}
+/** The word that the run works by is worth a line: somebody chose one, or its steps say which model did them. */
+export const showsModel = (run: Pick<CloudRun, 'model' | 'steps'>): boolean => run.model !== 'recommended' || run.steps.some((step) => step.models.some((one) => one.kind !== null))
 
 /* ---- the run ---- */
 

@@ -1181,12 +1181,12 @@ describe('AGT-2.2: the proposal tools', () => {
     const tag = Date.now().toString(36)
     const folder = async (projectId: string | null, name: string, parentId: string | null = null, org = A) => {
       const id = Bun.randomUUIDv7()
-      await w.t.admin`insert into knowledge_folders (id, org_id, project_id, parent_id, name) values (${id}, ${org}, ${projectId}, ${parentId}, ${name})`
+      await w.t.admin`insert into knowledge_folders (id, org_id, project_id, parent_id, name, created_by) values (${id}, ${org}, ${projectId}, ${parentId}, ${name}, ${f.people.editor.userId})`
       return id
     }
     const file = async (projectId: string | null, name: string, folderId: string | null = null, org = A) => {
-      const id = Bun.randomUUIDv7()
-      await w.t.admin`insert into knowledge_files (id, org_id, project_id, name, kind, status, folder_id) values (${id}, ${org}, ${projectId}, ${name}, 'note', 'ready', ${folderId})`
+      const id = await addKnowledgeFile(w.t.admin, { orgId: org, projectId, name, createdBy: f.people.editor.userId, chunks: [] })
+      await w.t.admin`update knowledge_files set kind = 'note', folder_id = ${folderId} where id = ${id}`
       return id
     }
     const interviews = await folder(f.project.id, `Interviews ${tag}`)
@@ -1204,6 +1204,21 @@ describe('AGT-2.2: the proposal tools', () => {
     let deep = archive
     for (const n of [2, 3, 4]) deep = await folder(f.project.id, `L${n} ${tag}`, deep)
     const bFolder = await folder(null, `Globex ${tag}`, null, f.orgB.id)
+    // KNW-2: a page with one below it, and a folder that a connected source keeps
+    const ideas = await folder(f.project.id, `Ideas ${tag}`, archive)
+    const [page, below] = [await file(f.project.id, `Ideas ${tag}`, ideas), await file(f.project.id, `Idea 1 ${tag}`, ideas)]
+    await w.t.admin`update knowledge_folders set page_id = ${page} where id = ${ideas}`
+    // a page that only the editor may open, with one below it
+    const deals = await folder(f.project.id, `Deals ${tag}`)
+    const [deal, annex, listId] = [await file(f.project.id, `Deals ${tag}`, deals), await file(f.project.id, `Annex ${tag}`, deals), Bun.randomUUIDv7()]
+    await w.t.admin`update knowledge_folders set page_id = ${deal} where id = ${deals}`
+    await w.t.admin`insert into demand_lists (id, org_id, project_id, name, kind, is_limited, file_ids) values (${listId}, ${A}, ${f.project.id}, ${`Deals ${tag}`}, 'contract', true, ${`{${deal}}`}::uuid[])`
+    await w.t.admin`insert into demand_list_members (org_id, list_id, user_id) values (${A}, ${listId}, ${f.people.editor.userId})`
+    const [wiki, sourceId] = [await folder(f.project.id, `Wiki ${tag}`), Bun.randomUUIDv7()]
+    const kept = await file(f.project.id, `kept-${tag}.md`, wiki)
+    await w.t.admin`insert into knowledge_sources (id, org_id, project_id, name, kind) values (${sourceId}, ${A}, ${f.project.id}, ${`Wiki ${tag}`}, 'confluence')`
+    await w.t.admin`update knowledge_files set source_id = ${sourceId}, external_id = 'k1' where id = ${kept}`
+    await w.t.admin`update knowledge_folders set created_by = null where id = ${wiki}`
 
     const turn = await turnOf(f.people.editor)
     const before = await shapes()
@@ -1211,16 +1226,24 @@ describe('AGT-2.2: the proposal tools', () => {
       // the agent finds the ids with list_knowledge_folders
       const listed = await call(c, 'list_knowledge_folders', { project: f.project.id })
       expect(listed.isError ? listed.structuredContent : null).toBeNull()
-      const out = listed.structuredContent as { folders: Array<{ id: string; path: string[] }>; files: Array<{ id: string; folderId: string | null }> }
+      const out = listed.structuredContent as { folders: Array<{ id: string; path: string[]; pageId?: string; fileCount: number }>; files: Array<{ id: string; folderId: string | null }> }
       expect(out.folders.find((x) => x.id === y2026)?.path).toEqual([`Interviews ${tag}`, `2026 ${tag}`])
       expect(out.files.find((x) => x.id === filed)?.folderId).toBe(interviews)
       expect(out.files.map((x) => x.id)).not.toContain(deletedFile)
+      // a page with others below it is told with its folder, and stands beside that folder, not in it
+      expect(out.folders.find((x) => x.id === ideas)).toMatchObject({ pageId: page, fileCount: 1 })
+      expect(out.folders.find((x) => x.id === archive)).not.toHaveProperty('pageId')
+      expect([page, below].map((id) => out.files.find((x) => x.id === id)?.folderId)).toEqual([archive, ideas])
+      const said = listed.content.map((x) => x.text ?? '').join('')
+      expect(said).toContain(`(folder ${ideas}, with the page ${page}; 1 file, 0 folders)`)
+      expect(said).toContain(`- Ideas ${tag} (file ${page}) in Archive ${tag}\n`)
 
       for (const args of [
         { knowledgeFile: ann, parent: interviews, summary: 'Ann is an interview' },
         { knowledgeFile: filed, parent: null, summary: 'Out of its folder' },
         { knowledgeFolder: y2026, parent: null, summary: '2026 on its own' },
         { knowledgeFolder: interviews, parent: archive, summary: 'Archive the interviews' },
+        { knowledgeFile: page, parent: interviews, summary: 'The ideas, with what is below them' },
       ]) {
         const res = await call(c, 'propose_move', args)
         expect({ args, error: res.isError ? res.structuredContent : null }).toEqual({ args, error: null })
@@ -1235,6 +1258,17 @@ describe('AGT-2.2: the proposal tools', () => {
         [{ knowledgeFolder: interviews, parent: interviews, summary: 's' }, 'invalid_input', /cannot go into itself/],
         [{ knowledgeFolder: interviews, parent: y2026, summary: 's' }, 'invalid_input', /cannot go into itself/],
         [{ knowledgeFolder: interviews, parent: deep, summary: 's' }, 'invalid_input', /more than 5 levels/],
+        // a page is where its folder is, and goes with it
+        [{ knowledgeFile: page, parent: archive, summary: 's' }, 'invalid_input', /already/],
+        [{ knowledgeFile: page, parent: ideas, summary: 's' }, 'invalid_input', /cannot go into itself/],
+        [{ knowledgeFile: page, parent: await folder(f.project.id, `L5 ${tag}`, deep), summary: 's' }, 'invalid_input', /more than 5 levels/],
+        // what a connected source keeps stays as it is there, and nothing goes in it
+        [{ knowledgeFile: kept, parent: null, summary: 's' }, 'invalid_input', /connected source/],
+        [{ knowledgeFolder: wiki, parent: archive, summary: 's' }, 'invalid_input', /connected source/],
+        [{ knowledgeFile: ann, parent: wiki, summary: 's' }, 'invalid_input', /connected source/],
+        // what is below a page for some people only: a person moves it out, and says that others may open it then
+        [{ knowledgeFile: annex, parent: null, summary: 's' }, 'invalid_input', /others could open it/],
+        [{ knowledgeFile: annex, parent: interviews, summary: 's' }, 'invalid_input', /others could open it/],
         // another project's, the organisation's own, another organisation's, a deleted file, one that is not there
         [{ knowledgeFile: elsewhereFile, parent: null, summary: 's' }, 'not_found'],
         [{ knowledgeFile: ann, parent: elsewhereFolder, summary: 's' }, 'not_found'],
@@ -1259,7 +1293,8 @@ describe('AGT-2.2: the proposal tools', () => {
       }
     })
     const stored = await proposalsOf(turn.messageId)
-    expect(stored.map((p) => p.kind)).toEqual(['move', 'move', 'move', 'move'])
+    expect(stored.map((p) => p.kind)).toEqual(['move', 'move', 'move', 'move', 'move'])
+    expect(stored[4]).toMatchObject({ target: { type: 'knowledge_file', id: page, label: `Ideas ${tag}` }, to: { type: 'knowledge_folder', id: interviews } })
     expect(stored[0]).toMatchObject({ target: { type: 'knowledge_file', id: ann, label: `ann-${tag}.md` }, to: { type: 'knowledge_folder', id: interviews, label: `Interviews ${tag}` } })
     expect(stored[1]).toMatchObject({ target: { type: 'knowledge_file', id: filed }, to: null })
     expect(stored[2]).toMatchObject({ target: { type: 'knowledge_folder', id: y2026, label: `2026 ${tag}` }, to: null })

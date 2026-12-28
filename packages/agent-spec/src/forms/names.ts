@@ -6,7 +6,7 @@ const TOOLS: PartName[] = ['reads', 'actions', 'rules']
 
 /** By the kind of the file, and the path with "*" for every place of a list and every free name. */
 const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
-  ['agents', /^model$/, ['models']],
+  ['agents', /^(?:chat\.history\.)?model$/, ['models']],
   ['agents', /^(?:team\.)?tools\.\*$/, TOOLS],
   ['agents', /^knows\.\*$/, ['objects', 'rules']],
   ['agents', /^skills\.\*$/, ['skills']],
@@ -38,6 +38,7 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['tests', /^workflow$/, ['workflows']],
   ['tests', /^(?:memory\.\*\.)?agent$/, ['agents']],
   ['tests', /^(?:expect\.)?kept\.\*\.workflow$/, ['workflows']],
+  ['tests', /^chat\.\*\.answer\.sources\.\*$/, ['reads']],
   ['tests', /^rule$/, ['rules']],
   ['tests', /^action$/, ['actions']],
   ['tests', /^faults\.\*\.connection$/, ['connections']],
@@ -62,5 +63,5 @@ const patternOf = (part: PartName, path: StepPath) => path.map((name, index) => 
 export function namedAt(part: PartName, path: StepPath): { part: PartName; before: string }[] {
   const where = patternOf(part, path)
   const found = NAMES.find(([of, pattern]) => of === part && pattern.test(where))
-  return (found?.[2] ?? []).map((named) => ({ part: named, before: part === 'agents' && /(?:tools|knows)\.\*$/.test(where) ? `${WITH_KIND[named]}:` : '' }))
+  return (found?.[2] ?? []).map((named) => ({ part: named, before: (part === 'agents' && /(?:tools|knows)\.\*$/.test(where)) || where === 'chat.*.answer.sources.*' ? `${WITH_KIND[named]}:` : '' }))
 }

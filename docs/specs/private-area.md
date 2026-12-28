@@ -110,7 +110,7 @@ they see until they let others in. The organisation's audit log says who got it 
 ## Exports
 
 - A person's own export (**Download my data** on the Privacy tab of their account) has `private-area.json` and the folder `private-area/` with the text of each page and the current version of each
-  file, from every organisation they belong to. What looks like a credential in a page is `[REDACTED]`, as in every export. An area in a project where they have no role any
+  file, from every organisation they belong to, [in the folders of their tree](knowledge.md#knowledge-in-an-export). What looks like a credential in a page is `[REDACTED]`, as in every export. An area in a project where they have no role any
   more is closed to them, so the export only says that there is one.
 - The export of an organisation has nothing of any area, that of the person who asks for it neither: no file, no name, no size, and not that it is there. Only the
   organisation's audit log is in it as it is ([what the numbers say](#what-the-numbers-say)).

@@ -179,6 +179,7 @@ import {
   GUEST_LIMITS,
   GUEST_GRANT_ROLES,
   HANDOVER_KINDS,
+  MODEL_WORDS,
   PAGE_ALERT_KINDS,
   PROJECT_REQUEST_KEY_PATTERN,
   QUALITY_ENTRY_SYSTEMS,
@@ -461,6 +462,8 @@ const CloudRunDetails = z.strictObject({
   repositoryId: Uuid.optional(),
   budgetUsd: z.number().min(0).max(1_000_000).optional(),
   mode: z.enum(CLOUD_RUN_MODES).optional(),
+  /** CWK-7: how hard the person said it is; absent: nobody said it. */
+  model: z.enum(MODEL_WORDS).exclude(['recommended']).optional(),
   /** How many items it waits for were not done when the person started it anyway. */
   forcedWaits: Count.optional(),
   /** How many items the run does, when it does a whole story. */
@@ -6325,6 +6328,19 @@ export const AUDIT_ACTIONS = {
     }),
     description: "An admin changed the organisation's AI policies for cloud workspaces: the keys that changed and their new values.",
     sample: { changed: ['allowed_models', 'allow_workspace_connections'], allowed_models: ['gpt-4.1*'], allow_workspace_connections: false },
+  },
+  // CWK-7: which model stands behind Recommended, Strong and Quick (docs/cloud/organisation-ai.md)
+  'ai_model_words.updated': {
+    targetType: ORG,
+    details: z.strictObject({
+      changed: z.array(z.enum(MODEL_WORDS)).max(MODEL_WORDS.length),
+      recommended: z.string().max(200).optional(),
+      strong: z.string().max(200).optional(),
+      quick: z.string().max(200).optional(),
+      cleared: z.literal(true).optional(),
+    }),
+    description: 'An admin chose which model does hard, simple and other work: the words that changed, and what stands behind each now (connection/model); `cleared`: the choice was taken back.',
+    sample: { changed: ['strong'], recommended: 'acme-openai/gpt-5.5', strong: 'acme-openai/gpt-5.5-pro', quick: 'acme-openai/gpt-5.5-mini' },
   },
   'agent_limits.updated': {
     targetType: ORG,

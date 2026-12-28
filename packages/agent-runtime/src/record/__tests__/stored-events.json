@@ -1535,6 +1535,29 @@
       },
       "private": null,
       "digest": "13731687685c1ce6a85ba5ee78337266d3798f2ae24ec92e03571e1f2a05e19b"
+    },
+    {
+      "number": 60,
+      "key": "example-60",
+      "at": "2026-12-04T10:01:00.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "file.sent",
+      "v": 1,
+      "previousDigest": "13731687685c1ce6a85ba5ee78337266d3798f2ae24ec92e03571e1f2a05e19b",
+      "details": {
+        "type": "file.sent",
+        "v": 1,
+        "requestKey": "work/2",
+        "connection": "drive",
+        "file": "file-1",
+        "mediaType": "application/pdf",
+        "size": 1234
+      },
+      "private": "AAHdRxo5QE3u/py6EQyumdEmyV3dgRNMwpEaoGYG5H2fNt+rbZfKgkX0iPj2qnTj7eVFKQbe3jDGNnFs0VIo9Uedys9S/ukI+R7pBLyQBVu2LO8tRHDskLKorY8=",
+      "digest": "f711bd19819ade6993f3a00d0fe4c9aec39b005917fa1ef5a5d78f028350d10b"
     }
   ]
 }

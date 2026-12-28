@@ -59,6 +59,11 @@ const LETTERS = '${letters}'
 /** Puts the names in the place of the values. */
 export const named = <T>(value: T, own: OwnValues): T => withNames(value, Object.entries(own))
 
+/** A file that came with an answer has a number that is drawn from its run, and nobody gave it a name. */
+const CAME = /\bfile-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g
+/** What a run asks, so that the replay asks the same: `named`, and one word for every file that came with an answer before. */
+export const asAsked = <T>(value: T, own: OwnValues): T => JSON.parse(JSON.stringify(named(value, own)).replaceAll(CAME, 'file-that-came')) as T
+
 function withNames<T>(value: T, names: ReadonlyArray<readonly [name: string, is: string]>): T {
   let text = JSON.stringify(value)
   for (const [name, is] of names) text = text.replaceAll(is, `\${${name}}`)

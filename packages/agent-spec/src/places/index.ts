@@ -598,10 +598,15 @@ export function placesOfRead(read: Read): Place[] {
   return (call.where ?? []).flatMap((condition, index): Place[] => (condition.value === undefined ? [] : [{ form: 'value', path: ['call', 'where', index, 'value'], value: condition.value, types }]))
 }
 
+const NOTHING_GIVEN: ObjectData = { type: 'object', properties: {} }
+const ANSWER_IN_TEST: ObjectData = { type: 'object', properties: { text: { type: 'string' }, sources: { type: 'array', items: { type: 'string' } } }, required: ['text', 'sources'] }
+/** What comes out of a conversation: its answers, one for each message, with the reads that each of them names as its sources, and the last of them. */
+const SAID_IN_TEST: ObjectData = { type: 'object', properties: { answers: { type: 'array', items: ANSWER_IN_TEST }, last: ANSWER_IN_TEST }, required: ['answers', 'last'] }
 /** What a test hands to the part that it tests, and what comes back from it. */
 function sidesOfTest(test: PackageTest, known: Known): { schema: ObjectData | undefined; output: ExprField } {
   const { kind, id } = testedBy(test)
   const typeOf = (schema: DataSchema | undefined) => (schema ? fieldOfData(schema, true) : surely(UNKNOWN))
+  if (test.chat) return { schema: NOTHING_GIVEN, output: typeOf(SAID_IN_TEST) }
   switch (kind) {
     case 'workflow': {
       const workflow = own(known.workflows, id)
@@ -650,7 +655,7 @@ const filledIn = ({ schema }: { schema: ObjectData | undefined }, test: PackageT
 
 /** The files that people give in a test: what stands where the one who receives it takes a file. */
 export function filesOfTest(test: PackageTest, known: Known): Array<{ path: PlacePath; file: Json }> {
-  const files: Array<{ path: PlacePath; file: Json }> = []
+  const files = (test.chat ?? []).flatMap(({ files: sent }, index) => (sent ?? []).map((file, at): { path: PlacePath; file: Json } => ({ path: ['chat', index, 'files', at], file })))
   for (const { path, value, into } of filledIn(sidesOfTest(test, known), test, known)) withFilesAs(into, value, (file, at) => (files.push({ path: at, file }), file), path)
   return files
 }

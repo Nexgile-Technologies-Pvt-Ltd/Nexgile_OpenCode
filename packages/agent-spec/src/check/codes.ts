@@ -379,6 +379,11 @@ export const CODES = codes({
     says: 'People can talk with an agent whose memory, or that of a helper, is about a field of its input, or whose prompt takes a value from there.',
     why: 'Nobody gives an input in a conversation, so nobody could say whose memory it is or what the value is. The agent could not answer one message.',
   },
+  TEST_WITHOUT_CHAT: {
+    group: 'chats', severity: 'error',
+    says: 'A test talks with an agent, and that conversation cannot be as the test says: nobody can talk with this agent, its person may not, or it cannot use a source that an answer has to have.',
+    why: 'The test could never pass, whatever the agent says. A release would wait for something that has nothing to do with the work of the agent.',
+  },
 
   TABLE_NOT_ASKED: {
     group: 'questions', severity: 'error',

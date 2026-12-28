@@ -273,4 +273,18 @@ describe('what the platform is told', () => {
     const noRoom = withinBytes({ ...told, left: undefined }, 2_000)
     expect(noRoom.plan).toEndWith('[The plan is longer.]')
   })
+
+  test('CWK-7: the names of the models go last, and only where the steps alone have no room', () => {
+    const base = workItemThreadSteps({ id: 'thr_1', workItem: { runId: 'run_1' }, runSteps: first() }, new Date(at(12)))!
+    const models = Array.from({ length: 12 }, (_, i) => ({ role: 'readers' as const, kind: 'middle' as const, model: `${i}-${'m'.repeat(190)}`, costUsd: 0.1 }))
+    const told = { ...base, steps: base.steps.map(step => ({ ...step, models })), plan: 'p'.repeat(3_000) }
+    const size = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length
+    const withNames = withinBytes(told, 16_384)
+    expect(size(withNames)).toBeLessThanOrEqual(16_384)
+    expect(withNames.steps).toEqual(told.steps)
+    const without = withinBytes(told, 8_192)
+    expect(size(without)).toBeLessThanOrEqual(8_192)
+    expect(without.steps).toEqual(base.steps)
+    expect(without.plan).toBeTruthy()
+  })
 })

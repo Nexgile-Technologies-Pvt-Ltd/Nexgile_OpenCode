@@ -1313,7 +1313,7 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     expect(made).toMatchObject({ flow: 'design-first', by: P.editor.userId, kind: 'design' })
     // GRN-1.2: it starts with its title only, so the accepted sections are not beside the starter's placeholders
     expect(made!.markdown).toBe(`# Design Document: ${title}\n`)
-    const rows = (await w.t.admin`select author_user_id as author, source, source_ref as ref, status, document_id as doc, after_text as text from spec_suggestions where id = any(${`{${applied.suggestionIds!.join(',')}}`}::uuid[]) order by created_at`) as Array<Record<string, unknown>>
+    const rows = (await w.t.admin`select author_user_id as author, source, source_ref as ref, status, document_id as doc, after_text as text from spec_suggestions where id = any(${`{${applied.suggestionIds!.join(',')}}`}::uuid[]) order by array_position(${`{${applied.suggestionIds!.join(',')}}`}::uuid[], id)`) as Array<Record<string, unknown>>
     expect(rows.map((r) => [r.author, r.source, r.ref, r.status, r.doc])).toEqual(Array(2).fill([P.editor.userId, 'agent', { agentChatId: chatId, agentChatMessageId: messageId }, 'pending', applied.created!.id]))
     expect(String(rows[1]!.text)).toContain('## Not a section')
     // the audit row names what was made
@@ -1777,7 +1777,7 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     expect((await detail(P.viewer, viewer.chatId)).messages.at(-1)!.proposals.map((p) => ('target' in p ? p.target.label : null))).toEqual(['Loans', 'Loans'])
   })
 
-  test('KB-2: a knowledge file filed and a folder moved on confirm; a cycle is 409 tree_invalid and stays open; a target gone is 404; a Viewer may not; the kill switch', async () => {
+  test('KB-2, KNW-2: a knowledge file filed and a folder or a page moved on confirm, with what is below it; a cycle is 409 tree_invalid and stays open; a target gone is 404; a Viewer may not; the kill switch', async () => {
     const tag = Date.now().toString(36)
     const folder = async (name: string, parentId: string | null = null): Promise<AgentChatTarget> => {
       const id = Bun.randomUUIDv7()
@@ -1861,6 +1861,32 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     }
     expect((await apply(P.owner, later.chatId, later.messageId, 'p1', true)).status).toBe(200)
     expect(await folderOf(bo.id)).toBe(interviews.id)
+
+    // KNW-2: a page goes with what is below it, and is still the page of its folder
+    const [research, below, ideas] = [await file(`research-${tag}`), await file(`below-${tag}`), await folder(`research-${tag}`)]
+    await w.t.admin`update knowledge_files set folder_id = ${ideas.id} where id in (${research.id}, ${below.id})`
+    await w.t.admin`update knowledge_folders set page_id = ${research.id} where id = ${ideas.id}`
+    const whole = await proposed(P.editor, [
+      { kind: 'move', summary: 'm', target: research, to: archive },
+      // what is below it by then
+      { kind: 'move', summary: 'm', target: archive, to: ideas },
+      { kind: 'move', summary: 'm', target: research, to: null },
+    ])
+    expect((await apply(P.editor, whole.chatId, whole.messageId, 'p1', true)).status).toBe(200)
+    expect([await parentOf(ideas.id), await folderOf(research.id), await folderOf(below.id)]).toEqual([archive.id, ideas.id, ideas.id])
+    const own = await apply(P.editor, whole.chatId, whole.messageId, 'p2', true)
+    expect([own.status, own.body.error.details.reason]).toEqual([409, 'cycle'])
+    expect((await apply(P.editor, whole.chatId, whole.messageId, 'p3', true)).status).toBe(200)
+    expect([await parentOf(ideas.id), await folderOf(below.id)]).toEqual([null, ideas.id])
+    expect([...(await w.t.admin`select page_id from knowledge_folders where id = ${ideas.id}`)]).toEqual([{ page_id: research.id }])
+
+    // what is below a page that became one for some people only since the agent proposed it: others could open it where it would go
+    const out = await proposed(P.editor, [{ kind: 'move', summary: 'm', target: below, to: null }])
+    const listId = Bun.randomUUIDv7()
+    await w.t.admin`insert into demand_lists (id, org_id, project_id, name, kind, is_limited, file_ids) select ${listId}, org_id, project_id, ${`Closed ${tag}`}, 'contract', true, array[id] from knowledge_files where id = ${research.id}`
+    await w.t.admin`insert into demand_list_members (org_id, list_id, user_id) select org_id, ${listId}, ${P.editor.userId} from knowledge_files where id = ${research.id}`
+    const asked = await apply(P.editor, out.chatId, out.messageId, 'p1', true)
+    expect([asked.status, asked.body.error.details.reason, await folderOf(below.id)]).toEqual([409, 'would_open', ideas.id])
   })
 
   test("the agent's comment: deleted on confirm, leaving \"Comment deleted\"; another person's comment cannot be named", async () => {

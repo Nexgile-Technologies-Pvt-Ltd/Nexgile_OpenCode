@@ -2226,6 +2226,13 @@ by the person who asked. Nothing is applied until a person accepts it.
   `org-platform-default` (a chat on its own model of AGT-7 keeps it, and the organisation's own limits; agent-chat
   `turnOnHostedModel`), and the heartbeat of an agent workspace raises the AI settings version when that changes
   (`syncHostedDelivery`). Docs: [docs/cloud/organisation-ai.md](../../docs/cloud/organisation-ai.md#nexgiles-model).
+- **Recommended, Strong and Quick** (CWK-7, `src/modules/ai-settings/model-words.ts`): an organisation says once which model stands
+  behind each word (`GET`/`PUT /ai-model-words`, `ai.modelWords.get` with `org.read`, `ai.modelWords.put` with `org.update`, audited
+  `ai_model_words.updated`; `org_ai_policies.model_words`), and a work item, a run, an automation and a skill name a word. An automation's
+  job keeps it in `agent_jobs.model_word`; the dispatcher asks `modelByWord` for the connection and the model (`AgentJobKind.work`: checking is hard work).
+  A person's job names none. A run gets the models of its agents when a round starts (`src/handoff/models.ts`). `specs.modelWords.get` tells a
+  project what the words stand for. The kill switch is `specs.model_words`. Docs:
+  [docs/cloud/organisation-ai.md](../../docs/cloud/organisation-ai.md#models-for-hard-and-for-simple-work).
 - **The Specs read tools** (KB-1.2): `draft` and `refine` get them while `specs.agent_job_tools` and `specs.mcp` are
   on for the organisation and the person who asked (the dispatch transaction reads the organisation's slug and the
   project's key for the prompt; `AgentJobBuildContext.specsTools`, `AgentJobRequestPlan.specsTools`). The request's

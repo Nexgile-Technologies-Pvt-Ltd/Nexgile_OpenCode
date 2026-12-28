@@ -22,6 +22,7 @@ longer change.
 | Assignee | one project member who can edit items (Editor, Admin or Owner), or nobody | the item page |
 | Parent | another item of the project; its sub-tasks are listed on its page | the task's nesting when the item has a line, otherwise the item page |
 | Phase | one of the project's phases | the item page |
+| Model | Recommended (the default), Strong, Quick: how hard the work is for the agent that builds it ([which model does what](run-in-cloud.md#which-model-does-what)); shown while the organisation has more than one model | the item page |
 | Start date, due date | dates; the due date is not before the start date | the item page |
 | Labels | the project's labels, at most 20 an item | the item page |
 | Description | Purpose (Markdown), Acceptance (one line each), Out of scope (Markdown), each at most 16 KB | the item page; Purpose starts as the task's detail lines, or for an item made without one, as the project's work item [template](templates.md) |

@@ -33,6 +33,8 @@
  *   pull request was reported meanwhile (`commentFinishedWithoutPr`).
  * - `handoff.tried` (CWK-4, `{ runId, round }`): the results of the round's try as runs of test cases, and in the pull request (tries.ts).
  *
+ * CWK-7: the request names the model of each agent of the run (`models.ts`), read when the round starts, and the run keeps them.
+ *
  * Logs carry ids, keys, codes and durations: never the brief, the task or thread text.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -43,10 +45,12 @@ import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../modules/runners/control.ts'
+import type { RunModels } from '../modules/ai-settings/model-words.ts'
 import { workspaceRoleFor } from '../modules/runners/access.ts'
 import { askedOf } from './asked.ts'
 import { runContracts } from './contracts.ts'
 import { runMeetings } from './meetings.ts'
+import { forWorkspace, modelsForRound } from './models.ts'
 import { runProjectDocuments } from './project-documents.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
 import { buildBrief } from '../specs/work-items/brief.ts'
@@ -126,7 +130,7 @@ async function specInBranch(tx: OrgTx, run: RunRow, specId: string, baseBranch: 
  * The thread's input, as the person who asked reads the item now; for a cloud task's run (no item), its prompt with
  * the repository and base branch. Null when there is nothing to start (the item or the prompt is gone).
  */
-async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository: { fullName: string; defaultBranch: string | null }): Promise<StartWorkItemThreadRequest | null> {
+async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository: { fullName: string; defaultBranch: string | null }, models: RunModels | null | undefined): Promise<StartWorkItemThreadRequest | null> {
   if (!run.requestedBy) return null
   const requesterName = async () => {
     const who = await tx.named('handoff.requester_name')<{ name: string | null }>`select display_name as name from users where id = ${run.requestedBy}`
@@ -138,6 +142,7 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
     mode: run.mode,
     openPullRequest: run.openPullRequest,
     ...(run.enabledSourceSlugs ? { enabledSourceSlugs: run.enabledSourceSlugs } : {}),
+    ...(models === undefined ? {} : { models: forWorkspace(models) }),
   }
   if (!run.workItemId) {
     const prompt = await readTaskPrompt(tx, run.id)
@@ -219,9 +224,10 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
       }
       const repository = await runRepository(tx, { workspaceId: run.workspaceId, repositoryId: run.repositoryId, projectId: run.projectId })
       if (!repository) return ended(env, tx, run, { status: 'failed', errorCode: 'repository_gone', commentOnItem: true })
-      const request = await buildRequest(env, tx, run, repository)
+      const models = await modelsForRound(env, tx, run)
+      const request = await buildRequest(env, tx, run, repository, models)
       if (!request) return { kind: 'skip' }
-      await tx.named('handoff.runs.starting')`update work_item_runs set status = 'starting', updated_at = ${new Date(env.now())} where id = ${run.id} and org_id = ${tx.orgId}`
+      await tx.named('handoff.runs.starting')`update work_item_runs set status = 'starting', models = ${models ?? null}::jsonb, updated_at = ${new Date(env.now())} where id = ${run.id} and org_id = ${tx.orgId}`
       return { kind: 'go', run: { ...run, status: 'starting' }, request, specId: request.input && run.workItemId ? ((await readItem(tx, run.workItemId))?.specId ?? null) : null }
     },
     { name: 'handoff.dispatch' },

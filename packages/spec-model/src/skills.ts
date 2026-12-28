@@ -184,9 +184,17 @@ export interface SkillFrontMatter {
   rules: SkillRuleAction[] | null;
   /** SSK-2.2: what `rules:` names that is no action the app knows (each cut to 100 characters, at most 10). */
   unknownRules?: string[];
+  /** CWK-7: how hard its work is; absent: it does not say (or says something else). */
+  model?: SkillModelWord;
   /** Why the front matter cannot be read as YAML or edited (`steering/front-matter-rules.ts`); null when it can. */
   problem: FrontMatterProblem | null;
 }
+
+/** CWK-7: how hard the work of a skill is, as its front matter says it (`model_word: strong`); without the line the app decides by the work. */
+export type SkillModelWord = 'strong' | 'quick';
+/** Not `model`: that key names a model in the skills of other tools, and one of those would be asked for a model called "strong". */
+export const SKILL_MODEL_KEY = 'model_word';
+const isSkillModelWord = (value: unknown): value is SkillModelWord => value === 'strong' || value === 'quick';
 
 const UNKNOWN_CATEGORY_MAX_CHARS = 100;
 
@@ -234,7 +242,7 @@ function lenientRules(raw: string): unknown {
 }
 
 /**
- * The front matter of a skill's Markdown. Only `name`, `description`, `category` and `rules` are read; other keys are
+ * The front matter of a skill's Markdown. Only `name`, `description`, `category`, `rules` and `model_word` are read; other keys are
  * kept in the text but never reach the agent. Front matter that is not YAML is read leniently (the steering parser's
  * `key: value` lines), front matter too large or complex to parse is not read at all; both say so in `problem`.
  */
@@ -247,6 +255,7 @@ export function readSkillFrontMatter(markdown: string): SkillFrontMatter {
   let category: string | null = null;
   let rulesValue: unknown = undefined;
   let hasRules = false;
+  let model: string | undefined;
   if (problem === null) {
     const values = frontMatterValues(raw) ?? {};
     name = text(values.name);
@@ -254,6 +263,7 @@ export function readSkillFrontMatter(markdown: string): SkillFrontMatter {
     category = text(values.category);
     hasRules = Object.hasOwn(values, 'rules');
     rulesValue = values.rules;
+    model = text(values[SKILL_MODEL_KEY])?.toLowerCase();
   } else if (problem === 'invalid') {
     // what the desktop would read from it: the lenient `key: value` lines
     const parsed = parseSteeringContent(`---\n${raw}\n---\n`);
@@ -267,6 +277,7 @@ export function readSkillFrontMatter(markdown: string): SkillFrontMatter {
   const out: SkillFrontMatter = { name, description, category: isSkillCategory(category) ? category : DEFAULT_SKILL_CATEGORY, rules: read ? read.rules : null, problem };
   if (category !== null && !isSkillCategory(category)) out.unknownCategory = category.slice(0, UNKNOWN_CATEGORY_MAX_CHARS);
   if (read && read.unknown.length > 0) out.unknownRules = read.unknown;
+  if (isSkillModelWord(model)) out.model = model;
   return out;
 }
 
@@ -467,4 +478,15 @@ export function setSkillFrontMatterRules(raw: string | null, rules: readonly Ski
   const node = doc.createNode(SKILL_RULE_ACTIONS.filter((a) => rules.includes(a)), { flow: true });
   doc.set('rules', node);
   return doc.toString({ lineWidth: 0 }).replace(/\n+$/, '');
+}
+
+/** CWK-7: the front matter text of a skill with its `model_word` line, or without one (null: the app decides by the work). As the others: the rest stays. */
+export function setSkillFrontMatterModel(raw: string | null, word: SkillModelWord | null): string {
+  const problem = frontMatterProblem(raw);
+  if (problem !== null) throw new SkillFrontMatterInvalid(problem);
+  const doc = parseDocument(raw ?? '', { uniqueKeys: true });
+  if (doc.contents !== null && !isMap(doc.contents)) throw new SkillFrontMatterInvalid('invalid');
+  if (word) doc.set(SKILL_MODEL_KEY, word);
+  else doc.delete(SKILL_MODEL_KEY);
+  return doc.toString({ lineWidth: 0, flowCollectionPadding: false }).replace(/\n+$/, '');
 }

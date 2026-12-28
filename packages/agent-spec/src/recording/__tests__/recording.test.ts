@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { filledIn, innerName, inputFileName, isOfInput, isSameInput, lettersIn, named, nameOfFile, ordered, outcomeOf, ownValues, RECORDING_FORMAT, RecordingSchema, stepName, tapeLines, withNamesOfFiles, type Recording } from '../index.ts'
+import { asAsked, filledIn, innerName, inputFileName, isOfInput, isSameInput, lettersIn, named, nameOfFile, ordered, outcomeOf, ownValues, RECORDING_FORMAT, RecordingSchema, stepName, tapeLines, withNamesOfFiles, type Recording } from '../index.ts'
 
 const run = { id: '01a2ac71-8b4a-757f-8653-9896fd47fe26', caseId: '01a2ac71-8b4e-7778-8355-bc607b98332b', at: '2026-12-25T09:04:12.106Z' }
 const other = { id: '01a2ac72-0000-7000-8000-000000000001', caseId: '01a2ac72-0000-7000-8000-000000000002', at: '2027-03-01T08:00:00.000Z' }
@@ -63,6 +63,14 @@ test('a file of the input stands there by its place and its digest, and a replay
   expect(withNamesOfFiles(input, new Map())).toBe(input)
   // a step can have the name "input", and none has an @
   expect([isOfInput({ name }), isOfInput({ name: 'input/letter' }), isOfInput({ name: 'ask/letter' })]).toEqual([true, false, false])
+})
+
+test('a file that came with an answer has another number in each run, and the replay asks the same with it', () => {
+  const given = 'file-0190a000-0000-7000-8000-000000000001'
+  const own = ownValues({ id: 'run-1', caseId: 'case-1', at: '2027-01-31T09:30:00.123Z' }, [], [{ name: 'ask/letter', id: given }])
+  const asks = (came: string) => asAsked({ paper: came, more: [given], text: `Put ${came} there` }, own)
+  expect(asks('file-5f1e0c3a-9b1d-8abc-8def-0123456789ab')).toEqual({ paper: 'file-that-came', more: ['${ask/letter.file}'], text: 'Put file-that-came there' })
+  expect(asks('file-00000000-9b1d-8abc-8def-0123456789ab')).toEqual(asks('file-5f1e0c3a-9b1d-8abc-8def-0123456789ab'))
 })
 
 test('lines that are cut off are left out, and the others are read', () => {

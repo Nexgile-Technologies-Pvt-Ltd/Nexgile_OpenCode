@@ -16,7 +16,8 @@ The organisation role decides ([organisations-and-roles.md](organisations-and-ro
 | See the shared connections (name, provider, models, workspaces) and the policies | yes | yes | yes | yes |
 | See the last four characters of a shared key | | | yes | yes |
 | Add, change, replace the key of or delete a shared connection (`secret.org.manage`) | | | yes | yes |
-| Change the policies, see and change what agents may spend (`org.update`) | | | yes | yes |
+| See which model stands behind Recommended, Strong and Quick | yes | yes | yes | yes |
+| Change the policies and those models, see and change what agents may spend (`org.update`) | | | yes | yes |
 
 Nobody sees a key again once it is saved: no answer carries it, only its last four characters for owners and admins.
 A write the role does not allow answers 403 `forbidden`; another organisation's people get 404 for every route.
@@ -113,6 +114,56 @@ service. They see beside each how much of it is used now.
 Whoever runs the platform sets the standards and the bounds
 ([platform-api.md](platform-api.md), `AGENT_LIMITS_MAX_*` and the variables named there). More agent jobs at once need more of the
 machine that runs them, so look at its size before raising that bound.
+
+## Models for hard and for simple work
+
+A person who hands work to an agent chooses a word, never the name of a model. The card **Models for hard and for simple work** on the AI
+page says which of the organisation's models stands behind each word.
+
+| Word | For | What it takes |
+|---|---|---|
+| **Recommended** | Everything, until somebody says otherwise | It decides by the work: see below |
+| **Strong** | Hard work | The strong model does all of it |
+| **Quick** | Simple work | The quick model does all of it |
+
+What **Recommended** takes, once an admin has chosen the models:
+
+| Work | Model |
+|---|---|
+| In a [cloud run](../specs/run-in-cloud.md#which-model-does-what): the agent that builds, and the one that checks | Strong |
+| In a cloud run: the two agents that read first, and the one that tries it out | The one between |
+| In a cloud run: the sentence on the pull request | Quick |
+| Checking documents (an [automation](../specs/automations.md)'s analysis of requirements, its check against the code) | Strong |
+| Sorting [feedback](../specs/feedback.md), what a theme says, the summary of a long chat | Quick |
+| Everything else that an automation does | The one between |
+
+- **Who chooses.** Owners and admins, once for the organisation; everybody else reads the card. The choice holds from the next run or answer
+  on; what runs now is not changed.
+- **A start.** While nobody has chosen, the card shows a start that is worked out from the names of the models on offer: the largest for
+  Strong, a small one for Quick, one between them for Recommended, and the default model wherever its size fits. An admin takes it as it is
+  or changes it. Until then **Recommended leaves everything as it was**: each run, job and answer works with the model it always took.
+  **Strong** and **Quick**, where somebody chooses them, take the models of the start.
+- **What can be chosen.** Every model of a shared connection that the policy *Allowed models* lets through.
+- **One model.** Where the connections offer one model, all three words mean it, and nobody is asked to choose.
+- **A model that is no longer offered** (its connection was deleted, it was taken out of the list or of the policy): the next one that fits does
+  the work, the nearest in size and of the same connection where there is one. The card names it, and so does the page of each run. The choice
+  itself stays as it was made until an admin changes it.
+- **A connection for chosen workspaces** reaches only those. In another workspace the next model that fits works.
+- **Removing the choice** brings back how it was before.
+- **Nexgile's own model** is one model, so the words mean nothing there. A person's own connection in a workspace is never named by a word.
+
+People meet the words at a [work item](../specs/work-items.md) (the field **Model**), in the window of a [cloud
+run](../specs/run-in-cloud.md#which-model-does-what), at **Build** on the Plan page, in an
+[automation](../specs/automations.md#how-hard-its-work-is) and in a [skill](../specs/skills.md#how-hard-its-work-is). The name of the model is
+in the tooltip. Agent jobs that a person starts and questions in Ask the agent keep the default model, or the one that the person chose in the
+chat.
+
+The kill switch `specs.model_words` ([kill-switches.md](../runbooks/kill-switches.md)) takes the choice away everywhere: every run, job and
+answer then works with the model it took before there were words. What was chosen stays stored.
+
+The code: `apps/platform-api/src/modules/ai-settings/model-words.ts` (what stands behind a word, and what comes next),
+`packages/platform-client/src/schemas/model-words.ts` (the words, and which work takes which model) and
+`apps/web/src/settings/ModelWordsPanel.tsx`.
 
 ## Two admins at once
 
@@ -316,6 +367,8 @@ The settings of platform-api (none of them in the repository; [secrets-and-keys.
 | `PUT /api/v1/orgs/:orgId/ai-policy` | `org.update` | `{ expectedVersion, allowedModels, allowedMcpServers, defaultPermissionMode, allowBypassPermissions, allowWorkspaceConnections, defaultConnectionSlug }`, all of them (`null`: not managed) but `allowBypassPermissions`, which stays as it is when it is left out. `allow-all` as the default while `allowBypassPermissions` is `false` answers 400 |
 | `GET /api/v1/orgs/:orgId/agent-limits` | `org.update` | `{ agentLimits: { own, defaults, min, max, today, version, updatedAt } }`; `own` has null where the standard holds |
 | `PUT /api/v1/orgs/:orgId/agent-limits` | `org.update` | `{ expectedVersion, own }`, all seven numbers (`null`: the standard); one out of bounds is 400 `validation_failed` at `body.own.<name>` |
+| `GET /api/v1/orgs/:orgId/ai-model-words` | `org.read` | `{ chosen, suggested, gone, standIns, models, mayChange, version, updatedAt }`; `chosen` is null while nobody chose |
+| `PUT /api/v1/orgs/:orgId/ai-model-words` | `org.update` | `{ expectedVersion, models }`: all three words, each `{ connection, model }`, or null to remove the choice; a model that is not offered is 400 `validation_failed` at `body.models.<word>` |
 
 Every answer is `Cache-Control: no-store`. A refusal of the rules above is 400 `validation_failed` with one
 `{ path, message }` per problem, `message` being the reason key. Schemas: `@nexgile/platform-client`
@@ -380,6 +433,7 @@ details):
 | `ai_policy.updated` | the policies that changed and their new values |
 | `agent_limits.updated` | `changes`: each number that changed, `limit`, `from` and `to` |
 | `ai_hosted_model.updated` | `enabled`: an owner turned Nexgile's model on or off |
+| `ai_model_words.updated` | the connection and the model behind each word, or that the choice was removed |
 
 No audit row holds a key. [audit-log.md](audit-log.md) has the catalogue.
 
@@ -387,7 +441,7 @@ No audit row holds a key. [audit-log.md](audit-log.md) has the catalogue.
 
 `org_ai_connections` (the key encrypted, its last four characters, the last error a workspace reported: its code,
 time and workspace), `org_ai_connection_workspaces`, `org_ai_policies`
-(with `hosted_model_enabled`, the owners' switch for Nexgile's model) and `org_ai_settings` (the version, and
+(with `hosted_model_enabled`, the owners' switch for Nexgile's model, and `model_words`, the models behind the three words) and `org_ai_settings` (the version, and
 `hosted_delivered`: a fingerprint of the Nexgile's model settings the agent workspaces were last told, never the key)
 belong to the organisation: row-level security keeps each organisation's rows its
 own, they go when the organisation is deleted, and the organisation's export holds the connections without key data,

@@ -1,0 +1,197 @@
+/** What goes into the test, for whoever looks through it: everything of the case in the order in which it happened, with each made-up value marked. */
+import { Fragment, memo, type ReactNode, useEffect, useRef } from 'react'
+import { replacedText } from '../../runs/replaced.ts'
+import { useTexts } from '../../state/console.tsx'
+import { visible } from '../../ui/outside.ts'
+import type { Marks, OpenCase, ShownCase, ShownField } from '../words.ts'
+
+/** The words that a mark has for whoever hears the page. They are no part of the text, so they are in no text that somebody takes from it. */
+const NOTE = 'data-note'
+
+export function Marked({ text }: { text: Marks }) {
+  const { t } = useTexts()
+  return (
+    <bdi className="whitespace-pre-wrap wrap-anywhere">
+      {text.map(({ text: words, kind }, index) =>
+        kind === undefined ? (
+          <Fragment key={index}>{visible(words)}</Fragment>
+        ) : (
+          <mark key={index} className="rounded-full bg-info-tint box-decoration-clone px-1.5 py-0.5 text-info">
+            {visible(words)}
+            <span {...{ [NOTE]: '' }} className="sr-only">
+              {` (${t('caseTests.madeUp')})`}
+            </span>
+          </mark>
+        ),
+      )}
+    </bdi>
+  )
+}
+
+export interface LookProps {
+  open: OpenCase
+  /** On a page of its own. Beside a list it has its own height, so that what has to be said below it stays in view. */
+  isWhole: boolean
+  /** Somebody has marked these words with the mouse, the finger or the keyboard. */
+  onMark?(words: string): void
+}
+
+export function Look({ open: { shown, notes }, isWhole, onMark }: LookProps) {
+  const texts = useTexts()
+  const { t, language } = texts
+  const box = useRef<HTMLDivElement>(null)
+  const mark = useRef(onMark)
+  mark.current = onMark
+  useEffect(() => {
+    const heard = (): void => {
+      const words = box.current && wordsMarkedIn(box.current)
+      if (words) mark.current?.(words)
+    }
+    document.addEventListener('selectionchange', heard)
+    return () => document.removeEventListener('selectionchange', heard)
+  }, [])
+  const list = (all: string[]): string => new Intl.ListFormat(language, { type: 'conjunction' }).format(all)
+  return (
+    <div className="space-y-2">
+      <div ref={box} role="region" aria-label={t('caseTests.look')} tabIndex={0} className={`space-y-4 rounded-lg border border-control bg-paper px-3 py-2.5 text-label ${isWhole ? '' : 'max-h-96 overflow-y-auto overscroll-contain'}`}>
+        <Parts shown={shown} />
+      </div>
+      <p className="text-label text-secondary">{shown.replaced.length === 0 ? t('caseTests.replaced.none') : t('caseTests.replaced', { what: replacedText(shown.replaced, { t, list }) })}</p>
+      {notes.length > 0 && (
+        <ul className="list-disc space-y-0.5 ps-5 text-label">
+          {notes.map((note) => (
+            <li key={note}>{t(`caseTests.note.${note}`)}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** What is marked inside this box, without what stands there only for a screen reader. Null: nothing is. */
+export function wordsMarkedIn(box: Element): string | null {
+  const selection = document.getSelection()
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null
+  const range = selection.getRangeAt(0)
+  if (!box.contains(range.commonAncestorContainer)) return null
+  const part = range.cloneContents()
+  for (const note of part.querySelectorAll(`[${NOTE}]`)) note.remove()
+  return part.textContent.trim() || null
+}
+
+/** Drawn anew only when it changes: whoever writes below a long case does not wait for it. */
+const Parts = memo(function Parts({ shown }: { shown: ShownCase }) {
+  const { t } = useTexts()
+  const { input, files, recorded, documents, memory, kept, answers, end } = shown
+  const before = kept.filter(({ when }) => when === 'before')
+  const after = kept.filter(({ when }) => when === 'after')
+  return (
+    <>
+      <Part title={t('caseTests.part.input')} isEmpty={input.length === 0}>
+        <Fields fields={input} />
+      </Part>
+      <Part title={t('caseTests.part.files')} isEmpty={files.length === 0}>
+        {files.map(({ name, text }, index) => (
+          <Entry key={index} title={<Marked text={name} />}>
+            {text === null ? <Quiet>{t('caseTests.file.unread')}</Quiet> : <Marked text={text} />}
+          </Entry>
+        ))}
+      </Part>
+      <Part title={t('caseTests.part.documents')} isEmpty={documents.length === 0}>
+        {documents.map(({ title, text }, index) => (
+          <Entry key={index} title={<Marked text={title} />}>
+            <Marked text={text} />
+          </Entry>
+        ))}
+      </Part>
+      <Part title={t('caseTests.part.memory')} isEmpty={memory.length + before.length === 0}>
+        {memory.map(({ title, about, text }, index) => (
+          <Entry key={index} title={visible(title)} more={about && <Marked text={about} />}>
+            <Marked text={text} />
+          </Entry>
+        ))}
+        <Kept kept={before} />
+      </Part>
+      <Part title={t('caseTests.part.recorded')} isEmpty={recorded.length === 0}>
+        {recorded.map(({ title, asked, gave, refused }, index) => (
+          <Entry key={index} title={visible(title)}>
+            <Fields fields={asked} />
+            {gave !== null && (
+              <Answer>
+                <Quiet>{t('caseTests.recorded.gave')} </Quiet>
+                <Marked text={gave} />
+              </Answer>
+            )}
+            {refused !== null && <Answer>{t('caseTests.recorded.refused', { why: visible(refused) })}</Answer>}
+          </Entry>
+        ))}
+      </Part>
+      <Part title={t('caseTests.part.answers')} isEmpty={answers.length === 0}>
+        {answers.map(({ title, answer, value, reason }, index) => (
+          <Entry key={index} title={visible(title)} more={answer !== null && t(`caseTests.answer.${answer}`)}>
+            {value !== null && <Marked text={value} />}
+            {reason !== null && <Answer><Marked text={reason} /></Answer>}
+          </Entry>
+        ))}
+      </Part>
+      <Part title={t('caseTests.part.end')} isEmpty={false}>
+        <p>{end.result === null ? t('caseTests.end.none') : t('caseTests.end', { result: visible(end.result) })}</p>
+        {end.actions.map(({ title, times, fields }, index) => (
+          <Entry key={index} title={visible(title)} more={times > 1 && t('caseTests.times', { count: times })}>
+            <Fields fields={fields} />
+          </Entry>
+        ))}
+        <Kept kept={after} />
+      </Part>
+    </>
+  )
+})
+
+const Part = ({ title, isEmpty, children }: { title: string; isEmpty: boolean; children: ReactNode }) =>
+  isEmpty ? null : (
+    <section>
+      <h3 className="mb-1 font-semibold">{title}</h3>
+      <div className="space-y-2">{children}</div>
+    </section>
+  )
+
+/** One thing that happened: its name, and what stood in it. */
+const Entry = ({ title, more, children }: { title: ReactNode; more?: ReactNode; children: ReactNode }) => (
+  <div className="min-w-0">
+    <p className="wrap-anywhere">
+      <span className="font-medium">{title}</span>
+      {more && <span className="text-secondary"> · {more}</span>}
+    </p>
+    <div className="border-s-2 border-subtle ps-2.5">{children}</div>
+  </div>
+)
+const Answer = ({ children }: { children: ReactNode }) => <p className="mt-0.5">{children}</p>
+const Quiet = ({ children }: { children: ReactNode }) => <span className="text-secondary">{children}</span>
+
+function Kept({ kept }: { kept: ShownCase['kept'] }) {
+  return kept.map(({ name, value }, index) => (
+    <Entry key={index} title={visible(name)}>
+      <Marked text={value} />
+    </Entry>
+  ))
+}
+
+/** Each with its name. The only one that somebody has written needs none. */
+function Fields({ fields }: { fields: readonly ShownField[] }) {
+  if (fields.length === 0) return null
+  return (
+    <dl className="space-y-0.5">
+      {fields.map(({ name, value }, index) => (
+        <div key={index} className="flex flex-wrap gap-x-1.5">
+          <dt className="max-w-full text-secondary">
+            <Marked text={name} />
+            {':'}
+          </dt>
+          <dd className="min-w-0 max-w-full">
+            <Marked text={value} />
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}

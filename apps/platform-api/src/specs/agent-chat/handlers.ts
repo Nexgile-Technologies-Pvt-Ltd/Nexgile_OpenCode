@@ -26,11 +26,12 @@
  * item (`specs.project.view` on it); Unshare is the sharer's or `specs.project.manage`'s (403 otherwise). Share and
  * Unshare 60 an hour per person; Share is behind `specs.agent_chat_sharing`.
  */
-import { SPEC_MARKDOWN_CONTENT_TYPE, type SPECS_AGENT_CHAT_ROUTES } from '@nexgile/platform-client'
+import { SPEC_MARKDOWN_CONTENT_TYPE, type MODEL_WORDS_ROUTES, type SPECS_AGENT_CHAT_ROUTES } from '@nexgile/platform-client'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { wordsNow } from '../../modules/ai-settings/model-words.ts'
 import { contentDisposition } from '../../modules/storage/object-store.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { specsResolver } from '../authz.ts'
@@ -93,7 +94,7 @@ export const agentChatResource = (i: { params: { orgId: string; chatId: string }
 
 const chatActor = (actor: ReturnType<typeof actorOf>): ChatActor => ({ userId: actor.userId, ...(actor.meta ? { meta: actor.meta } : {}) })
 
-export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CHAT_ROUTES> {
+export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CHAT_ROUTES & Pick<typeof MODEL_WORDS_ROUTES, 'specs.modelWords.get'>> {
   // main.ts configures the process's environment (with the runner side); an app built without it uses its own deps
   let own: AgentChatEnv | null = null
   const envOf = (): AgentChatEnv => configuredAgentChatEnv() ?? (own ??= agentChatEnvOf(deps))
@@ -116,6 +117,16 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
       audit: null,
       async handle(ctx, { params }) {
         return agentModelsOf(orgScope(ctx).tx, params.projectId)
+      },
+    },
+
+    // CWK-7: what Recommended, Strong and Quick stand for, for the choice at an item, a run, an automation and a skill
+    'specs.modelWords.get': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return wordsNow(orgScope(ctx).tx)
       },
     },
 

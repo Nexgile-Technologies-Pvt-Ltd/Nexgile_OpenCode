@@ -11,8 +11,9 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ItemAttachmentsView, useItemAttachments } from '../items/ItemAttachments'
 import { recordingPath } from '../knowledge/FileRecording'
 import { knowledgeFilePath, testRunPath } from '../paths'
+import { clockOf } from '../clock'
 import { CodeLines } from '../sources/CodeLines'
-import { clockOf, dayWords, idOfRef, relationsOf, RESULT_KEYS, type WordsAt } from './connections-model'
+import { dayWords, idOfRef, relationsOf, RESULT_KEYS, type WordsAt } from './connections-model'
 import { useRead, WhenRead, type Reading } from './use-read'
 
 interface At {

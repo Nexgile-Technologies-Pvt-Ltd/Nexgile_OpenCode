@@ -14,10 +14,10 @@ function inForm(real: string, digits: string): string | null {
 }
 
 /**
- * `K-0001` for `K-4711`. The digits count, the last one first. `keepsLetters`: the letters in front say what it is, as in `INV-2071`, and nobody's
- * name. Otherwise they count too.
+ * `K-0001` for `K-4711`. The digits count, the last one first. Of so many places at the beginning (`keeps`) the letters stay: they say what it is, as in `INV-2071`, and
+ * nobody's name. The other letters count too.
  */
-export function numberLike(real: string, count: number, keepsLetters: boolean): string {
+export function numberLike(real: string, count: number, keeps: number): string {
   const places = [...real]
   let left = count
   const isWhole = /^\d+$/.test(real)
@@ -26,7 +26,7 @@ export function numberLike(real: string, count: number, keepsLetters: boolean): 
     if (/\d/.test(place)) {
       places[at] = String(left % 10)
       left = Math.floor(left / 10)
-    } else if (/\p{L}/u.test(place) && !keepsLetters) {
+    } else if (/\p{L}/u.test(place) && at >= keeps) {
       const letter = String.fromCharCode(65 + ((23 + left) % 26))
       left = Math.floor(left / 26)
       places[at] = place === place.toLowerCase() && place !== place.toUpperCase() ? letter.toLowerCase() : letter
@@ -65,7 +65,7 @@ export function cardLike(real: string, count: number): string {
 export function ibanLike(real: string, count: number): string {
   const compact = real.replace(/[\s-]/g, '').toUpperCase()
   const country = compact.slice(0, 2)
-  const account = numberLike(compact.slice(4), count, false)
+  const account = numberLike(compact.slice(4), count, 0)
   const digits = [...`${account}${country}00`].map((letter) => (/\d/.test(letter) ? letter : String(letter.charCodeAt(0) - 55))).join('')
   const made = `${country}${String(98n - (BigInt(digits) % 97n)).padStart(2, '0')}${account}`
   let at = 0

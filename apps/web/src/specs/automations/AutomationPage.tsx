@@ -39,6 +39,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_SECTION } from '../components/specs-styles'
 import { hostedRepositories } from '../database/model'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useModelWords } from '../model-words/use-model-words'
 import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath, automationsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -289,6 +290,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const { session } = useSession()
   const me = session?.user.id ?? ''
   const rights = rightsOf(project.myRole)
+  const modelWords = useModelWords(client, org.orgId, project.id)
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [form, setForm] = useState<AutomationFormState | null>(null)
   const draft = form?.draft ?? null
@@ -620,6 +622,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
                 releaseBranches={choices.releaseBranches}
                 skills={choices.skills}
                 knowledgeFiles={choices.knowledgeFiles}
+                modelWords={modelWords}
                 toolProblem={toolProblem}
                 busy={busy}
                 isNew={automation === null}

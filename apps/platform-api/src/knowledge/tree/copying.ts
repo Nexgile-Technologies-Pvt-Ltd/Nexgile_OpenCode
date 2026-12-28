@@ -30,6 +30,7 @@ import { hiddenFolders } from '../readers/folders.ts'
 import { freeName } from '../sources.ts'
 import { recordTogether } from './deletions.ts'
 import { inside } from './inside.ts'
+import { limitedAmong, pagesAbove } from './limited.ts'
 import { freeFolderName, renameFolderOf } from './page-folder.ts'
 import { checkFolders, isConnected, placeFor, refuse, roomFor } from './place.ts'
 import { placeTree, readItem, type PlaceFolder } from './store.ts'
@@ -102,13 +103,6 @@ async function rowsOf(tx: OrgTx, ids: readonly string[]): Promise<Row[]> {
     where f.org_id = ${tx.orgId} and f.id = any(${uuids(ids)}::uuid[]) and f.status <> 'deleted' order by f.id`
 }
 
-/** Those of the pages and files that only some people of the project may open, because they belong to a list that is limited. */
-async function limitedAmong(tx: OrgTx, ids: readonly string[]): Promise<Set<string>> {
-  const rows = await tx.named('knowledge.tree.limited_among')<{ id: string }>`
-    select distinct x.id from demand_lists l cross join lateral unnest(l.file_ids) x (id) where l.org_id = ${tx.orgId} and l.is_limited and x.id = any(${uuids(ids)}::uuid[])`
-  return new Set(rows.map((r) => r.id))
-}
-
 /** What is written in the page, or null when it cannot go yet. */
 async function pageOf(tx: OrgTx, row: Row, isLocked: boolean): Promise<Copied['page']> {
   if (row.documentId === null || row.isRefused) return null
@@ -138,7 +132,7 @@ async function plan(tx: OrgTx, ctx: KnowledgeContext, projectId: string | null, 
   const closedFolders = await hiddenFolders(tx, projectId)
   const rows = await rowsOf(tx, from.files.map((f) => f.id))
   // a page that only some people may open keeps what is below it for them; the copy goes no further than that
-  const pagesThere = [...(into === null ? [] : tree.path(into).flatMap((f) => f.pageId ?? [])), ...(below === null ? [] : [below.id])]
+  const pagesThere = [...pagesAbove(tree, into), ...(below === null ? [] : [below.id])]
   const limited = await limitedAmong(tx, [...from.above, ...rows.map((r) => r.id)])
   if (from.above.some((id) => limited.has(id) && !pagesThere.includes(id))) throw refuse('limited', 'It is below a page that only some people may open, so it is copied only to a place below that page.')
 

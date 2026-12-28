@@ -223,5 +223,27 @@ Goods that arrive broken are refunded in full, also after 30 days. The customer 
             answers=[testing.answer("action", "no", by=LEAD, reason="The delay was agreed.")],
             expect=testing.expect(state="failed", actions=[testing.happened(book_large_refund, 0)]),
         ),
+        testing.package_test(
+            "a-talk-about-a-refund",
+            refunds,
+            title="Somebody asks for the rules, hands in a note, and then wants the money back",
+            person=testing.person("mia", roles=[EMPLOYEE]),
+            start=invoices("INV-1", "480.00"),
+            chat=[
+                testing.said("What are the rules when a customer sends something back?", has=["30 days"], sources=[find_rules]),
+                testing.said(
+                    "Here is the note of the customer.",
+                    files=[{"name": "note.txt", "text": "The chair of the invoice INV-1 is damaged. I sent it back."}],
+                ),
+                testing.said(
+                    "Please refund it.",
+                    has_not=["cannot", "500"],
+                    sources=[get_invoice],
+                    judge=["Does the answer say how much was booked?"],
+                ),
+            ],
+            answers=[testing.answer("answer", "yes", by=EMPLOYEE)],
+            expect=testing.expect(state="done", actions=[testing.happened(book_refund, 1)]),
+        ),
     ],
 )

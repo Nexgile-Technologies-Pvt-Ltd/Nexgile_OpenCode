@@ -56,7 +56,7 @@ export interface HandoffWorld {
   /** What the runner got to start and to go on with. */
   starts: StartWorkItemThreadRequest[]
   config: HandoffConfig
-  flags: Record<'specs.run_in_cloud' | 'specs.contracts' | 'specs.run_steps' | 'specs.run_check' | 'specs.knowledge' | 'specs.tests', boolean>
+  flags: Record<'specs.run_in_cloud' | 'specs.contracts' | 'specs.run_steps' | 'specs.run_check' | 'specs.knowledge' | 'specs.tests' | 'specs.model_words', boolean>
   /** What the fake runner answers the start with instead of a thread. */
   answer: { start: ((req: StartWorkItemThreadRequest) => unknown) | null }
   app(): WorldApp
@@ -162,7 +162,7 @@ export async function handoffWorld(tag: string): Promise<HandoffWorld> {
   runner.onCall('threads:stopThread', () => undefined)
 
   const config: HandoffConfig = { defaultBudgetUsd: 5, maxBudgetUsd: 50, personRunsPerHour: 1000, activePerOrg: 1000, orgDailyBudgetUsd: 1_000_000 }
-  const flags: HandoffWorld['flags'] = { 'specs.run_in_cloud': true, 'specs.contracts': true, 'specs.run_steps': true, 'specs.run_check': true, 'specs.knowledge': true, 'specs.tests': true }
+  const flags: HandoffWorld['flags'] = { 'specs.run_in_cloud': true, 'specs.contracts': true, 'specs.run_steps': true, 'specs.run_check': true, 'specs.knowledge': true, 'specs.tests': true, 'specs.model_words': true }
   const pulls: HandoffWorld['pulls'] = Object.assign(new Map<number, HostPullRequest>(), { fails: [], writes: 0 })
   const answered = () => {
     const err = pulls.fails.shift()

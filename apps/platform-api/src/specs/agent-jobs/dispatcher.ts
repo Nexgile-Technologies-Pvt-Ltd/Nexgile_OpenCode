@@ -47,6 +47,7 @@ import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeIn
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
 import { keptAmong, noteFiles } from '../../knowledge/labels/kept.ts'
 import { modelOfConnection } from '../../knowledge/labels/model.ts'
+import { modelByWord, type NamedModel } from '../agent-chat/models.ts'
 import { askableSystems, systemsForPrompt, systemsOn } from '../../knowledge/systems/service.ts'
 import { KNOWLEDGE_OUTLINE_FLAG } from '../../knowledge/outline/switch.ts'
 import { trustOn } from '../../knowledge/trust/switch.ts'
@@ -446,14 +447,20 @@ async function dispatchJob(payload: Record<string, unknown>, ctx: JobContext): P
       const facts = narrowFacts(await projectRunnerFacts(tx, job.projectId, opensOnDemand(env.flagEnabled, orgId)), job.source === 'person' ? scope : null)
       let plan: AgentJobRequestPlan
       let model: ModelReader
+      let byWord: NamedModel | null
       try {
         const specsTools = await specsToolsOf(env, tx, job)
         // GRN-6.2: a draft or refine is asked where it had to guess while `specs.agent_job_guesses` is on for the person who asked
         const guesses = Boolean(kind.takesSources && job.requestedBy && env.flagEnabled('specs.agent_job_guesses', { orgId: job.orgId, userId: job.requestedBy }))
         // SRC-6: what the prompt says of files is what that person may read of them; SRC-15: and what this model may have
-        model = await modelOfConnection(tx, readiness.hostedModel === 'in_use' ? HOSTED_RUNNER_SLUG : undefined)
+        const onHosted = readiness.hostedModel === 'in_use'
+        const modelWords = env.flagEnabled('specs.model_words', { orgId, userId: askedBy })
+        // CWK-7: there is one Nexgile model only
+        byWord = job.modelWord && modelWords && !onHosted ? await modelByWord(tx, job.projectId, { word: job.modelWord, work: kind.work ?? 'other' }) : null
+        model = await modelOfConnection(tx, onHosted ? HOSTED_RUNNER_SLUG : byWord?.llmConnection)
         plan = await tx.readForModel(model, () => tx.readFilesAs({ userId: askedBy }, async () => kind.buildRequest(tx, job, {
           repositoryAvailable: facts.repositoryIds.length > 0,
+          modelWords,
           openOnDemand: facts.unreadNames.length === 0,
           specsTools,
           sources: await sourcesOf(env, tx, job, specsTools),
@@ -485,7 +492,7 @@ async function dispatchJob(payload: Record<string, unknown>, ctx: JobContext): P
         { kind: WATCHDOG_JOB, payload: { jobId, deadline }, dedupeKey: `agent-job-watchdog:${jobId}:${wait}:${ctx.attempt}`, maxAttempts: 3, runAt: new Date(deadline) },
         tx,
       )
-      return { kind: 'go', job: { ...job, status: 'dispatched' }, plan, model, ...facts, ...(readiness.hostedModel === 'in_use' ? { hostedModel: true } : {}) }
+      return { kind: 'go', job: { ...job, status: 'dispatched' }, plan: byWord && !plan.model ? { ...plan, model: byWord } : plan, model, ...facts, ...(readiness.hostedModel === 'in_use' ? { hostedModel: true } : {}) }
     },
     { name: 'specs.agent_jobs.dispatch' },
   )

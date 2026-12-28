@@ -171,6 +171,7 @@
 .run-step:is([data-state=waits], [data-state=not_possible], [data-state=stopped]) .run-step-icon { background: var(--fill-pressed); color: var(--text-secondary); }
 .run-step[data-state=failed] .run-step-icon { background: var(--destructive-tint); color: var(--destructive-text); }
 .run-step[data-state=failed] .run-step-reason { color: var(--destructive-text); }
+.run-step-models { display: flex; flex-wrap: wrap; gap: 0 .875rem; color: var(--text-secondary); }
 .run-step-state { display: inline-flex; flex: none; padding-block-start: .125rem; }
 .run-tried,
 .run-left-line {

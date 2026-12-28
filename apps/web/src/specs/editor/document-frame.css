@@ -335,6 +335,8 @@
 .frame-agent-seat { min-height: 0; flex: 1; }
 .frame-agent > [data-frame-slot] { max-height: 50%; flex: none; overflow: auto; scrollbar-width: thin; }
 .frame-agent > [data-frame-slot]:empty { display: none; }
+/* What a meeting decided is what the person came for (KNW-4); a chat about it keeps its box */
+.frame-agent > [data-frame-slot]:has(> .meeting-panel) { max-height: 68%; }
 
 .frame-agent-job {
   position: relative;

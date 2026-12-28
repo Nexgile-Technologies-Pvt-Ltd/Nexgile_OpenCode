@@ -31,6 +31,7 @@ import {
   type AgentPromptToolPolicy,
   type AutomationActionType,
   type GitProvider,
+  type ProjectModelWords,
   type ReleaseBranch,
   bodyTemplateIsJson,
   isPhaseTriggerType,
@@ -40,6 +41,8 @@ import { ROLE_KEYS } from '../components/parts'
 import { SPECS_SECTION } from '../components/specs-styles'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ITEM_TYPE_KEYS, STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
+import { mayChooseModel } from '../model-words/model-words'
+import { ModelWordSelect } from '../model-words/ModelWordSelect'
 import {
   ACTION_TYPE_KEYS,
   AUTOMATABLE_JOB_KINDS,
@@ -83,6 +86,7 @@ import {
   bodyIsMessage,
   MESSAGE_SYSTEMS,
   messagePatch,
+  modelIsSaidBy,
   phasesOf,
   SLACK_WEBHOOK_HOST,
   type MessageSystem,
@@ -121,6 +125,8 @@ export interface AutomationFormProps {
   skills?: readonly AutomationSkill[] | null
   /** SYNC-5: the knowledge files an agent prompt may check against (null while they are read, or when they could not be). */
   knowledgeFiles?: readonly KnowledgeFileOption[] | null
+  /** CWK-7: what stands behind Recommended, Strong and Quick; null: no choice of a model. */
+  modelWords?: ProjectModelWords | null
   /** AUTO-1.3: the tool the server refused at Allow (the person it runs as may not make that write). */
   toolProblem?: string | null
   /** SGN-4.2: the project is a programme, which has tools of its own. */
@@ -498,6 +504,12 @@ function MessageButtons({ draft: d, uid, disabled, mayAllowHosts, onChange: set 
   )
 }
 
+/** CWK-7: the entry for "nobody chose one here", where a skill or an item says it. */
+const MODEL_SAID_BY = {
+  skill: { label: 'specs.automations.editor.modelOfSkill', hint: 'specs.automations.editor.modelOfSkillHint' },
+  item: { label: 'specs.automations.editor.modelOfItem', hint: 'specs.automations.editor.modelOfItemHint' },
+} as const
+
 export function AutomationForm(p: AutomationFormProps) {
   const { t, i18n } = useTranslation()
   const uid = useId()
@@ -505,6 +517,8 @@ export function AutomationForm(p: AutomationFormProps) {
   const off = !p.canManage || p.busy
   const followed = followedSkill(p.draft.agentSkill, p.skills ?? [])
   const risky = off || !p.canSetRisky
+  const modelWords = p.modelWords ?? null
+  const saidBy = modelIsSaidBy(d)
   // what fires a schedule, a push or a bug names no spec or document, so an agent job on one is given its own
   const needs = draftJobNeeds(d)
   const problem = (f: FieldKey) => {
@@ -715,6 +729,20 @@ export function AutomationForm(p: AutomationFormProps) {
               <Check id={`${uid}-item`} field="useTriggerWorkItem" label={t('specs.automations.editor.useTriggerWorkItem')} hint={t('specs.automations.editor.useTriggerWorkItemHint')} checked={d.useTriggerWorkItem} disabled={off} onChange={(v) => set({ useTriggerWorkItem: v })} />
             )}
           </>
+        )}
+        {d.actionType !== 'webhook' && mayChooseModel(modelWords) && (
+          <div className="flex flex-col gap-1.5" data-automation-field="modelWord">
+            <ModelWordSelect
+              id={`${uid}-model`}
+              value={d.modelWord || (saidBy ? null : 'recommended')}
+              words={modelWords}
+              unset={saidBy ? { label: t(MODEL_SAID_BY[saidBy].label), hint: t(MODEL_SAID_BY[saidBy].hint) } : undefined}
+              disabled={off}
+              selectClass={`h-9 border-border ${INPUT}`}
+              hintClass="text-label-sm text-foreground/65"
+              onChange={(word) => set({ modelWord: word ?? '' })}
+            />
+          </div>
         )}
         {d.actionType === 'webhook' && (
           <>

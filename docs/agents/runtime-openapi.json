@@ -21148,7 +21148,7 @@
     "/api/v1/areas/{area}/case-tests": {
       "get": {
         "operationId": "case_tests.list",
-        "summary": "The tests that were made out of cases of this area, the newest first, 50 at a time: who made each one, who agreed to it, and whether Studio has it.",
+        "summary": "The tests that were made out of cases of this area, the newest first, 50 at a time, all or those of a state or a case: who made each one, who agreed to it, and whether Studio has it.",
         "description": "Needs the role operator or auditor in the area. Only where the area has \"quality\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -21174,6 +21174,17 @@
             }
           },
           {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
             "name": "before",
             "in": "query",
             "required": false,
@@ -21191,6 +21202,9 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "timeZone": {
+                      "type": "string"
+                    },
                     "caseTests": {
                       "type": "string",
                       "enum": [
@@ -21481,6 +21495,7 @@
                     }
                   },
                   "required": [
+                    "timeZone",
                     "caseTests",
                     "tests",
                     "next",
@@ -21816,6 +21831,9 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "timeZone": {
+                      "type": "string"
                     },
                     "revision": {
                       "type": "integer",
@@ -23170,6 +23188,7 @@
                     "agreed",
                     "waits",
                     "sentAt",
+                    "timeZone",
                     "revision",
                     "may",
                     "words",

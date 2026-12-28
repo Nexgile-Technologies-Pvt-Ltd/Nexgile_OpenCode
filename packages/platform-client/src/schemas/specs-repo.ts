@@ -107,6 +107,11 @@ export const CreateSpecExportBody = z.strictObject({
   specIds: z.array(Id).min(1).max(REPO_SYNC_LIMITS.specsPerTransfer).optional(),
   /** Also the project's product, steering and system design documents and its skills (SSK-1: `.nexgile/skills/<name>/SKILL.md`). */
   includeProjectDocuments: z.boolean().optional(),
+  /**
+   * KNW-2: also the pages of Knowledge that everybody of the project may open, as folders with an `index.md` under `.nexgile/knowledge/`.
+   * Uploaded files stay in Knowledge.
+   */
+  includeKnowledge: z.boolean().optional(),
   /** The branch the pull request is opened against; the repository's default branch when left out. */
   baseBranch: BranchName.optional(),
   /** The pull request's title; `Specs: <names>` when left out. */
@@ -150,6 +155,7 @@ export const SpecExport = z.strictObject({
   repository: z.string().min(1).max(300),
   specIds: z.array(Id),
   includeProjectDocuments: z.boolean(),
+  includeKnowledge: z.boolean(),
   baseBranch: z.string().min(1).max(255),
   branch: z.string().min(1).max(255).nullable(),
   pullRequest: z.strictObject({ number: z.number().int().min(1), url: z.string().min(1).max(500) }).nullable(),
@@ -380,6 +386,8 @@ export const SpecRepoStatusList = z.strictObject({ repositories: z.array(SpecRep
 export type SpecRepoStatusList = z.infer<typeof SpecRepoStatusList>
 
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
+/** KNW-2: with `knowledge=true` the zip has the pages of Knowledge that everybody in the project may open, below `.nexgile/knowledge/`. */
+const ProjectArchiveQuery = AcceptRestrictedQuery.extend({ knowledge: z.enum(['true', 'false']).optional() })
 const SpecParams = z.strictObject({ orgId: Id, specId: Id })
 const ExportParams = z.strictObject({ orgId: Id, exportId: Id })
 const ImportParams = z.strictObject({ orgId: Id, importId: Id })
@@ -418,13 +426,13 @@ export const SPECS_REPO_ROUTES = {
     auth: 'session',
     scope: 'org',
   }),
-  /** Every spec of the project and its product and steering documents, as a zip (`<project key>.zip`). */
+  /** Every spec of the project and its product and steering documents, and with `knowledge` the pages of Knowledge (KNW-2, as in an export), as a zip (`<project key>.zip`). */
   'specs.archives.project': defineRoute({
     id: 'specs.archives.project',
     method: 'GET',
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/archive.zip',
     params: ProjectParams,
-    query: AcceptRestrictedQuery,
+    query: ProjectArchiveQuery,
     response: { kind: 'stream', contentTypes: [SPEC_ZIP_MEDIA_TYPE] },
     auth: 'session',
     scope: 'org',

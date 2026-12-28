@@ -8,7 +8,7 @@ import { type ChatAgent, chatWorkflowId } from '@nexgile/agent-spec/chats'
 import { type AgentPackage, durationMs } from '@nexgile/agent-spec/schema'
 import { type BudgetStop, OverBudget, toldOf } from '../budgets/index.ts'
 import { harmDesk } from '../content-checks/harm/desk.ts'
-import { type ContentNote, saysSomething } from '../content-checks/note.ts'
+import type { ContentNote } from '../content-checks/note.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { CannotRun, type ChatTurn, inputOfTurn } from '../interpreter/index.ts'
@@ -31,6 +31,7 @@ import { digestOf, type Handed, handedIn, placesOf, saidFiles } from './handed.t
 import { approvalPart, askedOfTurns, questionPart } from './asked.ts'
 import { Eyes, wordsOf } from './eyes.ts'
 import { FIND_AT_ONCE, FIND_FOR_MS, foundIn, wordsOfSearch } from './find.ts'
+import { type CheckedMessage, checkMessage, type HeldMessage, saidOf, tooMany, wrongText } from './message.ts'
 import { problemOfAnswer, STOPPED } from './sentences.ts'
 import { shownOf } from './shown.ts'
 import { mayTryAgain, stateOf } from './states.ts'
@@ -65,15 +66,6 @@ interface Answering {
   agent: ChatAgent
   deadlineMs: number
   keepMs: number
-}
-
-/** A message that may go in, with the signs of what the area hides. */
-interface Checked {
-  text: string
-  files: SaidFile[]
-  before: SaidBefore[]
-  note: ContentNote | null
-  hides: boolean
 }
 
 export class Conversations {
@@ -129,7 +121,7 @@ export class Conversations {
     if (begun) return !begun.turn ? NO_SUCH_CONVERSATION : begun.row.package === name && begun.row.agent === agent ? this.sameAgain(begun.row.id, begun.turn, text, handed) : OTHER_MESSAGE
     if (!active || !isOpenTo(active, person)) return NO_SUCH_AGENT
     if (active.releaseState !== 'installed') return RELEASE_REVOKED
-    const wrong = wrongText(text, handed, before)
+    const wrong = handed.refusal ?? wrongText(text, handed.ids.length + (before?.length ?? 0))
     if (wrong) return wrong
     const brought = headersOfStart(this.options.passesOn?.(areaId) ?? [], request.headers)
     if ('wrong' in brought) return refused('header_wrong', brought.wrong.message)
@@ -142,7 +134,7 @@ export class Conversations {
     const checked = await this.check(areaId, caseId, text, { files: saidFiles(handed), before, by: { person: person.id, agent }, passOn })
     // of a conversation that did not come into being, nothing stays
     const forget = async (...parts: Uint8Array[]): Promise<void> => {
-      if ('hides' in checked ? checked.hides : checked.found) await store.inArea(areaId, (tx) => forgetHiddenValues(tx, caseId), 'conversations.forget')
+      if (checked.hides) await store.inArea(areaId, (tx) => forgetHiddenValues(tx, caseId), 'conversations.forget')
       if (parts.some(isElsewhere)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
     }
     if ('refusal' in checked) {
@@ -193,7 +185,7 @@ export class Conversations {
     if (same) return this.sameAgain(conversation, same, text, handed)
     if (row.state === 'ended') return ENDED
     if (!active || !isOpenTo(active, person)) return NO_MORE_TALKS
-    const wrong = wrongText(text, handed, before)
+    const wrong = handed.refusal ?? wrongText(text, handed.ids.length + (before?.length ?? 0))
     if (wrong) return wrong
     const brought = headersOfStart(this.options.passesOn?.(areaId) ?? [], request.headers)
     if ('wrong' in brought) return refused('header_wrong', brought.wrong.message)
@@ -276,26 +268,17 @@ export class Conversations {
     return read(await releases.load(areaId, active.releaseDigest), row.agent, active.releaseId, active.releaseDigest) ?? RELEASE_UNUSABLE
   }
 
-  /** The names of files are words of the person too. What stands in a file is checked when the agent reads it. `by`: it is a message, and not the name that somebody gives to a conversation. */
-  private async check(areaId: string, caseId: string, said: string, { files = [], before = [], isAgain = false, hasHidden = false, by, passOn = {} }: { files?: readonly SaidFile[]; before?: readonly SaidBefore[]; isAgain?: boolean; hasHidden?: boolean; by?: { person: string; agent: string }; passOn?: PassedOn } = {}): Promise<Checked | { refusal: TalkRefused; found: boolean }> {
-    const given = { text: said, files: files.map(({ name }) => name), before: before.map(({ by, at, text }) => ({ by, at, text })) }
-    const { value, ...note } = await this.options.content.check({ areaId, caseId, place: 'input', value: files.length === 0 && before.length === 0 ? said : given, ...(by && { about: { agent: by.agent } }) })
-    const hides = hasHidden || note.found.length > 0
-    // what others wrote there is no reason to refuse the question of this person. Then the agent hears only that something is left out
-    if (before.length > 0 && !isAgain && (note.verdict === 'refuse' || (note.harms ?? []).some(({ rule }) => rule === 'refuse'))) return this.check(areaId, caseId, said, { files, before: [{ ...NOT_LET_IN, at: before[0]!.at }], isAgain: true, hasHidden: hides, by, passOn })
-    const harms = (note.harms ?? []).filter(({ rule }) => rule === 'refuse')
-    if (harms.length > 0) {
-      const { store, clock, harm = harmDesk() } = this.options
-      if (by) await store.inArea(areaId, (tx) => tellOfRefused(tx, { from: { agent: by.agent }, by: by.person, harms, tells: harm.tells(areaId), at: clock.now() }), 'conversations.harm')
-      return { found: hides, refusal: refused('content_refused', harm.answer(areaId, harms, said)) }
+  /** `by`: it is a message, and not the name that somebody gives to a conversation. */
+  private async check(areaId: string, caseId: string, said: string, { files, before, by, passOn = {} }: { files?: readonly SaidFile[]; before?: readonly SaidBefore[] | undefined; by?: { person: string; agent: string }; passOn?: PassedOn | undefined } = {}): Promise<CheckedMessage | HeldMessage> {
+    const { store, clock, content, harm = harmDesk() } = this.options
+    const checked = await checkMessage({ content, harm }, { areaId, caseId, text: said, ...(files && { files }), ...(before && { before }), ...(by && { agent: by.agent }) })
+    if ('refusal' in checked) {
+      const { harms } = checked
+      if (by && harms.length > 0) await store.inArea(areaId, (tx) => tellOfRefused(tx, { from: { agent: by.agent }, by: by.person, harms, tells: harm.tells(areaId), at: clock.now() }), 'conversations.harm')
+      return checked
     }
-    if (note.verdict === 'refuse') {
-      return { found: hides, refusal: refused('content_refused', note.refusedBy ? `The check "${note.refusedBy.name}" does not let this message in: ${note.refusedBy.reason}` : 'The rules of this area do not let this message in. It holds something that must not be written here.') }
-    }
-    const hidden = await hiddenHeader(this.options.content, { areaId, caseId }, passOn)
-    if (hidden) return { found: true, refusal: refused('header_wrong', hidden.message) }
-    const { text, files: names, before: read } = typeof value === 'string' ? { text: value, files: [], before: [] } : (value as typeof given)
-    return { text, files: files.map((file, index) => ({ ...file, name: names[index]! })), before: read, hides, note: saysSomething(note) ? note : null }
+    const hidden = await hiddenHeader(content, { areaId, caseId }, passOn)
+    return hidden ? { hides: true, harms: [], refusal: refused('header_wrong', hidden.message) } : checked
   }
 
   /** The names under which this message can stand in the database, that of the current key first. Without a name, it is another message each time. */
@@ -762,20 +745,7 @@ const ENDED = refused('ended', 'This conversation has ended. Begin a new one.')
 const OTHER_MESSAGE = refused('other_message', 'This Idempotency-Key came with another message before. A new message needs a new one.')
 const NOT_AGAIN = refused('not_failed', 'This answer cannot be tried again. Send your message once more.')
 const NOT_FAILED = refused('not_failed', 'There is nothing to try again: only the last message can be, when its answer has failed.')
-const tooMany = (most: number): TalkRefused => refused('too_many_messages', `A conversation with this agent has at most ${most === 1 ? 'one message' : `${most} messages`}. Begin a new one.`)
 
-function wrongText(text: string, handed: Handed, before: readonly SaidBefore[] = []): TalkRefused | null {
-  if (text.length > MOST_CHARACTERS) return refused('too_long', `A message has at most ${MOST_CHARACTERS.toLocaleString('en')} characters, and this one has ${text.length.toLocaleString('en')}.`)
-  if (handed.refusal) return handed.refusal
-  // also characters that nobody sees
-  if (handed.ids.length === 0 && before.length === 0 && !/[^\s\p{Cf}\p{Cc}]/u.test(text)) return refused('empty', 'The message is empty.')
-  return null
-}
-
-/** In the place of messages of others that the rules of the area do not let in. */
-const NOT_LET_IN = { by: 'The rules of this area', text: 'The messages before this one are left out here.' }
-
-const saidOf = ({ text, files, before }: Checked): SaidText => ({ text, ...(files.length > 0 && { files }), ...(before.length > 0 && { before }) })
 const filesOf = ({ ids }: Handed): Pick<ChatTurn, 'files'> => (ids.length === 0 ? {} : { files: ids })
 const isOpenTo = ({ openTo }: Pick<ReadyChatAgent, 'openTo'>, { roles }: Talker): boolean => [...roles].some((role) => openTo.includes(role))
 const isOf = ({ personId, state }: Pick<ConversationRow, 'personId' | 'state'>, person: string): boolean => personId === person && state !== 'deleting'

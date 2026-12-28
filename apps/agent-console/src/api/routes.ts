@@ -2696,17 +2696,19 @@ export interface ApiRoutes {
       revision: number
     }
   }
-  /** The tests that were made out of cases of this area, the newest first, 50 at a time: who made each one, who agreed to it, and whether Studio has it. */
+  /** The tests that were made out of cases of this area, the newest first, 50 at a time, all or those of a state or a case: who made each one, who agreed to it, and whether Studio has it. */
   'case_tests.list': {
     params: {
       area: string
     }
     query: {
       state?: "draft" | "asked" | "agreed" | "sent"
+      search?: string
       before?: string
     }
     body: undefined
     answer: {
+      timeZone: string
       caseTests: "on" | "off" | "no_studio"
       tests: Array<{
         id: string
@@ -2804,6 +2806,7 @@ export interface ApiRoutes {
       } | null
       waits: string | null
       sentAt: string | null
+      timeZone: string
       revision: number
       may: Array<"change" | "agree" | "return" | "withdraw">
       words: "shown" | "hidden" | "others_data"

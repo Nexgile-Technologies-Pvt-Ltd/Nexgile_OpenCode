@@ -75,6 +75,7 @@
  * - what the agents of an organisation may spend and do at once (`AGENT_LIMITS_ROUTES`);
  * - the people and groups of a company's directory, over SCIM 2.0 (`DIRECTORY_ROUTES`);
  * - an organisation's shared AI connections and policies for its cloud workspaces (`AI_SETTINGS_ROUTES`, WEB-17);
+ * - the three words that stand for its models, Recommended, Strong and Quick (`MODEL_WORDS_ROUTES`, CWK-7);
  * - Studio, where teams of business agents are built (`STUDIO_ROUTES`, `STUDIO_ACTIONS`, STU-1);
  * - the Specs MCP endpoint (`MCP_ROUTES`, HND-01); its tools' schemas are in `@nexgile/platform-client/mcp-tools`.
  * The runner's internal API lives in the `@nexgile/platform-client/internal` subpath.
@@ -161,6 +162,7 @@ export * from './schemas/home.ts'
 export * from './schemas/setup-handovers.ts'
 export * from './schemas/mcp.ts'
 export * from './schemas/members.ts'
+export * from './schemas/model-words.ts'
 export * from './schemas/notifications.ts'
 export * from './schemas/usage.ts'
 export * from './schemas/api-tokens.ts'

@@ -4,7 +4,7 @@
  * keyboard, saving): `apps/web/e2e/specs/specs-item-screen.e2e.ts`.
  */
 import { describe, expect, test } from 'bun:test'
-import type { LineTests, WorkItemComment, WorkItemDependency, WorkItemDetail, WorkItemStatusList, WorkItemTicket } from '@nexgile/platform-client'
+import type { LineTests, ProjectModelWords, WorkItemComment, WorkItemDependency, WorkItemDetail, WorkItemStatusList, WorkItemTicket } from '@nexgile/platform-client'
 import { ALLOWED, en, project, render, textOf } from '../../__tests__/fixtures'
 import { fieldsToAdd, ITEM_FIELDS, isEmptyItem, shownFields, statesByNext, withChange } from '../item-fields'
 import { ITEM_FIELD_NAMES } from '../ItemFields'
@@ -40,6 +40,7 @@ function screen(item: WorkItemDetail, more: Partial<ItemScreenProps> = {}): stri
       comments={[]}
       people={people}
       phases={phases}
+      modelWords={null}
       me={ME}
       now={Date.parse('2026-12-01T12:00:00.000Z')}
       sending={null}
@@ -75,6 +76,26 @@ const rowsOf = (html: string) => [...html.matchAll(/data-item-field-row="([^"]+)
 const attributes = (html: string, name: string) => [...html.matchAll(new RegExp(`${name}="([^"]*)"`, 'g'))].map((m) => m[1]!)
 
 describe('the fields of an item', () => {
+  test('CWK-7: the model stands between the phase and what it waits for, as a word; where all words mean one model it does not', () => {
+    const modelWords: ProjectModelWords = { canChoose: true, isSet: false, words: { recommended: { model: 'gpt-5.5', connectionName: 'Key', insteadOf: null }, strong: { model: 'gpt-5.5-pro', connectionName: 'Key', insteadOf: null }, quick: { model: 'gpt-5.5-mini', connectionName: 'Key', insteadOf: null } } }
+    const item = bare({ phaseId: 'ph-1', waitsFor: [waitsFor('NEX-1')] })
+    expect(rowsOf(screen(item, { modelWords }))).toEqual(['phase', 'model', 'waitsFor'])
+    const selected = (html: string) => /data-item-field="model"[^]*?<option value="([^"]+)" selected=""/.exec(html)?.[1]
+    expect([undefined, 'recommended', 'strong', 'quick'].map((model) => selected(screen({ ...item, ...(model ? { model: model as 'strong' } : {}) }, { modelWords })))).toEqual(['recommended', 'recommended', 'strong', 'quick'])
+    // The model's name is in the tooltip and nowhere else
+    const strong = screen({ ...item, model: 'strong' }, { modelWords })
+    expect(strong).toContain('title="gpt-5.5-pro"')
+    expect(textOf(strong)).not.toContain('gpt')
+    // A Viewer reads it
+    const read = screen({ ...item, model: 'quick' }, { modelWords, project: VIEWER })
+    expect(read).toContain('data-item-field-text="model"')
+    expect(read).not.toContain('data-item-field="model"')
+    for (const none of [null, { ...modelWords, canChoose: false }]) expect(rowsOf(screen({ ...item, model: 'strong' }, { modelWords: none }))).toEqual(['phase', 'waitsFor'])
+    // A change shows before it is stored, and one that was refused says what was chosen
+    expect(withChange(item, { model: 'quick' }, { people: [], statuses: null }).model).toBe('quick')
+    expect(refusedWords({ model: 'quick' }, item, { people: [], statuses: null, phases: [] }, en)).toEqual([{ name: 'Model', value: 'Quick' }])
+  })
+
   test('only those with a value are shown, in one order; the others can be added', () => {
     const four = bare({ assigneeId: OTHER, assigneeName: 'Ola Other', priority: 'high', phaseId: 'ph-1', waitsFor: [waitsFor('NEX-1')] })
     expect(shownFields(four)).toEqual(['assignee', 'priority', 'phase', 'waitsFor'])
@@ -87,7 +108,8 @@ describe('the fields of an item', () => {
     // Each of the fields of before is either shown or offered
     for (const item of [four, bare(), bare({ type: 'bug', startDate: '2027-01-01', dueDate: '2027-01-02', labels: [{ id: 'l', name: 'x', colour: '#111111' }], parentKey: 'NEX-9' })]) {
       const offered = new Set([...shownFields(item), ...fieldsToAdd(item)])
-      expect(ITEM_FIELDS.filter((field) => !offered.has(field))).toEqual(item.blocks.length > 0 ? [] : ['blocks'])
+      // CWK-7: the model is there with its usual value, or not at all
+      expect(ITEM_FIELDS.filter((field) => !offered.has(field))).toEqual(item.blocks.length > 0 ? ['model'] : ['model', 'blocks'])
     }
     expect(Object.keys(ITEM_FIELD_NAMES).sort()).toEqual([...ITEM_FIELDS].sort())
   })

@@ -204,6 +204,7 @@ const ROUTES = [
   // the agent's chat
   'specs.agentJobs.readiness',
   'specs.agentModels.list',
+  'specs.modelWords.get',
   'specs.agentChats.list',
   'specs.agentChats.create',
   'specs.agentChats.get',

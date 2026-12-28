@@ -1,0 +1,365 @@
+/**
+ * KNW-4: **From this meeting**, at the top of the tab Agent beside a recording, a transcript, notes or a picture: what was decided there and
+ * where in the project it belongs. An agent reads when a person presses, and what it finds waits here: the person takes ticks away, chooses
+ * other pages, and presses once more. Then it stands as suggestions in the pages, each with the words of the meeting.
+ */
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { MeetingPoint, MeetingPoints, MeetingReading } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
+import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { LoadingStatus } from '../../../shell/LoadingState'
+import { sessionStore } from '../../../shell/session'
+import { wordingOfSpace } from '../../../shell/space-wording'
+import { jobProblem } from '../../agent/model'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../../components/parts'
+import { clockOf } from '../../clock'
+import { LINK, MeetingCard, MinuteButton, Said } from './MeetingCard'
+import { canMove, canTake, decisionsIn, outcomeWords, resultHref, talkedAbout, todosIn, toSuggest, type PageAddress } from './model'
+import type { MeetingAt, MeetingClient, MeetingProblem } from './store'
+import type { OpenMeeting } from './useMeeting'
+
+const MeetingPlaceDialog = lazy(() => import('./MeetingPlaceDialog'))
+
+const NOT_READABLE: Record<NonNullable<MeetingPoints['notReadable']>, string> = {
+  role: 'specs.knowledge.meeting.not.role',
+  private: 'specs.knowledge.meeting.not.private',
+  no_text: 'specs.knowledge.meeting.not.no_text',
+}
+const QUIET = 'text-label-sm text-foreground/70'
+
+interface MeetingPanelProps {
+  open: OpenMeeting
+  at: MeetingAt
+  address: PageAddress
+  client: MeetingClient
+  /** What was said in it is its text: without a press the panel says what it can do. */
+  isTranscript: boolean
+  /** The recording is kept, and a minute can be played. */
+  hasRecording: boolean
+  /** The picture has no description yet, and the person may write one. */
+  onDescribe: (() => void) | null
+}
+
+export function MeetingPanel(props: MeetingPanelProps) {
+  const { t } = useTranslation()
+  const { store, state, isAsked } = props.open
+  const { meeting, status } = state
+  if (!meeting) {
+    // for somebody who sees only a part of the project there is none of this
+    if (status === 'failed') return !state.problem?.gone && (isAsked || props.isTranscript) ? <Frame><SpecsProblemNotice problem={state.problem} onRetry={() => void store.load()} /></Frame> : null
+    return isAsked ? <Frame><SkeletonRows rows={3} label={t('specs.knowledge.meeting.loading')} /></Frame> : null
+  }
+  if (!meeting.reading) return <NotRead {...props} meeting={meeting} />
+  return <Found {...props} meeting={meeting} reading={meeting.reading} />
+}
+
+/** In the middle, while the tab Agent is not open: that there is something, and the way to it. */
+export function MeetingHint({ open: { store, state }, isTranscript, onShow }: { open: OpenMeeting; isTranscript: boolean; onShow(): void }) {
+  const { t } = useTranslation()
+  const { meeting } = state
+  if (!meeting || (!meeting.reading && (!isTranscript || meeting.notReadable !== null))) return null
+  const { reading, points } = meeting
+  const words = !reading ? t('specs.knowledge.meeting.intro') : reading.state === 'reading' ? t('specs.knowledge.meeting.reading') : points.length === 0 ? t(reading.state === 'stopped' ? 'specs.knowledge.meeting.stoppedAtFirst' : 'specs.knowledge.meeting.nothing') : countWords(t, decisionsIn(points).length, todosIn(points).length)
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border px-3 py-2 text-sm" data-meeting-hint={reading?.state ?? 'none'}>
+      <p className="min-w-0 flex-1 basis-48">{words}</p>
+      <SecondaryButton
+        onClick={() => {
+          onShow()
+          if (!reading) void store.read(false)
+        }}
+        data-meeting-hint-open=""
+      >
+        {t(reading ? 'specs.knowledge.meeting.show' : 'specs.knowledge.meeting.find')}
+      </SecondaryButton>
+    </div>
+  )
+}
+
+function Frame({ children, busy = false, reading }: { children: ReactNode; busy?: boolean; reading?: MeetingReading['state'] }) {
+  const { t } = useTranslation()
+  return (
+    <section aria-label={t('specs.knowledge.meeting.title')} aria-busy={busy || undefined} className="meeting-panel flex min-w-0 flex-col gap-3 border-b border-border p-3 text-sm" data-meeting="" data-meeting-reading={reading}>
+      <h2 className="text-label-sm font-medium text-foreground/70">{t('specs.knowledge.meeting.title')}</h2>
+      {children}
+    </section>
+  )
+}
+
+/** The way to where an AI connection is set up, for who may do that. */
+function SetupLink({ orgId, orgSlug }: { orgId: string; orgSlug: string }) {
+  const { t } = useTranslation()
+  const role = sessionStore.snapshot().session?.memberships.find((m) => m.orgId === orgId)?.role
+  if (role !== 'owner' && role !== 'admin') return null
+  return <ShellLink href={`/o/${encodeURIComponent(orgSlug)}/settings/ai`} className={`w-fit ${LINK}`} data-meeting-setup="">{t('specs.agent.setup.openSettings')}</ShellLink>
+}
+
+/** Why the last press was refused, and what to do about it. */
+function Problem({ problem, orgId, orgSlug }: { problem: MeetingProblem | null; orgId: string; orgSlug: string }) {
+  if (!problem) return null
+  const { context } = wordingOfSpace(sessionStore.snapshot().session?.memberships, orgId)
+  return (
+    <>
+      <SpecsProblemNotice problem={context === undefined ? problem : { ...problem, values: { ...problem.values, context } }} />
+      {problem.isSetup && <SetupLink orgId={orgId} orgSlug={orgSlug} />}
+    </>
+  )
+}
+
+/** Nobody had it read yet. */
+function NotRead({ open, meeting, isTranscript, onDescribe, at, address }: MeetingPanelProps & { meeting: MeetingPoints }) {
+  const { t } = useTranslation()
+  const { store, state, isAsked } = open
+  const why = meeting.notReadable
+  // nobody asked, and it is no meeting for sure: one quiet button
+  if (!isAsked && !isTranscript) {
+    if (why !== null) return null
+    return (
+      <section aria-label={t('specs.knowledge.meeting.title')} className="border-b border-border px-3 py-2" data-meeting="quiet">
+        <SecondaryButton onClick={open.ask} data-meeting-ask="">{t('specs.knowledge.meeting.find')}</SecondaryButton>
+      </section>
+    )
+  }
+  return (
+    <Frame busy={state.busy === 'read'}>
+      <p data-meeting-none={why ?? 'ready'}>{t(why === null ? 'specs.knowledge.meeting.intro' : NOT_READABLE[why])}</p>
+      {why === 'no_text' && onDescribe && <SecondaryButton onClick={onDescribe} className="self-start">{t('specs.knowledge.page.describe')}</SecondaryButton>}
+      {why === null && (
+        <>
+          <PrimaryButton onClick={() => void store.read(false)} disabled={state.busy !== null} className="self-start" data-meeting-find-decisions="">{t(state.busy === 'read' ? 'specs.knowledge.meeting.starting' : 'specs.knowledge.meeting.find')}</PrimaryButton>
+          <p className={QUIET}>{t('specs.knowledge.meeting.introThen')}</p>
+        </>
+      )}
+      <Problem problem={state.problem} orgId={at.orgId} orgSlug={address.orgSlug} />
+    </Frame>
+  )
+}
+
+type FoundProps = MeetingPanelProps & { meeting: MeetingPoints; reading: MeetingReading }
+
+function Found(props: FoundProps) {
+  const { t } = useTranslation()
+  const { open, meeting, reading, at, address, client, hasRecording } = props
+  const { store, state } = open
+  const { points, mayTake } = meeting
+  const me = sessionStore.snapshot().session?.user.id ?? ''
+  const decisions = decisionsIn(points)
+  const todos = todosIn(points)
+  const talked = talkedAbout(points)
+  const chosen = toSuggest(points)
+  const isBusy = state.busy !== null
+  const [isMoving, setMoving] = useState(false)
+  const [moved, setMoved] = useState<MeetingPoint | null>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const said = useRef<HTMLParagraphElement>(null)
+
+  // a line of the text was pressed: its card comes into view with the focus
+  const { card } = open
+  useEffect(() => {
+    if (!card) return
+    focusSoon(() => {
+      const one = list.current?.querySelector<HTMLElement>(`[data-meeting-card="${CSS.escape(card.id)}"]`)
+      one?.scrollIntoView({ block: 'nearest' })
+      return one ?? null
+    })
+  }, [card])
+
+  const suggest = async (ids: readonly string[]) => {
+    if (await store.suggest(ids)) {
+      setMoving(false)
+      focusSoon(() => said.current, { preventScroll: true })
+    }
+  }
+  const taken = points.filter((p) => state.taken.includes(p.id))
+  const others = chosen.filter((p) => !p.maySuggest).length
+  const canPress = mayTake && decisions.some(canTake)
+  const canChoose = mayTake && decisions.some(canMove)
+  const card$ = (point: MeetingPoint) => (
+    <MeetingCard
+      key={point.id}
+      point={point}
+      at={address}
+      me={me}
+      mayTake={mayTake}
+      isBusy={isBusy}
+      isMoving={isMoving}
+      hasRecording={hasRecording}
+      onTick={(ticked) => void store.tick(point.id, ticked)}
+      onMove={() => {
+        store.clearProblem()
+        setMoved(point)
+      }}
+      onShow={open.show}
+    />
+  )
+  return (
+    <Frame busy={isBusy} reading={reading.state}>
+      <div ref={list} className="flex min-w-0 flex-col gap-3">
+        <Progress {...props} />
+        {points.length > 0 && (
+          <p data-meeting-count="">
+            <strong className="font-semibold">{countWords(t, decisions.length, todos.length)}</strong>{decisions.some((p) => p.state !== 'done') && <> {t('specs.knowledge.meeting.places')}</>}
+          </p>
+        )}
+        {points.length === 0 && reading.state === 'done' && <p data-meeting-nothing="">{t('specs.knowledge.meeting.nothing')}</p>}
+        <p ref={said} role="status" tabIndex={-1} className="font-medium outline-none empty:hidden" data-meeting-taken="">{takenWords(t, taken)}</p>
+        {decisions.length > 0 && (
+          <div className="flex min-w-0 flex-col gap-3">
+            <ul aria-label={t('specs.knowledge.meeting.decisions')} className="flex min-w-0 flex-col gap-2.5">{decisions.map(card$)}</ul>
+            {meeting.isRestricted && canPress && <p className={QUIET} data-meeting-restricted="">{t('specs.knowledge.meeting.restricted')}</p>}
+            {!mayTake && <p className={QUIET} data-meeting-read-only="">{t('specs.knowledge.meeting.readOnly')}</p>}
+            {canPress && others > 0 && others < chosen.length && <p className={QUIET} data-meeting-others={others}>{t('specs.knowledge.meeting.others', { count: others })}</p>}
+            {(canPress || canChoose) && (
+              // in sight however many cards there are, where the page is high enough for both
+              <div className="-mx-3 -mb-1 flex min-w-0 flex-wrap gap-1.5 bg-[var(--surface-raised)] px-3 py-2 [@media(min-height:640px)]:sticky [@media(min-height:640px)]:bottom-0" data-meeting-buttons="">
+                {canPress && (
+                  <PrimaryButton onClick={() => void suggest(chosen.map((p) => p.id))} className="h-9 !px-2.5 text-label-sm" disabled={isBusy || chosen.length === 0} data-meeting-suggest={chosen.length}>
+                    {t(state.busy === 'suggest' ? 'specs.knowledge.meeting.suggesting' : chosen.length === 0 ? 'specs.knowledge.meeting.suggestNone' : others === chosen.length ? 'specs.knowledge.meeting.ask' : 'specs.knowledge.meeting.suggest', { count: chosen.length })}
+                  </PrimaryButton>
+                )}
+                {canChoose && <SecondaryButton onClick={() => setMoving((is) => !is)} className="h-9 !px-2.5 text-label-sm" aria-pressed={isMoving} disabled={isBusy} data-meeting-elsewhere="">{t('specs.knowledge.meeting.move.open')}</SecondaryButton>}
+              </div>
+            )}
+          </div>
+        )}
+        <Problem problem={moved ? null : state.problem} orgId={at.orgId} orgSlug={address.orgSlug} />
+        {decisions.length > 0 && <p className={QUIET}>{t(decisions.some((p) => p.second !== null) ? 'specs.knowledge.meeting.keepsMinute' : 'specs.knowledge.meeting.keepsWords')}</p>}
+
+        {todos.length > 0 && (
+          <section aria-label={t('specs.knowledge.meeting.todos')} className="flex min-w-0 flex-col gap-2" data-meeting-todos="">
+            <h3 className="font-semibold">{t('specs.knowledge.meeting.todos')}</h3>
+            <ul className="flex min-w-0 flex-col gap-2.5">{todos.map((point) => <Todo key={point.id} point={point} me={me} address={address} mayTake={mayTake} isBusy={isBusy} hasRecording={hasRecording} onMake={() => void suggest([point.id])} onShow={open.show} />)}</ul>
+          </section>
+        )}
+        {talked.length > 0 && (
+          <section aria-label={t('specs.knowledge.meeting.talked')} className="flex min-w-0 flex-col gap-2" data-meeting-talked="">
+            <h3 className="font-semibold">{t('specs.knowledge.meeting.talked')}</h3>
+            <ul className="flex min-w-0 flex-col gap-2">
+              {talked.map((point) => (
+                <li key={point.id} className="flex min-w-0 items-start gap-2 text-label-sm" data-meeting-talked-about={point.state}>
+                  <span className="min-w-0 flex-1 wrap-anywhere"><span dir="auto">{point.short}</span>{point.state === 'dropped' && <span className="text-foreground/70"> {point.droppedSecond === null ? t('specs.knowledge.meeting.dropped') : t('specs.knowledge.meeting.droppedAt', { time: clockOf(point.droppedSecond) })}</span>}</span>
+                  {point.second !== null && <MinuteButton second={point.second} hasRecording={hasRecording} onShow={open.show} />}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {reading.leftOut > 0 && <p className={QUIET} data-meeting-left-out={reading.leftOut}>{t('specs.knowledge.meeting.leftOut', { count: reading.leftOut })}</p>}
+        {reading.isCut && <p className={QUIET} data-meeting-cut="">{t('specs.knowledge.meeting.cut')}</p>}
+        {reading.state !== 'reading' && !reading.isOld && meeting.notReadable === null && (
+          <SecondaryButton onClick={() => void store.read(true)} disabled={isBusy} className="self-start" data-meeting-again="">{t('specs.knowledge.meeting.again')}</SecondaryButton>
+        )}
+      </div>
+      {moved && (
+        <Suspense fallback={null}>
+          <MeetingPlaceDialog
+            point={moved}
+            at={at}
+            client={client}
+            isBusy={isBusy}
+            problem={state.problem}
+            onPlace={(place) => void store.place(moved.id, place).then((isDone) => isDone && setMoved(null))}
+            onClose={() => {
+              store.clearProblem()
+              setMoved(null)
+            }}
+          />
+        </Suspense>
+      )}
+    </Frame>
+  )
+}
+
+/** How far the reading is, why it stopped, and that the file has a newer text. */
+function Progress({ open, meeting, reading, at, address }: FoundProps) {
+  const { t } = useTranslation()
+  const wording = wordingOfSpace(sessionStore.snapshot().session?.memberships, at.orgId)
+  const { store, state } = open
+  const mayRead = meeting.notReadable === null
+  const isBusy = state.busy !== null
+  const far = reading.untilSecond !== null && reading.ofSecond !== null ? t('specs.knowledge.meeting.farTime', { until: clockOf(reading.untilSecond), of: clockOf(reading.ofSecond) }) : t('specs.knowledge.meeting.farParts', { read: reading.partsRead, parts: reading.parts })
+  if (reading.state === 'reading') {
+    return (
+      <div className="flex min-w-0 flex-col items-start gap-2" data-meeting-progress={`${reading.partsRead}/${reading.parts}`}>
+        <LoadingStatus>{t(reading.parts > 1 ? 'specs.knowledge.meeting.readingPart' : 'specs.knowledge.meeting.reading', { part: reading.partsRead + 1, parts: reading.parts })}</LoadingStatus>
+        <p className={QUIET}>{t(meeting.points.length > 0 ? 'specs.knowledge.meeting.soFar' : 'specs.knowledge.meeting.mayLeave')}</p>
+        {reading.jobId !== null && mayRead && <SecondaryButton onClick={() => void store.stop(reading.jobId!)} disabled={isBusy} data-meeting-stop="">{t('specs.knowledge.meeting.stop')}</SecondaryButton>}
+      </div>
+    )
+  }
+  const problem: MeetingProblem | null = reading.state === 'stopped' && reading.problem ? { ...jobProblem(reading.problem), isSetup: reading.problem.code === 'agent_not_ready' } : null
+  return (
+    <>
+      {reading.state === 'stopped' && (
+        <div role="status" className="flex min-w-0 flex-col items-start gap-2 rounded-lg border border-info/50 px-3 py-2.5" data-meeting-stopped={reading.problem?.code ?? ''}>
+          <p className="font-medium">{reading.partsRead === 0 ? t('specs.knowledge.meeting.stoppedAtFirst') : t('specs.knowledge.meeting.stoppedAt', { far })}</p>
+          {problem && <p className="wrap-anywhere">{t(problem.key, { ...problem.values, ...wording })}</p>}
+          {problem?.isSetup && <SetupLink {...at} orgSlug={address.orgSlug} />}
+          {mayRead && !reading.isOld && <PrimaryButton onClick={() => void store.read(false)} disabled={isBusy} data-meeting-go-on="">{t(state.busy === 'read' ? 'specs.knowledge.meeting.starting' : reading.partsRead === 0 ? 'specs.knowledge.meeting.tryAgain' : 'specs.knowledge.meeting.goOn')}</PrimaryButton>}
+        </div>
+      )}
+      {reading.isOld && (
+        <div role="status" className="flex min-w-0 flex-col items-start gap-2 rounded-lg border border-border px-3 py-2.5" data-meeting-old="">
+          <p>{t('specs.knowledge.meeting.old')}</p>
+          {mayRead && <SecondaryButton onClick={() => void store.read(true)} disabled={isBusy} data-meeting-again="">{t('specs.knowledge.meeting.again')}</SecondaryButton>}
+        </div>
+      )}
+    </>
+  )
+}
+
+interface TodoProps {
+  point: MeetingPoint
+  me: string
+  address: PageAddress
+  mayTake: boolean
+  isBusy: boolean
+  hasRecording: boolean
+  onMake(): void
+  onShow(second: number): void
+}
+
+/** Something that somebody has to do: a work item, when a person says so. */
+function Todo({ point, me, address, mayTake, isBusy, hasRecording, onMake, onShow }: TodoProps) {
+  const { t } = useTranslation()
+  const outcome = outcomeWords(t, point, me)
+  const href = resultHref(address, point)
+  return (
+    <li className="flex min-w-0 flex-col gap-1 rounded-xl border border-border px-3 py-2.5 outline-none" tabIndex={-1} data-meeting-card={point.id} data-meeting-kind="todo" data-meeting-state={point.state}>
+      <div className="flex min-w-0 items-start gap-2">
+        <p className="min-w-0 flex-1 wrap-anywhere" dir="auto">{point.short}{point.who !== null && <span className="text-foreground/70"> ({point.who})</span>}</p>
+        {point.second !== null && <MinuteButton second={point.second} hasRecording={hasRecording} onShow={onShow} />}
+      </div>
+      {outcome !== null && <p className="text-label-sm wrap-anywhere" data-meeting-outcome="">{outcome} {href !== null && <ShellLink href={href} className={LINK} data-meeting-result={point.result!.type}>{t('specs.knowledge.meeting.openItem')}</ShellLink>}</p>}
+      {point.problem !== null && point.state !== 'done' && <p className="text-label-sm text-destructive" data-meeting-why="">{t('specs.knowledge.meeting.problem.failed')}</p>}
+      <details className="text-label-sm">
+        <summary className="min-h-6 w-fit cursor-pointer rounded-sm py-0.5 text-foreground/70 outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.knowledge.meeting.words')}</summary>
+        <div className="flex min-w-0 flex-col gap-2 pb-1 pt-1"><Said point={point} />{point.text !== '' && <p className="wrap-anywhere" dir="auto">{point.text}</p>}</div>
+      </details>
+      {mayTake && canTake(point) && <SecondaryButton onClick={onMake} disabled={isBusy} aria-label={t('specs.knowledge.meeting.makeItemOf', { what: point.short })} className="self-start" data-meeting-make-item="">{t('specs.knowledge.meeting.makeItem')}</SecondaryButton>}
+    </li>
+  )
+}
+
+type T = ReturnType<typeof useTranslation>['t']
+
+/** "4 decisions, 1 thing to do." */
+export function countWords(t: T, decisions: number, todos: number): string {
+  const said = [...(decisions > 0 || todos === 0 ? [t('specs.knowledge.meeting.count.decisions', { count: decisions })] : []), ...(todos > 0 ? [t('specs.knowledge.meeting.count.todos', { count: todos })] : [])]
+  return t(said.length === 2 ? 'specs.knowledge.meeting.count.both' : 'specs.knowledge.meeting.count.one', { all: said[0], decisions: said[0], todos: said[1] })
+}
+
+/** What the last press did, in one sentence for each kind of it. */
+export function takenWords(t: T, points: readonly MeetingPoint[]): string {
+  const done = points.filter((p) => p.state === 'done')
+  const items = done.filter((p) => p.result?.type === 'work_item').length
+  const asked = points.filter((p) => p.state === 'asked').length
+  const failed = points.filter((p) => p.problem !== null && p.state !== 'done').length
+  return [
+    ...(done.length > items ? [t('specs.knowledge.meeting.taken.done', { count: done.length - items })] : []),
+    ...(items > 0 ? [t('specs.knowledge.meeting.taken.item')] : []),
+    ...(asked > 0 ? [t('specs.knowledge.meeting.taken.asked', { count: asked })] : []),
+    ...(failed > 0 ? [t('specs.knowledge.meeting.taken.failed', { count: failed })] : []),
+  ].join(' ')
+}

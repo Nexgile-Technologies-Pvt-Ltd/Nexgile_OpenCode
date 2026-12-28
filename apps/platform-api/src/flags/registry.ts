@@ -2703,6 +2703,17 @@ export const FLAGS = [
     enforcedIn: 'handoff/steps.ts (makeSteps, for each round of a run); the workspace is told with the start request',
   },
   {
+    key: 'specs.model_words',
+    description:
+      'Three words in place of the names of models (CWK-7): Recommended, Strong and Quick, at an item, for a cloud run and in automations, and in the settings which model stands behind each. Off: nobody is asked for a word, what was chosen has no effect, and every run, job and answer takes the model that it took before the words; runs that work go on with theirs.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.modelWords.get'] },
+    enforcedIn: 'handoff/models.ts (when a round of a run starts), automations/actions/run.ts and specs/agent-chat/models.ts (the models of jobs and answers); the web app shows no choice',
+  },
+  {
     key: 'specs.new_screens',
     description:
       'The new screens of Specs (UIK-1, plan #1848): one menu with eight places, one page bar of a single line and the pages built with them. Off by default until all of them are there (SHL-6, #1883); it is turned on for one organisation at a time to look at them. It changes only what the web app draws: no route, right or stored text depends on it. Off: the screens of before, with the same data.',

@@ -58,8 +58,8 @@ export interface ReasonDialogProps {
   /** What a person hears then who does not see the page. Null: the page says something else itself. */
   said(): string | null
   onDone(): void
-  /** The button is not there any more when it is done. Then the heading of the page gets the focus. */
-  goesAway?: boolean
+  /** The button is not there any more when it is done. Then the heading of the page gets the focus, or that of the part in which it stood. */
+  goesAway?: boolean | (() => HTMLElement | null)
 }
 
 export function ReasonDialog({ label, look, offBecause = null, confirmLook = look, mayOpen, onOpen, onClose, ...rest }: ReasonDialogProps) {
@@ -100,7 +100,7 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isForm = fals
   const ending = useRef({ said, wasSent: false })
   ending.current = { said, wasSent: isSending || failure?.error === null }
 
-  const toHeading = (): void => document.querySelector<HTMLElement>('main h1')?.focus()
+  const toHeading = (): void => (typeof goesAway === 'function' ? goesAway() : document.querySelector<HTMLElement>('main h1'))?.focus()
   useEffect(() => {
     openDialog(dialog.current)
     ;((isForm ? null : field.current) ?? dialog.current?.querySelector<HTMLElement>('input, select, textarea'))?.focus()

@@ -30,7 +30,7 @@ import { DocumentFrame, InFrame } from '../editor/DocumentFrame'
 import { uncoverText } from '../editor/document-frame'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { drawingPath, drawingsPath, knowledgeAddressOf, knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgePath, knowledgePlaceOf, knowledgeSearchPath, type KnowledgeAddress } from '../paths'
+import { asksForMeeting, drawingPath, drawingsPath, knowledgeAddressOf, knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgePath, knowledgePlaceOf, knowledgeSearchPath, type KnowledgeAddress } from '../paths'
 import { seesLess } from '../permissions'
 import type { SpecsProblem } from '../specs-errors'
 import { useAnnouncement } from './announcements'
@@ -379,6 +379,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
           // one of the organisation is changed in its settings
           actions={shown.projectId === projectId ? own : { ...own, canManage: false }}
           place={place}
+          isMeetingAsked={asksForMeeting(search)}
           folders={data.folders}
           connections={connections}
           headingRef={where.headingRef}
@@ -481,7 +482,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
           <DocumentFrame label={name ?? t('specs.project.tabs.knowledge')} tree={tree} treeOf="files" isTreeFirst={isStart}>
             {isDropping && <p className="knowledge-drop" data-knowledge-drop="">{t(here === null ? 'specs.knowledge.drop.top' : 'specs.knowledge.drop.folder', { folder: data.folders.find((f) => f.id === here)?.name })}</p>}
             <p role="status" className="sr-only" data-knowledge-said="">{announcement}</p>
-            {fileId === null && drawingId === null && (
+            {fileId === null && !drawingId && (
               <>
                 <InFrame part="about">
                   <ProjectNotes orgSlug={orgSlug} project={project} />

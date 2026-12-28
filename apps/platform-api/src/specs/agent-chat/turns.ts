@@ -68,7 +68,7 @@ import {
   agentChatPartLines,
   agentChatStandardLines,
 } from '@nexgile/shared/specs/agent-chat-prompt'
-import { skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
+import { readSkillFrontMatter, skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { termsPromptLines } from '@nexgile/spec-model/terms'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, isOlderThanHelpers, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatLimits, type SpecAgentChatLimitsSet, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
@@ -112,7 +112,7 @@ import { recordAnswerUses } from '../skill-uses/record.ts'
 import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { helpersAtOnce } from './helpers.ts'
-import { choiceOfChat, connectionOfTurn, quickModelOf, type TurnConnection } from './models.ts'
+import { choiceOfChat, connectionOfTurn, modelByWord, quickModelOf, type NamedModel, type TurnConnection } from './models.ts'
 import { readsOfStreaming } from './workflow-caps.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, lowerTurnCaps, mayRaiseTurnCaps, raiseTurnCaps, roundUsd, startNext, watchdogOf, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput, type Misquoted, type TurnUsage } from './service.ts'
 import { TurnSteps, writeProgress } from './steps.ts'
@@ -417,16 +417,28 @@ async function connectionOf(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: A
     turn.orgId,
     async (tx): Promise<TurnConnection> => {
       // LIV-6: a summary is short work that a small model does; without one the default writes it
-      const quick = turn.summary ? await quickModelOf(tx, turn.projectId) : null
+      const quick = turn.summary ? await quickModelOf(tx, turn.projectId, env.flagEnabled('specs.model_words', { orgId: turn.orgId, userId: turn.userId })) : null
       if (quick) return { named: quick, fallback: false, model: await modelOfConnection(tx, quick.llmConnection) }
-      return connectionOfTurn(tx, turn.projectId, turn.recovery || turn.summary ? null : choiceOfChat(await readChat(tx, turn.chatId)), {
+      const choice = turn.recovery || turn.summary ? null : choiceOfChat(await readChat(tx, turn.chatId))
+      const bySkill = choice || turn.recovery || turn.summary ? null : await modelOfSkill(env, tx, turn)
+      return connectionOfTurn(tx, turn.projectId, choice, {
         modelsOn: env.flagEnabled('specs.agent_chat_models', { orgId: turn.orgId, userId: turn.userId }),
         hosted: env.hostedModel ?? null,
-        otherwise: { ...(deps.llmConnection ? { llmConnection: deps.llmConnection } : {}), ...(deps.model ? { model: deps.model } : {}) },
+        otherwise: bySkill ?? { ...(deps.llmConnection ? { llmConnection: deps.llmConnection } : {}), ...(deps.model ? { model: deps.model } : {}) },
       })
     },
     { userId: turn.userId, name: 'specs.agent_chat.connection' },
   )
+}
+
+/** CWK-7: the model for the skill that the question was sent with, when the skill says how hard its work is. A chat whose person chose a model keeps that one. */
+async function modelOfSkill(env: AgentChatEnv, tx: OrgTx, turn: AgentChatTurnStart): Promise<NamedModel | null> {
+  const who = { orgId: turn.orgId, userId: turn.userId }
+  if (!env.flagEnabled('specs.model_words', who) || !env.flagEnabled('specs.agent_chat_skills', who)) return null
+  const skillId = (await readMessage(tx, turn.questionId))?.skillIds[0]
+  const skill = skillId ? await readableSkill(tx, turn, skillId) : null
+  const word = skill ? readSkillFrontMatter(skill.markdown).model : undefined
+  return word ? modelByWord(tx, turn.projectId, { word, work: 'other' }) : null
 }
 
 /** Reads what the turn needs as the person who asks, and makes its prompts. */

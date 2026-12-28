@@ -76,6 +76,11 @@ export async function keepTries(tx: AreaTx, runIds: readonly string[], until: Da
   await sqlOf(tx)`update cases set key_until = ${until} where area_id = ${tx.area} and is_try and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
 }
 
+/** A chat with a draft goes on (CHT-6): from now on, its case stands for the run of this message. The one before is over, or waits for a person. */
+export async function goOnInTry(tx: AreaTx, { caseId, runId, until }: { caseId: string; runId: string; until: Date }): Promise<void> {
+  await sqlOf(tx)`update cases set run_id = ${runId}, key_until = ${until} where area_id = ${tx.area} and id = ${caseId} and is_try`
+}
+
 /** The runs of tries that are open and that no program watches any more. */
 export async function listLeftTries(tx: AreaTx, now: Date): Promise<string[]> {
   const rows = await sqlOf(tx)<{ id: string }>`

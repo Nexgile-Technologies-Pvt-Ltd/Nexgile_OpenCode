@@ -172,6 +172,10 @@ export const PACKAGE_LIMITS = {
   /** Questions with which people can begin, and the characters of one. */
   chatExamples: 3,
   chatExample: 200,
+  /** Messages of a person in one test, the characters of one, and the files that come with it. The Runtime takes no longer message either. */
+  chatTestTurns: 50,
+  chatMessage: 100_000,
+  chatFiles: 10,
   /** Characters of the question that an agent is asked from time to time. It goes to the model each time, so it is short. */
   signOfLife: 500,
   /** The longest duration, in days. */

@@ -295,6 +295,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   contracts: 'specs',
   // Specs product: RPL epic (a spec that moves data and its rehearsals, RPL-2).
   migration: 'specs',
+  // CWK-7: Recommended, Strong and Quick in place of the names of models.
+  modelWord: 'specs',
   // Specs product: SCP epic (the business case of a feedback theme, SCP-8).
   cases: 'specs',
   // Specs product: SCP epic (a new repository made from one of the organisation's templates, SCP-9).

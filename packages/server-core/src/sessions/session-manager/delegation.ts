@@ -50,6 +50,8 @@ import {
   type ModeConfig,
 } from '@nexgile/shared/modes'
 import { TRY_OUT_MODE_SLUG } from '@nexgile/shared/threads/try-out'
+import { retryMessage } from '@nexgile/shared/threads/limits'
+import { isModelFailure, nextRunModel } from '@nexgile/shared/threads/run-models'
 import {
   blockersOf,
   formatEarlierResultKept,
@@ -70,10 +72,12 @@ import { hasTeamMail, hookDenied, installTeamMail, onTeamMail, holdTeamMail, run
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
 import type { DelegationTaskInput, DelegationToolResult, TeamPlanInput } from '@nexgile/session-tools-core'
 import { spawnedSessionOptions } from '../spawn-options'
-import type { SessionSubtask, TryOutChildInput, TryOutChildResult } from '../../handlers/session-manager-interface'
+import { subtaskModelsOf } from '../subtask-models'
+import type { SessionModelUsed, SessionSubtask, TryOutChildInput, TryOutChildResult } from '../../handlers/session-manager-interface'
 import { keepBrowserStorageToSession } from '../../browser/own-storage'
 import { isAttendedSession, type ManagedSession } from './managed-session'
 import { applyDelegatedModeSettings } from './mode-profiles'
+import { sessionModelNow } from './mini-completion'
 import { sessionLog } from './runtime'
 import { tokenUsageNow } from './turn-usage-count'
 import type { SessionManager } from '../SessionManager'
@@ -92,6 +96,8 @@ interface PendingChild {
   /** The partial result, once the run reached its mode's turn limit. */
   partial?: string
   nudged: boolean
+  /** CWK-7: another model goes on in place of the one that did not answer. */
+  nextModel?: boolean
   settle(outcome: DelegatedOutcome): void
 }
 
@@ -380,8 +386,10 @@ async function startChild(
   mode: ModeConfig,
   background: boolean,
 ): Promise<string> {
+  // CWK-7: a cloud run names the model of the agents that read for it
+  const named = subtaskModelsOf(parent.id)?.of(mode.slug)
   const session = await manager.createSession(parent.workspace.id, {
-    ...spawnedSessionOptions({ name: delegatedSessionName(mode, task.message, task.name), modeSlug: mode.slug }, parent),
+    ...spawnedSessionOptions({ name: delegatedSessionName(mode, task.message, task.name), modeSlug: mode.slug, ...(named ? { llmConnection: named.connection, model: named.model } : {}) }, parent),
     // The parent's level: an Ask chat's sub-task asks for its own edits too
     permissionMode: clampPermissionMode(undefined, getPermissionMode(parent.id)),
     unattended: !isAttendedSession(parent) || undefined,
@@ -391,10 +399,40 @@ async function startChild(
   // The mode's model:, the profile it remembers and its effort: (Coding Agent G6, #363)
   const childSession = manager.sessions.get(childId)
   if (childSession) {
-    await applyDelegatedModeSettings.call(manager, childSession, mode).catch(error =>
+    await applyDelegatedModeSettings.call(manager, childSession, mode, { keepsModel: !!named }).catch(error =>
       sessionLog.warn(`Delegation: could not apply mode ${mode.slug}'s profile or effort to sub-task ${childId}:`, error))
   }
   return childId
+}
+
+/**
+ * CWK-7: the model of a sub-task did not answer. Where the run names another one for its kind, that one goes on, once. True when it does.
+ */
+async function goesOnWithNextModel(manager: SessionManager, pending: PendingChild, evt: SessionCompletionEvent): Promise<boolean> {
+  const { childId, parentId, modeSlug } = pending
+  const models = subtaskModelsOf(parentId)
+  const given = models?.of(modeSlug)
+  const child = manager.sessions.get(childId)
+  if (pending.nextModel || !given || !child || evt.reason !== 'error' || evt.refused || !isModelFailure({ code: evt.errorCode, text: evt.errorText || evt.finalText })) return false
+  // Another sub-task may have moved to it meanwhile: then this one takes what the run names now
+  const next = child.model === given.model ? nextRunModel(given) : given
+  if (!next) return false
+  pending.nextModel = true
+  const silent = child.model
+  // Said first: what the one before it used is counted as its own
+  if (next !== given) models!.switched(modeSlug, next)
+  try {
+    await manager.updateSessionModel(childId, child.workspace.id, next.model, next.connection, { remember: false })
+    // Stopped meanwhile
+    if (!pendingByParent.get(parentId)?.has(pending)) return true
+    sessionLog.info(`Delegation: ${silent} did not answer sub-task ${childId}; ${next.model} goes on`)
+    await manager.sendMessage(childId, retryMessage({ kind: 'failed', attempt: 1 }), undefined, undefined, { hidden: true })
+    return true
+  } catch (error) {
+    sessionLog.warn(`Delegation: sub-task ${childId} could not go on with ${next.model}:`, error)
+    if (next !== given) models!.switched(modeSlug, { ...given, next: undefined })
+    return false
+  }
 }
 
 /**
@@ -476,7 +514,7 @@ function runOnce(
         }
         if (evt.reason === 'interrupted') return pending.settle({ status: 'stopped' })
         if (evt.reason === 'error' || evt.reason === 'timeout') {
-          return pending.settle({ status: 'failed', error: evt.errorText?.trim() || evt.finalText?.trim() || `the turn ended with ${evt.reason}` })
+          return void goesOnWithNextModel(manager, pending, evt).then(goesOn => goesOn || pending.settle({ status: 'failed', error: evt.errorText?.trim() || evt.finalText?.trim() || `the turn ended with ${evt.reason}` }))
         }
         if (!pending.nudged) {
           pending.nudged = true
@@ -882,8 +920,11 @@ export async function tryOutInChild(this: SessionManager, parentId: string, inpu
   if (!parent || !mode) throw new Error('Session not found.')
   // A try can begin after the parent's turn too, when a Stop of an earlier turn may still be written down
   const working = parent.isProcessing
+  const named = subtaskModelsOf(parentId)?.of(mode.slug)
   const { id: childId } = await this.createSession(parent.workspace.id, {
-    ...spawnedSessionOptions({ name: input.name, modeSlug: mode.slug, enabledSourceSlugs: [], workingDirectory: 'none', codingMode: false }, parent),
+    ...spawnedSessionOptions({
+      name: input.name, modeSlug: mode.slug, enabledSourceSlugs: [], workingDirectory: 'none', codingMode: false, ...(named ? { llmConnection: named.connection, model: named.model } : {}),
+    }, parent),
     memoryEnabled: false,
     permissionMode: 'safe',
     unattended: true,
@@ -948,6 +989,27 @@ export function subtasksOf(this: SessionManager, sessionId: string): SessionSubt
     })
     return { id: session.id, mode: record?.modeSlug ?? session.modeSlug ?? '', status: record?.isUnanswered ? 'stopped' : record?.status ?? (session.isProcessing ? 'running' : 'stopped'), read: [...new Set(read)] }
   })
+}
+
+/** CWK-7: which model a chat and each of its sub-tasks, and theirs, work with, and what each has used. One that has done nothing yet is left out. */
+export function modelsUsedBy(this: SessionManager, sessionId: string): SessionModelUsed[] {
+  const own = this.sessions.get(sessionId)
+  if (!own) return []
+  const used: SessionModelUsed[] = []
+  const seen = new Set<string>()
+  const add = (session: ManagedSession, mode: string | undefined) => {
+    if (seen.has(session.id)) return
+    seen.add(session.id)
+    const usage = tokenUsageNow(session)
+    const model = sessionModelNow(session)
+    if (usage && model && (usage.outputTokens > 0 || usage.costUsd > 0)) {
+      used.push({ id: session.id, ...(mode ? { mode } : {}), model, usd: usage.costUsd, tokens: usage.outputTokens, ...(session.createdAt ? { since: new Date(session.createdAt).toISOString() } : {}) })
+    }
+    // What a sub-task hands on is part of what it was sent for
+    for (const child of subtaskSessions(this, session.id)) add(child, mode ?? childRecords.get(child.id)?.modeSlug ?? child.modeSlug)
+  }
+  add(own, undefined)
+  return used
 }
 
 /** CWK-2: what a chat and its sub-tasks, and theirs, have cost; undefined when the chat is not known or nothing was counted yet. */
