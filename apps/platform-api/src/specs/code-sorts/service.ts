@@ -85,10 +85,7 @@ export async function createSort(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   if (wanted?.some((id) => !connected.some((r) => r.id === id))) throw invalid('body.repositoryIds', 'holds a repository that is not connected to this project')
   if ((await listSorts(tx, projectId)).length >= L.sorts) throw refused('too_many_sorts', `A project has at most ${L.sorts} of these sortings: delete one first.`, { max: L.sorts })
   let ids = wanted
-  if (ids) {
-    const taken = await sortWithRepository(tx, ids)
-    if (taken) throw refused('repository_taken', 'The code of this repository is sorted already.', { sortId: taken })
-  } else {
+  if (!ids) {
     const free = await freeRepositories(tx, projectId)
     // a fork is described by the documents of the repository it was made from (RPO-15)
     ids = free.filter((r) => !connected.find((c) => c.id === r.id)?.forkOf).map((r) => r.id).slice(0, L.repositories)
@@ -98,7 +95,7 @@ export async function createSort(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   const id = Bun.randomUUIDv7()
   await insertSort(tx, { id, projectId, createdBy: actor.userId, at })
   const rows = await insertRepositories(tx, { id, projectId }, ids, at)
-  // somebody else was faster in the same moment
+  // one of them is in another sorting, maybe since this moment
   if (rows.length < ids.length) throw refused('repository_taken', 'The code of this repository is sorted already.', { sortId: await sortWithRepository(tx, ids) })
   for (const row of rows) await queueRead(tx, row, 'created')
   const sort = (await readSort(tx, id))!

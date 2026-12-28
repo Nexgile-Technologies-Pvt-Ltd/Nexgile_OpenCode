@@ -94,8 +94,8 @@ async function codeNow(env: CodeSortsEnv, orgId: string, repo: ProjectRepository
   await Promise.all(paths.filter((path) => !tree.files.get(path)!.sha).map((path) => slot(() => knownBlob(host, ref, tree, path))))
   const files = new Map(
     paths.map((path) => {
-      const { sha, size } = tree.files.get(path)!
-      return [path, { sha: sha || NO_BLOB, size, hidden: isHidden(path) }]
+      const { sha } = tree.files.get(path)!
+      return [path, { sha: sha || NO_BLOB, hidden: isHidden(path) }]
     }),
   )
   return { commitSha: tree.commitSha, files, truncated: tree.truncated || all.length > files.size, host, ref }
@@ -103,10 +103,9 @@ async function codeNow(env: CodeSortsEnv, orgId: string, repo: ProjectRepository
 type CodeNow = Awaited<ReturnType<typeof codeNow>>
 
 async function readOne({ host, ref, commitSha, files }: CodeNow, path: string, codePage: ProjectRepository['codePage']): Promise<ReadFile> {
-  const { sha, size, hidden } = files.get(path)!
+  const { sha, hidden } = files.get(path)!
   const without = (reason: FileReason): ReadFile => ({ path, blobSha: sha, reason, text: '' })
   if (hidden) return without('hidden')
-  if (size !== null && size > CODE_FILE_MAX_BYTES) return without('too_large')
   const got = await host.readFileAt(ref, commitSha, path, CODE_FILE_MAX_BYTES)
   if (!got) return without('no_text')
   if (!got.bytes) return without('too_large')

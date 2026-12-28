@@ -23,7 +23,6 @@ import type { JobRegistry } from '../../jobs/registry.ts'
 import { onSpecsActivity, type SpecsActivityEntry } from '../activity.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { createAgentJobWith } from '../agent-jobs/service.ts'
-import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { reasonOfRefusal } from '../feature-updates.ts'
 import { firstBatch } from './batches.ts'
 import type { CodeSortsEnv } from './env.ts'
@@ -96,7 +95,7 @@ export async function workSort(env: CodeSortsEnv, orgId: string, sortId: string)
       },
       run,
     )
-  const unavailable = await env.db.withOrg(orgId, (tx) => whyUnavailable(env, tx, sort), run)
+  const unavailable = whyUnavailable(env, orgId, userId)
   if (unavailable) {
     // a sorting that is done has nothing to pause, unless a push brought new code
     const waits = sort.state !== 'done' || (await env.db.withOrg(orgId, (tx) => countPieces(tx, [sortId]), run)).some((c) => c.state === 'waiting')
@@ -114,13 +113,10 @@ export async function workSort(env: CodeSortsEnv, orgId: string, sortId: string)
   }
 }
 
-/** Why the agent cannot work for this sorting now, a code; null when it can. */
-async function whyUnavailable(env: CodeSortsEnv, tx: OrgTx, sort: SortRow): Promise<string | null> {
-  const userId = sort.startedBy
+/** Why no agent can work for this person now, a code; null when one can. Whether they still may is asked with each job. */
+function whyUnavailable(env: CodeSortsEnv, orgId: string, userId: string | null): string | null {
   if (!userId) return 'no_person'
-  if (!SWITCHES.every((key) => env.switchOn(key, { orgId: tx.orgId, userId }))) return 'feature_disabled'
-  const project = await findLiveProject(tx, sort.projectId)
-  return !project || !(await allowedSpecsActions(tx, { userId }, project)).allowed.includes('document.edit') ? 'forbidden' : null
+  return SWITCHES.every((key) => env.switchOn(key, { orgId, userId })) ? null : 'feature_disabled'
 }
 
 /** It is running, waits for the next day, or is done, and then goes on with code that came. */

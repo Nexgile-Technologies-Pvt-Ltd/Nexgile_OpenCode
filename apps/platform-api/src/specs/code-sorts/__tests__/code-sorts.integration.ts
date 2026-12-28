@@ -36,15 +36,19 @@ import { clearPersonAccessCache } from '../../../modules/git/person-access.ts'
 import { createRunnerServices, type RunnerServices } from '../../../modules/runners/index.ts'
 import { FakeRunnerProvider } from '../../../modules/runners/providers/fake.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
-import { registerSpecsActivityJobs, specsActivityJobKind } from '../../activity.ts'
+import { registerSpecsActivityJobs, specsActivityJobKind, type SpecsActivityEntry } from '../../activity.ts'
 import { agentJobWaitsIdle, registerAgentJobJobs } from '../../agent-jobs/dispatcher.ts'
 import { agentJobsEnvOf } from '../../agent-jobs/env.ts'
-import { configureAgentJobs, DISPATCH_JOB } from '../../agent-jobs/service.ts'
+import { configureAgentJobs, createAgentJobWith, DISPATCH_JOB } from '../../agent-jobs/service.ts'
+import { headCode, readProject } from '../../design-docs/coverage.ts'
 import { sharedTrees } from '../../design-docs/link-check.ts'
+import { codeRepositories } from '../../rule-evidence/check.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../store.ts'
-import { registerCodeSortsJobs, startCodeSorts } from '../index.ts'
-import { CODE_SORTS_READ_JOB } from '../read.ts'
-import { CODE_SORTS_FINISHED_SUBSCRIBER, CODE_SORTS_WORK_JOB, WAITING_EVERY_MS } from '../work.ts'
+import { codeSortsEnv, registerCodeSortsJobs, startCodeSorts } from '../env.ts'
+import { codeOfPieces, SORT_CODE_KIND } from '../kind.ts'
+import { CODE_SORTS_READ_JOB, FILES_PER_RUN, readCode } from '../read.ts'
+import { piecesByIds } from '../store.ts'
+import { CODE_SORTS_FINISHED_SUBSCRIBER, CODE_SORTS_WORK_JOB, onJobFinished, queueWork, WAITING_EVERY_MS } from '../work.ts'
 
 setDefaultTimeout(180_000)
 
@@ -398,6 +402,9 @@ const changes = async (s: Scene) => ((await w.t.admin`select data ->> 'change' a
 /** The names of the pieces each job since `from` read, with its look. */
 const asked = (from: number) => requests.slice(from).map((r) => [lookOf(r.prompt), ...askedIn(r.prompt).map((p) => p.name)])
 const count = (x: { pieces: number }) => x.pieces
+/** How often agents were asked in vain about its pieces, and how many jobs failed in a row. */
+const triesOf = async (id: string) =>
+  ((await w.t.admin`select sum(first_tries + second_tries + third_tries)::int as tries, (select failures from code_sorts where id = ${id}) as failures from code_sort_pieces where sort_id = ${id}`) as [{ tries: number; failures: number }])[0]
 /** The files as they are kept, by path. */
 const fileRows = async (id: string) =>
   (await w.t.admin`select f.path, f.language, f.unit, f.code_lines as "codeLines", f.reason from code_sort_files f join code_sort_repositories r on r.id = f.sort_repository_id where r.sort_id = ${id} order by f.path`) as Array<{ path: string; language: string | null; unit: string | null; codeLines: number | null; reason: string | null }>
@@ -677,6 +684,64 @@ describe('a push', () => {
     const res = await app.call(P.viewer, 'GET', `${s.url}/${id}/pieces/${named(all, '2000-CHECK').id}`)
     expect(res.body.code).toContain('AGE < 21')
     expect(failed).toEqual([])
+  })
+
+  test('two readings at once: a slow one with an older commit takes over, the other one writes nothing any more, and the newest code counts in the end', async () => {
+    const withLast = (name: string) => ({ 'cobol/PAY.cbl': program('PAY', { '0000-MAIN': MAIN, [name]: CHECK }) })
+    await only(BANK, withLast('1000-FIRST'))
+    const s = await scene(BANK)
+    const { id } = await create(s)
+    await readAll()
+    const names = async () => (await pieces(s, id)).map((p) => p.name)
+    expect(await names()).toContain('1000-FIRST')
+    const [{ row }] = (await w.t.admin`select id as row from code_sort_repositories where sort_id = ${id}`) as [{ row: string }]
+    const env = codeSortsEnv(deps)
+    const gate = () => {
+      const [here, open] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+      return { reached: here.promise, open: open.resolve, pass: async () => (here.resolve(), open.promise) }
+    }
+    const job = () => ({ jobId: Bun.randomUUIDv7(), attempt: 1, maxAttempts: 60, signal: new AbortController().signal })
+    // it saw the second commit, and then stands still
+    await commit(BANK, withLast('2000-SECOND'))
+    sharedTrees.clear()
+    const older = gate()
+    const slow = readCode({ ...env, hidden: async (...a) => (await older.pass(), env.hidden(...a)) }, A, row, job())
+    await older.reached
+    // another one began with the third, and stands still with its files read
+    await commit(BANK, withLast('3000-THIRD'))
+    sharedTrees.clear()
+    const newer = gate()
+    const host: typeof env.coverage.host = (...a) => {
+      const h = env.coverage.host(...a)
+      return Object.create(h, { readFileAt: { value: async (...of: Parameters<typeof h.readFileAt>) => (await newer.pass(), h.readFileAt(...of)) } })
+    }
+    const first = readCode({ ...env, coverage: { ...env.coverage, host } }, A, row, job())
+    await newer.reached
+    older.open()
+    await slow
+    expect(await names()).toContain('2000-SECOND')
+    newer.open()
+    await first
+    expect(await names()).toContain('2000-SECOND')
+    // it looks once more, because it does not know which of the two commits was the newer one
+    sharedTrees.clear()
+    await readAll()
+    expect(await names()).toContain('3000-THIRD')
+    expect((await get(s, id)).repositories).toMatchObject([{ state: 'read', commitSha: await headOf(BANK) }])
+  })
+
+  test('more files than one job reads: another one goes on', async () => {
+    // files that are hidden are listed and not fetched, which the made-up host does one at a time
+    on['specs.code_rules'] = false
+    const many = Object.fromEntries(Array.from({ length: FILES_PER_RUN }, (_, i) => [`hidden/s${i}.sh`, 'echo\n']))
+    await only(SECOND, { ...many, 'visible/last.sh': 'echo last\n', '.nexgileignore': 'hidden/\n' })
+    const s = await scene(SECOND)
+    const { id } = await create(s)
+    expect(await run(CODE_SORTS_READ_JOB)).toBe(1)
+    expect(await get(s, id)).toMatchObject({ all: { pieces: 0 }, repositories: [{ state: 'reading' }] })
+    await readAll()
+    expect(await get(s, id)).toMatchObject({ all: { pieces: 1 }, repositories: [{ state: 'read' }] })
+    await only(SECOND, { 'README.md': '# Second\n' })
   })
 
   test('an answer for code that changed meanwhile is dropped, and the new code is asked about', async () => {
@@ -962,6 +1027,107 @@ describe('money and faults', () => {
     expect((await get(s, id)).state).toBe('done')
   })
 
+  test('jobs that fail while much is left: the third in a row is the last one', async () => {
+    const many = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`${1000 + i}-P${i}-X`, [`MOVE ${i} TO WS-${i}.`]]))
+    await only(BANK, { 'cobol/MANY.cbl': program('MANY', many) })
+    const s = await scene(BANK)
+    limit.orgConcurrentJobs = 1
+    const { id } = await create(s)
+    await settle()
+    script = () => 'I cannot help with that.'
+    const from = requests.length
+    await started(s, id)
+    await settleLater()
+    expect(await get(s, id)).toMatchObject({ state: 'paused', pause: 'failures', error: 'no_verdict', all: { pieces: 201 }, person: { pieces: 0 } })
+    expect(requests.length - from).toBe(3)
+  })
+
+  test('the third look does not wait for the first two of everything, once enough pieces wait for it', async () => {
+    const many = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`${1000 + i}-P${i}-X`, [`MOVE ${i} TO WS-${i}.`]]))
+    await only(BANK, { 'cobol/MANY.cbl': program('MANY', many) })
+    const s = await scene(BANK)
+    limit.orgConcurrentJobs = 1
+    says = (_, look) => ({ kind: look === 2 ? 'technical' : 'business' })
+    const from = requests.length
+    const done = await whole(s)
+    expect(done).toMatchObject({ state: 'done', settledBy: { three: { pieces: 61 } } })
+    const looks = asked(from).map((a) => a[0])
+    expect(looks.lastIndexOf(2)).toBeGreaterThan(looks.indexOf(3))
+  })
+
+  test('a runner that went away with its work costs what the job was allowed to; an end that is told twice at once counts once', async () => {
+    await only(BANK, { 'cobol/PAY.cbl': PAY })
+    const s = await scene(BANK)
+    const { id } = await create(s)
+    await settle()
+    limit.orgConcurrentJobs = 1
+    await started(s, id, 10)
+    await run(CODE_SORTS_READ_JOB)
+    await run(CODE_SORTS_WORK_JOB)
+    const [{ job }] = (await w.t.admin`select agent_job_id as job from code_sort_jobs where sort_id = ${id}`) as [{ job: string }]
+    await w.t.admin`update agent_jobs set status = 'failed', error_code = 'lost', started_at = now(), finished_at = now(), cost_usd = null where id = ${job}`
+    const entry = { orgId: A, projectId: s.projectId, objectId: job, verb: 'specs.agent_job.finished', data: { kind: 'sort_code' } } as unknown as SpecsActivityEntry
+    const env = codeSortsEnv(deps)
+    // both read the job before either may write
+    const { promise: free, resolve: letGo } = Promise.withResolvers<void>()
+    const held = w.t.admin.begin(async (tx) => {
+      await tx`select 1 from code_sorts where id = ${id} for update`
+      await free
+    })
+    const both = [onJobFinished(env, entry), onJobFinished(env, entry)]
+    const waiting = async () => ((await w.t.admin`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and query like '%code_sorts%'`) as [{ n: number }])[0].n
+    for (let i = 0; i < 200 && (await waiting()) < 2; i++) await Bun.sleep(20)
+    letGo()
+    await Promise.all([held, ...both])
+    expect(await get(s, id)).toMatchObject({ state: 'running', spentUsd: 1, waiting: { pieces: 5 } })
+    // the agent had no chance to answer: no piece lost a try, and the job counts as one that failed
+    expect(await triesOf(id)).toEqual({ tries: 0, failures: 1 })
+    await onJobFinished(env, entry)
+    expect((await get(s, id)).spentUsd).toBe(1)
+    await settleLater(2)
+    expect(await get(s, id)).toMatchObject({ state: 'done', person: { pieces: 0 } })
+  })
+
+  test('without an AI connection it does not start; turned off while it runs, no agent is paid for', async () => {
+    await only(BANK, { 'cobol/PAY.cbl': PAY })
+    const s = await scene(BANK)
+    const { id } = await create(s)
+    await settle()
+    const kept = (await w.t.admin`select default_connection_slug as slug from org_ai_policies where org_id = ${A}`) as [{ slug: string }]
+    await w.t.admin`update org_ai_policies set default_connection_slug = null where org_id = ${A}`
+    expect(answered(await start(s, id)).slice(0, 2)).toEqual([409, 'agent_not_ready'])
+    expect(await get(s, id)).toMatchObject({ state: 'draft', budgetUsd: null, startedBy: null })
+    await w.t.admin`update org_ai_policies set default_connection_slug = ${kept[0].slug} where org_id = ${A}`
+
+    await started(s, id)
+    on['specs.code_sorts'] = false
+    await settle()
+    delete on['specs.code_sorts']
+    expect(await get(s, id)).toMatchObject({ state: 'paused', pause: 'agent_unavailable', error: 'feature_disabled', spentUsd: 0, waiting: { pieces: 5 } })
+    const [{ jobs }] = (await w.t.admin`select count(*)::int as jobs from agent_jobs where project_id = ${s.projectId}`) as [{ jobs: number }]
+    expect(jobs).toBe(0)
+  })
+
+  test('while a repository is read no agent is asked about its pieces: what is known of them may come to them', async () => {
+    await only(BANK, { 'cobol/PAY.cbl': PAY })
+    const s = await scene(BANK)
+    const { id } = await create(s)
+    await settle()
+    await started(s, id)
+    await readAll()
+    await w.t.admin`update code_sort_repositories set state = 'reading' where sort_id = ${id}`
+    const from = requests.length
+    while ((await run(CODE_SORTS_WORK_JOB)) > 0);
+    expect(await get(s, id)).toMatchObject({ state: 'running', waiting: { pieces: 5 } })
+    const [{ jobs }] = (await w.t.admin`select count(*)::int as jobs from code_sort_jobs where sort_id = ${id}`) as [{ jobs: number }]
+    expect(jobs).toBe(0)
+    await w.t.admin`update code_sort_repositories set state = 'read' where sort_id = ${id}`
+    await w.t.db.withOrg(A, (tx) => queueWork(tx, id))
+    await settle()
+    expect(requests.length - from).toBe(2)
+    expect((await get(s, id)).state).toBe('done')
+  })
+
   test('a job that somebody cancels stops the sorting; a runner without a place does not', async () => {
     await only(BANK, { 'cobol/PAY.cbl': PAY })
     const s = await scene(BANK)
@@ -977,6 +1143,7 @@ describe('money and faults', () => {
     await settle()
     expect(await get(s, id)).toMatchObject({ state: 'stopped', waiting: { pieces: 5 }, spentUsd: 0 })
     expect((await pieces(s, id)).every((p) => p.looks.first === null)).toBe(true)
+    expect(await triesOf(id)).toEqual({ tries: 0, failures: 0 })
 
     // as many machines run as the plan allows: tried again later, and no piece loses a try
     let full = 2
@@ -989,6 +1156,7 @@ describe('money and faults', () => {
     await w.t.admin`update agent_jobs set error_code = 'running_limit' where project_id = ${s.projectId} and status = 'failed'`
     await run(FINISHED)
     expect(await get(s, id)).toMatchObject({ state: 'running', waiting: { pieces: 5 } })
+    expect(await triesOf(id)).toEqual({ tries: 0, failures: 0 })
     w.clock.now += 10 * 60_000
     await settle()
     expect(await get(s, id)).toMatchObject({ state: 'done', person: { pieces: 0 }, settledBy: { two: { pieces: 5 } } })
@@ -1063,6 +1231,75 @@ describe('code of every kind', () => {
     await settle()
     expect(await pieces(s, done.id, 'path=secret')).toEqual([])
     expect((await get(s, done.id)).repositories).toMatchObject([{ files: 1, unreadable: 0 }])
+    // also where the rules of what counts as code are off: what is kept from agents is kept from them
+    on['specs.code_rules'] = false
+    await push(BANK, { 'cobol/PAY.cbl': PAY.replace('AGE < 18', 'AGE < 19') })
+    await settle()
+    expect((await fileRows(done.id)).map((f) => [f.path, f.reason])).toEqual([['cobol/PAY.cbl', null], ['secret/HIDDEN.cbl', 'hidden']])
+    expect(await pieces(s, done.id, 'path=secret')).toEqual([])
+    expect(requests.slice(from).filter((r) => r.prompt.includes(SECRET)).length).toBe(2)
+    // no file changed, only what is kept from agents
+    await push(BANK, { '.nexgileignore': null })
+    await settle()
+    expect(kinds(await pieces(s, done.id, 'path=secret'))).toEqual({ 'HIDDEN.cbl': 'technical', '1000-FEE': 'business' })
+  })
+
+  test('a file with a NUL far down is code like any other, also when a name has it', async () => {
+    const far = Array.from({ length: 300 }, (_, i) => `% line ${i} of a long comment before the code`).join('\n')
+    await only(BANK, { 'src/odd.erl': `-module(odd).\n${far}\n'fee\0of'(Age) ->\n  Age * 2.\n` })
+    const s = await scene(BANK)
+    const done = await whole(s)
+    expect(done).toMatchObject({ state: 'done', repositories: [{ files: 1, unreadable: 0 }] })
+    expect((await pieces(s, done.id)).map((p) => p.name)).toContain("'fee of'")
+  })
+
+  test('a file that is hidden after it was cut, and a repository that went from the host: nobody is shown their code', async () => {
+    await only(BANK, { 'cobol/PAY.cbl': PAY, 'secret/HIDDEN.cbl': program(SECRET, { '1000-FEE': CHECK }) })
+    const s = await scene(BANK)
+    const { id } = await create(s)
+    await settle()
+    const all = await pieces(s, id)
+    const codeOf = async (name: string) => CodeSortPieceDetail.parse((await app.call(P.editor, 'GET', `${s.url}/${id}/pieces/${named(all, name).id}`)).body)
+    expect((await codeOf('1000-FEE')).code).toContain('IF AGE < 18')
+    // the push that hides it was not told yet
+    await commit(BANK, { '.nexgileignore': 'secret/\n' })
+    sharedTrees.clear()
+    expect(await codeOf('1000-FEE')).toMatchObject({ code: null, codeError: 'host' })
+    expect((await codeOf('2000-CHECK')).code).toContain('IF AGE < 18')
+    // the code of a start is asked about before the repository was read again
+    const from = requests.length
+    await started(s, id)
+    while ((await run(CODE_SORTS_WORK_JOB)) + (await run(DISPATCH_JOB)) > 0) await agentJobWaitsIdle()
+    expect(asked(from).flat()).toContain('2000-CHECK')
+    expect(requests.slice(from).map((r) => r.prompt).join('\n')).not.toContain(SECRET)
+    await settle()
+    // taken from the host, or from what the app may read: it is not even asked
+    await w.t.admin`update repositories set removed_at = now() where id = ${git[BANK]!}`
+    try {
+      expect(await codeOf('2000-CHECK')).toMatchObject({ code: null, codeError: 'host' })
+      const env = codeSortsEnv(deps)
+      const asks = { ...env, evidence: { ...env.evidence, host: () => { throw new Error('asked') } } } as typeof env
+      const [placed, repositories] = await w.t.db.withOrg(A, async (tx) => [await piecesByIds(tx, id, all.map((p) => p.id)), await codeRepositories(tx, s.projectId)] as const)
+      expect((await codeOfPieces(asks, A, repositories, placed)).size).toBe(0)
+    } finally {
+      await w.t.admin`update repositories set removed_at = null where id = ${git[BANK]!}`
+    }
+  })
+
+  test('a list of files that the host cut short: the repository says that there is more', async () => {
+    await only(BANK, { 'cobol/PAY.cbl': PAY })
+    const s = await scene(BANK)
+    const { id } = await create(s)
+    await readAll()
+    expect((await get(s, id)).repositories).toMatchObject([{ state: 'read', truncated: false }])
+    const { after } = await commit(BANK, { 'cobol/BILL.cbl': PAY })
+    const env = codeSortsEnv(deps)
+    const { tree } = await headCode(env.coverage, A, (await w.t.db.withOrg(A, (tx) => readProject(tx, s.projectId, 10))).repositories[0]!, { stale: false, cachedHead: false })
+    expect(tree.commitSha).toBe(after)
+    sharedTrees.putTree({ ...tree, truncated: true })
+    await started(s, id)
+    await readAll()
+    expect((await get(s, id)).repositories).toMatchObject([{ state: 'read', files: 2, truncated: true }])
   })
 
   test('a repository without code, and one that is disconnected', async () => {
@@ -1195,6 +1432,10 @@ describe('who may what', () => {
     expect(answered(await decide(s, id, 'business', [nobody]))).toEqual([404, 'not_found', null])
     expect(answered(await app.call(P.viewer, 'GET', `${s.url}/${nobody}`))).toEqual([404, 'not_found', null])
     expect(await get(s, id)).toMatchObject({ state: 'done', settledBy: { person: { pieces: 0 } } })
+    // the agents' job is made by the work of a sorting and by nobody else, whatever the caller hands in
+    const job = { projectId: s.projectId, kind: SORT_CODE_KIND, requestedBy: P.editor.userId, codeSort: { sortId: id, look: 1, pieces: 1 } } as const
+    await expect(w.t.db.withOrg(A, (tx) => createAgentJobWith(codeSortsEnv(deps).jobs(), tx, { ...job, source: 'person' }))).rejects.toMatchObject({ code: 'validation_failed' })
+    await expect(w.t.db.withOrg(A, (tx) => createAgentJobWith(codeSortsEnv(deps).jobs(), tx, { ...job, source: 'automation', codeSort: undefined }))).rejects.toMatchObject({ code: 'validation_failed' })
   })
 
   test('a list in pages, by state, kind, who settled it, repository and folder', async () => {

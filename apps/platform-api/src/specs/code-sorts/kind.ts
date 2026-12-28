@@ -136,7 +136,7 @@ export function sortCodeKind(envOf: () => CodeSortsEnv): AgentJobKind {
           const mine = sort && (await jobOf(tx, job.id))
           if (!mine) return false
           const { look } = asked
-          const pieces = (await piecesWithWords(tx, sort.id, [...byWords.keys()], { waiting: true })).filter((p) => (look === 1 ? p.first : look === 2 ? p.second : p.third) === null)
+          const pieces = await piecesWithWords(tx, sort.id, [...byWords.keys()], { waiting: true })
           await writePieces(tx, { sortId: sort.id, projectId: sort.projectId }, pieces.map((p) => withLook(p, look, byWords.get(p.wordsHash)!)), new Date(env.now()))
           await setAnswered(tx, mine.id, answers.size)
           return true

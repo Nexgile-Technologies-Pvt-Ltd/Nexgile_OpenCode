@@ -59,6 +59,11 @@ describe('the verdict', () => {
     expect(withLook(withLook(one, 2, null), 2, null)).toMatchObject({ secondTries: 2, state: 'waiting' })
     const decided = byPerson(piece, 'mixed')
     expect(settled(decided, 'technical')).toMatchObject({ kind: 'mixed', settledBy: 'person', state: 'settled', decidedBy: 'eve', first: look('technical'), second: look('technical') })
+    // the third too: the first answer that came counts
+    const open = withLook(one, 2, sure('technical'))
+    const third = withLook(open, 3, sure('mixed'))
+    expect([third.third, third.state]).toEqual([sure('mixed'), 'person'])
+    expect(withLook(third, 3, sure('business'))).toMatchObject({ third: sure('mixed'), state: 'person', kind: null })
     // what came in is not changed
     expect(piece.first).toBeNull()
   })
@@ -93,6 +98,9 @@ describe('code that changes', () => {
     // the other way round in the file: the name says which is which
     const now = [same[1]!, same[0]!].map((p, i) => ({ ...p, id: `n${i}`, wordsHash: 'x'.repeat(64) }))
     expect(readAgain(old, now).pieces.map((p) => [p.name, p.kind, p.settledBy, p.id])).toEqual([['two', 'technical', 'two', old[1]!.id], ['one', 'business', 'person', old[0]!.id]])
+    // a new one that says the same stands before the one that was there: what is known stays with the name
+    const third = { ...now[0]!, id: 'n9', name: 'three' }
+    expect(readAgain([old[0]!], [third, now[1]!]).pieces.map((p) => [p.name, p.state, p.id])).toEqual([['three', 'waiting', 'n9'], ['one', 'settled', old[0]!.id]])
     // one is left: it stays, and the other one is loose
     const less = readAgain(old, [now[1]!])
     expect([less.pieces.map((p) => p.kind), less.loose.map((p) => p.name)]).toEqual([['business'], ['two']])
