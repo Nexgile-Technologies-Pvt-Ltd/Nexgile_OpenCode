@@ -9,7 +9,7 @@ import { Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { type Asker, BaseKeeper, BaseSearching, type GivenDocument, KnowledgeBases } from '../../knowledge-bases/index.ts'
 import { RULES } from '../../knowledge-bases/__tests__/world.ts'
 import { documentsOf, textsOf, whyOf } from '../../knowledge/__tests__/company.ts'
-import { DocumentSearch } from '../../search/index.ts'
+import { DocumentSearch, SearchIndexer } from '../../search/index.ts'
 import { madeUpModels, madeUpVectorModel } from '../../testing/index.ts'
 import { StoredSourceAnswers } from '../../knowledge/index.ts'
 import { book as bookAt, codeOf, gatewayWorld, type GatewayWorld } from './world.ts'
@@ -23,6 +23,7 @@ let w: GatewayWorld
 let bases: KnowledgeBases
 let searching: BaseSearching
 let keeper: BaseKeeper
+let indexer: SearchIndexer
 let scope: RunScope
 let count = 0
 let base = ''
@@ -41,7 +42,9 @@ beforeAll(async () => {
   const { clock } = w.parts
   // after the agent has decided, the workflow does something that needs no person by itself
   w.package.workflows.refund!.steps.push({ id: 'book-small', title: 'Book it', kind: 'action', action: 'book-small-refund', with: { invoiceId: '${input.invoiceId}', amount: '10.00' } })
-  const words = new DocumentSearch({ store, clock: systemClock, models: madeUpModels(madeUpVectorModel()), forVendor: async (_area, text) => text })
+  const models = madeUpModels(madeUpVectorModel({ scale: { from: 0.3, to: 0.95, alike: 0.9 }, least: null }))
+  const words = new DocumentSearch({ store, clock: systemClock, models, forVendor: async (_area, text) => text })
+  indexer = new SearchIndexer({ store, clock: systemClock, models, areas: () => ['finance'], forVendor: async (_area, one) => one, isStopped: async () => false, hasPgvector: async () => true, releases: async () => [], log: { info: () => {}, warn: (event, details) => console.error(event, details) } })
   const files = new Files({ store, keys: w.keys, clock, rulesOf: () => ({ ...USUAL_FILE_RULES, keepUnusedMs: 400 * DAY }), onError: (error) => console.error(error) })
   bases = new KnowledgeBases({ store, clock, files, usersOf: async () => new Map(), ring: () => {} })
   searching = new BaseSearching({ store, clock, search: words, modelsOf: () => ({ meaning: null, sorts: false, drafts: false }), ring: () => {} })
@@ -448,5 +451,70 @@ describe('A draft that somebody tries', () => {
     expect(textsOf(real)[0]).toContain('30 days')
     expect(JSON.stringify(real)).not.toContain('5 days')
     delete w.package.documents.example
+  })
+})
+
+describe('A person who tests a search (KBS-5)', () => {
+  const THINGS = ['lantern', 'garage', 'breakfast', 'refund', 'key', 'dog', 'towel', 'invoice', 'holiday', 'balcony']
+  const ABOUT = ['What does the desk do about a', 'Who pays for the', 'Until when can a guest change the', 'What does it cost when somebody loses a', 'reimbursement of the']
+  /** Of each thing three documents: a rule, the same rule in another house, and one that only some may read. */
+  const documents = THINGS.flatMap((thing, i): GivenDocument[] => [
+    { key: `${thing}-rule`, text: `# The ${thing}\n\nThe desk looks after the ${thing}, and a guest pays ${i + 5} euros for it.\n\n## Until when\n\nA guest can change the ${thing} until ${i + 1} days before the day of arrival.` },
+    { key: `${thing}-copy`, text: `# The ${thing}\n\nThe desk looks after the ${thing}, and a guest pays ${i + 5} euros for it.`, fields: { house: ['north'] } },
+    { key: `${thing}-secret`, text: `# Inside the company: ${thing}\n\nThe ${thing} costs us ${i} euros, and nobody tells a guest.`, readers: ['role:finance-head'] },
+  ])
+
+  test('finds for 50 questions exactly what an agent finds: for nobody, for a person, for a decision, and with each kind of settings', async () => {
+    await make({ needsApproval: true })
+    await put(...documents)
+    // the vectors, too, so that both halves of the search are compared
+    await indexer.round('finance', new AbortController().signal)
+    await bases.approve('finance', CORA, base, 1, { until: '2030-12-31', note: null })
+    const questions = ABOUT.flatMap((about) => THINGS.map((thing) => `${about} ${thing}?`))
+    expect(new Set(questions).size).toBe(50)
+    const parts = ({ parts }: Awaited<ReturnType<BaseSearching['search']>>) => parts.map(({ document: { name, title, version }, place, text, alsoIn }) => {
+      const at = (one: string) => `https://console.acme.test/areas/finance/knowledge-bases/${base}/documents/${one}?version=${latest}`
+      return `${title}, ${place}\n${[at(name), `version ${version}`, ...alsoIn.map((other) => `the same text is at ${at(other)}`)].join(', ')}\n\n${text}`
+    })
+    let latest = 1
+    let [texts, byMeaning] = [0, 0]
+    const settings = [{}, { alike: 'once' as const, least: 0.2 }, { meaning: 0.2, where: [{ field: 'house', is: 'equals' as const, values: ['north'], today: false, orEmpty: false }] }]
+    for (const [round, changed] of settings.entries()) {
+      if (round > 0) {
+        await searching.set('finance', CORA, base, { ...changed })
+        latest = (await bases.get('finance', CORA, base)).latest
+        await bases.approve('finance', CORA, base, latest, { until: '2030-12-31', note: null })
+      }
+      for (const [access, by] of [['itself', 'explain'], ['person', 'explain'], ['itself', 'decide']] as const) {
+        use({ access })
+        // the second round leaves to the base what the first one says itself
+        const own = round === 1 ? {} : { limit: 5, by: 'both' as const }
+        for (const id of ['ask-rules', 'find-rules']) w.package.reads[id]!.call = { search: '${input.question}', ...own } as Read['call']
+        w.restart()
+        scope = await run()
+        for (const question of questions) {
+          const result = await (by === 'decide' ? decide(question) : ask(question, { forPerson: access === 'person' ? 'cora' : null }))
+          const page = await searching.search('finance', OTTO, base, { question, version: latest, ...own, as: access === 'person' ? { person: 'cora' } : 'nobody', isForDecision: by === 'decide' })
+          expect(parts(page)).toEqual(textsOf(result))
+          expect(page.isHeld).toBe(false)
+          texts += page.parts.length
+          byMeaning += page.parts.filter(({ inMeaning }) => inMeaning !== null).length
+          expect(page.without).toBeNull()
+        }
+      }
+    }
+    // it is no comparison of nothing with nothing
+    expect(texts).toBeGreaterThan(1_500)
+    expect(byMeaning).toBeGreaterThan(1_000)
+  }, 100_000)
+
+  test('hears that an agent gets nothing for a decision while the owner does not stand for the version', async () => {
+    await make()
+    await put(documents[0]!)
+    scope = await run()
+    const result = await decide()
+    expect([textsOf(result), whyOf(result)]).toEqual([[], { 'lantern-rule': 'not_approved' }])
+    expect(await searching.search('finance', OTTO, base, { question: 'lantern', as: 'nobody', isForDecision: true })).toMatchObject({ isHeld: true, parts: [{}, {}] })
+    expect(await searching.search('finance', OTTO, base, { question: 'lantern', as: 'nobody' })).toMatchObject({ isHeld: false })
   })
 })

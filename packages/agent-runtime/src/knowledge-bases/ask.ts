@@ -3,7 +3,7 @@ import type { FixedCondition } from '@nexgile/agent-spec/documents'
 import type { SearchWay } from '@nexgile/agent-spec/schema'
 import { type DocumentSearch, EARLIER_SETTINGS, fixedConditions, type SearchAnswer, USUAL_PARTS } from '../search/index.ts'
 import type { SearchSettings } from '../store/index.ts'
-import type { Drafts, NotDrafted } from './drafts.ts'
+import type { Draft, Drafts, NotDrafted } from './drafts.ts'
 
 /** For a decision, each document gives a part before one gets a second one. So many are looked at for that. */
 const LOOKED_AT_FOR_A_DECISION = 50
@@ -34,6 +34,8 @@ export interface BaseQuestion {
   isTry?: boolean
   /** The digest of the release whose run asks. */
   forRelease?: string
+  /** One that was written for this question before, in place of a new one. */
+  drafted?: Draft | null
   signal?: AbortSignal
 }
 
@@ -47,14 +49,16 @@ export interface BaseAnswer {
   draft: string | null
   /** Null: there is a draft, or the settings want none. */
   notDrafted: NotDrafted | null
+  /** So long the model took for the draft. 0: there is none. */
+  draftMs: number
 }
 
-export async function askBase({ search, drafts }: AskParts, { areaId, base, version, settings, reader, question, day, isForDecision = false, isTry = false, where = [], forRelease, signal, ...own }: BaseQuestion): Promise<BaseAnswer> {
+export async function askBase({ search, drafts }: AskParts, { areaId, base, version, settings, reader, question, day, isForDecision = false, isTry = false, drafted: before = null, where = [], forRelease, signal, ...own }: BaseQuestion): Promise<BaseAnswer> {
   const { meaning, least, alike, sort, draft: wantsDraft, draftUsd, where: always } = settings ?? EARLIER_SETTINGS
   const by = own.by ?? (settings ?? EARLIER_SETTINGS).by
   const limit = own.limit ?? settings?.limit ?? USUAL_PARTS
   // words are compared with the question itself. And what somebody decides must not hang on a text that a model has made up
-  const drafted = !wantsDraft || by === 'words' ? null : isForDecision ? { why: 'for_decision' as const } : ((await drafts?.of({ areaId, base, question, day, mostUsd: draftUsd, ...(forRelease !== undefined && { forRelease }), ...(signal && { signal }) })) ?? { why: 'no_model' as const })
+  const drafted = !wantsDraft || by === 'words' ? null : isForDecision ? { why: 'for_decision' as const } : before ?? ((await drafts?.of({ areaId, base, question, day, mostUsd: draftUsd, ...(forRelease !== undefined && { forRelease }), ...(signal && { signal }) })) ?? { why: 'no_model' as const })
   const answer = await search.ask({
     areaId, shelf: { kind: 'base', owner: base }, edition: version, reader, question, by, where: [...fixedConditions(always, day), ...where], isTry, ...(forRelease !== undefined && { forRelease }), ...(signal && { signal }),
     limit: isForDecision ? Math.max(limit, LOOKED_AT_FOR_A_DECISION) : limit,
@@ -62,5 +66,5 @@ export async function askBase({ search, drafts }: AskParts, { areaId, base, vers
     ...(settings && { how: { meaning, least, once: alike === 'once' && !isForDecision, sort } }),
     ...(drafted && 'text' in drafted && { draft: drafted.text }),
   })
-  return { answer, by, limit, draft: drafted && 'text' in drafted ? drafted.text : null, notDrafted: drafted && 'why' in drafted ? drafted.why : null }
+  return { answer, by, limit, draft: drafted && 'text' in drafted ? drafted.text : null, notDrafted: drafted && 'why' in drafted ? drafted.why : null, draftMs: drafted && 'ms' in drafted ? drafted.ms : 0 }
 }

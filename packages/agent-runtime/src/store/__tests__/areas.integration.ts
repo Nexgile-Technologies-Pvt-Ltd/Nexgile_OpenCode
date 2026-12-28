@@ -131,6 +131,9 @@ interface Ids {
   attemptId: string
   troubleId: string
   itemId: string
+  questionId: string
+  draftingId: string
+  measurementId: string
 }
 
 /** The other rows of `sales` have these ids. */
@@ -209,6 +212,11 @@ const BASE: store.BaseRow = { id: 'rules', title: 'Rules', about: '', owner: 'bu
 /** Parts of 800 letters: the document of version 1 is being read once more for it. */
 const SHORT: store.SearchSettings = { by: 'both', meaning: 0.6, limit: 5, least: 0, alike: 'keep', sort: false, draft: false, draftUsd: 1, where: [], length: 800, shared: 0 }
 const REBUILD: store.RebuildRow = { base: 'rules', settings: SHORT, madeBy: BY_PERSON, madeAt: at, answers: true }
+/** A question of the base, with its right part, and what the first measurement has found for it. The second one is open. */
+const KNOWN_ONE: Parameters<typeof store.addKnownQuestion>[2] = { question: 'What does the rule say?', state: 'known', from: 'search', madeBy: BY_PERSON }
+const MARKED: store.Mark = { name: 'rule', title: 'Rule', place: '', passage: null, isRight: true }
+const MEASURES: Parameters<typeof store.addMeasurement>[2] = { version: 1, ways: [{ tries: null, settings: SHORT }], why: 'asked', questions: 1, madeBy: BY_PERSON }
+const FOUND: Omit<store.MeasuredRow, 'question'> = { way: 0, place: 1, wrongPlace: null, why: null, lacks: 'meaning: away', ms: 5, found: [{ d: RULE, n: 1, s: 0.9, is: 'right' }] }
 const comes = (name: 'rule' | 'next' | 'scan'): store.NewItem => ({ what: 'put', name, title: null, address: null, changedOn: null, source: null, readers: null, fields: {}, file: FILE[name] })
 const callOf = (runId: string, id: string): store.NewCall => ({ ...TAX, id, runId, question: id, step: id, connection: 'prices', input: SEALED, outputSchema: null, endsWithRun: true, at })
 const NOBODY: store.CallError = { code: 'no_worker', message: 'x', again: true, nothingHappened: true }
@@ -923,6 +931,51 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   holdDraftMoney: { call: (tx) => store.holdDraftMoney(tx, 'rules', '2026-12-05', '0.1', '1'), answer: false },
   settleDraftMoney: { call: (tx) => store.settleDraftMoney(tx, 'rules', '2026-12-05', '0.5', '0'), answer: undefined },
   draftCostOf: { call: (tx) => store.draftCostOf(tx, 'rules', '2026-12-05'), answer: { usd: '0', drafts: 0 } },
+  // known-questions.ts
+  addKnownQuestion: { call: (tx) => store.addKnownQuestion(tx, 'rules', KNOWN_ONE, at), answer: 'refused' },
+  getKnownQuestion: { call: (tx, ids) => store.getKnownQuestion(tx, 'rules', ids.questionId, { holds: true }), answer: null },
+  getKnownQuestions: { call: (tx, ids) => store.getKnownQuestions(tx, 'rules', [ids.questionId]), answer: [] },
+  findKnownQuestion: { call: (tx) => store.findKnownQuestion(tx, 'rules', KNOWN_ONE.question), answer: null },
+  setMarks: { call: (tx, ids) => store.setMarks(tx, 'rules', ids.questionId, [MARKED], at), answer: 'refused' },
+  setKnownQuestion: { call: (tx, ids) => store.setKnownQuestion(tx, 'rules', ids.questionId, { question: 'Mine?', state: 'known' }, at), answer: true },
+  removeKnownQuestions: { call: async (tx, ids) => [await store.removeKnownQuestions(tx, 'rules', [ids.questionId]), await store.removeKnownQuestions(tx, 'rules', null)], answer: [0, 0] },
+  keepDraftOfQuestion: { call: (tx, ids) => store.keepDraftOfQuestion(tx, ids.questionId, { text: 'Mine.', ms: 1 }), answer: undefined },
+  listKnownQuestions: { call: (tx) => store.listKnownQuestions(tx, 'rules', { state: 'known' }), answer: [] },
+  countKnownQuestions: { call: (tx) => store.countKnownQuestions(tx, 'rules', { state: 'known', words: 'rule' }), answer: 0 },
+  questionsChangedSince: { call: (tx) => store.questionsChangedSince(tx, 'rules', new Date(0)), answer: new Set() },
+  questionCounts: { call: (tx) => store.questionCounts(tx, 'rules'), answer: { known: 0, marked: 0, drafts: 0 } },
+  forgetMarksOf: { call: (tx) => store.forgetMarksOf(tx, 'rules', 'rule', at), answer: undefined },
+  getDrafting: { call: (tx) => store.getDrafting(tx, 'rules'), answer: null },
+  beginDrafting: { call: (tx) => store.beginDrafting(tx, 'rules', { wanted: 5, madeBy: BY_PERSON }, at), answer: 'refused' },
+  takeDrafting: { call: (tx) => store.takeDrafting(tx, 'mine', new Date('2030-01-01'), new Date('2030-01-02')), answer: null },
+  notePartLooked: { call: (tx, ids) => store.notePartLooked(tx, 'rules', ids.draftingId, 'their program', { isWritten: true, until: new Date('2030-01-01') }), answer: false },
+  endDrafting: { call: async (tx, ids) => [await store.endDrafting(tx, 'rules', ids.draftingId, null, at), await store.endDrafting(tx, 'rules', null, 'stopped', at)], answer: [false, false] },
+  letGoDrafting: { call: (tx) => store.letGoDrafting(tx, 'their program'), answer: undefined },
+  partToAsk: { call: (tx) => store.partToAsk(tx, BASE, 'seed', 0, 1), answer: { end: true, part: null } },
+  documentCalled: { call: (tx) => store.documentCalled(tx, BASE_SHELF, 'Rule', 1), answer: null },
+  readersOf: { call: (tx) => store.readersOf(tx, BASE_SHELF, ['rule']), answer: new Map() },
+  // knowledge-measurements.ts
+  addMeasurement: { call: (tx) => store.addMeasurement(tx, 'rules', MEASURES, at), answer: 'refused' },
+  getMeasurement: { call: (tx) => store.getMeasurement(tx, 'rules', 1), answer: null },
+  listMeasurements: { call: (tx) => store.listMeasurements(tx, 'rules'), answer: [] },
+  getMeasurementOfMessage: { call: (tx, ids) => store.getMeasurementOfMessage(tx, ids.measurementId), answer: null },
+  listWorse: { call: (tx) => store.listWorse(tx, ['rules']), answer: new Map() },
+  listToMeasure: { call: (tx) => store.listToMeasure(tx, { quietSince: new Date('2030-01-01'), model: 'm' }), answer: [] },
+  takeMeasurement: { call: (tx) => store.takeMeasurement(tx, 'mine', new Date('2030-01-01'), new Date('2030-01-02')), answer: null },
+  holdMeasurement: { call: (tx) => store.holdMeasurement(tx, 'rules', 2, 'their program', new Date('2030-01-01')), answer: false },
+  letGoMeasurements: { call: (tx) => store.letGoMeasurements(tx, 'their program', at), answer: undefined },
+  hurryMeasurement: { call: (tx) => store.hurryMeasurement(tx, 'rules', 2), answer: undefined },
+  endMeasurement: { call: (tx) => store.endMeasurement(tx, 'rules', 2, { state: 'stopped' }, at), answer: false },
+  forgetMeasurements: { call: (tx) => store.forgetMeasurements(tx, 'rules', 0), answer: 0 },
+  listUnmeasured: { call: (tx) => store.listUnmeasured(tx, 'rules', 2, { ways: 1, madeAt: new Date('2030-01-01') }, 10), answer: [] },
+  // the question is theirs, so nothing is written
+  addMeasured: { call: (tx, ids) => store.addMeasured(tx, 'rules', 2, [{ ...FOUND, question: ids.questionId }]), answer: undefined },
+  measureAgain: { call: (tx) => store.measureAgain(tx, 'rules', 2, at), answer: undefined },
+  listMeasuredShort: { call: (tx) => store.listMeasuredShort(tx, 'rules', [1, 2]), answer: [] },
+  listMeasuredOf: { call: (tx, ids) => store.listMeasuredOf(tx, 'rules', 1, [ids.questionId]), answer: [] },
+  namesOfDocuments: { call: (tx) => store.namesOfDocuments(tx, [RULE]), answer: new Map() },
+  getCompared: { call: (tx) => store.getCompared(tx, 'rules'), answer: null },
+  setCompared: { call: (tx) => store.setCompared(tx, 'rules', [{ by: 'words' }]), answer: undefined },
   setReaders: { call: (tx) => store.setReaders(tx, BASE_SHELF, 'rule', ['role:builder']), answer: false },
   eraseDocument: { call: (tx) => store.eraseDocument(tx, BASE, 'rule'), answer: 0 },
   forgetOldVersions: { call: (tx) => store.forgetOldVersions(tx, { ...BASE, inUse: 9 }, at, null), answer: 0 },
@@ -1370,7 +1423,7 @@ const LOOKED = { digest: 'a'.repeat(64), type: 'image/jpeg', hasPassword: false,
 const decisionOn = (approvalId: string, id: string, answer: 'yes' | 'no'): store.NewDecision => ({ id, approvalId, person: PERSON, answer, reason: 'r', wanted: null, role: 'operator', ownReason: null, saw: 's', seenDigest: 'x', asStandIn: false, at })
 
 /** `BASE`, as it says of itself. */
-async function addBaseOfSales(tx: AreaTx): Promise<string> {
+async function addBaseOfSales(tx: AreaTx): Promise<Pick<Ids, 'itemId' | 'questionId' | 'draftingId' | 'measurementId'>> {
   await store.takeShelf(tx, 'base', BASE.id, { id: BASE_SHELF, at })
   await store.addBase(tx, BASE, at)
   for (const id of [FILE.rule, FILE.next, FILE.scan]) {
@@ -1395,7 +1448,22 @@ async function addBaseOfSales(tx: AreaTx): Promise<string> {
   await store.holdDraftMoney(tx, BASE.id, '2026-12-05', '0.5', '1')
   await store.addChange(tx, BASE.id, BY_PERSON, [comes('next')], at)
   await store.addChange(tx, BASE.id, BY_PERSON, [{ what: 'remove', name: 'rule' }], at)
-  return (await store.takeItem(tx, 'their program', at, until))!.id
+  const { id: questionId } = await store.addKnownQuestion(tx, BASE.id, KNOWN_ONE, at)
+  await store.setMarks(tx, BASE.id, questionId, [MARKED], at)
+  await store.keepDraftOfQuestion(tx, questionId, { text: 'Theirs.', ms: 5 })
+  await store.addKnownQuestion(tx, BASE.id, { ...KNOWN_ONE, question: 'A draft?', state: 'draft', from: 'model' }, at)
+  await store.setCompared(tx, BASE.id, [{ by: 'meaning' }])
+  await store.beginDrafting(tx, BASE.id, { wanted: 5, madeBy: BY_PERSON }, at)
+  const { id: draftingId } = (await store.takeDrafting(tx, 'their program', at, until))!
+  // the first one is complete and worse than the one before, and the second one is on its way
+  for (const number of [1, 2]) {
+    await store.addMeasurement(tx, BASE.id, MEASURES, at)
+    await store.takeMeasurement(tx, 'their program', at, until)
+    await store.addMeasured(tx, BASE.id, number, [{ ...FOUND, question: questionId }])
+    if (number === 1) await store.endMeasurement(tx, BASE.id, number, { state: 'done', lost: 1 }, at)
+  }
+  const { id: measurementId } = (await store.getMeasurement(tx, BASE.id, 1))!
+  return { itemId: (await store.takeItem(tx, 'their program', at, until))!.id, questionId, draftingId, measurementId }
 }
 
 let t: TestStore
@@ -1419,7 +1487,7 @@ beforeAll(async () => {
   })
   await owner`insert into recoveries (area_id, id, why, began_at) values ('sales', 'recovery', 'older', ${at})`
   const waits = await addTestRun(t.store, 'sales', { releaseId, at })
-  let itemId = ''
+  let ofBase!: Awaited<ReturnType<typeof addBaseOfSales>>
   const caseId = await t.store.inArea('sales', async (tx) => {
     await store.startStep(tx, { runId, key: 'read', step: 'read', kind: 'agent', at })
     const theirs = (await store.getRun(tx, runId))!
@@ -1458,7 +1526,7 @@ beforeAll(async () => {
     await store.addSearchDocument(tx, SHELF, { ...document, id: NEWS, name: 'news' }, at)
     await store.takeSearchWork(tx, 'm', 'their program', at, at)
     await store.addShelfModel(tx, SHELF, { model: 'old', uses: {} }, at)
-    itemId = await addBaseOfSales(tx)
+    ofBase = await addBaseOfSales(tx)
     await store.addTryWorld(tx, { caseId: theirCase, place: 'shop', id: 'world-of-sales', url: null, urls: {}, at })
     await store.addTryCase(tx, { package: 'refunds', workflow: 'refund', key: 'try', caseId: 'try-of-sales', runId, until: new Date(0), at, fromTry: 'try-before-of-sales' })
     await store.putRight(tx, theirCase, 'invoice', { runId, step: 'read', agentId: 'reader', givenTo: 'clerk', givenStep: 'read/clerk/1' }, at)
@@ -1640,7 +1708,7 @@ beforeAll(async () => {
     await owner`update runs set state = 'canceled', ended_at = ${at} where id = ${over}`
     await inTests(id, over, state)
   }
-  ids = { releaseId, otherReleaseId, runId, goneId, caseId, attemptId: 'attempt', troubleId, itemId }
+  ids = { releaseId, otherReleaseId, runId, goneId, caseId, attemptId: 'attempt', troubleId, ...ofBase }
 })
 afterAll(async () => {
   await owner?.close()

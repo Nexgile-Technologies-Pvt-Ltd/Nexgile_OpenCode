@@ -57,13 +57,19 @@ export interface DraftWanted {
   signal?: AbortSignal
 }
 
+/** `ms`: so long the model took for it, also when it has written it for an earlier question with the same words. */
+export interface Draft {
+  text: string
+  ms: number
+}
+
 export class Drafts {
   /** Those that are made now, too: two that ask the same at once pay once. */
-  private readonly kept = new Map<string, Promise<string | NoDraft>>()
+  private readonly kept = new Map<string, Promise<Draft | NoDraft>>()
 
   constructor(private readonly parts: DraftsParts) {}
 
-  async of(wanted: DraftWanted): Promise<{ text: string } | { why: NotDrafted }> {
+  async of(wanted: DraftWanted): Promise<Draft | { why: NotDrafted }> {
     const { clock, onWithout, withinMs = WITHIN_MS } = this.parts
     const { areaId, base, question, forRelease, signal } = wanted
     // a package that lets less go to a model gets what was written from that
@@ -73,14 +79,14 @@ export class Drafts {
     this.kept.delete(key)
     this.kept.set(key, made)
     // what could not be had is asked for again the next time
-    if (!known) void made.then((got) => typeof got !== 'string' && this.kept.get(key) === made && this.kept.delete(key))
+    if (!known) void made.then((got) => got instanceof NoDraft && this.kept.get(key) === made && this.kept.delete(key))
     if (this.kept.size > KEPT) this.kept.delete(this.kept.keys().next().value!)
     const over = new AbortController()
     const late = pause(clock, withinMs, over.signal).then(() => new NoDraft('late', `The model gave no draft within ${withinMs / 1000} seconds.`), () => new NoDraft('late', ''))
     const stopped = signal ? new Promise<never>((_, reject) => (signal.aborted ? reject(signal.reason as Error) : signal.addEventListener('abort', () => reject(signal.reason as Error), { once: true }))) : null
     try {
       const got = await Promise.race([made, late, ...(stopped ? [stopped] : [])])
-      if (typeof got === 'string') return { text: got }
+      if (!(got instanceof NoDraft)) return got
       onWithout?.(areaId, base, got.why, got.details)
       return { why: got.why }
     } finally {
@@ -89,20 +95,30 @@ export class Drafts {
   }
 
   /** Never rejects. It goes on when whoever asked waits no longer, because it is paid by then, and the next one with the same question has it. */
-  private async make({ areaId, base, question, day, mostUsd, forRelease }: DraftWanted): Promise<string | NoDraft> {
+  private async make({ question, ...wanted }: DraftWanted): Promise<Draft | NoDraft> {
+    const begun = performance.now()
+    const text = await this.write(wanted, { instructions: INSTRUCTIONS, text: question, maxOutputTokens: MOST_TOKENS, withinMs: 2 * (this.parts.withinMs ?? WITHIN_MS) })
+    return typeof text === 'string' ? { text: text.slice(0, LONGEST), ms: Math.round(performance.now() - begun) } : text
+  }
+
+  /**
+   * What the model of the base writes to this text, paid out of the money that the base has for the day. Never rejects. The text passes the rules of the
+   * area for models first: of a document that no model may see, nothing goes out.
+   */
+  async write({ areaId, base, day, mostUsd, forRelease }: Omit<DraftWanted, 'question' | 'signal'>, { instructions, text: whole, maxOutputTokens, withinMs }: { instructions: string; text: string; maxOutputTokens: number; withinMs: number }): Promise<string | NoDraft> {
     const { store, models, roleOf, labelsOf, allowed } = this.parts
     const role = roleOf(areaId)
     if (role === null) return new NoDraft('no_model', '')
     const purse = new Purse({ models, atOnce: 1, hold: (usd) => store.inArea(areaId, (tx) => holdDraftMoney(tx, base, day, usd, String(mostUsd)), 'bases.hold_draft') })
     try {
-      const text = await allowed(areaId, question, forRelease)
+      const text = await allowed(areaId, whole, forRelease)
       if (text === null) return new NoDraft('kept', '')
       const said = await purse.call({
-        areaId, releaseDigest: '', role, labels: await labelsOf(areaId), instructions: INSTRUCTIONS, messages: [{ role: 'user', text }], tools: [], maxOutputTokens: MOST_TOKENS, thinks: false,
-      }, AbortSignal.timeout(2 * (this.parts.withinMs ?? WITHIN_MS)))
+        areaId, releaseDigest: '', role, labels: await labelsOf(areaId), instructions, messages: [{ role: 'user', text }], tools: [], maxOutputTokens, thinks: false,
+      }, AbortSignal.timeout(withinMs))
       if (said.kind === 'failed') return new NoDraft(said.code === 'not_for_agent' ? 'kept' : said.code === 'not_set_up' ? 'no_model' : 'away', said.message)
-      const draft = said.message.text.trim().slice(0, LONGEST)
-      return draft === '' ? new NoDraft('away', 'The model gave an empty draft.') : draft
+      const written = said.message.text.trim()
+      return written === '' ? new NoDraft('away', 'The model gave an empty draft.') : written
     } catch (err) {
       if (err instanceof NoMoneyLeft) return new NoDraft('no_money', `The drafts of this base may cost ${mostUsd} US dollars a day, and one more could cost more than is left of it.`)
       if (err instanceof PriceUnknown) return new NoDraft('no_price', err.message)
@@ -119,7 +135,7 @@ export class Drafts {
   }
 }
 
-class NoDraft {
+export class NoDraft {
   constructor(
     readonly why: NotDrafted,
     readonly details: string,

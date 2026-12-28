@@ -124,6 +124,8 @@ export interface SearchAnswer {
   /** Its meaning was compared together with a draft. */
   drafted: boolean
   ms: number
+  /** So long the model took for the vectors that this search did not have to ask for, because it had them already. The first question with these words waits so much longer. */
+  savedMs: number
 }
 
 /** The index of the documents that came with a release. Null: there is none for them, or not yet, and whoever asks compares the words itself. */
@@ -156,6 +158,7 @@ interface Compared {
   /** Of what was asked. */
   vector: Float32Array
   drafted: boolean
+  savedMs: number
 }
 
 /** What was found by words and by meaning, before the two are one list. */
@@ -182,7 +185,7 @@ const SIZES_KEPT = 500
 
 export class DocumentSearch {
   private readonly oneByOne = new OneByOne()
-  private readonly questions = new Map<string, Float32Array>()
+  private readonly questions = new Map<string, { vector: Float32Array; ms: number }>()
   /** How often in a row the model of an area came too late. */
   private readonly late = new Map<string, number>()
   private looked: { at: number; isReady: boolean } | null = null
@@ -218,7 +221,7 @@ export class DocumentSearch {
     signal?.throwIfAborted()
     const counts = { words: 0, meaning: 0, both: 0 }
     for (const one of answer.parts) counts[one.by]++
-    return { ...answer, counts, without, model: compared?.model.name ?? null, drafted: compared?.drafted ?? false, ms: performance.now() - begun }
+    return { ...answer, counts, without, model: compared?.model.name ?? null, drafted: compared?.drafted ?? false, ms: performance.now() - begun, savedMs: compared?.savedMs ?? 0 }
   }
 
   private async sizeOf(tx: AreaTx, shelf: string, edition: number): Promise<Size> {
@@ -248,7 +251,7 @@ export class DocumentSearch {
     const vector = between ?? asked.vector
     const what = { shelf: shelf.id, ...where, model: model.name, vector, most: NEAREST, parts: shelf.size.parts }
     const near = await this.nearest(areaId, what, signal)
-    return { near: near.filter(({ likeness }) => likeness >= (model.least ?? -1)), model, vector, drafted: between !== null }
+    return { near: near.filter(({ likeness }) => likeness >= (model.least ?? -1)), model, vector, drafted: between !== null, savedMs: asked.savedMs + (drafted && 'vector' in drafted ? drafted.savedMs : 0) }
   }
 
   private without(areaId: string, without: WithoutMeaning, details: string): { without: WithoutMeaning } {
@@ -270,7 +273,7 @@ export class DocumentSearch {
     return 'not_ready'
   }
 
-  private async vectorOf({ areaId, forRelease }: Asker, model: VectorModel, question: string, signal?: AbortSignal): Promise<{ vector: Float32Array } | { without: 'away' | 'late' | 'kept' | 'no_vector'; why: string }> {
+  private async vectorOf({ areaId, forRelease }: Asker, model: VectorModel, question: string, signal?: AbortSignal): Promise<{ vector: Float32Array; savedMs: number } | { without: 'away' | 'late' | 'kept' | 'no_vector'; why: string }> {
     let text: string | null = question
     try {
       if (!model.isHere) text = await this.parts.forVendor(areaId, question, model, forRelease)
@@ -284,17 +287,18 @@ export class DocumentSearch {
     if (known) {
       this.questions.delete(key)
       this.questions.set(key, known)
-      return { vector: known }
+      return { vector: known.vector, savedMs: known.ms }
     }
     const { questionWithinMs: within = QUESTION_WITHIN_MS } = this.parts
+    const begun = performance.now()
     const over = new AbortController()
     const late = pause(this.parts.clock, within, over.signal).then(() => 'late' as const, () => 'late' as const)
     const asked = model.question(text, over.signal).then(
       (vector) => {
         // one that comes too late is there for the next time
-        if (vector) this.questions.set(key, vector)
+        if (vector) this.questions.set(key, { vector, ms: performance.now() - begun })
         if (this.questions.size > QUESTIONS_KEPT) this.questions.delete(this.questions.keys().next().value!)
-        return vector ? { vector } : ({ without: 'no_vector', why: '' } as const)
+        return vector ? { vector, savedMs: 0 } : ({ without: 'no_vector', why: '' } as const)
       },
       // a question that it does not take says nothing about the next one
       (err: unknown) => (err instanceof VectorProblem ? { without: err.code === 'bad_request' ? ('no_vector' as const) : ('away' as const), why: err.message } : { without: 'away' as const, why: 'The model did not answer.' }),

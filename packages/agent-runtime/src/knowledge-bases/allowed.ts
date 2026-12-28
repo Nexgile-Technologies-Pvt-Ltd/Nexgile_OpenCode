@@ -17,8 +17,11 @@ import { type Asker, type BaseRights, rightsOf } from './rights.ts'
  * - `bad_day`: the last day of an approval is over already
  * - `bad_settings`: the base cannot be searched in this way
  * - `changed`: somebody else has changed the settings, or one of these documents, since this one has seen them
+ * - `bad_question`: a question cannot be kept like this
+ * - `too_many_questions`: the base has as many known questions as there may be
+ * - `nothing_to_measure`: no version answers yet, or no question has a right part
  */
-export type BaseRefusal = 'not_there' | 'not_allowed' | 'exists' | 'too_many' | 'too_many_files' | 'in_use' | 'bad_file' | 'file_too_large' | 'twice' | 'not_waiting' | 'is_gone' | 'no_difference' | 'bad_day' | 'bad_settings' | 'changed'
+export type BaseRefusal = 'not_there' | 'not_allowed' | 'exists' | 'too_many' | 'too_many_files' | 'in_use' | 'bad_file' | 'file_too_large' | 'twice' | 'not_waiting' | 'is_gone' | 'no_difference' | 'bad_day' | 'bad_settings' | 'changed' | 'bad_question' | 'too_many_questions' | 'nothing_to_measure'
 
 export class BaseRefused extends Error {
   override readonly name = 'BaseRefused'

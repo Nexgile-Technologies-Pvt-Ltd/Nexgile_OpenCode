@@ -24,6 +24,7 @@ beforeEach(async () => {
 })
 
 const DRAFT = 'A guest gets a reimbursement within 14 days.'
+const WRITTEN = { text: DRAFT, ms: expect.any(Number) as number }
 const make = (model: ScriptedModel, more: Partial<DraftsParts> = {}) =>
   new Drafts({ store: w.t.store, clock: w.clock, models: model, roleOf: () => 'main', labelsOf: async () => ['eu'], allowed: async (_area, text) => text, onWithout: (_area, of, why) => void without.push(`${of} ${why}`), ...more })
 const ask = (drafts: Drafts, more: Partial<DraftWanted> = {}) => drafts.of({ areaId: AREA, base, question: 'Do I get money back?', day, mostUsd: 1, ...more })
@@ -33,8 +34,8 @@ describe('A draft', () => {
   test('is asked of the model with the question alone, and the same question is asked once', async () => {
     const model = new ScriptedModel([DRAFT])
     const drafts = make(model)
-    expect(await Promise.all([ask(drafts), ask(drafts)])).toEqual([{ text: DRAFT }, { text: DRAFT }])
-    expect(await ask(drafts)).toEqual({ text: DRAFT })
+    expect(await Promise.all([ask(drafts), ask(drafts)])).toEqual([WRITTEN, WRITTEN])
+    expect(await ask(drafts)).toEqual(WRITTEN)
     expect(model.requests).toHaveLength(1)
     expect(model.requests[0]).toMatchObject({ areaId: AREA, role: 'main', labels: ['eu'], messages: [{ role: 'user', text: 'Do I get money back?' }], tools: [], maxOutputTokens: 400, thinks: false })
     // another question, and the same one of another base, are asked
@@ -61,7 +62,7 @@ describe('A draft', () => {
     expect(Number(usd)).toBeGreaterThan(0)
     expect(Number(usd)).toBeLessThan(mostUsd)
     // the next day has its own money, and another base too
-    expect(await ask(drafts, { question: 'Tomorrow?', day: '2027-06-02', mostUsd })).toEqual({ text: DRAFT })
+    expect(await ask(drafts, { question: 'Tomorrow?', day: '2027-06-02', mostUsd })).toEqual(WRITTEN)
     expect(await cost(base, '2027-06-02')).toMatchObject({ drafts: 1 })
     expect(await cost()).toEqual({ usd, drafts: made })
   })
@@ -96,7 +97,7 @@ describe('A draft', () => {
     expect(await ask(drafts)).toEqual({ why: 'late' })
     write(DRAFT)
     await Bun.sleep(20)
-    expect(await ask(drafts)).toEqual({ text: DRAFT })
+    expect(await ask(drafts)).toEqual(WRITTEN)
     expect(model.requests).toHaveLength(1)
     expect((await cost()).drafts).toBe(1)
   })
@@ -108,7 +109,7 @@ describe('A draft', () => {
     expect(await ask(drafts)).toEqual({ why: 'away' })
     expect((await cost()).usd).toBe('0')
     isAway = false
-    expect(await ask(drafts)).toEqual({ text: DRAFT })
+    expect(await ask(drafts)).toEqual(WRITTEN)
   })
 
   test('is waited for no longer when whoever asked has gone', async () => {
