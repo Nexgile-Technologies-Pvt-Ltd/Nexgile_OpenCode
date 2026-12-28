@@ -109,7 +109,8 @@ export function FilePage({ client, params, roles, onDone }: { client: StudioClie
 const BOX = 'flex min-w-0 flex-col gap-2 rounded-md border border-border p-3'
 const LIST = 'flex min-w-0 list-disc flex-col gap-1 ps-5'
 
-function Drafted({ said }: { said: StudioMapDrafted }) {
+/** What the map says after drafts came in. The page "Take in a service" shows it too. */
+export function Drafted({ said }: { said: StudioMapDrafted }) {
   const { t } = useTranslation()
   return (
     <div className={BOX} data-file-report="drafts">

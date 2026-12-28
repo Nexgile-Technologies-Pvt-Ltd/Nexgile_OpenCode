@@ -29,7 +29,7 @@ nexgile-agents map types my-agent --typescript src/map.ts
 
 A draft is a file with `state: draft`, and what nobody could know stands on top of it as a question. Whoever knows the business reads each entry and approves it: that can be the [expert](expert.md), at your terminal. An approval needs the owner and the first day of an entry: `--owner` and `--from-day` write them into each draft. Only approved entries become types.
 
-More: [From a database to typed code](../map-to-code.md), [a service with OpenAPI](../drafts-from-openapi.md).
+More: [From a database to typed code](../map-to-code.md), [a service with OpenAPI](../drafts-from-openapi.md), also [on a page in Studio](../drafts-from-openapi.md#in-studio).
 
 ## 3. Write the package
 

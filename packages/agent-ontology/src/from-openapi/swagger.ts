@@ -72,6 +72,9 @@ function operationOf(root: Fields, raw: Fields, shared: readonly Value[]): Field
   }
 }
 
+/** How OpenAPI 3 names the ways of OAuth 2 that have another name there. */
+const NEW_FLOWS: ReadonlyMap<string, string> = new Map([['accessCode', 'authorizationCode'], ['application', 'clientCredentials']])
+
 /** The same service in the form of 3.0. */
 export function fromSwagger(root: Fields): Fields {
   const paths: Record<string, Value> = Object.create(null) as Record<string, Value>
@@ -86,7 +89,7 @@ export function fromSwagger(root: Fields): Fields {
     if (name === '__proto__') continue
     const type = field(value, 'type')
     const { flow, tokenUrl } = (fieldsOf(value) ?? {}) as { flow?: Value; tokenUrl?: Value }
-    schemes[name] = type === 'basic' ? { type: 'http', scheme: 'basic' } : type === 'oauth2' ? { type, flows: { [typeof flow === 'string' ? flow : 'other']: tokenUrl === undefined ? {} : { tokenUrl } } } : value
+    schemes[name] = type === 'basic' ? { type: 'http', scheme: 'basic' } : type === 'oauth2' ? { type, flows: { [typeof flow === 'string' ? (NEW_FLOWS.get(flow) ?? flow) : 'other']: tokenUrl === undefined ? {} : { tokenUrl } } } : value
   }
   const [host, base, scheme] = [textOf(field(root, 'host')), textOf(field(root, 'basePath')) ?? '', typesOf(field(root, 'schemes'))]
   const url = `${host === null ? '' : `${scheme.includes('https') || scheme.length === 0 ? 'https' : scheme[0]}://${host}`}${base === '/' ? '' : base.replace(/\/$/, '')}`

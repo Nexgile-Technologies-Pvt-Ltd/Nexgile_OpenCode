@@ -1,6 +1,6 @@
 # Drafts from the description of a service
 
-An OpenAPI file says what a service can do. This turns it into drafts for the [business map](business-map.md): its objects, the links between them, its reads and its actions (ONT-3, #1389). A Postman collection and cURL commands work too: they show calls and describe none, so more is asked ([below](#from-examples-of-calls)). The file does not say what may be repeated, what cannot be taken back and who has to say yes, so each draft is careful and brings its questions along. No model reads the file, nothing is loaded from the network, and the service is never called.
+An OpenAPI file says what a service can do. This turns it into drafts for the [business map](business-map.md): its objects, the links between them, its reads and its actions (ONT-3, #1389). A Postman collection and cURL commands work too: they show calls and describe none, so more is asked ([below](#from-examples-of-calls)). The file does not say what may be repeated, what cannot be taken back and who has to say yes, so each draft is careful and brings its questions along. No model reads the file, and the service is never called. A program or a command reads it from your disk; the [page in Studio](#in-studio) can also fetch it from an address.
 
 ## Use it
 
@@ -24,6 +24,21 @@ if (drafts.ok) await mergeDrafts(map, drafts.finds, { kind: 'program', name: 'fr
 `serviceIn(text)` gives the same list as `operationsIn` with what to look at before somebody chooses ([below](#what-to-look-at)), and what the file says about the service.
 
 `choose` is needed when the file has more than 200 operations: nobody can look at so many drafts. `owner`, `valid` and `approval` fill in what a person already said for all of them, and then they are not asked again. The answer has the `finds` for the map, all points that are `open` with the highest risk first, and what was `leftOut` with the reason. A file that cannot be read gives a `code` and a sentence, never an error that is thrown.
+
+## In Studio
+
+The page **Take in a service** does the same without a terminal. It is in the step **Rules** of a [project](projects.md), for everybody who may edit it (CNX-12, #2020), behind the switch [`studio.gaps.cnx`](new-parts.md#the-switches-of-studio).
+
+1. **Give the description**: a file, an address, a pasted text or cURL commands. The page says what it read: the form, the number of operations, where the service is called and how it asks who calls.
+2. **Choose operations.** Beside each one stands [what to look at](#what-to-look-at). An operation that can be no entry says why and cannot be chosen. A list of 1,200 is there in half a second, and the search answers while you type.
+3. **Say the names**: how the rules name this service, and the connection through which agents call it. A new connection goes into the project with the first drafts, with whose rights agents use it. Its address and its key do not: an administrator gives them to the Runtime.
+4. **Draft the entries.** They wait for approval in the step Rules, like those of a [file](map-review.md#drafts-of-a-program), and they are the same, byte for byte, as those of the command.
+
+**A newer file of the same service.** When the rules know the name of the service already, nothing is written at first. The operations of before are chosen, and the page compares: what changed, what is new, and what the newer file does not have any more. Each difference is taken over by itself, or all together. What somebody wrote or approved stays, and the new find waits beside it. What is gone is only said, because agents may still use it. Examples of calls never say that something is gone.
+
+**Keys.** A file and a pasted command are read in the browser, by a worker of the page. Only the drafts go to Studio, and no key is in them. Beside the page stands the command as it is without its keys, with the names of what was taken out. Nothing of it is kept: who leaves the page gives the file again.
+
+**An address** is read by Studio's service, with `https` and without a sign-in, up to 10 MB in 20 seconds and through up to four other addresses. It never reaches an address inside a network. An address that holds a key is refused before it leaves the page, and so is one that leads to a sign-in page, a picture or nothing. For all of these there is the way by file. The page says what was the matter in one sentence.
 
 ## What becomes what
 

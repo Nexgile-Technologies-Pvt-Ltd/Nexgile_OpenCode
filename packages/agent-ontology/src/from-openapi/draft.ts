@@ -72,7 +72,7 @@ export interface ServiceInFile {
   /** Of OpenAPI. Null for the others. */
   version: string | null
   addresses: string[]
-  /** The names of what the service wants to know who calls: `X-Api-Key`. Never a value. */
+  /** The names of what the service wants to know who calls: `X-Api-Key`. Never a value. `clientCredentials`: a sign-in that no person can use. */
   signIn: { in: string; name: string }[]
   /** Secrets that stood in examples and are gone. */
   taken: TakenOut[]
@@ -105,6 +105,11 @@ export function operationsIn(text: string): { ok: true; operations: Operation[] 
   return read.ok ? { ok: true, operations: operationsOf(read.file).operations.map(shown) } : read
 }
 
+function isOnlyForPrograms(flows: unknown): boolean {
+  const names = Object.keys(fieldsOf(flows) ?? {})
+  return names.length === 1 && names[0] === 'clientCredentials'
+}
+
 /** The same list with what to look at, and what the file says about the service. It takes longer, because each call is made once. */
 export function serviceIn(text: string): { ok: true; service: ServiceInFile; operations: OperationToChoose[]; missing: { path: string; text: string }[] } | OpenApiRefusal {
   const read = readApiFile(text)
@@ -117,7 +122,7 @@ export function serviceIn(text: string): { ok: true; service: ServiceInFile; ope
     const part = partOf(file.root, value)
     if (!part.ok) return []
     const [type, name] = [textOf(field(part.part, 'type')), cleanLine(field(part.part, 'name'), 100)]
-    return type === 'apiKey' && name !== undefined ? [{ in: textOf(field(part.part, 'in')) ?? 'header', name }] : type === 'http' ? [{ in: 'http', name: (textOf(field(part.part, 'scheme')) ?? 'basic').toLowerCase().slice(0, 40) }] : type === 'oauth2' || type === 'openIdConnect' ? [{ in: 'oauth2', name: 'oauth2' }] : []
+    return type === 'apiKey' && name !== undefined ? [{ in: textOf(field(part.part, 'in')) ?? 'header', name }] : type === 'http' ? [{ in: 'http', name: (textOf(field(part.part, 'scheme')) ?? 'basic').toLowerCase().slice(0, 40) }] : type === 'oauth2' || type === 'openIdConnect' ? [{ in: 'oauth2', name: isOnlyForPrograms(field(part.part, 'flows')) ? 'clientCredentials' : 'oauth2' }] : []
   })
   return {
     ok: true, missing,

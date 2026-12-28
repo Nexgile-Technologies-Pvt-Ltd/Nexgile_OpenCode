@@ -111,7 +111,7 @@ What the command has to remember for this is in `.nexgile-map.json` beside `agen
 
 A database of a thousand tables takes about half a minute, and the command says meanwhile how far it is. A package holds at most 1,000 objects: more tables are refused as soon as they are described, so choose the schemas that the agents need.
 
-A description of a service is read from a file, never from the network: [Drafts from OpenAPI](drafts-from-openapi.md).
+A description of a service is read from a file, never from the network: [Drafts from OpenAPI](drafts-from-openapi.md). Studio has [a page for the same](drafts-from-openapi.md#in-studio), which gives the same entries.
 
 **Written procedures** become rules, each with the sentence that it comes from. A model reads them, and code checks every sentence and every number: [Drafts from written procedures](drafts-from-documents.md) says what becomes what, and how to make text out of a PDF or a Word file.
 

@@ -38,7 +38,7 @@ describe('OpenAPI 2.0', () => {
 
   test('the sign-in and the address, also when parts of them are missing or of a wrong kind', () => {
     const list = (more: Part) => serviceIn(JSON.stringify({ swagger: '2.0', info: { title: 'x' }, paths: { '/a': { get: { responses: {} } } }, ...more }))
-    expect(list({ host: 'a.test', schemes: ['http'], basePath: '/', securityDefinitions: { a: { type: 'basic' }, b: { type: 'apiKey', in: 'header', name: 'X-Api-Key' }, c: { type: 'oauth2', flow: 'application', tokenUrl: 'https://a.test/token' }, d: 7 } })).toMatchObject({ ok: true, service: { version: '2.0', addresses: ['http://a.test'], signIn: [{ in: 'http', name: 'basic' }, { in: 'header', name: 'X-Api-Key' }, { in: 'oauth2', name: 'oauth2' }] } })
+    expect(list({ host: 'a.test', schemes: ['http'], basePath: '/', securityDefinitions: { a: { type: 'basic' }, b: { type: 'apiKey', in: 'header', name: 'X-Api-Key' }, c: { type: 'oauth2', flow: 'application', tokenUrl: 'https://a.test/token' }, d: 7 } })).toMatchObject({ ok: true, service: { version: '2.0', addresses: ['http://a.test'], signIn: [{ in: 'http', name: 'basic' }, { in: 'header', name: 'X-Api-Key' }, { in: 'oauth2', name: 'clientCredentials' }] } })
     expect(list({ basePath: '/v2' })).toMatchObject({ ok: true, service: { addresses: ['/v2'] } })
     expect(list({ host: 7, schemes: 'https', basePath: null, parameters: 'x', definitions: [] })).toMatchObject({ ok: true, service: { addresses: [] } })
   })

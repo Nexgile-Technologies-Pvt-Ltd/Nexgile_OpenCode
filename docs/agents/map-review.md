@@ -142,6 +142,8 @@ keeps the filters and what is open, so a link leads somebody else to the same en
 - **A file with drafts**: the page counts how many of them do not say who is responsible and from when they hold, and asks for both once. Whoever
   leaves it empty says it for each entry later.
 - **What was decided** about an entry stands under it, the last decision first: 50 of them, and **Show older decisions** brings the 50 before.
+- **Take in a service** reads the description of a service or cURL commands on the page and drafts what a person chooses
+  ([Drafts from the description of a service](drafts-from-openapi.md#in-studio)). A newer file is compared first.
 - **Take in a file** has one place for both files, drafts and results. The page knows which one it is, and says what was taken and what was not.
 - Somebody without the right to approve sees the same entry without a button.
 
@@ -162,4 +164,7 @@ All of them are under `/api/v1/orgs/:orgId/studio/projects/:projectId/map`. Ever
 | `POST /entries/:kind/:entryId` | a decision |
 | `POST /approvals` | up to 50 entries approved together |
 | `POST /drafts` | drafts of a program. Everybody who may edit the project can send them |
+| `POST /drafts/compare` | what `POST /drafts` would do with the same body: which entries are new, change, get a proposal or stay, with the fields. It writes nothing |
+| `GET /source?ref=…` | the entries that came from one service, with the place of each in its description. Every member reads it |
+| `POST /service-file` | reads the description of a service at an address and gives its text. Everybody who may edit the project |
 | `POST /checks` | results of the checks. Everybody who may edit the project can send them |
