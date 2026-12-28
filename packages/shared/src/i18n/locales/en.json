@@ -18496,6 +18496,7 @@
   "specs.feedback.desk.cover.requirement": "Requirement exists",
   "specs.feedback.desk.decision.again": "Decide again",
   "specs.feedback.desk.decision.by": "{{name}}, {{when}}",
+  "specs.feedback.desk.decision.done": "{{key}} is done.",
   "specs.feedback.desk.decision.fix": "{{key}} is to be built now.",
   "specs.feedback.desk.decision.fixAsked": "{{key}} is to be built now. Somebody who may start Cowork was asked.",
   "specs.feedback.desk.decision.fixGone": "It is to be built now. The work item is no longer there.",
