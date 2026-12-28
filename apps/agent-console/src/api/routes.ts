@@ -76,7 +76,7 @@ export interface ApiRoutes {
           starts: boolean
           runs: boolean
         }
-        features?: Array<"a2a" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "outside_index" | "quality" | "runs" | "sealed_box" | "signs">
+        features?: Array<"a2a" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "outside_index" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
       }>
       version: string
       development: boolean
@@ -211,7 +211,7 @@ export interface ApiRoutes {
         namesNotPossible: "too_little_memory" | "does_not_start" | "closed" | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words">
       }
-      features?: Array<"a2a" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "outside_index" | "quality" | "runs" | "sealed_box" | "signs">
+      features?: Array<"a2a" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "outside_index" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -2177,6 +2177,211 @@ export interface ApiRoutes {
         limit: "time" | "memory" | "processes" | "disk" | "output" | "files"
         times: number
       }>
+    }
+  }
+  /** The settings of the area that a page can change: what holds, whether it comes from the settings file or from here, and the newest change of each. Never a secret. */
+  'settings.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      settings: Array<{
+        name: string
+        value: unknown
+        from: "file" | "console" | "both" | "program" | "nothing"
+        file: unknown
+        may: "free" | "stricter" | "locked" | "unknown"
+        second: "never" | "looser" | "always"
+        forRuns: "kept" | "at_once"
+        change: {
+          number: number
+          name: string
+          by: {
+            id: string
+            name: string | null
+          }
+          approvedBy: {
+            id: string
+            name: string | null
+          } | null
+          at: string
+          reason: string
+          replaces: number | null
+          backTo: number | null
+        } | null
+        problem: {
+          code: "off" | "locked" | "not_usable"
+          fields: Array<{
+            field: string
+            message: string
+          }>
+        } | null
+      }>
+      onlyInFile: Array<string>
+    }
+  }
+  /** Every change of a setting, the newest first: who made it, when and why. None is ever deleted. */
+  'settings.changes': {
+    params: {
+      area: string
+    }
+    query: {
+      search?: string
+      name?: string
+      before?: number
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      changes: Array<{
+        number: number
+        name: string
+        by: {
+          id: string
+          name: string | null
+        }
+        approvedBy: {
+          id: string
+          name: string | null
+        } | null
+        at: string
+        reason: string
+        replaces: number | null
+        backTo: number | null
+      }>
+      next: number | null
+    }
+  }
+  /** One change with its value, and what it made different. With `beside=now`: what would be different if somebody went back to it. */
+  'settings.get_change': {
+    params: {
+      area: string
+      number: number
+    }
+    query: {
+      beside?: "before" | "now"
+    }
+    body: undefined
+    answer: {
+      number: number
+      name: string
+      by: {
+        id: string
+        name: string | null
+      }
+      approvedBy: {
+        id: string
+        name: string | null
+      } | null
+      at: string
+      reason: string
+      replaces: number | null
+      backTo: number | null
+      value: unknown
+      isNow: boolean
+      differences: Array<{
+        path: Array<string>
+        before?: unknown
+        after?: unknown
+      }>
+      more: boolean
+    }
+  }
+  /** Changes a setting. It holds in every running copy of the Runtime within five seconds, without a restart. `replaces` is the number of its newest change, so that nobody writes over a change that they have not seen. Where another administrator has to agree, the answer is `waits`, and nothing holds yet. */
+  'settings.set': {
+    params: {
+      area: string
+      name: string
+    }
+    query: undefined
+    body: {
+      value: unknown
+      replaces: number | null
+      reason: string
+    }
+    answer: {
+      state: "changed" | "waits"
+      number: number | null
+      proposal: string | null
+    }
+  }
+  /** Goes back to the value of an older change of this setting, or with `"to": 0` to what the settings file says. That is a new change with the old value: nothing is deleted. Where another administrator has to agree, the answer is `waits`, and nothing holds yet. */
+  'settings.back': {
+    params: {
+      area: string
+      name: string
+    }
+    query: undefined
+    body: {
+      to: number
+      replaces: number | null
+      reason: string
+    }
+    answer: {
+      state: "changed" | "waits"
+      number: number | null
+      proposal: string | null
+    }
+  }
+  /** The changes that wait for another administrator, the oldest first, each with what it would make different. */
+  'settings.proposals': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      proposals: Array<{
+        id: string
+        name: string
+        value: unknown
+        digest: string
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        reason: string
+        backTo: number | null
+        differences: Array<{
+          path: Array<string>
+          before?: unknown
+          after?: unknown
+        }>
+        more: boolean
+      }>
+    }
+  }
+  /** Agrees to the change of another administrator. From then on it holds. Nobody agrees to their own. */
+  'settings.approve': {
+    params: {
+      area: string
+      proposal: string
+    }
+    query: undefined
+    body: {
+      digest: string
+    }
+    answer: {
+      state: "changed" | "waits"
+      number: number | null
+      proposal: string | null
+    }
+  }
+  /** Refuses the change of another administrator, or takes one of your own back. Nothing changes. */
+  'settings.refuse': {
+    params: {
+      area: string
+      proposal: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: {
+      state: "refused" | "withdrawn"
     }
   }
   /** The reads and actions whose tool is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new tool. */
@@ -4880,6 +5085,14 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'memory.delete': { method: 'POST', path: '/api/v1/areas/{area}/memory/{memory}/delete', roles: ['operator'] },
   'box.get': { method: 'GET', path: '/api/v1/areas/{area}/box', roles: ['administrator', 'operator', 'auditor'] },
   'box.set': { method: 'PUT', path: '/api/v1/areas/{area}/box', roles: ['administrator'] },
+  'settings.list': { method: 'GET', path: '/api/v1/areas/{area}/settings', roles: ['administrator', 'auditor'] },
+  'settings.changes': { method: 'GET', path: '/api/v1/areas/{area}/settings/changes', roles: ['administrator', 'auditor'] },
+  'settings.get_change': { method: 'GET', path: '/api/v1/areas/{area}/settings/changes/{number}', roles: ['administrator', 'auditor'] },
+  'settings.set': { method: 'PUT', path: '/api/v1/areas/{area}/settings/{name}', roles: ['administrator'] },
+  'settings.back': { method: 'POST', path: '/api/v1/areas/{area}/settings/{name}/back', roles: ['administrator'] },
+  'settings.proposals': { method: 'GET', path: '/api/v1/areas/{area}/settings/proposals', roles: ['administrator', 'auditor'] },
+  'settings.approve': { method: 'POST', path: '/api/v1/areas/{area}/settings/proposals/{proposal}/approve', roles: ['administrator'] },
+  'settings.refuse': { method: 'POST', path: '/api/v1/areas/{area}/settings/proposals/{proposal}/refuse', roles: ['administrator'] },
   'tools.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes', roles: ['*'] },
   'tools.get_change': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}', roles: ['*'] },
   'tools.confirm_change': { method: 'POST', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}/confirm', roles: ['*'] },

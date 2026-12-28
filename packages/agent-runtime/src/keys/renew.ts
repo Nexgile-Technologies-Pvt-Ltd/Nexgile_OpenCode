@@ -5,6 +5,7 @@
  *
  * What the keys protect is not touched: the personal data of a case is encrypted with the key of the case, and only this one is encrypted anew.
  */
+import { checkSeal, sealSetting } from '../area-settings/seal.ts'
 import { createSealer } from '../content-checks/seal.ts'
 import { sameValueKey } from '../content-checks/find.ts'
 import { aboutHiddenValue, openHiddenValue } from '../content-checks/stored-hidden-values.ts'
@@ -12,8 +13,8 @@ import { CannotDecrypt, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../
 import { openSecret, sealSecret, type SealedPlace, type SealedSecret } from '../secrets/stored.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import {
-  type AdminTx, type AreaTx, type CallPart, type EncryptedChannelText, getStudioLink, type KeyUse, listAreas, putAccount, putCaseKeys, putChannelText, putEncryptedCall, putEncryptedSessions, putFileKey, putHiddenValues, putStoredSecret, renewStudioKey, type Store,
-  takeAccounts, takeCaseKeys, takeChannelTexts, takeEncryptedCalls, takeEncryptedSessions, takeFileKeys, takeHiddenValues, takeStoredSecrets,
+  type AdminTx, type AreaTx, type CallPart, type EncryptedChannelText, getStudioLink, type KeyUse, listAreas, putAccount, putCaseKeys, putChannelText, putEncryptedCall, putEncryptedSessions, putFileKey, putHiddenValues, putSettingSeal, putStoredSecret, renewStudioKey, type Store,
+  takeAccounts, takeCaseKeys, takeChannelTexts, takeEncryptedCalls, takeEncryptedSessions, takeFileKeys, takeHiddenValues, takeSealedSettings, takeStoredSecrets,
 } from '../store/index.ts'
 
 export interface RenewOptions {
@@ -113,6 +114,14 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
     await inArea(areaId, 'file', (tx, after: string | null) => takeFileKeys(tx, { ...from, after: after ?? '' }), {
       cursor: ({ id }) => id, id: ({ id }) => id, put: each(putFileKey),
       anew: (row) => ({ ...row, ...anew(['file', areaId, row.id], row) }),
+    })
+    await inArea(areaId, 'setting', (tx, after: number | null) => takeSealedSettings(tx, { ...from, after: after ?? 0 }), {
+      cursor: ({ number }) => number, id: ({ name, number }) => `${name}, change ${number}`, put: each(putSettingSeal),
+      anew(row) {
+        // whoever wrote it without a key gets no seal of ours for it now
+        if (checkSeal(keys, areaId, row) !== 'right') throw new CannotDecrypt('The Runtime has not made this change')
+        return { ...row, ...sealSetting(keys, areaId, row) }
+      },
     })
   }
 

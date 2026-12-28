@@ -20,6 +20,7 @@ import { isPublicKey, type TrustedKey } from '@nexgile/agent-spec/release'
 import { STUDIO_LINK_TAKES, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
 import { z } from 'zod'
+import { isSettingName, SETTINGS_OF_PAGES } from './area-settings/names.ts'
 import { checkSwitches, connectionsSchema, type ConnectionSettings } from './connectors-part.ts'
 import { DOOR_REQUESTS_PER_MINUTE } from './door-limit.ts'
 import { eventsSchema, type EventSecrets } from './event-secrets.ts'
@@ -67,6 +68,12 @@ export interface AreaSettings {
   features: AreaFeature[]
   /** Of the files with which runs begin. They count where the feature `files` is on. */
   files: FilesSettings
+  /** Settings that no page of the Console may change here: `content`, or `models.main`. */
+  locked: string[]
+  /** Settings that always need a second administrator here. Those that need one by themselves are not in it. */
+  twoPeople: string[]
+  /** Which settings stand in the file, as `content` and `models.main`. For the others, what this program takes by itself holds. */
+  written: string[]
   /** By role: one of the five of the Runtime, or a role that a package names. */
   roles: Record<string, RoleHolders>
 }
@@ -288,6 +295,50 @@ export function secretsFrom({ folder, env }: Pick<SettingsSource, 'folder' | 'en
       })
 }
 
+const partly = <K extends string, T extends z.ZodType>(names: readonly K[], value: T) => z.strictObject(Object.fromEntries(names.map((name) => [name, value.optional()])))
+// the name stands in the record, in questions to people and in what a model reads
+const ownName = z.string().trim().min(1, 'is missing').max(80, 'has more than 80 characters').regex(/^[^\p{C}"[\]<>]*$/u, 'is one line without quotes, square brackets and < >')
+const eachNameOnce = [(list: Array<{ name: string }>) => new Set(list.map(({ name }) => name)).size === list.length, 'has the same name twice'] as const
+const ownRule = z
+  .strictObject({
+    name: ownName,
+    words: z.array(z.string().trim().refine((word) => word.length >= 2, 'needs at least 2 characters').max(200, 'has more than 200 characters')).min(1).max(500).optional(),
+    pattern: z.string().min(1).superRefine((source, ctx) => {
+      const why = whyNoPattern(source)
+      if (why !== null) ctx.addIssue({ code: 'custom', message: why, input: undefined })
+    }).optional(),
+    then: z.enum(CONTENT_RULES).default('hide'),
+    places: partly(CONTENT_PLACES, z.enum(CONTENT_RULES)).optional(),
+  })
+  .refine(({ words, pattern }) => words !== undefined || pattern !== undefined, 'needs "words" or "pattern"')
+const topic = z.strictObject({
+  name: ownName,
+  about: z.string().trim().refine((sentence) => sentence.length >= 10, 'needs a sentence that says what belongs to it').max(1_000, 'has more than 1,000 characters'),
+  places: z.array(z.enum(CONTENT_PLACES)).min(1).optional(),
+  then: z.enum(TOPIC_RULES).default('refuse'),
+})
+/** What happens with personal data, keys and hidden orders in texts. */
+export const contentSchema = z
+  .strictObject({
+    places: partly(CONTENT_PLACES, partly(CONTENT_SHAPES, z.enum(CONTENT_RULES))).optional(),
+    marks: partly(ORDER_MARKS, z.enum(['approval', 'note'])).optional(),
+    own: z.array(ownRule).max(50).refine(...eachNameOnce).optional(),
+    topics: z.array(topic).max(20).refine(...eachNameOnce).optional(),
+    readable: z.array(z.string().trim().min(2, 'has fewer than 2 characters').max(LONGEST_READABLE, `has more than ${LONGEST_READABLE} characters`)).max(READABLE_MOST).optional(),
+    shownToPeople: z.array(z.enum(SHAPES_FOR_PEOPLE)).refine((kinds) => new Set(kinds).size === kinds.length, 'names a kind twice').optional(),
+    outsideCheckFails: z.enum(['approval', 'note', 'refuse']).optional(),
+  })
+  .nullish()
+  .transform(parseContentPolicy)
+
+/** The fields of an area that a page of the Console can change too: each reads what the file has, and what comes from a page. */
+export const AREA_VALUES = {
+  observationDays: z.int().min(1).max(36_500),
+  pageOwners: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(100).transform((roles) => [...new Set(roles)]),
+  confirmWithinDays: z.int().min(1).max(365),
+  doorRequestsPerMinute: z.int().min(1).max(100_000),
+}
+
 function schemas({ folder, env }: SettingsSource) {
   const at = (path: string) => (isAbsolute(path) ? path : resolve(folder, path))
   const secret = secretsFrom({ folder, env })
@@ -365,41 +416,6 @@ function schemas({ folder, env }: SettingsSource) {
     .refine(isPair, NO_PAIR)
     .transform((v) => ({ target: targetOf(v), traces: v.traces, metrics: v.metrics, logs: v.logs }))
 
-  const partly = <K extends string, T extends z.ZodType>(names: readonly K[], value: T) => z.strictObject(Object.fromEntries(names.map((name) => [name, value.optional()])))
-  // the name stands in the record, in questions to people and in what a model reads
-  const ownName = z.string().trim().min(1, 'is missing').max(80, 'has more than 80 characters').regex(/^[^\p{C}"[\]<>]*$/u, 'is one line without quotes, square brackets and < >')
-  const eachNameOnce = [(list: Array<{ name: string }>) => new Set(list.map(({ name }) => name)).size === list.length, 'has the same name twice'] as const
-  const ownRule = z
-    .strictObject({
-      name: ownName,
-      words: z.array(z.string().trim().refine((word) => word.length >= 2, 'needs at least 2 characters').max(200, 'has more than 200 characters')).min(1).max(500).optional(),
-      pattern: z.string().min(1).superRefine((source, ctx) => {
-        const why = whyNoPattern(source)
-        if (why !== null) ctx.addIssue({ code: 'custom', message: why, input: undefined })
-      }).optional(),
-      then: z.enum(CONTENT_RULES).default('hide'),
-      places: partly(CONTENT_PLACES, z.enum(CONTENT_RULES)).optional(),
-    })
-    .refine(({ words, pattern }) => words !== undefined || pattern !== undefined, 'needs "words" or "pattern"')
-  const topic = z.strictObject({
-    name: ownName,
-    about: z.string().trim().refine((sentence) => sentence.length >= 10, 'needs a sentence that says what belongs to it').max(1_000, 'has more than 1,000 characters'),
-    places: z.array(z.enum(CONTENT_PLACES)).min(1).optional(),
-    then: z.enum(TOPIC_RULES).default('refuse'),
-  })
-  const content = z
-    .strictObject({
-      places: partly(CONTENT_PLACES, partly(CONTENT_SHAPES, z.enum(CONTENT_RULES))).optional(),
-      marks: partly(ORDER_MARKS, z.enum(['approval', 'note'])).optional(),
-      own: z.array(ownRule).max(50).refine(...eachNameOnce).optional(),
-      topics: z.array(topic).max(20).refine(...eachNameOnce).optional(),
-      readable: z.array(z.string().trim().min(2, 'has fewer than 2 characters').max(LONGEST_READABLE, `has more than ${LONGEST_READABLE} characters`)).max(READABLE_MOST).optional(),
-      shownToPeople: z.array(z.enum(SHAPES_FOR_PEOPLE)).refine((kinds) => new Set(kinds).size === kinds.length, 'names a kind twice').optional(),
-      outsideCheckFails: z.enum(['approval', 'note', 'refuse']).optional(),
-    })
-    .nullish()
-    .transform(parseContentPolicy)
-
   const publicKey = z
     .union([z.string(), z.strictObject({ file: z.string().min(1) })], { error: (issue) => (issue.input === undefined ? 'is missing' : 'is the text of a public key, or { file: /path }') })
     .transform((value, ctx): string => {
@@ -423,19 +439,24 @@ function schemas({ folder, env }: SettingsSource) {
     .strictObject({ name: text(200), publicKey, state: z.enum(['active', 'revoked'], { error: 'is "active" or "revoked"' }).default('active'), validFrom: moment, validUntil: moment })
     .transform(({ name, publicKey: key, state, validFrom, validUntil }): TrustedKey => ({ name, public_key: key, state, ...(validFrom === undefined ? {} : { valid_from: validFrom }), ...(validUntil === undefined ? {} : { valid_until: validUntil }) }))
 
+  const settingNames = z
+    .array(z.string().max(200).refine(isSettingName, `is no setting that a page can change. Possible are ${Object.keys(SETTINGS_OF_PAGES).join(', ')}, and one of many such as "models.main"`))
+    .max(200)
+    .nullish()
+    .transform((v) => [...new Set(v ?? [])])
   const area = z.strictObject({
     name: text(200),
     timeZone: z.string().refine(isTimeZone, 'is not a time zone such as Europe/Berlin or UTC'),
     recordDays: z.int().min(1).max(36_500).nullish().transform((v) => v ?? null),
-    observationDays: z.int().min(1).max(36_500).nullish().transform((v) => v ?? DEFAULT_OBSERVATION_DAYS),
-    content,
+    observationDays: AREA_VALUES.observationDays.nullish().transform((v) => v ?? DEFAULT_OBSERVATION_DAYS),
+    content: contentSchema,
     connections: connectionsSchema,
     events: eventsSchema,
     releasesFolder: text(1000).transform(at).nullish().transform((v) => v ?? null),
     documentsFolder: text(1000).transform(at).nullish().transform((v) => v ?? null),
-    pageOwners: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(100).nullish().transform((v) => [...new Set(v ?? [])]),
-    confirmWithinDays: z.int().min(1).max(365).nullish().transform((v) => v ?? CONFIRM_WITHIN_DAYS),
-    doorRequestsPerMinute: z.int().min(1).max(100_000).nullish().transform((v) => v ?? DOOR_REQUESTS_PER_MINUTE),
+    pageOwners: AREA_VALUES.pageOwners.nullish().transform((v) => v ?? []),
+    confirmWithinDays: AREA_VALUES.confirmWithinDays.nullish().transform((v) => v ?? CONFIRM_WITHIN_DAYS),
+    doorRequestsPerMinute: AREA_VALUES.doorRequestsPerMinute.nullish().transform((v) => v ?? DOOR_REQUESTS_PER_MINUTE),
     forTests: z.boolean().default(false),
     features: z
       .array(z.string().transform((name, ctx) => (isFeature(name) ? name : (ctx.addIssue({ code: 'custom', message: notAFeature(name), input: undefined }), z.NEVER))))
@@ -443,6 +464,8 @@ function schemas({ folder, env }: SettingsSource) {
       .nullish()
       .transform((v): AreaFeature[] => (v ?? []).toSorted()),
     files: filesSchema,
+    locked: settingNames,
+    twoPeople: settingNames,
     roles: z.record(z.string(), holders),
   }).superRefine(checkSwitches)
 
@@ -534,7 +557,7 @@ function schemas({ folder, env }: SettingsSource) {
     network: networkSettings.nullish().transform((v) => v ?? networkSettings.parse({})),
     models: modelSettings.nullish().transform((v): ModelSettings => v ?? modelSettings.parse({ connections: {}, areas: {} })),
     secrets: secretServicesSettings.nullish().transform((v): SecretServicesSettings => v ?? {}),
-    areas: z.record(z.string(), area).transform((areas) => Object.entries(areas).map(([id, v]): AreaSettings => ({ id, ...v }))),
+    areas: z.record(z.string(), area).transform((areas) => Object.entries(areas).map(([id, v]): Omit<AreaSettings, 'written'> => ({ id, ...v }))),
   }
 }
 
@@ -556,7 +579,13 @@ function wordsOf(issue: z.core.$ZodIssue): string {
       return issue.message
   }
 }
-const MISSING = 'is missing'
+const missing = (issue: { code?: string; input?: unknown }): string | undefined => (issue.code === 'invalid_type' && issue.input === undefined ? 'is missing' : undefined)
+
+const problemsIn = (issues: readonly z.core.$ZodIssue[]): Array<{ path: Array<string | number>; message: string }> =>
+  issues.flatMap((issue) => {
+    const path = issue.path.map((part) => (typeof part === 'symbol' ? String(part) : part))
+    return issue.code === 'unrecognized_keys' ? issue.keys.map((key) => ({ path: [...path, key], message: 'is not a setting' })) : [{ path, message: wordsOf(issue) }]
+  })
 
 /** The line of a field; for one that is missing, the line of the group that it belongs to. */
 function lineOf(doc: Document, lines: LineCounter, path: ReadonlyArray<PropertyKey>): number | undefined {
@@ -682,17 +711,26 @@ export function readGroups(text: string, known: Record<string, z.ZodType>): Read
       found.signIn = null
       continue
     }
-    const read = schema.safeParse(given[name], { error: (issue) => (issue.code === 'invalid_type' && issue.input === undefined ? MISSING : undefined) })
+    const read = schema.safeParse(given[name], { error: missing })
     if (read.success) found[name] = read.data
-    else {
-      for (const issue of read.error.issues) {
-        const path = [name, ...issue.path]
-        if (issue.code === 'unrecognized_keys') for (const key of issue.keys) problem([...path, key], 'is not a setting')
-        else problem(path, wordsOf(issue))
-      }
-    }
+    else for (const { path, message } of problemsIn(read.error.issues)) problem([name, ...path], message)
   }
   return { given, found, problems, problem }
+}
+
+/** The settings that the file has for an area, without those that it only names, such as `content:` with nothing behind it. */
+function writtenOf(given: Record<string, unknown>, id: string): string[] {
+  const { areas, models } = given
+  const area = isGroup(areas) && isGroup(areas[id]) ? areas[id] : {}
+  const roles = isGroup(models) && isGroup(models.areas) && isGroup(models.areas[id]) ? models.areas[id] : {}
+  const names = (group: Record<string, unknown>) => Object.keys(group).filter((name) => (group[name] ?? null) !== null)
+  return [...names(area), ...names(roles).map((role) => `models.${role}`)]
+}
+
+/** Reads one value as the settings file has it, for whoever gets one from another place. No problem repeats the value. */
+export function readValue<Value>(schema: z.ZodType<Value>, value: unknown): { ok: true; value: Value } | { ok: false; problems: Array<{ path: Array<string | number>; message: string }> } {
+  const read = schema.safeParse(value, { error: missing })
+  return read.success ? { ok: true, value: read.data } : { ok: false, problems: problemsIn(read.error.issues) }
 }
 
 /** Reads the text of a settings file. Throws a `SettingsError` with everything that is wrong. */
@@ -706,6 +744,7 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
     problem(['record', 'copies'], 'is the same place as "objects": it has to be another one, which the administrator of the database cannot change')
   }
   if (problems.length > 0) throw new SettingsError(problems)
+  settings.areas = settings.areas.map((area) => ({ ...area, written: writtenOf(given, area.id) }))
   return settings.development ? { ...settings, areas: settings.areas.map((area) => ({ ...area, forTests: true, connections: area.connections.map((one) => ({ ...one, forTests: true })) })) } : settings
 }
 

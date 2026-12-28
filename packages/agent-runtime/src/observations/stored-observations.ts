@@ -26,6 +26,8 @@ export function observationDaysOf(settings: Json): number {
 export interface StoredObservationsOptions {
   store: Store
   keys: RuntimeKeys
+  /** How many days the answers of an area stay. Without it, what stands with the area in the database holds. */
+  daysOf?(areaId: string): number
 }
 
 type Place = { areaId: string; runId: string; id: string }
@@ -40,7 +42,7 @@ export class StoredObservations implements Observations {
     const { store, keys } = this.options
     const { scope: { areaId, runId }, at } = seen
     const place = { areaId, runId, id: `obs-${Bun.randomUUIDv7()}` }
-    const { key, days } = await store.inArea(areaId, async (tx) => ({ key: await openCaseKey(keys, tx, seen.scope, unwrapCaseKey), days: observationDaysOf((await getArea(tx))?.settings ?? null) }), 'observations.key')
+    const { key, days } = await store.inArea(areaId, async (tx) => ({ key: await openCaseKey(keys, tx, seen.scope, unwrapCaseKey), days: this.options.daysOf?.(areaId) ?? observationDaysOf((await getArea(tx))?.settings ?? null) }), 'observations.key')
     if (key === null) throw new Error('The personal data of this case was deleted, so nothing new is kept for it.')
     const turns = new Turns()
     const observation: Observation = { ...seen, observationId: place.id, digest: await largeDigest(output, turns) }

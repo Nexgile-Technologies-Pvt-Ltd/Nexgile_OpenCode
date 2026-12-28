@@ -375,6 +375,7 @@ class AgentStep {
     const { agent, scope } = this.request
     return {
       areaId: scope.areaId,
+      runId: scope.runId,
       releaseDigest: scope.releaseDigest,
       role: agent.model,
       instructions: this.system,

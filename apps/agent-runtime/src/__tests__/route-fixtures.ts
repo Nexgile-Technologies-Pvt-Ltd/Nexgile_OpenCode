@@ -6,7 +6,8 @@
  * fresh things, or things that the call before has not changed. `status` is what somebody gets who may.
  */
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
-import { activateRelease, addRunView, addTrouble, beginRecoveries, getActiveRelease, getRelease, listPeopleFor, markRecoveryTold, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
+import { settingDigest } from '@nexgile/agent-runtime/area-settings'
+import { activateRelease, addRunView, addTrouble, beginRecoveries, getActiveRelease, getRelease, getSettingProposal, listPeopleFor, markRecoveryTold, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
 import { approvalOf, approvedPage, document, nameIn, sourceAnswer } from './approved-page.ts'
@@ -89,6 +90,23 @@ async function activeRefund(program: Program): Promise<void> {
   if (await store.inArea('finance', (tx) => getActiveRelease(tx, 'refund'))) return
   const releaseId = await installedRelease(program)
   await store.inArea('finance', (tx) => activateRelease(tx, { releaseId, instead: null, by: 'test', reason: 'For a test', at: clock.now() }))
+}
+
+/** A change of a setting that a first administrator has made, and one of the same area that waits for a second one. */
+async function changedSetting({ runtime: { settingsDesk, areaSettings } }: Program): Promise<{ name: string; replaces: number }> {
+  const name = 'confirmWithinDays'
+  const replaces = areaSettings.stored('finance').get(name)?.row.number ?? null
+  const made = await settingsDesk.change('finance', { name, value: 1 + ((replaces ?? 0) % 300), replaces, reason: 'For a test', by: 'mia' })
+  if (made.kind !== 'changed') throw new Error(JSON.stringify(made))
+  return { name, replaces: made.number }
+}
+async function waitingSetting({ runtime: { settingsDesk, areaSettings, store } }: Program): Promise<{ id: string; digest: string }> {
+  const waits = await store.inArea('finance', (tx) => getSettingProposal(tx, { waitsFor: 'pageOwners' }))
+  if (waits) return { id: waits.id, digest: settingDigest(waits.value) }
+  const value = [`owner-${crypto.randomUUID().slice(0, 8)}`]
+  const made = await settingsDesk.change('finance', { name: 'pageOwners', value, replaces: areaSettings.stored('finance').get('pageOwners')?.row.number ?? null, reason: 'For a test', by: 'mia' })
+  if (made.kind !== 'waits') throw new Error(JSON.stringify(made))
+  return { id: made.proposal, digest: settingDigest(value) }
 }
 
 const untouched = new WeakMap<Program, string>()
@@ -335,6 +353,14 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'runs.decision_page': { who: 'any_role', status: 200, request: async (program, roles) => ({ path: `/api/v1/areas/finance/runs/${await decidedRun(program, roles[0])}/decision/page?language=de` }) },
   'box.get': { who: ['administrator', 'operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/box') },
   'box.set': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/box', body: { isOn: true, reason: 'For the sums of the month.' } }) },
+  'settings.list': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/settings') },
+  'settings.changes': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/settings/changes') },
+  'settings.get_change': { who: ['administrator', 'auditor'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/settings/changes/${(await changedSetting(program)).replaces}` }) },
+  'settings.set': { who: ['administrator'], keys: false, status: 200, request: async (program) => { const { name, replaces } = await changedSetting(program); return { path: `/api/v1/areas/finance/settings/${name}`, body: { value: 365, replaces, reason: 'Long holidays' } } } },
+  'settings.back': { who: ['administrator'], keys: false, status: 200, request: async (program) => { const { name, replaces } = await changedSetting(program); return { path: `/api/v1/areas/finance/settings/${name}/back`, body: { to: 0, replaces, reason: 'The file was right' } } } },
+  'settings.proposals': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/settings/proposals') },
+  'settings.approve': { who: ['administrator'], keys: false, status: 200, request: async (program) => { const { id, digest } = await waitingSetting(program); return { path: `/api/v1/areas/finance/settings/proposals/${id}/approve`, body: { digest } } } },
+  'settings.refuse': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/settings/proposals/${(await waitingSetting(program)).id}/refuse`, body: { reason: 'Not now' } }) },
   'memory.list': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory') },
   'memory.get': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}` }) },
   'memory.correct': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/entries/1`, body: { version: 1, text: 'By mail.', reason: 'She called.' } }) },

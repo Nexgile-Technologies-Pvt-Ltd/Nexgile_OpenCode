@@ -60,6 +60,8 @@ An area is a part of the company with its own agents, people, connections and li
 | `sign_ins` | Sessions: the hash of the token, the groups | Sign-in | Until 30 days after their end |
 | `area_roles` | Who has which role in an area, through a group or by hand | Sign-in, administrators | Until the role ends |
 | `access_keys` | Keys of programs: hash, role, end date (at most a year), for an [action worker](workers.md) which functions it may offer, and for an agent of another kit which agent of which package it is ([open door](open-door.md)). Never the key | Administrators | Always, to say later who a key belonged to |
+| `area_settings` | Each [change of a setting](area-settings.md) in the Console: number, name, value, who agreed to it, when and why, and which change it replaces. No secret. Sealed with an `encryptionKeys` | Administrators, **only added** | Always |
+| `area_setting_proposals` | Changes that wait for a second administrator, and what became of each | Administrators | Always |
 | `releases` | Installed packages: version, digest, who signed it, state | Operators, the watched folder | Until an operator deletes one that no run used |
 | `active_releases` | Which release new runs take | Operators | One row for each package |
 | `connections` | The business systems of the area: what the settings say about them, for people to see and for other tables to name, and whether one is paused. A program works with its settings and not with these addresses ([secrets](secrets.md)) | The start of a program | Until the settings no longer name it |

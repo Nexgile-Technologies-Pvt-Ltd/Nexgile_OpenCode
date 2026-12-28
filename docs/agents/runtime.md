@@ -163,6 +163,8 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.documentsFolder` | no | Where the texts of the documents lie that rules quote ([map-watch.md](map-watch.md#the-folder-for-documents)). Without it, nobody notices when a quoted sentence is not there any more, and the owners hear of that after three days |
 | `areas.<id>.pageOwners` | no | The roles that may say which documents agents may decide with, such as `[support-lead]` ([knowledge.md](knowledge.md#who-approves-a-page)). Without it, nobody may |
 | `areas.<id>.confirmWithinDays` | no | For so many days an entry of the business map stays in use while its owner is asked whether it is still right: 1 to 365, 14 without it ([map-watch.md](map-watch.md#what-a-change-means)) |
+| `areas.<id>.locked` | no | Settings of the area that no page of the Console changes, such as `[content, models.main]` ([area-settings.md](area-settings.md)) |
+| `areas.<id>.twoPeople` | no | Settings for which a change in the Console always needs a second administrator, with the same names |
 | `areas.<id>.doorRequestsPerMinute` | no | So many requests may one access key of an [agent of another kit](open-door.md#too-many-requests) send through the open door in a minute: 1 to 100000, 300 without it. Each process of the Runtime counts for itself |
 | `areas.<id>.forTests` | no | `true`: an area for trying things out. It also takes a release without a test report, and [drafts from Studio](try-a-draft.md) when `studio.orders` has them. Agents there use its connections [without an identity](identities.md#where-nothing-is-real). Give it no connection to a system with real work |
 | `areas.<id>.connections.<name>.test` | no | `true`: the system behind it is there for tests. Only then does a [draft that somebody tries](try-a-draft.md) reach it, and only in an area with `forTests` |
@@ -216,6 +218,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `quality` | Judging the answers of agents |
 | `runs` | Finding and comparing runs by everything in them. Runs from before the update are counted beside the other work, the newest first; the log says `old_runs_counted` when it is done |
 | `sealed_box` | [Code in a sealed box](sealed-box.md) |
+| `settings` | [Settings of the area that administrators change in the Console](area-settings.md), with every change in a list and a way back |
 | `signs` | [Agents are asked whether they answer](connect-studio.md#whether-an-agent-answers), with the question that their package has for it |
 
 A name turns a part on when it is there. The names of parts that are still being built change nothing. The page **Overview** of the area shows in the Console what is on. How a new part is built behind its switch: [new parts](new-parts.md#the-switches-of-an-area).

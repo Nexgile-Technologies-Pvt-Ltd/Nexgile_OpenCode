@@ -129,7 +129,7 @@ async function numbersOf(tx: AreaTx, now: Date): Promise<Numbers> {
 }
 
 /** Every agent of the area with its state at this moment. */
-export async function overviewOf(runtime: Pick<Runtime, 'store' | 'releases' | 'identities' | 'switches' | 'settings' | 'clock'>, area: string): Promise<AreaOverview> {
+export async function overviewOf(runtime: Pick<Runtime, 'store' | 'releases' | 'identities' | 'switches' | 'settings' | 'areaSettings' | 'clock'>, area: string): Promise<AreaOverview> {
   const [agents, { identities }, stops, numbers] = await Promise.all([
     agentsInUse(runtime, area),
     runtime.identities.list(area),
@@ -137,7 +137,7 @@ export async function overviewOf(runtime: Pick<Runtime, 'store' | 'releases' | '
     runtime.store.inArea(area, (tx) => numbersOf(tx, runtime.clock.now()), 'agents.numbers'),
   ])
   const isForTests = runtime.settings.areas.some(({ id, forTests }) => id === area && forTests)
-  const models: ModelsOfArea = runtime.settings.models.areas[area] ?? {}
+  const models: ModelsOfArea = runtime.areaSettings.of(area, 'models')
   const answering = new Map(identities.filter(({ kind }) => kind === 'agent').map((row) => [keyOf(row.package, row.id), row]))
   const costs = new Map(numbers.costs.agents.map((row) => [keyOf(row.package, row.agent), row]))
   const needs = new Map<AgentInUse['pkg'], Map<string, string[]>>()

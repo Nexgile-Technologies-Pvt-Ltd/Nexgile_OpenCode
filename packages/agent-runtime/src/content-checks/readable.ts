@@ -7,7 +7,8 @@ import type { ContentShape } from '../contracts/index.ts'
 import { plainOf } from './meaning/features.ts'
 
 /** A number that opens an account, or proves who somebody is, has no reason to stand in such a list. */
-const KINDS: ReadonlySet<ContentShape> = new Set<ContentShape>(['name', 'address', 'user_name', 'email', 'phone'])
+export const READABLE_KINDS = ['name', 'address', 'user_name', 'email', 'phone'] as const satisfies readonly ContentShape[]
+const KINDS: ReadonlySet<ContentShape> = new Set<ContentShape>(READABLE_KINDS)
 
 const ONE_VALUE: ReadonlySet<ContentShape> = new Set<ContentShape>(['email', 'phone', 'user_name'])
 

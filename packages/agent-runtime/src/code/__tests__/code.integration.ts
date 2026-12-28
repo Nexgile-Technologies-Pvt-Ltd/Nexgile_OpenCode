@@ -144,9 +144,10 @@ describe('the switch of an area', () => {
   })
 
   test('the row of an area is not seen by another one, and the program cannot delete it', async () => {
-    const seen = await t.store.inArea('finance', async (tx) => {
-      const { sqlOf } = await import('../../store/internal.ts')
-      return (await sqlOf(tx)`select area_id from code_switches where area_id <> 'finance'`).length
+    const seen = await sql.begin(async (tx) => {
+      await tx`set local role nexgile_agents`
+      await tx`select set_config('agent_runtime.area_id', 'finance', true)`
+      return (await tx`select area_id from code_switches where area_id <> 'finance'`).length
     })
     expect(seen).toBe(0)
     const [{ may }] = (await sql`select has_table_privilege('nexgile_agents', 'code_switches', 'delete') as may`) as [{ may: boolean }]

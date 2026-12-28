@@ -159,6 +159,8 @@ areas:
         whileAway: wait
       keepUnusedHours: 24
       from: [archive]          # where events may fetch files
+    connections:
+      archive: { kind: http, settings: { url: https://archive.example.com, sign_in: { header: X-Api-Key } }, secret: { env: ARCHIVE_KEY } }
 ```
 
 | Setting | Meaning |

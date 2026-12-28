@@ -90,6 +90,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   endedCalls: 'as listAskedFor',
   lookAfterCalls: 'one round looks after the calls of all areas',
   listDueSignals: 'as lookAfterCalls',
+  listSettingNumbers: 'each copy of the Runtime looks every two seconds whether something was changed in any area: only the number of the newest change',
   areasWithUnanswered: 'as areasWithStarts',
   deleteOldWorkerRows: 'cleaning up',
 }
@@ -116,7 +117,8 @@ const ACCESS = { connection: 'service-desk', personId: PERSON }
 const SEALED = { ciphertext: new Uint8Array([3]), keyId: 'k1' }
 const THERE = { kind: 'teams', place: 'dm', channelPersonId: 'sam-there' }
 const OLD_KEY = { keys: ['k1'], limit: 10 }
-/** The same with another key. */
+const SETTING: store.SettingRow = { number: 1, name: 'content', value: {}, replaces: null, backTo: null, by: PERSON, approvedBy: null, at, reason: 'r', keyId: 'k1', seal: new Uint8Array([3]) }
+/** As SEALED, with another key. */
 const OTHER = { ciphertext: new Uint8Array([4]), keyId: 'k2' }
 const WAITS_AFTER_RESTORE: store.RecoveryQuestion = { questionId: 'question', recoveryId: 'recovery', saw: 'not_there', action: 'book-refund' }
 const TROUBLE: store.NewTrouble = { code: 'model.gone', about: { connection: 'main', model: 'm' }, message: 'x', at }
@@ -148,6 +150,25 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   getArea: { call: (tx) => store.getArea(tx).then((area) => area?.id), answer: 'finance' },
   // asked.ts
   listAsked: { call: (tx, ids) => store.listAsked(tx, ids.runId), answer: [] },
+  // area-settings.ts
+  holdSettings: { call: (tx) => store.holdSettings(tx), answer: { next: 1 } },
+  addSetting: { call: (tx) => store.addSetting(tx, { ...SETTING, number: 1 }), answer: undefined },
+  listNewestSettings: { call: (tx) => store.listNewestSettings(tx), answer: [] },
+  listOlderSettings: { call: (tx) => store.listOlderSettings(tx, 'content', 9), answer: [] },
+  getSetting: { call: (tx) => store.getSetting(tx, 1), answer: null },
+  getNewestSetting: { call: (tx) => store.getNewestSetting(tx, 'content'), answer: null },
+  listSettingChanges: { call: (tx) => store.listSettingChanges(tx, {}), answer: [] },
+  getSettingsNumberOfRun: { call: (tx, ids) => store.getSettingsNumberOfRun(tx, ids.runId), answer: null },
+  addSettingProposal: { call: (tx) => store.addSettingProposal(tx, { ...SETTING, id: 'mine' }), answer: true },
+  listSettingProposals: { call: (tx) => store.listSettingProposals(tx), answer: [] },
+  getSettingProposal: { call: async (tx) => [await store.getSettingProposal(tx, { id: 'proposal-of-sales' }), await store.getSettingProposal(tx, { waitsFor: 'content' })], answer: [null, null] },
+  endSettingProposal: { call: (tx) => store.endSettingProposal(tx, 'proposal-of-sales', { state: 'refused', by: 'p', at, reason: 'x', number: null }), answer: false },
+  takeSealedSettings: { call: (tx) => store.takeSealedSettings(tx, { ...OLD_KEY, after: 0 }), answer: [] },
+  putSettingSeal: { call: (tx) => store.putSettingSeal(tx, { number: 1, keyId: 'k2', seal: new Uint8Array([4]) }), answer: undefined },
+  // code.ts
+  getCodeSwitch: { call: (tx) => store.getCodeSwitch(tx), answer: null },
+  setCodeSwitch: { call: (tx) => store.setCodeSwitch(tx, { isOn: false, reason: 'x', by: PERSON, at }), answer: false },
+  brokenOffToday: { call: (tx) => store.brokenOffToday(tx, at), answer: [] },
   // held.ts
   listRunsByCase: { call: (tx, ids) => store.listRunsByCase(tx, { caseId: ids.caseId }), answer: [] },
   countRuns: { call: (tx) => store.countRuns(tx), answer: 0 },
@@ -863,6 +884,9 @@ beforeAll(async () => {
     await store.endCall(tx, { id: 'ended-call', ticket: 'ticket' }, WORKER_KEY, { at, seal: () => SEALED })
     await store.changeRunTags(tx, runId, { add: ['tag-of-sales'], remove: [], by: PERSON, at })
     await store.addRunView(tx, VIEW)
+    await store.addSetting(tx, SETTING)
+    await store.addSettingProposal(tx, { ...SETTING, id: 'proposal-of-sales' })
+    await store.setCodeSwitch(tx, { isOn: true, reason: 'r', by: PERSON, at })
     return (await store.getRun(tx, runId))!.caseId
   })
   // one whose record is gone, and what is left of it still has to go
@@ -909,8 +933,8 @@ describe('no function reaches a row of another area', () => {
       // and once more so that what it writes stays: the rows of the other area are the same
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
-      await owner`update areas set event_count = 0, event_digest = null where id = 'finance'`
-      for (const table of ['files', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      await owner`update areas set event_count = 0, event_digest = null, settings_number = 0 where id = 'finance'`
+      for (const table of ['area_setting_proposals', 'area_settings', 'files', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -994,7 +1018,7 @@ describe('no function reaches a row of another area', () => {
       expect(await store.listAttempts(tx, { list: 'loud' })).toHaveLength(1)
       expect(await store.listAttempts(tx, { list: 'run', runId: ids.runId })).toHaveLength(1)
       expect((await store.getCounter(tx, 'counter of sales'))?.reserved).toBe('5')
-      const lists = [store.listRunEvents(tx, ids.runId), store.listConnections(tx), store.listObservations(tx, ids.runId), store.readForOthers(tx, ids.runId, null), store.listEntryStates(tx, 'refunds'), store.listSourceLooks(tx), store.listEntryFacts(tx, ERP, [INVOICE]), store.listFindings(tx), store.listApprovedPages(tx), store.listSourceAnswers(tx), store.listReleasesInUse(tx), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx).then((keys) => keys.filter(({ role }) => role !== 'worker')), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS), store.listRecoveries(tx), store.listWaitingActions(tx)]
+      const lists = [store.listRunEvents(tx, ids.runId), store.listConnections(tx), store.listObservations(tx, ids.runId), store.readForOthers(tx, ids.runId, null), store.listEntryStates(tx, 'refunds'), store.listSourceLooks(tx), store.listEntryFacts(tx, ERP, [INVOICE]), store.listFindings(tx), store.listApprovedPages(tx), store.listSourceAnswers(tx), store.listReleasesInUse(tx), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx).then((keys) => keys.filter(({ role }) => role !== 'worker')), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS), store.listRecoveries(tx), store.listWaitingActions(tx), store.listNewestSettings(tx), store.listSettingChanges(tx, {}), store.listSettingProposals(tx), store.takeSealedSettings(tx, { ...OLD_KEY, after: 0 })]
       expect((await Promise.all(lists)).map((list) => list.length)).toEqual(lists.map(() => 1))
       expect([await store.listRunsOfList(tx, 1), await store.listLostRuns(tx)].map((list) => list.length)).toEqual([2, 1])
       expect(await store.listAreaEvents(tx)).toHaveLength(3)
@@ -1012,7 +1036,7 @@ describe('no function reaches a row of another area', () => {
       expect((await Promise.all(ofChannels)).map((list) => list.length)).toEqual([1, 1, 1, 1])
       expect([(await store.getChannelOffer(tx, { tokenHash: 'offer of sales' }, at))?.id, (await store.getChannelTalk(tx, THERE))?.conversation, (await store.findHeldEvent(tx, THERE))?.id]).toEqual(['offer', 'talk', 'held-event'])
       expect(await store.listNamedObjects(tx, { after: '', limit: 10 })).toHaveLength(4 + 3)
-      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 2 }, { keyId: 'k1', use: 'channel_text', count: 3 }, { keyId: 'k1', use: 'file', count: 4 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'secret', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
+      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 2 }, { keyId: 'k1', use: 'channel_text', count: 3 }, { keyId: 'k1', use: 'file', count: 4 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'secret', count: 1 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
       expect(await store.readStudioArea(tx)).toEqual({ open: 1, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       // nobody but a person can look at this server, so its age says nothing
       await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { sign_in: { person: { client_id: 'x' } } }, secret: 'desk-key', by: 'p', at })

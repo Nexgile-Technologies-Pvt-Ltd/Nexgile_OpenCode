@@ -1,0 +1,103 @@
+/**
+ * What the program knows about each setting that a page of the Console may change (BAS-2, #1981). Whoever adds one writes a kind and nothing else:
+ * the store, the list of changes, the second person, the way back and the command that writes a file come from here.
+ */
+import type { Json } from '../contracts/index.ts'
+
+/** What is wrong with a value. No message repeats the value. */
+export interface SettingProblem {
+  /** Where in the value: `['places', 'to_system', 'email']`. Empty: all of it. */
+  path: ReadonlyArray<string | number>
+  message: string
+}
+
+export type SettingReading<Value> = { ok: true; value: Value } | { ok: false; problems: SettingProblem[] }
+
+interface Common<Value> {
+  /**
+   * What a page may do beside the file. `free`: any value holds in its place. `stricter`: the two are joined, and what allows more than the file is
+   * refused, now and when the file changes later. `than` says what counts as the file: `written`, only what stands there; `always`, also what the
+   * program takes by itself when nothing stands there.
+   */
+  readonly console: { how: 'free' } | { how: 'stricter'; than: 'written' | 'always'; join(file: Value, own: Value): Value }
+  /** Where `to` allows more than `from`. Without it, nothing of this kind is stricter or looser. */
+  looser?(from: Value, to: Value): SettingProblem[]
+  /** When a second administrator has to agree: never, when the new value allows more than the one that holds, or always. The settings file can ask for one always (`twoPeople`). */
+  readonly second: 'never' | 'looser' | 'always'
+  /** `kept`: a run that began before a change goes on with the value of before. `at_once`: every run has the new one from then on. */
+  readonly forRuns: 'kept' | 'at_once'
+  /** Reads a value as the settings file writes it. */
+  read(areaId: string, value: Json, key: string | null): SettingReading<Value>
+  /** The value as the settings file writes it, so that `read` gives the same. It never has a secret. */
+  write(value: Value): Json
+}
+
+/** One setting, such as `content`. */
+export interface OneKind<Value> extends Common<Value> {
+  readonly keyed: false
+  /** What holds without a change: what the file says, or what is taken when it says nothing. */
+  ofFile(areaId: string): Value
+  /** Whether the file says something. */
+  isInFile(areaId: string): boolean
+  /** What it needs beside it that is not there. `would`: what would hold after the change. `now`: other settings of the area as they are. Asked when somebody changes it, and not later. */
+  needs?(areaId: string, would: Value, now: (name: string) => unknown): SettingProblem[]
+}
+
+/** Many of one kind, each with a key behind a dot, such as `models.main`. */
+export interface KeyedKind<Value> extends Common<Value> {
+  readonly keyed: true
+  /** What a key looks like: `^…$`. */
+  readonly key: RegExp
+  ofFile(areaId: string): Readonly<Record<string, Value>>
+  /** As above. `would` has all of them, with the change of `key` in it. */
+  needs?(areaId: string, would: Readonly<Record<string, Value>>, now: (name: string) => unknown, key: string): SettingProblem[]
+}
+
+export type SettingKind<Value = any> = OneKind<Value> | KeyedKind<Value>
+export type SettingKinds = Readonly<Record<string, SettingKind>>
+
+/** What the program gets when it asks for a kind: the value, or all of them by their keys. */
+export type ValueOf<Kind> = Kind extends KeyedKind<infer Value> ? Readonly<Record<string, Value>> : Kind extends OneKind<infer Value> ? Value : never
+
+export const oneKind = <Value>(kind: Omit<OneKind<Value>, 'keyed'>): OneKind<Value> => ({ keyed: false, ...kind })
+export const keyedKind = <Value>(kind: Omit<KeyedKind<Value>, 'keyed'>): KeyedKind<Value> => ({ keyed: true, ...kind })
+
+export interface NamedKind {
+  id: string
+  kind: SettingKind
+  /** Behind the dot. Null: the kind has one value alone. */
+  key: string | null
+}
+
+/** The kind of a name such as `models.main`. Null: this version of the program knows none. */
+export function kindOf(kinds: SettingKinds, name: string): NamedKind | null {
+  const dot = name.indexOf('.')
+  const [id, key] = dot < 0 ? [name, null] : [name.slice(0, dot), name.slice(dot + 1)]
+  const kind = Object.hasOwn(kinds, id) ? kinds[id]! : null
+  if (!kind || kind.keyed !== (key !== null) || (kind.keyed && !kind.key.test(key!))) return null
+  return { id, kind, key }
+}
+
+/** What stands in the file for this name. Undefined: nothing. */
+export function inFile({ kind, key }: Pick<NamedKind, 'kind' | 'key'>, areaId: string): { value: unknown } | undefined {
+  if (!kind.keyed) return kind.isInFile(areaId) ? { value: kind.ofFile(areaId) } : undefined
+  const all = kind.ofFile(areaId)
+  return Object.hasOwn(all, key!) ? { value: all[key!] } : undefined
+}
+
+/** What holds without any change: what the file says, or what the program takes when it says nothing. Undefined: nothing. */
+export function withoutChange({ kind, key }: Pick<NamedKind, 'kind' | 'key'>, areaId: string): { value: unknown } | undefined {
+  return kind.keyed ? inFile({ kind, key }, areaId) : { value: kind.ofFile(areaId) }
+}
+
+/** What a value from a page may not be looser than. Undefined: it may be anything. */
+export function limitOf({ kind, key }: Pick<NamedKind, 'kind' | 'key'>, areaId: string): { value: unknown } | undefined {
+  if (kind.console.how === 'free') return undefined
+  return kind.console.than === 'written' ? inFile({ kind, key }, areaId) : withoutChange({ kind, key }, areaId)
+}
+
+/** What holds when somebody has set `own`. */
+export function withChange({ kind, key }: Pick<NamedKind, 'kind' | 'key'>, areaId: string, own: unknown): unknown {
+  const limit = limitOf({ kind, key }, areaId)
+  return limit && kind.console.how === 'stricter' ? kind.console.join(limit.value, own) : own
+}

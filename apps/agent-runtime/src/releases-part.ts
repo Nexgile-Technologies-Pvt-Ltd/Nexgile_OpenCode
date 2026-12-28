@@ -4,6 +4,7 @@ import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { dollarsFor } from '@nexgile/agent-runtime/models'
 import { ReleaseFolder, type ReleasesOptions, StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
+import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -11,14 +12,14 @@ import type { Settings } from './settings.ts'
 /** An exception ends with a day, tests get old after some days, and the time of a key is over one day: an hour later is soon enough. */
 const LOOK_MS = 3_600_000
 
-export function createReleases({ settings, store, clock, inTest }: { settings: Settings; store: Store; clock: Clock; inTest: ReleasesOptions['inTest'] }, closing: AbortSignal): StoredReleases {
+export function createReleases({ settings, areaSettings, store, clock, inTest }: { settings: Settings; areaSettings: AreaSettingsNow; store: Store; clock: Clock; inTest: ReleasesOptions['inTest'] }, closing: AbortSignal): StoredReleases {
   const areas = new Map(settings.areas.map((area) => [area.id, area]))
   return new StoredReleases({
     store,
     clock,
     closing,
     keys: settings.releases.keys,
-    models: (area) => Object.fromEntries(Object.entries(settings.models.areas[area] ?? {}).map(([role, { model }]) => [role, model])),
+    models: (area) => Object.fromEntries(Object.entries(areaSettings.of(area, 'models')).map(([role, { model }]) => [role, model])),
     dollarsFor: dollarsFor(settings.models),
     isForTests: (area) => areas.get(area)?.forTests ?? false,
     ...(inTest && { inTest }),
@@ -26,23 +27,32 @@ export function createReleases({ settings, store, clock, inTest }: { settings: S
 }
 
 /** Its start is over when each release is compared with the keys, and the area has the starts of the active ones: before that, no run may go on or begin. */
-export function releasesPart({ settings, releases, clock, log }: { settings: Settings; releases: StoredReleases; clock: Clock; log: Log }): Part {
+export function releasesPart({ settings, areaSettings, releases, clock, log }: { settings: Settings; areaSettings: AreaSettingsNow; releases: StoredReleases; clock: Clock; log: Log }): Part {
   const over = new AbortController()
   let watching: Promise<unknown> = Promise.resolve()
 
+  const lookAtTests = async (area: string): Promise<void> => {
+    try {
+      for (const { release, reasons } of await releases.lookAtTests(area)) log.warn('release_tests', { area, release: release.id, package: release.package, version: release.version, why: reasons.map(({ code }) => code).join(', ') })
+    } catch (err) {
+      log.error('release_tests_failed', { area, ...errorWords(err) })
+    }
+  }
   const look = async (): Promise<void> => {
     while (!over.signal.aborted) {
       for (const { id: area } of settings.areas) {
-        try {
-          for (const { release, reasons } of await releases.lookAtTests(area)) log.warn('release_tests', { area, release: release.id, package: release.package, version: release.version, why: reasons.map(({ code }) => code).join(', ') })
-        } catch (err) {
-          log.error('release_tests_failed', { area, ...errorWords(err) })
-        }
+        await lookAtTests(area)
         await releases.lookAtKeyEnds(area).catch((err: unknown) => log.warn('release_keys_not_looked_at', { area, ...errorWords(err) }))
       }
       await pause(clock, LOOK_MS, over.signal).catch(() => {})
     }
   }
+
+  // the tests of a release say nothing about another model: whoever changes one in the Console sees at once which releases it concerns
+  let looking: Promise<void> = Promise.resolve()
+  const heard = areaSettings.onChange(({ areaId, names }) => {
+    if (names.some((name) => name.startsWith('models.'))) looking = looking.then(() => lookAtTests(areaId))
+  })
 
   return {
     name: 'releases',
@@ -60,8 +70,9 @@ export function releasesPart({ settings, releases, clock, log }: { settings: Set
       watching = Promise.all([look(), ...folders.map((folder) => folder.run(over.signal))])
     },
     async stop() {
+      heard()
       over.abort()
-      await watching
+      await Promise.all([watching, looking])
     },
   }
 }

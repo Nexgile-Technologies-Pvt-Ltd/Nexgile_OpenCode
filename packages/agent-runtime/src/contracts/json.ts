@@ -40,3 +40,13 @@ export function notJson(value: unknown): string | null {
   }
   return look(value, 'the value')
 }
+
+/** Whether a value from outside has at most so many levels. It does not call itself, so a deep one does no harm here, and would later. */
+export function isNoDeeperThan(value: unknown, levels: number): boolean {
+  let level: unknown[] = [value]
+  for (let depth = 0; level.length > 0; depth++) {
+    if (depth > levels) return false
+    level = level.flatMap((one) => (typeof one === 'object' && one !== null ? Object.values(one) : []))
+  }
+  return true
+}

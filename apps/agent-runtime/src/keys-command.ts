@@ -44,6 +44,7 @@ const NAMES: Record<KeyNeed, [one: string, more: string]> = {
   file: ['file that began a run', 'files that began runs'],
   session: ['session of a person', 'sessions of people'],
   studio: ['connection with Studio', 'connections with Studio'],
+  setting: ['change of a setting', 'changes of settings'],
   forgotten_action: ['action of a deleted record', 'actions of deleted records'],
   signed_list: ['signed list of the record', 'signed lists of the record'],
 }

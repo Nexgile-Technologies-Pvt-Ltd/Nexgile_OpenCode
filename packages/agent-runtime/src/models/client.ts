@@ -34,8 +34,8 @@ export interface ModelNotice {
 }
 
 export interface ModelClientParts {
-  /** Read for each call, so that changed settings hold for the next one. */
-  settings(): ModelSettings
+  /** Read for each call, so that changed settings hold for the next one, or for the next run: `request` says for which one it is. */
+  settings(request: Pick<ModelRequest, 'areaId' | 'runId'>): ModelSettings | Promise<ModelSettings>
   secrets: SecretSource
   network: Network
   /** Has this release passed its tests with this model as the reserve (EVL-3)? */
@@ -324,8 +324,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     }
   }
 
-  async function chosenFor({ areaId, thinks }: ModelRequest, role: string): Promise<Chosen | null> {
-    const settings = parts.settings()
+  async function chosenFor({ areaId, runId, thinks }: Pick<ModelRequest, 'areaId' | 'runId' | 'thinks'>, role: string): Promise<Chosen | null> {
+    const settings = await parts.settings({ areaId, runId })
     const area = Object.hasOwn(settings.areas, areaId) ? settings.areas[areaId]! : null
     const said = area && Object.hasOwn(area, role) ? area[role]! : null
     if (!said) return null

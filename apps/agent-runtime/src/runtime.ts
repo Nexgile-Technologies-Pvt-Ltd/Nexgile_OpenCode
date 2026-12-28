@@ -1,5 +1,6 @@
 /** What the routes and the parts of the program share. */
 import type { MemoryDesk } from '@nexgile/agent-runtime/agent-memory'
+import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
@@ -23,6 +24,7 @@ import type { EventDoor, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioLink } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange } from '@nexgile/agent-runtime/workers'
+import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { FileDesk } from './files-part.ts'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
@@ -35,6 +37,10 @@ import type { SignInService } from './sign-in/service.ts'
 
 export interface Runtime {
   readonly settings: Settings
+  /** The settings of an area that people may change in the Console, as they hold now. Whoever needs one of them asks here and not `settings`. */
+  readonly areaSettings: AreaSettingsNow
+  /** Where administrators change them. */
+  readonly settingsDesk: SettingsDesk
   readonly store: Store
   readonly record: StoredRunRecord
   /** What checking the record needs: the public keys, and the copies of the signed lists in the other place. */
