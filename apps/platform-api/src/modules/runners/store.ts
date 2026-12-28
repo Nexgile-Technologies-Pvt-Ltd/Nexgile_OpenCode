@@ -167,9 +167,15 @@ export async function insertWorkspace(tx: OrgTx, w: NewWorkspace): Promise<void>
   }
 }
 
+/**
+ * The workspace; with `forUpdate` nobody else changes it until the transaction ends. The reconciler holds that lock while
+ * the provider makes a runner, which takes half a minute on a busy host: `for no key update` lets rows that only name
+ * the workspace be written meanwhile (the answer of an agent that says where it runs), where `for update` made them
+ * wait until their statement timed out.
+ */
 export async function getWorkspace(tx: OrgTx, workspaceId: string, opts: { forUpdate?: boolean } = {}): Promise<WorkspaceRow | null> {
   const rows = opts.forUpdate
-    ? await tx.named('runners.workspace_get_for_update')<RawWorkspace>`select * from workspaces where id = ${workspaceId} for update`
+    ? await tx.named('runners.workspace_get_for_update')<RawWorkspace>`select * from workspaces where id = ${workspaceId} for no key update`
     : await tx.named('runners.workspace_get')<RawWorkspace>`select * from workspaces where id = ${workspaceId}`
   const r = rows[0]
   return r ? workspaceOf(r) : null
