@@ -375,13 +375,14 @@ function ProjectFiles({ org, project, fileId, client }: { org: CurrentOrg; proje
       case 'connect':
         return <KnowledgeConnectPage where={where} sources={data.sources} onRead={takeSources} onFilesChanged={refresh} />
       case 'search':
-        return <KnowledgeSearchPage where={where} text={address.text} search={passages.search} hrefOf={hrefOf} onAgain={passages.again} />
+        return <KnowledgeSearchPage where={where} text={address.text} search={passages.search} hrefOf={hrefOf} onAgain={passages.again} onClear={() => treeSearch.setOpen(false)} />
       default:
         return (
           <KnowledgeHome
             where={where}
             data={data}
             isPart={isPart}
+            partFiles={list.found.state === 'ready' && !isFiltering(treeSearch.filter) ? list.found.files.length : null}
             copies={copies.data}
             hasOldSpecs={hasOldSpecs}
             onCopies={actions.openCopies}
@@ -432,9 +433,9 @@ function ProjectFiles({ org, project, fileId, client }: { org: CurrentOrg; proje
   )
   return (
     <>
-      <ProjectFrame orgSlug={orgSlug} project={project} current="knowledge" whole {...(name === null ? {} : { title: name })}>
+      <ProjectFrame orgSlug={orgSlug} project={project} current="knowledge" whole word={isStart ? 'knowledge' : undefined} {...(name === null ? {} : { title: name })}>
         <div className="contents" data-knowledge-dropping={isDropping ? '' : undefined} {...dropping}>
-          <DocumentFrame label={name ?? t('specs.project.tabs.knowledge')} tree={tree} isTreeFirst={isStart}>
+          <DocumentFrame label={name ?? t('specs.project.tabs.knowledge')} tree={tree} treeOf="files" isTreeFirst={isStart}>
             {isDropping && <p className="knowledge-drop" data-knowledge-drop="">{t(here === null ? 'specs.knowledge.drop.top' : 'specs.knowledge.drop.folder', { folder: data.folders.find((f) => f.id === here)?.name })}</p>}
             <p role="status" className="sr-only" data-knowledge-said="">{announcement}</p>
             {fileId === null && (

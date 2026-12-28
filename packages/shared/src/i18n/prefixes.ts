@@ -363,6 +363,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   pastVersions: 'specs',
   // Specs product: DSI epic (personal data in what is stored, DSI-6).
   personalData: 'specs',
+  // HLP-3: what a place says while it is empty, the ten words, and what the agent is asked first
+  help: 'specs',
   pieces: 'specs', // the cards, chips, empty pages and tips that every screen shares (UIK-3)
   // Specs product: JSY-1 (tickets copied from the organisation's Jira).
   trackers: 'specs',

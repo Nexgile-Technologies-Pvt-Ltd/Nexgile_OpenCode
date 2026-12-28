@@ -11,6 +11,7 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-p
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { TextSave } from '../components/TextSave'
+import { useWordHelp } from '../help/useWordHelp'
 import { useSaveTurns } from '../hooks/save-turns'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import type { TableClient } from './model/table-store'
@@ -37,6 +38,7 @@ export function PhasesDialog(props: PhasesDialogProps) {
   /** A field is stored: the dialog stays open, and the buttons stay usable, or the click that leaves the field is lost. */
   const [isSaving, setIsSaving] = useState(false)
   const turns = useSaveTurns()
+  const help = useWordHelp('phase', phases.length === 0)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   const [draft, setDraft] = useState({ name: '', startDate: '', targetDate: '' })
@@ -74,6 +76,7 @@ export function PhasesDialog(props: PhasesDialogProps) {
   return (
     <SettingsDialog
       title={t('specs.views.phases.title')}
+      besideTitle={help.button}
       name="phases"
       wide
       busy={busy || isSaving}
@@ -91,6 +94,7 @@ export function PhasesDialog(props: PhasesDialogProps) {
       actions={<SecondaryButton onClick={props.onClose}>{t('specs.views.phases.done')}</SecondaryButton>}
     >
       <div className="flex flex-col gap-4">
+        {help.card}
         <SpecsProblemNotice problem={problem} />
         {phases.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.views.phases.none')}</p>}
         <ol className="flex flex-col gap-3">

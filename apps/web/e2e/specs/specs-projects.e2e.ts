@@ -1370,7 +1370,7 @@ test('ACC-4: a new project shows five open steps to people who may create specs 
   // each link opens its page; back returns to the home with the checklist
   for (const [step, path, landed] of [
     ['repository', specsPaths.settings(team.orgSlug, 'GS', 'repositories'), '[data-repositories-settings]'],
-    ['work_items', `${home}/items`, '[data-work-items-empty]'],
+    ['work_items', `${home}/items`, '[data-work-items-empty], [data-place-empty]'],
     ['coding_agent', `/o/${team.orgSlug}/specs/connect-agent`, '[data-connect-agent-setup]'],
   ] as const) {
     await page.locator(`[data-checklist-action="${step}"]`).click()

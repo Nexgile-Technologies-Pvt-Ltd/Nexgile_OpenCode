@@ -148,6 +148,14 @@ describe('the frame', () => {
     expect(html).toContain('tree of the shop')
   })
 
+  test('names the tree by what it lists', () => {
+    const files = render(<DocumentFrame label="Prices" tree={<p>files</p>} treeOf="files"><p>the text</p></DocumentFrame>)
+    expect(files).toContain(`<nav aria-label="${en('specs.project.tabs.knowledge')}"`)
+    expect(files).toContain(`aria-label="${en('specs.frame.closeFiles')}"`)
+    expect(files).toContain(`aria-label="${en('specs.frame.filesWidth')}"`)
+    expect(files).not.toContain(en('specs.frame.closeTree'))
+  })
+
   test('each edge is a separator with its limits', () => {
     const html = draw()
     expect(html).toMatch(new RegExp(`role="separator" aria-orientation="vertical" aria-label="${en('specs.frame.treeWidth')}" aria-valuemin="180" aria-valuemax="400" aria-valuenow="206" tabindex="0"`))

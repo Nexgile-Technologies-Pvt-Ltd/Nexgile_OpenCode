@@ -33,6 +33,8 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { FileCode2, FileSearch, FileText, Palette, Plus, Table2 } from 'lucide-react'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { DatabasePanel } from '../database/DatabaseComparison'
+import { PlaceEmpty } from '../help/PlaceEmpty'
+import { useAskAgent } from '../help/useAskAgent'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -318,6 +320,9 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
   useEffect(() => {
     void load(false)
   }, [load])
+  const newScreens = useNewScreens()
+  const ask = useAskAgent(org.orgId, project)
+  const isBare = newScreens && state.status === 'ready' && state.items.length === 0
   const driftSource = useMemo(() => (documentsOnly ? null : { client, orgId: org.orgId, projectId: project.id }), [client, documentsOnly, org.orgId, project.id])
   const drift = useDriftOffer(driftSource)
   useEffect(() => () => drift.store?.leave('page'), [drift.store])
@@ -326,7 +331,16 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
   return (
     <>
       {hasDocuments && drift.store && <DriftOfferLine state={drift.state} store={drift.store} orgSlug={org.slug} projectKey={project.key} />}
-      <section aria-labelledby="design-documents-title" className={`${SPECS_PANEL} min-w-0`}>
+      {isBare ? (
+        <PlaceEmpty
+          place="design"
+          ways={[
+            mayCreate && ask && { label: t('specs.help.empty.designs.draft'), onPress: () => ask('design') },
+            mayCreate && ask && { label: t('specs.help.empty.designs.fromCode'), onPress: () => ask('designFromCode') },
+            mayCreate && { label: t('specs.help.empty.designs.write'), onPress: () => setCreating(true), data: { 'data-new-design-doc': '' } },
+          ]}
+        />
+      ) : <section aria-labelledby="design-documents-title" className={`${SPECS_PANEL} min-w-0`}>
         <header className="flex flex-wrap items-start justify-between gap-3 px-4 py-3 sm:items-center sm:px-5 sm:py-4">
           <div className="flex min-w-0 items-start gap-3">
             <SpecsIcon><Palette className="size-5" /></SpecsIcon>
@@ -362,7 +376,7 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
               <DesignLists orgSlug={org.slug} projectKey={project.key} orgId={org.orgId} items={state.items} client={client} />
             ))}
         </div>
-      </section>
+      </section>}
       {!documentsOnly && (
         <>
           <MissingHereNote

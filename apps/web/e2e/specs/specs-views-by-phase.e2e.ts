@@ -483,8 +483,9 @@ test.describe('the work items by phase', () => {
     const team = await specsTeam(browser, [])
     const all = await shop(team)
     await openShown(page, team, all.path, page.locator('[data-work-item-views]'))
-    // Nothing at all: the page says what to do, and the first item can be written
-    await expect(page.locator('[data-work-items-empty]')).toBeVisible()
+    // Nothing at all: the page says what this place is for, and offers the first item (HLP-3)
+    await expect(page.locator('[data-place-empty="items"] [data-new-item-open]')).toBeVisible()
+    await expect(page.locator('[data-work-list]')).toHaveCount(0)
     await all.make({ title: 'Table for saved baskets' })
     await expect(row(page, 'SHOP-1')).toBeVisible()
     await expect(page.locator('[data-list-group]')).toHaveCount(0)

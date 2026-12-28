@@ -280,6 +280,9 @@
   @media (pointer: coarse) { min-width: 2.75rem; height: 2.75rem; }
 }
 
+/* The (i) beside the name (HLP-3) */
+.map-bar-word { margin-inline-start: -.375rem; padding: 0; border-color: transparent; background: none; color: var(--text-secondary); }
+
 /* What was written, and what was found in the code */
 .map-said {
   align-items: start;

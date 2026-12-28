@@ -126,6 +126,16 @@
   background: transparent;
 }
 
+/* The (i) beside the name */
+.page-bar-word {
+  width: 1.75rem;
+  margin-inline-start: -.375rem;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
 /* While it is measured every part is there and as wide as it wants (one step, nothing of it is painted) */
 .page-bar[data-measuring] {
   & > *, & .page-bar-end > * { flex: none !important; max-width: none !important; }

@@ -1,7 +1,8 @@
 /**
- * Which explaining tips a person closed (UIK-3), in this browser: a tip that was closed stays closed after a reload, in the
- * next project and in the other tabs, until the small (i) opens it again. A browser that refuses storage keeps the choice
- * until the page is left.
+ * The explaining tips (UIK-3) and what a person did with each, in this browser: a tip that was closed stays closed after a
+ * reload, in the next project and in the other tabs, until the small (i) opens it again; one that was opened stays open until
+ * it is closed. A tip that nobody touched is open only where the page wants to be explained by itself (HLP-3: where the first
+ * one is made). A browser that refuses storage keeps the choice until the page is left.
  */
 import { useCallback, useId, useRef, useSyncExternalStore, type RefObject } from 'react'
 import { useKnownSession } from '../../shell/session'
@@ -20,31 +21,35 @@ function tipStorage(): TipStorage | null {
   }
 }
 
+/** What the person did last; null: nothing yet. */
+export type WordTipChoice = 'open' | 'closed' | null
+
 /** What the browser refused to keep. */
-const thisVisit = new Map<string, boolean>()
+const thisVisit = new Map<string, WordTipChoice>()
 const listeners = new Set<() => void>()
 const tell = () => listeners.forEach(listener => listener())
 
-export function isWordTipClosed(userId: string, word: string, storage: Pick<TipStorage, 'getItem'> | null = tipStorage()): boolean {
+export function wordTipChoice(userId: string, word: string, storage: Pick<TipStorage, 'getItem'> | null = tipStorage()): WordTipChoice {
   const key = wordTipKey(userId, word)
   const here = thisVisit.get(key)
   if (here !== undefined) return here
   try {
-    return storage?.getItem(key) === 'closed'
+    const kept = storage?.getItem(key)
+    return kept === 'open' || kept === 'closed' ? kept : null
   } catch {
-    return false
+    return null
   }
 }
 
-export function setWordTipClosed(userId: string, word: string, closed: boolean, storage: TipStorage | null = tipStorage()): void {
+export function setWordTipChoice(userId: string, word: string, choice: WordTipChoice, storage: TipStorage | null = tipStorage()): void {
   const key = wordTipKey(userId, word)
   try {
     if (!storage) throw new Error('no storage')
-    if (closed) storage.setItem(key, 'closed')
+    if (choice) storage.setItem(key, choice)
     else storage.removeItem(key)
     thisVisit.delete(key)
   } catch {
-    thisVisit.set(key, closed)
+    thisVisit.set(key, choice)
   }
   tell()
 }
@@ -73,16 +78,19 @@ export interface WordTipState {
   close: () => void
 }
 
-/** The tip about `word`, a short name that never changes (`requirement-page`). Open until the person closes it. */
-export function useWordTip(word: string): WordTipState {
+/**
+ * The tip about `word`, a short name that never changes (`requirement-page`). `byItself`: it is open before anybody touched it,
+ * which is right where the thing is made for the first time.
+ */
+export function useWordTip(word: string, byItself = true): WordTipState {
   const userId = useKnownSession().session?.user.id ?? ''
-  const closed = useSyncExternalStore(subscribe, () => isWordTipClosed(userId, word), () => false)
+  const choice = useSyncExternalStore(subscribe, () => wordTipChoice(userId, word), () => null)
   const cardId = useId()
   const button = useRef<HTMLButtonElement>(null)
-  const open = useCallback(() => setWordTipClosed(userId, word, false), [userId, word])
+  const open = useCallback(() => setWordTipChoice(userId, word, 'open'), [userId, word])
   const close = useCallback(() => {
     button.current?.focus()
-    setWordTipClosed(userId, word, true)
+    setWordTipChoice(userId, word, 'closed')
   }, [userId, word])
-  return { word, isOpen: !closed, cardId, button, open, close }
+  return { word, isOpen: choice === null ? byItself : choice === 'open', cardId, button, open, close }
 }

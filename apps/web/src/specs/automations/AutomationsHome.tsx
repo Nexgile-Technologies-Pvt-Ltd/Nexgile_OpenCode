@@ -24,6 +24,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { RowList } from '../components/RowList'
 import { SPECS_PANEL } from '../components/specs-styles'
 import { hostedRepositories } from '../database/model'
+import { PlaceEmpty } from '../help/PlaceEmpty'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { automationPath, automationRunsPath, searchPath } from '../paths'
 import { searchShortcutLabel } from '../search/model'
@@ -37,6 +38,13 @@ import { orgAutomationsSettingsPath, PauseBanner, StateBadge } from './parts'
 import { ProposalsBox, type ProposalsBoxProps } from './ProposalsBox'
 import { RecommendedSection, UpdateBadge } from './RecommendedParts'
 import { useRecommended } from './use-recommended'
+
+/** To the first one that this person can switch on: a line on the way to live code, else one of the list under them. */
+function showRecommended() {
+  const first = document.querySelector<HTMLElement>('[data-line-switch]:not(:disabled)') ?? document.querySelector<HTMLElement>('[data-recommended-add]:not(:disabled)')
+  first?.focus({ preventScroll: true })
+  ;(first?.closest('section') ?? first)?.scrollIntoView({ block: 'start' })
+}
 
 const TRIGGER_ICONS: Partial<Record<AutomationTriggerType, LucideIcon>> = {
   code_push: GitBranch,
@@ -189,6 +197,8 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
   const ready = state.status === 'ready' ? state : null
   const others = ready ? ownAutomations(ready.items, ready.overview.lines) : []
   const catalogue = recommended.parts.state
+  // HLP-3: the figures of a project without an automation are five zeros
+  const isBare = ready !== null && ready.items.length === 0
   const learning = ready?.items.find((a) => a.recommended?.entryId === LEARNING_ENTRY)
   const learns: ProposalsBoxProps['learns'] = {
     automationId: learning?.id ?? null,
@@ -207,6 +217,7 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
       orgSlug={org.slug}
       project={project}
       current="automations"
+      word="automation"
       title={t('specs.automations.list.label')}
       bar={
         <PageBar
@@ -215,7 +226,7 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
           fact={t('specs.automations.home.fact')}
           actions={[
             { id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), expanded: drawer.open, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) },
-            ready?.overview.canManage === true && { id: 'new', label: t('specs.automations.new'), icon: Plus, primary: true, href: automationPath(org.slug, project.key, null), data: { 'data-automation-new': '' } },
+            ready?.overview.canManage === true && { id: 'new', label: t('specs.automations.new'), icon: Plus, primary: !isBare, href: automationPath(org.slug, project.key, null), data: { 'data-automation-new': '' } },
           ]}
           menu={[
             {
@@ -236,7 +247,17 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
       {ready && (
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5" data-automations="" data-automations-home="">
           <PauseBanner pause={ready.orgPause} orgSlug={org.slug} />
-          <Figures overview={ready.overview} orgSlug={org.slug} projectKey={project.key} />
+          {isBare ? (
+            <PlaceEmpty
+              place="automations"
+              ways={ready.overview.canManage ? [
+                { label: t('specs.help.empty.automations.choose'), onPress: showRecommended },
+                { label: t('specs.help.empty.automations.write'), href: automationPath(org.slug, project.key, null) },
+              ] : []}
+            />
+          ) : (
+            <Figures overview={ready.overview} orgSlug={org.slug} projectKey={project.key} />
+          )}
           <div className="@container min-w-0">
             <div className="grid min-w-0 items-start gap-4 sm:gap-5 @4xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
               <Lines

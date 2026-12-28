@@ -36,6 +36,9 @@ import { SetUpFolders } from '../contents/SetUpFolders'
 import { useContents } from '../contents/useContents'
 import { useViewState, type SpecsView } from '../contents/view-state'
 import { ViewSwitcher } from '../contents/ViewSwitcher'
+import { NothingFound } from '../help/NothingFound'
+import { PlaceEmpty } from '../help/PlaceEmpty'
+import { useAgentDrafts } from '../help/useAskAgent'
 import type { SpecsClient, useProjectSpecs } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
 import { useNewScreens } from '../hooks/useNewScreens'
@@ -86,11 +89,14 @@ export interface SpecListProps {
   /** DOC-7: the choice between the contents and this list, and the contents while they are chosen. */
   switcher?: ReactNode
   contents?: ReactNode
+  /** HLP-3: what the new screens show in the place of the list while the project has no spec. */
+  whenEmpty?: ReactNode
 }
 
 /** The spec list with its filters (unit tests render it with `react-dom/server`). */
-export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, actions, onNewSpec, onRetry, download, switcher, contents }: SpecListProps) {
+export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, actions, onNewSpec, onRetry, download, switcher, contents, whenEmpty }: SpecListProps) {
   const { t, i18n } = useTranslation()
+  const newScreens = useNewScreens()
   const [type, setType] = useState<TypeFilter>('all')
   const [phase, setPhase] = useState<PhaseFilter | 'all'>('all')
   const choices = useMemo(() => phaseChoices(snapshot.items), [snapshot.items])
@@ -100,7 +106,7 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, action
   const problem = snapshot.error ? specsProblem(snapshot.error) : null
   const showNewSpec = mayCreate && snapshot.status === 'ready' && snapshot.items.length > 0
   const locale = i18n.language || 'en'
-  const newWords = t(useNewScreens() ? 'specs.newChange.title' : 'specs.project.specs.newSpec')
+  const newWords = t(newScreens ? 'specs.newChange.title' : 'specs.project.specs.newSpec')
   const cell = 'px-3 py-2 align-top max-md:block max-md:px-0 max-md:py-0.5'
   const head = 'px-3 py-2 text-left text-label-sm font-medium text-foreground/70'
   return (
@@ -123,13 +129,13 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, action
       {contents}
       {!contents && snapshot.status === 'loading' && <SkeletonRows rows={4} label={t('specs.project.specs.loading')} />}
       {!contents && snapshot.status === 'error' && <SpecsProblemNotice problem={problem} onRetry={onRetry} />}
-      {!contents && snapshot.status === 'ready' && snapshot.items.length === 0 && (
+      {!contents && snapshot.status === 'ready' && snapshot.items.length === 0 && (whenEmpty ?? (
         <ProjectEmpty icon={FileText} data-specs-empty="specs">
           <h3 className="text-label-lg font-semibold">{t('specs.project.specs.emptyTitle')}</h3>
           <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.project.specs.emptyCreate') : t('specs.project.specs.emptyReadOnly')}</p>
           {mayCreate && <PrimaryButton onClick={onNewSpec} data-new-spec="">{newWords}</PrimaryButton>}
         </ProjectEmpty>
-      )}
+      ))}
       {!contents && snapshot.status === 'ready' && snapshot.items.length > 0 && (
         <>
           <div className="spec-list-tools">
@@ -192,7 +198,9 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, action
               })}
             </tbody>
           </table>
-          {shown.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.project.filter.noMatch')}</p>}
+          {shown.length === 0 && (newScreens
+            ? <NothingFound filters={[...(type === 'all' ? [] : [t('specs.project.filter.type')]), ...(phase === 'all' ? [] : [t('specs.project.filter.phase')])]} onClear={() => { setType('all'); setPhase('all') }} />
+            : <p className="text-label-sm text-foreground/70">{t('specs.project.filter.noMatch')}</p>)}
           {snapshot.error !== null && <SpecsProblemNotice problem={problem} onRetry={onRetry} />}
           {snapshot.truncated && <p className="text-label-sm text-foreground/70">{t('specs.project.specs.truncated', { count: snapshot.items.length })}</p>}
         </>
@@ -228,7 +236,10 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
   const { state: contents, reload: reloadContents, actions: contentsActions } = useContents(client, org.orgId, project.id)
   const [view, setView] = useViewState(project.id)
   const inFolders = contents.status === 'ready' && contents.contents.tree.folders.length > 0
-  const shownView: SpecsView = view.view ?? (inFolders ? 'contents' : 'changes')
+  const newScreens = useNewScreens()
+  // HLP-3: without a spec and without a folder there is nothing to choose between
+  const isBare = newScreens && snapshot.status === 'ready' && snapshot.items.length === 0 && contents.status !== 'loading' && !inFolders
+  const shownView: SpecsView = isBare ? 'changes' : view.view ?? (inFolders ? 'contents' : 'changes')
   const folders = useMemo(() => foldersToChoose(contents), [contents])
   const [copying, setCopying] = useState(false)
   const [settingUp, setSettingUp] = useState(false)
@@ -245,7 +256,6 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
     void reloadContents()
   }
   // HLP-2: one door for a new change; the dialog stays on the screens of before
-  const newScreens = useNewScreens()
   const create = (folderId: string | null) => (newScreens ? navigateShell(startChangePath(org.slug, project.key, { folderId })) : onCreating({ folderId }))
   return (
     <>
@@ -280,6 +290,7 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
             )}
           </div>
         )}
+        whenEmpty={newScreens ? <NoRequirements org={org} project={project} onWrite={mayCreate ? () => onCreating({ folderId: null }) : null} /> : undefined}
         contents={shownView === 'contents' && (
           <ContentsView
             state={contents}
@@ -324,6 +335,24 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
       {copying && <CopyProjectDialog org={org} project={project} client={client} onClose={() => setCopying(false)} />}
       {creating && <NewSpec org={org} project={project} client={client} folders={folders} folderId={creating.folderId} onClose={() => onCreating(null)} onCreated={spec => store.update(items => [spec, ...items.filter(s => s.id !== spec.id)])} />}
     </>
+  )
+}
+
+/** What a project without a requirement page offers (HLP-3). */
+function NoRequirements({ org, project, onWrite }: { org: CurrentOrg; project: SpecProjectDetail; onWrite: (() => void) | null }) {
+  const { t } = useTranslation()
+  const agentDrafts = useAgentDrafts(org.orgId, project)
+  const withAgent = onWrite !== null && agentDrafts
+  return (
+    <PlaceEmpty
+      place="specs"
+      sentence={withAgent ? undefined : t('specs.help.empty.requirements.sentenceAlone')}
+      ways={[
+        withAgent && { label: t('specs.help.empty.requirements.draft'), href: startChangePath(org.slug, project.key) },
+        onWrite && { label: t('specs.help.empty.requirements.write'), onPress: onWrite, data: { 'data-new-spec': '' } },
+        withAgent && { label: t('specs.help.empty.requirements.fromCode'), href: startChangePath(org.slug, project.key, { isFromCode: true }) },
+      ]}
+    />
   )
 }
 

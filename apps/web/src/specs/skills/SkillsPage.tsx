@@ -28,7 +28,7 @@
  * reading it shows the Specs sentence with Retry; a quiet read that fails keeps the list and says so under it.
  */
 import { SpecsIcon } from '../components/SpecsIcon'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MAX_SKILLS_PER_PROJECT, SKILL_CATEGORIES, type SkillSummary, type SpecProjectDetail } from '@nexgile/platform-client'
 import { skillFilePath } from '@nexgile/spec-model/skills'
@@ -48,6 +48,7 @@ import { BookOpen, CheckSquare, ClipboardList, FlaskConical, Library, MessageSqu
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { ProposalsBox } from '../automations/ProposalsBox'
+import { PlaceEmpty } from '../help/PlaceEmpty'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -100,10 +101,12 @@ export interface SkillListsProps {
   keeping?: string | null
   /** What a Keep mine that failed said, by skill id. */
   keepProblem?: { skillId: string; problem: SpecsProblem } | null
+  /** HLP-3: what the new screens say while the team has no skill of its own. */
+  whenNoneOfOurs?: ReactNode
 }
 
 /** The page's body, apart from the requests (unit tests render it with `react-dom/server`). */
-export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit, onNew, onUpload, onRename, onDelete, onRetry, onAddBuiltin, onUpdate, onKeep, libraryOn = false, onPublish, onAddFromLibrary, onMerge, keeping = null, keepProblem = null }: SkillListsProps) {
+export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit, onNew, onUpload, onRename, onDelete, onRetry, onAddBuiltin, onUpdate, onKeep, libraryOn = false, onPublish, onAddFromLibrary, onMerge, keeping = null, keepProblem = null, whenNoneOfOurs }: SkillListsProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const intro = <p className="max-w-3xl text-label-sm text-muted-foreground">{t('specs.skills.page.intro')}</p>
@@ -111,12 +114,13 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
   if (state.status === 'error') return <>{intro}<SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} /></>
   const items = state.items
   const full = items.length >= MAX_SKILLS_PER_PROJECT
+  const NewSkill = whenNoneOfOurs ? SecondaryButton : PrimaryButton
   const actions = mayCreate && (
     <div className="flex min-w-0 flex-wrap gap-2 [&>button]:min-h-10 [&>button]:gap-2 [&>button]:px-3">
-      <PrimaryButton onClick={onNew} disabled={full} aria-disabled={full} data-new-skill="">
+      <NewSkill onClick={onNew} disabled={full} aria-disabled={full} data-new-skill="">
         <Plus aria-hidden="true" className="size-4 shrink-0" />
         {t('specs.skills.page.newSkill')}
-      </PrimaryButton>
+      </NewSkill>
       <SecondaryButton onClick={onUpload} disabled={full} aria-disabled={full} data-upload-skills-open="">
         <Upload aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         {t('specs.skills.page.upload')}
@@ -146,7 +150,13 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
     </header>
   )
   if (items.length === 0) {
-    return (
+    return whenNoneOfOurs ? (
+      <>
+        {whenNoneOfOurs}
+        {toolbar}
+        {state.error !== null && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} />}
+      </>
+    ) : (
       <>
         {toolbar}
         <ProjectEmpty icon={Sparkles} data-skills-empty="">
@@ -160,6 +170,7 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
   const groups = SKILL_CATEGORIES.map((category) => ({ category, skills: items.filter((skill) => skill.category === category) })).filter((group) => group.skills.length > 0)
   return (
     <div className="flex min-w-0 flex-col gap-4 sm:gap-5" data-skill-lists="">
+      {whenNoneOfOurs}
       {toolbar}
       {groups.map(({ category, skills }) => {
         const id = `skills-${category}`
@@ -301,6 +312,16 @@ type Dialog =
   | { kind: 'merge'; skill: SkillSummary }
   | null
 
+/** A skill that the team wrote, brought or took from its library, and not one that came with the project. */
+const isOurs = (skill: SkillSummary) => !skill.protected && (skill.source === null || isLibraryCopy(skill))
+
+/** To the first skill of the list. */
+function showSkills() {
+  const first = document.querySelector<HTMLElement>('[data-skill-lists] [data-skill-link]')
+  first?.focus({ preventScroll: true })
+  first?.closest('section')?.scrollIntoView({ block: 'start' })
+}
+
 function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
   const [state, setState] = useState<SkillListState>({ status: 'loading' })
@@ -360,16 +381,17 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
     }
   }
 
+  const mayCreate = projectAllows(project, 'spec.create')
   const base = { orgId: org.orgId, projectId: project.id, client, onClose: () => setDialog(null) }
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="skills" title={t('specs.skills.page.title')}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="skills" word="skill" title={t('specs.skills.page.title')}>
       {isNew && <ProposalsBox org={org} project={project} client={client} onDecided={() => void load(true)} className="mb-4 sm:mb-5" />}
       <SkillLists
         orgSlug={org.slug}
         projectKey={project.key}
         state={state}
         now={serverNow()}
-        mayCreate={projectAllows(project, 'spec.create')}
+        mayCreate={mayCreate}
         mayEdit={projectAllows(project, 'document.edit')}
         onNew={() => setDialog({ kind: 'new' })}
         onUpload={() => setDialog({ kind: 'upload' })}
@@ -385,6 +407,16 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
         onMerge={(skill) => setDialog({ kind: 'merge', skill })}
         keeping={keeping}
         keepProblem={keepProblem}
+        whenNoneOfOurs={isNew && state.status === 'ready' && !state.items.some(isOurs) ? (
+          <PlaceEmpty
+            place="skills"
+            mayMake={mayCreate}
+            note={t('specs.help.empty.skills.who')}
+            ways={state.items.length > 0
+              ? [{ label: t('specs.help.empty.skills.see', { count: state.items.length }), onPress: showSkills }, mayCreate && { label: t('specs.help.empty.skills.write'), onPress: () => setDialog({ kind: 'new' }) }]
+              : [mayCreate && { label: t('specs.help.empty.skills.add'), onPress: () => setDialog({ kind: 'addBuiltin' }) }, mayCreate && { label: t('specs.help.empty.skills.write'), onPress: () => setDialog({ kind: 'new' }) }]}
+          />
+        ) : undefined}
       />
       {said !== null && (
         <p className="mt-3 text-label-sm text-foreground/70" role="status" data-skills-said="">{said}</p>

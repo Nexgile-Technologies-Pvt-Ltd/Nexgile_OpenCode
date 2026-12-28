@@ -27,6 +27,8 @@ export interface WorkBarProps {
   assignees: readonly ProjectPerson[]
   /** So many items the view shows; null until they are counted. */
   total: number | null
+  /** HLP-3: the project has no item, and the page itself offers the first one. */
+  isBare: boolean
   /** The view: save it as a new one; delete the saved one that is open. */
   onSaveView(): void
   onDeleteView: (() => void) | null
@@ -35,7 +37,7 @@ export interface WorkBarProps {
   onPhases: (() => void) | null
 }
 
-export function WorkBar({ org, project, client, features, assignees, total, onSaveView, onDeleteView, exportCsv, check, onPhases }: WorkBarProps) {
+export function WorkBar({ org, project, client, features, assignees, total, isBare, onSaveView, onDeleteView, exportCsv, check, onPhases }: WorkBarProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const [search, agent] = useSearchAndAgent(org, project)
@@ -50,9 +52,9 @@ export function WorkBar({ org, project, client, features, assignees, total, onSa
       <PageBar
         title={t('specs.menu.place.work')}
         headingRef={heading}
-        fact={total === null ? null : t('specs.views.total', { count: total })}
+        fact={total === null || isBare ? null : t('specs.views.total', { count: total })}
         actions={[
-          canWrite && (!onPartsOnly(project) || features.length > 0) && { id: 'new-item', label: t('specs.workItems.new.title'), icon: ListPlus, primary: true, data: { 'data-new-item-open': '' }, onSelect: () => setOpen('item') },
+          !isBare && canWrite && (!onPartsOnly(project) || features.length > 0) && { id: 'new-item', label: t('specs.workItems.new.title'), icon: ListPlus, primary: true, data: { 'data-new-item-open': '' }, onSelect: () => setOpen('item') },
           agent,
         ]}
         menu={[
@@ -60,9 +62,9 @@ export function WorkBar({ org, project, client, features, assignees, total, onSa
           {
             id: 'view',
             entries: [
-              { id: 'save-view', label: t('specs.views.list.saveView'), icon: BookmarkPlus, data: { 'data-view-save-as': '' }, onSelect: onSaveView },
+              !isBare && { id: 'save-view', label: t('specs.views.list.saveView'), icon: BookmarkPlus, data: { 'data-view-save-as': '' }, onSelect: onSaveView },
               onDeleteView && { id: 'delete-view', label: t('specs.views.delete'), icon: Trash2, danger: true, data: { 'data-view-delete': '' }, onSelect: onDeleteView },
-              exportCsv && { id: 'export', label: t(isExporting ? 'specs.views.export.running' : 'specs.views.export.button'), icon: Download, busy: isExporting, data: { 'data-export-csv': '' }, onSelect: () => exportCsv.run() },
+              !isBare && exportCsv && { id: 'export', label: t(isExporting ? 'specs.views.export.running' : 'specs.views.export.button'), icon: Download, busy: isExporting, data: { 'data-export-csv': '' }, onSelect: () => exportCsv.run() },
               onPhases && { id: 'phases', label: t('specs.views.list.changePhases'), icon: CalendarRange, data: { 'data-manage-phases': '' }, onSelect: onPhases },
               check && { id: 'check', label: t('specs.agent.check.open'), icon: ScanLine, checked: check.isOpen, data: { 'data-check-against-code': '' }, onSelect: check.toggle },
             ],

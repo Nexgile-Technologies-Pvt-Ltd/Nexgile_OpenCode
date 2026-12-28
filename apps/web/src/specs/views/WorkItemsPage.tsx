@@ -8,14 +8,17 @@
  * SGN-5: the way to the project's requests to and from other projects, there too.
  */
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { PlaceEmpty } from '../help/PlaceEmpty'
+import { useAskAgent } from '../help/useAskAgent'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { NewWorkItemButton } from '../items/NewWorkItem'
+import { mayMakeWorkItem, NewWorkItemButton, NewWorkItemDialog } from '../items/NewWorkItem'
 import { useProjectStatuses } from '../items/use-statuses'
 import { usePhases } from './use-phases'
 import type { TableLookups } from './cells'
@@ -26,6 +29,21 @@ import { useProjectPeople } from '../project-people'
 import { ProjectRequestsLink } from '../requests/parts'
 import { UrgentFixActions } from '../urgent/RecordUrgentFix'
 import { ViewsWorkspace } from './ViewsWorkspace'
+
+/** What an empty project offers here (HLP-3). */
+function NoWork({ org, project, onWrite }: { org: CurrentOrg; project: SpecProjectDetail; onWrite: (() => void) | null }) {
+  const { t } = useTranslation()
+  const ask = useAskAgent(org.orgId, project)
+  return (
+    <PlaceEmpty
+      place="items"
+      ways={[
+        onWrite && ask && { label: t('specs.help.empty.work.make'), onPress: () => ask('workItems') },
+        onWrite && { label: t('specs.help.empty.work.write'), onPress: onWrite, data: { 'data-new-item-open': '' } },
+      ]}
+    />
+  )
+}
 
 function ItemsController({ org, project, client, exportClient, kind }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; exportClient: ExportClient; kind: ViewKind }) {
   const { people, assignees } = useProjectPeople(client, org.orgId, project)
@@ -39,10 +57,13 @@ function ItemsController({ org, project, client, exportClient, kind }: { org: Cu
   const newScreens = useNewScreens()
   // WRK-4: the bar belongs to the frame, which stays while the view changes, and what stands in it to the view
   const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const [writing, setWriting] = useState(false)
+  const mayWrite = mayMakeWorkItem(project, specs.items)
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="items" bar={newScreens ? <div ref={setSlot} data-bar-place="" /> : undefined}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="items" word="work-item" bar={newScreens ? <div ref={setSlot} data-bar-place="" /> : undefined}>
       {/* Only the view reads its initial filters and subscriptions from the new address. */}
-      <ViewsWorkspace key={kind} org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} phasesRead={phasesRead} {...(newScreens ? { bar: { slot, features: specs.items, assignees } } : {})} headerActions={newScreens ? null : <><NewWorkItemButton org={org} project={project} client={client} features={specs.items} assignees={assignees} />{!seesLess(project) && <><ProjectRequestsLink org={org} project={project} /><UrgentFixActions org={org} project={project} client={client} /></>}</>} />
+      <ViewsWorkspace key={kind} org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} phasesRead={phasesRead} {...(newScreens ? { bar: { slot, features: specs.items, assignees }, whenEmpty: <NoWork org={org} project={project} onWrite={mayWrite ? () => setWriting(true) : null} /> } : {})} headerActions={newScreens ? null : <><NewWorkItemButton org={org} project={project} client={client} features={specs.items} assignees={assignees} />{!seesLess(project) && <><ProjectRequestsLink org={org} project={project} /><UrgentFixActions org={org} project={project} client={client} /></>}</>} />
+      {writing && <NewWorkItemDialog org={org} project={project} client={client} features={specs.items} assignees={assignees} onClose={() => setWriting(false)} />}
     </ProjectFrame>
   )
 }

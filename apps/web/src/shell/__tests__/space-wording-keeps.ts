@@ -176,6 +176,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.handover.leaving': 'team',
   'specs.handover.stayed.notOrgAdmin': 'team',
   'specs.handover.stayed.roleTooLow': 'team',
+  // HLP-3: the only member of a personal space may make everything, so nobody is told who else can
+  'specs.help.empty.skills.who': 'team',
+  'specs.help.empty.who': 'team',
   // SGN-8: nobody else to stand in
   'specs.deputies.errors.notAllowed': 'team',
   'specs.deputies.errors.roleMissing': 'team',

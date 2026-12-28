@@ -35,6 +35,8 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { keepSheet, useSheet } from '../components/sheet-address'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useNewScreens } from '../hooks/useNewScreens'
+import { NothingFound } from '../help/NothingFound'
+import { filterNames } from './filter-names'
 import { workItemProblem } from '../items/errors'
 import { ItemLink, itemSheet } from '../items/ItemLink'
 import { ItemSheet } from '../items/ItemSheet'
@@ -150,6 +152,8 @@ export interface ViewsWorkspaceProps {
   bar?: { slot: HTMLElement | null; features: readonly ItemFeature[]; assignees: readonly ProjectPerson[] }
   /** More buttons beside the views, before Export CSV. */
   headerActions?: ReactNode
+  /** HLP-3: what the project's views show while it has no item (new screens). */
+  whenEmpty?: ReactNode
   /** Tests: today (the roadmap opens on it). */
   today?: string
 }
@@ -691,6 +695,11 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         : false
   // "My work"'s own default (not Done or Canceled) is not a filter the person chose
   const filtered = Object.keys(state.filters).length > 0 && !(myWork && sameQuery(state, MY_WORK_DEFAULT))
+  // WRK-4: phases without an item stand there all the same, each with its own New item
+  const isNothing = empty && !waiting && !(asList && group !== null && workList.groups.length > 0)
+  // HLP-3: on the new screens an empty project says what this place is for, and a filter that finds nothing what was looked for
+  const isBare = isNothing && !filtered && props.whenEmpty !== undefined
+  const findsNothing = isNothing && filtered && opensSheet
   const title = myWork ? t('specs.views.myWork.listTitle') : t(KIND_TITLES[kind])
   // WI-6: Export CSV on a project's table (the file is the view as it is when the button is pressed)
   const csv = kind === 'table' && project !== null && props.exportClient !== undefined
@@ -718,6 +727,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           features={props.bar.features}
           assignees={props.bar.assignees}
           total={snap.total}
+          isBare={isBare}
           onSaveView={() => setAskedView('save')}
           onDeleteView={open?.canEdit ? () => setAskedView('delete') : null}
           exportCsv={csv ? { status: csvExport.status, run: csvExport.run } : null}
@@ -763,7 +773,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         />
       )}
       {refused.length > 0 && <Notice tone="info">{t('specs.views.errors.linkRefused', { names: refused.join(', ') })}</Notice>}
-      <FiltersBar
+      {!isBare && <FiltersBar
         state={state}
         onChange={(next) => setState(next)}
         viewControls={(
@@ -796,7 +806,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         {...(contextTargets ? { contextTargets } : {})}
         statuses={myWork ? null : (lookups.statuses ?? null)}
         {...(isQuiet ? { quiet: { look: kind === 'table' ? { isList: asList, onChange: changeLook } : null } } : {})}
-      />
+      />}
       {paused && <div data-live-paused=""><Notice tone="info">{t('specs.views.liveUpdatesPaused')}</Notice></div>}
       {failure && (
         <div className="flex flex-wrap items-center gap-2" data-views-failure={failure.kind}>
@@ -864,13 +874,15 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       {(snap.status === 'loading' || waiting) && kind !== 'roadmap' && <SkeletonRows rows={6} label={t('specs.workItems.list.loading')} />}
       {snap.status === 'error' && !waiting && <SpecsProblemNotice problem={workItemProblem(snap.error)} onRetry={() => void store.refresh()} />}
       {snap.truncated && <Notice tone="info">{t('specs.views.groupsTruncated')}</Notice>}
-      {empty && !waiting && !(asList && group !== null && workList.groups.length > 0) && (
+      {isBare && props.whenEmpty}
+      {findsNothing && <NothingFound words={state.filters.q} filters={filterNames(state.filters, t)} onClear={() => setState({ ...state, filters: {} })} />}
+      {isNothing && !isBare && !findsNothing && (
         <p className="flex flex-col items-center gap-3 rounded-lg border border-border bg-sunken px-4 py-7 text-center text-label text-muted-foreground" data-work-items-empty="">
           <ListTodo aria-hidden="true" className="size-10 rounded-xl bg-accent-tint p-2.5 text-accent" />
           {filtered ? t('specs.workItems.list.noMatch') : myWork ? t('specs.views.myWork.empty') : t('specs.workItems.list.empty')}
         </p>
       )}
-      {asList && project && snap.status === 'ready' && !waiting && workList.lines.length > 0 && (
+      {asList && project && snap.status === 'ready' && !waiting && !isBare && !findsNothing && workList.lines.length > 0 && (
         <>
           {state.group === 'phase' && phases.length === 0 && canChangePhases && !(empty && filtered) && (
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label-sm text-secondary" data-offer-phases="">

@@ -159,6 +159,36 @@ few places directly in the menu.
 Three tools had no tab. They are in All tools too: Code and documents (the drift checks of the settings), What the old system
 does (the long recovery runs), and Old and new compared (parity).
 
+## The ten words
+
+Ten words come back on every page of a project. The pages explain them where you need them: the small (i) beside the name of a
+page, and beside the heading of a dialog, opens a card with what the word means, when to make a new one, and when not. "See a
+good example" in the card leads to [Good examples](good-examples.md).
+
+| Word | What it is |
+| --- | --- |
+| **Requirement page** | What one part of the product does, in words everybody understands |
+| **Criterion** | One sentence that is true when the product does what it should |
+| **Design** | How a part of the system works inside: its parts, its data, and how they talk |
+| **Work item** | A piece of work for a few days, with lines that say when it is done |
+| **Phase** | A time with a goal, and the work items that lead there |
+| **Test** | Steps that show whether one thing works, and what should happen |
+| **Feedback theme** | One problem that several people have, each in their own words |
+| **Knowledge** | Files and notes that people and the agent read for this project |
+| **Automation** | Work that the agent does by itself, at a set time or when something happens |
+| **Skill** | Instructions that tell the agent how your team does one kind of work |
+
+- **The card opens by itself** where the first one is made: on a page that is still empty, in the dialog for a new criterion, and
+  in the dialog of the phases while there is none. Somebody who may only read finds it behind the (i).
+- **It stays closed** once you closed it, in every project. That is kept in this browser, for you alone. On another computer it
+  shows once more.
+- **An empty page says what it is for**, with the way that is best for most people first. Who may not make anything there reads
+  who can.
+- **A search or a filter that finds nothing** is something else than an empty page. It says what was looked for, and one button shows
+  everything again.
+
+All of this is on the new screens.
+
 ## Get started, in six steps
 
 With the new screens on, **Get started** at the lower end of the project's menu shows how far you are, for example "2 of 6", and

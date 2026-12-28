@@ -647,7 +647,7 @@ test.describe('the map of a system', () => {
     await test.step('a reader', async () => {
       const viewer = team.people[VICTOR]!.page
       await openShown(viewer, team, empty.url(), viewer.locator('[data-map-empty]'))
-      await expect(viewer.locator('[data-map-empty]')).toContainText(m('empty.introReader'))
+      await expect(viewer.locator('[data-map-empty]')).toContainText(en('specs.help.empty.who'))
       await expect(viewer.locator('[data-map-start]')).toHaveCount(0)
     })
     await test.step('the code, without a repository: how to connect one', async () => {

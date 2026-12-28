@@ -297,7 +297,7 @@ test('what is switched off is not in the menu, and its address says so; back on,
   await setFlag('specs.tests', '--deny-org', team.orgSlug)
   try {
     await expect.poll(async () => {
-      await openShown(page, team, `${url}/tests`, page.locator('[data-case-row], [data-tests-problem], [data-tests-empty]').first())
+      await openShown(page, team, `${url}/tests`, page.locator('[data-case-row], [data-tests-problem], [data-place-empty]').first())
       return page.locator('[data-tests-problem]').count()
     }, { timeout: 60_000 }).toBe(1)
     await expect(page.locator('[data-tests-problem]')).toContainText(en('specs.tests.errors.disabled'))
@@ -354,7 +354,7 @@ test('All tools: found by the new and the old name; three pins and no fourth; th
   const strange = '<b>drft</b> & "co"'
   await find(own).fill(strange)
   await expect(own.locator('[data-tool]')).toHaveCount(0)
-  await expect(own.locator('[data-tools-found="0"]')).toHaveText(en('specs.menu.tools.none').replace('{{query}}', strange))
+  await expect(own.locator('[data-nothing-found] [role="status"]')).toHaveText(en('specs.help.nothing.words').replace('{{words}}', strange))
   await expect(own.locator('[data-tools-search]')).toHaveAttribute('href', /\/specs\/search\?q=/)
   await expectNoSeriousViolations(own)
   await find(own).fill('')

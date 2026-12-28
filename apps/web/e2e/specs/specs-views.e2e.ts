@@ -1248,7 +1248,7 @@ test('WI-5: a saved view "Current phase" shows the next phase\'s items once the 
 
   // the other relative values, from a link
   const keysOf = async (phaseQuery: string) => {
-    await open(page, itemsPath(team, 'PH', `?phase=${phaseQuery}&sort=key`), page.locator('[data-work-item-row], [data-work-items-empty]').first())
+    await open(page, itemsPath(team, 'PH', `?phase=${phaseQuery}&sort=key`), page.locator('[data-work-item-row], [data-work-items-empty], [data-nothing-found]').first())
     return shownKeys(page)
   }
   expect(await keysOf('previous')).toEqual(['PH-1'])

@@ -80,10 +80,17 @@ type PanelTab = 'agent' | 'page'
 const WorkingPanelIcon = () => <RingAround><PanelRightOpen className="size-4.5" /></RingAround>
 const AgentAtWork = () => <WorkingAgentIcon className="size-4.5" />
 
+const TREE_WORDS = {
+  requirements: { name: 'specs.frame.tree', open: 'specs.frame.openTree', close: 'specs.frame.closeTree', width: 'specs.frame.treeWidth' },
+  files: { name: 'specs.project.tabs.knowledge', open: 'specs.frame.openFiles', close: 'specs.frame.closeFiles', width: 'specs.frame.filesWidth' },
+} as const
+
 export interface DocumentFrameProps {
   /** What the document is called: the name of the part in the middle. */
   label: string
   tree: ReactNode
+  /** What the tree lists, for the words of its buttons. */
+  treeOf?: keyof typeof TREE_WORDS
   /** A table, a plan or a source text uses all of the room; a text has lines that can be read. */
   isWide?: boolean
   /** Nothing is open yet, so people come for the tree (KNW-1): where the page is small it stays and the panel folds, and a phone begins with it. */
@@ -91,8 +98,9 @@ export interface DocumentFrameProps {
   children: ReactNode
 }
 
-export function DocumentFrame({ label, tree, isWide = false, isTreeFirst = false, children }: DocumentFrameProps) {
+export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = false, isTreeFirst = false, children }: DocumentFrameProps) {
   const { t } = useTranslation()
+  const treeWords = TREE_WORDS[treeOf]
   const id = useId()
   const userId = useSession().session?.user.id ?? null
   const choice = useFrameChoice(userId)
@@ -346,7 +354,7 @@ export function DocumentFrame({ label, tree, isWide = false, isTreeFirst = false
     <DocumentAlertsContext.Provider value={alerts}>
       <div ref={frame} className="document-frame" data-document-frame="" data-phone={isPhone ? '' : undefined} style={{ '--tree-w': `${fit.tree.width}px`, '--panel-w': `${fit.panel.width}px` } as CSSProperties}>
         <nav
-          aria-label={t('specs.frame.tree')}
+          aria-label={t(treeWords.name)}
           aria-labelledby={TREE_TITLE_ID}
           className="frame-tree"
           hidden={!isTreeShown}
@@ -360,17 +368,17 @@ export function DocumentFrame({ label, tree, isWide = false, isTreeFirst = false
         >
           <header className="frame-head">
             <div ref={slotRefs.tree} className="frame-tree-head" />
-            <FrameButton icon={isPhone ? X : PanelLeftClose} words={t('specs.frame.closeTree')} onClick={() => foldTree()} data={{ 'data-frame-close-tree': '' }} />
+            <FrameButton icon={isPhone ? X : PanelLeftClose} words={t(treeWords.close)} onClick={() => foldTree()} data={{ 'data-frame-close-tree': '' }} />
           </header>
           {/* Its keys work with the tree folded too */}
           {org && <div className="frame-search"><SpecsSearchBar embedded shortcutBadge onSummon={() => !isTreeShown && flushSync(openTree)} /></div>}
           <div ref={treeBody} className="frame-tree-body" onScroll={(event) => { treeTop = event.currentTarget.scrollTop }}>{isTreeRead.current && tree}</div>
-          {!isPhone && <Edge part="tree" at={fit.tree} label={t('specs.frame.treeWidth')} onWidth={(width) => chooseFrame(userId, 'tree', { width })} first={TREE_WIDTH.initial} />}
+          {!isPhone && <Edge part="tree" at={fit.tree} label={t(treeWords.width)} onWidth={(width) => chooseFrame(userId, 'tree', { width })} first={TREE_WIDTH.initial} />}
         </nav>
 
         <div className="frame-text" {...inertIf(isTextBehind)} data-frame-part="text">
           <div className="frame-bar">
-            {!isTreeShown && <FrameButton icon={PanelLeftOpen} words={t('specs.frame.openTree')} onClick={openTree} data={{ 'data-frame-open-tree': '' }} />}
+            {!isTreeShown && <FrameButton icon={PanelLeftOpen} words={t(treeWords.open)} onClick={openTree} data={{ 'data-frame-open-tree': '' }} />}
             <div ref={slotRefs.bar} className="frame-bar-slot" />
             {isPhone && <FrameButton icon={works ? WorkingPanelIcon : PanelRightOpen} words={works ? t('specs.agent.chat.helpers.worksHint', { hint: t('specs.frame.openPanel') }) : t('specs.frame.openPanel')} onClick={(from) => openPanel(tab, from)} data={{ 'data-frame-open': tab, 'data-agent-drawer-toggle': '' }} />}
           </div>

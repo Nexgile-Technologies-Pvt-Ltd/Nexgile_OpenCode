@@ -14,6 +14,9 @@ import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { RowList } from '../components/RowList'
 import { SPECS_LIST } from '../components/specs-styles'
 import { InFrame, useDocumentFrame } from '../editor/DocumentFrame'
+import { NothingFound } from '../help/NothingFound'
+import { PlaceEmpty } from '../help/PlaceEmpty'
+import { PlaceTip } from '../help/PlaceTip'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgePath, knowledgeSourcePath, oldSpecsPath } from '../paths'
 import { ConnectedSystems } from './ConnectedSystems'
@@ -70,11 +73,13 @@ function Part({ id, title, children, action }: { id: string; title: string; chil
 
 const NEEDS_ORDER: readonly KnowledgeFileNeed[] = ['secret', 'unread', 'personal_data', 'old']
 
-export function KnowledgeHome({ where, data, isPart, copies, hasOldSpecs, onCopies, onOnly, onAsk, onAgain, adds }: {
+export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSpecs, onCopies, onOnly, onAsk, onAgain, adds }: {
   where: KnowledgeWhere
   data: KnowledgeTreeData
   /** The person sees a part of the project only: the files of that part, and nothing about the rest. */
   isPart: boolean
+  /** How many files such a person has: null while it is not known. */
+  partFiles: number | null
   copies: KnowledgeCopies | null
   hasOldSpecs: boolean
   onCopies(): void
@@ -117,7 +122,7 @@ export function KnowledgeHome({ where, data, isPart, copies, hasOldSpecs, onCopi
     heading?.focus({ preventScroll: true })
   }, [hasConnected])
   const menu: PageBarGroup[] = [{ id: 'more', entries: [hasOldSpecs && { id: 'old-specs', label: t('specs.oldSpecs.title'), icon: History, href: oldSpecsPath(orgSlug, projectKey) }] }]
-  const isEmpty = data.state === 'ready' && isEmptyPlace(data)
+  const isEmpty = isPart ? partFiles === 0 : data.state === 'ready' && isEmptyPlace(data)
   return (
     <>
       <InFrame part="bar">
@@ -126,20 +131,18 @@ export function KnowledgeHome({ where, data, isPart, copies, hasOldSpecs, onCopi
       <div className="flex min-w-0 flex-col gap-6 font-sans text-foreground" data-knowledge-home="">
         {data.state === 'failed' && <SpecsProblemNotice problem={{ key: 'specs.knowledge.home.failed' }} onRetry={onAgain} />}
         {data.state === 'loading' && !isPart && <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
+        <PlaceTip />
         {isEmpty ? (
-          canManage ? (
-            <EmptyWays
-              icon={BookOpen}
-              heading={t('specs.knowledge.home.empty.title')}
-              sentence={t('specs.knowledge.home.empty.text')}
-              main={{ label: t('specs.knowledge.tree.add.files'), onPress: adds.onAddFiles }}
-              others={canConnect ? [{ label: t('specs.knowledge.tree.add.note'), onPress: adds.onNewNote }, { label: t('specs.knowledge.tree.add.connect'), href: knowledgeConnectPath(orgSlug, projectKey) }] : [{ label: t('specs.knowledge.tree.add.note'), onPress: adds.onNewNote }]}
-            />
-          ) : (
-            <p className="text-label" data-knowledge-home-empty="">{t('specs.knowledge.home.empty.reader')}</p>
-          )
+          <PlaceEmpty
+            place="knowledge"
+            ways={canManage ? [
+              { label: t('specs.help.empty.knowledge.addFiles'), onPress: adds.onAddFiles },
+              canConnect && { label: t('specs.help.empty.knowledge.connect'), href: knowledgeConnectPath(orgSlug, projectKey) },
+              { label: t('specs.help.empty.knowledge.note'), onPress: adds.onNewNote },
+            ] : []}
+          />
         ) : (
-          (isPart || data.state === 'ready') && needs.length === 0 && !hasConnected && <p className="text-label text-foreground/70">{t('specs.knowledge.home.intro')}</p>
+          (isPart ? partFiles !== null : data.state === 'ready') && needs.length === 0 && !hasConnected && <p className="text-label text-foreground/70">{t('specs.knowledge.home.intro')}</p>
         )}
         {(needs.length > 0 || (copies !== null && copies.total > 0)) && (
           <Part id="knowledge-needs" title={t('specs.knowledge.home.needs.title')}>
@@ -210,7 +213,15 @@ export function KnowledgeFolderPage({ where, folderId, folders, isRead, level, o
       </InFrame>
       <div className="flex min-w-0 flex-col gap-3 font-sans text-foreground" data-knowledge-folder-page={folderId}>
         {!level && <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
-        {level && level.items.length === 0 && level.state === 'ready' && <p className="text-label text-foreground/70" data-knowledge-folder-empty="">{t('specs.knowledge.folder.empty')}</p>}
+        {level && level.items.length === 0 && level.state === 'ready' && (
+          <div data-knowledge-folder-empty="">
+            <PlaceEmpty
+              place="knowledgeFolder"
+              mayMake={isOurs}
+              ways={[isOurs && { label: t('specs.help.empty.knowledge.addFiles'), onPress: adds.onAddFiles }, { label: t('specs.help.empty.knowledgeFolder.all'), href: knowledgePath(orgSlug, projectKey) }]}
+            />
+          </div>
+        )}
         {level && level.items.length > 0 && <RowList items={level.items} rowOf={rowOf} label={t('specs.knowledge.folder.list', { name: folder?.name ?? '' })} />}
         {level?.state === 'failed' && <SpecsProblemNotice problem={{ key: 'specs.knowledge.tree.failed' }} onRetry={onMore} />}
         {level && level.state !== 'failed' && level.nextCursor !== null && (
@@ -283,7 +294,7 @@ export function KnowledgeConnectPage({ where, sources, onRead, onFilesChanged }:
 }
 
 /** What the files say to the words of the search, and the files that are called so. */
-export function KnowledgeSearchPage({ where, text, search, hrefOf, onAgain }: { where: KnowledgeWhere; text: string; search: KnowledgeSearch; hrefOf: TextHref; onAgain(): void }) {
+export function KnowledgeSearchPage({ where, text, search, hrefOf, onAgain, onClear }: { where: KnowledgeWhere; text: string; search: KnowledgeSearch; hrefOf: TextHref; onAgain(): void; onClear(): void }) {
   const { t } = useTranslation()
   return (
     <>
@@ -295,7 +306,7 @@ export function KnowledgeSearchPage({ where, text, search, hrefOf, onAgain }: { 
           <>
             <p role="status" className="sr-only">{t('specs.knowledge.search.results', { count: search.hits.length })}</p>
             <NamedFiles files={search.named} hrefOf={hrefOf} />
-            <SearchHits hits={search.hits} query={search.query} hrefOf={hrefOf} />
+            {search.hits.length === 0 && search.named.length === 0 ? <NothingFound words={search.query} onClear={onClear} /> : <SearchHits hits={search.hits} query={search.query} hrefOf={hrefOf} />}
             <NotChecked sources={search.notChecked} />
           </>
         )}

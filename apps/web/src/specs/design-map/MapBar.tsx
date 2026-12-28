@@ -3,13 +3,15 @@
  * code**, and what can be taken away. It measures itself: what has no room keeps its picture, and in a narrow bar **Update from the
  * code** goes into the menu. In the narrowest the name is only said: the map and the list show it too.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ArrowLeft, Download, Ellipsis, FileText, Image, List, Map as MapIcon, Printer, Sparkles, type LucideIcon } from 'lucide-react'
 import { useScrollableMenu } from '../../shell/menu-scroll'
 import { menuRow } from '../components/SpecMenu'
 import { ShellLink } from '../components/parts'
+import { WordTipButton } from '../components/WordTip'
+import { PlaceWordContext } from '../help/place-word'
 import { MAP_VIEWS, type MapViewName } from './map-address'
 
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
@@ -36,6 +38,7 @@ export interface MapBarProps {
 
 export function MapBar({ heading, part, view, onView, onUpdate, isUpdating, onPicture }: MapBarProps) {
   const { t } = useTranslation()
+  const word = useContext(PlaceWordContext)
   const bar = useRef<HTMLElement>(null)
   const [room, setRoom] = useState(60)
   useBeforePaint(() => {
@@ -72,6 +75,7 @@ export function MapBar({ heading, part, view, onView, onUpdate, isUpdating, onPi
         </>
       )}
       <h1 ref={heading} tabIndex={-1} dir="auto" title={part?.name} className={room < ROOM.name ? 'sr-only' : undefined} data-names-page="">{part?.name ?? t('specs.designMap.whole')}</h1>
+      {word && <WordTipButton tip={word.tip} question={word.words.question} inBar="map-bar-button map-bar-word" />}
       <div className="map-bar-end" data-print-hide="">
         <div className="map-switch" role="group" aria-label={t('specs.designMap.view.label')}>
           {MAP_VIEWS.map((one) => {

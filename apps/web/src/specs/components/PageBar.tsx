@@ -13,7 +13,7 @@
  * first entry that is left. Shift+F10 on the name of the page (`data-names-page`), which is where a keyboard stands after a
  * page has opened, opens the menu too.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref, type RefObject } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
@@ -23,8 +23,10 @@ import { formatList } from '../../format'
 import { initialsOf } from '../../initials'
 import { holdsWords } from '../../shell/find-words'
 import { navigateShell } from '../../shell/router'
+import { PlaceWordContext } from '../help/place-word'
 import { fitBar, wholeBar, type BarFit } from './page-bar-fit'
 import { RingAround } from './RingAround'
+import { WordTipButton } from './WordTip'
 import './page-bar.css'
 
 export interface PageBarState {
@@ -119,6 +121,8 @@ const isThere = <T,>(value: T | false | '' | null | undefined): value is T => Bo
 
 export function PageBar({ title, isHeading = true, headingRef, state, fact, people = [], peopleLabel, actions = [], menu = [] }: PageBarProps) {
   const { t, i18n } = useTranslation()
+  const place = useContext(PlaceWordContext)
+  const word = isHeading ? place : null
   const bar = useRef<HTMLElement>(null)
   const dots = useRef<HTMLButtonElement>(null)
   /** The part that had the focus when it left the line. */
@@ -136,7 +140,7 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
   const faces = people.slice(0, people.length > PAGE_BAR_FACES ? PAGE_BAR_FACES : undefined)
   const more = people.length - faces.length
   // Everything that has a width: what stands in the bar changed, so it is measured again before the page is painted
-  const drawn = JSON.stringify([title, state?.label, !!state?.icon, fact, faces.map(p => p.name), more, buttons.map(b => [b.id, b.label, !!b.icon])])
+  const drawn = JSON.stringify([title, word?.words.question, state?.label, !!state?.icon, fact, faces.map(p => p.name), more, buttons.map(b => [b.id, b.label, !!b.icon])])
   useBeforePaint(measure, [measure, drawn])
   useEffect(() => {
     if (!bar.current || typeof ResizeObserver === 'undefined') return
@@ -174,6 +178,7 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
   return (
     <header ref={bar} className="page-bar" data-page-bar="">
       <Name ref={isHeading ? headingRef : undefined} tabIndex={isHeading ? -1 : undefined} data-names-page={isHeading ? '' : undefined} dir="auto" className="page-bar-title" title={title} data-cut={fit.title === 'cut' ? '' : undefined} data-bar-part="title">{title}</Name>
+      {word && <WordTipButton tip={word.tip} question={word.words.question} inBar="page-bar-button page-bar-word" />}
       {state && (
         <span className="page-bar-state" data-tone={state.tone ?? 'neutral'} title={state.label} data-cut={fit.state === 'cut' ? '' : undefined} data-bar-part="state">
           {state.icon && <state.icon aria-hidden="true" className="size-3.5 shrink-0" />}
@@ -360,6 +365,7 @@ function widthsOf(bar: HTMLElement) {
       room,
       gap: parseFloat(style.columnGap) || 0,
       title: Math.ceil(part('title')),
+      word: Math.ceil(part('word')),
       state: Math.ceil(part('state')),
       fact: Math.ceil(part('fact')),
       people: Math.ceil(part('people')),

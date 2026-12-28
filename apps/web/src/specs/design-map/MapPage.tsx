@@ -28,6 +28,8 @@ import { NewDesignDocDialog } from '../design-docs/NewDesignDocDialog'
 import { DocumentFrame, InFrame, TREE_TITLE_ID } from '../editor/DocumentFrame'
 import { useMedia } from '../hooks/use-media'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { PlaceTip } from '../help/PlaceTip'
+import { useAskAgent } from '../help/useAskAgent'
 import { designDocPath, suggestionHref } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
 import '../components/print-sheet.css'
@@ -91,6 +93,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const mayChange = projectAllows(project, 'document.suggest') && !isPartly
   const heading = usePageHeadingFocus()
   const hasAgent = useAgentDrawer().project !== null
+  const ask = useAskAgent(org.orgId, project)
 
   const shown = useMemo(() => system.map && shownMap(system.map, part.map, place), [system.map, part.map, place])
   const measure = useMeasure()
@@ -201,11 +204,12 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   )
   const hasNotes = isStale || system.map?.truncated === true
   let content: ReactNode
-  if (view === 'text') content = open && system.map ? <div className="map-text"><BoxText org={org} at={at} system={system.map} documents={open.documents} /></div> : documents
+  if (view === 'text') content = open && system.map ? <div className="map-text"><BoxText org={org} at={at} system={system.map} documents={open.documents} /></div> : <><PlaceTip />{documents}</>
   else if (!system.map || !shown || !scene) content = system.problem ? <SpecsProblemNotice problem={system.problem} onRetry={() => void system.reload()} retrying={system.isReading} /> : <SkeletonRows rows={6} label={t('specs.designMap.loading')} />
-  else if (isEmpty) content = <EmptyMap orgId={org.orgId} projectId={project.id} onFromCode={onUpdate} isReading={reading.isRunning} onNewPart={mayChange ? () => setForm({ what: 'part' }) : null} hasAgent={hasAgent} onText={system.map.documents.length + system.map.others.length + system.map.decisions.length + system.map.features.length > 0 ? () => go({ view: 'text' }) : null} />
+  else if (isEmpty) content = <EmptyMap orgId={org.orgId} projectId={project.id} onDraft={mayChange && ask ? () => ask('design') : null} onFromCode={onUpdate} isReading={reading.isRunning} onNewPart={mayChange ? () => setForm({ what: 'part' }) : null} hasAgent={hasAgent} onText={system.map.documents.length + system.map.others.length + system.map.decisions.length + system.map.features.length > 0 ? () => go({ view: 'text' }) : null} />
   else if (view === 'list') content = (
     <div className="map-rows">
+      <PlaceTip />
       {notes}
       <MapList map={shown} label={t('specs.designMap.list.label')} current={boxOfSheet?.box ?? null} focus={focus} isOpen={isOpen} onPress={onPress} open={open && ways(open)} />
     </div>
@@ -213,7 +217,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   else content = (
     <div className="map-room" data-map-room="">
       <div className="map-over" data-print-hide="">
-        {hasNotes && <div className="map-notes">{notes}</div>}
+        <div className="map-notes empty:hidden"><PlaceTip />{hasNotes && notes}</div>
         <div className="map-hint" data-map-hint={open ? 'part' : 'whole'}>
           {open ? <><strong dir="auto" title={open.name}>{open.name}</strong>{ways(open)}</> : <p>{t('specs.designMap.hint')}</p>}
         </div>
@@ -224,7 +228,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const isDrawn = scene !== null && !isEmpty && view !== 'text'
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="design" whole {...(open ? { title: open.name } : {})}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="design" whole {...(open ? { title: open.name } : { word: 'design' })}>
       <DocumentFrame
         label={name}
         isWide

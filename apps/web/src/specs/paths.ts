@@ -754,9 +754,9 @@ export function projectPath(orgSlug: string, key: string): string {
 /** SHL-1: the project's specs. Its home stands at `projectPath`. */
 export const requirementsPath = (orgSlug: string, key: string): string => `${projectPath(orgSlug, key)}/requirements`
 
-/** HLP-2: a new change of the project. `folderId`: where its page goes; `chatId`: the chat that proposes the page. */
-export function startChangePath(orgSlug: string, key: string, { folderId = null, chatId = null }: { folderId?: string | null; chatId?: string | null } = {}): string {
-  const query = new URLSearchParams({ ...(folderId ? { folder: folderId } : {}), ...(chatId ? { chat: chatId } : {}) }).toString()
+/** HLP-2: a new change of the project. `folderId`: where its page goes; `chatId`: the chat that proposes the page; `isFromCode`: it begins with the code. */
+export function startChangePath(orgSlug: string, key: string, { folderId = null, chatId = null, isFromCode = false }: { folderId?: string | null; chatId?: string | null; isFromCode?: boolean } = {}): string {
+  const query = new URLSearchParams({ ...(folderId ? { folder: folderId } : {}), ...(chatId ? { chat: chatId } : {}), ...(isFromCode ? { from: 'code' } : {}) }).toString()
   return `${projectPath(orgSlug, key)}/new${query && `?${query}`}`
 }
 
