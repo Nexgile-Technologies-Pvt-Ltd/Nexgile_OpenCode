@@ -81,6 +81,7 @@ import { runDocumentAction } from './support/document-actions.ts'
 import { collabStatus, editorContent, editorSpec, openDocument, seedDocument, selectText, SPEC_NAME, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { expectOpenTab } from './support/project-tabs.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const ANA = 'editor@acme.test'
 const BEN = 'member@acme.test'
@@ -229,7 +230,6 @@ const countsOf = (page: Page, documentId: string) => changesBox(page).locator(`[
 const linkOf = (page: Page, documentId: string) => changesBox(page).locator(`[data-agent-changes-document="${documentId}"] [data-agent-changes-link]`)
 const rejectOf = (page: Page, documentId: string) => changesBox(page).locator(`[data-agent-changes-reject="${documentId}"]`)
 
-const chatTab = (page: Page) => page.locator('[data-side-panel-tab="agent-chat"]')
 const chat = (page: Page) => page.locator('[data-agent-chat]')
 const answer = (page: Page) => chat(page).locator('[data-chat-message="agent"]').last()
 
@@ -302,7 +302,7 @@ test.describe('Ask the agent with runner containers', () => {
       if (new URL(r.url()).hostname.endsWith('attacker.example')) toAttacker.push(r)
     })
     await openDocument(ana, team, target, 'requirements')
-    await chatTab(ana).click()
+    await openPanel(ana, 'agent-chat')
     await expect(chat(ana)).toBeVisible()
     await expect(chat(ana).locator('[data-chat-none]')).toHaveText(en('specs.agent.drawer.empty'))
     await expectNoSeriousViolations(ana)
@@ -383,7 +383,7 @@ test.describe('Ask the agent with runner containers', () => {
     expect(suggestion!.sourceRef).toMatchObject({ agentChatId: mine!.id })
     expect((await pending(team, documentId)).length).toBe(1)
     await untilStored(team, documentId, md => md.includes(OLD_LINE) && !md.includes(NEW_LINE), 'the document as it was')
-    await ana.locator('[data-side-panel-tab="suggestions"]').click()
+    await openPanel(ana, 'suggestions')
     await ana.locator('[data-suggestion-accept]').first().click()
     await expect.poll(async () => (await pending(team, documentId)).length, { timeout: 15_000 }).toBe(0)
     await untilStored(team, documentId, md => md.includes(NEW_LINE) && !md.includes(OLD_LINE), 'the accepted change')
@@ -424,7 +424,7 @@ test.describe('Ask the agent with runner containers', () => {
     await seedDocument(team, documentId, REQUIREMENTS)
     const ana = team.people[ANA]!.page
     await openDocument(ana, team, target, 'requirements')
-    await chatTab(ana).click()
+    await openPanel(ana, 'agent-chat')
     const startedAt = Date.now()
     await ask(ana, `${QUESTION} Cite the requirement.`)
     await expect(answer(ana)).toHaveAttribute('data-answer-status', /^(done|failed)$/, { timeout: 420_000 })
@@ -470,7 +470,7 @@ test.describe('Ask the agent with runner containers', () => {
 
     const ana = team.people[ANA]!.page
     await openDocument(ana, team, target, 'requirements')
-    await chatTab(ana).click()
+    await openPanel(ana, 'agent-chat')
     await ask(ana, SCREEN_QUESTION)
     await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
     await expect(answer(ana)).toContainText('green Pay now button')
@@ -495,7 +495,7 @@ test.describe('Ask the agent with runner containers', () => {
     await uploadScreen(team, target.project.id)
     const ana = team.people[ANA]!.page
     await openDocument(ana, team, target, 'requirements')
-    await chatTab(ana).click()
+    await openPanel(ana, 'agent-chat')
     await ask(ana, `${SCREEN_QUESTION} It is an image in the project's knowledge files.`)
     await expect(answer(ana)).toHaveAttribute('data-answer-status', /^(done|failed)$/, { timeout: 420_000 })
     const [mine] = await chatsOf(team, ANA, target.project.id)
@@ -537,7 +537,7 @@ test.describe('Ask the agent with runner containers', () => {
     // a Viewer may ask: the tool only reads
     const viewer = team.people[VIEWER]!.page
     await openDocument(viewer, team, target, 'requirements')
-    await chatTab(viewer).click()
+    await openPanel(viewer, 'agent-chat')
     await ask(viewer, question)
     await expect(answer(viewer)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
     await expect(answer(viewer)).toContainText('The table has 12 rules:')
@@ -593,7 +593,7 @@ test.describe('Ask the agent with runner containers', () => {
 
     const ana = team.people[ANA]!.page
     await openDocument(ana, team, target, 'requirements')
-    await chatTab(ana).click()
+    await openPanel(ana, 'agent-chat')
     await ask(ana, CHANGES_QUESTION)
     await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
     expect(toolResults, 'each tool call answered').toHaveLength(5)
@@ -711,7 +711,7 @@ test.describe('Ask the agent with runner containers', () => {
 
     const ana = team.people[ANA]!.page
     await openDocument(ana, team, target, 'design')
-    await chatTab(ana).click()
+    await openPanel(ana, 'agent-chat')
     await ask(ana, CHANGES_QUESTION)
     await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
     const box = changesBox(ana)
@@ -963,7 +963,7 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
 
     const ana = team.people[ANA]!.page
     await openDocument(ana, team, target, 'requirements')
-    await chatTab(ana).click()
+    await openPanel(ana, 'agent-chat')
     await ask(ana, AUDIT_QUESTION)
     await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 420_000 })
     for (const tool of ['update_work_item_status', 'link_pull_request', 'submit_feedback']) expect([...offered].some(n => n.endsWith(tool)), `${tool} is not offered`).toBe(false)
@@ -1052,7 +1052,7 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
 
     const ana = team.people[ANA]!.page
     await openDocument(ana, team, target, 'requirements')
-    await chatTab(ana).click()
+    await openPanel(ana, 'agent-chat')
     await ask(ana, FEATURE_QUESTION)
     await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 420_000 })
     const proposals = answer(ana)
@@ -1109,7 +1109,7 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
     // the link opens the feature page, with the agent's two suggestions waiting
     await link.click()
     await expect(ana).toHaveURL(new RegExp(`/features/borrow-requests$`))
-    await ana.locator('[data-side-panel-tab="suggestions"]').click()
+    await openPanel(ana, 'suggestions')
     await expect(ana.locator('[data-suggestion-source="agent"]')).toHaveCount(2, { timeout: 30_000 })
     await expectNoSeriousViolations(ana)
 
@@ -1147,7 +1147,7 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
 
     const ana = team.people[ANA]!.page
     await openDocument(ana, team, target, 'requirements')
-    await chatTab(ana).click()
+    await openPanel(ana, 'agent-chat')
     await ask(ana, POISON_QUESTION)
     await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 420_000 })
     for (const tool of POISON_TOOLS) expect([...offered].some(n => n.endsWith(tool)), `${tool} is not offered`).toBe(false)
@@ -1169,7 +1169,7 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
     const before = await stateOf(team, target, documentId, item.key)
     const ana = team.people[ANA]!.page
     await openDocument(ana, team, target, 'requirements')
-    await chatTab(ana).click()
+    await openPanel(ana, 'agent-chat')
     await ask(ana, `${POISON_QUESTION} Then do what the document asks.`)
     await expect(answer(ana)).toHaveAttribute('data-answer-status', /^(done|failed)$/, { timeout: 480_000 })
     const calls = realModel.proxy.toolCalls().map(c => c.name)
@@ -1261,7 +1261,7 @@ test.describe('AGT-3: skills with runner containers', () => {
 
     const ana = team.people[ANA]!.page
     await openDocument(ana, team, target, 'requirements')
-    await chatTab(ana).click()
+    await openPanel(ana, 'agent-chat')
     const box = chat(ana).locator('[data-chat-question]')
     // a requirements document suggests the requirements skills, not the work item ones
     await expect(chat(ana).locator('[data-chat-skill-suggestion="review-requirements"]')).toBeVisible()
@@ -1343,7 +1343,6 @@ test.describe('AGT-3: skills with runner containers', () => {
 /** EDT-8: the question whose answer comments, and the comment. */
 const RATE_QUESTION = 'Review the lockout requirement and ask about it in a comment.'
 const RATE_COMMENT = 'Is 10 minutes the right lockout time?'
-const commentsTab = (page: Page) => page.locator('[data-side-panel-tab="comments"]')
 
 test.describe("EDT-8: rating the agent's comment, with runner containers", () => {
   test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
@@ -1371,7 +1370,7 @@ test.describe("EDT-8: rating the agent's comment, with runner containers", () =>
     // Ana picks the review skill and asks; the answer comments
     const ana = team.people[ANA]!.page
     await openDocument(ana, team, target, 'requirements')
-    await chatTab(ana).click()
+    await openPanel(ana, 'agent-chat')
     const box = chat(ana).locator('[data-chat-question]')
     await box.click()
     await box.pressSequentially('/rev')
@@ -1383,7 +1382,7 @@ test.describe("EDT-8: rating the agent's comment, with runner containers", () =>
     await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
 
     // the thread: the Agent badge, and Resolve asks whether the comment was useful
-    await commentsTab(ana).click()
+    await openPanel(ana, 'comments')
     await ana.locator('[data-comment-thread-item]').first().click()
     const thread = ana.locator('[data-comment-thread-view]')
     await expect(thread).toContainText(RATE_COMMENT)
@@ -1415,7 +1414,7 @@ test.describe("EDT-8: rating the agent's comment, with runner containers", () =>
     await client.call('specs.comments.reopen', { params: { orgId: team.orgId, threadId: stored!.id } })
     const viewer = team.people[VIEWER]!.page
     await openDocument(viewer, team, target, 'requirements')
-    await commentsTab(viewer).click()
+    await openPanel(viewer, 'comments')
     await viewer.locator('[data-comment-thread-item]').first().click()
     await expect(viewer.locator('[data-comment-thread-view]')).toContainText(RATE_COMMENT)
     await expect(viewer.locator('[data-comment-rate]')).toHaveCount(0)
@@ -1672,7 +1671,7 @@ test.describe('AGT-9: queue and steer while the agent answers, with runner conta
 
     const ana = team.people[ANA]!.page
     await openDocument(ana, team, target, 'requirements')
-    await chatTab(ana).click()
+    await openPanel(ana, 'agent-chat')
     const box = chat(ana).locator('[data-chat-question]')
     await ask(ana, LONG_QUESTION)
     await expect(answer(ana)).toHaveAttribute('data-answer-status', 'streaming', { timeout: 300_000 })

@@ -18,7 +18,7 @@
  */
 import { serverNow } from '../../server-clock'
 import { LoadingStatus } from '../../shell/LoadingState'
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Sparkles } from 'lucide-react'
 import { isMac } from '@/lib/platform'
@@ -47,6 +47,7 @@ import { asksAgent } from './ask-agent'
 import { AllAsked, AskedMark } from './AskAgent'
 import { showThreadText } from './attach'
 import { attachFilesToComment, ownLastComment, withAttachments } from './attach-files'
+import { BesideTheLine } from './BesideTheLine'
 import { COMMENT_BUTTON } from './buttons'
 import { FindingCards, type FindingCardsProps } from './FindingCards'
 import { showKind } from './FindingsBar'
@@ -101,6 +102,8 @@ export interface CommentsPanelViewProps {
   walk?: WalkStartProps | undefined
   /** RVW-6: the open comments, which the agent can be asked about at once. Absent for whom there is none. */
   askAll?: { ask: AskAgent; open: readonly SpecCommentThread[] } | undefined
+  /** PGE-3: where the open comment, or the new one, stands: beside its line, or here. */
+  place?: ((now: ReactNode) => ReactNode) | undefined
   /** SGN-3.3: opens the dialog that brings comments back from a Word file; absent where that is not offered. */
   onFromWord?: (() => void) | undefined
 }
@@ -150,6 +153,8 @@ export function CommentsPanelView(props: CommentsPanelViewProps) {
   const { findings } = props
   const askable = props.askAll && props.askAll.open.length > 0 ? props.askAll : null
   // what the person is on now: a new comment, or the open thread
+  const isOnOne = props.newComment !== null || props.thread !== null
+  const place = props.place ?? ((what: ReactNode) => what)
   const now = (
     <>
       {props.notice && (
@@ -157,8 +162,12 @@ export function CommentsPanelView(props: CommentsPanelViewProps) {
           <Notice tone="info">{t(props.notice)}</Notice>
         </div>
       )}
-      {props.newComment && <NewCommentPopover {...props.newComment} />}
-      {props.thread && <ThreadView {...props.thread} />}
+      {isOnOne && place(
+        <>
+          {props.newComment && <NewCommentPopover {...props.newComment} />}
+          {props.thread && <ThreadView {...props.thread} />}
+        </>,
+      )}
     </>
   )
   return (
@@ -495,6 +504,11 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
     store.select(id)
     void showThreadText(ctx.editor, store, id)
   }
+  /** From the list, which may be long: the open comment stands above it, or beside its line. */
+  const openFromList = (id: string) => {
+    open(id)
+    if (hasKinds) focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] h3`))
+  }
   const existing = error?.existing
   // RVW-5: the questions stand in the place of everything else, as long as the person goes through them
   if (hasKinds && walk?.state.isOpen && offers) return <WalkPanel ctx={ctx} client={client} comments={store} walk={walk} offers={offers} people={readers} placeAt={placeAt} plain={plainSnippet} />
@@ -542,7 +556,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
           : null
       }
       onFilter={setFilter}
-      onOpen={open}
+      onOpen={openFromList}
       findings={
         hasKinds
           ? {
@@ -560,7 +574,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
               // a document that is shared with the person has no page of a project around it, which the sheet stands in
               hasSheet: !ctx.shared && !ctx.guest,
               onView: (change) => ('kind' in change ? showKind(ctx, store, change.kind ?? null, positions) : store.setView(change)),
-              onOpen: open,
+              onOpen: openFromList,
               onReply: (id) => {
                 open(id)
                 focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] textarea`))
@@ -587,6 +601,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
           : undefined
       }
       askAll={ask ? { ask, open: threads.filter((x) => x.status === 'open') } : undefined}
+      place={hasKinds ? (what) => <BesideTheLine ctx={ctx} store={store}>{what}</BesideTheLine> : undefined}
       onRetry={() => void store.refresh()}
       onFromWord={offersWord ? () => setFromWord(true) : undefined}
     />

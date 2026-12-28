@@ -20,6 +20,7 @@ import { en } from '../support/session-checks.ts'
 import { connected, copied, order, ownJira, SITE, type Jira } from './support/own-jira.ts'
 import { caretAtEndOf, editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -41,7 +42,6 @@ const card = (page: Page) => page.locator('[data-tracker]')
 const details = (page: Page) => card(page).locator('[data-tracker-comments]')
 const dialog = (page: Page, name: string) => page.locator(`dialog[data-settings-dialog="${name}"]`)
 const field = (page: Page, name: string) => dialog(page, 'add-source').locator(`[data-add-field="${name}"]`)
-const sourcesTab = (page: Page) => page.locator('[data-side-panel-tab="sources"]')
 const source = (page: Page) => page.locator('[data-sources-panel] [data-source-kind="ticket"]')
 
 async function expectNoOverflow(page: Page): Promise<void> {
@@ -80,7 +80,7 @@ async function readAgain(team: SpecsTeam, trackerId: string, body: { bots?: stri
 async function openAdd(page: Page, team: SpecsTeam, target: EditorSpec, after: string): Promise<void> {
   await openDocument(page, team, target, 'requirements')
   await caretAtEndOf(page, after)
-  await sourcesTab(page).click()
+  await openPanel(page, 'sources')
   await page.locator('[data-source-add]').click()
 }
 
@@ -177,7 +177,7 @@ test('an Owner chooses what is read, a comment becomes a source with the way to 
     await order('ticket', { product: 'cloud', key: ticket, removeComment: rule })
     await readAgain(team, trackerId, { bots: [] })
     await openDocument(page, team, target, 'requirements')
-    await sourcesTab(page).click()
+    await openPanel(page, 'sources')
     await expect(source(page).locator('[data-source-ticket="gone"]')).toHaveText(en('specs.sources.ticket.commentGone'))
     await expect(source(page).locator('[data-source-quote]')).toHaveText(RULE)
     await expect(source(page).locator('[data-source-name]')).toHaveAttribute('href', address)
@@ -202,7 +202,7 @@ test('an Editor names one, a Viewer reads it, neither changes what is read; with
 
   await test.step("the Editor names the ticket's own text; the Viewer sees it at once and adds nothing", async () => {
     await openDocument(viewer, team, target, 'requirements')
-    await sourcesTab(viewer).click()
+    await openPanel(viewer, 'sources')
     await openAdd(editor, team, target, 'not offer an invoice.')
     const add = dialog(editor, 'add-source')
     await add.locator('[data-add-kind="ticket"]').check()

@@ -22,6 +22,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { en } from '../support/session-checks.ts'
 import { caretAtEndOf, editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -221,7 +222,7 @@ test('a rule rests on a row: another limit makes that rule alone one to check; s
   await test.step('add the row as a source, by keyboard', async () => {
     await openDocument(page, team, target, 'requirements')
     await caretAtEndOf(page, '5,000 euros THE SYSTEM SHALL hold the order.')
-    await page.locator('[data-side-panel-tab="sources"]').click()
+    await openPanel(page, 'sources')
     await page.locator('[data-source-add]').click()
     const add = dialog(page, 'add-source')
     await add.locator('[data-add-kind="config_row"]').check()
@@ -316,7 +317,7 @@ test('a rule rests on a row: another limit makes that rule alone one to check; s
       await page.goto(tables(team, table.id))
       await expect(page.locator('[data-config-off]')).toBeVisible()
       await openDocument(page, team, target, 'requirements')
-      await page.locator('[data-side-panel-tab="sources"]').click()
+      await openPanel(page, 'sources')
       await expect(cellOf(page)).toHaveCount(2)
       await expect(page.locator('[data-sources-panel] [data-cell-open], [data-sources-panel] [data-source-still-right]')).toHaveCount(0)
       await page.locator('[data-source-add]').click()
@@ -340,7 +341,7 @@ test('a rule rests on a row: another limit makes that rule alone one to check; s
     await owner.goto(tables(team, table.id))
     await expect(owner.getByRole('heading', { level: 1 })).toHaveText(en('web.shell.notFound.title'))
     await openDocument(owner, team, target, 'requirements')
-    await owner.locator('[data-side-panel-tab="sources"]').click()
+    await openPanel(owner, 'sources')
     await expect(cellOf(owner).locator('[data-cell-said="removed"]')).toHaveCount(2)
     await expect(cellOf(owner).first()).toContainText('7500')
   })

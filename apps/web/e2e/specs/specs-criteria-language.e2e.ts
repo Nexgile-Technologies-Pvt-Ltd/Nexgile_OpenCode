@@ -27,6 +27,7 @@ import { en } from '../support/session-checks.ts'
 import { runDocumentAction } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorMarkdown, openDocument, seedDocument, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const VIEWER = 'viewer@acme.test'
 const EDITOR = 'editor@acme.test'
@@ -37,7 +38,6 @@ const choice = (page: Page, language: string) => page.locator(`[data-writing-sta
 const save = (page: Page) => page.locator('[data-writing-standard-save]')
 const saved = (page: Page) => page.getByText(en('specs.project.writingStandard.saved'))
 const templateText = (page: Page) => page.locator('[data-template-text]')
-const checksTab = (page: Page) => page.locator('[data-side-panel-tab="checks"]')
 const languageOf = (page: Page) => page.locator('[data-document-language]')
 const languageSelect = (page: Page) => page.locator('[data-document-language-select]')
 const findingAt = (page: Page, code: string) => page.locator(`[data-checks-panel] [data-check-code^="${code}"]`)
@@ -144,7 +144,7 @@ test('the checks: a vague German sentence is a finding and a German pattern is n
   await seedDocument(team, id, german('Die Kasse sollte schnell sein', 'WENN der Kunde zahlt, MUSS die Kasse die Bestellnummer anzeigen'))
 
   await openDocument(page, team, target, 'requirements')
-  await checksTab(page).click()
+  await openPanel(page, 'checks')
   await expect(languageOf(page)).toHaveAttribute('data-document-language', 'de')
   await expect(languageSelect(page)).toHaveValue('de')
   await expect(findingAt(page, 'EARS').first()).toBeVisible()
@@ -159,7 +159,7 @@ test('the checks: a vague German sentence is a finding and a German pattern is n
   const viewer = team.people[VIEWER]!.page
   for (const other of [editor, viewer]) {
     await openDocument(other, team, target, 'requirements')
-    await checksTab(other).click()
+    await openPanel(other, 'checks')
     await expect(languageOf(other)).toHaveAttribute('data-document-language', 'de')
   }
   await expect(languageSelect(viewer)).toHaveCount(0)
@@ -179,7 +179,7 @@ test('the checks: a vague German sentence is a finding and a German pattern is n
   const english = await specOf(team, project.id, 'Refunds')
   await seedDocument(team, english.documents.requirements!, '# Requirements Document: Refunds\n\n## Requirements\n\n### Requirement 1: Refund\n\n#### Acceptance Criteria\n\n1. WHEN a refund is asked for THEN THE shop SHALL show its number\n')
   await openDocument(page, team, english, 'requirements')
-  await checksTab(page).click()
+  await openPanel(page, 'checks')
   await expect(languageOf(page)).toHaveAttribute('data-document-language', 'en')
   await expect(findingAt(page, 'EARS')).toHaveCount(0)
   await caretAtEndOf(page, 'WHEN a refund is asked for')

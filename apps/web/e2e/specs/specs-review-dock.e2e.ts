@@ -22,6 +22,7 @@ import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { answerPlayer } from './support/answer-progress.ts'
 import { agentAtWork, aShop, nineChanges, waitingIn, type Shop } from './support/changed-documents.ts'
+import { openPanel } from './support/side-panel.ts'
 import { editorMarkdown, p95, seedDocuments, selectText } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -41,10 +42,7 @@ const box = (page: Page) => page.locator('[data-changed]')
 const line = (page: Page, documentId: string) => box(page).locator(`[data-changed-document="${documentId}"]`)
 const words = (page: Page) => page.locator('[data-spec-editor-content]')
 /** The words of the change that is shown, as they stand in the text. */
-const showPanel = async (page: Page) => {
-  await page.getByRole('tab', { name: 'This page' }).click()
-  await page.locator('[data-side-panel-tab="suggestions"]').click()
-}
+const showPanel = (page: Page) => openPanel(page, 'suggestions')
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 /** What of the bar, the card or the box is wider than the place it has. */
 const cut = (page: Page) =>

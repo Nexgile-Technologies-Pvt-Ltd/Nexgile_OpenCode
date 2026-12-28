@@ -263,8 +263,10 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
             {said ? <Said said={said} at={at} onClose={() => setSaid(null)} /> : <CodeReadingCard reading={reading} at={at} system={system.map} mayConnect={projectAllows(project, 'repositories.manage')} />}
           </div>
         </InFrame>
-        <InFrame part="panel">{system.map && <MapFacts at={at} level={open && part.map ? part.map : system.map} />}</InFrame>
+        <InFrame part="connections">{system.map && <MapFacts at={at} level={open && part.map ? part.map : system.map} />}</InFrame>
         <InFrame part="about"><ProjectNotes orgSlug={org.slug} project={project} /></InFrame>
+        <InFrame part="comments"><p className="text-label-sm text-muted-foreground">{t('specs.frame.noText')}</p></InFrame>
+        <InFrame part="history"><p className="text-label-sm text-muted-foreground">{t('specs.designMap.facts.noHistory')}</p></InFrame>
         {content}
       </DocumentFrame>
       {isDrawn && (

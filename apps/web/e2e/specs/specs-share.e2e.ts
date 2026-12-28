@@ -21,6 +21,7 @@ import { en } from '../support/session-checks.ts'
 import { expectFocusAt, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { clientOf, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, selectText, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { openPanel, panelsOffered } from './support/side-panel.ts'
 
 const OUTSIDER = 'member@acme.test'
 const EDITOR = 'editor@acme.test'
@@ -120,7 +121,7 @@ test('AC1, AC2: the Owner shares one document as Commenter; the member opens it 
   await expect(member.page.locator('[data-shared-notice="commenter"]')).toBeVisible()
   await expect(editorContent(member.page)).toContainText(WORDS)
   // only the shared document's panels and actions
-  const tabs = await member.page.locator('[data-side-panel-tab]').evaluateAll(els => els.map(e => e.getAttribute('data-side-panel-tab')))
+  const tabs = await panelsOffered(member.page)
   expect(tabs).toContain('comments')
   expect(tabs).toContain('suggestions')
   // TRC-1.3: the sources of its requirements too, each named only to people who may open it
@@ -185,7 +186,7 @@ test('as Viewer the shared document is read only; the project Editor has no Shar
   await expect(member.page.locator('[data-shared-notice="viewer"]')).toBeVisible()
   await selectText(member.page, WORDS)
   await expect(member.page.locator('[data-selection-menu] [data-document-action="comments.new"]')).toHaveCount(0)
-  await member.page.locator('[data-side-panel-tab="comments"]').click()
+  await openPanel(member.page, 'comments')
   await member.page.locator('[data-comment-thread-item] button').first().click()
   await expect(member.page.locator('[data-comment-thread-view]')).toBeVisible()
   await expect(member.page.locator('[data-comment-thread-view] [data-comment-input]')).toHaveCount(0)

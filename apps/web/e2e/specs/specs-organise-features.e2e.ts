@@ -47,6 +47,7 @@ import { en } from '../support/session-checks.ts'
 import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const ADMIN = 'admin@acme.test'
 const EDITOR = 'editor@acme.test'
@@ -552,7 +553,7 @@ test.describe('GRN-5.2: applying a reorganisation, with runner containers', () =
     expect(await storedMarkdown(team, cardId)).not.toContain('American Express')
     await features.goto(`${featuresPage(team, o.project.key)}/card-payments`)
     await expect(features.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-    await features.locator('[data-side-panel-tab="suggestions"]').click()
+    await openPanel(features, 'suggestions')
     const accept = features.locator('[data-suggestion-source="agent"] [data-suggestion-accept]')
     await expect(accept).toHaveCount(2, { timeout: 30_000 })
     await accept.first().click()

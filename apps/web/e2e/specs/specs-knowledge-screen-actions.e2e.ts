@@ -5,6 +5,7 @@
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { addFiles, aboutOf, barAction, barTitle, DESK, dialogOf, expectLines, fileOf, fixture, folderPageOf, giveName, homeOf, knowledgeShop, md, menuOf, openRowMenu, READ_MS, rowAction, rowOf, stripOf, type KnowledgeShop } from './support/knowledge-shop.ts'
+import { showTab } from './support/side-panel.ts'
 import { clientOf, expect, openShown, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -141,7 +142,8 @@ test('a file: another name, its text, its versions, another place, deleted, and 
     await addFiles(page, [md('Long ladders.md', 'A ladder costs five euros a day.')])
     await expect(fileOf(page)).toContainText('five euros', { timeout: READ_MS })
     await expect(aboutOf(page).locator('[data-knowledge-fact="version"]')).toContainText('2')
-    const versions = aboutOf(page).locator('[data-knowledge-versions]')
+    await showTab(page, 'history')
+    const versions = page.locator('[data-frame-page="history"] [data-knowledge-versions]')
     await expect(versions.getByRole('link', { name: 'Download Long ladders.md, version 1' })).toBeVisible()
     await versions.getByRole('button', { name: /Compare with now/ }).click()
     const compared = page.getByRole('dialog').filter({ hasText: 'What changed in Long ladders.md' })
@@ -203,6 +205,7 @@ test('what people say of a file stands beside it, and the tree says it with one 
   await start(page, team, shop)
   await addFiles(page, [md('Prices.md', 'A ladder costs four euros a day.'), md('New prices.md', 'It is nine euros now.'), fixture('checkout-screen.png', 'image/png')])
   await open(page, 'Prices.md')
+  await showTab(page, 'connections')
   const about = aboutOf(page)
 
   await test.step('its language', async () => {

@@ -16,6 +16,7 @@ import { en } from '../support/session-checks.ts'
 import { pressStep } from './support/document-actions.ts'
 import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorArea, editorSpec, openDocument, seedDocument, storedMarkdown } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const VIEWER = 'viewer@acme.test'
 const REQUIREMENTS = [
@@ -26,7 +27,6 @@ const REQUIREMENTS = [
   ]),
 ].join('\n')
 
-const tab = (page: Page, name: 'checks' | 'sources') => page.locator(`[data-side-panel-tab="${name}"]`)
 const findings = (page: Page) => page.locator('[data-check-code="SPEC_NO_SOURCE"]')
 const coverage = (page: Page) => page.locator('[data-source-coverage]')
 const missing = (page: Page) => page.locator('[data-without-source]')
@@ -84,10 +84,10 @@ test('the number and the list, the project’s switch, a source from the warning
     await narrow(page)
 
     await openDocument(reader, team, target, 'requirements')
-    await tab(reader, 'checks').click()
+    await openPanel(reader, 'checks')
     await expect(reader.locator('[data-checks-panel]')).toHaveAttribute('data-checks-status', 'ready')
     await expect(findings(reader)).toHaveCount(0)
-    await tab(reader, 'sources').click()
+    await openPanel(reader, 'sources')
     await expect(heading(reader)).toHaveText('Sources (1)')
     await expect(coverage(reader)).toHaveCount(0)
   })
@@ -126,12 +126,12 @@ test('the number and the list, the project’s switch, a source from the warning
   })
 
   await openDocument(reader, team, target, 'requirements')
-  await tab(reader, 'checks').click()
+  await openPanel(reader, 'checks')
   await expect(findings(reader)).toHaveCount(2)
   await expect(reader.locator('[data-check-add-source]')).toHaveCount(0)
 
   await test.step('Add source from the warning: the warning goes, here and on the other page, without a reload', async () => {
-    await tab(page, 'checks').click()
+    await openPanel(page, 'checks')
     await expect(findings(page)).toHaveCount(2)
     await expect(findings(page).first()).toContainText('Requirement 1 has no source: neither it nor any of its criteria says where it comes from.')
     await expectNoSeriousViolations(page)
@@ -139,13 +139,13 @@ test('the number and the list, the project’s switch, a source from the warning
     await addStatement(page, '1', 'Asked for by the support team.')
     await expect(heading(page)).toBeFocused()
     await expect(coverage(page)).toHaveAttribute('data-source-coverage', '2/3')
-    await tab(page, 'checks').click()
+    await openPanel(page, 'checks')
     await expect(findings(page)).toHaveCount(1)
     await expect(findings(reader)).toHaveCount(1)
   })
 
   await test.step('the filter, by keyboard alone: the last one gets a source', async () => {
-    await tab(page, 'sources').click()
+    await openPanel(page, 'sources')
     const toggle = page.locator('[data-sources-without-toggle]')
     await toggle.press('Enter')
     await expect(toggle).toHaveAttribute('aria-pressed', 'true')

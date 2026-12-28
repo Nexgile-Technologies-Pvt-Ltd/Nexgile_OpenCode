@@ -1,0 +1,62 @@
+/**
+ * Where each side panel of a document stands on the new screens (PGE-3). The panel beside the text has four tabs, the same for
+ * every document, and each is named by what a person asks:
+ *
+ * - **Agent**: ask it, and see what it does.
+ * - **Comments**: what people, the agent and the checks said about the text.
+ * - **Connections**: what the document is connected to, what it rests on and where it belongs.
+ * - **History**: what happened to it: versions, approvals, publishing.
+ *
+ * Every panel that is registered with `registerSpecSidePanel` needs a line here (`__tests__/side-panel-places.test.ts` compares the
+ * two), and stands in its tab in the order of this list. `showSpecSidePanel(id)` opens the tab and goes to the section.
+ */
+export const SIDE_TABS = ['agent', 'comments', 'connections', 'history'] as const
+export type SideTab = (typeof SIDE_TABS)[number]
+
+export interface PanelPlace {
+  tab: SideTab
+  /** The panel writes its heading itself. */
+  hasOwnHeading?: true
+  /** Only its heading is there until somebody opens it: a card or a mark in the text says what is in it. */
+  isFolded?: true
+  /** The tab itself is what the panel led to. */
+  isTab?: true
+}
+
+export const PANEL_PLACES: Readonly<Record<string, PanelPlace>> = {
+  // Agent
+  'agent-chat': { tab: 'agent', isTab: true },
+  agent: { tab: 'agent', hasOwnHeading: true },
+  // Comments
+  comments: { tab: 'comments', hasOwnHeading: true },
+  suggestions: { tab: 'comments', hasOwnHeading: true },
+  checks: { tab: 'comments', isFolded: true },
+  standards: { tab: 'comments', isFolded: true },
+  'agent-analyze': { tab: 'comments', isFolded: true },
+  // Connections
+  skill: { tab: 'connections' },
+  'front-matter': { tab: 'connections' },
+  'feature-rules': { tab: 'connections' },
+  'spec-rule-changes': { tab: 'connections' },
+  'feature-connected': { tab: 'connections' },
+  sources: { tab: 'connections', hasOwnHeading: true },
+  demands: { tab: 'connections', hasOwnHeading: true },
+  'design-docs.feature': { tab: 'connections' },
+  'design-docs.links': { tab: 'connections' },
+  'design-docs.backlinks': { tab: 'connections' },
+  // History
+  approvals: { tab: 'history' },
+  history: { tab: 'history' },
+  'feature-changes': { tab: 'history' },
+}
+
+/** A panel that nobody gave a place is shown all the same, at the end of Connections. */
+export const placeOfPanel = (id: string): PanelPlace => (Object.hasOwn(PANEL_PLACES, id) ? PANEL_PLACES[id]! : { tab: 'connections' })
+
+const ORDER = Object.keys(PANEL_PLACES)
+
+/** The panels of a tab, in the order of the list above; those without a place come last. */
+export function panelsOfTab<T extends { id: string }>(panels: readonly T[], tab: SideTab): T[] {
+  const at = (id: string) => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length)
+  return panels.filter(({ id }) => placeOfPanel(id).tab === tab && !placeOfPanel(id).isTab).sort((a, b) => at(a.id) - at(b.id))
+}

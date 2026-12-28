@@ -8,7 +8,8 @@
  * - A page of the made-up Confluence is chosen for a project that is only named here: the project is made, and the place is
  *   copied before the agent begins.
  * - On the new screens the project and its documents are made ready here, and the words go on to the project's page **New change**
- *   (`specs-new-change.e2e.ts`): no spec is made before the person agrees there.
+ *   (`specs-new-change.e2e.ts`): no spec is made before the person agrees there. The tests of the spec that opens at once are of
+ *   the screens of before.
  * - With runner containers: the first draft is written from the documents that were given; the spec opens on the Agent tab,
  *   and a file that cannot be read is named and holds up nothing.
  */
@@ -22,6 +23,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { expectPanelOpen } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const RULES = { name: 'Basket rules.md', mimeType: 'text/markdown', buffer: Buffer.from('# Basket rules\n\nA basket is kept for 30 days after the last change.\n') }
@@ -37,7 +39,7 @@ const noOverflow = async (page: Page) => expect(await page.evaluate(() => docume
 /** The spec opens at its requirements, with the Agent tab in front. */
 async function opened(page: Page, slug: RegExp) {
   await expect(page).toHaveURL(url => slug.test(url.pathname) && url.pathname.endsWith('/requirements') && url.search === '?panel=agent', { timeout: 60_000 })
-  await expect(page.locator('[data-side-panel-tab="agent"]')).toHaveAttribute('aria-selected', 'true')
+  await expectPanelOpen(page, 'agent')
 }
 
 test('what is there already: code and documents, by keyboard and on a phone, and what Home handed over', async ({ page, browser, specsTeam, fakeGithub, consoleGuard }) => {
@@ -45,6 +47,7 @@ test('what is there already: code and documents, by keyboard and on a phone, and
   // Without an AI model the agent cannot draft yet: the spec is there all the same
   consoleGuard.allow(/\/agent-jobs$/)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  await setNewScreens(team, false)
   const installed = await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })
   const repo = installed.repositories[0]!
   await openShown(page, team, `${stack.web}/o/${team.orgSlug}/home`, page.locator('[data-home-box]'))
@@ -124,6 +127,7 @@ test('the same idea twice: the spec that is there is opened, or another one begi
   consoleGuard.allow(/\/specs$/)
   consoleGuard.allow(/\/agent-jobs$/)
   const team = await specsTeam(browser, [])
+  await setNewScreens(team, false)
   const project = await createProject(team, { name: 'Checkout', key: 'CHK' })
   const spec = await createSpec(team, project.id, { name: 'A basket that stays', type: 'feature' })
   const twin = page.locator('[data-spec-start-twin]')
@@ -158,6 +162,7 @@ test('a page of Confluence is chosen while the project is only a name, and is co
   test.setTimeout(180_000)
   consoleGuard.allow(/\/agent-jobs$/)
   const team = await specsTeam(browser, [])
+  await setNewScreens(team, false)
   const client = clientOf(team)
   // Off for the organisation: the page does not speak of it
   await openShown(page, team, start(team), page.locator('[data-spec-start-go]:enabled'))
@@ -239,6 +244,7 @@ test.describe('with runner containers', () => {
   test('the first draft is written from the documents that were given, and a file with a secret in it is named', async ({ page, browser, specsTeam, scriptedModel }) => {
     test.setTimeout(300_000)
     const team = await specsTeam(browser, [])
+    await setNewScreens(team, false)
     const asked: string[] = []
     const model = await scriptedModel((body) => {
       const text = lastUserText(body)

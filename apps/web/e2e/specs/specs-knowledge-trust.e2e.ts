@@ -26,6 +26,7 @@ import { stack } from '../support/stack.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, apiTokenOf, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -345,7 +346,7 @@ test.describe('with runner containers', () => {
 
     const { page } = team.people[EDITOR]!
     await openDocument(page, team, target, 'requirements')
-    await page.locator('[data-side-panel-tab="agent-chat"]').click()
+    await openPanel(page, 'agent-chat')
     const chat = page.locator('[data-agent-chat]')
     await chat.locator('[data-chat-question]').fill(QUESTION)
     await chat.locator('[data-chat-send]').click()
@@ -363,7 +364,7 @@ test.describe('with runner containers', () => {
     expect(all).toContain('[trust: approved]')
     expect(all).toContain('[trust: working]')
 
-    await page.locator('[data-side-panel-tab="suggestions"]').click()
+    await openPanel(page, 'suggestions')
     const item = page.locator('[data-suggestions-panel] [data-suggestion-id]').first()
     await expect(item).toContainText('2 days')
     const basis = item.locator('[data-suggestion-basis]')
@@ -379,11 +380,11 @@ test.describe('with runner containers', () => {
     await expect(page.locator('[data-passage-state="marked"]')).toBeVisible()
     await page.goBack()
     // still there for whoever comes back, and at the sources of the requirement once it is accepted
-    await page.locator('[data-side-panel-tab="suggestions"]').click()
+    await openPanel(page, 'suggestions')
     await expect(basis.locator('[data-suggestion-basis-level="working"]')).toBeVisible({ timeout: 30_000 })
     await item.locator('[data-suggestion-accept]').click()
     await expect(page.locator('[data-spec-editor-content]')).toContainText('within 2 days', { timeout: 30_000 })
-    await page.locator('[data-side-panel-tab="sources"]').click()
+    await openPanel(page, 'sources')
     await expect(page.locator('[data-sources-panel] [data-knowledge-trust="approved"]')).toBeVisible({ timeout: 30_000 })
     await expect(page.locator('[data-sources-panel] [data-knowledge-trust="working"]')).toBeVisible()
     await expectNoSeriousViolations(page)

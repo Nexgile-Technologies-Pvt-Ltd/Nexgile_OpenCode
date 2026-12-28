@@ -20,6 +20,7 @@ import { en } from '../support/session-checks.ts'
 import { documentActions, focusDocumentAction } from './support/document-actions.ts'
 import { clientOf, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorSpec, lockDocument, openDocument, seedDocument, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -40,7 +41,6 @@ async function pressMark(page: Page, anchor: string): Promise<void> {
   await expect(page.locator(`[data-spec-editor-content] [data-criterion-tests="${anchor}"]`)).toBeVisible()
   await mark(page, anchor).click()
 }
-const tab = (page: Page) => page.locator('[data-side-panel-tab="sources"]')
 const panel = (page: Page) => page.locator('[data-sources-panel]')
 const dialog = (page: Page) => page.locator('[data-settings-dialog="add-source"]')
 const field = (page: Page, name: string) => dialog(page).locator(`[data-add-field="${name}"]`)
@@ -96,7 +96,7 @@ test('accept a suggestion with a source, see it on a second page, open it; a cri
     body: { kind: 'replace', anchor: { quote: { exact: 'accept the request.', prefix: '', suffix: '' } }, text: 'accept the request and pay it within 10 days.', note: 'From the policy' },
   })
   await client.call('specs.sources.create', { params: { orgId: team.orgId, documentId }, body: { anchor: '1.1', target: { kind: 'knowledge', fileId, quote: PERIOD }, suggestionId: suggestion.id } }, { idempotencyKey: randomUUID() })
-  await tab(page).click()
+  await openPanel(page, 'sources')
   await expect(panel(page).locator('[data-sources-waiting="1"]')).toContainText(PERIOD)
   await expect(page.locator('[data-source-mark]')).toHaveCount(0)
 
@@ -242,7 +242,7 @@ test('a Viewer, somebody it is only shared with, an approved document, and an ol
     await openDocument(page, team, target, 'requirements')
     await expect(mark(page, '1.1')).toBeVisible()
     await expect(mark(page, '1.2')).toHaveCount(0)
-    await page.locator('[data-side-panel-tab="history"]').click()
+    await openPanel(page, 'history')
     await page.locator('[data-history-row]', { hasText: 'Before the review' }).locator('[data-history-open]').click()
     await page.locator('[data-source-mark="1.2"]').click()
     await expect(page.locator('[data-sources-panel="version"]')).toContainText('Ana said so on Monday.')

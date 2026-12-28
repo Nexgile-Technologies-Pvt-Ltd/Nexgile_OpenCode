@@ -20,6 +20,7 @@ import { holds, steady } from '../support/waits.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { waitsAtHome, wayFromHome } from './support/waits.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const EXPERT = 'member@acme.test'
@@ -334,7 +335,7 @@ test('RUL-3: single rules from the Rules tab; who left is listed and their rules
 
   // two of the three, from the feature's own page
   await openShown(editor, team, at(team, '/features/refunds'), editor.locator('[data-editor-ready="true"]'))
-  await editor.locator('[data-side-panel-tab="feature-rules"]').click()
+  await openPanel(editor, 'feature-rules')
   await editor.locator('[data-send-rules-open]').click()
   await editor.locator('[data-send-single] summary').click()
   await editor.locator('[data-send-single] label').filter({ hasText: DAYS }).locator('input').uncheck()
@@ -363,7 +364,7 @@ test('RUL-3: single rules from the Rules tab; who left is listed and their rules
   await expect(viewer.locator('[data-rule-checks-progress-link]')).toHaveCount(0)
   await openShown(viewer, team, at(team, '/checks/progress'), viewer.getByRole('heading', { name: en('web.shell.notFound.title') }))
   await openShown(viewer, team, at(team, '/features/refunds'), viewer.locator('[data-editor-ready="true"]'))
-  await viewer.locator('[data-side-panel-tab="feature-rules"]').click()
+  await openPanel(viewer, 'feature-rules')
   await expect(viewer.locator('[data-rules="3"]')).toBeVisible()
   await expect(viewer.locator('[data-send-rules]')).toHaveCount(0)
 

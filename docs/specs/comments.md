@@ -25,11 +25,17 @@ text, and works on an approved document too.
 - The marker is a button: Tab reaches it, and Enter (or a click) opens its thread in the Comments tab. Screen readers
   read it as "Comment by <name>. Open the thread." When several comments start on one line, their markers lie on each
   other: a click opens the first of them, and each further click the next.
+- With the [new screens](editing.md#the-four-tabs-beside-the-text) one press on the marker shows the comment with its answers and the box to
+  answer in. In a wide window it stands beside its line and goes with it, and the open tab (Agent, Comments, Connections or History) stays.
+  Without that room it opens in the tab **Comments**. Escape closes it and gives the keyboard back to the marker. A press on a comment in the
+  tab shows its place in the text.
 - The highlight follows the words while anyone types before or inside them. Resolved threads show no highlight.
 - When the commented words are deleted, or were a suggestion's new text and the suggestion is rejected, the thread
   says "The text this comment was on was removed" with the words it was on. It stays in the list and can still be resolved. If the words come back (an undo), so does the highlight.
 
 ## The Comments tab
+
+With the new screens it is one of the four tabs of every document, and holds the suggestions too. The tab has the number of what is open.
 
 - Threads are listed in the order their text appears in the document; whole-document threads, and threads whose text
   was removed, come after, oldest first.

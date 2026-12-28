@@ -6,14 +6,17 @@
  * - Where the page is small, the tree folds by itself, then the panel; where the tree is what people come for, the panel does
  *   first (`keeps`). Folded that way, a part opens over the text and
  *   closes again. That is no choice of the person, so what they chose holds as soon as there is room.
- * - What a person chose (open or folded, and how wide) is kept in this browser, for each person who signs in here.
+ * - What a person chose (open or folded, how wide, and which tab was open last) is kept in this browser, for each person who signs in here.
  */
 import { useSyncExternalStore } from 'react'
 import { safeStorage } from '../agent/chat/drawer-state'
+import { SIDE_TABS, type SideTab } from './side-panel-places'
 
 export const TREE_WIDTH = { min: 180, max: 400, initial: 206 } as const
-export const PANEL_WIDTH = { min: 280, max: 640, initial: 296 } as const
+export const PANEL_WIDTH = { min: 280, max: 640, initial: 360 } as const
 export const TEXT_MIN_PX = 480
+/** From this width of the text's part on a comment stands beside its line: a column of 45rem, its margins, and a card. */
+export const MARGIN_FROM_REM = 69
 /** What is left of a folded panel. */
 export const PANEL_EDGE_PX = 40
 /** How far one press of an arrow key moves an edge. */
@@ -30,11 +33,19 @@ export interface PartChoice {
   isOpen: boolean
   width: number
 }
-export type FrameChoice = Record<FramePart, PartChoice>
+/** A tab of the panel without the agent's: whether that one is open is the state of its drawer. */
+export type QuietTab = Exclude<SideTab, 'agent'>
+export type FrameChoice = Record<FramePart, PartChoice> & {
+  tab: QuietTab
+  /** The outline under the tree is unfolded. */
+  hasOutline: boolean
+}
 
 export const FIRST_CHOICE: FrameChoice = {
   tree: { isOpen: true, width: TREE_WIDTH.initial },
   panel: { isOpen: true, width: PANEL_WIDTH.initial },
+  tab: 'comments',
+  hasOutline: false,
 }
 
 const clamp = (value: number, min: number, max: number): number => Math.round(Math.min(max, Math.max(min, value)))
@@ -53,17 +64,21 @@ export function onUncoverText(uncover: () => void): () => void {
   return () => uncoverers.delete(uncover)
 }
 
-const pageShowers = new Set<() => void>()
+const tabShowers = new Set<(tab: SideTab) => void>()
 
-/** Something outside of the document leads to a button on the tab This page (Get started, HLP-1): that tab shows, over the text too. */
-export function showThisPage(): void {
-  for (const show of [...pageShowers]) show()
+/** Something outside of the document leads to a button in the panel (Get started, HLP-1): the tab that holds `element` shows, over the text too. False when none does. */
+export function showTabOf(element: Element): boolean {
+  const tab = element.closest<HTMLElement>('[data-frame-page]')?.dataset.framePage
+  const which = SIDE_TABS.find((one) => one === tab)
+  if (!which) return false
+  for (const show of [...tabShowers]) show(which)
+  return tabShowers.size > 0
 }
 
 /** The frame is told; returns the stop. */
-export function onShowThisPage(show: () => void): () => void {
-  pageShowers.add(show)
-  return () => pageShowers.delete(show)
+export function onShowTab(show: (tab: SideTab) => void): () => void {
+  tabShowers.add(show)
+  return () => tabShowers.delete(show)
 }
 
 /**
@@ -83,7 +98,7 @@ export interface FrameFit {
 }
 
 /** `over`: the part that the person opened while the page has no room for it. `keeps`: the part that folds last. */
-export function fitFrame(page: number, choice: FrameChoice, over: FramePart | null, keeps: FramePart = 'panel'): FrameFit {
+export function fitFrame(page: number, choice: Pick<FrameChoice, FramePart>, over: FramePart | null, keeps: FramePart = 'panel'): FrameFit {
   const isPhone = page < PHONE_UNDER_PX
   const hasTree = page >= (keeps === 'tree' ? PANEL_FOLDS_UNDER_PX : TREE_FOLDS_UNDER_PX)
   const hasPanel = page >= (keeps === 'tree' ? TREE_FOLDS_UNDER_PX : PANEL_FOLDS_UNDER_PX)
@@ -103,6 +118,10 @@ export function fitFrame(page: number, choice: FrameChoice, over: FramePart | nu
   }
 }
 
+/** What is left for the text, beside what stands beside it. */
+export const roomOfText = (page: number, { tree, panel }: FrameFit): number =>
+  page - (tree.place === 'beside' ? tree.width : 0) - (panel.place === 'beside' ? panel.width : panel.place === 'edge' ? PANEL_EDGE_PX : 0)
+
 /** A part over the text leaves some of it in sight, to press on. */
 const overMax = (page: number, max: number): number => Math.min(max, Math.max(PANEL_WIDTH.min, page - 96))
 
@@ -119,8 +138,13 @@ export function readChoice(userId: string | null, storage: Pick<Storage, 'getIte
     }
   }
   try {
-    const kept = JSON.parse(storage?.getItem(KEY + (userId ?? '')) ?? 'null') as { tree?: unknown; panel?: unknown } | null
-    return { tree: part(kept?.tree, 'tree'), panel: part(kept?.panel, 'panel') }
+    const kept = JSON.parse(storage?.getItem(KEY + (userId ?? '')) ?? 'null') as { tree?: unknown; panel?: unknown; tab?: unknown; hasOutline?: unknown } | null
+    return {
+      tree: part(kept?.tree, 'tree'),
+      panel: part(kept?.panel, 'panel'),
+      tab: SIDE_TABS.find((one): one is QuietTab => one !== 'agent' && one === kept?.tab) ?? FIRST_CHOICE.tab,
+      hasOutline: kept?.hasOutline === true,
+    }
   } catch {
     return FIRST_CHOICE
   }
@@ -148,9 +172,21 @@ export function chooseFrame(userId: string | null, part: FramePart, change: Part
   const next = { ...before[part], ...change }
   next.width = clamp(next.width, LIMITS[part].min, LIMITS[part].max)
   if (next.isOpen === before[part].isOpen && next.width === before[part].width) return
-  current = { userId, choice: { ...before, [part]: next } }
+  keep(userId, { ...before, [part]: next }, storage)
+}
+
+/** The tab that is open beside every document from now on, or whether the outline is unfolded under the tree. */
+export function chooseInFrame(userId: string | null, change: Partial<Pick<FrameChoice, 'tab' | 'hasOutline'>>, storage: Pick<Storage, 'setItem'> | null = safeStorage()): void {
+  const before = choiceOf(userId)
+  const next = { ...before, ...change }
+  if (next.tab === before.tab && next.hasOutline === before.hasOutline) return
+  keep(userId, next, storage)
+}
+
+function keep(userId: string | null, choice: FrameChoice, storage: Pick<Storage, 'setItem'> | null): void {
+  current = { userId, choice }
   try {
-    storage?.setItem(KEY + (userId ?? ''), JSON.stringify(current.choice))
+    storage?.setItem(KEY + (userId ?? ''), JSON.stringify(choice))
   } catch {
     // A full or blocked storage only loses the convenience
   }

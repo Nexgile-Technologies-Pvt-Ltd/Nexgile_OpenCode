@@ -1523,6 +1523,14 @@ export function isDraftedInChat(orgId: string, projectId: string, documentId: st
   return busy || streamingAnswer(messages) !== null || (last?.role === 'agent' && last.status === 'done' && last.questions !== undefined)
 }
 
+/** PGE-3: how many of the project's chats have an answer that the person did not read, and whether a question stands in the box unsent. Makes no store. */
+export function unreadChats(orgId: string, projectId: string): number {
+  return stores.get(`${orgId}:${projectId}:`)?.snapshot().chats?.filter((chat) => chat.unread).length ?? 0
+}
+export function hasUnsentQuestion(orgId: string, projectId: string): boolean {
+  return (stores.get(`${orgId}:${projectId}:`)?.snapshot().draft ?? '').trim() !== ''
+}
+
 /** The page's store of a project's chats, or of one document's (the editor's panel); read once when made. */
 export function chatStoreFor(client: ChatClient, scope: { orgId: string; projectId: string; documentId?: string | null }): ChatStore {
   const key = `${scope.orgId}:${scope.projectId}:${scope.documentId ?? ''}`

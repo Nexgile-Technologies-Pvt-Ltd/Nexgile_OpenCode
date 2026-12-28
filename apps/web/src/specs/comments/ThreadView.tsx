@@ -454,7 +454,7 @@ export function ThreadView(props: ThreadViewProps) {
     <section className="flex flex-col gap-2 rounded-md border border-border p-2" aria-labelledby={headingId} data-comment-thread-view={thread.id} data-comment-status={thread.status} data-comment-orphaned={removed ? '' : undefined}>
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-          <h3 id={headingId} className="text-label-sm font-semibold">
+          <h3 id={headingId} tabIndex={-1} className="rounded-sm text-label-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent">
             {resolved ? t('specs.comments.thread.resolvedHeading') : t('specs.comments.thread.heading')}
           </h3>
           {props.finding && thread.kind && <KindChip kind={thread.kind} />}

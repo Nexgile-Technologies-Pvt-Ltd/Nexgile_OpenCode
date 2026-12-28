@@ -7,6 +7,7 @@
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { dragOnto } from './support/drag.ts'
 import { aboutOf, barAction, barTitle, DESK, dialogOf, expectLines, fileOf, folderPageOf, homeOf, knowledgeShop, md, READ_MS, rowAction, rowOf, stripOf } from './support/knowledge-shop.ts'
+import { showTab } from './support/side-panel.ts'
 import { expect, openShown, reloadShown, test } from './support/specs-fixtures.ts'
 
 test('five files are added, read, opened, moved in three ways, and found by a sentence', async ({ page, browser, specsTeam, consoleGuard }) => {
@@ -56,6 +57,15 @@ test('five files are added, read, opened, moved in three ways, and found by a se
     await expect(dialogOf(page, 'knowledge-move')).toHaveCount(0)
     await expectLines(page, ['Ours', '  Interviews', '    Ann.md', '  Bo.md', '  Cy.md', '  Prices.md', '  Returns.md'])
     await expect(aboutOf(page)).toContainText('Interviews')
+  })
+
+  await test.step('the four tabs of a document: a file has versions, and no comments', async () => {
+    await showTab(page, 'comments')
+    await page.locator('[data-knowledge-no-comments]').getByRole('button', { name: 'About this file' }).click()
+    await expect(aboutOf(page)).toBeVisible()
+    await showTab(page, 'history')
+    await expect(page.locator('[data-frame-page="history"] [data-knowledge-versions]')).toBeVisible()
+    await expectNoSeriousViolations(page)
   })
 
   await test.step('by dragging, and with the keyboard', async () => {

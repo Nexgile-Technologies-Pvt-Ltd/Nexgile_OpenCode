@@ -28,6 +28,7 @@ import { literal, shareConnection, systemSql } from './support/chat-turns.ts'
 import { promptOf, ruleAnswer } from './support/rule-verdicts.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -252,7 +253,7 @@ test('OLD-3: a person decides: a text kept, one taken, one that was decided mean
   await rule(editor, FEE.ref).locator('[data-rule-document]').click()
   await expect(editor).toHaveURL(/\/features\/reminders\?place=REQ-REM-002/)
   await openShown(viewer, team, documentUrl(team), viewer.locator('[data-editor-ready="true"]'))
-  await viewer.locator('[data-side-panel-tab="feature-rules"]').click()
+  await openPanel(viewer, 'feature-rules')
   const mark = viewer.locator('[data-rule-code]')
   await expect(mark).toHaveCount(4)
   await expect(viewer.locator('[data-rules-code="0/4"]')).toBeVisible()
@@ -308,7 +309,7 @@ test.describe('With runner containers', () => {
 
     // the marks at the rules
     await openShown(viewer, team, documentUrl(team), viewer.locator('[data-editor-ready="true"]'))
-    await viewer.locator('[data-side-panel-tab="feature-rules"]').click()
+    await openPanel(viewer, 'feature-rules')
     await expect(viewer.locator('[data-rule-code]')).toHaveCount(4)
     await expect(viewer.locator('[data-rule-code-suggested]')).toHaveCount(1)
     await expect(viewer.locator('[data-rule-code-point="1"]')).toHaveCount(1)

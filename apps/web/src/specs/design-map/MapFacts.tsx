@@ -1,4 +1,4 @@
-/** What is known of the level that the map shows, on the tab This page (MAP-2): its documents, decisions, and what must not be touched. */
+/** What is known of the level that the map shows, on the tab Connections (MAP-2): its documents, decisions, and what must not be touched. */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DesignMap } from '@nexgile/platform-client'

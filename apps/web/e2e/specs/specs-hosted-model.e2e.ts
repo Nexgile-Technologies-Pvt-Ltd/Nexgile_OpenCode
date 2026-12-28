@@ -21,11 +21,10 @@ import { en } from '../support/session-checks.ts'
 import { runDocumentAction } from './support/document-actions.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
 import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 
-const agentTab = (page: Page) => page.locator('[data-side-panel-tab="agent"]')
-const chatTab = (page: Page) => page.locator('[data-side-panel-tab="agent-chat"]')
 const panel = (page: Page) => page.locator('[data-agent-panel]')
 const chat = (page: Page) => page.locator('[data-agent-chat]')
 const card = (scope: ReturnType<typeof panel>) => scope.locator('[data-agent-setup]')
@@ -62,12 +61,12 @@ test("Nexgile's model: a new organisation drafts with no shared connection; owne
 
   // The Editor: no setup card, Draft with agent starts a job
   await openDocument(editor, team, target, 'requirements')
-  await agentTab(editor).click()
+  await openPanel(editor, 'agent')
   await expect(card(panel(editor))).toHaveCount(0)
-  await chatTab(editor).click()
+  await openPanel(editor, 'agent-chat')
   await expect(chat(editor).locator('[data-chat-question]')).toBeVisible({ timeout: 15_000 })
   await expect(card(chat(editor))).toHaveCount(0)
-  await agentTab(editor).click()
+  await openPanel(editor, 'agent')
   await runDocumentAction(editor, 'agent.draft')
   await panel(editor).locator('[data-agent-submit]').click()
   await expect(panel(editor).locator('[data-agent-status]')).toBeVisible()
@@ -115,7 +114,7 @@ test("Nexgile's model: a new organisation drafts with no shared connection; owne
   await expect(toggle).not.toBeChecked()
   expect(await readiness(team, target.project.id)).toMatchObject({ ready: false, reason: 'no_default_connection', hostedModel: 'turned_off' })
   await openDocument(editor, team, target, 'requirements')
-  await agentTab(editor).click()
+  await openPanel(editor, 'agent')
   await expect(card(panel(editor))).toHaveAttribute('data-agent-setup', 'no_default_connection')
   await expect(card(panel(editor)).locator('[data-agent-setup-hosted-off]')).toContainText(en('specs.agent.setup.hostedOff'))
   await expectNoSeriousViolations(editor)
@@ -131,6 +130,6 @@ test("Nexgile's model: a new organisation drafts with no shared connection; owne
   await expect(hosted(owner)).toContainText(en('web.settings.ai.hostedTurnedOn'))
   await expect(hosted(owner).locator('[data-ai-hosted-state]')).toHaveAttribute('data-ai-hosted-state', 'inUse')
   await openDocument(editor, team, target, 'requirements')
-  await agentTab(editor).click()
+  await openPanel(editor, 'agent')
   await expect(card(panel(editor))).toHaveCount(0, { timeout: 15_000 })
 })

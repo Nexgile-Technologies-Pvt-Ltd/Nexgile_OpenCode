@@ -45,6 +45,7 @@ import { en } from '../support/session-checks.ts'
 import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
 import { storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const ANA = 'editor@acme.test'
 const BEN = 'member@acme.test'
@@ -409,7 +410,7 @@ test.describe('Get started with runner containers', () => {
     // a person accepts: the problem in its document's Suggestions panel, the others through the API as Ana
     const second = await ana.context().newPage()
     await second.goto(`${j.home}/product/problem`)
-    await second.locator('[data-side-panel-tab="suggestions"]').click()
+    await openPanel(second, 'suggestions')
     const agentSuggestion = second.locator('[data-suggestion-source="agent"]')
     await expect(agentSuggestion).toHaveCount(1, { timeout: 30_000 })
     await agentSuggestion.locator('[data-suggestion-accept]').click()
@@ -652,7 +653,7 @@ test.describe('Get started for a product partly built, partly new', () => {
     // the table at the end of the Product document, accepted there by a person
     const doc = await ana.context().newPage()
     await doc.goto(`${j.home}/product/product`)
-    await doc.locator('[data-side-panel-tab="suggestions"]').click()
+    await openPanel(doc, 'suggestions')
     const suggestion = doc.locator('[data-suggestion-source="agent"]')
     await expect(suggestion).toHaveCount(1, { timeout: 30_000 })
     await suggestion.locator('[data-suggestion-accept]').click()

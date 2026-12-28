@@ -20,6 +20,8 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { modesOffered } from './support/document-actions.ts'
+import { expectPanelOpen, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -81,7 +83,7 @@ test('AC1: an Editor suggests a replacement; the owner sees it struck and underl
   await openDocument(editor, team, target, 'requirements')
   expect(await mode(editor)).toBe('editing')
   // Suggesting is no longer "Coming soon"
-  await expect(editor.locator('[data-mode="suggesting"]')).not.toHaveAttribute('data-mode-disabled', /.*/)
+  expect(await modesOffered(editor)).toContain('suggesting')
   await editor.keyboard.press('Control+Alt+KeyS')
   await expect(editor.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
 
@@ -234,7 +236,8 @@ test('#1116: a line cut and pasted elsewhere has the text as it stands; undone, 
   for (let i = 0; i < 6 && (await inserted(page)) === ''; i++) await page.keyboard.press('ControlOrMeta+z')
   await expect.poll(() => inserted(page), soon()).toBe('5 minutes')
   await expect.poll(async () => (await pending(team, documentId)).length, { timeout: 15_000 }).toBe(1)
-  await page.locator('[data-review-accept]').click()
+  // the bar of the screens before, or the card at the change (LIV-5)
+  await page.locator('[data-review-accept], [data-change-decision="accept"]').click()
   await untilStored(team, documentId, md => md.includes('The pager waits 5 minutes.\n\nIt calls Ana.'), 'the accepted suggestion')
 })
 
@@ -256,7 +259,7 @@ test('typing beside a soft line break in Editing keeps it a line break, not a ha
 
 /** The Suggestions tab of the side panel, opened. */
 async function suggestionsPanel(page: Page) {
-  await page.locator('[data-side-panel-tab="suggestions"]').click()
+  await openPanel(page, 'suggestions')
   const panel = page.locator('[data-suggestions-panel]')
   await expect(panel).toBeVisible()
   return panel
@@ -388,7 +391,7 @@ test('RVW-4: a link to a suggestion that is decided marks it in the Decided list
   const list = page.locator('[data-suggestions-decided]')
   const [oldest, newest] = [decided[0]!, decided.at(-1)!]
   await openDocument(page, team, target, 'requirements', `?suggestion=${oldest.id}`)
-  await expect(page.locator('[data-side-panel-tab="suggestions"]')).toHaveAttribute('aria-selected', 'true')
+  await expectPanelOpen(page, 'suggestions')
   const marked = list.locator('[aria-current="true"]')
   await expect(marked).toHaveAttribute('data-suggestion-id', oldest.id, { timeout: 30_000 })
   await expect(marked).toContainText('(0)')

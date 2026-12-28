@@ -272,6 +272,12 @@ export const draftKey = (documentId: string, threadId: string | null) => `${DRAF
 /** Where it is kept that the new comment of a document is for members only: its words that come back after a reload are not suddenly for guests. */
 export const audienceKey = (documentId: string) => `${draftKey(documentId, null)}.members`
 
+/** PGE-3: where the person's words for the document are not sent: a thread by its id, or `new`; null when there are none. */
+export function unsentIn(drafts: Pick<DraftStore, 'get'>, documentId: string, threads: ReadonlyArray<{ id: string }>, isWritingNew: boolean): string | null {
+  if (isWritingNew && drafts.get(draftKey(documentId, null)).trim() !== '') return 'new'
+  return threads.find(({ id }) => drafts.get(draftKey(documentId, id)).trim() !== '')?.id ?? null
+}
+
 export interface DraftStore {
   get(key: string): string
   set(key: string, text: string): void

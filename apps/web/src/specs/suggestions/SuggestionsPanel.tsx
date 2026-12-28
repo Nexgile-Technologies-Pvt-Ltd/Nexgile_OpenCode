@@ -546,7 +546,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const me = session?.user.id ?? null
   const { project } = useAgentDrawer()
   const askPage = project && project.projectId === ctx.projectId && !ctx.shared ? askPath(project.orgSlug, project.projectKey) : null
-  const answersOn = useFlag('specs.suggestion_answers', ctx.orgId)
+  const answersOn = useFlag('specs.suggestion_answers', ctx.guest ? null : ctx.orgId)
   const { proposed } = useSourcesSnapshot(sourcesStoreFor(client, ctx.orgId, ctx.documentId))
   const pathname = useShellPath()
   const right = useDecideRight(client, ctx)

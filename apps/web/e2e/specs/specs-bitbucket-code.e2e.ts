@@ -27,6 +27,7 @@ import { stack } from '../support/stack.ts'
 import { inDocumentMenu, isInDocumentMenu } from './support/document-actions.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const FLAG = 'cloud.bitbucket'
 const VIEWER = 'viewer@bitbucket-code.test'
@@ -36,7 +37,6 @@ const REQUIREMENTS = ['# Requirements Document', '', '## Requirements', '', '###
 const TASKS = ['# Implementation Plan', '', '- [ ] 1. Build the sign-in link', '  - _Requirements: 1.1_', '- [ ] 2. Refuse old links', '  - _Requirements: 1.1_', ''].join('\n')
 
 const ready = (page: Page) => page.locator('[data-editor-ready="true"]')
-const sideTab = (page: Page, id: string) => page.locator(`[data-side-panel-tab="${id}"]`)
 const linksPanel = (page: Page) => page.locator('[data-links-panel]')
 const query = (page: Page) => page.locator('[data-link-picker-query]')
 const picker = (page: Page) => page.locator('[data-link-picker]')
@@ -118,7 +118,7 @@ test('a Bitbucket repository in Specs: the path search, link checks, coverage, a
   await query(page).press('Enter')
   await expect(picker(page)).toHaveCount(0)
   await untilStored(team, doc.id, (md) => md.includes('(../../src/orders.ts)'), 'the relative link into the Bitbucket repository')
-  await sideTab(page, 'design-docs.links').click()
+  await openPanel(page, 'design-docs.links')
   const links = linksPanel(page)
   await expect(links.locator('[data-link-row="ok"]')).toHaveCount(2, { timeout: 120_000 })
   await expect(links.locator('[data-link-row="missing"]')).toHaveCount(1)
@@ -145,12 +145,12 @@ test('a Bitbucket repository in Specs: the path search, link checks, coverage, a
 
   // a commit moves the file and changes a line of it: the next check finds it gone, and the new path is suggested
   await openShown(page, team, `${design}/orders`, ready(page))
-  await sideTab(page, 'design-docs.links').click()
+  await openPanel(page, 'design-docs.links')
   await expect(links.locator('[data-link-row="missing"]')).toHaveCount(1)
   await repo.commit({ 'src/orders.ts': null, 'shop/orders.ts': `${'export const orders = 1\n'.repeat(29)}export const more = 2\n` })
   await links.locator('[data-link-check-again]').click()
   await expect(links.locator('[data-link-row="missing"]')).toHaveCount(2, { timeout: 60_000 })
-  await sideTab(page, 'suggestions').click()
+  await openPanel(page, 'suggestions')
   const pending = page.locator('[data-suggestions-pending] > li')
   await expect(pending).toHaveCount(1, { timeout: 60_000 })
   await pending.first().locator('[data-suggestion-accept]').click()
@@ -357,7 +357,7 @@ test('a repository of a Bitbucket Data Center server: a link to code, the covera
   await caretAtEndOf(page, 'The limit is in')
   await page.keyboard.type(' Both are in euros.')
   await untilStored(team, doc.id, (md) => md.includes('Both are in euros.'), 'the edited text')
-  await sideTab(page, 'design-docs.links').click()
+  await openPanel(page, 'design-docs.links')
   const links = linksPanel(page)
   await expect(links.locator('[data-link-row="ok"]')).toHaveCount(1, { timeout: 120_000 })
   await expect(links.locator('[data-link-row="missing"]')).toHaveCount(1)

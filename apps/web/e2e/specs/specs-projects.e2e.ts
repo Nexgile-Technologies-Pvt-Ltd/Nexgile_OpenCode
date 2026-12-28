@@ -64,6 +64,7 @@ import { pressStep } from './support/document-actions.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, openInbox, openShown, openSpec, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 import { homeSays, waitsAtHome, wayFromHome } from './support/waits.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const hex = () => randomBytes(3).toString('hex')
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -759,8 +760,7 @@ test('specs inbox items: a comment opens its document with the thread, a work it
   await expect(page.locator('[data-document-tab="design"]')).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('[data-spec-document="design"]')).toBeVisible()
   // SPC-05: a thread the document does not have opens nothing (its own journey is specs-comments.e2e.ts)
-  // the new screens keep the panel folded until something is to be shown in it
-  await expect(page.locator('[data-side-panel-tab="comments"]')).toBeVisible({ visible: !HAS_NEW_SCREENS })
+  await openPanel(page, 'comments')
   await expect(page.locator('[data-comment-thread-view]')).toHaveCount(0)
 
   await openNotices()
@@ -1052,13 +1052,6 @@ test('with the keyboard only: focus order header, tabs, main action, list; New s
   await expect(page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'KW', 'typed-with-keys')}`)
 
   // The spec's steps, after the project's own tabs, which are many (until the page is there, Tab goes round the header)
-  if (HAS_NEW_SCREENS) {
-    // the other documents stand beside the text, under **This page** (PGE-1)
-    await expect(page.locator('[data-frame-tab="agent"]')).toBeVisible()
-    await tabTo(page, '[data-frame-tab="agent"]', { max: 60 })
-    await page.keyboard.press('ArrowRight')
-    await expect(page.locator('[data-frame-tab="page"]')).toBeFocused()
-  }
   await expect(page.locator('[data-document-tab="design"]')).toBeVisible()
   const toDesign = await tabTo(page, '[data-document-tab="design"]', { max: 60 })
   expect(toDesign.lastIndexOf('tabs'), `focus order ${toDesign.join(', ')}`).toBeLessThan(toDesign.length - 1)

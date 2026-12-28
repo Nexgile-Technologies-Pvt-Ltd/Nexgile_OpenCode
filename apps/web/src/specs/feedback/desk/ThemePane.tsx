@@ -11,6 +11,7 @@ import { usePagedList } from '../../../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { navigateShell } from '../../../shell/router'
+import { typingIn } from '../../../shell/page-heading'
 import { serverNow } from '../../../server-clock'
 import type { RowAction } from '../../components/ListRow'
 import { ShellLink, SkeletonRows } from '../../components/parts'
@@ -181,7 +182,8 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
   useEffect(() => onTitle(title), [title, onTitle])
   const isThere = theme !== null
   useEffect(() => {
-    if (isThere && takesFocus) heading.current?.focus({ preventScroll: true })
+    // the agent beside it can be what took the list's room, with a question in its box
+    if (isThere && takesFocus && !typingIn(document.activeElement)) heading.current?.focus({ preventScroll: true })
   }, [isThere, takesFocus])
 
   // **Link something** of the sheet of connections, which is closed by then

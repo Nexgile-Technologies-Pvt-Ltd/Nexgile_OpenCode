@@ -142,6 +142,13 @@ export function selectionAnchor(kind: SpecDocumentKind, state: EditorState, from
   }
 }
 
+/** Where the words of a comment that is being written stand now; null for one on the whole document. */
+export function lineOfDraft(editor: Pick<Editor, 'state' | 'isDestroyed'> | null, kind: SpecDocumentKind, { anchor }: Pick<NewThreadDraft, 'anchor'>): number | null {
+  if (!editor || editor.isDestroyed || anchor.type !== 'range') return null
+  const doc = sharedDoc(editor.state)
+  return doc ? (yjsAdapter.resolveAnchors(doc, kind, [anchor as unknown as SpecAnchor])[0]?.from ?? null) : null
+}
+
 function sharedDoc(state: EditorState): CollabDoc | null {
   const ystate = ySyncPluginKey.getState(state) as { doc?: CollabDoc } | undefined
   const doc = ystate?.doc
