@@ -207,7 +207,14 @@ async function newBudget({ runtime: { settingsDesk, budgets } }: Program): Promi
   const shown = (await budgets.list('finance'))?.budgets.find((one) => one.id === id)
   return { id, limit: String(runs), until: (shown?.window.end ?? new Date()).toISOString() }
 }
-async function waitingSetting({ runtime: { settingsDesk, areaSettings, store } }: Program): Promise<{ id: string; digest: string }> {
+const waiting = new WeakMap<Program, Promise<unknown>>()
+/** A change that waits for a second administrator. A setting has only one: whoever asks at the same time gets the same. */
+function waitingSetting(program: Program): Promise<{ id: string; digest: string }> {
+  const next = (waiting.get(program) ?? Promise.resolve()).then(() => settingThatWaits(program))
+  waiting.set(program, next.catch(() => undefined))
+  return next
+}
+async function settingThatWaits({ runtime: { settingsDesk, areaSettings, store } }: Program): Promise<{ id: string; digest: string }> {
   const waits = await store.inArea('finance', (tx) => getSettingProposal(tx, { waitsFor: 'pageOwners' }))
   if (waits) return { id: waits.id, digest: settingDigest(waits.value) }
   const value = [`owner-${crypto.randomUUID().slice(0, 8)}`]

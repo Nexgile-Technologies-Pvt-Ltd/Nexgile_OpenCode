@@ -26,18 +26,21 @@ export async function handIn(program: Program, name: string, bytes: Uint8Array, 
   return files.whenLookedAt(areaId, received.file, 5_000)
 }
 
-const active = new WeakSet<Program>()
+/** The release that they begin with, installed once: whoever asks while it is being installed waits for the same one. */
+const active = new WeakMap<Program, Promise<void>>()
+async function activateLetters(program: Program): Promise<void> {
+  const releaseId = await installedRelease(program, { files: packageOf(workflow({ id: 'letters', more: '    letter: { type: string, format: file }\n' }), 'letters') })
+  const result = await program.runtime.releases.activate({ areaId: 'finance', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
+  if (result.kind === 'refused') throw new Error(result.message)
+}
+
 /** One with which a run has begun. */
 export const fileOfRun = async (program: Program): Promise<string> => (await runWith(program, await handedIn(program))).file
 
 /** A run that has begun with this file. */
 export async function runWith(program: Program, { id }: Pick<FileRow, 'id'>): Promise<{ file: string; run: string }> {
-  if (!active.has(program)) {
-    active.add(program)
-    const releaseId = await installedRelease(program, { files: packageOf(workflow({ id: 'letters', more: '    letter: { type: string, format: file }\n' }), 'letters') })
-    const result = await program.runtime.releases.activate({ areaId: 'finance', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
-    if (result.kind === 'refused') throw new Error(result.message)
-  }
+  if (!active.has(program)) active.set(program, activateLetters(program))
+  await active.get(program)
   const result = await program.runtime.starts.start({ areaId: 'finance', workflow: 'letters', input: { order: crypto.randomUUID(), letter: id }, by: { kind: 'api', id: SOMEBODY.id } })
   if (result.kind === 'refused') throw new Error(result.message)
   return { file: id, run: result.runId }
