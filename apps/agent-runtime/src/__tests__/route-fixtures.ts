@@ -18,7 +18,7 @@ import { changedSource, CONFIRMED } from './changed-source.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
 import { fileOfRun, handedIn, handIn, photoOfRun, runWith } from './handed-in.ts'
 import { askApproval, askQuestion, letterGiven, unknownResult } from './inbox-things.ts'
-import { newBase, OWNER, PATH as BASES, sameBase } from './knowledge-base.ts'
+import { knownBase, newBase, OWNER, PATH as BASES, sameBase } from './knowledge-base.ts'
 import { helpdeskWithoutSystems, quietConversation } from './helpdesk.ts'
 import { recordedRun } from './recorded-run.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
@@ -109,6 +109,14 @@ async function changedBase(program: Program): Promise<string> {
   const { path, put } = await newBase(program)
   await put({ key: 'limits', text: 'We refund 95 euros for a night.' })
   return path
+}
+
+/** With a question of its own, so that a call may change it. */
+async function ofQuestion(program: Program, ask: (question: string) => { deed: string; body: unknown }) {
+  const { id, path } = await newBase(program)
+  const known = await program.runtime.questionsOfBases.add('finance', OWNER, id, { question: 'How much for a night?', right: [{ document: 'limits', text: null }] })
+  const { deed, body } = ask(known.id)
+  return { path: `${path}/questions${deed}`, body }
 }
 
 /** A connection in the area on which each person uses an account of their own. */
@@ -656,6 +664,26 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.withdraw': { who: 'any_role', status: 204, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${await approvedBase(program)}/withdraw`, body: { note: 'It is old.' } }) },
   'knowledge_bases.back': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${await changedBase(program)}/back`, body: { version: 1 } }) },
   'knowledge_bases.search': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/search`, body: { question: 'refund for a night', by: 'both', limit: 3, version: 1 } }) },
+  'knowledge_bases.questions': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/questions?state=known&search=night` }) },
+  'knowledge_bases.add_question': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/questions`, body: { question: `What is ${crypto.randomUUID()} of a night?`, right: [{ document: 'limits', text: 'We refund 80 euros for a night.' }, { document: 'limits', isWrong: true }] } }) },
+  'knowledge_bases.mark_part': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/questions/mark`, body: { question: 'What do we refund?', document: 'limits', version: 1, part: 1, is: 'right' } }) },
+  'knowledge_bases.set_question': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => (await ofQuestion(program, (id) => ({ deed: `/${id}`, body: { question: 'How much is a night?', right: [{ document: 'limits', text: null }] } }))) },
+  'knowledge_bases.remove_questions': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => (await ofQuestion(program, (id) => ({ deed: '/remove', body: { questions: [id] } }))) },
+  'knowledge_bases.bring_questions': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/questions/file?try=true`, body: new Blob(['question,document\nWhen?,limits\n'], { type: 'text/csv' }) }) },
+  'knowledge_bases.questions_file': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/questions/file?language=de` }) },
+  'knowledge_bases.draft_questions': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program)).path}/questions/drafting`, body: { count: 3 } }) },
+  'knowledge_bases.stop_drafting': { who: 'any_role', status: 204, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/questions/drafting` }) },
+  'knowledge_bases.measured': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/measured` }) },
+  'knowledge_bases.compare_settings': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/measured/compared`, body: { by: 'words', limit: 8 } }) },
+  'knowledge_bases.compare_no_more': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/measured/compared/0123456789ab` }) },
+  'knowledge_bases.measurements': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/measurements?limit=5` }) },
+  'knowledge_bases.measure': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/measurements` }) },
+  'knowledge_bases.measurement': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/measurements/1?only=missed` }) },
+  'knowledge_bases.stop_measuring': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/measurements/1/stop` }) },
+  'knowledge_bases.measurement_file': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/measurements/1/file?language=en` }) },
+  'knowledge_bases.people': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/people?search=mia` }) },
+  // no run of these tests searches in a base: knowledge-questions.integration.ts has those
+  'knowledge_bases.search_of_run': { who: 'any_role', status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/searches/r-1` }) },
   'kept.list': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/kept') },
   'kept.get': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: await keptIn(program) }) },
   'kept.look': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: `${await keptIn(program, 'seen')}/look`, body: { entry: 'a1' } }) },

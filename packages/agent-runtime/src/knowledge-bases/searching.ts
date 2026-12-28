@@ -13,7 +13,7 @@ import { dayOf } from '../ledger/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { EARLIER_SETTINGS, type FoundPart, MOST_PARTS_ASKED, type NotSorted, settingsProblem, type WithoutMeaning } from '../search/index.ts'
 import {
-  type AreaTx, type BaseDocumentRow, type BaseRow, draftCostOf, dropRebuild, findKnownQuestion, getArea, getPersonInArea, getRebuild, getVersion, type MadeBy, makeSettingsVersion, type Mark, needsRebuild, type RebuildProgress, rebuildProgress, type RebuildRow, type SearchSettings, setFirstSettings, setRebuild, type Store,
+  type AreaTx, type BaseDocumentRow, type BaseRow, draftCostOf, dropRebuild, findKnownQuestion, getArea, getPersonInArea, getRebuild, getVersion, listAreaPeople, type MadeBy, makeSettingsVersion, type Mark, needsRebuild, type RebuildProgress, rebuildProgress, type RebuildRow, type SearchSettings, setFirstSettings, setRebuild, type Store,
 } from '../store/index.ts'
 import { baseFor, BaseRefused, editionFor } from './allowed.ts'
 import { approvedOn } from './approval.ts'
@@ -193,6 +193,15 @@ export class BaseSearching {
     const { underCount, without, sortedBy, notSorted, ms } = answer
     const { chosen } = choose(answer, given, isForDecision)
     return { version: edition, mayNot: false, known: known?.id ?? null, parts: chosen.map(shown), more: answer.more || answer.parts.length > chosen.length, isHeld, under: answer.under.map(shown), underCount, alike: answer.alike.map(shown), without, sortedBy, notSorted, draft, notDrafted, ms: Math.round(ms) }
+  }
+
+  /** For whom somebody can search: everybody with a role in the area, by name. Only for whoever may search as somebody else. */
+  people(areaId: string, asker: Asker, id: string, { search, after, limit }: { search?: string; after?: string; limit: number }): Promise<Array<{ id: string; name: string; maySearch: boolean }>> {
+    return this.parts.store.inArea(areaId, async (tx) => {
+      const { base } = await baseFor(tx, asker, id, 'set')
+      const people = await listAreaPeople(tx, { limit, ...(search !== undefined && { search }), ...(after !== undefined && { after }) })
+      return people.map((person) => ({ id: person.id, name: person.name, maySearch: rightsOf(base, { kind: 'person', roles: new Set(person.roles.map(({ role }) => role)) }).search }))
+    }, 'bases.people')
   }
 
   /** What this person may read here. Null: they may not search in this base. The record says who has looked, and never what they asked. */

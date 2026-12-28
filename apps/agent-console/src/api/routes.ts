@@ -4749,6 +4749,12 @@ export interface ApiRoutes {
         parts: number
         waiting: number
         unreadable: number
+        worse: {
+          number: number
+          version: number
+          lost: number
+          won: number
+        } | null
         may: {
           search: boolean
           change: boolean
@@ -4810,6 +4816,12 @@ export interface ApiRoutes {
       parts: number
       waiting: number
       unreadable: number
+      worse: {
+        number: number
+        version: number
+        lost: number
+        won: number
+      } | null
       may: {
         search: boolean
         change: boolean
@@ -4859,6 +4871,12 @@ export interface ApiRoutes {
       parts: number
       waiting: number
       unreadable: number
+      worse: {
+        number: number
+        version: number
+        lost: number
+        won: number
+      } | null
       may: {
         search: boolean
         change: boolean
@@ -4920,6 +4938,12 @@ export interface ApiRoutes {
       parts: number
       waiting: number
       unreadable: number
+      worse: {
+        number: number
+        version: number
+        lost: number
+        won: number
+      } | null
       may: {
         search: boolean
         change: boolean
@@ -5938,7 +5962,7 @@ export interface ApiRoutes {
       seen: string
     }
   }
-  /** What an agent would find in the knowledge base with these words, and only what the caller may read. For the owner, the editors and those who search in it. */
+  /** What an agent would find in the knowledge base with these words, and only what the caller may read. For the owner, the editors and those who search in it. The owner and an administrator can also see what another person finds; the record of the area says that they did. */
   'knowledge_bases.search': {
     params: {
       area: string
@@ -5969,9 +5993,22 @@ export interface ApiRoutes {
         length?: number
         shared?: number
       }
+      as?: "nobody" | {
+        person: string
+      }
+      where?: Array<{
+        field: string
+        is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+        values?: Array<string>
+        today?: boolean
+        orEmpty?: boolean
+      }>
+      isForDecision?: boolean
     }
     answer: {
       version: number
+      mayNot: boolean
+      known: string | null
       parts: Array<{
         document: {
           name: string
@@ -5979,6 +6016,7 @@ export interface ApiRoutes {
           address: string | null
           version: number
         }
+        number: number
         place: string
         text: string
         by: "words" | "meaning" | "both"
@@ -5987,8 +6025,11 @@ export interface ApiRoutes {
         inMeaning: number | null
         likeness: number | null
         alsoIn: Array<string>
+        words: Array<string>
+        is: "right" | "wrong" | null
       }>
       more: boolean
+      isHeld: boolean
       under: Array<{
         document: {
           name: string
@@ -5996,6 +6037,7 @@ export interface ApiRoutes {
           address: string | null
           version: number
         }
+        number: number
         place: string
         text: string
         by: "words" | "meaning" | "both"
@@ -6004,6 +6046,8 @@ export interface ApiRoutes {
         inMeaning: number | null
         likeness: number | null
         alsoIn: Array<string>
+        words: Array<string>
+        is: "right" | "wrong" | null
       }>
       underCount: number
       alike: Array<{
@@ -6013,6 +6057,7 @@ export interface ApiRoutes {
           address: string | null
           version: number
         }
+        number: number
         place: string
         text: string
         by: "words" | "meaning" | "both"
@@ -6021,6 +6066,8 @@ export interface ApiRoutes {
         inMeaning: number | null
         likeness: number | null
         alsoIn: Array<string>
+        words: Array<string>
+        is: "right" | "wrong" | null
       }>
       withoutMeaning: string | null
       sortedBy: string | null
@@ -6028,6 +6075,920 @@ export interface ApiRoutes {
       draft: string | null
       notDrafted: string | null
       ms: number
+    }
+  }
+  /** The questions of a knowledge base whose answer is known, or the drafts of a model that nobody has looked at, the newest first. For the owner, the editors and an administrator. */
+  'knowledge_bases.questions': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      state?: "known" | "draft"
+      search?: string
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      questions: Array<{
+        id: string
+        question: string
+        state: "known" | "draft"
+        from: "search" | "hand" | "file" | "model"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        changedAt: string
+        marks: Array<{
+          name: string
+          title: string
+          place: string
+          text: string | null
+          isHidden: boolean
+          isRight: boolean
+        }>
+      }>
+      count: number
+      counts: {
+        known: number
+        marked: number
+        drafts: number
+        most: number
+      }
+      drafting: {
+        wanted: number
+        written: number
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        endedAt: string | null
+        why: string | null
+      } | null
+      next: string | null
+    }
+  }
+  /** Adds a question with the places in which its answer stands. The same question again gets these places beside the ones that it has. A knowledge base can have 1000 questions. */
+  'knowledge_bases.add_question': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      question: string
+      right?: Array<{
+        document: string
+        text?: string | null
+        isWrong?: boolean
+      }>
+    }
+    answer: {
+      id: string
+      question: string
+      state: "known" | "draft"
+      from: "search" | "hand" | "file" | "model"
+      by: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      at: string
+      changedAt: string
+      marks: Array<{
+        name: string
+        title: string
+        place: string
+        text: string | null
+        isHidden: boolean
+        isRight: boolean
+      }>
+    }
+  }
+  /** Says of a part that a search has found whether it answers the question. The question is a known one from then on. The same again changes nothing. */
+  'knowledge_bases.mark_part': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      question: string
+      document: string
+      version: number
+      part: number
+      is: "right" | "wrong" | null
+    }
+    answer: {
+      question: {
+        id: string
+        question: string
+        state: "known" | "draft"
+        from: "search" | "hand" | "file" | "model"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        changedAt: string
+        marks: Array<{
+          name: string
+          title: string
+          place: string
+          text: string | null
+          isHidden: boolean
+          isRight: boolean
+        }>
+      } | null
+    }
+  }
+  /** Changes the words of a question or the places in which its answer stands, or says that a draft is good. What is left out stays as it is. */
+  'knowledge_bases.set_question': {
+    params: {
+      area: string
+      base: string
+      question: string
+    }
+    query: undefined
+    body: {
+      question?: string
+      right?: Array<{
+        document: string
+        text?: string | null
+      }>
+      isGood?: true
+    }
+    answer: {
+      id: string
+      question: string
+      state: "known" | "draft"
+      from: "search" | "hand" | "file" | "model"
+      by: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      at: string
+      changedAt: string
+      marks: Array<{
+        name: string
+        title: string
+        place: string
+        text: string | null
+        isHidden: boolean
+        isRight: boolean
+      }>
+    }
+  }
+  /** Deletes questions for ever, with everything that was measured of them, or all drafts that no person has said anything about. */
+  'knowledge_bases.remove_questions': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      questions: Array<string>
+    } | {
+      drafts: true
+    }
+    answer: {
+      removed: number
+    }
+  }
+  /** Brings a table of questions: CSV as a spreadsheet saves it, with the columns "question", "document", "text" and "right or wrong", of which only the first one is needed. A question with several places has a row for each. All rows come but those with a mistake, and the answer names these. */
+  'knowledge_bases.bring_questions': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      try?: "true" | "false"
+    }
+    body: Blob
+    answer: {
+      questions: number
+      rows: number
+      problems: Array<{
+        line: number
+        why: "broken" | "not_right_or_wrong" | "no_question" | "too_long" | "no_words" | "no_document" | "no_text" | "too_many"
+        document: string | null
+      }>
+      isKept: boolean
+    }
+  }
+  /** All known questions as a table that a spreadsheet opens, and that can be brought again. A text that the caller may not read is left out. */
+  'knowledge_bases.questions_file': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      language?: "en" | "de"
+    }
+    body: undefined
+    answer: unknown
+  }
+  /** A model writes questions to the documents that everybody in the knowledge base may read, in the background. Each one is a draft until a person has said that it is good. What the area keeps from its models is not shown to it, and it costs what the drafts of a day may cost. */
+  'knowledge_bases.draft_questions': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      count?: number
+    }
+    answer: {
+      wanted: number
+      written: number
+      by: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      at: string
+      endedAt: string | null
+      why: string | null
+    }
+  }
+  /** The model writes no more questions. The drafts that are there stay. */
+  'knowledge_bases.stop_drafting': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** How well a knowledge base finds what its known questions want: the newest measurement, which settings are compared, and whether the last change has made it worse. For the owner, the editors and an administrator. */
+  'knowledge_bases.measured': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      compared: Array<{
+        key: string
+        tries: {
+          by?: "words" | "meaning" | "both"
+          meaning?: number
+          limit?: number
+          least?: number
+          alike?: "keep" | "once"
+          sort?: boolean
+          draft?: boolean
+          where?: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+        }
+      }>
+      inUse: number
+      newest: {
+        number: number
+        version: number
+        why: "asked" | "changed"
+        state: "open" | "done" | "stopped" | "failed"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        endedAt: string | null
+        questions: number
+        done: number
+        total: number
+        before: number | null
+        lost: number
+        won: number
+        again: number
+        ways: Array<{
+          tries: {
+            by?: "words" | "meaning" | "both"
+            meaning?: number
+            limit?: number
+            least?: number
+            alike?: "keep" | "once"
+            sort?: boolean
+            draft?: boolean
+            where?: Array<{
+              field: string
+              is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+              values: Array<string>
+              today: boolean
+              orEmpty: boolean
+            }>
+          } | null
+          settings: {
+            by: "words" | "meaning" | "both"
+            meaning: number
+            limit: number
+            least: number
+            alike: "keep" | "once"
+            sort: boolean
+            draft: boolean
+            draftUsd: number
+            where: Array<{
+              field: string
+              is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+              values: Array<string>
+              today: boolean
+              orEmpty: boolean
+            }>
+            length: number
+            shared: number
+          } | null
+          numbers: {
+            counted: number
+            among: number
+            first: number
+            wrong: number
+            gone: number
+            notMarked: number
+            lacking: number
+            p50: number | null
+            p95: number | null
+          }
+        }>
+      } | null
+      complete: {
+        number: number
+        version: number
+        why: "asked" | "changed"
+        state: "open" | "done" | "stopped" | "failed"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        endedAt: string | null
+        questions: number
+        done: number
+        total: number
+        before: number | null
+        lost: number
+        won: number
+        again: number
+        ways: Array<{
+          tries: {
+            by?: "words" | "meaning" | "both"
+            meaning?: number
+            limit?: number
+            least?: number
+            alike?: "keep" | "once"
+            sort?: boolean
+            draft?: boolean
+            where?: Array<{
+              field: string
+              is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+              values: Array<string>
+              today: boolean
+              orEmpty: boolean
+            }>
+          } | null
+          settings: {
+            by: "words" | "meaning" | "both"
+            meaning: number
+            limit: number
+            least: number
+            alike: "keep" | "once"
+            sort: boolean
+            draft: boolean
+            draftUsd: number
+            where: Array<{
+              field: string
+              is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+              values: Array<string>
+              today: boolean
+              orEmpty: boolean
+            }>
+            length: number
+            shared: number
+          } | null
+          numbers: {
+            counted: number
+            among: number
+            first: number
+            wrong: number
+            gone: number
+            notMarked: number
+            lacking: number
+            p50: number | null
+            p95: number | null
+          }
+        }>
+      } | null
+      worse: {
+        number: number
+        version: number
+        lost: number
+        won: number
+      } | null
+      most: number
+    }
+  }
+  /** From the next measurement on, these settings are measured beside those of the knowledge base, too. What is left out is as in the base. Nothing changes for an agent. */
+  'knowledge_bases.compare_settings': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      by?: "words" | "meaning" | "both"
+      meaning?: number
+      limit?: number
+      least?: number
+      alike?: "keep" | "once"
+      sort?: boolean
+      draft?: boolean
+      where?: Array<{
+        field: string
+        is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+        values?: Array<string>
+        today?: boolean
+        orEmpty?: boolean
+      }>
+    }
+    answer: {
+      compared: Array<{
+        key: string
+        tries: {
+          by?: "words" | "meaning" | "both"
+          meaning?: number
+          limit?: number
+          least?: number
+          alike?: "keep" | "once"
+          sort?: boolean
+          draft?: boolean
+          where?: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+        }
+      }>
+    }
+  }
+  /** These settings are not measured any more. What was measured with them stays. */
+  'knowledge_bases.compare_no_more': {
+    params: {
+      area: string
+      base: string
+      key: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      compared: Array<{
+        key: string
+        tries: {
+          by?: "words" | "meaning" | "both"
+          meaning?: number
+          limit?: number
+          least?: number
+          alike?: "keep" | "once"
+          sort?: boolean
+          draft?: boolean
+          where?: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+        }
+      }>
+    }
+  }
+  /** The last measurements, the newest first, each with the numbers of the settings of the knowledge base alone. */
+  'knowledge_bases.measurements': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      after?: number
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      measurements: Array<{
+        number: number
+        version: number
+        why: "asked" | "changed"
+        state: "open" | "done" | "stopped" | "failed"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        endedAt: string | null
+        questions: number
+        done: number
+        total: number
+        before: number | null
+        lost: number
+        won: number
+        again: number
+        ways: Array<{
+          tries: {
+            by?: "words" | "meaning" | "both"
+            meaning?: number
+            limit?: number
+            least?: number
+            alike?: "keep" | "once"
+            sort?: boolean
+            draft?: boolean
+            where?: Array<{
+              field: string
+              is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+              values: Array<string>
+              today: boolean
+              orEmpty: boolean
+            }>
+          } | null
+          settings: {
+            by: "words" | "meaning" | "both"
+            meaning: number
+            limit: number
+            least: number
+            alike: "keep" | "once"
+            sort: boolean
+            draft: boolean
+            draftUsd: number
+            where: Array<{
+              field: string
+              is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+              values: Array<string>
+              today: boolean
+              orEmpty: boolean
+            }>
+            length: number
+            shared: number
+          } | null
+          numbers: {
+            counted: number
+            among: number
+            first: number
+            wrong: number
+            gone: number
+            notMarked: number
+            lacking: number
+            p50: number | null
+            p95: number | null
+          }
+        }>
+      }>
+    }
+  }
+  /** Asks all known questions in the version that answers, in the background. While a measurement is open, the answer is that one. After a change it happens by itself. */
+  'knowledge_bases.measure': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      number: number
+      version: number
+      why: "asked" | "changed"
+      state: "open" | "done" | "stopped" | "failed"
+      by: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      at: string
+      endedAt: string | null
+      questions: number
+      done: number
+      total: number
+      before: number | null
+      lost: number
+      won: number
+      again: number
+      ways: Array<{
+        tries: {
+          by?: "words" | "meaning" | "both"
+          meaning?: number
+          limit?: number
+          least?: number
+          alike?: "keep" | "once"
+          sort?: boolean
+          draft?: boolean
+          where?: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+        } | null
+        settings: {
+          by: "words" | "meaning" | "both"
+          meaning: number
+          limit: number
+          least: number
+          alike: "keep" | "once"
+          sort: boolean
+          draft: boolean
+          draftUsd: number
+          where: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+          length: number
+          shared: number
+        } | null
+        numbers: {
+          counted: number
+          among: number
+          first: number
+          wrong: number
+          gone: number
+          notMarked: number
+          lacking: number
+          p50: number | null
+          p95: number | null
+        }
+      }>
+    }
+  }
+  /** One measurement, and what each question found: the newest question first. */
+  'knowledge_bases.measurement': {
+    params: {
+      area: string
+      base: string
+      number: number
+    }
+    query: {
+      only?: "all" | "missed" | "lost" | "won" | "gone" | "wrong"
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      measurement: {
+        number: number
+        version: number
+        why: "asked" | "changed"
+        state: "open" | "done" | "stopped" | "failed"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        endedAt: string | null
+        questions: number
+        done: number
+        total: number
+        before: number | null
+        lost: number
+        won: number
+        again: number
+        ways: Array<{
+          tries: {
+            by?: "words" | "meaning" | "both"
+            meaning?: number
+            limit?: number
+            least?: number
+            alike?: "keep" | "once"
+            sort?: boolean
+            draft?: boolean
+            where?: Array<{
+              field: string
+              is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+              values: Array<string>
+              today: boolean
+              orEmpty: boolean
+            }>
+          } | null
+          settings: {
+            by: "words" | "meaning" | "both"
+            meaning: number
+            limit: number
+            least: number
+            alike: "keep" | "once"
+            sort: boolean
+            draft: boolean
+            draftUsd: number
+            where: Array<{
+              field: string
+              is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+              values: Array<string>
+              today: boolean
+              orEmpty: boolean
+            }>
+            length: number
+            shared: number
+          } | null
+          numbers: {
+            counted: number
+            among: number
+            first: number
+            wrong: number
+            gone: number
+            notMarked: number
+            lacking: number
+            p50: number | null
+            p95: number | null
+          }
+        }>
+      }
+      questions: Array<{
+        id: string
+        question: string
+        right: Array<{
+          name: string
+          title: string
+        }>
+        ways: Array<{
+          place: number | null
+          wrongPlace: number | null
+          why: "gone" | "text_gone" | "not_marked" | null
+          lacks: string | null
+          ms: number
+          found: Array<{
+            name: string | null
+            title: string | null
+            part: number
+            score: number
+            is: "right" | "wrong" | null
+          }>
+        } | null>
+      }>
+      count: number
+      next: string | null
+    }
+  }
+  /** Ends a measurement. What was measured by then stays, and says that it is not complete. */
+  'knowledge_bases.stop_measuring': {
+    params: {
+      area: string
+      base: string
+      number: number
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      number: number
+      version: number
+      why: "asked" | "changed"
+      state: "open" | "done" | "stopped" | "failed"
+      by: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      at: string
+      endedAt: string | null
+      questions: number
+      done: number
+      total: number
+      before: number | null
+      lost: number
+      won: number
+      again: number
+      ways: Array<{
+        tries: {
+          by?: "words" | "meaning" | "both"
+          meaning?: number
+          limit?: number
+          least?: number
+          alike?: "keep" | "once"
+          sort?: boolean
+          draft?: boolean
+          where?: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+        } | null
+        settings: {
+          by: "words" | "meaning" | "both"
+          meaning: number
+          limit: number
+          least: number
+          alike: "keep" | "once"
+          sort: boolean
+          draft: boolean
+          draftUsd: number
+          where: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+          length: number
+          shared: number
+        } | null
+        numbers: {
+          counted: number
+          among: number
+          first: number
+          wrong: number
+          gone: number
+          notMarked: number
+          lacking: number
+          p50: number | null
+          p95: number | null
+        }
+      }>
+    }
+  }
+  /** A measurement as a table that a spreadsheet opens: a row for each question in each of the settings, with the place of its right part, the time and the first 5 parts. Whoever counts the rows gets the numbers of the measurement. */
+  'knowledge_bases.measurement_file': {
+    params: {
+      area: string
+      base: string
+      number: number
+    }
+    query: {
+      language?: "en" | "de"
+    }
+    body: undefined
+    answer: unknown
+  }
+  /** The people of the area, for whoever wants to see what one of them finds in the knowledge base. For its owner and an administrator. */
+  'knowledge_bases.people': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      search?: string
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      people: Array<{
+        id: string
+        name: string
+        maySearch: boolean
+      }>
+    }
+  }
+  /** What a run has asked a knowledge base, so that somebody can ask the same once more: the question, the version of then, and for whom. For whoever may see what this search has answered. */
+  'knowledge_bases.search_of_run': {
+    params: {
+      area: string
+      run: string
+      receipt: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      base: string
+      version: number | null
+      question: string
+      by: "words" | "meaning" | "both" | null
+      limit: number | null
+      where: Array<{
+        field: string
+        is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+        values: Array<string>
+        today: boolean
+        orEmpty: boolean
+      }>
+      whereOfCase: Array<{
+        field: string
+        case: string
+      }>
+      isForDecision: boolean
+      person: {
+        id: string
+        name: string | null
+      } | null
+      at: string
     }
   }
   /** What agents remember, the memory that changed last first, 50 at a time. Without those of tries. */
@@ -12371,6 +13332,25 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'knowledge_bases.set_settings': { method: 'PATCH', path: '/api/v1/areas/{area}/knowledge-bases/{base}/settings', roles: ['*'] },
   'knowledge_bases.stop_rebuild': { method: 'DELETE', path: '/api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild', roles: ['*'] },
   'knowledge_bases.search': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/search', roles: ['*'] },
+  'knowledge_bases.questions': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/questions', roles: ['*'] },
+  'knowledge_bases.add_question': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/questions', roles: ['*'] },
+  'knowledge_bases.mark_part': { method: 'PUT', path: '/api/v1/areas/{area}/knowledge-bases/{base}/questions/mark', roles: ['*'] },
+  'knowledge_bases.set_question': { method: 'PATCH', path: '/api/v1/areas/{area}/knowledge-bases/{base}/questions/{question}', roles: ['*'] },
+  'knowledge_bases.remove_questions': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/questions/remove', roles: ['*'] },
+  'knowledge_bases.bring_questions': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/questions/file', roles: ['*'], file: 'text/csv' },
+  'knowledge_bases.questions_file': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/questions/file', roles: ['*'] },
+  'knowledge_bases.draft_questions': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/questions/drafting', roles: ['*'] },
+  'knowledge_bases.stop_drafting': { method: 'DELETE', path: '/api/v1/areas/{area}/knowledge-bases/{base}/questions/drafting', roles: ['*'] },
+  'knowledge_bases.measured': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/measured', roles: ['*'] },
+  'knowledge_bases.compare_settings': { method: 'PUT', path: '/api/v1/areas/{area}/knowledge-bases/{base}/measured/compared', roles: ['*'] },
+  'knowledge_bases.compare_no_more': { method: 'DELETE', path: '/api/v1/areas/{area}/knowledge-bases/{base}/measured/compared/{key}', roles: ['*'] },
+  'knowledge_bases.measurements': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/measurements', roles: ['*'] },
+  'knowledge_bases.measure': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/measurements', roles: ['*'] },
+  'knowledge_bases.measurement': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/measurements/{number}', roles: ['*'] },
+  'knowledge_bases.stop_measuring': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/measurements/{number}/stop', roles: ['*'] },
+  'knowledge_bases.measurement_file': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/measurements/{number}/file', roles: ['*'] },
+  'knowledge_bases.people': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/people', roles: ['*'] },
+  'knowledge_bases.search_of_run': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/searches/{receipt}', roles: ['*'] },
   'memory.list': { method: 'GET', path: '/api/v1/areas/{area}/memory', roles: ['operator', 'auditor'] },
   'memory.get': { method: 'GET', path: '/api/v1/areas/{area}/memory/{memory}', roles: ['operator', 'auditor'] },
   'memory.correct': { method: 'PUT', path: '/api/v1/areas/{area}/memory/{memory}/entries/{number}', roles: ['operator'] },

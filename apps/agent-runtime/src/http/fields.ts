@@ -9,6 +9,8 @@ const NO_CONTROL_SIGNS = /^[^\p{Cc}\p{Cs}]*$/u
 export const Id = z.string().min(1).max(200).regex(NO_CONTROL_SIGNS, 'has signs in it that nobody can see')
 /** What a person looks for. */
 export const Search = z.string().trim().min(1).max(500).regex(NO_CONTROL_SIGNS, 'has signs in it that nobody can see')
+/** What a person or an agent asks: longer than what somebody looks for in a list, and it can have several lines. */
+export const Question = z.string().trim().min(1).max(4000).transform((text) => text.replace(/[\p{Cc}\p{Cs}]+/gu, ' ').trim()).refine((text) => text !== '', 'has no sign in it that somebody can see')
 /** JavaScript has days that PostgreSQL does not have, and writes those after the year 9999 in another way. */
 const hasPlainYear = (at: Date): boolean => at.getUTCFullYear() >= 1 && at.getUTCFullYear() <= 9999
 /** A day of the calendar, `2027-12-31`. */

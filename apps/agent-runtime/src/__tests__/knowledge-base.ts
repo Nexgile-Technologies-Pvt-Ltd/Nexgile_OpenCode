@@ -35,3 +35,16 @@ export function sameBase(program: Program): Promise<MadeBase> {
   shared.set(program, made)
   return made
 }
+
+const known = new WeakMap<Program, Promise<MadeBase>>()
+/** One in which the answer of a question is known, and it was measured: its measurement has the number 1. */
+export function knownBase(program: Program): Promise<MadeBase> {
+  const made = known.get(program) ?? (async () => {
+    const base = await newBase(program)
+    await program.runtime.questionsOfBases.add('finance', OWNER, base.id, { question: 'How much for a night?', right: [{ document: 'limits', text: 'We refund 80 euros for a night.' }] })
+    await program.runtime.measurements.start('finance', OWNER, base.id)
+    return base
+  })()
+  known.set(program, made)
+  return made
+}

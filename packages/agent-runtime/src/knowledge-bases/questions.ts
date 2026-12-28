@@ -50,6 +50,8 @@ export interface PartSeen {
 export interface RightPlace {
   document: string
   text: string | null
+  /** It looks like the answer, and is none. */
+  isWrong?: boolean
 }
 
 export interface GivenQuestion {
@@ -286,17 +288,17 @@ function once<T>(known: Map<string, Promise<T>>, key: string, make: () => Promis
 
 async function marksOf(places: Places, asker: Asker, { right }: GivenQuestion): Promise<{ marks: Mark[] } | { why: 'no_document' | 'no_text'; document: string }> {
   const marks: Mark[] = []
-  for (const { document: named, text } of right) {
+  for (const { document: named, text, isWrong = false } of right) {
     const document = await places.document(named)
     if (!document) return { why: 'no_document', document: named }
     if (text === null) {
-      marks.push({ name: document.name, title: document.title, place: '', passage: null, isRight: true })
+      marks.push({ name: document.name, title: document.title, place: '', passage: null, isRight: !isWrong })
       continue
     }
     // whoever may not read a document hears nothing about what stands in it
     const part = mayRead(document.readers, readerOf(asker)) ? (await places.parts(document)).find((one) => isSameText(text, one.text)) : undefined
     if (!part) return { why: 'no_text', document: named }
-    marks.push({ name: document.name, title: document.title, place: part.place, passage: part.text, isRight: true })
+    marks.push({ name: document.name, title: document.title, place: part.place, passage: part.text, isRight: !isWrong })
   }
   return { marks }
 }
