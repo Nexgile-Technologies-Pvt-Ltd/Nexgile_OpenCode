@@ -22158,7 +22158,7 @@
   "specs.project.activity.differenceAsked": "{{actor}} asked somebody which side of a difference is right",
   "specs.project.activity.differenceDecided": "{{actor}} decided a difference between code and documents",
   "specs.project.activity.differenceFound": "{{actor}} found a difference between code and documents",
-  "specs.project.activity.differenceGone": "{{actor}} found that a difference between code and documents is gone",
+  "specs.project.activity.differenceGone": "{{actor}} ended a difference between code and documents",
   "specs.project.activity.differenceHandedOver": "{{actor}} changed who looks after a difference between code and documents",
   "specs.project.activity.differenceMerged": "{{actor}} found that a pull request with a difference between code and documents was merged",
   "specs.project.activity.differenceReopened": "{{actor}} opened a difference between code and documents again",

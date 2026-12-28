@@ -72,6 +72,9 @@ export const SEARCH_ACTIVITY_VERBS = [
  * (`search-verbs.test.ts`).
  */
 export const SEARCH_IGNORED_VERBS = [
+  // RVW-1 and comments for members only: who may see a discussion is asked when somebody searches (a policy of the table), and its kind is no part of its text
+  'specs.comment.audience_changed',
+  'specs.comment.kind_changed',
   'specs.work_item.linked',
   'specs.work_item.unlinked',
   // WI-3: an item's Context links to other things; the item's own text does not change

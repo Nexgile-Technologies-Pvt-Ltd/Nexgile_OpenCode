@@ -523,6 +523,19 @@ describe('never twice', () => {
     }
   })
 
+  test('two checks at one moment that find other things in other documents: each its own number', async () => {
+    for (let i = 0; i < 5; i++) {
+      const s = await scene()
+      const at = commit(s.host, { [s.file]: 'const A_DAYS = 60\nconst B_DAYS = 60\n' })
+      const said = await Promise.all([
+        record(s, byPullRequest(s, { commit: at }), basket(s, { question: 'How long is A?', passages: [requirement(s)], code: [code(s, { commit: at, name: 'A_DAYS' })] })),
+        record(s, byAutomation(s, { commit: at }), basket(s, { question: 'How long is B?', passages: [design(s)], code: [code(s, { commit: at, name: 'B_DAYS' })] })),
+      ])
+      expect(said.flat().map((r) => r.is)).toEqual(['new', 'new'])
+      expect((await list(s)).map((d) => d.number).sort()).toEqual([1, 2])
+    }
+  })
+
   test('the same check twice, and one that names it twice: nothing changes', async () => {
     const s = await scene()
     const by = byPullRequest(s)
@@ -543,6 +556,11 @@ describe('never twice', () => {
     const page = await app.call(P.viewer, 'GET', path(s, '?limit=2'))
     expect((await list(s, `limit=2&cursor=${page.body.nextCursor}`)).map((d) => d.number)).toEqual([1])
     expect(await told()).toEqual([{ who: 'owner', differences: 3, number: null }])
+
+    // the next merge brings one more: its message is about that one only
+    const next = commit(s.host, { [s.file]: [...names, 'D_DAYS'].map((x) => `const ${x} = 60\n`).join('') })
+    await record(s, byPullRequest(s, { commit: next, number: 215 }), basket(s, { question: 'How long is D?', passages: [requirement(s)], code: [code(s, { commit: next, name: 'D_DAYS' })] }))
+    expect(await told()).toEqual([{ who: 'owner', differences: 1, number: 4 }])
   })
 })
 

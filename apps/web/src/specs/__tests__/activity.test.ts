@@ -271,7 +271,7 @@ describe('activityWords', () => {
     expect(['found', 'merged', 'gone', 'reopened'].map(byItself)).toEqual([
       'Nexgile found a difference between code and documents',
       'Nexgile found that a pull request with a difference between code and documents was merged',
-      'Nexgile found that a difference between code and documents is gone',
+      'Nexgile ended a difference between code and documents',
       'Nexgile opened a difference between code and documents again',
     ])
   })
