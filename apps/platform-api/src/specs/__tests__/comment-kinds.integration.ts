@@ -183,7 +183,12 @@ describe('a comment has a kind', () => {
     expect((await list(P.viewer, doc, '?kind=missing&status=resolved')).map((t) => t.id)).toEqual([threads.missing])
     expect((await w.call(P.ana, 'POST', `${threadPath(threads.missing)}/reopen`)).status).toBe(200)
     expect(await countsOf(doc)).toEqual({ contradicts: 1, missing: 1, unclear: 1, twice: 1, differs: 1 })
-    // the total is that of all documents, and a deleted spec counts nothing
+    // a document that was deleted alone, and then its whole spec, count nothing
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${doc.id}`
+    expect(await countsOf(doc)).toBeNull()
+    await w.t.admin`update spec_documents set deleted_at = null where id = ${doc.id}`
+    expect(await countsOf(doc)).not.toBeNull()
+    // the total is that of all documents
     const all = await counts(P.viewer)
     expect(all.total).toEqual(all.documents.reduce((sum, d) => Object.fromEntries(FINDING_KINDS.map((k) => [k, sum[k] + d.counts[k]])) as typeof sum, { contradicts: 0, missing: 0, unclear: 0, twice: 0, differs: 0 }))
     await w.t.admin`update specs set deleted_at = now() where id = ${doc.specId}`
