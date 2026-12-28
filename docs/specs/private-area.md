@@ -62,7 +62,8 @@ somebody else opened it, or something in the project uses it. A recording that i
 editor, a tool of an agent, and the search when it shows words of it. Its name in a list opens nothing. What a script added with a token was never one
 person's own, so it cannot be kept.
 
-The page's document in the project is deleted at once and for good, so nothing of it waits there for 30 days. The activity page of the project keeps its line
+The page's document in the project is deleted at once and for good, so nothing of it waits there for 30 days. What an agent found that
+a meeting decided goes too, unless something was made of it already, which is a use. An agent can look for it again once the meeting is published. The activity page of the project keeps its line
 that a file was added: who, when and the size, without a name.
 
 ## A private copy

@@ -7,6 +7,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { GONE_FILE, searchFor } from './support/knowledge-page.ts'
 import { addFiles, barAction, barTitle, DESK, dialogOf, expectLines, fileOf, giveName, homeOf, knowledgeShop, linesOf, md, menuOf, noWiderThanScreen, openRowMenu, rowAction, rowOf, stripOf, type KnowledgeShop } from './support/knowledge-shop.ts'
+import { cards, keepRecording, meetingShop, panelOf, putFound, uploadMeeting, WEEKLY_MEETING } from './support/meeting.ts'
 import { showTab } from './support/side-panel.ts'
 import { collabStatus, editorContent } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -300,7 +301,7 @@ test('files and folders of one\'s own, deleted and brought back; who only reads 
   await test.step('who has the view-only role of the organisation has no such place', async () => {
     const viewer = team.people[VIEWER]!.page
     await start(viewer, team, shop.path)
-    await expectLines(viewer, ['Ours', '  Prices'])
+    await expect.poll(() => linesOf(viewer)).toEqual(['Ours', '  Prices'])
     await goTo(viewer, `${shop.path}?show=mine`)
     await expect(mine(viewer)).toContainText('Only people with a role on the whole place can keep something for themselves here.')
     await expect(viewer.locator('[data-tree-add-button]')).toHaveCount(0)
@@ -340,6 +341,63 @@ test('files and folders of one\'s own, deleted and brought back; who only reads 
     await expect(barTitle(reader)).toHaveText('Slowly', { timeout: 60_000 })
     await reader.unroute('**/api/v1/**')
     await expect.poll(async () => (await linesOf(reader)).filter((line) => line.includes('Slowly'))).toEqual(['    Slowly'])
+  })
+})
+
+test('a recording that nobody opened is kept private, with what an agent found in it, and plays for the others once it is published', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { page: editor, consoleGuard: editorGuard } = team.people[EDITOR]!
+  editorGuard.allow(GONE_FILE)
+  const shop = await meetingShop(team, { [EDITOR]: 'editor' })
+  const folder = (await clientOf(team).call('specs.knowledge.project.folders.create', { params: shop.params, body: { name: 'Meetings', parentId: null } })).folder.id
+  const file = await uploadMeeting(shop, WEEKLY_MEETING)
+  await clientOf(team).call('specs.knowledge.tree.move', { params: { orgId: team.orgId, placeId: shop.project.id }, body: { item: { fileId: file }, under: { folderId: folder } } })
+  await keepRecording(shop, file, 310)
+  await putFound(shop, file, WEEKLY_MEETING)
+  const spoken = (at: Page) => fileOf(at).locator('[data-spoken-line="92"]')
+  const plays = async (at: Page) => {
+    await at.locator('[data-player-button]').click()
+    await expect(at.locator('[data-knowledge-player="playing"]')).toBeVisible()
+    await at.locator('[data-player-button]').click()
+    await expect(at.locator('[data-knowledge-player="still"]')).toBeVisible()
+  }
+
+  await test.step('Keep private stands in the bar of the new recording, beside what was decided in it', async () => {
+    await start(page, team, shop.filePath(file))
+    await expect(cards(page)).toHaveCount(4)
+    await expect(page.locator('[data-knowledge-keep-private]')).toBeVisible()
+    await expectNoSeriousViolations(page)
+  })
+
+  await test.step('it is private then: the recording plays, and nothing of it is left in the project', async () => {
+    await page.locator('[data-knowledge-keep-private]').click()
+    await expect(news(page)).toContainText(`Only you see ${WEEKLY_MEETING.file} now.`)
+    await expect(state(page)).toHaveText('Only you')
+    await expectLines(page, ['Ours', '  Meetings', 'Only you', '  My notes', `    ${WEEKLY_MEETING.file}`])
+    await expect(spoken(page)).toContainText('Take the higher number.')
+    await plays(page)
+    await expect(cards(page)).toHaveCount(0)
+    await expect(panelOf(page)).toContainText('Only you can see this file. Publish it first')
+    await expectNoSeriousViolations(page)
+    await start(editor, team, `${specsPaths.project(team.orgSlug, shop.project.key)}/knowledge`)
+    await expectLines(editor, ['Ours', '  Meetings'])
+    await expect(await searchFor(editor, 'higher number')).toHaveCount(0)
+    await goTo(editor, shop.filePath(file))
+    await expect(editor.locator('[data-knowledge-file-gone]')).toBeVisible()
+  })
+
+  await test.step('published, everybody hears it, and an agent can look for decisions again', async () => {
+    await page.locator('[data-knowledge-publish]').click()
+    await publishing(page).getByRole('radio', { name: 'Meetings' }).check()
+    await send(page).click()
+    await expect(news(page)).toContainText(`${WEEKLY_MEETING.file} is published. Everybody here can read it now.`)
+    await expect(page.locator('[data-knowledge-keep-private]')).toHaveCount(0)
+    await editor.reload()
+    await expect(spoken(editor)).toContainText('Take the higher number.', { timeout: 60_000 })
+    await plays(editor)
+    await expect(editor.locator('[data-meeting-hint="none"]')).toBeVisible()
+    await expectLines(editor, ['Ours', '  Meetings', `    ${WEEKLY_MEETING.file}`])
   })
 })
 
