@@ -165,6 +165,12 @@ describe('the work on a box', () => {
     const asks = [{ spec: 'pay', documentId: GATEWAY, component: null }, { spec: 'pay', documentId: null, component: 'pricecheck' }, { spec: 'pay', documentId: null, component: 'nobody' }]
     expect(on({ asks, work: [item(4, { spec: 'pay' })] }, 'Payment gateway', 'Price check', 'Checkout service', 'Web shop')).toEqual([['SHOP-4'], ['SHOP-4'], ['SHOP-4'], []])
   })
+  test('of a feature that the spec changes: at the boxes that the lasting design of the feature names', () => {
+    const lasting = withFeature()
+    const input = { ...lasting, documents: lasting.documents.map((d) => (d.id === FEATURE ? { ...d, scope: 'feature' as const, spec: null } : d)) }
+    const map = answer({ asks: [{ spec: 'pay', documentId: FEATURE, component: null }], work: [item(4, { spec: 'pay' })] }, { input })
+    expect(['Clearing job', 'Basket merge', 'Checkout service', 'Web shop'].map((n) => box(map, n).workCount)).toEqual([1, 1, 1, 0])
+  })
   test('what waits for a person stands first, then what an agent does; a box names five and counts all', () => {
     const places = [inDocument(WEB)]
     const work = [item(1, { places }), item(2, { places, run: 'queued' }), item(3, { places, run: 'running' }), item(4, { places, run: 'needs_you' }), item(5, { places, status: 'in_review' }), item(6, { places })]

@@ -176,7 +176,7 @@ Nothing is worked out for the map a second time: it puts what other pages know o
 
 **The work** (`work`, `workCount`): the items that are in progress or in review, and those that an agent has. An item is at the boxes of
 the pages that somebody put on it or of the difference that it puts right, else at those of its spec: the boxes that the design of the
-spec names, and the designs that its requirements or tasks link.
+spec names, or the lasting design of a feature that it changes, and the designs that its requirements or tasks link.
 
 **The tests** (`?show=tests`): of the criteria of these specs, how many are proved and how many have a test that failed, as
 [Connections](connections.md) says it of each. **What changed** (`?show=changes`): whether the text is new or says something else than

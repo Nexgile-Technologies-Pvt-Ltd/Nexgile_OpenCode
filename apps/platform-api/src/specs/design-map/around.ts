@@ -67,7 +67,7 @@ async function differencesOf(tx: OrgTx, projectId: string, me: readonly string[]
   }))
 }
 
-/** The specs whose requirements, bug report or tasks link one of the map's documents, are linked by one, or name a component. */
+/** The specs whose requirements, bug report or tasks link one of the map's documents, are linked by one, or name a component; and those that change a feature with a design of its own (MAP-4). */
 async function asksOf(tx: OrgTx, projectId: string, documents: readonly string[]): Promise<AroundAsk[]> {
   const rows = await tx.named('specs.design_map.asks')<{ spec: string; documentId: string | null; href: string | null }>`
     select distinct s.slug as spec, x.design as "documentId", x.href
@@ -82,6 +82,11 @@ async function asksOf(tx: OrgTx, projectId: string, documents: readonly string[]
       where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.href like '%/design/components/%'
     ) x join spec_documents d on d.org_id = ${tx.orgId} and d.id = x.text and d.kind in ('requirements', 'bugfix', 'tasks') and d.deleted_at is null
       join specs s on s.org_id = d.org_id and s.id = d.spec_id and s.project_id = ${projectId} and s.deleted_at is null
+    union
+    select s.slug, d.id, null from spec_documents d
+      join spec_feature_links l on l.org_id = d.org_id and l.document_id = d.design_feature_id
+      join specs s on s.org_id = l.org_id and s.id = l.spec_id and s.project_id = ${projectId} and s.deleted_at is null
+    where d.org_id = ${tx.orgId} and d.id = any(${ids(tx, documents)}) and d.design_scope = 'feature'
     limit ${ROWS}`
   return rows.map(({ spec, documentId, href }) => {
     const mention = href === null ? null : parseItemMention(href)

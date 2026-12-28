@@ -346,6 +346,19 @@ describe('the criteria of a box', () => {
     await sql`insert into requirement_scope (id, org_id, project_id, document_id, anchor, anchor_text, importance) values (${Bun.randomUUIDv7()}, ${x.A}, ${s.p.id}, ${spec.requirements}, '2', 'Pay back', 'not_now')`
     expect(box(await mapOf(s.p, '?show=tests'), 'Web shop').tests).toEqual({ criteria: 2, proved: 0, failed: 0 })
   })
+  test('also of a spec that changes a feature, at the boxes that the lasting design of the feature names', async () => {
+    const s = await aShop()
+    const spec = await x.spec(s.p, 'Keep the basket', { requirements: requirements() })
+    const make = (body: object) => x.w.call(P.editor, 'POST', `/api/v1/orgs/${x.A}/spec-projects/${s.p.id}/documents`, body)
+    const feature = (await make({ kind: 'feature', name: 'saved-basket', title: 'Saved basket' })).body.id as string
+    const design = (await make({ kind: 'system_design', name: 'saved-basket-inside', title: 'Saved basket', scope: 'feature', featureId: feature })).body.id as string
+    await sql`insert into spec_feature_links (org_id, project_id, spec_id, document_id, created_by, created_at) values (${x.A}, ${s.p.id}, ${spec.id}, ${feature}, ${P.editor.userId}, now())`
+    expect(box(await mapOf(s.p, '?show=tests'), 'Web shop').tests).toBeNull()
+    await x.write(design, '# Saved basket\n\nThe [web shop](design-web-shop.md) keeps it.\n')
+    const map = await mapOf(s.p, '?show=tests')
+    expect(map.features.map((f) => [f.feature, f.boxes])).toContainEqual(['Saved basket', [s.web]])
+    expect(box(map, 'Web shop').tests).toEqual({ criteria: 3, proved: 0, failed: 0 })
+  })
   test('while the module Tests is off the map has none, and does not offer them', async () => {
     const s = await aShop()
     await x.flag('specs.tests', false)

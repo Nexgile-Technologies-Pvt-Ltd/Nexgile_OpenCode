@@ -9,8 +9,8 @@
  *
  * **Which box a thing is about:** a place in a document is about the box that its heading names, else the one that the document is
  * about; a place in the code is about the box that names it most closely. A spec is about the boxes that its design names or
- * describes, and about those that its other documents link. An item is about the boxes of the pages that somebody put on it, and
- * of the difference that it repairs; without them about those of its spec.
+ * describes, or the lasting design of a feature that it changes (MAP-4), and about those that its other documents link. An item is
+ * about the boxes of the pages that somebody put on it, and of the difference that it repairs; without them about those of its spec.
  *
  * Pure: the same rows give the same map.
  */
@@ -43,7 +43,7 @@ export interface AroundItem {
 
 export interface AroundWork extends AroundItem, Pick<DesignMapWork, 'key' | 'title' | 'status' | 'run'> {}
 
-/** A spec whose requirements or tasks link a design document, are linked by one, or name a component. */
+/** A spec whose requirements or tasks link a design document, are linked by one, or name a component; or that changes the feature the document is about. */
 export interface AroundAsk {
   spec: string
   documentId: string | null
@@ -133,8 +133,10 @@ export function knownOf(map: SystemMap, around: MapAround = NOTHING_AROUND): Kno
   }
   for (const d of map.input.documents) if (d.scope === null && d.spec !== null) add(d.spec, boxesOf(d.id))
   const byComponent = new Map(map.boxes.flatMap((b) => (b.component === null ? [] : [[nameKey(b.component), b.id] as const])))
+  const features = new Set(map.input.documents.flatMap((d) => (d.scope === 'feature' ? [d.id] : [])))
   for (const a of around.asks) {
-    if (a.documentId !== null) add(a.spec, map.boxes.flatMap((b) => (b.own?.id === a.documentId ? [b.id] : [])))
+    // the design of a feature is about the boxes that it names, as the design of a spec is
+    if (a.documentId !== null) add(a.spec, features.has(a.documentId) ? boxesOf(a.documentId) : map.boxes.flatMap((b) => (b.own?.id === a.documentId ? [b.id] : [])))
     const named = a.component === null ? undefined : byComponent.get(nameKey(a.component))
     if (named) add(a.spec, [named])
   }
