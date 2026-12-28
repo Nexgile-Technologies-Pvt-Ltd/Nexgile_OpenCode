@@ -41,10 +41,10 @@ export function Section({ title, name, children }: { title: string; name: string
 }
 
 /** A refused decision as a notice in the page, and a lost connection as everywhere else. With `onRetry`, for what could not be read, the reason stays too. */
-export function Problem({ error, onRetry, reading = false }: { error: unknown; onRetry?: () => void; reading?: boolean }) {
+export function Problem({ error, onRetry, reading = false, problemOf = mapProblem }: { error: unknown; onRetry?: () => void; reading?: boolean; /** The words for what only this page is refused. */ problemOf?: typeof mapProblem }) {
   const { t } = useTranslation()
   if (error === null) return null
-  const problem = mapProblem(t, error)
+  const problem = problemOf(t, error)
   const isRefused = 'text' in problem
   if (!isRefused && problem.silent) return null
   if (!onRetry) return isRefused ? <Notice>{problem.text}</Notice> : <RequestError problem={problem} />

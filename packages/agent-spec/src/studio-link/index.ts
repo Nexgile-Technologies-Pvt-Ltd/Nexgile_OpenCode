@@ -16,7 +16,7 @@
  * **Every request but the first is signed** (`STUDIO_LINK_HEADERS`) with the Runtime's own key (Ed25519), over `studioLinkSignedText`: the
  * method, the path, the time, a word that is used once and the SHA-256 of the body. So a recorded request cannot be sent again or changed.
  *
- * **There are three orders and one list, and nothing else** (`StudioLinkOrder`, `StudioLinkReleases`). Studio cannot approve, stop, activate
+ * **There are four orders and one list, and nothing else** (`StudioLinkOrder`, `StudioLinkReleases`). Studio cannot approve, stop, activate
  * or read anything in a Runtime: there is no message for it. The list says which releases exist; what is installed and activated, the
  * operators of the Runtime decide. An order names a test area, and the Runtime's own settings decide whether it takes orders at all. While a
  * try runs, the person who started it answers what it asks (`said`): that reaches the made-up people of this one try, and nobody else.
@@ -32,13 +32,15 @@
  */
 import { z } from 'zod'
 import { ID_PATTERN } from '../schema/text.ts'
+import { TablesWork } from './tables.ts'
 import { StudioLinkFile, TRY_LIMITS } from './tries.ts'
 
 export { type FileAt, type PlaceOfFile, putFilesIn, takeFilesOut } from './files.ts'
+export * from './tables.ts'
 export * from './tries.ts'
 
-/** The messages of this file. 2: the order `judge`. */
-export const STUDIO_LINK_VERSION = 2
+/** The messages of this file. 2: the order `judge`. 3: the order `tables`. */
+export const STUDIO_LINK_VERSION = 3
 
 export const STUDIO_LINK_LIMITS = {
   /** How long a request stays open when there is nothing new. */
@@ -52,8 +54,9 @@ export const STUDIO_LINK_LIMITS = {
   /** Areas of a Runtime, and packages that are active in one. */
   areas: 200,
   packages: 1_000,
-  /** Roles of models of an area. */
+  /** Roles of models of an area, and its databases. */
   models: 100,
+  databases: 100,
   /** Lines of one request with numbers. A Runtime that has more sends several. */
   numbers: 1_000,
   /** Lines that Studio keeps for one Runtime and day: a package in an area is one. Five packages in each of 200 areas have room. */
@@ -129,7 +132,7 @@ export type StudioLinkPaired = z.infer<typeof StudioLinkPaired>
 // ── what a Runtime tells ─────────────────────────────────────────────────────
 
 /** What a Runtime takes, as its settings say. */
-export const STUDIO_LINK_TAKES = ['releases', 'try', 'tests'] as const
+export const STUDIO_LINK_TAKES = ['releases', 'try', 'tests', 'tables'] as const
 export type StudioLinkTakes = (typeof STUDIO_LINK_TAKES)[number]
 
 export const StudioLinkArea = z.object({
@@ -143,6 +146,8 @@ export const StudioLinkArea = z.object({
   models: z.array(z.object({ role: Id, model: z.string().max(2_048) })).max(L.models).optional(),
   /** A try can begin with a file, and a question of it can be answered with one. Only of an area for tests. */
   files: z.boolean().optional(),
+  /** The connections of an area for tests to databases that are there for tests, when the settings take the order `tables`. */
+  databases: known(Id, L.databases).optional(),
 })
 export type StudioLinkArea = z.infer<typeof StudioLinkArea>
 
@@ -293,11 +298,13 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
       known: z.string().optional(),
     })).min(1).max(L.judgeAnswers),
   }),
+  /** What is in a test database, for the entries of the business map about its tables (DAT-4). Nobody runs a package for it. */
+  z.object({ do: z.literal('tables'), ...order, connection: Id, work: TablesWork }),
 ])
 export type StudioLinkOrder = z.infer<typeof StudioLinkOrder>
 export type StudioLinkOrderKind = StudioLinkOrder['do']
 /** What the settings of a Runtime have to take for an order of this kind: one of these. */
-export const STUDIO_LINK_TAKEN_AS = { try: ['try'], tests: ['tests'], judge: ['tests', 'try'] } as const satisfies Record<StudioLinkOrderKind, readonly StudioLinkTakes[]>
+export const STUDIO_LINK_TAKEN_AS = { try: ['try'], tests: ['tests'], judge: ['tests', 'try'], tables: ['tables'] } as const satisfies Record<StudioLinkOrderKind, readonly StudioLinkTakes[]>
 export const takesOrder = (takes: readonly string[], kind: StudioLinkOrderKind): boolean => STUDIO_LINK_TAKEN_AS[kind].some((one) => takes.includes(one))
 
 export const StudioLinkNews = z.object({

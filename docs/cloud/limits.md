@@ -1686,6 +1686,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.store.takeBack` (DELETE /api/v1/orgs/:orgId/studio/store/:entryId/versions/:number) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
 | `studio.store.use` (POST /api/v1/orgs/:orgId/studio/store/use) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
 | `studio.store.withdraw` (POST /api/v1/orgs/:orgId/studio/store/:entryId/withdraw) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
+| `studio.tables.ask` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/databases/work) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-4 |
+| `studio.tables.asked` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/questions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-4 |
+| `studio.tables.places` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/databases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-4 |
+| `studio.tables.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/databases/work/:workId/stop) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-4 |
+| `studio.tables.work` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/databases/work/:workId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-4 |
 | `studio.tests.cases` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/cases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.createSet` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.decide` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/cases/:caseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
@@ -2927,6 +2932,7 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Answers that people mark for a judge, and what they have together | judge | 200 and 5 MiB | — | 422 `limit_reached` (`details.limit`: `studio_judge_answers` or `studio_judge_answer_bytes`) | QUA-1 |
 | Characters of such an answer, and of each text that belongs to it | text | 100,000 | — | 400 `validation_failed` | QUA-1 |
 | Measurements of a judge that are kept, and how often it looks at each answer in one of them | judge; measurement | 20; 10 | — | the oldest measurement goes; 400 `validation_failed` | QUA-1 |
+| Tables that Studio asks a Runtime to draft at once, entries that one check in a database is about, and how long the last draft is offered again | request; request; person and project | 200; 2,000; 24 h | — | 400 `validation_failed`; 422 `limit_reached` (`studio_tables_checked`); the draft is made again | DAT-4 |
 | Locks that hold at the same time in a project of Studio, and those that ended and are kept | project | 50 and 200 | — | 422 `limit_reached` (`details.limit`: `studio_locks`); of those that ended the oldest go | ORG-4 |
 | Characters of the reason of a lock, and of the words of whoever asks to unlock | request | 200 each | — | 400 `validation_failed` | ORG-4 |
 | Time until a lock ends by itself, when it has an end | request | 366 days | — | 400 `validation_failed` | ORG-4 |

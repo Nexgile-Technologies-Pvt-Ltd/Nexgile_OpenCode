@@ -13,7 +13,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { EntryKind } from '@nexgile/agent-ontology'
-import { changeContent, contentTextOrNull, type Actor, type EntryContent, type MapEntry } from '@nexgile/agent-ontology/entry'
+import { changeContent, contentTextOrNull, KNOWN_ANSWER, type Actor, type EntryContent, type MapEntry } from '@nexgile/agent-ontology/entry'
 import { filePath, partOfPath, type PartName } from '@nexgile/agent-spec/schema'
 import { ApiError } from '../../http/errors.ts'
 import type { ProjectRow } from '../projects/store.ts'
@@ -151,6 +151,34 @@ export async function approvedHere(tx: OrgTx, project: Parameters<typeof holdMap
     ;((await isApprovedHere(row)) ? approved : notApproved).push(fileOf(kind, content.id))
   }
   return { approved, notApproved }
+}
+
+/** The numbers with one meaning whose right answer somebody knows, and what the last checks of each as it is now said about it. */
+export interface KnownAnswers {
+  /** What came out in the place of the known answer. */
+  wrong: { id: string; title: string; note: string }[]
+  /** Nobody has compared them since they were changed, or their database could not be asked. */
+  unchecked: number
+  total: number
+  /** The oldest of the comparisons. Null: there is none. */
+  at: string | null
+}
+
+/** For a release (DAT-4). The map holds the newest version already: `approvedHere` is asked first. */
+export async function knownAnswersHere(tx: OrgTx, projectId: string): Promise<KnownAnswers> {
+  const found: KnownAnswers = { wrong: [], unchecked: 0, total: 0, at: null }
+  for (const { entry, inPackage, removed, digest } of await readEntries(tx, projectId)) {
+    if (!inPackage || removed || entry.kind !== 'number' || entry.content.known === undefined) continue
+    found.total++
+    const { checks } = entry
+    const results = checks?.digest === digest ? checks?.results : undefined
+    // a number that cannot be worked out at all gives no answer, also not the known one
+    const result = results?.find(({ outcome }) => outcome === 'failed') ?? results?.find(({ name }) => name === KNOWN_ANSWER)
+    if (!checks || !result || result.outcome === 'not_run') { found.unchecked++; continue }
+    if (found.at === null || checks.at < found.at) found.at = checks.at
+    if (result.outcome === 'failed') found.wrong.push({ id: entry.content.id, title: entry.content.title ?? entry.content.id, note: result.note ?? '' })
+  }
+  return found
 }
 
 /** 404 for an entry that the map does not have. */

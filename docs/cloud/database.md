@@ -1833,6 +1833,8 @@ The base tables:
 - `0467_work_item_run_tries.sql` (CWK-4, [../specs/run-in-cloud.md](../specs/run-in-cloud.md#how-your-application-is-started)) adds `work_item_run_tries`
   on the tenant convention, with `area_limit`: how the change of a cloud run was tried out in the running application, the last time of
   each round, with a result, a sentence and the second of the recording for each "Done when" line; gone with its run. Expand only.
+- `0468_studio_tables_orders.sql` (DAT-4, [../agents/connect-studio.md](../agents/connect-studio.md)) adds the order `tables`: a connected Runtime lists,
+  drafts and checks what is in a test database.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

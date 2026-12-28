@@ -1204,8 +1204,8 @@ audit rows until retention or OPS-07 removes them.
 | `studio.runtime.paired` | `studio_runtime` | `version`, `again` |  | The Runtime in the customer's network used the code and gave its public key. From then on its signed requests are heard (`again`: it took the place of another one). |
 | `studio.runtime.key_taken_back` | `studio_runtime` | `paired` |  | A person took the key of a Runtime back: nothing that it signs is heard any more. It goes on working in its network (`paired`: a Runtime was connected; otherwise only its unused code went). |
 | `studio.runtime.deleted` | `studio_runtime` | `paired` |  | A person removed a Runtime from Studio, with the numbers that it had told and its orders. |
-| `studio.runtime.ordered` | `studio_runtime` | `kind`, `orderId`, `projectId`, `version` |  | A person let a Runtime run a version of a project in a test area: one try of it, its tests, or a judge that looks at marked answers. |
-| `studio.runtime.order_stopped` | `studio_runtime` | `kind`, `orderId` |  | A person stopped a try, a test run or the measuring of a judge that a Runtime had not ended. |
+| `studio.runtime.ordered` | `studio_runtime` | `kind`, `orderId`, `projectId`, `version` |  | A person let a Runtime run a version of a project in a test area: one try of it, its tests, a judge that looks at marked answers, or a look into a test database (`tables`). |
+| `studio.runtime.order_stopped` | `studio_runtime` | `kind`, `orderId` |  | A person stopped a try, a test run, the measuring of a judge or a look into a test database that a Runtime had not ended. |
 | `studio.store.put_in` | `studio_store_entry` | `number`, `projectId`, `version`, `files`, `sizeBytes` |  | A person put a version of a project in the app store of the organisation, where it waits for its approval. |
 | `studio.store.decided` | `studio_store_entry` | `number`, `decision` |  | An owner or admin approved a version in the app store, so that everybody in the organisation sees it, or refused it. |
 | `studio.store.taken_back` | `studio_store_entry` | `number` |  | A person took a version that was not approved out of the app store again. |

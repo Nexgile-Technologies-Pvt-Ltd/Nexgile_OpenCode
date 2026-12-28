@@ -2,11 +2,14 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { bytesOfDraft, unreadableBecause, valueOfFile } from '@nexgile/agent-spec/files'
-import type { StudioMapEntry } from '@nexgile/platform-client'
+import type { StudioAsked, StudioMapEntry } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { hasPlace, placeWords, valueGroups, withNewValues, type EntryValue, type NewValue, type UnsavedChange, type ValuePath } from './change-values'
 import { fieldLabel } from './entry-words'
+import type { StudioClient } from '../home-store'
 import { FIELD, LABEL } from './parts'
+import { AskedForm, drawnFields } from './questions/AskedForm'
+import { cleaned } from './questions/form-parts'
 
 type Content = Readonly<Record<string, unknown>>
 
@@ -21,6 +24,10 @@ export interface ChangeFormProps {
   first?: UnsavedChange | null
   /** The field that the person came for, which gets the focus. */
   about?: { field: string | null } | null
+  /** The tables and numbers beside it, for the forms of a table that agents may ask and of a number. Missing while that part of Studio is off. */
+  asked?: StudioAsked | null
+  client?: StudioClient
+  params?: { orgId: string; projectId: string }
   /** The entry says something else than when they wrote it. */
   isOlder?: boolean
   /** What stands in the form and not in the entry. Null: nothing. */
@@ -34,7 +41,7 @@ export interface ChangeFormProps {
 const keyOf = (path: ValuePath) => path.map((name) => encodeURIComponent(String(name).toWellFormed())).join('/')
 const NOTHING: UnsavedChange = { whole: null, values: [], text: null }
 
-export function ChangeForm({ entry, busy, first, about = null, isOlder = false, onWrite, onSave, onCancel }: ChangeFormProps) {
+export function ChangeForm({ entry, busy, first, about = null, asked, client, params, isOlder = false, onWrite, onSave, onCancel }: ChangeFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const fits = (one: NewValue) => hasPlace(first?.whole ?? entry.content, one)
@@ -42,7 +49,9 @@ export function ChangeForm({ entry, busy, first, about = null, isOlder = false, 
   const [leftOut] = useState(() => first?.values.filter((one) => !fits(one)) ?? [])
   const { content, wrong } = useMemo(() => withNewValues(whole ?? entry.content, written), [whole, entry.content, written])
   const [problems, setProblems] = useState<string[]>([])
-  const groups = useMemo(() => valueGroups(entry.kind, content), [entry.kind, content])
+  const hasForm = asked !== undefined && client !== undefined && params !== undefined
+  const drawn = drawnFields(entry.kind, content, hasForm)
+  const groups = useMemo(() => valueGroups(entry.kind, content), [entry.kind, content]).filter(({ field }) => !drawn.has(field))
   const file = entry.file
 
   const form = useRef<HTMLFormElement>(null)
@@ -100,7 +109,7 @@ export function ChangeForm({ entry, busy, first, about = null, isOlder = false, 
   const save = (approve: boolean) => {
     if (wrong.length > 0) return document.getElementById(`${id}-${keyOf(wrong[0]!)}`)?.focus()
     const next = read()
-    if (next) onSave({ ...next }, approve)
+    if (next) onSave(hasForm && text === null ? cleaned(next) : { ...next }, approve)
   }
 
   const input = (path: ValuePath, value: EntryValue['value'], label: string, more: { type?: 'date'; hint?: string; long?: boolean } = {}) => {
@@ -154,6 +163,7 @@ export function ChangeForm({ entry, busy, first, about = null, isOlder = false, 
             {input(['valid', 'from'], day(valid?.from), t('studio.map.change.from'), { type: 'date' })}
             {input(['valid', 'until'], day(valid?.until), t('studio.map.change.until'), { type: 'date', hint: t('studio.map.change.untilHint') })}
           </div>
+          {hasForm && <AskedForm kind={entry.kind} content={content} disabled={busy} asked={asked} client={client} params={params} onChange={(next) => write({ whole: next, values: written.filter((one) => wrong.some((path) => keyOf(path) === keyOf(one.path))), text: null })} />}
           {groups.map(({ field, values }) => (values.length === 1 && values[0]!.path.length === 1 ? input(values[0]!.path, values[0]!.value, fieldLabel(t, entry.kind, field)) : (
             <details key={field} open={values.length <= SHORT_GROUP || undefined} className="min-w-0 rounded-md border border-border p-3" data-change-group={field}>
               <summary className="cursor-pointer rounded-sm text-label font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{fieldLabel(t, entry.kind, field)}</summary>

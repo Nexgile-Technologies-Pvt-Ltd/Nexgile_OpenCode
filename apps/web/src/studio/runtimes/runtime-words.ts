@@ -87,7 +87,7 @@ export function troubleLines(t: TFunction, troubles: readonly { code: string; co
 }
 
 const TAKES: Readonly<Record<StudioRuntime['takes'][number], string>> = {
-  releases: 'studio.runtimes.takes.releases', try: 'studio.runtimes.takes.try', tests: 'studio.runtimes.takes.tests',
+  releases: 'studio.runtimes.takes.releases', try: 'studio.runtimes.takes.try', tests: 'studio.runtimes.takes.tests', tables: 'studio.runtimes.takes.tables',
 }
 export const takesWords = (t: TFunction, takes: StudioRuntime['takes']): string[] => takes.map((one) => t(TAKES[one]))
 

@@ -3,15 +3,16 @@
  * any more. Only for who has the right to; everybody else sees the entry without these. What they wrote and did not send is there again when
  * they come back to the entry, also when it says something else by then.
  */
-import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode } from 'react'
+import { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { STUDIO_MAP_LIMITS, type StudioMapDecide, type StudioMapEntry } from '@nexgile/platform-client'
+import { STUDIO_MAP_LIMITS, type StudioAsked, type StudioMapDecide, type StudioMapEntry } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { StudioClient } from '../home-store'
 import { isGroup, isText, keepUnsent, unsentOf } from '../unsent'
 import { ChangeForm } from './ChangeForm'
 import { isUnsavedChange, type UnsavedChange } from './change-values'
-import { waits } from './map-store'
+import { approveWords } from './entry-words'
+import { canApprove, waits } from './map-store'
 import { isChosenOwner, NOBODY, OwnerChoice, ownerOf, type ChosenOwner } from './OwnerChoice'
 import { FIELD, LABEL } from './parts'
 import { unsentAbout } from './place'
@@ -41,6 +42,10 @@ export interface DecisionsProps {
   projectId: string
   /** Roles that other entries of this map belong to. */
   roles: readonly string[]
+  /** The tables and numbers beside it. Missing while that part of Studio is off. */
+  asked?: StudioAsked | null
+  /** The button that approves stands above, beside the name of the entry. */
+  hasApprove?: boolean
   onDecide(body: StudioMapDecide): void
   /** Saves a change, and approves it when the person wants that. */
   onChange(content: Record<string, unknown>, approve: boolean): void
@@ -102,16 +107,16 @@ export interface DecisionsHandle {
   change(field: string | null): void
 }
 
-export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function Decisions({ entry, sending, client, orgId, projectId, roles, onDecide, onChange, onLater }, handle) {
+export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function Decisions({ entry, sending, client, orgId, projectId, roles, asked, hasApprove = false, onDecide, onChange, onLater }, handle) {
   const { t } = useTranslation()
   const id = useId()
   const { revision, state, rejectMeans } = entry
   const busy = sending !== null
   const inUse = entry.approved !== null
-  const canApprove = entry.blocks.length === 0 && entry.digest !== null
   const mayStop = inUse && state !== 'outdated'
-  const mayNote = waits(entry) && canApprove
+  const mayNote = canApprove(entry)
   const place = unsentAbout(projectId, entry)
+  const params = useMemo(() => ({ orgId, projectId }), [orgId, projectId])
   const [unsent, setUnsent] = useState(() => {
     const kept = unsentOf(place, isUnsent)
     // somebody else may have decided meanwhile, so that there is nothing to approve or to stop
@@ -154,11 +159,7 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
   }
   const buttons = (
     <div className="flex min-w-0 flex-wrap items-center gap-2 [&>button]:min-h-9 [&>button]:max-w-full [&>button]:max-sm:grow">
-      {mayNote && (
-        <PrimaryButton onClick={approve} disabled={busy} data-decide="approve">
-          {entry.approvals.needed > 1 ? t('studio.map.decide.approveOf', { at: entry.approvals.given.length + 1, of: entry.approvals.needed }) : t('studio.map.decide.approve')}
-        </PrimaryButton>
-      )}
+      {mayNote && !hasApprove && <PrimaryButton onClick={approve} disabled={busy} data-decide="approve">{approveWords(t, entry)}</PrimaryButton>}
       <SecondaryButton onClick={() => show('change')} disabled={busy} data-open="change">{t('studio.map.decide.change')}</SecondaryButton>
       <SecondaryButton className="text-destructive" onClick={() => show('reject')} disabled={busy} data-open="reject">{t(rejectMeans === 'back' ? 'studio.map.decide.rejectChange' : waits(entry) ? 'studio.map.decide.reject' : 'studio.map.decide.takeOut')}</SecondaryButton>
       <SecondaryButton onClick={() => show('give')} disabled={busy} data-open="give">{t('studio.map.decide.give')}</SecondaryButton>
@@ -172,7 +173,7 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
       {open === null && buttons}
       {isOlder && open !== null && open !== 'change' && <Notice tone="info"><span data-written-before="">{t('studio.map.decide.older')}</span></Notice>}
       {open === 'change' && (
-        <ChangeForm entry={entry} busy={busy} first={unsent?.open === 'change' ? unsent.change : null} about={about} isOlder={isOlder} onWrite={(change) => keep(change && { open, change })} onSave={onChange} onCancel={cancel} />
+        <ChangeForm entry={entry} busy={busy} first={unsent?.open === 'change' ? unsent.change : null} about={about} asked={asked} client={client} params={params} isOlder={isOlder} onWrite={(change) => keep(change && { open, change })} onSave={onChange} onCancel={cancel} />
       )}
       {open === 'give' && <Give entry={entry} client={client} orgId={orgId} roles={roles} busy={busy} isAgain={unsent !== null} first={unsent?.open === 'give' ? unsent : NOT_GIVEN} onWrite={(given) => keep(given && { open, ...given })} onGive={(owner, words) => onDecide({ decision: 'give', revision, owner, note: words })} onCancel={cancel} />}
       {open === 'note' && (

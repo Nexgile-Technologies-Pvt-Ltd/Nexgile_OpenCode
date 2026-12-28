@@ -6,7 +6,7 @@ import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { ApprovalMailSchema } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
-import type { StudioMapKind } from '@nexgile/platform-client'
+import type { StudioMapEntry, StudioMapKind } from '@nexgile/platform-client'
 import { i18n } from '@nexgile/shared/i18n'
 import * as v from '../changes/values'
 import type { Phrase, Speaker } from '../changes/values'
@@ -195,6 +195,9 @@ export const valueWords = (t: TFunction, value: unknown): string => written(v.an
 
 /** What people call it, or else its id. */
 export const entryName = ({ title, id }: { title: string | null; id: string }): string => written(title?.trim() || id)
+
+/** The button of an approval, with its number where one person is not enough. */
+export const approveWords = (t: TFunction, { approvals: { needed, given } }: Pick<StudioMapEntry, 'approvals'>): string => (needed > 1 ? t('studio.map.decide.approveOf', { at: given.length + 1, of: needed }) : t('studio.map.decide.approve'))
 
 /** The checks of docs/agents/map-checks.md, by the name that a result has. */
 export const CHECK_WORDS = {

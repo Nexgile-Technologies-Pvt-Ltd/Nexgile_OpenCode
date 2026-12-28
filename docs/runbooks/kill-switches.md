@@ -2780,11 +2780,17 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   package that uses it can still be opened, checked, released and run: what a Runtime does is switched in that Runtime
   (`areas.<id>.features`).
 - **Back on**: `set studio.gaps.cht --enabled true` (with the earlier `--percent` or allow-list).
-- **`studio.gaps.cnx`** (epic CNX, #1966) gates the routes `studio.map.serviceFile`, `studio.map.source` and
-  `studio.map.compare`, and the web app shows "Take in a service" in the business map only while it is on. Take it away when
+- **`studio.gaps.cnx`** (epic CNX, #1966) gates the routes `studio.map.serviceFile` and `studio.map.source`, and
+  `studio.map.compare` as long as `studio.gaps.dat` is off too, and the web app shows "Take in a service" in the business map only while it is on. Take it away when
   Studio asks hosts at addresses that people type and that harms somebody, or when the page takes in what it should not. An
   open page of it then says "This feature is turned off for now." **Keeps working**: every entry that was taken in, its
   review and its approval, and the commands `draft-map` and `nexgile-adk map draft` with "A file for the map".
+- **`studio.gaps.dat`** (epic DAT, #1965) gates every route whose id begins with `studio.tables.`
+  ([questions about data](../agents/questions.md#in-studio)). While it is off, the business map has no "Tables and numbers", no "Draft from the
+  database" and no "Compare with the database now", and no release asks whether the known answers of numbers are still right. Take it away when
+  Runtimes are asked too much of their databases, or when drafts of databases show what they should not. **Keeps working**: every table and
+  number that is in the map or in a package, its review and its approval, the command `map draft --from-sql`, and what a Runtime
+  was asked already: its answer is kept and goes after 30 days.
 - **`studio.gaps.fil`** (epic FIL, #1967) gates every route whose id begins with `studio.tryFiles.`
   ([files to try a draft with](../agents/try-a-draft.md#files)), and a try or an answer to one that has a file. Take it away when the files
   that people hand in fill the storage or harm somebody. The page then has a field for text in the place of a file, as before. **Keeps working**: a

@@ -11,6 +11,7 @@ import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
+import { testDatabases } from './studio-tables.ts'
 import type { TelemetryPart } from './telemetry-part.ts'
 import { hasFeature } from './features.ts'
 import { modelsIn } from './tries-part.ts'
@@ -20,7 +21,7 @@ import { VERSION } from './version.ts'
 export function createStudio({ settings, areaSettings, store, network, releases, runners, clock, log, health }: { settings: Settings; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
   if (!settings.studio) return null
   return new StudioLink({
-    store, clock, health, runners, keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map(({ id, forTests }) => ({ id, forTests, files: hasFeature(settings, id, 'files'), get models() { return modelsIn(areaSettings, id) } })), takes: settings.studio.orders,
+    store, clock, health, runners, keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map((area) => ({ id: area.id, forTests: area.forTests, files: hasFeature(settings, area.id, 'files'), databases: testDatabases(area), get models() { return modelsIn(areaSettings, area.id) } })), takes: settings.studio.orders,
     agentsOf: async (area) => (await releases.inUse(area, { active: true })).flatMap(({ manifest, agents }) => Object.keys(agents).map((agent) => ({ package: manifest.name, agent }))),
     async onTakenBack(digests) {
       for (const { id: area } of settings.areas) for (const release of await releases.takeBack(area, digests)) log.warn('release_taken_back', { area, release: release.id, package: release.package, version: release.version })

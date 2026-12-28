@@ -81,6 +81,7 @@ import { createSearch, type SearchOptions } from './search-part.ts'
 import { createKnowledge } from './knowledge-part.ts'
 import { createStudio, studioPart } from './studio-part.ts'
 import { createStudioJudging } from './studio-judging.ts'
+import { createStudioTables } from './studio-tables.ts'
 import { createStudioTests } from './studio-tests.ts'
 import { telemetryPart } from './telemetry-part.ts'
 import { createTries } from './tries-part.ts'
@@ -389,7 +390,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { part: triesPart, tries } = createTries({ settings, areaSettings, store, keys: settings.encryptionKeys, record, engine, content, approvals, questions, files, workflows, systems: trySystems, budgets, clock, log }, options.tryTimes)
     const tests = createStudioTests({ settings, env, log, fileOf: (release, signal) => studio!.fileForOrder(release, signal) })
     const studio: StudioLink | null = createStudio({
-      settings, areaSettings, store, network, releases, clock, log, runners: { try: tries.run, ...(tests && { tests }), judge: createStudioJudging({ areaSettings, models, content: contentRules, log }) },
+      settings, areaSettings, store, network, releases, clock, log, runners: { try: tries.run, ...(tests && { tests }), judge: createStudioJudging({ areaSettings, models, content: contentRules, log }), tables: createStudioTables({ settings, areaSettings, connectors, models, content: contentRules, clock, log }) },
       async health() {
         const { ready, parts: states } = await readiness(runtime)
         return { ready, parts: Object.entries(states).filter(([, state]) => state !== 'ok').map(([name]) => name) }

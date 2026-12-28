@@ -197,7 +197,7 @@ export type StudioTestRun = z.infer<typeof StudioTestRun>
 // ── what a release needs ─────────────────────────────────────────────────────
 
 /** In the order in which a page shows them. `key` is needed for the signature and not for a request. */
-export const STUDIO_RELEASE_NEEDS = ['check', 'map', 'tests', 'number', 'owners', 'second_person', 'key'] as const
+export const STUDIO_RELEASE_NEEDS = ['check', 'map', 'known_answers', 'tests', 'number', 'owners', 'second_person', 'key'] as const
 export type StudioReleaseNeedCode = (typeof STUDIO_RELEASE_NEEDS)[number]
 
 const need = <C extends StudioReleaseNeedCode, T extends z.ZodRawShape>(code: C, more: T) =>
@@ -212,6 +212,14 @@ export const StudioReleaseNeed = z.discriminatedUnion('code', [
   }),
   /** Every entry of the business map was approved in Studio, for exactly what its file says. */
   need('map', { /** The files of those that wait, the first ones. */ waiting: z.array(z.string()).max(L.entries), left: Count, total: Count }),
+  /**
+   * The numbers with one meaning still give the answer that somebody knows to be right (DAT-4, docs/agents/questions.md). Only for a package
+   * that has such numbers. `wrong`: those that no longer do, the first ones, with what came out. `unchecked`: nobody has compared them as they
+   * are now, which stops nothing. `at`: the oldest of the comparisons.
+   */
+  need('known_answers', {
+    wrong: z.array(z.strictObject({ id: z.string(), title: z.string(), note: z.string() })).max(L.findings), left: Count, unchecked: Count, total: Count, at: Timestamp.nullable(),
+  }),
   /** The newest test report about these files proves them. */
   need('tests', { reasons: z.array(Reason).max(20) }),
   /**

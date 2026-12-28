@@ -1,6 +1,7 @@
 /** Where the objects of a map lie: their tables in a database, as that one describes them now. */
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import type { EntryContent } from '../entry/entry.ts'
+import { rowsNote } from '../entry/rows-note.ts'
 import { databaseEvidence, findNeeded, tablesNeeded, type DatabaseNow } from '../evidence/database.ts'
 import { placeOf, type DatabaseReader, type TableDescription } from '../from-sql/describe.ts'
 import { failed, fieldsAt, namesIn, notRun, passed, type Checked } from './look.ts'
@@ -41,6 +42,10 @@ export async function tablesOf(reader: DatabaseReader, objects: readonly EntryCo
   return new Map(objects.map((object) => [object.id, tableAt(object, now, why)]))
 }
 
+/** Who lets agents ask a table wants to know how much there is to ask. */
+const rowsIn = ({ questions }: EntryContent, table: TableDescription | null): string | undefined =>
+  typeof questions === 'object' && questions !== null && table !== null && table.rows.count !== null ? rowsNote(table.rows.count, table.rows.how === 'statistics') : undefined
+
 function tableAt(object: EntryContent, now: DatabaseNow, why: ReadonlyMap<string, string>): TableAt {
   const written = tableOf(object)
   if (written === undefined) return { result: notRun('table', 'This object does not say in which table it lies.'), table: null }
@@ -54,5 +59,5 @@ function tableAt(object: EntryContent, now: DatabaseNow, why: ReadonlyMap<string
   if (!look.ok) return { result: notRun('table', look.why), table: null }
   const { missing, wrong } = look.evidence
   const says = [...missing.map(({ what }) => `${what[0]!.toUpperCase()}${what.slice(1)} is not there.`), ...wrong.map(({ text }) => text)]
-  return says.length > 0 ? { result: failed('table', [], says.slice(0, 10).join(' ')), table: null } : { result: passed('table'), table }
+  return says.length > 0 ? { result: failed('table', [], says.slice(0, 10).join(' ')), table: null } : { result: passed('table', [], rowsIn(object, table)), table }
 }

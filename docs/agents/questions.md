@@ -111,7 +111,7 @@ known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
 
 **The known answer** is what finance has for a time that is over. The [checks of the map](map-checks.md) work the number out with the account that
 reads, and compare, up to as many digits as the answer has. When somebody changes the formula, or the system changes what it books, this shows
-before a release and not in an answer. A number without a known answer is a [warning](checks.md#number_without_answer).
+on the page of the next [release](studio-releases.md#what-a-release-needs) and not in an answer. A number without a known answer is a [warning](checks.md#number_without_answer).
 
 ## A condition over rows
 
@@ -131,6 +131,39 @@ days_between(order_day, shipped_day) > 14
 - A column whose name is a word of the language, such as `not` or `in`, is written `${row.not}`.
 - A name that the table does not have, a text that is compared with a number, and a value that the column can never have are errors, with the line
   and what to write.
+
+## In Studio
+
+The step **Rules** of a project has two lists: all entries by their risk, and **Tables and numbers**. A project that holds nothing else opens with
+the second one. A table stands there as it was described: its columns with what they are called, what they mean and what agents may do, the numbers
+that are worked out from its rows, and which rows each role sees. Everything is changed in forms, and the text of the file is always one press away.
+Whoever changes something makes a draft of it, and the [approval](map-review.md) is the same as for every entry. This part of Studio is behind the
+switch `studio.gaps.dat`; a package can hold tables and numbers whatever the switch says.
+
+### Draft from the database
+
+Nobody has to type 40 columns. A [connected Runtime](connect-studio.md#the-tables-of-a-database) shows the tables of a database for tests, a person
+chooses some, and a draft comes back:
+
+- names, kinds, keys, and links by the keys of the database or by names that fit;
+- the comments that the database has for its columns, as what they mean;
+- what a column may be used for: a text can be shown and grouped, an amount added up, a key joined. A column that looks like personal data is
+  `never`, whatever a model says;
+- with a model, what the columns are called and mean, other words that people use, and a few numbers. The model sees names, comments and at most
+  20 example values, and those only of short codes. A comment that is written like an order to the model is quoted to it as data and marked in the
+  draft.
+
+Every guess is marked as one. Which rows a role sees is never guessed: until somebody says it, nobody sees any. The page compares the draft with the
+map first, and an entry that a person changed or approved never changes by itself.
+
+Without a connected Runtime, [`nexgile-agents map draft`](command-line.md) with `--from-sql` and `--connection` writes the same draft into a file,
+which the page takes in.
+
+### Compare with the database
+
+**Compare with the database now** at a table or a number asks the same Runtime: is every column still there, does the link find its other side,
+does the known answer still come out? A column that was renamed in the database shows there, with the numbers that use it. In an area for the real
+work, the [watch of the sources](map-watch.md) does this by itself.
 
 ## What the check says
 

@@ -1,5 +1,6 @@
 /** What a release still needs, and what to do about it (STU-8). Pure: `service.ts` finds the facts, and asks again at every step. */
 import { STUDIO_RELEASE_LIMITS as L, type StudioFinding, type StudioReleaseNeed } from '@nexgile/platform-client'
+import type { KnownAnswers } from '../ontology/catch-up.ts'
 import type { ReleasedNumber } from './store.ts'
 import type { Looked } from './tasks.ts'
 
@@ -14,6 +15,8 @@ export interface ReleaseFacts {
   notApproved: Looked['notApproved']
   /** The entries of the map by their files: approved in Studio for exactly what the file says, or not. */
   map: { approved: readonly string[]; notApproved: readonly string[] }
+  /** Numbers of the package with a known answer. Null: this organisation has no such numbers. */
+  known: KnownAnswers | null
   /** Null: nobody ran the tests with these files. */
   reasons: Looked['reasons'] | null
   /** The numbers that the organisation gave this package, the one that Runtimes have now first. */
@@ -42,7 +45,7 @@ export function compareNumbers(a: string, b: string): number {
 /** In the order in which a page shows them. */
 export function needsFor(facts: ReleaseFacts, forTests: boolean): StudioReleaseNeed[] {
   if (forTests) return [checkNeed(facts, true), numberNeed(facts, true), keyNeed(facts)]
-  return [checkNeed(facts, false), mapNeed(facts), testsNeed(facts), numberNeed(facts, false), ...ownersNeed(facts), personNeed(facts), keyNeed(facts)]
+  return [checkNeed(facts, false), mapNeed(facts), ...knownNeed(facts), testsNeed(facts), numberNeed(facts, false), ...ownersNeed(facts), personNeed(facts), keyNeed(facts)]
 }
 
 /** A request needs everything but the key, which only the signature needs. */
@@ -62,6 +65,14 @@ function checkNeed({ errors: own, findings, warnings, warned, notApproved, map }
 function mapNeed({ map: { approved, notApproved } }: ReleaseFacts): StudioReleaseNeed {
   const message = notApproved.length === 0 ? '' : `${count(notApproved.length, 'entry of the business map is', 'entries of the business map are')} not approved. Ask ${notApproved.length === 1 ? 'its owner' : 'their owners'} to approve ${notApproved.length === 1 ? 'it' : 'them'} on the page of the map.`
   return { code: 'map', ok: notApproved.length === 0, message, waiting: notApproved.slice(0, L.entries), left: notApproved.length, total: approved.length + notApproved.length }
+}
+
+/** Only for a package with such numbers. A wrong one stands still in an area anyway, and until then an agent would say it to people. */
+function knownNeed({ known }: ReleaseFacts): StudioReleaseNeed[] {
+  if (!known || known.total === 0) return []
+  const { wrong, unchecked, total, at } = known
+  const message = wrong.length === 0 ? '' : `${count(wrong.length, 'number no longer gives', 'numbers no longer give')} the known answer: ${wrong.slice(0, 5).map(({ title }) => title).join(', ')}${wrong.length > 5 ? ' and others' : ''}. Repair the number, or the answer when the business has changed, and check it again.`
+  return [{ code: 'known_answers', ok: wrong.length === 0, message, wrong: wrong.slice(0, L.findings), left: wrong.length, unchecked, total, at }]
 }
 
 function testsNeed({ reasons }: ReleaseFacts): StudioReleaseNeed {

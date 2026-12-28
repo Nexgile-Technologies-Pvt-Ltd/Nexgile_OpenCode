@@ -14,14 +14,22 @@ export interface MapFilters {
 }
 export const NO_FILTERS: MapFilters = { state: 'open', kind: null, risk: null, owner: null, source: null, search: '' }
 
-/** Beside an entry: several entries that are approved together, a file with drafts or with results of checks, a service that is taken in, and who decided about how many. */
-export const MAP_PAGES = ['together', 'drafts', 'service', 'people'] as const
+/** Beside an entry: several entries that are approved together, a file with drafts or with results of checks, a service or a database that is taken in, a number that is written, and who decided about how many. */
+export const MAP_PAGES = ['together', 'drafts', 'service', 'database', 'number', 'people'] as const
 export type MapPage = (typeof MAP_PAGES)[number]
+
+/** What the list shows: every entry by its risk, or the tables and numbers that agents may be asked about (DAT-4). */
+export const MAP_VIEWS = ['all', 'questions'] as const
+export type MapViewName = (typeof MAP_VIEWS)[number]
 
 export interface MapPlace {
   filters: MapFilters
+  /** Null: what fits the project. */
+  view: MapViewName | null
   entry: StudioMapKey | null
   page: MapPage | null
+  /** The work that a Runtime does for the page of a database, so that a reload finds it again. */
+  work: string | null
 }
 
 export const keyText = ({ kind, id }: StudioMapKey): string => `${kind}/${id}`
@@ -39,7 +47,7 @@ const among = <T extends string>(value: string | null, all: readonly T[]): value
 /** An address that somebody typed or that is old: what it cannot say is left out. */
 export function placeOf(search: string): MapPlace {
   const query = new URLSearchParams(search)
-  const [state, kind, risk, page] = [query.get('state'), query.get('kind'), query.get('risk'), query.get('page')]
+  const [state, kind, risk, page, view] = [query.get('state'), query.get('kind'), query.get('risk'), query.get('page'), query.get('view')]
   const entry = keyOf(query.get('entry'))
   return {
     filters: {
@@ -50,14 +58,17 @@ export function placeOf(search: string): MapPlace {
       source: query.get('source')?.slice(0, 1_100) || null,
       search: query.get('search')?.slice(0, 200) ?? '',
     },
+    view: among(view, MAP_VIEWS) ? view : null,
     entry,
     page: entry === null && among(page, MAP_PAGES) ? page : null,
+    work: entry === null && page === 'database' && UUID.test(query.get('work') ?? '') ? query.get('work') : null,
   }
 }
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
 /** The query of the address, for `studioProjectPath`. */
-export function queryOf({ filters, entry, page }: MapPlace): Record<string, string | null> {
-  return { ...filters, state: filters.state === 'open' ? null : filters.state, search: filters.search.trim() || null, entry: entry && keyText(entry), page: entry ? null : page }
+export function queryOf({ filters, view, entry, page, work }: MapPlace): Record<string, string | null> {
+  return { ...filters, state: filters.state === 'open' ? null : filters.state, search: filters.search.trim() || null, view, entry: entry && keyText(entry), page: entry ? null : page, work: entry === null && page === 'database' ? work : null }
 }
 
 /** The filters as the service takes them. */

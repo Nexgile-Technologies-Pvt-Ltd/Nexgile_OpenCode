@@ -309,6 +309,10 @@ A condition is a small function, such as `when: ({ input }) => input.amount.abov
 
 For the same reason an `if` or a loop of JavaScript decides while the package is built. That is useful with what is known then: a loop over a list of yours that calls `w.read` ten times makes ten steps. With a value of the case it is a mistake, and `build()` says so. What has to be decided in a run is a step: `w.choose`, `w.each`, `w.repeat`.
 
+## Tables and numbers that people may ask about
+
+[Questions about data](questions.md) says what this is for. In TypeScript, `object('order', { … })` gets `columns`, `personal` and `questions`, with the words that people use, what an agent may do with each column (`agentsMay: ['show', 'group']`), and the rows of each role: `{ who: role('sales-de'), where: ({ row }) => row.region.is('DE') }`. `number('turnover', { object: order, formula: ({ row, sum }) => sum(row.net_amount), … })` is a number that means one thing for everybody. A column that the object does not have, or a sum of texts, does not compile. A whole package with three tables, two links and three numbers is `packages/adk/src/kit/__tests__/packages/sales.ts`.
+
 ## What the kit does not do
 
 - It does not run a package. [`nexgile-agents dev`](dev.md) does that on your machine.

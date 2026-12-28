@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_GAPS_GROUPS, STUDIO_NOTE_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_TRY_FILE_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
+import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_GAPS_GROUPS, STUDIO_NOTE_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TRY_FILE_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -63,6 +63,8 @@ const STUDIO_ORG_ROUTE_IDS: readonly string[] = STUDIO_ROUTE_IDS.filter((id) => 
 /** The routes of Studio that a program reaches with an API token (OPN-1). */
 const STUDIO_TOKEN_ROUTE_IDS: readonly string[] = STUDIO_ROUTE_IDS.filter((id) => (ROUTES as RouteTable)[id]!.auth === 'session_or_token')
 
+const COMPARED = 'studio/ontology/routes.ts (studio.map.compare is for drafts of a service and of a database: it answers while one of the two groups is on)'
+
 /**
  * The new parts of Studio, a switch for each group (BAS-1; docs/agents/new-parts.md). A route that a group adds stands in `routes` here:
  * while the group is off, the platform refuses it. Work that begins in another place asks `flags.isEnabled('studio.gaps.<group>', …)`.
@@ -71,8 +73,8 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
   cht: { about: 'Talk with an agent: a chat beside the cases: writing to an agent on the canvas, and what a package says about a chat.', routes: [] },
   chn: { about: 'Where people already are: agents that answer in Teams, Slack and Telegram, as far as Studio sets them up.', routes: [] },
   kbs: { about: 'Knowledge bases: collections of documents that agents search, and the pages that show what a search finds.', routes: [] },
-  dat: { about: 'Ask databases: questions to the databases of a company in plain words, and what is set up for them.', routes: [] },
-  cnx: { about: 'Connect systems: the catalogue of systems, their pages, MCP and OpenAPI. A service is taken into the business map on a page, from a file, an address or a pasted command.', routes: ['studio.map.serviceFile', 'studio.map.source', 'studio.map.compare'] },
+  dat: { about: 'Ask databases: questions to the databases of a company in plain words, and what is set up for them. While it is off, Studio asks no Runtime what is in a database.', enforcedIn: COMPARED, routes: Object.keys(STUDIO_TABLES_ROUTES) },
+  cnx: { about: 'Connect systems: the catalogue of systems, their pages, MCP and OpenAPI. A service is taken into the business map on a page, from a file, an address or a pasted command.', routes: ['studio.map.serviceFile', 'studio.map.source'], enforcedIn: COMPARED },
   fil: {
     about: 'Files in and out: files that agents read and write. While it is off, no try of a draft begins with a file, and none answers a question of it.',
     routes: Object.keys(STUDIO_TRY_FILE_ROUTES),

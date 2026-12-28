@@ -4098,6 +4098,28 @@ function studioTestRunFixture(request: { stop?: true } = {}): IsolationFixture {
   }
 }
 
+/** DAT-4: a fixture of a route that asks a test database of a connected Runtime of A for a project of A, with a list that is asked for now. */
+function studioTablesFixture(request: { ofWork?: true; body?: true } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [workId, runtimeId, name, connection] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `a-secret-database-runtime-${++n}`, `secret-warehouse-${n}`]
+      const db = ctx.world.t.admin
+      const said = { takes: ['tables'], areas: [{ id: 'try-out', isTest: true, open: 0, active: [], databases: [connection] }] }
+      await db`insert into studio_runtimes (id, org_id, name, public_key, paired_at, version, link, said, last_seen_at) values (${runtimeId}, ${A(ctx)}, ${name}, ${'A'.repeat(43)}, now(), '1.0.0', 3, ${said}, now())`
+      const order = JSON.stringify({ do: 'tables', id: workId, link: 3, area: 'try-out', connection, work: { do: 'list' } })
+      const sealed = await ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label: 'studio-order', id: workId }, order)))
+      await db`
+        insert into studio_runtime_orders (id, org_id, runtime_id, kind, link, area, project_id, project_version, order_encrypted, created_by, created_at, expires_at)
+        values (${workId}, ${A(ctx)}, ${runtimeId}, 'tables', 3, 'try-out', ${p.projectId}, 2, ${sealed}, ${ctx.members.A.owner.userId}, now(), now() + interval '15 minutes')`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, projectId: p.projectId, ...(request.ofWork && { workId }) }, ...(request.body && { body: { do: 'list', runtimeId, area: 'try-out', connection } }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, workId, runtimeId, name, connection], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** STU-8: a fixture of a route of the keys that sign A's releases. */
 function studioSigningFixture(body?: unknown): IsolationFixture {
   return {
@@ -6766,6 +6788,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.judges.use': studioJudgeFixture({ of: 'project', body: (name) => ({ name, on: true, base: 1 }) }),
   'studio.judges.measure': studioJudgeFixture({ of: 'measure', body: () => ({ version: 1, runtimeId: Bun.randomUUIDv7(), area: 'finance' }) }),
   'studio.judges.stop': studioJudgeFixture({ of: 'measurement' }),
+  'studio.tables.asked': studioMapFixture(),
+  'studio.tables.places': studioTablesFixture(),
+  'studio.tables.ask': studioTablesFixture({ body: true }),
+  'studio.tables.work': studioTablesFixture({ ofWork: true }),
+  'studio.tables.stop': studioTablesFixture({ ofWork: true }),
   'studio.texts.list': {
     setup: async (ctx) => {
       const { ids } = await studioTextFixture().setup!(ctx)

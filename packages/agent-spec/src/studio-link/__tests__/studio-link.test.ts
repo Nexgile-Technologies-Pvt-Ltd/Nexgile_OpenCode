@@ -1,10 +1,11 @@
 /** STU-12: the messages between a Runtime and Studio: those of the first programs, those of a newer one, and what has no place in them. */
 import { describe, expect, test } from 'bun:test'
 import {
-  readOrder, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, studioLinkSignedText, StudioLinkTested, takesOrder,
+  readOrder, TABLES_LIMITS as T, TablesChecked, TablesDrafted, TablesListed, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, studioLinkSignedText, StudioLinkTested, takesOrder,
 } from '@nexgile/agent-spec/studio-link'
 import first from './messages-1.json'
 import second from './messages-2.json'
+import third from './messages-3.json'
 
 describe('the messages of the first programs', () => {
   test('are read as they were sent', () => {
@@ -42,8 +43,8 @@ describe('a newer program on the other side', () => {
   })
 })
 
-test('there are three orders, and none that approves, stops, activates or reads anything', () => {
-  expect(StudioLinkOrder.options.map((option) => option.shape.do.value)).toEqual(['try', 'tests', 'judge'])
+test('there are four orders, and none that approves, stops, activates or reads anything', () => {
+  expect(StudioLinkOrder.options.map((option) => option.shape.do.value)).toEqual(['try', 'tests', 'judge', 'tables'])
 })
 
 describe('a judge and answers (QUA-1), the messages of the number 2', () => {
@@ -67,6 +68,37 @@ describe('a judge and answers (QUA-1), the messages of the number 2', () => {
   test('is taken by a Runtime that takes tries or tests, and by no other', () => {
     expect([['try'], ['tests'], ['releases'], []].map((takes) => takesOrder(takes, 'judge'))).toEqual([true, true, false, false])
     expect([takesOrder(['tests'], 'try'), takesOrder(['try'], 'tests')]).toEqual([false, false])
+  })
+})
+
+describe('the tables of a test database (DAT-4), the messages of the number 3', () => {
+  const { draft, check } = third
+  test('are read as they were sent', () => {
+    expect(STUDIO_LINK_VERSION).toBeGreaterThanOrEqual(3)
+    for (const order of [third.list, draft, check]) expect(readOrder(order)).toEqual({ id: order.id, order: order as never })
+    expect([TablesListed.parse(third.listed), TablesDrafted.parse(third.drafted), TablesChecked.parse(third.checked)]).toEqual([third.listed, third.drafted, third.checked] as never)
+    const [area] = first.ask.areas
+    expect(StudioLinkAsk.parse({ ...first.ask, link: 3, takes: ['tables'], areas: [{ ...area, databases: third.databases }] })).toEqual({ ...first.ask, link: 3, takes: ['tables'], areas: [{ ...area, databases: third.databases }] } as never)
+  })
+
+  test('are taken by a Runtime whose settings name them, and by no other', () => {
+    expect([['tables'], ['releases', 'try', 'tests'], []].map((takes) => takesOrder(takes, 'tables'))).toEqual([true, false, false])
+  })
+
+  test('hold to their limits: exactly as many, and one more', () => {
+    const tables = (count: number) => ({ ...draft, work: { ...draft.work, tables: Array.from({ length: count }, (_, n) => ({ schema: 'sales', name: `t${n}` })) } })
+    const entries = (count: number) => ({ ...check, work: { ...check.work, entries: Array.from({ length: count }, (_, n) => ({ kind: 'number', id: `n${n}`, content: {} })) } })
+    const named = (length: number) => ({ ...draft, work: { ...draft.work, tables: [{ schema: 's', name: 'ü'.repeat(length) }] } })
+    const is = (orders: unknown[]) => orders.map((order) => readOrder(order).order !== null)
+    expect(is([tables(0), tables(1), tables(T.drafted), tables(T.drafted + 1)])).toEqual([false, true, true, false])
+    expect(is([entries(0), entries(T.checked), entries(T.checked + 1)])).toEqual([false, true, false])
+    expect(is([named(0), named(T.name), named(T.name + 1)])).toEqual([false, true, false])
+  })
+
+  test('have no place for a command to the database, a password or another kind of entry', () => {
+    const [entry] = check.work.entries
+    expect(readOrder({ ...draft, password: 'x', work: { ...draft.work, sql: 'drop table orders' } }).order).toEqual(draft as never)
+    for (const work of [{ do: 'run', sql: 'select 1' }, { do: 'check', entries: [{ ...entry, kind: 'action' }] }, { do: 'check', entries: [{ ...entry, id: '../order' }] }]) expect(readOrder({ ...check, work }).order).toBeNull()
   })
 })
 

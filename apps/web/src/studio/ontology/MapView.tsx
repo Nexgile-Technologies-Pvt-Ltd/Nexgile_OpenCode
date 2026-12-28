@@ -32,14 +32,23 @@ import { mapProblem } from './map-words'
 import { MapStore } from './map-store'
 import { LINK, Problem } from './parts'
 import { PeoplePage } from './PeoplePage'
-import { keyText, NO_FILTERS, placeOf, queryOf, sameKey, type MapFilters, type MapPlace } from './place'
+import { keyText, MAP_VIEWS, NO_FILTERS, placeOf, queryOf, sameKey, type MapFilters, type MapPlace } from './place'
+import { AskedList } from './questions/AskedList'
+import { AskedStore, nextAsked, waitingIn } from './questions/asked-store'
+import { isAsked } from './questions/asked-words'
+import { CheckNow } from './questions/CheckNow'
+import { NumberPage } from './questions/NumberPage'
 import { TogetherPage } from './TogetherPage'
 
 /** Read when somebody opens it: most people never take in a service. */
 const ServicePage = lazy(() => import('./service/ServicePage').then(({ ServicePage: page }) => ({ default: page })))
 
+const DatabasePage = lazy(() => import('./questions/DatabasePage').then(({ DatabasePage: page }) => ({ default: page })))
+
 /** After these the person is done with the entry. After the others they look at the same one again. */
 const GOES_ON: ReadonlySet<StudioMapDecide['decision']> = new Set(['approve', 'reject', 'change', 'give', 'stop'])
+
+const BUTTON_LINK = 'inline-flex min-h-8 items-center rounded-lg border border-border bg-background px-3 py-1.5 text-label-sm font-medium text-foreground shadow-lift-1 hover:bg-fill-hover'
 
 /** How the list names a source that is a service. */
 const SERVICE = 'service '
@@ -49,13 +58,17 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   const org = useCurrentOrg()
   const search = useShellSearch()
   const place = useMemo(() => placeOf(search), [search])
-  const { filters, entry: openKey, page } = place
+  const { filters, entry: openKey, page, work } = place
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
   const mayDecide = mayInProject(org, project, 'studio.entry.approve')
   const takesInServices = useGap('cnx', org.orgId)
+  const hasQuestions = useGap('dat', org.orgId)
 
   const list = useMemo(() => new MapStore(client, params.orgId, params.projectId, keptCount('map')), [client, params])
   const one = useMemo(() => new EntryStore(client, params.orgId, params.projectId), [client, params])
+  const tables = useMemo(() => new AskedStore(client, params), [client, params])
+  const askedNow = useSyncExternalStore(tables.subscribe, tables.getSnapshot, tables.getSnapshot)
+  const { asked, error: askedError } = askedNow
   const listed = useSyncExternalStore(list.subscribe, list.getSnapshot, list.getSnapshot)
   useKeepPlace('map', listed.about ? listed.entries.length : keptCount('map'))
   const shown = useSyncExternalStore(one.subscribe, one.getSnapshot, one.getSnapshot)
@@ -63,25 +76,30 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   /** What the person just did, for them to read and for a screen reader to say. */
   const [done, setDone] = useState<{ words: string; key: StudioMapKey | null } | null>(null)
 
-  const path = useCallback((to: Partial<MapPlace>) => studioProjectPath(org.slug, project.id, 'map', queryOf({ ...place, entry: null, page: null, ...to })), [org.slug, project.id, place])
+  const path = useCallback((to: Partial<MapPlace>) => studioProjectPath(org.slug, project.id, 'map', queryOf({ ...place, entry: null, page: null, work: null, ...to })), [org.slug, project.id, place])
   const hrefOf = useCallback(({ kind, id }: StudioMapKey) => path({ entry: { kind, id } }), [path])
   const { rules } = read.package.model
   const tableHrefOf = ({ kind, id }: StudioMapKey) => (kind === 'rule' && Object.hasOwn(rules, id) && rules[id]!.table ? studioProjectPath(org.slug, project.id, 'tables', { rule: id }) : undefined)
-  const onFilters = useCallback((next: MapFilters) => navigateShell(path({ filters: next, entry: openKey, page }), { replace: true }), [path, openKey, page])
+  const onFilters = useCallback((next: MapFilters) => navigateShell(path({ filters: next, entry: openKey, page, work }), { replace: true }), [path, openKey, page, work])
 
   // The files of the project can change the map, so a new version is a reason to read again. The version of the person's own decision is not:
   // what it changed stands in the answer.
   const filtersText = JSON.stringify(filters)
   const own = useRef(new Set<number>())
   useEffect(() => void list.read(JSON.parse(filtersText) as MapFilters), [list, filtersText])
+  useEffect(() => { if (hasQuestions) void tables.read() }, [hasQuestions, tables])
+  // A project that is about questions and nothing else opens with its tables. Until that is known, no list is shown that goes away again
+  const holdsQuestions = asked !== null && asked.tables.length + asked.numbers.length > 0
+  const view = !hasQuestions ? 'all' : place.view ?? (asked === null && askedError === null ? null : holdsQuestions && asked.others === 0 ? 'questions' : 'all')
   const seenVersion = useRef(version)
   useEffect(() => {
     if (seenVersion.current === version) return
     seenVersion.current = version
     if (own.current.has(version)) return
     void list.read(list.getSnapshot().filters)
+    if (hasQuestions) void tables.read()
     void one.read()
-  }, [version, list, one])
+  }, [version, list, one, tables, hasQuestions])
   const openText = openKey && keyText(openKey)
   // When the person leaves the page, no entry is shown any more: what fails from then on is told elsewhere
   useShown(() => {
@@ -117,7 +135,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   const isOpen = useStillAt('')
   const isAt = (key: StudioMapKey) => isOpen() && sameKey(placeOf(window.location.search).entry, key)
   const goOn = async (from: StudioMapKey, focus: TakeFocus) => {
-    const next = await list.nextAfter(from)
+    const next = view === 'questions' && asked ? nextAsked(asked, from) : await list.nextAfter(from)
     // The person may have gone on by themselves meanwhile, or changed what the list shows
     if (!isAt(from)) return
     move(focus)
@@ -125,6 +143,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   }
   const took = (entry: StudioMapEntry, newVersion: number | null) => {
     list.changed(entry)
+    if (hasQuestions) void tables.read()
     setChosen((all) => { const next = new Map(all); next.delete(keyText(entry)); return next })
     if (newVersion !== null) {
       own.current.add(newVersion)
@@ -141,9 +160,11 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
     const { entry } = decided
     const isWaiting = body.decision === 'approve' && entry.state !== 'approved'
     setDone({ words: t(isWaiting ? 'studio.map.done.needsMore' : `studio.map.done.${body.decision}`, { title: entry.title.trim() || entry.id }), key: { kind: entry.kind, id: entry.id } })
-    if (GOES_ON.has(body.decision)) await goOn(entry, focus)
+    // Whoever corrects a table or a number wants to see it as it is now, with its columns, its rows and its button Approve
+    const goesOn = GOES_ON.has(body.decision) && !(view === 'questions' && body.decision === 'change')
+    if (goesOn) await goOn(entry, focus)
     took(entry, decided.version)
-    if (!GOES_ON.has(body.decision) && isAt(entry)) arrive(heading.current)
+    if (!goesOn && isAt(entry)) arrive(heading.current)
   }
   const change = async (content: Record<string, unknown>, approve: boolean) => {
     const { entry } = shown
@@ -178,8 +199,9 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
 
   const roles = useMemo(() => (listed.about?.facets.owners ?? []).flatMap(({ value }) => (value?.startsWith('role:') ? [value] : [])), [listed.about])
   const services = useMemo(() => (listed.about?.facets.sources ?? []).flatMap(({ value }) => (value.startsWith(SERVICE) ? [value.slice(SERVICE.length)] : [])), [listed.about])
-  const waiting = listed.about ? listed.about.states.draft + listed.about.states.tested + listed.about.states.outdated : 0
-  const first = listed.entries[0]
+  const isAboutQuestions = view === 'questions' && asked !== null
+  const waiting = isAboutQuestions ? waitingIn(asked).length : listed.about ? listed.about.states.draft + listed.about.states.tested + listed.about.states.outdated : 0
+  const first = isAboutQuestions ? waitingIn(asked)[0] : filters.state === 'open' ? listed.entries[0] : undefined
   const isBeside = openKey !== null || page !== null || isFinished
   const back = <ShellLink href={path({})} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-map-back="">{t('studio.map.back')}</ShellLink>
   if (page === 'service') {
@@ -192,10 +214,43 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
       </Suspense>
     )
   }
+  if (page === 'database') {
+    return (
+      <Suspense fallback={<LoadingRows label={t('studio.map.loading')} className="p-4" />}>
+        <DatabasePage
+          client={client} params={params} orgSlug={org.slug} mayEdit={mayEdit} work={work} asked={asked} roles={roles} backHref={path({})} hrefOf={hrefOf} lookHref={path({ view: 'questions' })}
+          onWork={(id) => navigateShell(path({ page: 'database', work: id }), { replace: true })} onDone={() => { void list.read(filters); void tables.read() }}
+        />
+      </Suspense>
+    )
+  }
   return (
-    <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row" data-studio-map={project.id} data-ready={listed.about ? '' : undefined}>
+    <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row" data-studio-map={project.id} data-map-view={view ?? 'wait'} data-ready={listed.about ? '' : undefined}>
       <div className={`min-w-0 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:w-[24rem] min-[50rem]:flex-none min-[50rem]:border-e min-[50rem]:border-border ${isBeside ? 'hidden' : 'flex flex-1'}`} data-map-list="">
-        <MapList
+        {hasQuestions && view !== null && (holdsQuestions || mayEdit) && (
+          <nav aria-label={t('studio.map.questions.views.label')} className="flex min-w-0 gap-1 border-b border-border bg-sunken px-3 pt-2 sm:px-4">
+            {MAP_VIEWS.map((one) => (
+              <ShellLink
+                key={one} href={path({ view: one })} aria-current={view === one ? 'true' : undefined} onClick={() => setDone(null)} data-open-view={one}
+                className="-mb-px rounded-t-md border-b-2 border-transparent px-2 py-1.5 text-label-sm font-medium text-secondary hover:text-foreground aria-[current=true]:border-accent aria-[current=true]:text-foreground"
+              >
+                {t(`studio.map.questions.views.${one}`)}
+              </ShellLink>
+            ))}
+          </nav>
+        )}
+        {view === null && <LoadingRows label={t('studio.map.loading')} className="p-4" />}
+        {view === 'questions' && (
+          <AskedList snapshot={askedNow} open={openKey} hrefOf={hrefOf} onOpen={() => { move(); setDone(null) }} onRetry={() => void tables.read()}>
+            {mayEdit && (
+              <>
+                <ShellLink href={path({ page: 'database' })} onClick={() => setDone(null)} className={BUTTON_LINK} data-open-page="database">{t('studio.map.questions.database.title')}</ShellLink>
+                {asked !== null && asked.tables.length > 0 && <ShellLink href={path({ page: 'number' })} onClick={() => setDone(null)} className={BUTTON_LINK} data-open-page="number">{t('studio.map.questions.newNumber.title')}</ShellLink>}
+              </>
+            )}
+          </AskedList>
+        )}
+        {view === 'all' && <><MapList
           snapshot={listed} open={openKey} hrefOf={hrefOf} onOpen={() => { move(); setDone(null) }} onFilters={onFilters} onMore={() => void list.more()} onRetry={() => void list.read(filters)} chosen={chosen}
           onChoose={mayDecide ? choose : null}
           onLookAtChosen={() => { setDone(null); navigateShell(path({ page: 'together' })) }}
@@ -204,7 +259,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
           {mayEdit && <ShellLink href={path({ page: 'drafts' })} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-open-page="drafts">{t('studio.map.file.title')}</ShellLink>}
           {mayEdit && takesInServices && <ShellLink href={path({ page: 'service' })} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-open-page="service">{t('studio.map.service.title')}</ShellLink>}
           <ShellLink href={path({ page: 'people' })} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-open-page="people">{t('studio.map.people.title')}</ShellLink>
-        </p>
+        </p></>}
       </div>
       <div className={`min-w-0 flex-1 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto ${isBeside ? 'flex' : 'hidden'}`} data-map-pane="" data-keeps-place="page">
         <div role="status" className="empty:sr-only">
@@ -225,11 +280,12 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
             {isShown && (
               <EntryView
                 ref={heading} client={client} params={params} entry={shown.entry!} was={shown.was} refused={shown.refused} busy={shown.sending !== null} mayDecide={mayDecide} model={read.package.model} hrefOf={hrefOf}
-                tableHref={tableHrefOf(shown.entry!)}
+                tableHref={tableHrefOf(shown.entry!)} {...(hasQuestions && { asked })}
+                {...(mayEdit && hasQuestions && isAsked(shown.entry!) && { checkNow: <CheckNow key={`check ${openText}`} client={client} params={params} entry={shown.entry!} asked={asked} databaseHref={path({ page: 'database' })} onChecked={() => { void one.read(); void list.read(filters); void tables.read() }} /> })}
                 onDecide={(body) => void decide(shown.entry!, body)} onSeen={() => { one.seen(); heading.current?.focus() }}
                 {...(mayDecide && shown.entry!.state !== 'removed' && { onAnswer: (field: string | null) => decisions.current?.change(field) })}
               >
-                {mayDecide && <Decisions ref={decisions} key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} client={client} orgId={params.orgId} projectId={params.projectId} roles={roles} onDecide={(body) => void decide(shown.entry!, body)} onChange={(content, approve) => void change(content, approve)} onLater={later} />}
+                {mayDecide && <Decisions ref={decisions} key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} client={client} orgId={params.orgId} projectId={params.projectId} roles={roles} {...(hasQuestions && { asked, hasApprove: isAsked(shown.entry!) })} onDecide={(body) => void decide(shown.entry!, body)} onChange={(content, approve) => void change(content, approve)} onLater={later} />}
               </EntryView>
             )}
           </>
@@ -250,14 +306,15 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
             }}
           />
         )}
+        {page === 'number' && mayEdit && hasQuestions && <NumberPage client={client} params={params} asked={asked} roles={roles} onDone={() => { void list.read(filters); return tables.read().then(() => tables.getSnapshot().asked) }} onOpen={(key) => { move(); navigateShell(path({ view: 'questions', entry: key })) }} />}
         {page === 'drafts' && mayEdit && <FilePage client={client} params={params} roles={roles} onDone={() => void list.read(filters)} />}
         {page === 'people' && <PeoplePage client={client} params={params} settings={listed.about?.settings} mayDecide={mayDecide} onSettings={() => void list.read(filters)} />}
-        {openKey === null && page === null && listed.about && (
+        {openKey === null && page === null && (isAboutQuestions || (view === 'all' && listed.about)) && (
           <EmptyState icon={MapIcon} data-map-start={waiting}>
-            <h2 ref={finished} tabIndex={-1} className="text-label-lg font-semibold outline-none">{done ? done.words : t('studio.map.start.title')}</h2>
+            <h2 ref={finished} tabIndex={-1} className="text-label-lg font-semibold outline-none">{done ? done.words : t(isAboutQuestions ? 'studio.map.questions.start.title' : 'studio.map.start.title')}</h2>
             <p className="max-w-md text-label text-secondary">{waiting > 0 ? t(mayDecide ? 'studio.map.start.waiting' : 'studio.map.start.waitingView', { count: waiting, number: formatNumber(waiting) }) : t('studio.map.start.nothing')}</p>
-            {!done && <p className="max-w-md text-label-sm text-secondary">{t('studio.map.start.about')}</p>}
-            {first && waiting > 0 && filters.state === 'open' && <PrimaryButton onClick={() => { move(); setDone(null); navigateShell(hrefOf(first)) }} data-map-begin="">{t(mayDecide ? 'studio.map.start.begin' : 'studio.map.start.look')}</PrimaryButton>}
+            {!done && <p className="max-w-md text-label-sm text-secondary">{t(isAboutQuestions ? 'studio.map.questions.start.about' : 'studio.map.start.about')}</p>}
+            {first && waiting > 0 && <PrimaryButton onClick={() => { move(); setDone(null); navigateShell(hrefOf(first)) }} data-map-begin="">{t(mayDecide ? 'studio.map.start.begin' : 'studio.map.start.look')}</PrimaryButton>}
             {isFinished && <p className="min-[50rem]:hidden">{back}</p>}
           </EmptyState>
         )}

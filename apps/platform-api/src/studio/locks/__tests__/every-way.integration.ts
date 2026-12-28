@@ -29,6 +29,7 @@ const GOES_ON = idsOf(`
   access.get access.open access.find access.add access.change access.remove locks.list locks.lock locks.unlock locks.ask
   store.origin texts.ofProject git.get git.connect git.look git.decide git.disconnect
   map.list map.reviewers map.get map.history map.source map.compare map.serviceFile map.checks documents.read
+  tables.asked tables.places tables.ask tables.work tables.stop
   assistant.get assistant.addDocument assistant.removeDocument assistant.chat assistant.events assistant.stop assistant.delete assistant.draft assistant.refuse
   tests.get tests.files tests.cases tests.createSet tests.updateSet tests.deleteSet tests.lookPast tests.keepPast tests.decide tests.lock
   pipeline.check pipeline.tests pipeline.release judges.ofProject judges.measure judges.stop

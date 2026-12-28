@@ -131,7 +131,7 @@ test('without a pairing it calls nobody. Within seconds of one it asks, first sh
   expect(studio.asked.map(({ wait }) => wait)).toEqual([false, true])
   expect(studio.open).toBe(1)
   expect(studio.asked[1]).toEqual({
-    link: 2, version: '1.2.3', takes: ['releases'], health: { ready: false, parts: ['engine'], troubles: [{ code: 'connector.failed', count: 1 }] },
+    link: 3, version: '1.2.3', takes: ['releases'], health: { ready: false, parts: ['engine'], troubles: [{ code: 'connector.failed', count: 1 }] },
     areas: [{ id: 'finance', isTest: false, open: 1, active: [] }, { id: 'sales', isTest: true, open: 0, active: [] }],
     releases: null, clockBehindMs: 0, busy: [], free: 16, heard: [], wait: true,
   })

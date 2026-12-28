@@ -94,6 +94,7 @@ def compute_tax(input: dict[str, Any], call: Call) -> dict[str, Any]:
 - **A type check finds a missing field before anything runs**: an action without `limit`, a role that is only a text, a GET as an action. The kit is checked with `mypy --strict`. Without a type check, the command `check` says it when it meets such a mistake, with the line: `read() cannot use what it was given. "call" is None.`
 - **What a part uses comes with it.** `parts` needs only what nothing else names: workflows, policies, tests, and an action that others name by its id.
 - **A judge says whether a letter is good**: `judge("complete", question=..., scale=judging.points(...))` asks a model, and `judging.language("de")` or `judging.length("words", max=120)` is a program. A test names both in `testing.expect(judges=[testing.judged(complete), testing.checked(judging.language("de"))])`. [The page about judges](../../docs/agents/judges.md) says when to take which.
+- **A table that people may ask about is an object with `questions(...)`**, and `number("turnover", object=order, formula=lambda c: c.sum(c.row.net_amount), ...)` is a number that means one thing for everybody. [The page about questions](../../docs/agents/questions.md) explains both, and [tests/packages/sales.py](tests/packages/sales.py) is a whole package with three tables.
 - The words are those of the format. Where Python needs its word for itself, a `_` stands behind it: `for_`, `with_`, `from_`.
 
 ## Work on it

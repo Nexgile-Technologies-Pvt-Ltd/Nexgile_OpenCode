@@ -22,7 +22,7 @@ import { AuthzRefusal } from '../../authz/authorize.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import { allowsInProject, type ProjectStanding } from '../../authz/studio-project.ts'
 import { ApiError } from '../../http/errors.ts'
-import { approvedHere } from '../ontology/catch-up.ts'
+import { approvedHere, knownAnswersHere } from '../ontology/catch-up.ts'
 import { callerOf, nameInPackage } from '../ontology/view.ts'
 import { refuseLocked } from '../locks/check.ts'
 import { holdProject, openProject, tokenIdOf, type StudioActor, type StudioEnv } from '../projects/service.ts'
@@ -154,12 +154,13 @@ async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, approvedR
   const { personal } = await releaseApprovalOf(tx)
   const others = personal ? [] : await othersOf(tx, project.id, editors.ids)
   const named = looked.package
+  const map = await approvedHere(tx, project)
   return {
     project, digest, files, looked, editors, others,
     report: newest && { row: newest, shown: looked.report && reportJson(newest, looked.report, reasonsWith(looked, days), days), reasons },
     facts: {
       digest, package: named, errors: looked.errors, findings: looked.findings, warnings: looked.warnings, warned: looked.warned, notApproved: looked.notApproved,
-      map: await approvedHere(tx, project), reasons: newest ? reasons : null, numbers: named ? await numbersOf(tx, named.name, project.id) : [],
+      map, known: env.asksKnownAnswers(tx.orgId) ? await knownAnswersHere(tx, project.id) : null, reasons: newest ? reasons : null, numbers: named ? await numbersOf(tx, named.name, project.id) : [],
       owners: await ownersIn(env, tx, project.id, files), isPersonal: personal, others: others.length, isOfSome: project.access === 'people', isApproved: approvedReport !== null, hasKey: (await activeKey(tx)) !== null,
     },
   }

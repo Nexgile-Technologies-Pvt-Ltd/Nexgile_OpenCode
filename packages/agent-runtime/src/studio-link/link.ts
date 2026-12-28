@@ -35,7 +35,7 @@ export interface StudioLinkOptions {
   address: string
   version: string
   /** The areas of the settings. */
-  areas: ReadonlyArray<{ id: string; forTests: boolean; /** By their role, for areas for tests. */ models?: ReadonlyArray<{ role: string; model: string }>; /** It takes files. */ files?: boolean }>
+  areas: ReadonlyArray<{ id: string; forTests: boolean; /** By their role, for areas for tests. */ models?: ReadonlyArray<{ role: string; model: string }>; /** It takes files. */ files?: boolean; /** Its connections to databases for tests. */ databases?: readonly string[] }>
   /** The agents of the packages that are active in an area. */
   agentsOf(area: string): Promise<Array<{ package: string; agent: string }>>
   /** What the settings let Studio order. */
@@ -199,10 +199,10 @@ export class StudioLink {
     const troubles = new Map<string, number>()
     const said: StudioLinkAsk['areas'] = []
     let active = MOST_ACTIVE
-    for (const { id, forTests, models, files } of areas.slice(0, L.areas)) {
+    for (const { id, forTests, models, files, databases } of areas.slice(0, L.areas)) {
       const state = await store.inArea(id, readStudioArea, 'studio.area')
       for (const [code, count] of Object.entries(state.troubles)) troubles.set(code, (troubles.get(code) ?? 0) + count)
-      said.push({ id, isTest: forTests, open: state.open, active: state.active.slice(0, Math.min(L.packages, active)), ...(forTests && models && { models: models.slice(0, L.models) }), ...(forTests && files !== undefined && { files }) })
+      said.push({ id, isTest: forTests, open: state.open, active: state.active.slice(0, Math.min(L.packages, active)), ...(forTests && models && { models: models.slice(0, L.models) }), ...(forTests && files !== undefined && { files }), ...(forTests && databases && takes.includes('tables') && { databases: databases.slice(0, L.databases) }) })
       active -= said.at(-1)!.active.length
     }
     const { row, client } = this.known!
@@ -279,7 +279,7 @@ export class StudioLink {
       const { order, run } = acceptedOrder(value, { takes, areas, runners })
       say({ event: 'studio_order_taken', order: id, kind: order.do, area: order.area })
       const ended = AbortSignal.any([stopped, leaving])
-      const archive = order.do === 'judge' ? new Uint8Array() : await this.untilThere((signal) => client.package(id, signal), ended)
+      const archive = order.do === 'judge' || order.do === 'tables' ? new Uint8Array() : await this.untilThere((signal) => client.package(id, signal), ended)
       const tell = (progress: TryProgress) => this.untilThere((signal) => client.progress(id, progress, signal), ended)
       const file = (fileId: string) => this.untilThere((signal) => client.file(id, fileId, signal), ended).catch((err: unknown) => {
         if (err instanceof StudioRefused && err.code === 'not_found') return null

@@ -5,6 +5,7 @@
 import { NumberSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
 import { checkNumber, isNever } from '@nexgile/agent-spec/meanings'
 import type { EntryContent } from '../entry/entry.ts'
+import { KNOWN_ANSWER } from '../entry/rows-note.ts'
 import type { TableDescription } from '../from-sql/describe.ts'
 import { isAsWritten, minus, NotWritten, times, written, writeNumber, type Exact } from '../questions/index.ts'
 import { failed, notRun, passed, whatIsWrong, WHY_NOT, withoutPapers, type Checked } from './look.ts'
@@ -39,7 +40,7 @@ const grouped = (number: string): string => number.replace(/^(-?\d+)/, (whole) =
 
 /** `examples` false: no value that comes out of the database is in the results. */
 export async function checkNumberEntry(content: EntryContent, { object, personal, table, rows, zone }: NumberAt, today: string, examples = true): Promise<NumberLook> {
-  const none = (result: Checked): NumberLook => ({ results: [result, ...(content.known === undefined ? [] : [notRun('known answer', 'The number could not be worked out.')])], numbers: { value: null } })
+  const none = (result: Checked): NumberLook => ({ results: [result, ...(content.known === undefined ? [] : [notRun(KNOWN_ANSWER, 'The number could not be worked out.')])], numbers: { value: null } })
   const number = NumberSchema.safeParse(withoutPapers(content))
   if (!number.success) return none(failed('formula', [], whatIsWrong(number.error.issues)))
   const own = ObjectSchema.safeParse(withoutPapers(object))
@@ -70,11 +71,11 @@ export async function checkNumberEntry(content: EntryContent, { object, personal
     const now = value === null ? 'No row counts for it now, so there is no number.' : isShown ? `Over all rows it is ${said(comesTo!)} now.` : ''
     return { results: [passed('formula', [], `${now} Nobody has written down a known answer, so nobody notices when it changes.`.trim())], numbers }
   }
-  if (value !== null && isAsWritten(value, known.is)) return { results: [passed('formula'), passed('known answer')], numbers }
+  if (value !== null && isAsWritten(value, known.is)) return { results: [passed('formula'), passed(KNOWN_ANSWER)], numbers }
   const text = value === null
     ? `The known answer is ${said(known.is)}, and there is no number: no row counts for it, or something is divided by zero.`
     : `The known answer is ${said(known.is)}, and it comes out ${isShown ? `at ${said(comesTo!)}` : howFar(value, known.is)}. Either the formula is not the one that gave it, or somebody has changed the data of that time.`
-  return { results: [passed('formula'), failed('known answer', [{ code: 'other_answer', fields: ['known'], count: 1, of: 1, text }])], numbers }
+  return { results: [passed('formula'), failed(KNOWN_ANSWER, [{ code: 'other_answer', fields: ['known'], count: 1, of: 1, text }])], numbers }
 }
 
 const digitsOf = (number: string): number => number.split('.')[1]?.length ?? 0
