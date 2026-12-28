@@ -33,6 +33,7 @@ import { knowledgeBaseRoutes } from './knowledge-bases.ts'
 import { knowledgeQuestionRoutes } from './knowledge-questions.ts'
 import { keptValueRoutes } from './kept-values.ts'
 import { memoryRoutes } from './memory.ts'
+import { memoryProposalRoutes } from './memory-proposals.ts'
 import { modelConnectionRoutes } from './model-connections.ts'
 import { modelRoutes } from './models.ts'
 import { myConnectionRoutes } from './my-connections.ts'
@@ -97,6 +98,7 @@ export const ROUTES: readonly Route[] = [
   ...knowledgeBaseRoutes,
   ...knowledgeQuestionRoutes,
   ...memoryRoutes,
+  ...memoryProposalRoutes,
   ...keptValueRoutes,
   ...boxRoutes,
   ...calculationRoutes,

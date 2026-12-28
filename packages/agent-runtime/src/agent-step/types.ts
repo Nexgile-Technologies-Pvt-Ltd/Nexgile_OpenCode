@@ -298,6 +298,8 @@ export type AgentStepResult = {
   receipts: string[]
   /** The models that have answered, by their exact names and by the versions that the vendors named. Also those of its helpers. */
   models: string[]
+  /** The text of the files that its input names, as the model got it. */
+  read: readonly SourceText[]
 } & (
   | { kind: 'done'; output: Json }
   /** `attemptId` is set for `action_unknown`. */

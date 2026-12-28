@@ -1,5 +1,5 @@
 /** What the routes and the parts of the program share. */
-import type { MemoryDesk, OwnMemory } from '@nexgile/agent-runtime/agent-memory'
+import type { MemoryDesk, OwnMemory, ProposalDesk } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
@@ -89,6 +89,8 @@ export interface Runtime {
   readonly pages: PageDesk
   /** What agents remember, for the people who look after it. */
   readonly memory: MemoryDesk
+  /** What was found worth keeping in cases, and waits for a person. */
+  readonly memoryProposals: ProposalDesk
   /** The part of it that is about whoever is signed in, for themselves. */
   readonly ownMemory: OwnMemory
   /** What workflows keep between their runs, for the same people. */

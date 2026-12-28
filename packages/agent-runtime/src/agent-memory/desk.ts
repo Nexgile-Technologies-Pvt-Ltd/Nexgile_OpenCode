@@ -7,11 +7,12 @@ import { createSealer, type Sealer } from '../content-checks/seal.ts'
 import { spelled } from '../ledger/key.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  addMemoryEntry, type AreaActor, type AreaTx, countEntriesOf, countMemory, deleteMemory, deleteMemoryEntry, endLegalHold, getLegalHold, getMemory, type LegalHold, listAgentsWithMemory, listHeldMemory, listIdleMemory, listMemories, listMemoriesAbout,
+  type AreaActor, type AreaTx, countEntriesOf, countMemory, deleteMemory, deleteMemoryEntry, endLegalHold, getLegalHold, getMemory, type LegalHold, listAgentsWithMemory, listHeldMemory, listIdleMemory, listMemories, listMemoriesAbout,
   listMemoryEntries, listMemoryFields, listMemoryVersions, listOpenMemoryDeletions, type MemoryDeletion, type MemoryEntryKey, type MemoryEntryListed, type MemoryEntryRow, type MemoryMonth, type MemoryRow, putLegalHold,
 } from '../store/index.ts'
 import { type BegunDeletion, beginDeletion } from './deletions.ts'
-import { type AgentMemoryOptions, HIDDEN, LONG, subjectOutside, subjectsOf } from './memory.ts'
+import { type AgentMemoryOptions, HIDDEN, LONG, subjectOutside, subjectsOf, writeEntry } from './memory.ts'
+import type { FoundEntry, OnlyWords } from './search.ts'
 import { monthsBefore, yearBefore } from './times.ts'
 
 /** Of whom it is. `hidden`: the area hides the value. `long`: only its digest is kept. */
@@ -36,6 +37,16 @@ export interface ShownEntry {
 /** An entry in a list of several memories. */
 export interface ShownListed extends ShownMemory, Pick<MemoryEntryListed, 'number' | 'version' | 'text' | 'person' | 'runId' | 'caseKey' | 'at' | 'until' | 'usedAt' | 'idleSince' | 'isHeld'> {}
 
+export interface FoundInMemory {
+  entries: Array<ShownListed & Pick<FoundEntry, 'by' | 'likeness'>>
+  /** Whether other entries fit, too. */
+  more: boolean
+  /** Why only words were compared. Null: the meaning was, too. */
+  without: OnlyWords | null
+  about: Array<ShownMemory & { entries: number; changedAt: Date }>
+  agents: Array<{ package: string; agent: string }>
+}
+
 /** What another agent, or another package, remembers about the same subject. */
 export interface SameSubject {
   id: string
@@ -57,6 +68,8 @@ export interface MemoryQuestion {
   text: string | null
   package: string | null
   agent: string | null
+  /** The words are not looked for in the entries. */
+  onlySubjects?: boolean
   after: { changedAt: Date; id: string } | null
   limit: number
 }
@@ -93,6 +106,14 @@ export class MemoryDesk {
       const rows = await listMemories(tx, clock.now(), { ...question, text, subjects, limit: question.limit + 1 })
       return { memories: rows.map((row) => ({ ...shownMemory(row), entries: row.entries, changedAt: row.changedAt })), agents: await listAgentsWithMemory(tx) }
     }, 'memory.list')
+  }
+
+  /** The entries that these words are about, the best one first, and the memories whose subject has them in its name. `about`: one more than `most` when there are more. */
+  async find(areaId: string, { text, limit, most, ...of }: { text: string; package: string | null; agent: string | null; limit: number; most: number }): Promise<FoundInMemory> {
+    const { search } = this.options
+    const { memories: about, agents } = await this.list(areaId, { ...of, text, onlySubjects: true, after: null, limit: most })
+    const { entries, ...rest } = search ? await search.inArea(areaId, { ...of, text, limit }) : { entries: [], more: false, without: null }
+    return { ...rest, entries: entries.map(({ by, likeness, ...entry }) => ({ ...shownListed(entry), by, likeness })), about, agents }
   }
 
   /** Null: it is not there, or nothing stands in it any more. */
@@ -186,11 +207,13 @@ export class MemoryDesk {
     const written = await subjectOutside(this.options, areaId, text)
     if (written.isHidden || signsIn(text).length > 0) return 'hidden'
     if (spelled(written.value) === '') return 'empty'
-    return this.change(areaId, id, seen, actor, 'memory.corrected', reason, async (tx, old) => {
+    const deed = await this.change(areaId, id, seen, actor, 'memory.corrected', reason, async (tx, old) => {
       const at = clock.now()
-      await addMemoryEntry(tx, id, { text: written.value, by: { person: actor.id, reason }, at, until: new Date(at.getTime() + old.until.getTime() - old.at.getTime()) }, old)
+      await writeEntry(tx, id, { text: written.value, by: { person: actor.id, reason }, at, until: new Date(at.getTime() + old.until.getTime() - old.at.getTime()) }, old)
       return 'done'
     })
+    if (deed === 'done') this.options.onWritten?.(areaId)
+    return deed
   }
 
   /** Deletes an entry with everything that stood in it before. Without a `reason` it is of the person themselves. */

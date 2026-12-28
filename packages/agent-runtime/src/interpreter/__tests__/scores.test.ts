@@ -237,8 +237,9 @@ describe('a step that answers until it is good enough', () => {
   /** The number of the answer that is asked for, and what the agent was told of those before it. */
   const askedFor = ({ messages }: ModelRequest) => ({ number: Number(/This is answer (\d+) of at most/.exec(messages[0]!.text)![1]), told: Object.fromEntries(dataIn(messages[0]!.text).map(({ source, text }) => [source, text])) })
   /** Each answer says its own number, and the judge counts so many of its points as `points` says. */
-  const drafts = (points: readonly number[], broken: (number: number) => ScriptedAnswer | null = () => null) =>
-    scoring({ judge: (answer) => Array.from({ length: 5 }, (_, index) => index < points[Number(/Draft (\d+)/.exec(answer)![1]) - 1]!) }, (request) => broken(askedFor(request).number) ?? JSON.stringify({ text: `Draft ${askedFor(request).number}` }))
+  const reply = (points: readonly number[], broken: (number: number) => ScriptedAnswer | null = () => null) => (request: ModelRequest): ScriptedAnswer =>
+    scoreReply(request, { judge: (answer) => Array.from({ length: 5 }, (_, index) => index < points[Number(/Draft (\d+)/.exec(answer)![1]) - 1]!) }) ?? broken(askedFor(request).number) ?? JSON.stringify({ text: `Draft ${askedFor(request).number}` })
+  const drafts = (...how: Parameters<typeof reply>) => new ScriptedModel(reply(...how))
   const run = async (points: readonly number[], more: string, broken?: (number: number) => ScriptedAnswer | null) => {
     const models = drafts(points, broken)
     const workflows = made(LETTER(`${BY_JUDGE}, ${more}${more.includes('budget') ? '' : `, ${MONEY('50.00')}`}`), { models })
@@ -271,6 +272,24 @@ describe('a step that answers until it is good enough', () => {
     const { workflows, ended } = await run(points, more)
     expect(ended).toMatchObject({ result: 'done' })
     expect(output(workflows, 'better')).toMatchObject(wanted)
+  })
+
+  test('what is worth keeping of the case is looked for once, after the last answer, whatever became of the first one', async () => {
+    const letter = 'Where is my parcel? Please only write emails to me.'
+    const remembers: [string, string] = [WRITER[0], `${WRITER[1]}memory: { about: letter, what: What they want., keep: 90d, propose: { kinds: [How to reach them] } }\n`]
+    for (const broken of [0, 1]) {
+      const asked: string[] = []
+      const others = reply([3, 4, 3, 5], (number) => (number === broken ? { fails: 'filtered' } : null))
+      const models = new ScriptedModel((request) => {
+        const isProposal = request.instructions.startsWith('An agent has just worked on a case.')
+        asked.push(isProposal ? 'proposes' : request.role === 'main' ? 'writes' : 'judges')
+        return isProposal ? JSON.stringify({ facts: [{ kind: 1, text: 'Only wants emails.', quote: 'Please only write emails to me.' }] }) : others(request)
+      })
+      const workflows = made(LETTER(`${BY_JUDGE}, at_once: 2, max: 6, ${MONEY('50.00')}`), { models }, remembers)
+      expect(await workflows.run('flow', { invoiceId: letter })).toMatchObject({ result: 'done' })
+      expect([asked.filter((one) => one === 'proposes').length, asked.at(-1)]).toEqual([1, 'proposes'])
+      expect(workflows.record.of('run-flow', 'memory.proposed')).toMatchObject([{ step: `better/attempt-${broken + 1}`, without: null, facts: [{ as: 'waits' }], output: { facts: [{ text: 'Only wants emails.', sentence: 'Please only write emails to me.' }] } }])
+    }
   })
 
   test('one of four fails: the others count', async () => {

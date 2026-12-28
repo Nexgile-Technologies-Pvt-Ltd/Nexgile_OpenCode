@@ -5,7 +5,8 @@
  */
 import { gzipSync } from 'node:zlib'
 import type { Plugin, Rollup } from 'vite'
-import { LATE } from '../src/i18n/late.ts'
+import { LATE, lateOf } from '../src/i18n/late.ts'
+import english from '../src/i18n/locales/en.json'
 import { LATE_FILE, START } from './late-texts.ts'
 
 export const BUDGET_KB = 200
@@ -20,7 +21,13 @@ const zipped = (file: Files[string]): number => gzipSync(file.type === 'chunk' ?
 /** Whether a chunk has texts, and which: those of a start, or the beginning of late ones. */
 const textsIn = ({ facadeModuleId }: Chunk): string | null => LATE_FILE.exec(facadeModuleId ?? '')?.[1] ?? null
 /** A page that names a late text has asked for all with this beginning. */
-const LATE_TEXT = new RegExp(`["'\`](?!\\w+\\.title["'\`])(${LATE.toReversed().join('|').replaceAll('.', '\\.')})\\.(?:[a-zA-Z]|\\$\\{)`, 'g')
+const LATE_TEXT = new RegExp(`["'\`]((${LATE.toReversed().join('|').replaceAll('.', '\\.')})\\.[\\w.]*)(["'\`]|\\$\\{)?`, 'g')
+const LATE_KEYS = Object.keys(english).filter((key) => lateOf(key) !== null)
+/** The late texts that the code of a page names. An event such as `memory.used` and a route such as `models.list` have names like texts, and nobody loads a text for them. */
+function lateTextsOf(code: string): string[] {
+  const names = [...code.matchAll(LATE_TEXT)].filter(([, name, , end]) => LATE_KEYS.some((key) => (end !== undefined && end !== '${' ? key === name || key.replace(/_[a-z]+$/, '') === name : key.startsWith(name!))))
+  return names.map(([, , beginning]) => beginning!)
+}
 
 /** The files that a chunk needs before it runs, with itself. */
 function neededBy(name: string, files: Files, found = new Set<string>()): Set<string> {
@@ -59,7 +66,7 @@ export function startSize(files: Files): { bytes: number; page: string; work: Pa
   /** What comes with these chunks after a start, with their late texts. */
   const sizeWith = (...names: string[]): number => {
     const needs = [...new Set(names.flatMap((name) => [...neededBy(name, files)]))].filter((one) => !start.has(one))
-    const late = new Set(needs.flatMap((one) => { const part = files[one]; return part?.type === 'chunk' ? [...part.code.matchAll(LATE_TEXT)].map(([, beginning]) => beginning!) : [] }))
+    const late = new Set(needs.flatMap((one) => { const part = files[one]; return part?.type === 'chunk' ? lateTextsOf(part.code) : [] }))
     return [...late].reduce((sum, one) => sum + (texts.get(one) ?? 0), sizeOf(needs))
   }
   const alone = sizeOf(start) + (texts.get(START) ?? 0)

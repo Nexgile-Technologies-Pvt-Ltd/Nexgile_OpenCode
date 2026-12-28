@@ -97,6 +97,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'rule.decided':
     case 'answer.scored':
     case 'memory.used':
+    case 'memory.proposed':
     case 'kept.found':
     case 'run.repeated':
     case 'sources.compared':
@@ -188,6 +189,7 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
         case 'answer.scored':
         // what an agent wanted to keep can hold what it has read
         case 'memory.used':
+        case 'memory.proposed':
         // and so can a program with its files, what it says about them, and what it writes
         case 'code.asked':
         case 'code.ended':

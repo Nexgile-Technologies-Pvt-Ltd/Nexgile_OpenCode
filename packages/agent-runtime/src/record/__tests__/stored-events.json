@@ -1758,6 +1758,38 @@
       },
       "private": "AAFxPyvGNRWRSSc5f4CH2EYQzrC8PBJgyFSVc6ZlOpxmTKBaflQNA/HcIu2NOWqQ93YB735KN8biZTAXuyTVu6OLoiUrD+A35h/EbPodw0cXuEA4uB7a+VSV3QgEhi9f/8s6gLnyA3/JJppx4lqhjzYj3GrxJmomACxakiQstb9nmELkl0ys/xVTuhoQ1aBN+fNOzYJTCObEiyhi6eYDmeLouIhF2HsLCM2NAHL4l+mzVlOciEyA/KLEvwBnhkx2HbG+uH4i4pQlL5fk+OFr86daojDS5Hhqd0vKkivndeSomfTVfS74kT4H/bUHrhmk2NuWlg==",
       "digest": "26d92b234532e24e587da6699f1bf686ce9701d5a72b69adfa25e73edfd26fa6"
+    },
+    {
+      "number": 69,
+      "key": "example-69",
+      "at": "2026-12-04T10:01:09.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "memory.proposed",
+      "v": 1,
+      "previousDigest": "26d92b234532e24e587da6699f1bf686ce9701d5a72b69adfa25e73edfd26fa6",
+      "details": {
+        "type": "memory.proposed",
+        "v": 1,
+        "step": "decide",
+        "memory": "memory-1",
+        "without": null,
+        "facts": [
+          {
+            "as": "waits",
+            "proposal": "proposal-1",
+            "against": "3.1"
+          },
+          {
+            "as": "left_out",
+            "why": "no_sentence"
+          }
+        ]
+      },
+      "private": "AAGUGC4UC7zl5i64Ly8nX9sNHlmKfEwfB/2RteZQq3uHQ+5zf7JpdfSNjEi5phRuyTq2CYTqD9b5r9tE9CazLgAA6TYntem0eqkG4VfIK9xAU3mSjoWdj235zIOGy5qX2/tgUqFnGfK9XU1WvBCAqfd6pdf7ljbe5020zjqS5Yn3kwIZW1Xi6AZRM6amjBwL754EFcmGXbH1NvRU/IqGG0DEy6Hxj0LFbuP+RCWG3V/1QCG7diE6EaI8fO0twcFAz8iufeyGF64wj/EMoUoDzYFhPyaSljxL7xpy6OMLl4cfr7lhSAj1zPGEiExonTecq8hM4MBv+eA9ZMklcQ0Gru48xCpQnfhEwk0gSu7Cr6MtcWkBlNG3GdU=",
+      "digest": "460e005b564b75f07de1a270a91752557b494fc90ce9338a3a66f68bf0f43f45"
     }
   ]
 }

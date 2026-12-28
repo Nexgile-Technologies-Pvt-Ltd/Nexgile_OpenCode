@@ -82,11 +82,25 @@ export const TeamSchema = z.strictObject({
 })
 export type Team = z.infer<typeof TeamSchema>
 
+/** After the answer of the agent, a model looks through the case for what is worth keeping, and a program finds the sentence that says it. */
+export const MemoryProposalsSchema = z.strictObject({
+  kinds: z
+    .array(text({ max: PACKAGE_LIMITS.memoryKind, lines: 'one' }))
+    .min(1)
+    .max(PACKAGE_LIMITS.memoryKinds)
+    .superRefine(noneTwice)
+    .describe('What is worth keeping, each kind in a few words: ["How the customer wants to be reached", "Where their goods go"]. Anything else is not proposed.'),
+  ask: z.boolean().describe('Whether a person has to say yes before something is kept. Only "false" keeps it at once, and what contradicts the memory asks a person all the same.').optional(),
+  model: IdSchema.describe('The role of the model that looks through the case, such as "small". Without it, the model of the agent does.').optional(),
+})
+export type MemoryProposals = z.infer<typeof MemoryProposalsSchema>
+
 /** What an agent keeps from one case for the next one. The Runtime keeps it, and the model never says about whom it asks. */
 export const MemorySchema = z.strictObject({
   about: FieldNameSchema.describe('The field of the input that says whom or what the memory is about, such as "customer_id". Each customer then has a memory of their own, and the model cannot ask for that of another one. Without it, all cases of the area share one memory.').optional(),
   what: text({ max: PACKAGE_LIMITS.description }).describe('What the agent keeps, and what it does not: "How the customer wants to get invoices. No amounts and no complaints."'),
   keep: DurationSchema.describe('For how long, such as "180d". The time begins again when it is written anew. After it, the entry is deleted with its history.'),
+  propose: MemoryProposalsSchema.describe('After the answer, a model proposes at most three things out of the case that are worth keeping, each with the sentence that says it, and a person says yes or no. It is one more call of a model. Without it, only the agent itself keeps something.').optional(),
 })
 export type Memory = z.infer<typeof MemorySchema>
 

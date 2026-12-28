@@ -36,6 +36,7 @@ export type RunEvent =
   | RuleDecided
   | AnswerScored
   | MemoryUsed
+  | MemoryProposed
   | KeptFound
   | SourcesCompared
   | CodeAsked
@@ -423,10 +424,34 @@ interface MemoryUsed {
   memory: string | null
   /** The entries that the model got or wrote: `3.1` is the first version of the third one. */
   entries: string[]
+  /** The agent asked with words, in an area that finds entries by their meaning: how many of `entries`, the best ones first, were found and by what. The others are what comes next. */
+  found?: { words: number; meaning: number; both: number }
+  /** Why only words were compared, such as `no_model` or `away`. Without it, the meaning was compared, too. */
+  only_words?: string
+  /** Whose vectors were compared, or would have been. */
+  model?: string
   /** Why nothing was kept, or null. `known`: the same text stood there already. */
   refused: 'known' | 'not_there' | 'full' | 'hidden' | 'harmful' | 'marked' | 'of_a_person' | 'changed' | null
   input: JsonObject
   /** `texts`: what the model got. */
+  output: JsonObject
+}
+
+/** After the answer of an agent, a model looked through the case for what is worth keeping (#2081). At most three facts. */
+interface MemoryProposed {
+  type: 'memory.proposed'
+  v: 1
+  step: string
+  /** The number of the memory. Null: nothing was compared with it or written there. */
+  memory: string | null
+  /** Why nothing was looked for, or why the model gave nothing that can be used. Null: it answered. */
+  without: string | null
+  /**
+   * What became of each one. `waits`: for a person. `kept`: at once, as the package says. `known`: an entry says it already, and `waited`: a proposal
+   * does. `left_out`: `why` says the reason, such as `no_sentence`. `try`: in a try nobody is asked.
+   */
+  facts: Array<{ as: 'waits' | 'kept' | 'known' | 'waited' | 'left_out' | 'try'; proposal?: string; entry?: string; against?: string; why?: string }>
+  /** `facts`: in the same order, what the model wrote, and the sentence of the case that says it. */
   output: JsonObject
 }
 
@@ -1023,6 +1048,7 @@ export const RUN_EVENTS = {
   'rule.decided': [1],
   'answer.scored': [1],
   'memory.used': [1],
+  'memory.proposed': [1],
   'kept.found': [1],
   'sources.compared': [1],
   'code.asked': [1],

@@ -40,6 +40,7 @@ from nexgile_adk import (
     money,
     person,
     policy,
+    proposals,
     questions,
     read,
     retry,
@@ -315,7 +316,12 @@ helper = agent(
     tools=[one_order, close_order, may_close],
     knows=[order, may_close],
     skills=[skill("tidy-desk", "How to keep a desk tidy.", "Put things back.\n")],
-    memory=memory("How the order is packed.", about="orderId", keep="90d"),
+    memory=memory(
+        "How the order is packed.",
+        about="orderId",
+        keep="90d",
+        propose=proposals(["How the order is packed", "Who takes it at the door"], ask=False, model=small),
+    ),
     calculate=calculate(seconds=60, memory_mb=512),
     write_files=write_files(
         kinds=["docx", "csv"],

@@ -71,7 +71,7 @@ describe('whom a memory is about', () => {
       const { entries, count: all, agents, held } = await own.list('finance', one, PAGE)
       expect([one.email, entries.map(({ text }) => text).sort(), all, agents, held]).toEqual([one.email, texts.get(one.id)!.sort(), 4, 2, 0])
       expect((await own.all('finance', one)).map(({ text }) => text).sort()).toEqual(texts.get(one.id)!.sort())
-      expect(await own.count('finance', one)).toBe(4)
+      expect(await own.count('finance', one)).toEqual({ entries: 4, proposals: 0 })
       // the other area names no field
       expect(await own.list('sales', one, PAGE)).toMatchObject({ values: [], entries: [], count: 0 })
     }
@@ -100,7 +100,7 @@ describe('whom a memory is about', () => {
   test('letters that have the small letter of another one are not taken for it', async () => {
     await keep('kim.i@acme.test', 'Of Kim.', { field: 'employee_email' })
     const own = ownWith()
-    for (const [email, all] of [['KIM.I@ACME.TEST', 1], ['K\u0130M.i@acme.test', 0], ['kim.\u0130@acme.test', 0], ['\u212Aim.i@acme.test', 0], ['kim.\u0131@acme.test', 0]] as const) expect([email, await own.count('finance', person({ email }))]).toEqual([email, all])
+    for (const [email, all] of [['KIM.I@ACME.TEST', 1], ['K\u0130M.i@acme.test', 0], ['kim.\u0130@acme.test', 0], ['\u212Aim.i@acme.test', 0], ['kim.\u0131@acme.test', 0]] as const) expect([email, (await own.count('finance', person({ email }))).entries]).toEqual([email, all])
   })
 
   test('the number of the company is another one in other letters, and an address is not', async () => {
@@ -217,14 +217,14 @@ describe('what somebody does with what is kept about them', () => {
     await ownWith().correct('finance', mia, entry, 'Wants <b>mail</b>.', actorOf(mia))
     await keep(value, 'Sits in Kiel.', { agent: 'other' })
     const entries = (await ownWith().all('finance', mia)).map((one) => ({ ...one, about: { field: one.about!.field, value: one.about!.is === 'plain' ? one.about!.value : null }, case: one.caseKey, by: one.person === null ? null : { id: one.person, name: 'Mia' }, older: one.older.map((old) => ({ ...old, case: old.caseKey, by: null })) }))
-    const [en, de] = (['en', 'de'] as const).map((language) => ownAsMarkdown(entries, { language, timeZone: 'Europe/Berlin' }))
+    const [en, de] = (['en', 'de'] as const).map((language) => ownAsMarkdown(entries, [], { language, timeZone: 'Europe/Berlin' }))
     for (const text of [en!, de!]) {
       for (const said of ['> Wants <b>mail</b>.', '> Wants paper.', '> # Not a heading', '> > not a quote', '> Sits in Kiel.', value, 'helper (refunds)', 'other (refunds)']) expect(text).toContain(said)
       expect(text.split('\n').filter((line) => line.startsWith('#'))).toHaveLength(3)
     }
     expect(en).toContain('Written on 4 January 2027 at 10:00 by Mia.')
     expect(de).toContain('Geschrieben am 4. Januar 2027 um 10:00 von Mia.')
-    expect(ownAsMarkdown([], { language: 'en', timeZone: 'UTC' })).toBe('# What is kept about me\n\nNothing is kept.\n')
+    expect(ownAsMarkdown([], [], { language: 'en', timeZone: 'UTC' })).toBe('# What is kept about me\n\nNothing is kept.\n')
   })
 })
 

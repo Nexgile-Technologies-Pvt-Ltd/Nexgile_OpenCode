@@ -51,6 +51,7 @@ export function summaryOf(pkg: AgentPackage): StoreSummary {
   for (const agent of Object.values(pkg.agents)) {
     model(agent.model)
     model(agent.chat?.history?.model)
+    model(agent.memory?.propose?.model)
   }
 
   for (const role of rolesOfSteps(pkg)) model(role)

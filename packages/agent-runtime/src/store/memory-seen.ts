@@ -45,7 +45,7 @@ export async function countMemory(tx: AreaTx, { times, idleSince, now }: { times
 }
 
 /** An entry in a list of several memories, as its newest version stands. */
-export interface MemoryEntryListed extends MemoryRow, Omit<MemoryEntryRow, 'reason'> {
+export interface MemoryEntryListed extends MemoryRow, Omit<MemoryEntryRow, 'reason' | 'agreedBy'> {
   /** The key of the case in which it was written, such as the number of a letter. Null: a person wrote it, or the record of the run is deleted. */
   caseKey: string | null
   usedAt: Date | null
@@ -77,10 +77,17 @@ export interface MemoryAbout {
 export async function listMemoriesAbout(tx: AreaTx, about: readonly MemoryAbout[]): Promise<MemoryRow[]> {
   if (about.length === 0) return []
   return all(await sqlOf(tx)<MemoryRow>`
-    select distinct m.id, m.package, m.agent, nullif(m.field, '') as field, m.subject
-    from jsonb_to_recordset(${JSON.stringify(about)}::text::jsonb) as a(field text, subject text, "anyCase" boolean)
-      join agent_memories m on m.area_id = ${tx.area} and m.field = a.field and lower(m.subject collate "C") = lower(a.subject collate "C") and (a."anyCase" or m.subject = a.subject)
-    where m.changed_at is not null order by m.package, m.agent, m.id`)
+    with a as (select * from jsonb_to_recordset(${JSON.stringify(about)}::text::jsonb) as a(field text, subject text, "anyCase" boolean)),
+    found as (
+      select m.id, m.package, m.agent, m.field, m.subject from a
+        join agent_memories m on m.area_id = ${tx.area} and m.field = a.field and lower(m.subject collate "C") = lower(a.subject collate "C") and (a."anyCase" or m.subject = a.subject)
+      where m.changed_at is not null
+      union
+      select m.id, m.package, m.agent, m.field, m.subject from (select distinct memory_id from agent_memory_proposals where area_id = ${tx.area} and decision is null) p
+        join agent_memories m on m.area_id = ${tx.area} and m.id = p.memory_id
+        join a on m.field = a.field and lower(m.subject collate "C") = lower(a.subject collate "C") and (a."anyCase" or m.subject = a.subject)
+    )
+    select id, package, agent, nullif(field, '') as field, subject from found order by package, agent, id`)
 }
 
 /** What stands in these memories, what was written last first, each entry with its newest version. What has to stay is in it also after its time: no agent reads it, and it is kept. */
@@ -109,7 +116,7 @@ export async function countEntriesOf(tx: AreaTx, memoryIds: readonly string[], n
 export async function listOlderVersions(tx: AreaTx, entries: readonly MemoryEntryKey[]): Promise<Array<MemoryEntryRow & { memory: string; caseKey: string | null }>> {
   if (entries.length === 0) return []
   return all(await sqlOf(tx)<MemoryEntryRow & { memory: string; caseKey: string | null }>`
-    select e.memory_id as memory, e.number, e.version, e.text, e.person, e.reason, e.run_id as "runId", c.key as "caseKey", e.written_at as at, e.until
+    select e.memory_id as memory, e.number, e.version, e.text, e.person, e.reason, e.run_id as "runId", e.agreed_by as "agreedBy", c.key as "caseKey", e.written_at as at, e.until
     from jsonb_to_recordset(${JSON.stringify(entries)}::text::jsonb) as k(memory text, number int)
       join agent_memory_state s on s.area_id = ${tx.area} and s.memory_id = k.memory and s.number = k.number
       join agent_memory_entries e on e.area_id = s.area_id and e.memory_id = s.memory_id and e.number = s.number and e.version < s.version

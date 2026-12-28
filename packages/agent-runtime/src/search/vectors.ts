@@ -30,6 +30,8 @@ export interface VectorModel {
   readonly labels: readonly string[]
   /** A part that is less like the question than this says something else. Null: nobody has measured it for this model. */
   readonly least: number | null
+  /** The same for a single sentence, such as what an agent remembers. Without it, `least`. */
+  readonly leastOfSentence?: number
   /** What its likeness means as a number from 0 to 1. Null: nobody has measured it. */
   readonly scale: Scale | null
   /** Texts in one call, and calls at the same time. */

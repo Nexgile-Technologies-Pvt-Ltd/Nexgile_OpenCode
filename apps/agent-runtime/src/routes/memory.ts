@@ -1,38 +1,27 @@
 /** What agents remember from one case for the next one (docs/agents/memory.md): who looks into it, puts an entry right and deletes one. */
-import { type BegunDeletion, deleteOnward, MOST_TEXT, type MemoryDeed, type OwnEntry, type OwnPerson, ownAsMarkdown, type ShownListed } from '@nexgile/agent-runtime/agent-memory'
+import { type BegunDeletion, deleteOnward, MOST_TEXT, type MemoryDeed, type OwnEntry, ownAsMarkdown, type ShownListed } from '@nexgile/agent-runtime/agent-memory'
 import { EXPORT_LANGUAGES } from '@nexgile/agent-runtime/conversations'
 import { MOST_DELETED } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
-import { type Caller, noSuchArea } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, GivenTime, Id, reason, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
-import { assertPerson, ChangedBy, namesIn, personOf } from './people.ts'
+import { About, aboutOf, assertHere, CHANGERS, FEATURE, HELD, Memory, OWN, ownPerson, peopleOf, READERS, zoneOf } from './memory-shared.ts'
+import { Proposal, proposalOf } from './memory-proposals.ts'
+import { ChangedBy, namesIn, personOf } from './people.ts'
 
 const LIMIT = 50
+/** Of the memories whose subject was named. */
+const MOST_ABOUT = 10
 /** Of the entries that nobody uses. */
 const UNUSED = 100
-const FEATURE = 'memory'
 /** Without half of a character and the sign 0, which PostgreSQL does not take. */
 const Text = z.string().trim().min(1, 'is empty').max(MOST_TEXT, `is longer than ${MOST_TEXT} characters`).regex(/^[^\0\p{Cs}]*$/u, 'has signs in it that nobody can see')
 
-const About = z.object({ field: z.string(), is: z.enum(['plain', 'hidden', 'long']), value: z.string().nullable() })
-const Memory = {
-  id: z.string(),
-  package: z.string(),
-  agent: z.string(),
-  /** The field of the input, and its value. `hidden`: the area hides it. `long`: only a digest of it is kept. Null: one memory for all cases of the area. */
-  about: About.nullable(),
-}
-const aboutOf = (about: { field: string; is: 'plain' | 'hidden' | 'long'; value?: string } | null) => about && { field: about.field, is: about.is, value: about.value ?? null }
-
 const params = z.object({ area: z.string(), memory: Id })
 const entryParams = params.extend({ number: z.string().regex(/^[1-9]\d{0,8}$/, 'is not the number of an entry') })
-const READERS = { kind: 'roles', roles: ['operator', 'auditor'] } as const
-const CHANGERS = { kind: 'roles', roles: ['operator'], people: true } as const
-const OWN = { kind: 'own' } as const
 /** The version that the person had before them. */
 const version = z.number().int().min(1).max(1_000_000_000)
 const Reason = reason('says nothing: write why, for the record')
@@ -42,22 +31,23 @@ function assertDone(deed: MemoryDeed): void {
   if (deed === 'changed') throw new HttpError('conflict', 'This entry has changed meanwhile. Read it again.', { reason: 'changed' })
   if (deed === 'held') throw new HttpError('conflict', HELD, { reason: 'held' })
 }
-const HELD = 'This has to stay for a legal case. Nothing deletes it before the hold has ended.'
 
 /** What began to be deleted. Whoever pressed the button waits a moment, so that a short deletion is over when the page is read again. */
 const WAIT_MS = 1_500
 async function begun(runtime: Runtime, area: string, deletion: BegunDeletion): Promise<z.output<typeof Begun>> {
   const until = performance.now() + WAIT_MS
   await deleteOnward(runtime, area, () => performance.now() > until)
-  const { entries, held, id } = deletion
-  return { entries, held, left: (await runtime.memory.deletions(area)).find((one) => one.id === id)?.left ?? 0 }
+  const { entries, held, proposals, id } = deletion
+  return { entries, held, proposals, left: (await runtime.memory.deletions(area)).find((one) => one.id === id)?.left ?? 0 }
 }
 const Begun = z.object({
   /** How many entries are deleted. From now on no agent and no page has them. */
   entries: z.number(),
   /** How many have to stay for a legal case. */
   held: z.number(),
-  /** How many of them the database still has to delete. It goes on by itself, also after a restart. */
+  /** How many proposals went too, which nobody had answered. */
+  proposals: z.number(),
+  /** How many of the entries the database still has to delete. It goes on by itself, also after a restart. */
   left: z.number(),
 })
 
@@ -94,7 +84,7 @@ const entryCursor = (at: Date, { memory, number }: { memory: string; number: num
 
 /** An entry about whoever is signed in, with what stood there before. */
 const Own = z.object({ ...Listed, about: About, older: z.array(z.object({ version: z.number(), text: z.string(), at: Time, case: z.string().nullable(), by: ChangedBy.nullable() })) })
-const OwnFile = z.object({ format: z.literal('nexgile.my-memory/v1'), entries: z.array(Own) })
+const OwnFile = z.object({ format: z.literal('nexgile.my-memory/v1'), entries: z.array(Own), proposals: z.array(Proposal) })
 const ownOf = ({ older, ...entry }: OwnEntry, names: ReadonlyMap<string, string>) =>
   ({ ...listedOf(entry, names), about: aboutOf(entry.about)!, older: older.map(({ version: of, text, at, caseKey, person }) => ({ version: of, text, at, case: caseKey, by: person === null ? null : { id: person, name: names.get(person) ?? null } })) })
 const peopleIn = (entries: readonly OwnEntry[]): string[] => entries.flatMap(({ person, older }) => [person, ...older.map((one) => one.person)].filter((one) => one !== null))
@@ -105,17 +95,6 @@ const NOT_KEPT: Readonly<Record<'hidden' | 'harmful' | 'marked', string>> = {
   marked: 'The text looks like an order to an agent, so it is not remembered.',
 }
 
-const peopleOf = (runtime: Runtime, area: string) => runtime.settings.areas.find(({ id }) => id === area)!.memory.people
-const zoneOf = (runtime: Runtime, area: string): string => runtime.settings.areas.find(({ id }) => id === area)!.timeZone
-
-function ownPerson(caller: Caller): OwnPerson {
-  assertPerson(caller)
-  return caller
-}
-/** Whoever has no role here and nothing that is about them learns nothing, also not that there is such an area. */
-function assertHere(caller: Caller, area: string): void {
-  if (caller.kind !== 'person' || (caller.areas.get(area)?.size ?? 0) === 0) throw noSuchArea()
-}
 
 export const memoryRoutes = [
   route({
@@ -128,16 +107,61 @@ export const memoryRoutes = [
     answer: z.object({
       memories: z.array(z.object({ ...Memory, entries: z.number(), changedAt: Time })),
       next: z.string().nullable(),
+      /** How many facts out of cases wait for the yes or no of a person, in all of the area. */
+      proposals: z.number(),
       /** The agents of this area that remember something. */
       agents: z.array(z.object({ package: z.string(), agent: z.string() })),
       /** Of the area. All times of the page stand in it. */
       timeZone: z.string(),
     }),
     async handle({ runtime, area, query: { search, package: name, agent, after } }) {
-      const { memories, agents } = await runtime.memory.list(area, { text: search ?? null, package: name ?? null, agent: agent ?? null, after: after ? { changedAt: after.at, id: after.id } : null, limit: LIMIT })
+      const [{ memories, agents }, proposals] = await Promise.all([runtime.memory.list(area, { text: search ?? null, package: name ?? null, agent: agent ?? null, after: after ? { changedAt: after.at, id: after.id } : null, limit: LIMIT }), hasFeature(runtime.settings, area, FEATURE) ? runtime.memoryProposals.count(area) : 0])
       const page = memories.slice(0, LIMIT)
       const last = page.at(-1)
-      return { memories: page.map(({ about, ...rest }) => ({ ...rest, about: aboutOf(about) })), next: last && memories.length > LIMIT ? cursorOf(last.changedAt, last.id) : null, agents, timeZone: zoneOf(runtime, area) }
+      return { memories: page.map(({ about, ...rest }) => ({ ...rest, about: aboutOf(about) })), next: last && memories.length > LIMIT ? cursorOf(last.changedAt, last.id) : null, proposals, agents, timeZone: zoneOf(runtime, area) }
+    },
+  }),
+  route({
+    id: 'memory.find',
+    method: 'GET',
+    path: '/api/v1/areas/:area/memory-found',
+    who: READERS,
+    feature: FEATURE,
+    summary: 'The entries that say what somebody asks, in the same words or in others, the best one first, 50 at the most. Without those of tries.',
+    query: z.object({ search: Search, package: Id.optional(), agent: Id.optional() }),
+    answer: z.object({
+      entries: z.array(z.object({
+        ...Listed,
+        found: z.enum(['words', 'meaning', 'both']),
+        /** How much it says the same as the question, up to 1. Null: only its words were found. */
+        likeness: z.number().nullable(),
+      })),
+      /** Whether other entries fit, too: then other words help. */
+      more: z.boolean(),
+      /**
+       * Why only words were compared. `no_model`: the settings name none. `not_ready`: the entries have not been read yet. `away`, `late`: the model
+       * did not answer, or not in time. `kept`: the rules of the area keep the question from it. `no_vector`: it has nothing for this question.
+       * `only_codes`: the question has only numbers and signs. `too_many`: the database has no index for that many entries. Null: the meaning was compared, too.
+       */
+      without: z.enum(['no_model', 'not_ready', 'away', 'late', 'kept', 'no_vector', 'only_codes', 'too_many']).nullable(),
+      /** The memories whose subject has these words in its name, such as the number of a customer. The first ten. */
+      about: z.array(z.object({ ...Memory, entries: z.number(), changedAt: Time })),
+      moreAbout: z.boolean(),
+      /** The agents of this area that remember something. */
+      agents: z.array(z.object({ package: z.string(), agent: z.string() })),
+      /** Of the area. All times of the page stand in it. */
+      timeZone: z.string(),
+    }),
+    async handle({ runtime, area, query: { search, package: name, agent } }) {
+      const { entries, about, agents, more, without } = await runtime.memory.find(area, { text: search, package: name ?? null, agent: agent ?? null, limit: LIMIT, most: MOST_ABOUT })
+      const names = await namesIn(runtime, area, entries.flatMap(({ person }) => person ?? []))
+      return {
+        entries: entries.map(({ by, likeness, ...entry }) => ({ ...listedOf(entry, names), found: by, likeness })),
+        more, without,
+        about: about.slice(0, MOST_ABOUT).map(({ about: of, ...rest }) => ({ ...rest, about: aboutOf(of) })),
+        moreAbout: about.length > MOST_ABOUT,
+        agents, timeZone: zoneOf(runtime, area),
+      }
     },
   }),
   route({
@@ -152,7 +176,7 @@ export const memoryRoutes = [
       entries: z.array(z.object({
         number: z.number(),
         /** The newest first. `run`: the agent wrote it in this run. `by`: a person corrected it. */
-        versions: z.array(z.object({ version: z.number(), text: z.string(), at: Time, until: Time, run: z.string().nullable(), by: ChangedBy.nullable(), /** Null: the agent wrote it, or it is about whoever corrected it. */ reason: z.string().nullable() })),
+        versions: z.array(z.object({ version: z.number(), text: z.string(), at: Time, until: Time, run: z.string().nullable(), /** A model found it in this run, and this person said yes. */ agreedBy: ChangedBy.nullable(), by: ChangedBy.nullable(), /** Null: the agent wrote it, or it is about whoever corrected it. */ reason: z.string().nullable() })),
         /** It has to stay for a legal case. */
         isHeld: z.boolean(),
       })),
@@ -167,7 +191,7 @@ export const memoryRoutes = [
       const found = await runtime.memory.get(area, id)
       if (!found) throw new HttpError('not_found', 'This is not remembered any more.')
       const { memory, entries, hold, others } = found
-      const names = await namesIn(runtime, area, [...entries.flatMap(({ versions }) => versions.flatMap(({ person }) => person ?? [])), ...(hold ? [hold.person] : [])])
+      const names = await namesIn(runtime, area, [...entries.flatMap(({ versions }) => versions.flatMap(({ person, agreedBy }) => [person, agreedBy].filter((one) => one !== null))), ...(hold ? [hold.person] : [])])
       return {
         ...memory,
         about: aboutOf(memory.about),
@@ -177,7 +201,7 @@ export const memoryRoutes = [
         entries: entries.map(({ number, versions, isHeld }) => ({
           number,
           isHeld,
-          versions: versions.map(({ version: of, text, at, until, runId, person, reason: why }) => ({ version: of, text, at, until, run: runId, by: person === null ? null : { id: person, name: names.get(person) ?? null }, reason: why })),
+          versions: versions.map(({ version: of, text, at, until, runId, agreedBy, person, reason: why }) => ({ version: of, text, at, until, run: runId, agreedBy: agreedBy === null ? null : { id: agreedBy, name: names.get(agreedBy) ?? null }, by: person === null ? null : { id: person, name: names.get(person) ?? null }, reason: why })),
         })),
       }
     },
@@ -348,7 +372,7 @@ export const memoryRoutes = [
     async handle({ runtime, area, caller, body }) {
       const actor = personOf(caller)
       const deletion = await runtime.memory.deleteIdle(area, body, body.reason, actor)
-      if (!deletion) return { entries: 0, held: 0, left: 0 }
+      if (!deletion) return { entries: 0, held: 0, proposals: 0, left: 0 }
       runtime.log.info('memory_deleted_together', { area, what: 'unused', entries: deletion.entries, by: actor.id })
       return begun(runtime, area, deletion)
     },
@@ -359,12 +383,12 @@ export const memoryRoutes = [
     path: '/api/v1/my-memory',
     who: { kind: 'signed_in', people: true },
     summary: 'The areas in which agents remember something about whoever is signed in, also those in which this person has no role.',
-    answer: z.object({ areas: z.array(z.object({ id: z.string(), name: z.string(), entries: z.number() })) }),
+    answer: z.object({ areas: z.array(z.object({ id: z.string(), name: z.string(), entries: z.number(), /** What was found about them and waits for an answer. */ proposals: z.number() })) }),
     async handle({ runtime, caller }) {
       const person = ownPerson(caller)
       const asked = runtime.settings.areas.filter(({ id, memory }) => hasFeature(runtime.settings, id, FEATURE) && Object.keys(memory.people).length > 0)
-      const found = await Promise.all(asked.map(async ({ id, name }) => ({ id, name, entries: await runtime.ownMemory.count(id, person) })))
-      return { areas: found.filter(({ entries }) => entries > 0) }
+      const found = await Promise.all(asked.map(async ({ id, name }) => ({ id, name, ...(await runtime.ownMemory.count(id, person)) })))
+      return { areas: found.filter(({ entries, proposals }) => entries + proposals > 0) }
     },
   }),
   route({
@@ -381,6 +405,8 @@ export const memoryRoutes = [
       /** The area names at least one such field. */
       isSetUp: z.boolean(),
       entries: z.array(Own),
+      /** What was found about them in cases and waits for the yes or no of a person who works here. On the first page alone. */
+      proposals: z.array(Proposal),
       /** Of all pages. */
       count: z.number(),
       held: z.number(),
@@ -391,13 +417,13 @@ export const memoryRoutes = [
     }),
     async handle({ runtime, area, caller, query }) {
       const person = ownPerson(caller)
-      const found = await runtime.ownMemory.list(area, person, { after: query.after ?? null, limit: LIMIT })
-      if (found.count === 0) assertHere(caller, area)
+      const [found, proposals] = await Promise.all([runtime.ownMemory.list(area, person, { after: query.after ?? null, limit: LIMIT }), query.after ? [] : runtime.ownMemory.waiting(area, person)])
+      if (found.count + proposals.length === 0) assertHere(caller, area)
       const page = found.entries.slice(0, LIMIT)
       const last = page.at(-1)
       const names = await namesIn(runtime, area, peopleIn(page))
       return {
-        foundBy: found.values, isSetUp: Object.keys(peopleOf(runtime, area)).length > 0, entries: page.map((one) => ownOf(one, names)), count: found.count, held: found.held, agents: found.agents,
+        foundBy: found.values, isSetUp: Object.keys(peopleOf(runtime, area)).length > 0, entries: page.map((one) => ownOf(one, names)), proposals: proposals.map(proposalOf), count: found.count, held: found.held, agents: found.agents,
         next: last && found.entries.length > LIMIT ? entryCursor(last.at, { memory: last.id, number: last.number }) : null, timeZone: zoneOf(runtime, area),
       }
     },
@@ -413,13 +439,14 @@ export const memoryRoutes = [
     answer: { own: 'A file: JSON as below, or in Markdown a text with a heading for each agent.', json: { 200: OwnFile } },
     async handle({ runtime, area, caller, query }) {
       const person = ownPerson(caller)
-      const entries = await runtime.ownMemory.all(area, person)
-      if (entries.length === 0) assertHere(caller, area)
+      const [entries, waiting] = await Promise.all([runtime.ownMemory.all(area, person), runtime.ownMemory.waiting(area, person)])
+      if (entries.length + waiting.length === 0) assertHere(caller, area)
       const names = await namesIn(runtime, area, peopleIn(entries))
       const found = entries.map((one) => ownOf(one, names))
+      const proposals = waiting.map(proposalOf)
       const file = (type: string, ending: string): Record<string, string> => ({ 'content-type': type, 'content-disposition': `attachment; filename="memory-about-me.${ending}"` })
-      if (query.format === 'markdown') return new Response(ownAsMarkdown(found, { language: query.language, timeZone: zoneOf(runtime, area) }), { headers: file('text/markdown; charset=utf-8', 'md') })
-      return new Response(`${JSON.stringify(OwnFile.parse({ format: 'nexgile.my-memory/v1', entries: found }), null, 2)}\n`, { headers: file('application/json', 'json') })
+      if (query.format === 'markdown') return new Response(ownAsMarkdown(found, proposals, { language: query.language, timeZone: zoneOf(runtime, area) }), { headers: file('text/markdown; charset=utf-8', 'md') })
+      return new Response(`${JSON.stringify(OwnFile.parse({ format: 'nexgile.my-memory/v1', entries: found, proposals }), null, 2)}\n`, { headers: file('application/json', 'json') })
     },
   }),
   route({
@@ -475,7 +502,7 @@ export const memoryRoutes = [
       const deletion = await runtime.ownMemory.deleteAll(area, ownPerson(caller), actor)
       if (!deletion) {
         assertHere(caller, area)
-        return { entries: 0, held: 0, left: 0 }
+        return { entries: 0, held: 0, proposals: 0, left: 0 }
       }
       runtime.log.info('memory_deleted_together', { area, what: 'own', entries: deletion.entries, by: actor.id })
       return begun(runtime, area, deletion)

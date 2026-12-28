@@ -39,3 +39,15 @@ test('only the newest are told, with the number of the others', async () => {
   const { memory, leftOut } = await stepWith(Array.from({ length: TRY_LIMITS.perStep + 5 }, (_, index) => used(index + 2, { does: 'remember', entries: [`${index + 1}.1`] })))
   expect([memory?.length, leftOut, memory?.[0]!.entries, memory?.at(-1)!.entries]).toEqual([TRY_LIMITS.perStep, 5, ['6.1'], ['105.1']])
 })
+
+test('what a model found worth keeping stands there with its sentence, and what became of it', async () => {
+  const found = (number: number, more: object) => event(number, { type: 'memory.proposed', step: 'read', memory: null, without: null, facts: [], output: {}, ...more })
+  const { proposed } = await stepWith([found(2, {
+    facts: [{ as: 'try' }, { as: 'left_out', why: 'no_sentence' }],
+    output: { facts: [{ kind: 'How', text: 'Wants paper.', sentence: 'On paper, please.', place: 'letter' }, { kind: 'How', text: 'x'.repeat(5_000), sentence: 'I am rich.' }] },
+  })])
+  expect(proposed).toEqual({ without: null, facts: [{ kind: 'How', text: 'Wants paper.', sentence: 'On paper, please.', as: 'try', why: null }, { kind: 'How', text: 'x'.repeat(TRY_LIMITS.text), sentence: 'I am rich.', as: 'left_out', why: 'no_sentence' }] })
+  expect((await stepWith([found(2, { without: 'answer_cut' })])).proposed).toEqual({ without: 'answer_cut', facts: [] })
+  // a package that proposes nothing, and a Runtime from before
+  expect((await stepWith([used(2)])).proposed).toBeUndefined()
+})

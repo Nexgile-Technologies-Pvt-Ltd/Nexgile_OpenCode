@@ -250,6 +250,15 @@ test('the model that writes the summary of long conversations is needed too, and
   expect((await activate(id, on(['main', 'reserve', 'small'], ''))).kind).toBe('active')
 })
 
+test('so is the model that looks for what is worth keeping of a case', async () => {
+  const memory = 'model_labels: [eu]\nmemory: { what: How customers want to get letters., keep: 30d, propose: { kinds: [How they want to be reached], model: small } }\n'
+  const { id } = await install({ change: { 'agents/letter-reader.yaml': ['model: main\n', `model: main\n${memory}`], 'models.yaml': ['models:\n', 'models:\n  small: { description: Looks through a case. }\n'] } })
+  const on = (roles: string[], lacking: string) => releasesWith({ features: () => ['models'], models: () => Object.fromEntries(roles.map((role) => [role, 'made-up'])), lacksLabels: (_area, role, labels) => (role === lacking ? labels : []) })
+  expect(await activate(id, on(['main', 'reserve'], ''))).toMatchObject({ kind: 'refused', reason: 'missing_models', names: ['small'] })
+  expect(await activate(id, on(['main', 'reserve', 'small'], 'small'))).toMatchObject({ kind: 'refused', reason: 'missing_labels', names: ['small'] })
+  expect((await activate(id, on(['main', 'reserve', 'small'], ''))).kind).toBe('active')
+})
+
 describe('with cases that really ran', () => {
   /** Reads the amount of the invoice and wants all of it back. */
   const reader: Reply = (request, place) => {

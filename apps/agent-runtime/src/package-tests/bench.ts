@@ -259,7 +259,7 @@ export class ProgramBench implements Bench {
         this.writes.set(areaId, writes)
         const { person } = test
         await this.furnish(runtime, areaId, { roles: rolesFor(pkg, test.start), person, people, urls: systems.urls, shelves, pkg, bases, answered })
-        await fillMemory({ ...runtime, keys: runtime.settings.encryptionKeys }, areaId, memoryOf(pkg, test))
+        await fillMemory({ ...runtime, keys: runtime.settings.encryptionKeys, search: runtime.search.memory }, areaId, memoryOf(pkg, test))
         await fillKept({ ...runtime, keys: runtime.settings.encryptionKeys }, areaId, givenKept(pkg, test))
         if (person) for (const [name, given] of await systems.accountsOf(person.account)) await runtime.personAccess.give(areaId, name, person.account, given)
         if (person) for (const name of answered) if (withPerson(pkg, name)) await runtime.personAccess.give(areaId, name, person.account, { access: 'nothing', refresh: null, seconds: null })

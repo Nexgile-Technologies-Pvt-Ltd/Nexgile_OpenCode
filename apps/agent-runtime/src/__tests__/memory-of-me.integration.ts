@@ -47,7 +47,7 @@ describe('what is kept about me', () => {
     await keep(number, ['Wants a room far from the lift.', 'Travels with a wheelchair.'])
     await keep(number, ['Is deaf <b>in one ear</b>.'], { agent: 'booker' })
     await keep('Mia.First@ACME.test', ['Prefers trains. 🚆 ابجد'], { field: 'employee_email' })
-    expect((await call(program, me, 'GET', '/api/v1/my-memory')).body).toEqual({ areas: [{ id: 'finance', name: 'Finance', entries: 4 }] })
+    expect((await call(program, me, 'GET', '/api/v1/my-memory')).body).toEqual({ areas: [{ id: 'finance', name: 'Finance', entries: 4, proposals: 0 }] })
     const { status, body } = await call(program, me, 'GET', MINE)
     expect([status, body.count, body.held, body.agents, body.next, body.isSetUp, body.timeZone]).toEqual([200, 4, 0, 2, null, true, 'Europe/Berlin'])
     expect(body.foundBy).toEqual([{ field: 'employee_email', value: email, by: 'email' }, { field: 'employee_id', value: number, by: 'group' }])
@@ -61,13 +61,13 @@ describe('what is kept about me', () => {
 
     const file = await fetch(`${program.url}${MINE}/export`, { headers: me.headers })
     expect([file.status, file.headers.get('content-type'), file.headers.get('content-disposition'), file.headers.get('cache-control')]).toEqual([200, 'application/json', 'attachment; filename="memory-about-me.json"', 'no-store'])
-    expect(await file.json()).toEqual({ format: 'nexgile.my-memory/v1', entries: now.entries })
+    expect(await file.json()).toEqual({ format: 'nexgile.my-memory/v1', entries: now.entries, proposals: [] })
     for (const [language, title] of [['en', 'What is kept about me'], ['de', 'Was über mich behalten wird']]) {
       const text = await (await fetch(`${program.url}${MINE}/export?format=markdown&language=${language}`, { headers: me.headers })).text()
       expect([language, text.includes(title!), text.includes('Any room.'), text.includes('wheelchair')]).toEqual([language, true, true, false])
     }
 
-    expect((await call(program, me, 'POST', `${MINE}/delete`)).body).toEqual({ entries: 3, held: 0, left: 0 })
+    expect((await call(program, me, 'POST', `${MINE}/delete`)).body).toEqual({ entries: 3, held: 0, left: 0, proposals: 0 })
     expect((await call(program, me, 'GET', '/api/v1/my-memory')).body).toEqual({ areas: [] })
     // with nothing there, the area is not told apart from one that does not exist
     for (const [method, path] of [['GET', MINE], ['GET', `${MINE}/export`], ['POST', `${MINE}/delete`]] as const) expect(await call(program, me, method, path)).toMatchObject(NO_AREA)
@@ -184,14 +184,14 @@ describe('the memory of the area', () => {
     expect(await said(olga, 'POST', `${one}/delete`, { reason: 'x' })).toEqual([409, 'held'])
     expect(await said(me, 'POST', `${MINE}/${id}/entries/1/delete`, { version: 1 })).toEqual([409, 'held'])
     // what else is kept about the same subject goes
-    expect((await call(program, olga, 'POST', `${one}/delete-subject`, { reason: 'She asked for it.' })).body).toEqual({ entries: 1, held: 2, left: 0 })
+    expect((await call(program, olga, 'POST', `${one}/delete-subject`, { reason: 'She asked for it.' })).body).toEqual({ entries: 1, held: 2, left: 0, proposals: 0 })
     expect((await call(program, me, 'GET', MINE)).body).toMatchObject({ count: 2, held: 2 })
-    expect((await call(program, me, 'POST', `${MINE}/delete`)).body).toEqual({ entries: 0, held: 2, left: 0 })
+    expect((await call(program, me, 'POST', `${MINE}/delete`)).body).toEqual({ entries: 0, held: 2, left: 0, proposals: 0 })
 
     expect(await said(olga, 'POST', `${one}/hold/end`, { reason: 'The case is over.' })).toEqual([204, null])
     expect(await said(olga, 'POST', `${one}/hold/end`, { reason: 'The case is over.' })).toEqual([404, null])
     expect((await call(program, olga, 'GET', one)).body.hold).toBeNull()
-    expect((await call(program, me, 'POST', `${MINE}/delete`)).body).toEqual({ entries: 2, held: 0, left: 0 })
+    expect((await call(program, me, 'POST', `${MINE}/delete`)).body).toEqual({ entries: 2, held: 0, left: 0, proposals: 0 })
     expect(await said(olga, 'GET', one)).toEqual([404, null])
   })
 

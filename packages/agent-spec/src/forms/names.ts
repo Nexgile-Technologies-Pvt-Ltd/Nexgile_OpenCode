@@ -6,7 +6,7 @@ const TOOLS: PartName[] = ['reads', 'actions', 'rules']
 
 /** By the kind of the file, and the path with "*" for every place of a list and every free name. */
 const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
-  ['agents', /^model$/, ['models']],
+  ['agents', /^(?:memory\.propose\.)?model$/, ['models']],
   ['agents', /^(?:team\.)?tools\.\*$/, TOOLS],
   ['agents', /^chat\.history\.model$/, ['models']],
   ['agents', /^knows\.\*$/, ['objects', 'rules']],

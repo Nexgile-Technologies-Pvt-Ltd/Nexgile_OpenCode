@@ -5,7 +5,7 @@ import type { TFunction } from 'i18next'
 import { Brain, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleSlash, Hourglass, LoaderCircle, Pin, Redo2, type LucideIcon } from 'lucide-react'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { STEP_KINDS, type ObjectData, type StepKind } from '@nexgile/agent-spec/schema'
-import type { TryMemory, TryStep, TryTool } from '@nexgile/agent-spec/studio-link'
+import type { TryMemory, TryProposed, TryStep, TryTool } from '@nexgile/agent-spec/studio-link'
 import type { StudioTryStart } from '@nexgile/platform-client'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import { iconOf } from '@nexgile/agent-picture/page'
@@ -29,7 +29,7 @@ import { fieldsOfStep, isOfInterest, needsSomebody, tookMs, wordsOfRule, wordsOf
 import type { SaidToTry } from './try-store'
 import { PinHere } from './Pins'
 import { useSaying, type Say } from './use-saying'
-import { lineOf, memoryWhy, modelWords, ranWords, STEP_STATES, stepTitle, TOOL_STATES, tookWords } from './words'
+import { lineOf, memoryWhy, modelWords, proposedWhy, ranWords, STEP_STATES, stepTitle, TOOL_STATES, tookWords } from './words'
 
 const ICONS: Readonly<Record<TryStep['state'], LucideIcon>> = { running: LoaderCircle, waiting: Hourglass, done: CircleCheck, failed: CircleAlert, skipped: CircleSlash, canceled: CircleSlash, taken_over: Redo2, pinned: Pin }
 
@@ -121,7 +121,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
   const isInputInAsk = step.kind === 'action' && step.asks.some(({ about }) => about.kind === 'approval')
   const memory = step.memory ?? []
   const answers = step.answers ?? []
-  const nothing = !step.problem && step.input === null && step.output === null && step.tools.length + step.models.length + step.rules.length + step.asks.length + memory.length + answers.length === 0 && step.waits === null
+  const nothing = !step.problem && step.input === null && step.output === null && step.tools.length + step.models.length + step.rules.length + step.asks.length + memory.length + answers.length === 0 && !step.proposed && step.waits === null
   return (
     <div id={id} className="flex min-w-0 flex-col gap-3 border-t border-border p-3" data-step-details="">
       {step.state === 'taken_over' && <p className="text-secondary">{t('studio.try.step.takenOverAbout')}</p>}
@@ -158,6 +158,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
       {hasScores(step)
         ? <ScoredOutput step={step} inPackage={name.step} fields={fields.output} />
         : <Shown label={t('studio.try.step.output')} value={step.output} fields={fields.output} name="output" files={step.files} />}
+      {step.proposed && <Proposed found={step.proposed} />}
       {over.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={null} />)}
       {step.leftOut > 0 && <p className="text-secondary" data-left-out={step.leftOut}>{t('studio.try.step.leftOut', { count: step.leftOut })}</p>}
       {nothing && <p className="text-secondary">{t('studio.try.step.nothing')}</p>}
@@ -215,6 +216,26 @@ export function Memory({ used, look = BOX }: { used: TryMemory; look?: Look }) {
         </div>
       </details>
     </li>
+  )
+}
+
+/** What a model found in the case that is worth keeping. Real work would ask a person, or keep it. */
+function Proposed({ found: { without, facts } }: { found: TryProposed }) {
+  const { t } = useTranslation()
+  if (facts.length === 0) return <p className="text-secondary wrap-anywhere" data-try-proposed="0">{without === null ? t('studio.try.step.proposed.nothing') : t('studio.try.step.proposed.without', { why: proposedWhy(t, without) })}</p>
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5" data-try-proposed={facts.length}>
+      <ul role="list" className="flex min-w-0 flex-col gap-1.5" aria-label={t('studio.try.step.proposed.label')}>
+        {facts.map(({ kind, text, sentence, as, why }, index) => (
+          <li key={index} className="flex min-w-0 flex-col gap-0.5 rounded-md bg-sunken px-2 py-1.5" data-proposed-as={as} data-proposed-why={why ?? undefined}>
+            <p dir="auto" className="wrap-anywhere"><Brain aria-hidden="true" className="me-1 inline size-3.5 text-secondary" />{as === 'left_out' ? t('studio.try.step.proposed.leftOut', { text }) : t('studio.try.step.proposed.fact', { text })}</p>
+            {why !== null && <p className="wrap-anywhere">{proposedWhy(t, why)}</p>}
+            {sentence !== '' && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{t(why === 'no_sentence' ? 'studio.try.step.proposed.quote' : 'studio.try.step.proposed.sentence', { kind, sentence })}</p>}
+          </li>
+        ))}
+      </ul>
+      <p className="text-label-sm text-secondary">{t('studio.try.step.proposed.ofTry')}</p>
+    </div>
   )
 }
 

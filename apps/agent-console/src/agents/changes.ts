@@ -8,7 +8,8 @@ import { keyNamed, type TextKey, type Texts } from '../i18n/index.ts'
 import { roleName } from '../inbox/words.ts'
 import { visible } from '../ui/outside.ts'
 import { durationText } from './duration.ts'
-import { limitText, type Limit } from './words.ts'
+import { limitText } from './one-agent.ts'
+import type { Limit } from './words.ts'
 
 export type ReleaseChange = Answer<'releases.changes'>['changes'][number]
 

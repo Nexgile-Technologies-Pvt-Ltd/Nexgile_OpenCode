@@ -264,6 +264,10 @@ timeout: 5m
 | `memory.about` |  | text | The field of the input that says whom or what the memory is about, such as "customer_id". Each customer then has a memory of their own, and the model cannot ask for that of another one. Without it, all cases of the area share one memory. |
 | `memory.what` | yes | text | What the agent keeps, and what it does not: "How the customer wants to get invoices. No amounts and no complaints." |
 | `memory.keep` | yes | text | For how long, such as "180d". The time begins again when it is written anew. After it, the entry is deleted with its history. |
+| `memory.propose` |  | fields | After the answer, a model proposes at most three things out of the case that are worth keeping, each with the sentence that says it, and a person says yes or no. It is one more call of a model. Without it, only the agent itself keeps something. |
+| `memory.propose.kinds` | yes | list: text | What is worth keeping, each kind in a few words: ["How the customer wants to be reached", "Where their goods go"]. Anything else is not proposed. |
+| `memory.propose.ask` |  | `true`, `false` | Whether a person has to say yes before something is kept. Only "false" keeps it at once, and what contradicts the memory asks a person all the same. |
+| `memory.propose.model` |  | text | The role of the model that looks through the case, such as "small". Without it, the model of the agent does. |
 | `calculate` |  | fields | The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. It gets the tool "calculate" for it. The files of its input are inside, and charts and tables that a program writes become files of the case. |
 | `calculate.seconds` | yes | whole number | The longest time of one program, such as 60. A program that needs longer is ended, and the agent hears why. |
 | `calculate.memory_mb` |  | whole number | The most memory of one program, in MB. When nothing is written, what the server of the boxes allows: 512 as a rule. |

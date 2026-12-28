@@ -6,6 +6,7 @@ import type { AgentMemory, Remembered } from '../agent-memory/index.ts'
 import { type Actor, type DurableContext, type Json, type JsonObject, type RunEvent, type RunRecord, type RunScope } from '../contracts/index.ts'
 import { markAsData } from './data-text.ts'
 import { RECORD_OPTIONS } from './steps.ts'
+import type { StepProposals } from './propose-step.ts'
 import type { ToolOutcome } from './tool-step.ts'
 
 /** What an agent keeps from one case for the next one. */
@@ -16,6 +17,8 @@ export interface StepMemory {
   keepMs: number
   /** The reads of the package that use the own access of a person: what they say is for this person alone. */
   personalReads: readonly string[]
+  /** After the answer, a model proposes what of the case is worth keeping. */
+  propose?: StepProposals
 }
 
 const MOST_WORDS = 300
@@ -73,9 +76,10 @@ export async function recall(call: MemoryCall): Promise<ToolOutcome> {
     async (): Promise<Json> => {
       const started = performance.now()
       const words = typeof call.input.words === 'string' && call.input.words.trim() !== '' ? call.input.words : null
-      const { memory, entries, all } = await call.memory.recall(placeOf(call), words)
+      const { memory, entries, all, how } = await call.memory.recall(placeOf(call), words)
       const told = entries.map((entry) => ({ number: numberOf(entry), text: entry.text, day: entry.at.slice(0, 10) }))
-      await write(call, { does: 'recall', memory, entries: told.map(({ number }) => number), refused: null, output: { texts: told.map(({ text }) => text) } })
+      const found = how && { found: how.found, ...(how.without !== null && { only_words: how.without }), ...(how.model !== null && { model: how.model }) }
+      await write(call, { does: 'recall', memory, entries: told.map(({ number }) => number), ...found, refused: null, output: { texts: told.map(({ text }) => text) } })
       const more = all > told.length ? `\nThese are ${told.length} of ${all} entries. Ask with other words for the others.` : ''
       return outcome(told.length === 0 ? 'Nothing is remembered yet.' : `${markAsData('memory', JSON.stringify(told, null, 2))}${more}`, false, started)
     },
@@ -128,5 +132,5 @@ function tell(done: Remembered): string {
 
 const outcome = (text: string, isError: boolean, started: number): Json => ({ kind: 'told', text, isError, receipt: null, ms: Math.round(performance.now() - started) })
 
-const write = ({ record, scope, actor, step, key, input }: MemoryCall, what: Pick<Extract<RunEvent, { type: 'memory.used' }>, 'does' | 'memory' | 'entries' | 'refused' | 'output'>) =>
+const write = ({ record, scope, actor, step, key, input }: MemoryCall, what: Pick<Extract<RunEvent, { type: 'memory.used' }>, 'does' | 'memory' | 'entries' | 'found' | 'only_words' | 'model' | 'refused' | 'output'>) =>
   record.append({ scope, eventKey: `${key}/memory.used`, actor, event: { type: 'memory.used', v: 1, step, input, ...what } })

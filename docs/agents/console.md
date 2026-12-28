@@ -374,7 +374,7 @@ The page **Knowledge bases** (`areas/<area>/knowledge-bases`) is there where the
 
 The page **Memory** (`areas/<area>/memory`) shows operators and auditors [what agents remember](memory.md) from one case for the next one. They search by the subject, such as the number of a customer, or by words of an entry. An operator corrects an entry, deletes it, or deletes everything that an agent remembers about a subject, each with a reason. Somebody who was slower than another person or than an agent hears so, and nothing is written over.
 
-Where the area has the part [`memory`](kept-values.md), the page also shows [how the memory grows](memory.md#how-it-grows-and-what-nobody-uses) by month and agent, with a list of what nobody has used for a year, to delete together. An operator deletes everything about a subject with every agent at once, and says what [has to stay for a legal case](memory.md#what-has-to-stay-for-a-legal-case).
+Where the area has the part [`memory`](kept-values.md), a search on this page finds [entries that say the same in other words](memory.md#found-by-its-meaning), with how each was found. It also shows [how the memory grows](memory.md#how-it-grows-and-what-nobody-uses) by month and agent, with a list of what nobody has used for a year, to delete together. An operator deletes everything about a subject with every agent at once, and says what [has to stay for a legal case](memory.md#what-has-to-stay-for-a-legal-case).
 
 **What is kept about me** (`areas/<area>/memory/me`) is for everybody who signs in, also without a role: [the entries about themselves](memory.md#what-is-kept-about-me), to correct, delete and save as a file. Whoever has no role anywhere finds the way there on the first page of the Console.
 

@@ -212,6 +212,8 @@ export const PACKAGE_LIMITS = {
   /** The characters of a message to an agent, and the files that come with it. */
   chatMessage: 100_000,
   chatFiles: 10,
+  memoryKinds: 10,
+  memoryKind: 200,
   /** Characters of the question that an agent is asked from time to time. It goes to the model each time, so it is short. */
   signOfLife: 500,
   /** The longest duration, in days. */

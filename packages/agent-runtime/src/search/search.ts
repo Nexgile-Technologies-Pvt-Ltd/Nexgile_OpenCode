@@ -18,6 +18,7 @@ import { codesOf, hasCode, saysSomething } from './codes.ts'
 import { type FoundBy, type Joined, joinByRank } from './join.ts'
 import type { VectorModels } from './models.ts'
 import { OneByOne } from './one-by-one.ts'
+import { type Asker, type NoVector, QuestionVectors } from './question.ts'
 import { notTwice, samenessOf, scoreOf, UNKNOWN_SCALE, withSecondOrder } from './order.ts'
 import { pieceFor } from './sorting.ts'
 import { ofLengthOne, type VectorModel, VectorProblem } from './vectors.ts'
@@ -32,10 +33,6 @@ const NEAREST = 50
 const ENOUGH_WORDS = 0.5
 /** So long whoever tries it waits for the model that sorts: on this machine it is in the memory after some seconds. */
 const TRY_WITHIN_MS = 10_000
-/** A question that has no vector by then is answered by its words. */
-const QUESTION_WITHIN_MS = 5_000
-const LATE_IS_AWAY = 3
-const QUESTIONS_KEPT = 200
 /** pgvector may come to a database while the program runs, and go. */
 const LOOK_EVERY_MS = 60_000
 
@@ -61,9 +58,6 @@ export interface SearchQuestion {
   isTry?: boolean
   signal?: AbortSignal
 }
-
-/** For whom a text goes to a model. */
-type Asker = Pick<SearchQuestion, 'areaId' | 'forRelease'>
 
 /** The part of the settings of a base that says in which order what was found comes, and what of it. */
 export interface HowToOrder {
@@ -97,7 +91,7 @@ export interface FoundPart extends PartKey {
  * Why nothing was compared by meaning: nobody named a model, the vectors of the shelf are still being made, the model does not answer, or not in
  * time, the rules of the area keep this question from it, it gave nothing for this question, or the question has nothing but codes and numbers.
  */
-export type WithoutMeaning = 'no_model' | 'not_ready' | 'away' | 'late' | 'kept' | 'no_vector' | 'only_codes'
+export type WithoutMeaning = 'no_model' | 'not_ready' | NoVector | 'only_codes'
 
 /** Why the first order holds although a second model was asked for: there is none, it does not answer, or not in time, or the rules of the area keep this from it. */
 export type NotSorted = 'no_model' | 'away' | 'late' | 'kept'
@@ -144,6 +138,8 @@ export interface DocumentSearchParts {
   onNotSorted?(areaId: string, why: NotSorted, details: string): void
   /** Tests: as if pgvector was not there. */
   neverPgvector?: boolean
+  /** The vectors of questions, when others ask the same models too. */
+  questions?: QuestionVectors
   /** Tests: less patience with a model. */
   questionWithinMs?: number
   sortingWithinMs?: number
@@ -185,14 +181,14 @@ const SIZES_KEPT = 500
 
 export class DocumentSearch {
   private readonly oneByOne = new OneByOne()
-  private readonly questions = new Map<string, { vector: Float32Array; ms: number }>()
-  /** How often in a row the model of an area came too late. */
-  private readonly late = new Map<string, number>()
+  private readonly questions: QuestionVectors
   private looked: { at: number; isReady: boolean } | null = null
   /** An edition never changes, and to count a large one takes longer than to search in it. */
   private readonly sizes = new Map<string, Size>()
 
-  constructor(private readonly parts: DocumentSearchParts) {}
+  constructor(private readonly parts: DocumentSearchParts) {
+    this.questions = parts.questions ?? new QuestionVectors({ clock: parts.clock, forVendor: parts.forVendor, ...(parts.questionWithinMs !== undefined && { withinMs: parts.questionWithinMs }) })
+  }
 
   /** Null: there is no such shelf (yet). */
   async ask({ areaId, shelf: { kind, owner }, edition = 1, reader = null, question, by, limit, where: fits = [], how, draft = null, isTry = false, forRelease, signal }: SearchQuestion): Promise<SearchAnswer | null> {
@@ -243,9 +239,9 @@ export class DocumentSearch {
     if (!saysSomething(question)) return { without: 'only_codes' }
     const model = this.modelFor(areaId, shelf.models)
     if (typeof model === 'string') return this.without(areaId, model, '')
-    const asked = await this.vectorOf({ areaId, forRelease }, model, question, signal)
+    const asked = await this.questions.of({ areaId, forRelease }, model, question, signal)
     if ('without' in asked) return this.without(areaId, asked.without, asked.why)
-    const drafted = draft === null ? null : await this.vectorOf({ areaId, forRelease }, model, draft, signal)
+    const drafted = draft === null ? null : await this.questions.of({ areaId, forRelease }, model, draft, signal)
     // the draft can be wrong in what it says, so the question counts as much as it does
     const between = drafted && 'vector' in drafted ? ofLengthOne(asked.vector.map((n, i) => n + drafted.vector[i]!)) : null
     const vector = between ?? asked.vector
@@ -271,53 +267,6 @@ export class DocumentSearch {
       if (before) return before
     }
     return 'not_ready'
-  }
-
-  private async vectorOf({ areaId, forRelease }: Asker, model: VectorModel, question: string, signal?: AbortSignal): Promise<{ vector: Float32Array; savedMs: number } | { without: 'away' | 'late' | 'kept' | 'no_vector'; why: string }> {
-    let text: string | null = question
-    try {
-      if (!model.isHere) text = await this.parts.forVendor(areaId, question, model, forRelease)
-    } catch (err) {
-      if (!(err instanceof VectorProblem)) throw err
-      return { without: 'away', why: err.message }
-    }
-    if (text === null) return { without: 'kept', why: '' }
-    const key = `${model.name} ${text}`
-    const known = this.questions.get(key)
-    if (known) {
-      this.questions.delete(key)
-      this.questions.set(key, known)
-      return { vector: known.vector, savedMs: known.ms }
-    }
-    const { questionWithinMs: within = QUESTION_WITHIN_MS } = this.parts
-    const begun = performance.now()
-    const over = new AbortController()
-    const late = pause(this.parts.clock, within, over.signal).then(() => 'late' as const, () => 'late' as const)
-    const asked = model.question(text, over.signal).then(
-      (vector) => {
-        // one that comes too late is there for the next time
-        if (vector) this.questions.set(key, { vector, ms: performance.now() - begun })
-        if (this.questions.size > QUESTIONS_KEPT) this.questions.delete(this.questions.keys().next().value!)
-        return vector ? { vector, savedMs: 0 } : ({ without: 'no_vector', why: '' } as const)
-      },
-      // a question that it does not take says nothing about the next one
-      (err: unknown) => (err instanceof VectorProblem ? { without: err.code === 'bad_request' ? ('no_vector' as const) : ('away' as const), why: err.message } : { without: 'away' as const, why: 'The model did not answer.' }),
-    )
-    const stopped = signal ? new Promise<never>((_, reject) => (signal.aborted ? reject(signal.reason as Error) : signal.addEventListener('abort', () => reject(signal.reason as Error), { once: true }))) : null
-    try {
-      const got = await Promise.race([asked, late, ...(stopped ? [stopped] : [])])
-      if (got !== 'late') {
-        this.late.delete(areaId)
-        return got
-      }
-      const times = (this.late.get(areaId) ?? 0) + 1
-      this.late.set(areaId, times)
-      // one can be late on a busy machine. One that always is, is not there, and then somebody has to look at it
-      return { without: times < LATE_IS_AWAY ? 'late' : 'away', why: `The model gave no vector within ${within / 1000} seconds.` }
-    } finally {
-      // a model over the network need not go on for nobody; the one on this machine comes to its end, and its vector is kept
-      over.abort()
-    }
   }
 
   private async nearest(areaId: string, what: Parameters<typeof nearestParts>[1] & { vector: Float32Array }, signal?: AbortSignal): Promise<NearPart[]> {

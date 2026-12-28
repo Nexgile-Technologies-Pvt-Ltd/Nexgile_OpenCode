@@ -25,7 +25,7 @@ import { readPublicKey } from '@nexgile/agent-spec/release'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
 import { handbookFiles, startAzure, startEmbeddingVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
-import { activateRelease, addApproval, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdSettings, linkChannelPerson, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
+import { activateRelease, addApproval, addMemoryProposal, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdMemory, holdSettings, linkChannelPerson, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
 import { DEV_ENTRA, DEV_GOOGLE, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, PEOPLE, slackUser, startFakeApps, type World } from '../../../../infra/dev/fake-apps.ts'
 import { DEV_LEDGERLY, DEV_SERVICELY, startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys } from '../../../../infra/dev/fake-business.ts'
 import { KEY as MCP_KEY, startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
@@ -360,9 +360,10 @@ MODEL_AREAS.papyrus = { roles: "{ main: { connection: meanings, model: made-up, 
 // and those whose workflows keep something between their runs (#2084): for all tests, for a thousand values, and where nothing is kept
 const KEPT_AREAS = ['mailroom', 'archive', 'pantry']
 BOOKING_AREAS.push(...KEPT_AREAS)
-// and those in which people see what agents remember of them (#2082): for all tests, for a thousand entries and what nobody uses, and where nothing is remembered
-const MEMORY_AREAS = ['annals', 'memoirs', 'blankbook']
+// and those in which people see what agents remember of them (#2082): for all tests, for a thousand entries and what nobody uses, and where nothing is remembered; what waits for a yes (#2081), and a thousand of that; and with a model for the meaning, for all tests and for a thousand entries
+const MEMORY_AREAS = ['annals', 'memoirs', 'blankbook', 'gleanings', 'hayloft', 'folklore', 'legends']
 BOOKING_AREAS.push(...MEMORY_AREAS)
+for (const area of ['folklore', 'legends']) MODEL_AREAS[area] = MODEL_AREAS.papyrus!
 const peopleIn = (area: string): string => (MEMORY_AREAS.includes(area) ? '    memory: { people: { employee_email: email, employee_id: { group: "staff-*" } } }\n' : '')
 const withLetters = new Map<string, Promise<unknown>>()
 /** The example "letters". A run of "Letters of a day" also takes the number of the last letter by its name, so that its record says what it found. */
@@ -1073,8 +1074,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async remembered({ area = 'finance', value = null, field = 'customer_id', agent = 'letter-reader', name = 'refund', texts, days = 90, replaces }) {
     const { runtime } = program!
     const { store, clock, content, settings } = runtime
-    const options = { store, clock, content, keys: settings.encryptionKeys }
-    const memory = new StoredAgentMemory(options)
+    const memory = new StoredAgentMemory({ store, clock, content, keys: settings.encryptionKeys, search: runtime.search.memory, onWritten: runtime.search.memoryWritten })
     let id = ''
     const scope = await scopeOf(program!, await openRun(program!, { area }), area)
     for (const [index, text] of (texts as string[]).entries()) {
@@ -1083,7 +1083,22 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       if (done.kind !== 'kept') throw new Error(JSON.stringify(done))
       id = done.memory
     }
+    // nothing stands in it yet: something was only found for it
+    if (id === '') id = (await store.inArea(area, (tx) => holdMemory(tx, { package: name, agent, field: value === null ? null : field, subjects: [value ?? ''], tryCase: null }, `memory-${crypto.randomUUID()}`)))!.id
     return { id, run: scope.runId }
+  },
+  /** What a model has found worth keeping in the case of `remembered`, the last one the newest. `against`: the entry that says something else, as `{ number, version }`. */
+  async proposed({ area = 'finance', memory, run, facts, kind = 'How they want to be written to', place = 'letter', days = 30 }) {
+    const { store, clock } = program!.runtime
+    const [{ case_id: caseId }] = (await installation.owner`select case_id from runs where area_id = ${area} and id = ${run}`) as [{ case_id: string }]
+    const ids: string[] = []
+    for (const [index, { text, sentence, overAt, against = null, ...more }] of (facts as Array<{ text: string; sentence: string; overAt?: string; against?: { number: number; version: number }; kind?: string; place?: string }>).entries()) {
+      const [id, at] = [`proposal-${crypto.randomUUID()}`, new Date(clock.now().getTime() - (facts.length - index) * 1000)]
+      const row = { id, runId: run, requestKey: id, caseId, kind, place, ...more, text, sentence, said: id, keepMs: 90 * 86_400_000, overAt: overAt === undefined ? null : new Date(overAt), against, at, expiresAt: new Date(at.getTime() + days * 86_400_000) }
+      await store.inArea(area, (tx) => addMemoryProposal(tx, memory, row))
+      ids.push(id)
+    }
+    return { ids }
   },
   /** As if everything in this memory were written so many days ago. `readBefore`: an agent has read it last so many days ago. */
   async longAgo({ memory, days, readBefore = null }) {

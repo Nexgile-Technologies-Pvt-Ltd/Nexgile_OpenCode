@@ -153,6 +153,37 @@
               "type": "string",
               "pattern": "^([1-9][0-9]{0,6})([smhd])$",
               "description": "For how long, such as \"180d\". The time begins again when it is written anew. After it, the entry is deleted with its history."
+            },
+            "propose": {
+              "type": "object",
+              "properties": {
+                "kinds": {
+                  "minItems": 1,
+                  "maxItems": 10,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "description": "What is worth keeping, each kind in a few words: [\"How the customer wants to be reached\", \"Where their goods go\"]. Anything else is not proposed."
+                },
+                "ask": {
+                  "type": "boolean",
+                  "description": "Whether a person has to say yes before something is kept. Only \"false\" keeps it at once, and what contradicts the memory asks a person all the same."
+                },
+                "model": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]*$",
+                  "maxLength": 64,
+                  "description": "The role of the model that looks through the case, such as \"small\". Without it, the model of the agent does."
+                }
+              },
+              "required": [
+                "kinds"
+              ],
+              "additionalProperties": false,
+              "description": "After the answer, a model proposes at most three things out of the case that are worth keeping, each with the sentence that says it, and a person says yes or no. It is one more call of a model. Without it, only the agent itself keeps something."
             }
           },
           "required": [

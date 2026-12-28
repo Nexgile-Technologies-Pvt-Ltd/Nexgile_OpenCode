@@ -137,7 +137,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       ...toolsOf(pkg, agent, names, day),
       ...(getsFiles(pkg, agent) && { opensFiles: true }),
       skills,
-      ...(agent.memory && { memory: memoryOf(pkg, agent.id, agent.memory, about) }),
+      ...(agent.memory && { memory: memoryOf(pkg, agent, agent.memory, about) }),
       ...(agent.calculate && { calculate: { seconds: agent.calculate.seconds, ...(agent.calculate.memory_mb !== undefined && { memoryMb: agent.calculate.memory_mb }) } }),
       ...(agent.write_files && {
         writes: {
@@ -194,7 +194,7 @@ export function personalReadsOf(pkg: Pick<AgentPackage, 'reads' | 'connections'>
   return Object.values(pkg.reads).filter(({ connection }) => Object.hasOwn(connections, connection) && connections[connection]!.access === 'person').map(({ id }) => id)
 }
 
-function memoryOf(pkg: AgentPackage, agentId: string, { about: field, what, keep }: Memory, about: JsonObject): StepMemory {
+function memoryOf(pkg: AgentPackage, { id: agentId, model }: Pick<Agent, 'id' | 'model'>, { about: field, what, keep, propose }: Memory, about: JsonObject): StepMemory {
   const value = field === undefined ? null : subjectIn(about, field)
   if (field !== undefined && value === null) throw new Error(`${filePath('agents', agentId)}: the input has no "${field}", so nobody can say whose memory it is.`)
   return {
@@ -202,6 +202,7 @@ function memoryOf(pkg: AgentPackage, agentId: string, { about: field, what, keep
     what,
     keepMs: durationMs(keep)!,
     personalReads: personalReadsOf(pkg),
+    ...(propose && { propose: { kinds: propose.kinds, asks: propose.ask ?? true, model: propose.model ?? model } }),
   }
 }
 

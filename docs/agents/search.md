@@ -189,6 +189,8 @@ TEST_DATABASE_URL=postgres://… bun run apps/agent-runtime/scripts/measure-sear
 - **`use: decide`** is not possible for documents of a package, with any `by`: nobody approves them one by one ([knowledge.md](knowledge.md#documents-of-a-package)).
 - A question whose answer is spread over several documents is one for [facts](knowledge.md#facts-out-of-documents).
 
+- **What agents remember** is found with the same model, in areas with `features: [memory]`: [memory.md](memory.md#found-by-its-meaning). Such an area needs a model for the role `embedding` too, and `features: [knowledge]` only for its documents.
+
 ## For developers
 
 | Where | What |

@@ -52,8 +52,8 @@ export function basesOf(pkg: AgentPackage): Array<{ base: string; connections: s
   return [...Map.groupBy(basesIn(pkg), ([, base]) => base)].map(([base, named]) => ({ base, connections: named.map(([name]) => name).sort(), decides: named.some(([name]) => deciding.has(name)) })).sort((a, b) => (a.base < b.base ? -1 : 1))
 }
 
-/** For its answers, and for the summary of a long conversation. */
-const modelsOfAgent = ({ model, chat }: Agent): string[] => [...new Set([model, ...(chat?.history?.model ? [chat.history.model] : [])])]
+/** For its answers, for the summary of a long conversation, and for what is worth keeping of a case. */
+const modelsOfAgent = ({ model, chat, memory }: Agent): string[] => [...new Set([model, chat?.history?.model, memory?.propose?.model].filter((role) => role !== undefined))]
 
 /** The models that the agents, the steps with scores and the content rules ask for, by their role, and those that only stand in for one. */
 export function modelsOf(pkg: AgentPackage): { needed: string[]; reserves: string[] } {

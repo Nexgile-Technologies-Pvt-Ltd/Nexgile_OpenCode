@@ -44,6 +44,7 @@ import { FILE, fileTool, openFile } from './file-step.ts'
 import { askRule, type StepRule } from './own-tools.ts'
 import { buildFirstMessage, buildInstructions, chatMessage, type PromptParts, type ServerPrompt, type SourceText } from './prompt.ts'
 import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
+import { PROPOSAL_TOKENS, proposeFacts, saysEnough, textsOfCase } from './propose-step.ts'
 import { SameQuestions } from './same-questions.ts'
 import { placesOf, signOf, Sources } from './sources.ts'
 import { PROGRAM_WORDS, programInput, readInput, readSkill, runSkillProgram } from './skills.ts'
@@ -67,6 +68,8 @@ const NAME = /^[A-Za-z0-9_:.-]{1,100}$/
 const SOURCE_TOKENS = 2_048
 /** So long a person waits for the summary of the older messages at most. Then the answer does without. */
 const LONGEST_SUMMARY_MS = 60_000
+/** The next message of the person waits for what is proposed after the last one. */
+const LONGEST_PROPOSAL_IN_CHAT_MS = 20_000
 /** What was asked, behind the name of a source. */
 const LONGEST_ASKED = 80
 /** Who says that a file holds something that no program could read. */
@@ -110,8 +113,19 @@ type Ending =
   | { kind: 'done'; output: Json }
   | { kind: 'failed'; code: AgentStepFailure; message: string; attemptId: string | null; harms?: readonly HarmFinding[] }
 
+const whyNoAnswer = (result: Exclude<ModelStepResult, { kind: 'answered' }>): string =>
+  result.kind === 'limit' ? result.hit.code : result.kind === 'held' ? 'content_refused' : result.kind === 'failed' ? result.answer.code : result.kind
+
 export async function runAgentStep(request: AgentStepRequest, services: AgentStepServices): Promise<AgentStepResult> {
   return new AgentStep(request, services).run()
+}
+
+/**
+ * After an answer, and with the same request: what of this case is worth keeping, when the package asks for it (#2081). The answer is kept already,
+ * and nothing in here changes it.
+ */
+export async function proposeAfter(request: AgentStepRequest, result: Pick<AgentStepResult, 'use' | 'read'>, services: AgentStepServices): Promise<void> {
+  if (request.agent.memory?.propose) await new AgentStep(request, services).propose(result)
 }
 
 class AgentStep {
@@ -139,6 +153,8 @@ class AgentStep {
   private readonly loop = new AbortController()
 
   private ending: Ending | null = null
+  /** The text of the files that the input names. */
+  private read: readonly SourceText[] = []
   /** An error of the engine, such as a canceled run. Pi would turn it into a tool result, so it is kept here. */
   private escaped: { error: unknown } | null = null
 
@@ -232,6 +248,7 @@ class AgentStep {
     const serverPrompts = await this.readPrompts()
     const files = serverPrompts && (await this.readFiles())
     const older = files && (await this.hearOlder())
+    if (files) this.read = files.texts
     if (serverPrompts && files && older !== null) {
       const parts = { ...this.parts, serverPrompts, folder: await this.openFolder() }
       this.system = buildInstructions(parts)
@@ -249,7 +266,30 @@ class AgentStep {
       observationIds: [...this.seen],
       receipts: this.receipts,
       models: [...this.models],
+      read: this.read,
     }
+  }
+
+  /** Asks a model once, with what the step has left of its limits. */
+  async propose({ use: used, read }: Pick<AgentStepResult, 'use' | 'read'>): Promise<void> {
+    const { agent, key, scope, packageName, input, chat, observationIds, time: { timeZone } } = this.request
+    const { ctx, memory, record } = this.services
+    const { memory: of } = agent
+    const texts = textsOfCase(input, read, chat)
+    if (!of?.propose || !saysEnough(texts)) return
+    const { temperature: _temperature, topP: _topP, ...asked } = this.modelRequest()
+    const use: StepUse = { ...used }
+    await proposeFacts({
+      ctx, memory, record, scope, actor: this.actor, step: key, package: packageName, agent: agent.id, of: { ...of, propose: of.propose }, timeZone, texts, observationIds,
+      before: (chat?.history ?? []).map(({ by, text }) => ({ by, text })),
+      ask: async (callKey, instructions, messages) => {
+        const { limits } = agent
+        const result = await this.call(callKey, { ...asked, role: of.propose!.model, instructions, messages, tools: [], maxOutputTokens: PROPOSAL_TOKENS }, { messages: 0, tokens: 0 }, {
+          use, isAskedOnce: true, ask: async () => false, limits: { ...limits, modelCalls: Number.MAX_SAFE_INTEGER, activeMs: use.activeMs + (chat ? LONGEST_PROPOSAL_IN_CHAT_MS : LONGEST_SUMMARY_MS) },
+        })
+        return result.kind === 'answered' ? { text: result.answer.message.text, isCut: result.answer.ended === 'length' } : { problem: whyNoAnswer(result) }
+      },
+    })
   }
 
   /**
@@ -467,7 +507,7 @@ class AgentStep {
     this.readingCalls += use.modelCalls - before.modelCalls
     if (result.kind === 'answered') return { text: result.answer.message.text, isCut: result.answer.ended === 'length' }
     if (result.kind === 'not_wanted' || result.kind === 'overdue') return this.endWith(result)
-    return { problem: result.kind === 'limit' ? result.hit.code : result.kind === 'held' ? 'content_refused' : result.answer.code }
+    return { problem: whyNoAnswer(result) }
   }
 
   /** One call of the model for the work of the agent. Null: the step is over, and `ending` says why. */

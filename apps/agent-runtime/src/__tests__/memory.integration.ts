@@ -38,8 +38,8 @@ test('a person finds a memory, corrects an entry, deletes one and then all of it
   const { body } = await call(program, eve, 'GET', one)
   expect(body).toMatchObject({ package: 'refund', agent: 'helper', about: { value: 'C-1' } })
   expect(body.entries[0]).toEqual({ number: 1, isHeld: false, versions: [
-    { version: 2, text: 'Wants mail.', at: expect.any(String), until: expect.any(String), run: null, by: { id: ann.id, name: 'Ann' }, reason: 'She called.' },
-    { version: 1, text: 'Wants letters on paper.', at: expect.any(String), until: expect.any(String), run: null, by: { id: 'test', name: null }, reason: expect.any(String) },
+    { version: 2, text: 'Wants mail.', at: expect.any(String), until: expect.any(String), run: null, by: { id: ann.id, name: 'Ann' }, agreedBy: null, reason: 'She called.' },
+    { version: 1, text: 'Wants letters on paper.', at: expect.any(String), until: expect.any(String), run: null, by: { id: 'test', name: null }, agreedBy: null, reason: expect.any(String) },
   ] })
   expect(await wrong('PUT', `${one}/entries/1`, { version: 1, text: 'x', reason: 'y' })).toEqual([409, 'changed'])
   expect(await wrong('POST', `${one}/entries/1/delete`, { version: 1, reason: 'y' })).toEqual([409, 'changed'])
@@ -58,7 +58,7 @@ test('an auditor reads and changes nothing, and another area knows nothing of it
   const { memories: [{ id }] } = await list('?search=C-2', eve)
   expect((await call(program, eve, 'POST', `${PATH}/${id}/delete`, { reason: 'x' })).status).toBe(403)
   const inSales = '/api/v1/areas/sales/memory'
-  expect((await call(program, eve, 'GET', inSales)).body).toEqual({ memories: [], next: null, agents: [], timeZone: 'America/New_York' })
+  expect((await call(program, eve, 'GET', inSales)).body).toEqual({ memories: [], next: null, agents: [], timeZone: 'America/New_York', proposals: 0 })
   expect((await call(program, eve, 'GET', `${inSales}/${id}`)).status).toBe(404)
   expect((await call(program, eve, 'POST', `${inSales}/${id}/delete`, { reason: 'x' })).status).toBe(404)
   expect((await list('?search=C-2')).memories).toHaveLength(1)

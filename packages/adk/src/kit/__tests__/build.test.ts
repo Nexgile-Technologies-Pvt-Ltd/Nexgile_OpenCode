@@ -610,7 +610,7 @@ describe('an agent', () => {
     const wrong = agent('a', { ...base, input: { letter: 'text' }, memory: { ...memory, about: 'customerId' } })
     const checked = checkPackage(readPackage(built([wrong], { models: { main: {} } }).files)).findings
     expect(checked).toContainEqual(expect.objectContaining({ code: 'MEMORY_WITHOUT_SUBJECT', file: 'agents/a.yaml', path: ['memory', 'about'] }))
-    expect(messages([agent('a', { ...base, memory: { ...memory, for: '180d' } as never })])).toEqual(['The agent "a": "memory" has no field "for". Its fields are: about, what, keep.'])
+    expect(messages([agent('a', { ...base, memory: { ...memory, for: '180d' } as never })])).toEqual(['The agent "a": "memory" has no field "for". Its fields are: about, what, keep, propose.'])
     expect(messages([agent('a', { ...base, memory: 'everything' as never })])[0]).toStartWith('The agent "a": "memory" says what the agent keeps for the next case:')
   })
   test('a skill and a policy say what they need', () => {

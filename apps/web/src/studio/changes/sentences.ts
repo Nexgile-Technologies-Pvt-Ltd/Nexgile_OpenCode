@@ -62,7 +62,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // numbers, times and money
   ...all('agent.budget.money agent.chat.budget.money step.budget.money workflow.budget.money', { as: v.money }),
   ...all('agent.budget.tokens agent.chat.budget.tokens agent.max_answer_tokens step.budget.tokens workflow.budget.tokens', { as: v.count('tokens') }),
-  ...all('call.question agent.chat.examples agent.chat.history.model agent.chat.time_zone agent.memory.about', PLAIN),
+  ...all('call.question agent.chat.examples agent.chat.history.model agent.chat.time_zone agent.memory.about agent.memory.propose.kinds agent.memory.propose.model', PLAIN),
   ...all('agent.max_model_calls agent.max_tool_calls step.retry.attempts step.votes', { as: v.count('times') }),
   ...all('data.maxItems data.minItems', { as: v.count('items') }),
   ...all('data.maxLength data.minLength form_field.max_length', { as: v.count('characters') }),
@@ -77,7 +77,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('document.date entry.valid.from', { as: v.day }),
   ...all('entry.valid.until', { as: v.lastDay }),
   ...all('test.at', { as: v.moment }),
-  ...all('data.nullable form_field.required object_field.ignore_changes object_field.personal test.must', { as: v.yesNo }),
+  ...all('agent.memory.propose.ask data.nullable form_field.required object_field.ignore_changes object_field.personal test.must', { as: v.yesNo }),
   // conditions, and values with references in them
   ...all('branch.when call.is_error check.expect rule.expressions step.items step.until step.when test.expect.output', { as: v.condition }),
   ...all('agent_call.data call.headers call.query call.record call.search call.facts call.to call.values document.fields check.times check.with prompt.values row.then step.key step.output step.with table.otherwise test.input', { as: v.any }),
@@ -151,6 +151,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['agent.chat.history.older', { as: v.word('older') }],
   ['agent.input', { as: v.fieldNames }],
   ['agent.memory', { as: v.memory }],
+  ['agent.memory.propose', { as: v.proposes }],
   ['agent.prompts', { as: v.prompt }],
   ['agent.sign_of_life', { as: v.question }],
   ['agent.team', { as: v.team }],

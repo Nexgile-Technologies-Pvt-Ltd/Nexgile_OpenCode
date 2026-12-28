@@ -197,8 +197,15 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const [entry = ''] = event.entries
       const facts = [fact('runs.fact.input', event.input), fact('runs.fact.output', event.output)]
       if (event.refused !== null) return say('plain', sentence('runs.story.memoryRefused', { agent, why: words.t(`runs.memory.${event.refused}`, { entry }) }), ...facts)
-      if (event.does === 'recall') return say('plain', event.entries.length === 0 ? sentence('runs.story.memoryEmpty', { agent }) : sentence('runs.story.memoryRead', { agent, count: event.entries.length }), ...facts)
+      if (event.does === 'recall') return say('plain', event.entries.length === 0 ? sentence('runs.story.memoryEmpty', { agent }) : sentence('runs.story.memoryRead', { agent, count: event.entries.length }), fact('runs.fact.found', foundInMemory(words, event)), ...facts)
       return say('plain', sentence('runs.story.memoryKept', { agent, entry }), fact('runs.fact.input', event.input))
+    }
+    case 'memory.proposed': {
+      const agent = words.agent('id' in actor ? actor.id : '')
+      const { facts, without: why } = event
+      if (why !== null) return say('plain', sentence('runs.story.proposedNot', { agent, why: whyNotKept(words, why) }))
+      if (facts.length === 0) return say('plain', sentence('runs.story.proposedNothing', { agent }))
+      return say(facts.some(({ as }) => as === 'waits') ? 'waiting' : 'plain', sentence('runs.story.proposed', { agent, count: facts.length }), ...facts.map((one, at) => proposedFact(words, one, ((event.output as { facts?: Json[] } | null)?.facts)?.[at] ?? null)))
     }
     case 'sources.compared': {
       const texts = { decided: 'runs.story.sourcesDecided', not_known: 'runs.story.sourcesNotKnown', conflict: 'runs.story.sourcesConflict', not_compared: 'runs.story.sourcesNotCompared' } as const
@@ -522,4 +529,27 @@ function contentSentence(event: EventOf<'content.checked'>, words: Words): Sente
   if (event.verdict === 'refuse' && by('refuse').length === 0 && held.length === 0 && !checksThat('refuse', false)) parts.push(sentence('runs.story.contentStopped'))
   if (event.raisesApproval) parts.push(sentence('runs.story.contentRaises'))
   return { text: parts.join(' '), tone: event.verdict === 'pass' ? 'plain' : event.verdict === 'ask' ? 'waiting' : 'bad', facts: words.facts(words.fact('runs.fact.details', words.t(`runs.content.place.${event.place}`)), words.companyFact(checks)) }
+}
+
+/** How an agent found what it remembers. Null: it asked without words, or in an area without the search by meaning. */
+function foundInMemory({ t }: Words, { found, only_words: why }: EventOf<'memory.used'>): string | null {
+  if (!found) return null
+  const count = found.words + found.both
+  if (why === undefined) return t('runs.memory.found', { meaning: found.meaning + found.both, words: count })
+  return t('runs.memory.onlyWords', { words: count, why: t(`runs.memory.why.${why === 'no_model' || why === 'not_ready' || why === 'kept' || why === 'only_codes' ? why : 'away'}`) })
+}
+
+const PROPOSED_AS = { waits: 'runs.proposed.waits', kept: 'runs.proposed.kept', known: 'runs.proposed.known', waited: 'runs.proposed.waited', try: 'runs.proposed.try' } as const satisfies Record<Exclude<EventOf<'memory.proposed'>['facts'][number]['as'], 'left_out'>, TextKey>
+
+const LIMITS_OF_A_STEP = ['budget_reached', 'too_many_tokens', 'too_many_calls', 'too_slow', 'overdue']
+/** Failures of the model and of its connection have words of their own at the call of the model, right before this event. */
+function whyNotKept({ t }: Words, code: string): string {
+  const known = keyNamed(`runs.memory.${code}`)
+  return t(known ?? (LIMITS_OF_A_STEP.includes(code) ? 'runs.memory.limit' : code.startsWith('content') ? 'runs.memory.kept_back' : 'runs.memory.away'), { code })
+}
+
+/** What became of a fact that a model has found, with the fact and the sentence that says it. */
+function proposedFact(words: Words, { as, entry = '', against, why = '' }: EventOf<'memory.proposed'>['facts'][number], said: Json): Fact | null {
+  if (as === 'left_out') return words.fact('runs.proposed.leftOut', said, { why: whyNotKept(words, why) })
+  return against === undefined ? words.fact(PROPOSED_AS[as], said, { entry }) : words.fact('runs.proposed.against', said, { entry: against })
 }

@@ -100,17 +100,38 @@ def team(*helpers: Helper | Agent | str, tools: Sequence[Read | Action | Rule | 
 
 
 @dataclass(frozen=True, slots=True)
+class Proposals:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...]
+
+
+def proposals(kinds: Sequence[str], *, ask: bool | None = None, model: Model | str | None = None) -> Proposals:
+    """What of a case is worth keeping: ``proposals(["How the customer wants to be reached", "Where their goods go"])``.
+
+    After the answer of the agent, a model proposes at most three things of these ``kinds``, each with the sentence that says it, and a person says
+    yes or no. With ``ask=False`` they are kept at once, and only what contradicts the memory asks a person. ``model`` looks through the case;
+    without it, the model of the agent does.
+    """
+    used = Used()
+    return Proposals(written(kinds=list(kinds), ask=ask, model=used.id(model)), tuple(used.parts))
+
+
+@dataclass(frozen=True, slots=True)
 class Memory:
     value: Mapping[str, Json]
+    uses: tuple[Part, ...] = ()
 
 
-def memory(what: str, *, keep: Duration, about: str | None = None) -> Memory:
+def memory(what: str, *, keep: Duration, about: str | None = None, propose: Proposals | None = None) -> Memory:
     """What an agent keeps from one case for the next one: ``memory("How the customer wants letters.", about="customerId", keep="180d")``.
 
     ``about`` is the needed field of ``input`` that says whom or what the memory is about: each customer has a memory of their own, and the model
-    cannot ask for that of another one. Without it, all cases of the area share one memory.
+    cannot ask for that of another one. Without it, all cases of the area share one memory. With ``propose``, a model looks through each case for
+    what is worth keeping: ``proposals(["How the customer wants to be reached"])``.
     """
-    return Memory(written(about=about, what=what, keep=maybe_duration(keep)))
+    return Memory(
+        written(about=about, what=what, keep=maybe_duration(keep), propose=propose and propose.value), propose.uses if propose else ()
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -328,5 +349,6 @@ def agent(
             *(() if team is None else team.uses),
             *(() if write_files is None else write_files.uses),
             *(() if chat is None else chat.uses),
+            *(() if memory is None else memory.uses),
         ),
     )

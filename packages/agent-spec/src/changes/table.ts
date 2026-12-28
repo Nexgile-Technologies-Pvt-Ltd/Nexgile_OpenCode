@@ -454,7 +454,12 @@ const AGENT: Shape = {
     knows: { as: 'set', one: neutral, optional: true },
     skills: { as: 'set', one: neutral, optional: true },
     prompts: { as: 'items', covers: ['read', 'with'], like: (prompt) => prompt.read as string, one: neutral, optional: true },
-    memory: { as: 'group', optional: true, shape: { name: 'agent.memory', fields: { about: value(more(level((field) => (field === undefined ? 1 : 0))), optional), what: text, keep: time(more(duration)) } } },
+    memory: { as: 'group', optional: true, shape: { name: 'agent.memory', fields: { about: value(more(level((field) => (field === undefined ? 1 : 0))), optional), what: text, keep: time(more(duration)), propose: { as: 'group', optional: true, shape: { name: 'agent.memory.propose', fields: {
+      kinds: { as: 'set', one: neutral },
+      // without a person, what somebody writes in a letter is there for the next case
+      ask: value(more(level((ask) => (ask === false ? 1 : 0))), absent(true)),
+      model: value(neutral, optional),
+    } } } } } },
     // code of a model runs from then on. More time or more memory gives it no more rights
     calculate: { as: 'group', optional: true, risk: gives(), shape: { name: 'agent.calculate', fields: { seconds: value(), memory_mb: value(neutral, optional) } } },
     // people get files that a model has written from then on, and nothing leaves by it
