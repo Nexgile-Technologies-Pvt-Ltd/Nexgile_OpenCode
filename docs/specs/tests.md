@@ -214,7 +214,7 @@ its right end, on the item's page and in the sheet:
 - The circle is a person's. When all tests of a line passed, the line says **Test passed today** and offers **Tick the line**; nothing ticks it by
   itself, no agent and no token can, and the history says who did. A line that is worded anew loses its tick and keeps its tests, which are
   **to check** then. Capital letters and spaces are no difference.
-- **Draft tests for the rest** opens the agent with a request for one case for each line without a test (20 at a time). The person sends it, and
+- **Draft tests for the rest**, under the lines, opens the agent with a request for one case for each line without a test (20 at a time). The person sends it, and
   presses **Create drafts** under the answer: the cases are linked to their lines and stay drafts until somebody makes them Active.
 - Before an item is set to Done, the lines without a test that nobody ticked and the lines with a failed test are named; the person may go on
   ([work-items.md](work-items.md#the-work-items-tab)).

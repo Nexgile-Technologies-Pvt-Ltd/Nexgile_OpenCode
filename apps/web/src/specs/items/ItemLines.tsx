@@ -261,7 +261,7 @@ export function DraftTheRest({ tests }: { tests: LinesTests }) {
   const rest = state?.status === 'ready' && state.mayWrite && onDraft ? linesToDraft(state.all) : []
   if (rest.length === 0) return null
   return (
-    <button type="button" className="item-link ms-auto inline-flex items-center gap-1" onClick={(event) => onDraft!(rest, event.currentTarget)} title={t('specs.workItems.lines.draftRestAbout', { count: rest.length })} data-item-draft-tests={rest.length}>
+    <button type="button" className="item-link ms-auto inline-flex w-fit items-center gap-1" onClick={(event) => onDraft!(rest, event.currentTarget)} title={t('specs.workItems.lines.draftRestAbout', { count: rest.length })} data-item-draft-tests={rest.length}>
       <Sparkles aria-hidden="true" className="size-3.5 text-accent" />{t('specs.workItems.lines.draftRest')}
     </button>
   )

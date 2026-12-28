@@ -292,10 +292,11 @@ export function ItemScreen(props: ItemScreenProps) {
                 <div className="flex min-h-7 items-center gap-2">
                   <SectionHeading id={`${uid}-done`}>{doneWhen.text.title}</SectionHeading>
                   {canChange && !doneWhen.isOpen && <Pen name={doneWhen.text.title} field="acceptance" onPress={doneWhen.open} />}
-                  {canChange && !doneWhen.isOpen && <DraftTheRest tests={props.lineTests} />}
                 </div>
                 {doneWhen.isOpen && canChange && <TextForm {...doneWhen} />}
                 <ItemLines item={item} orgSlug={orgSlug} projectKey={project.key} withOwn={!doneWhen.isOpen} tests={props.lineTests} onTick={canChange ? props.onTick : null} now={now} locale={locale} />
+                {/* Under the lines that it is about: above them it would be one control more before the first line (screen-measures) */}
+                {canChange && !doneWhen.isOpen && <DraftTheRest tests={props.lineTests} />}
               </section>
             )}
             {!hasCriteria(item) && canChange && !doneWhen.isOpen && props.onPropose && (

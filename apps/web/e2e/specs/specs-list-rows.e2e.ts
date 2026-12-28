@@ -73,6 +73,7 @@ test('each action of a set is in the menu of its row, by pointer and by keyboard
   const at = await shop(team, 'LR')
 
   await test.step('with the new screens off the page is as before', async () => {
+    await setNewScreens(team, false)
     await openShown(page, team, at.path, page.locator('[data-set-row]').first())
     await expect(page.locator('[data-set-row]')).toHaveCount(8)
     await expect(page.locator('[data-row-list], [data-row-menu]')).toHaveCount(0)
