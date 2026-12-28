@@ -164,6 +164,7 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.repository.code_page_changed', objectType: 'spec_project_repository', data: { codePage: 'ibm1141' } }))).toBe("Alice changed the code page of a repository's mainframe files")
     expect(say(entry({ verb: 'specs.code_owner.people_changed', data: { people: 2 } }))).toBe('Alice changed who a code owner is in this project')
     expect(say(entry({ verb: 'specs.pr_sync.settings_changed' }))).toBe('Alice changed the pull request settings')
+    expect(say(entry({ verb: 'specs.run_videos.settings_changed' }))).toBe('Alice changed the settings of the videos of runs')
     expect(say(entry({ verb: 'specs.pr_sync.rescanned', objectType: 'spec_project_repository' }))).toBe("Alice re-scanned a repository's pull requests")
     expect(say(entry({ verb: 'specs.spec.created', objectType: 'spec', objectId: SPEC }))).toBe('Alice created Dark mode toggle')
     expect(say(entry({ verb: 'specs.spec.updated', objectType: 'spec', objectId: SPEC }))).toBe('Alice renamed Dark mode toggle')

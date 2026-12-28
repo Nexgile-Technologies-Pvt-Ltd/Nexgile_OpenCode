@@ -1919,6 +1919,10 @@ The base tables:
 - `0491_do_not_touch_index.sql` builds the index of that foreign key and the one of what stays until a date, `concurrently`.
 - `0492_org_unit_rules.sql` (ORG-3, [rules from above](../agents/units.md#rules-from-above)) adds `org_unit_rules`: what holds in a unit and below it, or in the whole
   organisation, each time somebody wrote it. The newest set of a place and a layer holds. Whoever sees the unit reads it. Expand only.
+- `0493_run_films.sql` (CWK-5, [../specs/run-in-cloud.md](../specs/run-in-cloud.md#how-your-application-is-started)) adds two tables on the tenant
+  convention, with `area_limit`. `work_item_run_films`: the film of the last try of each round of a cloud run, with what was done and when, its stored video
+  (`video_id`, null again once the days of the project are over) and the unguessable part of the address of the picture in a pull request.
+  `work_item_run_film_pictures`: its pictures, one for each result. Both go with the run; the job `handoff.films.sweep` deletes the files. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

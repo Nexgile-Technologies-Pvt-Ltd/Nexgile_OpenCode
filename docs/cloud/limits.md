@@ -236,6 +236,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.protectorKey` (GET /internal/v1/runner/protector-key) | runner instance | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.refresh` (POST /internal/v1/runner/refresh) | runner instance | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.register` (POST /internal/v1/runner/register) | runner instance | 5 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
+| `runner.runFilms.begin` (POST /internal/v1/runner/run-films) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CWK-5 |
+| `runner.runFilms.complete` (POST /internal/v1/runner/run-films/:filmId/complete) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CWK-5 |
+| `runner.runFilms.part` (PUT /internal/v1/runner/run-films/:filmId/parts/:partNumber) | runner instance | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CWK-5 |
+| `runner.runFilms.picture` (PUT /internal/v1/runner/run-films/:filmId/pictures/:place) | runner instance | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CWK-5 |
 | `runner.secrets` (GET /internal/v1/runner/secrets) | runner instance | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.sourceSignIns.create` (POST /internal/v1/runner/source-sign-ins) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-16 |
 | `runner.specsAccess` (POST /internal/v1/runner/specs-access) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | CWK-1 |
@@ -435,9 +439,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.cloudRuns.askForChange` (POST /api/v1/orgs/:orgId/cloud-runs/:runId/changes) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.create` (POST /api/v1/orgs/:orgId/work-items/:key/cloud-runs) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.createForStories` (POST /api/v1/orgs/:orgId/specs/:specId/cloud-runs) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-02 |
+| `specs.cloudRuns.film` (GET /api/v1/orgs/:orgId/cloud-runs/:runId/films/:filmId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
+| `specs.cloudRuns.filmPicture` (GET /api/v1/orgs/:orgId/cloud-runs/:runId/films/:filmId/pictures/:place) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
+| `specs.cloudRuns.filmVideo` (GET /api/v1/orgs/:orgId/cloud-runs/:runId/films/:filmId/video) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
+| `specs.cloudRuns.find` (GET /api/v1/me/cloud-runs/:runId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CWK-5 |
 | `specs.cloudRuns.get` (GET /api/v1/orgs/:orgId/cloud-runs/:runId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.list` (GET /api/v1/orgs/:orgId/work-items/:key/cloud-runs) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.options` (GET /api/v1/orgs/:orgId/work-items/:key/cloud-run-options) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
+| `specs.cloudRuns.publicPicture` (GET /api/v1/orgs/:orgId/run-pictures/:file) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CWK-5 |
 | `specs.cloudRuns.stop` (POST /api/v1/orgs/:orgId/cloud-runs/:runId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.storyOptions` (GET /api/v1/orgs/:orgId/specs/:specId/cloud-run-options) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.codeAreas.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-areas) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-6 |
@@ -1953,6 +1962,10 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.heartbeat` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.refresh` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.register` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
+| A request body of `runner.runFilms.begin` | request | 1 MiB | — | 413 `payload_too_large` | CWK-5 |
+| A request body of `runner.runFilms.complete` | request | 1 MiB | — | 413 `payload_too_large` | CWK-5 |
+| A request body of `runner.runFilms.part` | request | 5 MiB | — | 413 `payload_too_large` | CWK-5 |
+| A request body of `runner.runFilms.picture` | request | 2 MiB | — | 413 `payload_too_large` | CWK-5 |
 | A request body of `runner.sourceSignIns.create` | request | 1 MiB | — | 413 `payload_too_large` | WEB-16 |
 | A request body of `runner.specsAccess` | request | 1 MiB | — | 413 `payload_too_large` | CWK-1 |
 | A request body of `scim.groups.create` | request | 8 MiB | — | 413 `payload_too_large` | PLT-18 |
@@ -2182,6 +2195,8 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `studio_try_file` | object | 20 MiB, kept 30 days | — | 413 `payload_too_large` | FIL-1 |
 | One object of class `test_data_upload` | object | 50 MiB, kept 1 day | — | 413 `payload_too_large` | OLD-8 |
 | One object of class `test_data` | object | 200 MiB, kept until deleted | — | 413 `payload_too_large` | OLD-8 |
+| One object of class `run_film` | object | 32 MiB, kept until deleted | — | 413 `payload_too_large` | CWK-5 |
+| One object of class `run_film_picture` | object | 2 MiB, kept until deleted | — | 413 `payload_too_large` | CWK-5 |
 
 ## Notifications and email
 

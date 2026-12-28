@@ -25,6 +25,7 @@ import {
   type AgentWorkState,
 } from '@nexgile/platform-client'
 import { roleMayUseRiskySettings } from '../../automations/authz.ts'
+import { watchableSeconds } from '../../handoff/films/store.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { SpecsRole } from '../authz.ts'
 import { pullRequestAddressOf } from '../repo-sync/host-pages.ts'
@@ -153,7 +154,7 @@ async function cloudRuns(q: Question): Promise<Found> {
       p.key as "projectKey", f.number, left(f.title, 300) as title, left(f.story_title, 300) as story,
       (select count(*)::int from work_item_run_items i where i.org_id = f.org_id and i.run_id = f.id) as "moreItems",
       f.automation_run_id as "automationRunId", left(a.name, 200) as "automationName", f.workspace_id as "workspaceId", f.requested_by is not distinct from ${reader.userId}::uuid as mine, s.running as "runningStep", s.failed as "failedStep",
-      (select t.recording_seconds from work_item_run_tries t where t.org_id = f.org_id and t.run_id = f.id and t.round = f.round) as "recordingSeconds",
+      (select ${watchableSeconds(tx, new Date(reader.now))} from work_item_run_tries t where t.org_id = f.org_id and t.run_id = f.id and t.round = f.round) as "recordingSeconds",
       f.item_status not in ('done', 'canceled') and not exists (
         select 1 from work_item_runs n where n.org_id = f.org_id and n.work_item_id = f.work_item_id and n.created_at > f.created_at) as "mayAgain"
     from f join spec_projects p on p.org_id = f.org_id and p.id = f.project_id

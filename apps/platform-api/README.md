@@ -3415,8 +3415,8 @@ do the same: only the read differs.
 | Method and path | Route id | Action |
 |---|---|---|
 | `GET /work-items/:key/pull-requests` | `specs.workItems.pullRequests` → `{ items: [{ id, ref, origin, createdBy, createdAt }] }` | `specs.project.view` |
-| `GET /spec-projects/:projectId/settings` | `specs.projects.settings` → `{ prSync, pullRequests: { lastDeliveryAt, repositories } }` | `specs.project.view` |
-| `PATCH /spec-projects/:projectId/settings` `{ prSync: { moveItems?, doneOnMerge?, commentOnPr? } }` | `specs.projects.updateSettings` | `specs.project.manage` |
+| `GET /spec-projects/:projectId/settings` | `specs.projects.settings` → `{ prSync, runVideos, pullRequests: { lastDeliveryAt, repositories } }` | `specs.project.view` |
+| `PATCH /spec-projects/:projectId/settings` `{ prSync?: { moveItems?, doneOnMerge?, commentOnPr? }, runVideos?: { days?, pictureInPullRequest? } }` | `specs.projects.updateSettings` | `specs.project.manage` |
 | `POST /spec-projects/:projectId/repositories/:repositoryId/rescan` | `specs.repositories.rescan` (202 → `{ repositoryId, rescannedAt, rescanAvailableAt }`; 429 `rescan_too_soon` with `Retry-After` within 10 minutes) | `specs.repositories.manage` |
 
 A link's `ref` holds its host (`provider`, absent for GitHub) and that host's `title`, `state`, `checks`, `review`, `headRef`, `author`, `updatedAt` and `mergedAt` once
@@ -3424,7 +3424,8 @@ the pull request was read, and `staleSince` while the host does not return it ("
 settings says whether the comment can be written there (`canComment`: the installation grants pull requests write, or the
 connection's token may), and when it was last re-scanned. An item's history (`GET …/events`) names the pull request of a
 change that one made in `sourceRef`. Audit:
-`specs.pr_sync.settings_changed` (which switches, and all three as they are now) and `specs.pr_sync.rescanned`.
+`specs.pr_sync.settings_changed` (which switches, and all three as they are now), `specs.run_videos.settings_changed` (CWK-5: how long the videos of
+runs are kept, and whether the first picture stands in the pull request) and `specs.pr_sync.rescanned`.
 
 Metrics: `specs_pr_sync_deliveries_total{result}`, `specs_pr_sync_latency_seconds`,
 `specs_pr_sync_graphql_calls_total{status}`, `specs_pr_sync_host_reads_total{provider,status}`,
@@ -3488,6 +3489,9 @@ per run. How it works for people: [docs/specs/run-in-cloud.md](../../docs/specs/
   pull request at whichever Git host it is (`tellPullRequest` of `pull-request-text.ts`), each once: how it was tried out in its first lines, and what the
   second agent's checks left under "Left for you". Both parts are written at once, and only here. `askedOf` is the one place that says which
   lines a run was asked for, and what each of them is of.
+- `films/` (CWK-5): the film of a try, one for the last try of each round (`work_item_run_films`). `receive.ts` takes it from the workspace's runner in parts,
+  again and in any order; `store.ts` finds the film of a try by its moment (either may come first) and says what is told of it (`filmNote`); `routes.ts` gives it to
+  whoever may see the run, with a link of 15 minutes for the video, and the first picture to a Git host; `keep.ts` ends what is over, once a day.
 - `start-cloud-task.ts`: `startCloudTask` for SAG-04's automations, as the person the automation runs as (`runAs`):
   with `workItemId`, `createCloudRun` with `source: 'automation'`; without, `createCloudTaskRun`, a run with no item
   whose thread's task is the prompt (title: its first line; `task_prompt` is set to null once the run is running or

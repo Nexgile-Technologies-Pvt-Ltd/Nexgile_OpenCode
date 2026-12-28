@@ -185,6 +185,7 @@ describe('the states', () => {
       [{ status: 'finished', prUrl: 'https://git.shop.test/changes/abc' }, { state: 'done', pullRequest: { url: 'https://git.shop.test/changes/abc', number: null } }],
       [{ status: 'finished', prUrl: 'javascript:alert(1)' }, { state: 'done', pullRequest: null }],
       [{ status: 'finished', recorded: 48 }, { state: 'done', recordingSeconds: 48 }],
+      [{ status: 'finished', recorded: 48, isVideoGone: true }, { state: 'done', recordingSeconds: null }],
       [{ status: 'running', recorded: 48, steps: ['try:running'] }, { state: 'running', step: 'try', recordingSeconds: null }],
       [{ status: 'finished', mode: 'chat' }, { state: 'done', mode: 'chat', pullRequest: null }],
       [{ status: 'finished', steps: ['build:done', 'tests:failed', 'pull_request:done'] }, { state: 'done', failedStep: 'tests' }],

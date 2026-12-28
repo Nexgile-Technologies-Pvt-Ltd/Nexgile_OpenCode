@@ -206,6 +206,8 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   // SPC-12: pull request settings and re-scans
   'specs.pr_sync.settings_changed': 'specs.project.activity.prSettingsChanged',
   'specs.pr_sync.rescanned': 'specs.project.activity.repositoryRescanned',
+  // CWK-5: how long the videos of runs are kept
+  'specs.run_videos.settings_changed': 'specs.project.activity.runVideosChanged',
   // DOC-5: templates (named by nothing: the entry holds the type's code only)
   'specs.template.updated': 'specs.project.activity.templateUpdated',
   'specs.template.reset': 'specs.project.activity.templateReset',

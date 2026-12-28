@@ -7,7 +7,9 @@
  * that organisation as well.
  */
 import type { OrgTx } from '@nexgile/db'
-import { workItemKey, type CloudRun, type CloudRunHeldBy, type CloudRunLeft, type CloudRunMode, type CloudRunStatus, type CloudRunStepName, type CloudRunStepNumbers, type CloudRunStepReason, type CloudRunStepState, type CloudRunTry, type WorkItemStatus } from '@nexgile/platform-client'
+import { workItemKey, type CloudRun, type CloudRunHeldBy, type CloudRunLeft, type CloudRunMode, type CloudRunStatus, type CloudRunStepName, type CloudRunStepNumbers, type CloudRunStepReason, type CloudRunStepState, type CloudRunTry, type RunVideoSettings, type WorkItemStatus } from '@nexgile/platform-client'
+import { filmNote, filmOfTry, type TryFilmRow } from './films/store.ts'
+import { runVideoSettingsOf } from './films/settings.ts'
 import { shownSteps } from './steps-shown.ts'
 
 /** A step of a round (CWK-2), as `work_item_run_steps` has it. Times are Postgres's JSON of a timestamp. */
@@ -32,7 +34,9 @@ export interface StepRow {
 }
 
 /** The last try of a round in the running application (CWK-4), as `work_item_run_tries` has it. */
-export interface TryRow extends CloudRunTry {
+export interface TryRow extends Omit<CloudRunTry, 'film'> {
+  /** CWK-5: its film. */
+  film: TryFilmRow | null
   /** The test cases of its lines have their results, or it was found that there is nothing to keep. */
   recorded: boolean
   /** Which try, of which pull request, the pull request's first lines tell. */
@@ -78,6 +82,8 @@ export interface RunRow {
   repositoryId: string
   /** `owner/name`; null once the repository was removed. */
   repository: string | null
+  /** Who may read its code may be anybody. */
+  isRepositoryPublic: boolean
   repositoryDefaultBranch: string | null
   baseBranch: string | null
   requestedBy: string | null
@@ -113,6 +119,8 @@ export interface RunRow {
   tries: TryRow[]
   /** When its last report of steps was made. */
   stepsAt: Date | null
+  /** What its project says of the videos of its runs. */
+  videos: RunVideoSettings
 }
 
 /** When the round it is in was asked for. */
@@ -139,11 +147,13 @@ export const isFinal = (status: CloudRunStatus): boolean => !(ACTIVE_RUN_STATUSE
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const isUuid = (s: string): boolean => UUID.test(s)
 
+type StoredRun = Omit<RunRow, 'videos'> & { projectSettings: unknown }
+
 const COLUMNS = (tx: OrgTx) => tx.fragment`
   r.id, r.org_id as "orgId", r.project_id as "projectId", r.work_item_id as "workItemId", p.key as "projectKey", w.number as "itemNumber",
   r.workspace_id as "workspaceId", case when ws.state = 'deleted' or ws.deleted_at is not null then null else ws.name end as "workspaceName",
   r.repository_id as "repositoryId", case when g.removed_at is null then g.full_name else null end as repository,
-  g.default_branch as "repositoryDefaultBranch", r.base_branch as "baseBranch",
+  coalesce(not g.private, true) as "isRepositoryPublic", p.settings as "projectSettings", g.default_branch as "repositoryDefaultBranch", r.base_branch as "baseBranch",
   r.requested_by as "requestedBy", u.display_name as "requestedByName", r.source, r.automation_run_id as "automationRunId",
   r.budget_usd::float8 as "budgetUsd", r.mode, r.open_pull_request as "openPullRequest", r.forced_waits as "forcedWaits", r.status,
   r.status_sync as "statusSync", r.thread_state as "threadState", r.thread_id as "threadId", r.runner_project_id as "runnerProjectId",
@@ -159,7 +169,7 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
       order by s.round, array_position(array['plan', 'build', 'check', 'tests', 'try', 'pull_request'], s.step)), '[]'::json)
    from work_item_run_steps s where s.org_id = r.org_id and s.run_id = r.id) as steps,
   (select coalesce(json_agg(json_build_object('round', t.round, 'time', t.time, 'state', t.state, 'kind', t.kind, 'why', t.why, 'lines', t.lines, 'extras', t.extras, 'phone', t.phone,
-      'refused', t.refused, 'recordingSeconds', t.recording_seconds, 'at', t.tried_at, 'recorded', t.recorded_at is not null, 'toldKey', t.told_key) order by t.round), '[]'::json)
+      'refused', t.refused, 'recordingSeconds', t.recording_seconds, 'at', t.tried_at, 'recorded', t.recorded_at is not null, 'toldKey', t.told_key, 'film', ${filmOfTry(tx)}) order by t.round), '[]'::json)
    from work_item_run_tries t where t.org_id = r.org_id and t.run_id = r.id) as tries,
   (select coalesce(json_agg(json_build_object('round', c.round, 'text', c.text, 'askedBy', c.asked_by, 'askedByName', cu.display_name, 'at', c.created_at) order by c.round), '[]'::json)
    from work_item_run_changes c left join users cu on cu.id = c.asked_by where c.org_id = r.org_id and c.run_id = r.id) as changes`
@@ -172,8 +182,8 @@ const FROM = (tx: OrgTx) => tx.fragment`
   left join repositories g on g.id = r.repository_id and g.org_id = r.org_id
   left join users u on u.id = r.requested_by`
 
-function normalise(r: RunRow): RunRow {
-  return { ...r, forcedWaits: r.forcedWaits ?? [], waitsFor: r.waitsFor ?? [] }
+function normalise({ projectSettings, ...r }: StoredRun): RunRow {
+  return { ...r, forcedWaits: r.forcedWaits ?? [], waitsFor: r.waitsFor ?? [], videos: runVideoSettingsOf(projectSettings) }
 }
 
 /** The run, or null; `lock` takes its row (`for update`) until the transaction ends. */
@@ -183,7 +193,7 @@ export async function readRun(tx: OrgTx, id: string, opts: { lock?: boolean } = 
     const locked = await tx.named('handoff.runs.lock')<{ id: string }>`select id from work_item_runs where id = ${id} and org_id = ${tx.orgId} for update`
     if (!locked[0]) return null
   }
-  const rows = await tx.named('handoff.runs.get')<RunRow>`select ${COLUMNS(tx)} from ${FROM(tx)} where r.id = ${id} and r.org_id = ${tx.orgId}`
+  const rows = await tx.named('handoff.runs.get')<StoredRun>`select ${COLUMNS(tx)} from ${FROM(tx)} where r.id = ${id} and r.org_id = ${tx.orgId}`
   return rows[0] ? normalise(rows[0]) : null
 }
 
@@ -192,7 +202,7 @@ const doesItem = (tx: OrgTx, itemId: string) => tx.fragment`(r.work_item_id = ${
 
 /** The item's run that is not final, or null (the hand-off lock and the partial unique index allow one). */
 export async function activeRunOfItem(tx: OrgTx, itemId: string): Promise<RunRow | null> {
-  const rows = await tx.named('handoff.runs.active_of_item')<RunRow>`
+  const rows = await tx.named('handoff.runs.active_of_item')<StoredRun>`
     select ${COLUMNS(tx)} from ${FROM(tx)}
     where r.org_id = ${tx.orgId} and ${doesItem(tx, itemId)} and r.status in ('queued', 'starting', 'running', 'needs_you')
     order by r.created_at, r.id limit 1`
@@ -201,7 +211,7 @@ export async function activeRunOfItem(tx: OrgTx, itemId: string): Promise<RunRow
 
 /** The item's runs, newest first. */
 export async function listRunsOfItem(tx: OrgTx, itemId: string, limit: number): Promise<RunRow[]> {
-  const rows = await tx.named('handoff.runs.list_of_item')<RunRow>`
+  const rows = await tx.named('handoff.runs.list_of_item')<StoredRun>`
     select ${COLUMNS(tx)} from ${FROM(tx)}
     where r.org_id = ${tx.orgId} and ${doesItem(tx, itemId)}
     order by r.created_at desc, r.id desc limit ${Math.max(1, Math.min(100, Math.trunc(limit)))}`
@@ -226,7 +236,7 @@ export function runActor(run: Pick<RunRow, 'id' | 'requestedBy'>): { userId: str
 
 /** The runs of a spec's items that have not ended, oldest first. */
 export async function activeRunsOfSpec(tx: OrgTx, specId: string): Promise<RunRow[]> {
-  const rows = await tx.named('handoff.runs.active_of_spec')<RunRow>`
+  const rows = await tx.named('handoff.runs.active_of_spec')<StoredRun>`
     select ${COLUMNS(tx)} from ${FROM(tx)}
     where r.org_id = ${tx.orgId} and w.spec_id = ${specId} and r.status in ('queued', 'starting', 'running', 'needs_you')
     order by r.created_at, r.id limit 1000`
@@ -235,7 +245,7 @@ export async function activeRunsOfSpec(tx: OrgTx, specId: string): Promise<RunRo
 
 /** The project's runs that are `queued` until other work is done, oldest first. */
 export async function waitingRuns(tx: OrgTx, projectId: string): Promise<RunRow[]> {
-  const rows = await tx.named('handoff.runs.waiting')<RunRow>`
+  const rows = await tx.named('handoff.runs.waiting')<StoredRun>`
     select ${COLUMNS(tx)} from ${FROM(tx)}
     where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.status = 'queued' and r.waits_for <> '{}'
     order by r.created_at, r.id`
@@ -312,7 +322,9 @@ export function runJson(r: RunRow, view: RunView): CloudRun {
     seesCosts: view.seesCosts,
     round: r.round,
     steps: view.steps ? shownSteps(r, view) : [],
-    tries: view.steps ? r.tries.map(({ recorded: _recorded, toldKey: _toldKey, at, ...told }) => ({ ...told, at: new Date(at).toISOString() })) : [],
+    tries: view.steps
+      ? r.tries.map(({ recorded: _recorded, toldKey: _toldKey, film, at, ...told }) => ({ ...told, film: filmNote(film, { at, isFilmed: told.recordingSeconds !== null }, r.videos, view.now), at: new Date(at).toISOString() }))
+      : [],
     left: view.steps ? leftOfRound(r) : null,
     changes: view.steps ? r.changes.map((c) => ({ round: c.round, text: c.text, askedBy: c.askedBy, askedByName: c.askedBy ? (c.askedByName?.slice(0, 200) ?? null) : null, at: new Date(c.at).toISOString() })) : [],
     mayAskForChange: view.steps && view.mayAsk,

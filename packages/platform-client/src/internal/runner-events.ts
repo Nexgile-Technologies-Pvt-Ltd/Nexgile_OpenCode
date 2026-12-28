@@ -243,7 +243,7 @@ export const WorkItemThreadStepsData = z.strictObject({
  * agent that tried, masked by the runner and by platform-api, and cut so that the event keeps to `RUNNER_EVENT_DATA_MAX_BYTES`.
  * Never the page's text, the change or a file's path; the recording stays in the workspace.
  */
-export const WorkItemThreadTriedData = CloudRunTry.omit({ why: true, recordingSeconds: true, at: true }).extend({
+export const WorkItemThreadTriedData = CloudRunTry.omit({ why: true, recordingSeconds: true, film: true, at: true }).extend({
   runId: z.string().min(1).max(200),
   threadId: z.string().min(1).max(200),
   why: z.string().min(1).max(CLOUD_RUN_TRY_LIMITS.whyChars).optional(),

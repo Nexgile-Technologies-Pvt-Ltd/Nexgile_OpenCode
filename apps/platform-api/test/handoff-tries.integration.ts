@@ -189,7 +189,7 @@ describe('what is kept of a try', () => {
     await h.tried(run, { lines: [line(1, ONE, 'does_not_hold', 'The other device stays signed in.', 41)], time: 1 })
     const told = { time: 2, at, lines: [line(1, ONE, 'holds', 'Both devices were signed out.', 14), line(2, TWO, 'could_not_try', 'No account has a password.')], extras: [{ what: 'Pressing twice', result: 'holds' as const, sentence: 'Nothing more happened.', second: 50 }], phone: true, refused: ['fonts.example.com', 'api.example.com:8443'], recordingSeconds: 71 }
     await h.tried(run, told)
-    for (const who of [h.P.dana, h.P.ravi, h.P.viewer]) expect((await answered(run.id, who)).tries).toEqual([{ round: 1, state: 'tried', kind: 'web', why: null, ...told }])
+    for (const who of [h.P.dana, h.P.ravi, h.P.viewer]) expect((await answered(run.id, who)).tries).toEqual([{ round: 1, state: 'tried', kind: 'web', why: null, film: { id: null, video: 'coming', noRoom: false, until: null, pictures: 0 }, ...told }])
     expect((await h.get(h.P.outsider, run.id)).status).toBe(404)
     h.flags['specs.run_steps'] = false
     expect((await answered(run.id)).tries).toEqual([])
@@ -533,7 +533,7 @@ test('a workspace that said nothing for a while is asked, and has the try too', 
         runSteps: {
           round: 1, spentUsd: 0.75, lines: [ONE], tries: 3,
           steps: [{ step: 'plan', state: 'done', ms: 0, costUsd: 0 }, { step: 'build', state: 'done', ms: 0, costUsd: 0 }, { step: 'tests', state: 'done', ms: 0, costUsd: 0 }, { step: 'try', state: 'done', ms: 60_000, costUsd: 0.2, summary: 'I signed in on two devices.', numbers: { lines: 1, held: 1, findings: 0 } }, { step: 'pull_request', state: 'running', ms: 0, costUsd: 0 }],
-          tryOut: { at, state: 'tried', kind: 'web', lines: [line(1, ONE, 'holds', 'Both were signed out.', 14)], extras: [], phone: true, recording: { file: '/data/x.webm', seconds: 70.4 }, sessionId: 's2' },
+          tryOut: { at, state: 'tried', kind: 'web', lines: [line(1, ONE, 'holds', 'Both were signed out.', 14)], extras: [], phone: true, film: { width: 1280, height: 720, video: { file: '/data/x.webm', seconds: 70.4, bytes: 900 }, pictures: [{ line: 1, file: '/data/x-1.jpg' }], steps: [{ second: 0, did: 'open', what: '/' }] }, sessionId: 's2' },
         },
       },
     ],

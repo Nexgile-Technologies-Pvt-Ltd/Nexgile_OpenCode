@@ -10,6 +10,11 @@
  * GET    /api/v1/orgs/:orgId/cloud-runs/:runId                    specs.cloudRuns.get       specs.project.view
  * POST   /api/v1/orgs/:orgId/cloud-runs/:runId/stop               specs.cloudRuns.stop      the person who asked, the workspace's owner or a project Admin
  * POST   /api/v1/orgs/:orgId/cloud-runs/:runId/changes            specs.cloudRuns.askForChange  as `create` (202; Idempotency-Key)
+ * GET    /api/v1/orgs/:orgId/cloud-runs/:runId/films/:filmId                  specs.cloudRuns.film         specs.project.view (CWK-5)
+ * GET    /api/v1/orgs/:orgId/cloud-runs/:runId/films/:filmId/video            specs.cloudRuns.filmVideo    the same; 302 to the object storage
+ * GET    /api/v1/orgs/:orgId/cloud-runs/:runId/films/:filmId/pictures/:place  specs.cloudRuns.filmPicture  the same
+ * GET    /api/v1/orgs/:orgId/run-pictures/:file                   specs.cloudRuns.publicPicture  whoever has the address: the picture in a pull request
+ * GET    /api/v1/me/cloud-runs/:runId                             specs.cloudRuns.find      where the run is, for who may see it
  *
  * `createForStories` hands over several stories of a spec at once: each gets a run, a pull request and a budget of its own, and
  * one whose tasks wait for tasks outside the run stays `queued` (`waitsFor`) until those are done.
@@ -24,6 +29,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { isGitBranchName } from '../git-branch.ts'
 import { AskForChangeBody, CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEPS, CloudRunChange, CloudRunLeft, CloudRunStep } from './cloud-run-steps.ts'
+import { CloudRunFilm, CloudRunPlace } from './cloud-run-film.ts'
 import { CloudRunTry } from './cloud-run-try.ts'
 import { Id, Timestamp } from './common.ts'
 import { WorkItemRef } from './specs-work-items.ts'
@@ -273,6 +279,7 @@ export type StoryRunOptions = z.infer<typeof StoryRunOptions>
 const ItemParams = z.strictObject({ orgId: Id, key: WorkItemRef })
 const SpecParams = z.strictObject({ orgId: Id, specId: Id })
 const RunParams = z.strictObject({ orgId: Id, runId: Id })
+const FilmParams = RunParams.extend({ filmId: Id })
 
 export const HANDOFF_ROUTES = {
   'specs.cloudRuns.options': defineRoute({
@@ -359,5 +366,53 @@ export const HANDOFF_ROUTES = {
     response: CloudRunAnswer,
     auth: 'session',
     scope: 'org',
+  }),
+  'specs.cloudRuns.film': defineRoute({
+    id: 'specs.cloudRuns.film',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/cloud-runs/:runId/films/:filmId',
+    params: FilmParams,
+    response: CloudRunFilm,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.cloudRuns.filmVideo': defineRoute({
+    id: 'specs.cloudRuns.filmVideo',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/cloud-runs/:runId/films/:filmId/video',
+    params: FilmParams,
+    response: { kind: 'redirect' },
+    status: 302,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.cloudRuns.filmPicture': defineRoute({
+    id: 'specs.cloudRuns.filmPicture',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/cloud-runs/:runId/films/:filmId/pictures/:place',
+    params: FilmParams.extend({ place: z.coerce.number().int().min(0).max(100) }),
+    response: { kind: 'redirect' },
+    status: 302,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.cloudRuns.publicPicture': defineRoute({
+    id: 'specs.cloudRuns.publicPicture',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/run-pictures/:file',
+    params: z.strictObject({ orgId: Id, file: z.string().regex(/^[\w-]{32,100}\.jpg$/) }),
+    response: { kind: 'stream', contentTypes: ['image/jpeg'] },
+    auth: 'public',
+    scope: 'org',
+    cors: 'any',
+  }),
+  'specs.cloudRuns.find': defineRoute({
+    id: 'specs.cloudRuns.find',
+    method: 'GET',
+    path: '/api/v1/me/cloud-runs/:runId',
+    params: z.strictObject({ runId: Id }),
+    response: CloudRunPlace,
+    auth: 'session',
+    scope: 'user',
   }),
 } as const

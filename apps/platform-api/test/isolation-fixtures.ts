@@ -2965,7 +2965,7 @@ function viewFixture(make: (v: { projectId: string; phaseId: string; viewId: str
  * HND-02: a cloud run of A's work item in A's workspace (the row written as `createCloudRun` would, `running` with a
  * thread), so B's calls name A's run, item, workspace and thread.
  */
-async function aCloudRun(ctx: TwoOrgContext): Promise<{ id: string; key: string; workspaceId: string; repoId: string; ids: string[] }> {
+async function aCloudRun(ctx: TwoOrgContext): Promise<{ id: string; filmId: string; key: string; workspaceId: string; repoId: string; ids: string[] }> {
   const i = await aWorkItem(ctx)
   const ws = await aWorkspace(ctx)
   const id = Bun.randomUUIDv7()
@@ -2988,11 +2988,20 @@ async function aCloudRun(ctx: TwoOrgContext): Promise<{ id: string; key: string;
   const found = `a-secret-finding-${n}`
   await ctx.world.t.admin`insert into work_item_run_steps (org_id, run_id, round, step, state, left_over) values (${ctx.orgA.id}, ${id}, 2, 'check', 'failed', ${{ at: now.toISOString(), lines: [{ weight: 'stops', text: found }] }}::jsonb)`
   await ctx.world.t.admin`insert into work_item_run_changes (org_id, run_id, round, text, asked_by, created_at) values (${ctx.orgA.id}, ${id}, 2, ${asked}, ${ctx.members.A.owner.userId}, ${now})`
-  return { id, key: i.key, workspaceId: ws.id, repoId: ws.repoId, ids: [...i.ids, id, ws.id, ws.name, ws.fullName, threadId, asked, did, saw, found] }
+  // CWK-5: the film of the try, with a picture
+  const [filmId, video, picture] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  const pressed = `a-secret-button-${n}`
+  for (const [object, cls, type] of [[video, 'run_film', 'video/webm'], [picture, 'run_film_picture', 'image/jpeg']] as const) await ctx.world.t.admin`
+    insert into objects (id, org_id, class, bucket, key, file_name, content_type, size_bytes, state, owner_ref, created_at, ready_at)
+    values (${object}, ${ctx.orgA.id}, ${cls}, 'objects', ${`orgs/${ctx.orgA.id}/${cls}/${object}`}, 'a-secret-file', ${type}, 10, 'ready', ${`run_film:${filmId}`}, ${now}, ${now})`
+  await ctx.world.t.admin`insert into work_item_run_films (id, org_id, run_id, round, time, tried_at, width, height, seconds, video_bytes, video_sha256, video_id, steps, picture_token, created_at, arrived_at)
+    values (${filmId}, ${ctx.orgA.id}, ${id}, 1, 1, ${now}, 1280, 720, 60, 10, ${'0'.repeat(64)}, ${video}, ${[{ second: 1, did: 'click', what: pressed }]}::jsonb, ${`a-secret-token-${id}`}, ${now}, ${now})`
+  await ctx.world.t.admin`insert into work_item_run_film_pictures (org_id, film_id, place, line, picture_id) values (${ctx.orgA.id}, ${filmId}, 0, 1, ${picture})`
+  return { id, filmId, key: i.key, workspaceId: ws.id, repoId: ws.repoId, ids: [...i.ids, id, ws.id, ws.name, ws.fullName, threadId, asked, did, saw, found, filmId, video, picture, pressed] }
 }
 
 /** A fixture of a route that names A's cloud run (or its item) in its path. */
-function cloudRunFixture(make: (r: { id: string; key: string; workspaceId: string; repoId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+function cloudRunFixture(make: (r: { id: string; filmId: string; key: string; workspaceId: string; repoId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
       const r = await aCloudRun(ctx)
@@ -4621,6 +4630,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.fileTransfers.create': { exempt: "a runner's session token names its workspace and organisation; a requestedBy who is not on that workspace's access list is 403 (file-transfers.integration.ts)" },
   'runner.fileTransfers.upload': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
   'runner.fileTransfers.complete': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
+  'runner.runFilms.begin': { exempt: "a runner's session token names its workspace and organisation; a cloud run of another workspace, organisation or thread is 404 (handoff-films.integration.ts)" },
+  'runner.runFilms.picture': { exempt: "a runner's session token names its workspace and organisation; a film of another workspace or organisation is 404 (handoff-films.integration.ts)" },
+  'runner.runFilms.part': { exempt: "a runner's session token names its workspace and organisation; a film of another workspace or organisation is 404 (handoff-films.integration.ts)" },
+  'runner.runFilms.complete': { exempt: "a runner's session token names its workspace and organisation; a film of another workspace or organisation is 404 (handoff-films.integration.ts)" },
   'runner.sourceSignIns.create': { exempt: "a runner's session token names its workspace and organisation; a userId not on that workspace's access list is 403 (source-sign-ins.integration.ts)" },
   'runner.codeIndex.report': { exempt: "a runner's session token names its workspace and organisation; a repository that workspace does not check out is 404 (runner-control.integration.ts)" },
   // OPS-10: an operator route on the internal listener; a cookie is no operator token (401), and it answers counts only
@@ -6535,6 +6548,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.cloudRuns.list': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), key: r.key }, query: { limit: '20' } })),
   'specs.cloudRuns.get': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id } })),
   'specs.cloudRuns.askForChange': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id }, body: { text: 'B was here' } })),
+  'specs.cloudRuns.film': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id, filmId: r.filmId } })),
+  'specs.cloudRuns.filmVideo': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id, filmId: r.filmId } })),
+  'specs.cloudRuns.filmPicture': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id, filmId: r.filmId, place: '0' } })),
+  'specs.cloudRuns.publicPicture': { exempt: "a Git host fetches the picture of a pull request without a sign-in; its unguessable address is the permission, and with another organisation's id it is 404 (handoff-films.integration.ts)" },
+  'specs.cloudRuns.find': cloudRunFixture((r) => ({ params: { runId: r.id } })),
   'specs.cloudRuns.stop': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id } })),
   // SPC-06: the versions of A's document and of A's project; B's owner gets 404, no name or text of A, and nothing is named
   'specs.versions.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, query: { limit: '20' } })),

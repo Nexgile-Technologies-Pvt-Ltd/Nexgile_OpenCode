@@ -1597,6 +1597,12 @@
   "work_item_run_changes": {
     "optional": true
   },
+  "work_item_run_film_pictures": {
+    "optional": true
+  },
+  "work_item_run_films": {
+    "optional": true
+  },
   "work_item_run_items": {
     "optional": true
   },

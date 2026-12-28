@@ -144,6 +144,7 @@ import { registerDocumentJobKinds } from './specs/agent-jobs/document-kinds.ts'
 import { agentJobsEnvOf } from './specs/agent-jobs/env.ts'
 import { handoffEnvOf } from './handoff/env.ts'
 import { registerHandoffJobs } from './handoff/dispatcher.ts'
+import { registerFilmJobs } from './handoff/films/keep.ts'
 import { registerCloudRunResolver } from './handoff/handlers.ts'
 import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.ts'
 import { watchWaitingRuns } from './handoff/stories.ts'
@@ -905,6 +906,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerGuestJobs(registry, () => guestExpiryEnv(deps))
     // HND-02: handoff.dispatch, handoff.watchdog and handoff.resync
     registerHandoffJobs(registry)
+    // CWK-5: the videos of the runs whose days are over, once a day
+    registerFilmJobs(registry, () => deps)
     // SAG-04: automations.schedule, .event, .push and .debounce (the runs triggers start)
     registerAutomationJobs(registry, () => automationsEnvOf(deps))
     // SAG-04: automations.run, .run_watchdog, .stop, .webhook_retry and the daily .retention (the actions)

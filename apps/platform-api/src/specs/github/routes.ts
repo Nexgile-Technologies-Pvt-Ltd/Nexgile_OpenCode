@@ -9,10 +9,10 @@
  *   merged in the last 30 days, status rules for open ones only). One per 10 minutes per repository, across the
  *   projects it is connected to: the connections' rows are locked, so two re-scans at once give one job and one 429
  *   `rescan_too_soon` (`Retry-After`).
- * - Both writes record their activity and audit row (`specs.pr_sync.settings_changed`, `specs.pr_sync.rescanned`) in
+ * - Each write records its activity and audit row (`specs.pr_sync.settings_changed`, `specs.run_videos.settings_changed` for CWK-5's `runVideos`, `specs.pr_sync.rescanned`) in
  *   their transaction, so the routes declare `audit: { none }`.
  */
-import { PR_RESCAN_MINUTES, WORK_ITEM_LIMITS, type GitProvider, type ProjectSettings, type PullRequestLink, type SPECS_PRS_ROUTES } from '@nexgile/platform-client'
+import { PR_RESCAN_MINUTES, WORK_ITEM_LIMITS, type GitProvider, type ProjectSettings, type PullRequestLink, type RunVideoSettings, type SPECS_PRS_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import type { z } from 'zod'
 import { orgScope } from '../../authz/authorize.ts'
@@ -25,12 +25,14 @@ import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject,
 import { touchProject } from '../store.ts'
 import { itemResource, linkJson, linksOf, requireItem } from '../work-items/records.ts'
 import { enqueueBackfill } from './pr-sync.ts'
+import { runVideoSettingsOf } from '../../handoff/films/settings.ts'
 import { prSyncSettingsOf, type PrSyncSettings } from './status-rules.ts'
 
 type R = typeof SPECS_PRS_ROUTES
 
 const RESCAN_MS = PR_RESCAN_MINUTES * 60_000
 const SETTING_KEYS = ['moveItems', 'doneOnMerge', 'commentOnPr'] as const satisfies readonly (keyof PrSyncSettings)[]
+const VIDEO_KEYS = ['days', 'pictureInPullRequest'] as const satisfies readonly (keyof RunVideoSettings)[]
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
 
 /** The project's settings row (404 when it is archived or not this organisation's). */
@@ -89,6 +91,7 @@ export async function projectSettingsJson(tx: OrgTx, projectId: string, settings
       where c.org_id = ${tx.orgId} and c.project_id = ${projectId}`
   return {
     prSync: prSyncSettingsOf(settings),
+    runVideos: runVideoSettingsOf(settings),
     pullRequests: {
       lastDeliveryAt: iso(deliveries[0]?.at ?? null),
       repositories: repositories.map((r) => {
@@ -149,22 +152,25 @@ export function prSyncHandlers(deps: AppDeps): Handlers<R> {
         const current = prSyncSettingsOf(row.settings)
         const next: PrSyncSettings = { ...current, ...body.prSync }
         const changed = SETTING_KEYS.filter((k) => next[k] !== current[k])
-        if (changed.length === 0) return projectSettingsJson(tx, params.projectId, row.settings)
+        const videosNow = runVideoSettingsOf(row.settings)
+        const videos: RunVideoSettings = { ...videosNow, ...body.runVideos }
+        const videosChanged = VIDEO_KEYS.filter((k) => videos[k] !== videosNow[k])
+        if (changed.length + videosChanged.length === 0) return projectSettingsJson(tx, params.projectId, row.settings)
         const at = new Date(deps.now())
+        const settings = { ...(changed.length > 0 ? { prSync: next } : {}), ...(videosChanged.length > 0 ? { runVideos: videos } : {}) }
         const updated = await tx.named('specs.pr_sync.settings_update')<{ settings: unknown }>`
-          update spec_projects set settings = jsonb_set(settings, '{prSync}', ${JSON.stringify(next)}::text::jsonb), updated_at = greatest(updated_at, ${at})
+          update spec_projects set settings = settings || ${JSON.stringify(settings)}::text::jsonb, updated_at = greatest(updated_at, ${at})
           where id = ${params.projectId} and org_id = ${tx.orgId}
           returning settings`
-        await recordSpecsEvent(tx, specsContext(deps, ctx), {
-          projectId: params.projectId,
-          verb: 'specs.pr_sync.settings_changed',
-          objectType: 'spec_project',
-          objectId: params.projectId,
-          ...eventActor(actor),
-          data: { project_id: params.projectId, changed, ...next },
-          meta: actor.meta,
-        })
-        ctx.log.info('Pull request settings changed', { event: 'specs.pr_sync.settings_changed', project_id: params.projectId, changed: changed.join(','), ...next })
+        const event = { projectId: params.projectId, objectType: 'spec_project', objectId: params.projectId, ...eventActor(actor), meta: actor.meta } as const
+        if (changed.length > 0) {
+          await recordSpecsEvent(tx, specsContext(deps, ctx), { ...event, verb: 'specs.pr_sync.settings_changed', data: { project_id: params.projectId, changed, ...next } })
+          ctx.log.info('Pull request settings changed', { event: 'specs.pr_sync.settings_changed', project_id: params.projectId, changed: changed.join(','), ...next })
+        }
+        if (videosChanged.length > 0) {
+          await recordSpecsEvent(tx, specsContext(deps, ctx), { ...event, verb: 'specs.run_videos.settings_changed', data: { project_id: params.projectId, changed: videosChanged, ...videos } })
+          ctx.log.info('Settings of the videos of runs changed', { event: 'specs.run_videos.settings_changed', project_id: params.projectId, changed: videosChanged.join(','), ...videos })
+        }
         return projectSettingsJson(tx, params.projectId, updated[0]?.settings ?? row.settings)
       },
     },

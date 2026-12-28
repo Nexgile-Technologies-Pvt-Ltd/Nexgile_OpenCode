@@ -25474,6 +25474,7 @@
   "specs.project.activity.ruleConfirmed": "{{actor}} confirmed a rule",
   "specs.project.activity.ruleSampleChanged": "{{actor}} changed or graded a sample of rules",
   "specs.project.activity.ruleUnconfirmed": "{{actor}} took back that a rule is confirmed",
+  "specs.project.activity.runVideosChanged": "{{actor}} changed the settings of the videos of runs",
   "specs.project.activity.scopeChanged": "{{actor}} changed what a requirement is worth or takes",
   "specs.project.activity.scopeCutTaken": "{{actor}} took the cut that the Scope board proposed",
   "specs.project.activity.scopeCutUndone": "{{actor}} took a cut of the Scope board back",

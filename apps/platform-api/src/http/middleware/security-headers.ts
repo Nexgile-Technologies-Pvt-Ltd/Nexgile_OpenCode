@@ -36,7 +36,8 @@ export interface SecurityHeaderInput {
 export function applySecurityHeaders(headers: Headers, input: SecurityHeaderInput): void {
   headers.set('X-Content-Type-Options', 'nosniff')
   headers.set('Referrer-Policy', 'no-referrer')
-  headers.set('Cross-Origin-Resource-Policy', 'same-origin')
+  // a page of another origin may show what every origin may read (the picture of a run in a pull request)
+  headers.set('Cross-Origin-Resource-Policy', input.corsAny ? 'cross-origin' : 'same-origin')
   if (!headers.has('Content-Security-Policy')) headers.set('Content-Security-Policy', API_CONTENT_SECURITY_POLICY)
   // a credentialed answer is never stored; a route may say more (SPC-17's attachment redirect: `private, no-store`)
   const cacheControl = headers.get('Cache-Control')

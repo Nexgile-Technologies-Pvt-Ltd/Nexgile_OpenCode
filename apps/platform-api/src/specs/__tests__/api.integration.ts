@@ -1225,6 +1225,10 @@ const MATRIX: Record<string, RouteCase> = {
   },
   'specs.cloudRuns.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/cloud-runs`) },
   'specs.cloudRuns.get': { action: 'project.view', ok: 200, call: async (s, who) => api(who, 'GET', `${org()}/cloud-runs/${await aRun(s)}`) },
+  // the scene's run has no film: a caller the matrix allows gets 404 (films, the picture of a pull request: test/handoff-films.integration.ts)
+  'specs.cloudRuns.film': { action: 'project.view', ok: 404, call: async (s, who) => api(who, 'GET', `${org()}/cloud-runs/${await aRun(s)}/films/${crypto.randomUUID()}`) },
+  'specs.cloudRuns.filmVideo': { action: 'project.view', ok: 404, call: async (s, who) => api(who, 'GET', `${org()}/cloud-runs/${await aRun(s)}/films/${crypto.randomUUID()}/video`) },
+  'specs.cloudRuns.filmPicture': { action: 'project.view', ok: 404, call: async (s, who) => api(who, 'GET', `${org()}/cloud-runs/${await aRun(s)}/films/${crypto.randomUUID()}/pictures/0`) },
   // the scene's run still waits in the queue, which takes no change yet
   'specs.cloudRuns.askForChange': { action: 'workItem.write', ok: 409, call: async (s, who) => api(who, 'POST', `${org()}/cloud-runs/${await aRun(s)}/changes`, { text: 'Say which file is broken.' }) },
   'specs.cloudRuns.stop': { action: 'project.manage', ok: 200, fresh: { workItems: true }, call: async (s, who) => api(who, 'POST', `${org()}/cloud-runs/${await aRun(s)}/stop`) },
@@ -1789,6 +1793,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_RULE_SAMPLE_ROUTES) &&
             // OLD-1's too (old-system.integration.ts)
             !(id in SPECS_OLD_SYSTEM_ROUTES) &&
+            // CWK-5: a public address of a picture, and a link that names no organisation, with their own (test/handoff-films.integration.ts)
+            !['specs.cloudRuns.publicPicture', 'specs.cloudRuns.find'].includes(id) &&
             // LRN-1's have their own role test (src/automations/__tests__/overview.integration.ts)
             !(id in SPECS_AUTOMATION_OVERVIEW_ROUTES) &&
             // OLD-8's too, with an API token (src/testing/test-data/__tests__/test-data.integration.ts)

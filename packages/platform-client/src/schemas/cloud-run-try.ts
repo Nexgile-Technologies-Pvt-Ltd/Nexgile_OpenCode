@@ -6,6 +6,7 @@
  */
 import { z } from 'zod'
 import { CLOUD_RUN_STEP_LIMITS } from './cloud-run-steps.ts'
+import { CloudRunFilmNote } from './cloud-run-film.ts'
 import { Timestamp } from './common.ts'
 
 /** `not_started`: the application did not start. `not_tried`: nobody could try it: no browser, no AI model, the agent gave up. */
@@ -71,6 +72,8 @@ export const CloudRunTry = z.strictObject({
   refused: z.array(z.string().max(253)).max(CLOUD_RUN_TRY_LIMITS.refused),
   /** The length of the recording, when there is one. */
   recordingSeconds: second.nullable(),
+  /** CWK-5: its film; null when none was made. Absent from an older server. */
+  film: CloudRunFilmNote.nullable().optional(),
   at: Timestamp,
 })
 export type CloudRunTry = z.infer<typeof CloudRunTry>

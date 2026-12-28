@@ -175,6 +175,14 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   `<!-- /nexgile:tried-out -->`, or between `<!-- nexgile-left-for-you -->` and `<!-- /nexgile-left-for-you -->`, is written again, and only when
   there is something new to say. A box that somebody ticked stays ticked. The line with `<!-- nexgile-not-checked -->` goes away once a later round was checked.
 
+### A run has no video
+
+- The page of the run says why. "The storage of the organisation is full": `work_item_run_films.no_room`; free storage or raise its limit, the next try has a
+  video again. Its days are over: `spec_projects.settings.runVideos.days` (90 when the project says nothing); the pictures stay.
+- It never came: `select id, created_at, arrived_at, upload_id is not null as uploading from work_item_run_films where run_id = '<run>'`. Without a row the
+  workspace did not send it: look in its runner's log for `[run-films]`. Its image may be older than films; it gets the new one when it starts again.
+- Videos are deleted by the daily job `handoff.films.sweep`. A video whose days are over is refused from that minute on, also before the job.
+
 ### The budget refusal
 
 - A person's run is not refused at the organisation's limits: it is `queued` with `work_item_runs.held_by` set to
