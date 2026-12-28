@@ -54,6 +54,7 @@ import {
   takeCase,
   takeFromBudget,
   talkBecame,
+  waitForConnection,
   waitForTalk,
 } from '../../store/index.ts'
 import { CaseIsOpen, cleanUp, type DeletionOptions, deleteOldRecords, deletePersonalData, deleteValuesOfRuns, type ForgettingEngine, setRecordDays } from '../deletion.ts'
@@ -219,6 +220,7 @@ async function fullRun(): Promise<RunScope> {
     await beginTalk(tx, { ...talk, connection: 'freight', skill: 'find-shipment', agent: 'Freight agent', runId, work: `work-${runId}`, isWrite: false, messageId: `said-${runId}`, address: { url: 'https://freight.partner.test/a2a', binding: 'JSONRPC', version: '1.0', tenant: null }, endsAt: at, callBackDigest: null }, at)
     await talkBecame(tx, talk, { state: 'at_work', taskId: `the shipment of ${ADA}`, contextId: ADA }, at)
     await waitForTalk(tx, talk, { runId, requestKey: 'read/1' }, `wait-${runId}`)
+    await waitForConnection(tx, { connection: 'freight', kind: 'a2a', isMissing: true }, { runId, requestKey: 'read/1' }, `connection-${runId}`, new Date())
     await addAskedRound(tx, { runId, requestKey: 'read/1', retries: 0 }, { round: 1, asks: { requests: { who: { method: 'elicitation/create', params: { message: `Is it ${ADA}?` } } }, digests: { who: 'd' }, state: `about ${ADA}` }, at })
     await hideValues(tx, { caseId, tag: 'abcde', values: [{ kind: 'email', digests: ['d'], ciphertext: new Uint8Array([1]), keyId: 'k' }], at })
     await addApproval(tx, { ...times, id: `approval-${runId}`, runId, requestKey: 'refund/1', digest: 'd', rule: 'r', title: `Refund to ${ADA}`, effect: 'final', amount: null, request: letter, role: 'operator', standIn: null, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], retries: 0 })
@@ -266,6 +268,7 @@ const TABLES: Record<string, string> = {
   asked_back: 'x.run_id = $run',
   a2a_talks: 'x.run_id = $run',
   a2a_waits: 'x.run_id = $run',
+  connection_waits: 'x.run_id = $run',
   worker_calls: 'x.run_id = $run',
   agent_memory_entries: 'x.run_id = $run',
   kept_changes: 'x.run_id = $run',
@@ -463,7 +466,7 @@ describe('the personal data of a case', () => {
     expect(rows.kept_entries).toHaveLength(1)
     expect([...(await w.sql`select value from kept_values where name = 'last'`)] as unknown[]).toEqual([{ value: ADA }])
     expect(rows.run_tags).toEqual([])
-    expect([rows.a2a_talks, rows.a2a_waits]).toEqual([[], []])
+    expect([rows.a2a_talks, rows.a2a_waits, rows.connection_waits]).toEqual([[], [], []])
     expect([rows.quality_runs, rows.quality_scores, rows.run_marks]).toEqual([[], [], []])
     // that a test was given out, by whom and when, is still there, and not what was in it
     expect(rows.case_tests!.map((row) => JSON.parse(row))).toEqual([expect.objectContaining({ state: 'sent', body: null, asked_by: 'sam', agreed_by: 'mia' })])
@@ -505,7 +508,7 @@ describe('the personal data of a case', () => {
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_waits', 'read_pages', 'worker_calls', 'agent_memory_entries', 'kept_changes', 'run_tags', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'conversation_summaries', 'case_tests'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_waits', 'connection_waits', 'read_pages', 'worker_calls', 'agent_memory_entries', 'kept_changes', 'run_tags', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'conversation_summaries', 'case_tests'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>

@@ -148,6 +148,7 @@ export function repoProblem(error: unknown): RepoProblem {
     const retryable = code === 'unavailable' || statusOf(error) === 503
     return { key: REASON_KEYS[reason]!, ...(retryable ? { retryable } : {}) }
   }
+  if (code === 'limit_reached' && detailString(error, 'limit') === 'export_knowledge_bytes') return { key: 'specs.repo.errors.knowledgeBytes' }
   if (code && Object.hasOwn(CODE_KEYS, code)) return { key: CODE_KEYS[code]! }
   if (code === 'validation_failed') {
     const fields = invalidFields(error)

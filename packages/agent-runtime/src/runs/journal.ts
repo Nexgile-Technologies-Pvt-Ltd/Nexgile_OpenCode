@@ -158,6 +158,10 @@ export class StoredJournal implements Journal {
     })
   }
 
+  async hasPins(scope: RunScope, pins: { steps: string[]; reads: string[] }): Promise<void> {
+    await this.write(scope, 'pins', (tx, run) => this.tell(tx, scope, 'answers.pinned', workflowOf(run), { type: 'answers.pinned', v: 1, ...pins }))
+  }
+
   // --- Small parts --------------------------------------------------------------------------------------------------------------------------
 
   private now(): Date {

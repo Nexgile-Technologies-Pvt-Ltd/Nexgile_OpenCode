@@ -2,12 +2,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { AskCard, AskNow, Message } from '@nexgile/agent-runtime/channels'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
-import { listTroubles, takeRole } from '@nexgile/agent-runtime/store'
+import { deletePersonalData } from '@nexgile/agent-runtime/record'
+import { listTroubles, moveRun, takeRole } from '@nexgile/agent-runtime/store'
 import { type AnswersThere, asksIn, NOTHING_THERE } from '../inbox/cards/index.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { askApproval, askQuestion, openRun, readBefore } from './inbox-things.ts'
 import { madeUpChannels, type MadeUpChannels, seenThere, sendEvent, withChannels } from './made-up-channels.ts'
+import { scopeOf } from './recorded-run.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
@@ -94,6 +96,19 @@ describe('what stands on a card', () => {
     expect(await look(mia, id, { about: 'question' })).toEqual({ kind: 'none' })
   })
 
+  test('nothing any more once the personal data of the case was deleted', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const run = await openRun(program)
+    const [approval, question] = [await askApproval(program, { run, role }), await askQuestion(program, { run, role })]
+    const { approvals, store, clock, settings } = program.runtime
+    await approvals.decide({ areaId: 'finance', approvalId: approval, person: mia.id, answer: 'yes', reason: 'Ada Example is right' })
+    expect((await look(mia, approval)).kind).toBe('over')
+    await store.inArea('finance', (tx) => moveRun(tx, run, { from: ['running'], to: 'done', at: new Date(), output: { inline: null } }))
+    await deletePersonalData({ store, clock, keys: settings.encryptionKeys }, 'finance', (await scopeOf(program, run)).caseId, { actor: { kind: 'system' }, reason: 'asked for' })
+    for (const [about, id] of [['approval', approval], ['question', question]] as const) expect(await look(mia, id, { about })).toEqual({ kind: 'none' })
+  })
+
   test('only what the settings let people answer there', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })
@@ -125,8 +140,9 @@ describe('what stands on a card', () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })
     const run = await openRun(program, { caseKey: `Jörg 🧾 <b>שלום</b> ${'x'.repeat(150)}` })
-    const one = open(await look(mia, await askApproval(program, { run, role, title: 'Pay\u202Eevil *now*', input: { to: 'Аcme', note: '', none: null, list: [], ok: true, many: 12.5 } }))).card
-    expect(one.title).not.toContain('\u202E')
+    const one = open(await look(mia, await askApproval(program, { run, role, title: 'Pay\u202Eevil *now*', input: { 'be\u202Efore': 1, to: 'Аcme', note: '', none: null, list: [], ok: true, many: 12.5 } }))).card
+    expect(JSON.stringify(one)).not.toContain('\u202E')
+    expect(one.rows.map(({ name }) => name).filter((name) => name.startsWith('be'))).toEqual([expect.stringMatching(/^be.+fore$/)])
     expect(rowOf(one, 'Case')).toStartWith('Jörg 🧾 <b>')
     expect(rowOf(one, 'to')).toContain('letters of another alphabet that look like Latin ones')
     expect(['note', 'none', 'list', 'ok', 'many'].map((name) => rowOf(one, name))).toEqual(['an empty text', 'nothing', 'an empty list', 'yes', '12.5'])

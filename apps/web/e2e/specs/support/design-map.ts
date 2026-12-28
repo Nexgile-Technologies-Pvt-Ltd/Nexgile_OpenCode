@@ -1,5 +1,6 @@
 /** What the browser tests of the map of a system read from it (MAP-2): the picture, the list, and what is wrong with a picture. */
 import type { Page } from '@playwright/test'
+import { steady } from '../../support/waits.ts'
 import { expect } from './specs-fixtures.ts'
 
 export const map = (page: Page) => page.locator('[data-design-map]')
@@ -12,6 +13,13 @@ export const sheet = (page: Page) => page.locator('[data-box-sheet]')
 export const show = (page: Page, tab: 'text' | 'code' | 'work' | 'arrows') => sheet(page).locator(`[data-box-show="${tab}"]`)
 export const way = (page: Page, tab: 'text' | 'code' | 'work') => page.locator(`[data-map-way="${tab}"]`)
 export const view = (page: Page, which: 'map' | 'list' | 'text') => page.locator(`[data-map-view="${which}"]`)
+/** Shows the map, the list or the text: on a phone the switch is in the menu of the bar. */
+export async function showAs(page: Page, which: 'map' | 'list' | 'text'): Promise<void> {
+  const menu = page.locator('[data-map-take-button]')
+  if (await page.locator('[data-map-bar] .map-switch').count() === 0) await menu.click()
+  await view(page, which).click()
+  await expect(page.locator('[role=menu]')).toHaveCount(0)
+}
 export const query = (page: Page, name: string) => new URL(page.url()).searchParams.get(name)
 
 /** What the picture shows, box after box: what stands in it, and the arrows. */
@@ -79,12 +87,21 @@ export const outOfSight = (page: Page) =>
     })
   })
 
+/** What is left empty beside the picture: it has all the room between the tree and the tabs. */
+const roomLeft = (page: Page) =>
+  page.locator('[data-map-room]').evaluate((room) => {
+    const [own, all] = [room.getBoundingClientRect(), room.closest('.frame-scroll')!.getBoundingClientRect()]
+    return { start: Math.round(own.left - all.left), end: Math.round(all.right - own.right) }
+  })
+
 /** Nothing is wrong with the picture, all of it is in sight when it fits, and the list says the same. */
 export async function expectSound(page: Page, { fits = true } = {}): Promise<void> {
   await expect(map(page)).toBeVisible()
   expect(await faults(page)).toEqual([])
+  expect(await roomLeft(page)).toEqual({ start: 0, end: 0 })
   if (fits) expect(await outOfSight(page)).toEqual([])
-  const picture = await drawn(page)
+  // the arrows of an open part come after its pieces
+  const picture = await steady(() => drawn(page), 300)
   await view(page, 'list').click()
   await expect(list(page)).toBeVisible()
   expect(await listed(page)).toEqual(picture)

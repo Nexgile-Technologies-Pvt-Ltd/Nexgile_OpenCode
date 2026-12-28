@@ -680,6 +680,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.standards.exception_requested': (data, ctx) => standardExceptionEmail('exception_requested', data, ctx),
   'specs.standards.exception_decided': (data, ctx) => standardExceptionEmail(data.decision === 'approved' ? 'exception_approved' : 'exception_rejected', data, ctx),
   'specs.standards.exception_ending': (data, ctx) => standardExceptionEmail('exception_ending', data, ctx),
+  'specs.old_system_files.ready': (data, ctx) => oldSystemFilesEmail('ready', data, ctx),
+  'specs.old_system_files.failed': (data, ctx) => oldSystemFilesEmail('failed', data, ctx),
   'specs.document_file.ready': (data, ctx) => documentFileEmail('ready', data, ctx),
   'specs.document_file.failed': (data, ctx) => documentFileEmail('failed', data, ctx),
   'specs.urgent_fix.assigned': (data, ctx) => urgentFixEmail('assigned', data, ctx),
@@ -1236,6 +1238,19 @@ function testRunEmail(data: NotificationPayload<'specs.test_run.assigned'>, ctx:
   }
 }
 
+/** OLD-7: the page of what was published of an old system (never its name). */
+function oldSystemFilesEmail(kind: 'ready' | 'failed', data: NotificationPayload<'specs.old_system_files.ready'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey }
+  const subject: Msg = { key: `${P}.specs.old_system_files.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.old_system_files.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.old_system_files.${kind}.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/old-system/publish?system=${enc(data.systemId)}` },
+    reason: reason(ctx),
+  }
+}
+
 /** SGN-3: the page of a file made from a page's documents (never their titles). */
 function documentFileEmail(kind: 'ready' | 'failed', data: NotificationPayload<'specs.document_file.ready'>, ctx: RenderContext): EmailBody {
   const params = { projectKey: data.projectKey }
@@ -1301,12 +1316,12 @@ function urgentFixEmail(kind: 'assigned' | 'draft_ready' | 'due' | 'overdue', da
 function differencesEmail({ projectKey, differences, number, elsewhere }: NotificationPayload<'specs.drift.differences_waiting'>, ctx: RenderContext): EmailBody {
   const params = { projectKey, count: differences }
   const subject: Msg = { key: `${P}.specs.drift.differences_waiting.subject`, params }
-  const home = `${orgPath(ctx)}/specs/${enc(projectKey)}`
+  const list = `${orgPath(ctx)}/specs/${enc(projectKey)}/differences`
   return {
     subject,
     heading: subject,
     paragraphs: [{ key: `${P}.specs.drift.differences_waiting.body`, params }, ...(elsewhere ? [{ key: `${P}.specs.drift.differences_waiting.elsewhere`, params: { count: elsewhere, projectKey } }] : [])],
-    action: number === null ? { label: { key: `${P}.specs.drift.action` }, href: home } : { label: { key: `${P}.specs.drift.actionOne` }, href: `${home}/differences/${number}` },
+    action: number === null ? { label: { key: `${P}.specs.drift.action` }, href: `${list}?show=mine` } : { label: { key: `${P}.specs.drift.actionOne` }, href: `${list}/${number}` },
     reason: reason(ctx),
   }
 }
@@ -1323,7 +1338,7 @@ function personLeftEmail({ projectKey, personName, differences, pages }: Notific
       ...(differences > 0 ? [{ key: `${P}.specs.drift.person_left.differences`, params: { count: differences } }] : []),
       ...(pages > 0 ? [{ key: `${P}.specs.drift.person_left.pages`, params: { count: pages } }] : []),
     ],
-    action: { label: { key: `${P}.specs.drift.action` }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}` },
+    action: { label: { key: `${P}.specs.drift.action` }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}/differences` },
     reason: reason(ctx),
   }
 }
@@ -1349,7 +1364,7 @@ function newCodeEmail(kind: 'weekly' | 'waiting', projectKey: string, counts: Re
     subject,
     heading: subject,
     paragraphs: [{ key: `${P}.specs.new_code.${kind}.body`, params }],
-    action: { label: { key: `${P}.specs.new_code.action` }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}/design#new-code` },
+    action: { label: { key: `${P}.specs.new_code.action` }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}/design?view=text#new-code` },
     reason: reason(ctx),
   }
 }

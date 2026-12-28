@@ -12,7 +12,7 @@ import type { AppEvents } from '@nexgile/agent-runtime/connectors/app'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import type { TaskFollower } from '@nexgile/agent-runtime/connectors/a2a'
 import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks'
-import type { AreaAccess, ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
+import type { AreaAccess, ConnectionRepairs, ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import type { Clock, ContentChecks, ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { Conversations, LiveTalks } from '@nexgile/agent-runtime/conversations'
@@ -99,6 +99,8 @@ export interface Runtime {
   readonly areaAccess: AreaAccess
   /** How the systems of the catalogue stand that an area has connected. */
   readonly readyConnections: ReadyConnections
+  /** Runs that wait for a broken connection. */
+  readonly repairs: ConnectionRepairs
   /** The only way to a business system, for runs (`act`) and for an operator who takes something back (`undo`). */
   readonly gateway: Gateway
   /** What was done in business systems, and what became of it. */

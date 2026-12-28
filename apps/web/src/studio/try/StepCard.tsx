@@ -2,7 +2,7 @@
 import { memo, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { Brain, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleSlash, Hourglass, LoaderCircle, Redo2, type LucideIcon } from 'lucide-react'
+import { Brain, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleSlash, Hourglass, LoaderCircle, Pin, Redo2, type LucideIcon } from 'lucide-react'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { STEP_KINDS, type ObjectData, type StepKind } from '@nexgile/agent-spec/schema'
 import type { TryMemory, TryStep, TryTool } from '@nexgile/agent-spec/studio-link'
@@ -28,7 +28,7 @@ import type { SaidToTry } from './try-store'
 import { useSaying, type Say } from './use-saying'
 import { lineOf, memoryWhy, modelWords, STEP_STATES, stepTitle, TOOL_STATES, tookWords } from './words'
 
-const ICONS: Readonly<Record<TryStep['state'], LucideIcon>> = { running: LoaderCircle, waiting: Hourglass, done: CircleCheck, failed: CircleAlert, skipped: CircleSlash, canceled: CircleSlash, taken_over: Redo2 }
+const ICONS: Readonly<Record<TryStep['state'], LucideIcon>> = { running: LoaderCircle, waiting: Hourglass, done: CircleCheck, failed: CircleAlert, skipped: CircleSlash, canceled: CircleSlash, taken_over: Redo2, pinned: Pin }
 
 export interface StepCardProps {
   tryId: string

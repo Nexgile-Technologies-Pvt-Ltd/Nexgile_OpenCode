@@ -155,4 +155,14 @@ describe('the ready starts', () => {
     const starts = (starters: boolean) => (view([], { starters }).match(/data-spec-starter="/g) ?? []).length
     expect([starts(true), starts(false)]).toEqual([4, 0])
   })
+
+  test('beside a page the question box comes first, and the four of them stand below it', () => {
+    const places = (starters: true | 'below') => {
+      const html = view([], { starters })
+      return [html.indexOf('data-chat-form="'), html.indexOf('data-spec-starters="')] as const
+    }
+    const [[boxOf, startsOf], [box, starts]] = [places(true), places('below')]
+    expect([startsOf > 0 && startsOf < boxOf, box > 0 && box < starts]).toEqual([true, true])
+    expect(view([], { starters: 'below' }).match(/data-spec-starters="/g)).toHaveLength(1)
+  })
 })

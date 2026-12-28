@@ -1,0 +1,381 @@
+/**
+ * OLD-7: what an old system does, read once for all files of a publication, with the rights of the person who asked
+ * (docs/specs/publish-old-system.md). Every number and state is the one that the page of its step shows: the state of a rule
+ * (rule-certainty), what came of reading it beside its code (rule-verdicts), where the handbook differs (old-specs), what experts
+ * graded (rule-samples).
+ *
+ * What the person may not open is left out and counted: the words of a handbook file, never the difference itself.
+ */
+import { wholeProject, type OrgTx } from '@nexgile/db'
+import { testCaseKey, type OldSystemFileRules, type OldSystemHolds } from '@nexgile/platform-client'
+import { ACCEPTED_LINKS } from '../../testing/rule-rows.ts'
+import { syncProjectRules } from '../feature-rules.ts'
+import { addressesOf, NOWHERE } from '../old-specs/addresses.ts'
+import { differencesOf, shown, type Difference } from '../old-specs/differences.ts'
+import { readPlan } from '../old-specs/store.ts'
+import { featuresOf, freeRepositories, listSystems, repositoriesOf, type SystemRow } from '../old-system/store.ts'
+import { peopleOf } from '../parity/reads.ts'
+import { checkableRules, type CheckableRule } from '../rule-certainty.ts'
+import { codeLinesUrl } from '../rule-evidence/rows.ts'
+import { layersJson, rulesJson, sampleHeads, sampleNow } from '../rule-samples/read.ts'
+import { layersOfSample, samplesOf } from '../rule-samples/store.ts'
+import { codeKey, decidingLines, type EvidenceLines } from '../rule-verdicts/evidence.ts'
+import { checkedRules } from '../rule-verdicts/marks.ts'
+import { uuidArray } from '../work-items/rules.ts'
+import { DATA_FORMAT, DATA_VERSION, type Content, type DataDifference, type DataRule, type DataSample } from './form.ts'
+
+export interface Choice {
+  rules: OldSystemFileRules
+  /** Features; null: all. */
+  areas: readonly string[] | null
+}
+/** Which parts are on, for the person who asked: one that is off says nothing. */
+export interface Parts {
+  handbook: boolean
+  sample: boolean
+  names: boolean
+}
+export interface Collected {
+  content: Content
+  /** What says whether a rule is another one than in the publication before, besides its words. */
+  states: Map<string, { textKey: string; state: string }>
+  /** Handbook files whose words are in it: whoever may not open one of them gets no file. */
+  fileIds: string[]
+  /** All of the handbook and of the system's features is open to the person. */
+  isWhole: boolean
+}
+
+interface Area {
+  id: string
+  name: string
+  title: string
+  version: number
+}
+
+/** The live features of a system that the reader of the transaction sees, by title. */
+export async function areasOf(tx: OrgTx, system: Pick<SystemRow, 'id' | 'projectId'>): Promise<Area[]> {
+  const repositories = await repositoriesOf(tx, system.id)
+  const isWholeProject = (await listSystems(tx, system.projectId)).length === 1 && (await freeRepositories(tx, system.projectId)).length === 0
+  const ids = await featuresOf(tx, system.projectId, repositories.map((r) => r.id), isWholeProject)
+  const rows = await tx.named('specs.old_system_files.areas')<Area>`
+    select id, name, title, revision::int as version from spec_documents where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[])`
+  return rows.toSorted((a, b) => order(a.title.toLowerCase(), b.title.toLowerCase()) || order(a.id, b.id))
+}
+
+const order = <T extends string | number>(a: T, b: T) => (a < b ? -1 : a > b ? 1 : 0)
+
+/** Whether a line of code is about the business, by the piece it was cut into (OLD-2). */
+async function kindsOfCode(tx: OrgTx, lines: readonly EvidenceLines[]): Promise<(rule: readonly EvidenceLines[]) => DataRule['kind']> {
+  const repositories = [...new Set(lines.flatMap((l) => l.repositoryId ?? []))]
+  const files = await tx.named('specs.old_system_files.sorted_files')<{ id: string; repositoryId: string; path: string }>`
+    select f.id, x.repository_id as "repositoryId", f.path from code_sort_repositories x join code_sort_files f on f.org_id = x.org_id and f.sort_repository_id = x.id
+    where x.org_id = ${tx.orgId} and x.repository_id = any(${uuidArray(repositories)}::uuid[]) and f.reason is null`
+  const at = (l: { repositoryId: string | null; path: string }) => `${l.repositoryId} ${l.path}`
+  const wanted = new Set(lines.map(at))
+  const named = new Map(files.filter((f) => wanted.has(at(f))).map((f) => [f.id, at(f)]))
+  const pieces = await tx.named('specs.old_system_files.sorted_pieces')<{ fileId: string; kind: DataRule['kind']; from: number; to: number }>`
+    select file_id as "fileId", kind, line_from as "from", line_to as "to" from code_sort_pieces where org_id = ${tx.orgId} and file_id = any(${uuidArray([...named.keys()])}::uuid[])`
+  const byFile = Map.groupBy(pieces, (p) => named.get(p.fileId)!)
+  return (rule) => {
+    const kinds = new Set(rule.flatMap((l) => (byFile.get(at(l)) ?? []).filter((p) => p.from <= l.to && p.to >= l.from).map((p) => p.kind)))
+    // a piece that nobody sorted yet can be of either kind
+    if (kinds.size === 0 || kinds.has(null)) return null
+    return kinds.size === 1 ? [...kinds][0]! : 'mixed'
+  }
+}
+
+interface SameRow {
+  ruleId: string
+  textKey: string
+  quote: string | null
+  heading: string[]
+  page: number | null
+  fileId: string | null
+}
+
+/** Where the handbook says the same as a rule, and the names of its files that the reader may open. */
+async function sameInHandbook(tx: OrgTx, planId: string): Promise<{ rows: SameRow[]; names: Map<string, string> }> {
+  const rows = await tx.readFilesAs('platform', () => tx.named('specs.old_system_files.same')<SameRow>`
+    select x.rule_id as "ruleId", x.text_key as "textKey", x.quote, x.heading_path as heading, x.page, f.id as "fileId"
+    from old_spec_rules x left join old_spec_files o on o.org_id = x.org_id and o.id = x.plan_file_id left join knowledge_files f on f.org_id = o.org_id and f.id = o.file_id and f.status <> 'deleted'
+    where x.org_id = ${tx.orgId} and x.plan_id = ${planId} and x.state = 'same'`)
+  return { rows, names: await openFiles(tx, rows.flatMap((r) => r.fileId ?? [])) }
+}
+
+/** The names of those files that the reader of the transaction may open. */
+export async function openFiles(tx: OrgTx, ids: readonly string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map()
+  const rows = await tx.named('specs.old_system_files.files_open')<{ id: string; name: string }>`
+    select id, name from knowledge_files where org_id = ${tx.orgId} and id = any(${uuidArray([...new Set(ids)])}::uuid[]) and status <> 'deleted'`
+  return new Map(rows.map((r) => [r.id, r.name]))
+}
+
+/** People by the first thing they did in what is published, so that "Expert 1" stays the same one when more is confirmed. */
+class People {
+  private readonly deeds = new Map<string, string>()
+  private readonly said: Array<{ id: string | null; at: string; set: (name: string | null) => void }> = []
+
+  /** Fills in the name once everybody is known. */
+  add(id: string | null, at: string, set: (name: string | null) => void): void {
+    if (id !== null && at < (this.deeds.get(id) ?? '~')) this.deeds.set(id, at)
+    this.said.push({ id, at, set })
+  }
+
+  async name(tx: OrgTx, isNamed: boolean, expert: (number: number) => string): Promise<void> {
+    const ids = [...this.deeds].toSorted((a, b) => order(a[1], b[1]) || order(a[0], b[0])).map(([id]) => id)
+    const known = isNamed ? await peopleOf(tx, ids) : null
+    const names = new Map(ids.map((id, i) => [id, known ? (known(id)?.name ?? null) : expert(i + 1)]))
+    for (const { id, set } of this.said) set(id === null ? null : (names.get(id) ?? null))
+  }
+}
+
+export interface CollectWords {
+  /** Who a person is where files do not name people. */
+  expert: (number: number) => string
+}
+
+/** What a choice is of: its areas, its rules in the order of the files, and the differences with their numbers. */
+interface Chosen {
+  chosen: Area[]
+  read: Awaited<ReturnType<typeof checkedRules>>
+  all: Map<string, CheckableRule>
+  mine: Awaited<ReturnType<typeof checkedRules>>
+  numbered: Difference[]
+  same: Awaited<ReturnType<typeof sameInHandbook>>
+  sameOf: (rule: { id: string; textKey: string }) => SameRow | undefined
+  /** By the id of an area or a rule its place among the chosen ones. */
+  place: Map<string, number>
+  nth: Map<string, number>
+}
+
+async function choose(tx: OrgTx, system: SystemRow, choice: Choice, parts: Pick<Parts, 'handbook'>, at: Date): Promise<Chosen | null> {
+  await syncProjectRules(tx, system.projectId, at)
+  const everything = await areasOf(tx, system)
+  const chosen = choice.areas === null ? everything : everything.filter((a) => choice.areas!.includes(a.id))
+  if (chosen.length === 0 && choice.areas !== null) return null
+  const read = await checkedRules(tx, system.projectId, everything.map((a) => a.id))
+  const all = new Map<string, CheckableRule>((await checkableRules(tx, system.projectId, everything.map((a) => a.id))).map((r) => [r.id, r]))
+  const place = new Map(chosen.map((a, i) => [a.id, i]))
+
+  // the handbook: each difference, and where it says the same
+  const plan = parts.handbook && system.handbookId !== null ? await readPlan(tx, system.handbookId, { projectId: system.projectId }) : null
+  const differences = plan ? (await differencesOf(tx, plan, at)).all : []
+  const differing = new Set(differences.flatMap((d) => d.ruleId ?? []))
+  const same = plan ? await sameInHandbook(tx, plan.id) : { rows: [], names: new Map<string, string>() }
+  const sameOf = new Map(same.rows.map((r) => [`${r.ruleId} ${r.textKey}`, r]))
+
+  const holds = (id: string) => choice.rules === 'all' || (choice.rules === 'confirmed' ? all.get(id)?.state === 'confirmed' : differing.has(id))
+  const mine = read.filter(({ rule }) => place.has(rule.documentId) && all.has(rule.id) && holds(rule.id)).toSorted((a, b) => order(place.get(a.rule.documentId)!, place.get(b.rule.documentId)!) || a.rule.position - b.rule.position || order(a.rule.id, b.rule.id))
+  const nth = new Map(mine.map(({ rule }, i) => [rule.id, i]))
+  const isIn = (d: Difference) => (choice.rules === 'confirmed' ? d.ruleId !== null && nth.has(d.ruleId) : choice.areas === null || (d.documentId !== null && place.has(d.documentId)))
+  const numbered = differences
+    .filter(isIn)
+    // not by the amount of money: its place would say something of a file that the reader may not open
+    .toSorted((a, b) => order(nth.get(a.ruleId ?? '') ?? mine.length, nth.get(b.ruleId ?? '') ?? mine.length) || order(place.get(a.documentId ?? '') ?? chosen.length, place.get(b.documentId ?? '') ?? chosen.length) || order(a.id, b.id))
+  return { chosen, read, all, mine, numbered, same, sameOf: (rule) => sameOf.get(`${rule.id} ${rule.textKey}`), place, nth }
+}
+
+/** Says of a choice what {@link holdsOf} says of its files, without making them. */
+export async function holdsNow(tx: OrgTx, system: SystemRow, choice: Choice, parts: Pick<Parts, 'handbook' | 'sample'>, at: Date): Promise<OldSystemHolds> {
+  const c = await choose(tx, system, choice, parts, at)
+  const [newest] = parts.sample ? await newestSample(tx, system) : []
+  const [head] = newest ? await sampleHeads(tx, [newest]) : []
+  if (!c) return { rules: 0, all: 0, confirmed: 0, areas: 0, differences: 0, hidden: 0, figure: null }
+  const open = await openFiles(tx, c.numbered.flatMap((d) => d.fileIds))
+  const inUse = new Set([...c.mine.map(({ rule }) => rule.documentId), ...c.numbered.flatMap((d) => (d.documentId !== null && c.place.has(d.documentId) ? d.documentId : []))])
+  return {
+    rules: c.mine.length,
+    all: c.read.length,
+    confirmed: c.mine.filter(({ rule }) => c.all.get(rule.id)!.state === 'confirmed').length,
+    areas: inUse.size,
+    differences: c.numbered.length,
+    hidden:
+      c.numbered.filter((d) => d.fileIds.length > 0 && !d.fileIds.some((id) => open.has(id))).length +
+      c.mine.filter(({ rule }) => {
+        const fileId = c.sameOf(rule)?.fileId
+        return fileId != null && !c.same.names.has(fileId)
+      }).length,
+    figure: head?.figure ? { ...head.figure, graded: head.graded } : null,
+  }
+}
+
+/** Null: the areas that were chosen are gone. */
+export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, choice: Choice, parts: Parts, words: CollectWords, at: Date): Promise<Collected | null> {
+  const c = await choose(tx, system, choice, parts, at)
+  if (!c) return null
+  const { chosen, read, all, mine, numbered, same, place, nth } = c
+  const people = new People()
+  const numbersOf = Map.groupBy(numbered.map((d, i) => ({ ruleId: d.ruleId, number: i + 1 })), (d) => d.ruleId)
+
+  const lines = mine.flatMap(({ rule }) => rule.evidence)
+  const addresses = await addressesOf(tx, system.projectId, lines.map((l) => l.repository))
+  const kindOf = await kindsOfCode(tx, lines)
+  const ids = mine.map(({ rule }) => rule.id)
+  const tests = Map.groupBy(
+    await tx.named('specs.old_system_files.tests')<{ ruleId: string; number: number; title: string }>`
+      select l.rule_id as "ruleId", c.number, c.title from ${ACCEPTED_LINKS(tx)} where l.org_id = ${tx.orgId} and l.project_id = ${system.projectId} order by c.number`,
+    (r) => r.ruleId,
+  )
+  const confirmed = new Map(
+    (await tx.named('specs.old_system_files.confirmed')<{ id: string; by: string | null; at: Date }>`
+      select id, confirmed_by as by, confirmed_at as at from feature_rules where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) and confirmed_at is not null and confirmed_key = text_key`).map((r) => [r.id, r]),
+  )
+  const url = (l: Pick<EvidenceLines, 'repository' | 'path' | 'from' | 'to' | 'commit'>) => codeLinesUrl(addresses.get(l.repository) ?? NOWHERE, { path: l.path, lineFrom: l.from, lineTo: l.to, commit: l.commit })
+  const byPlace = (a: EvidenceLines, b: EvidenceLines) => Number(a.isTest) - Number(b.isTest) || order(a.repository, b.repository) || order(a.path, b.path) || a.from - b.from || a.to - b.to
+
+  const rules = mine.map(({ rule, checked }): DataRule => {
+    const { state, reason } = all.get(rule.id)!
+    const said = c.sameOf(rule)
+    const isOpen = said?.fileId != null && same.names.has(said.fileId)
+    const by = state === 'confirmed' ? confirmed.get(rule.id) : undefined
+    const one: DataRule = {
+      id: rule.id,
+      ref: rule.anchor,
+      area: rule.documentId,
+      heading: rule.heading,
+      text: rule.text,
+      kind: kindOf(decidingLines(rule.evidence)),
+      state,
+      reason,
+      confirmed: by ? { by: null, at: by.at.toISOString() } : null,
+      checked,
+      code: rule.evidence.toSorted(byPlace).map((l) => ({ repository: l.repository, path: l.path, from: l.from, to: l.to, commit: l.commit, url: url(l), test: l.isTest })),
+      handbook: said && isOpen ? { file: same.names.get(said.fileId!)!, heading: said.heading, page: said.page, quote: said.quote } : null,
+      handbookLeftOut: said?.fileId != null && !isOpen,
+      differences: (numbersOf.get(rule.id) ?? []).map((d) => d.number),
+      tests: (tests.get(rule.id) ?? []).map((c) => ({ key: testCaseKey(c.number), title: c.title })),
+    }
+    if (by) people.add(by.by, one.confirmed!.at, (name) => (one.confirmed!.by = name))
+    return one
+  })
+
+  const sides = await shown(tx, system.projectId, numbered, { todayChars: Number.POSITIVE_INFINITY })
+  const decided = sides.map((d, i): DataDifference => {
+    const one: DataDifference = {
+      number: i + 1,
+      kind: d.kind,
+      state: d.state,
+      title: d.title,
+      amount: d.amount,
+      rule: numbered[i]!.ruleId !== null && nth.has(numbered[i]!.ruleId!) ? numbered[i]!.ruleId : null,
+      area: numbered[i]!.documentId !== null && place.has(numbered[i]!.documentId!) ? numbered[i]!.documentId : null,
+      today: { text: d.today.text, code: d.today.places.map((p) => ({ ...p, url: p.url ?? null })) },
+      handbook: d.handbook && !d.handbook.hidden ? d.handbook.files.map((f) => ({ file: f.name, heading: f.headingPath, page: f.page, quote: d.handbook!.quote })) : [],
+      leftOut: d.handbook?.hidden ?? false,
+      decision: d.decision && { outcome: d.decision.outcome, reason: d.decision.reason, by: null, at: d.decision.at },
+      openPoint: d.point?.number ?? null,
+    }
+    if (one.decision) people.add(numbered[i]!.decision!.by, one.decision.at, (name) => (one.decision!.by = name))
+    return one
+  })
+
+  const sample = parts.sample ? await sampleOf(tx, system, people, at) : null
+  await people.name(tx, parts.names, words.expert)
+
+  const count = (state: DataRule['state']) => rules.filter((r) => r.state === state).length
+  const content: Content = {
+    format: DATA_FORMAT,
+    version: DATA_VERSION,
+    system: { id: system.id, name: system.name, project: projectKey },
+    choice: { rules: choice.rules, areas: choice.areas === null ? null : chosen.map((a) => a.id) },
+    people: parts.names ? 'named' : 'numbered',
+    counts: {
+      rules: rules.length,
+      all: read.length,
+      states: { confirmed: count('confirmed'), read: count('read'), concluded: count('concluded'), observed: count('observed'), without_evidence: count('without_evidence') },
+      differences: decided.length,
+      leftOut: rules.filter((r) => r.handbookLeftOut).length + decided.filter((d) => d.leftOut).length,
+    },
+    repositories: repositoriesIn(rules),
+    areas: chosen.flatMap((a) => {
+      const own = rules.filter((r) => r.area === a.id)
+      const differs = decided.filter((d) => d.area === a.id).length
+      return own.length === 0 && differs === 0 ? [] : [{ ...a, rules: own.length, confirmed: own.filter((r) => r.state === 'confirmed').length, differences: differs }]
+    }),
+    rules,
+    differences: decided,
+    sample,
+  }
+  const states = new Map(
+    mine.map(({ rule, checked }, i) => {
+      const r = rules[i]!
+      const about = (numbersOf.get(rule.id) ?? []).map(({ number }) => decided[number - 1]!).map((d) => [d.kind, d.state, d.decision?.outcome ?? null])
+      return [rule.id, { textKey: rule.textKey, state: digest(JSON.stringify([r.state, checked, codeKey(decidingLines(rule.evidence)), about, r.tests.map((c) => c.key)])) }]
+    }),
+  )
+  const quoted = new Set([...same.rows.flatMap((r) => (nth.has(r.ruleId) && r.fileId !== null && same.names.has(r.fileId) ? r.fileId : [])), ...sides.flatMap((d) => (d.handbook ? d.handbook.files.map((f) => f.id) : []))])
+  return { content, states, fileIds: [...quoted].toSorted(), isWhole: (await seesAll(tx, system, parts.handbook)).isWhole }
+}
+
+const digest = (text: string): string => new Bun.CryptoHasher('sha256').update(text).digest('hex')
+
+/** Whether nothing of the system or its handbook is closed to the reader: then two people publish the same. With the handbook files that they may open. */
+export async function seesAll(tx: OrgTx, system: SystemRow, hasHandbook: boolean): Promise<{ isWhole: boolean; handbookFiles: string[] }> {
+  const count = async () => (await areasOf(tx, system)).length
+  const isAll = (await wholeProject(tx, count)) === (await count())
+  if (!hasHandbook || system.handbookId === null) return { isWhole: isAll, handbookFiles: [] }
+  const files = await tx.readFilesAs('platform', () => tx.named('specs.old_system_files.handbook')<{ id: string }>`
+    select f.id from old_spec_files o join knowledge_files f on f.org_id = o.org_id and f.id = o.file_id and f.status <> 'deleted' where o.org_id = ${tx.orgId} and o.plan_id = ${system.handbookId}`)
+  const open = [...(await openFiles(tx, files.map((f) => f.id))).keys()]
+  return { isWhole: isAll && open.length === new Set(files.map((f) => f.id)).size, handbookFiles: open }
+}
+
+const newestSample = async (tx: OrgTx, system: SystemRow) => samplesOf(tx, system.projectId, (await repositoriesOf(tx, system.id)).map((r) => r.id), 1)
+
+/** The newest sample of the system. While rules are graded no single grade is told: whoever grades next would know it. */
+async function sampleOf(tx: OrgTx, system: SystemRow, people: People, at: Date): Promise<DataSample | null> {
+  const [sample] = await newestSample(tx, system)
+  if (!sample) return null
+  const [head] = await sampleHeads(tx, [sample])
+  const now = await sampleNow(tx, sample)
+  const graded = sample.endedBecause === null ? [] : now.places.filter((p) => p.grades.length > 0).toSorted((a, b) => a.place - b.place)
+  const rules = await rulesJson(tx, system.projectId, now, graded.map((p) => p.id), { userId: '', mayDraw: true, mayGrade: false }, at)
+  return {
+    number: sample.number,
+    drawnAt: sample.createdAt.toISOString(),
+    endedAt: sample.endedAt?.toISOString() ?? null,
+    seed: sample.seed,
+    population: sample.population,
+    size: head!.size,
+    graded: head!.graded,
+    goal: head!.goal,
+    figure: head!.figure,
+    layers: layersJson(await layersOfSample(tx, sample.id), now).map(({ title, money, rules: all, graded: done, figure }) => ({ area: title, money, rules: all, graded: done, figure })),
+    grades: rules.map((r) => ({
+      place: r.place,
+      rule: r.ruleId,
+      ref: r.ref,
+      area: r.title,
+      text: r.text,
+      now: r.now,
+      answers: r.answers
+        .filter((a) => a.replacedAt === null)
+        .toSorted((a, b) => order(a.at, b.at) || order(a.answer, b.answer))
+        .map((a) => {
+          const answer: DataSample['grades'][number]['answers'][number] = { by: null, answer: a.answer, right: a.right, at: a.at, counts: a.counts }
+          people.add(a.by?.id ?? null, a.at, (name) => (answer.by = name))
+          return answer
+        }),
+    })),
+  }
+}
+
+/** Where the code of the rules is from, and the commits at which it was read. */
+function repositoriesIn(rules: readonly DataRule[]): Content['repositories'] {
+  const byName = Map.groupBy(rules.flatMap((r) => r.code), (l) => l.repository)
+  return [...byName].toSorted((a, b) => order(a[0].toLowerCase(), b[0].toLowerCase())).map(([name, lines]) => ({
+    name,
+    commits: [...Map.groupBy(lines, (l) => l.commit)].flatMap(([commit, at]) => (commit === null ? [] : [{ commit, places: at.length }])).toSorted((a, b) => b.places - a.places || order(a.commit, b.commit)),
+  }))
+}
+
+/** What the page and the list say of a content. */
+export const holdsOf = ({ counts, areas, sample }: Content): OldSystemHolds => ({
+  rules: counts.rules,
+  all: counts.all,
+  confirmed: counts.states.confirmed,
+  areas: areas.length,
+  differences: counts.differences,
+  hidden: counts.leftOut,
+  figure: sample?.figure ? { ...sample.figure, graded: sample.graded } : null,
+})

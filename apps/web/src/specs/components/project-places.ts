@@ -20,7 +20,7 @@ import {
 import type { FlagKey, SpecProjectDetail } from '@nexgile/platform-client'
 import { GUEST_TABS, PART_TABS } from '../areas/places'
 import {
-  askPath, automationsPath, changesPath, demandsPath, designPath, featuresPath, feedbackPath, knowledgePath, openPointsPath, parityPath, productPath, programmePath, projectHistoryPath, projectPath,
+  askPath, automationsPath, changesPath, demandsPath, designPath, differencesPath, featuresPath, feedbackPath, knowledgePath, openPointsPath, parityPath, productPath, programmePath, projectHistoryPath, projectPath,
   projectSettingsPath, questionSetsPath, oldSystemPath, releasesPath, requirementsPath, resultsPath, scopePath, securityFindingsPath, skillsPath, sourcesToCheckPath, testsPath, toolsPath, topicsPath, workItemsPath,
 } from '../paths'
 import { projectAllows, seesLess, visibleSettingsTabs } from '../permissions'
@@ -134,10 +134,10 @@ export const PLACES: readonly Place[] = [
     tab: { words: 'specs.project.tabs.settings', icon: Settings2 },
   },
   { id: 'tools', name: 'specs.menu.place.tools', icon: LayoutGrid, path: (org, { key }) => toolsPath(org, key) },
-  // Pages that stood behind a link of another page: SAG-06's drift checks, until DFT-2 has a page for them; RPO-7.3; RPL-1
+  // Pages that stood behind a link of another page: RPO-7.3; RPL-1. DFT-6: what the drift checks of SAG-06 find
   {
-    id: 'differences', name: 'specs.menu.tool.differences', says: 'specs.menu.tool.differencesSays', also: 'specs.menu.tool.differencesAlso', icon: GitCompareArrows, path: (org, { key }) => projectSettingsPath(org, key, 'drift-checks'),
-    shownWhen: ({ project, isOn }) => isOn('specs.drift_checks') && projectAllows(project, 'project.view'),
+    id: 'differences', name: 'specs.menu.tool.differences', says: 'specs.menu.tool.differencesSays', also: 'specs.menu.tool.differencesAlso', icon: GitCompareArrows, path: (org, { key }) => differencesPath(org, key),
+    shownWhen: ({ project, isOn }) => isOn('specs.drift_differences') && projectAllows(project, 'project.view'),
   },
   { id: 'recovery', name: 'specs.menu.tool.recovery', says: 'specs.menu.tool.recoverySays', also: 'specs.menu.tool.recoveryAlso', icon: ScanSearch, path: (org, { key }) => oldSystemPath(org, key), shownWhen: ({ isOn }) => isOn('specs.recovery_runs') || isOn('specs.code_sorts') },
   // SHL-5: what somebody asks who pays for the work. A programme has none of its own: its projects have them

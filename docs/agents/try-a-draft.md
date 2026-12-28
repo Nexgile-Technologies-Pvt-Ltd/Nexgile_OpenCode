@@ -216,6 +216,26 @@ A step whose text is another one in the new draft is done again, and so is every
 the chosen one in which the earlier try had come to an `end`: it ends there again, and what stands behind it is not done. What the earlier
 try had read is not read again, so an action is not told when the data has changed since then.
 
+## Pinned answers
+
+An answer can be **pinned**: a step, or a read of a system, gives it in the next try at once, and no model, system or person is asked for it. So you
+can change the end of a workflow and look at it again without paying for its beginning, and with the same words of the model each time.
+
+- **Only tries know pins.** They come with the order of a try and stand in no file of the package: the [check of a package](package-format.md) refuses one with
+  `pins`, so no release can have one.
+- **A step** with a pin is not done. It stands in the try as "Pinned", with the answer, without a time and without a cost. What it would have done
+  in between is not done either: an agent asks no system, and a workflow that is started does not run. A pin is of one place: that of the second item of a list holds
+  for the second item. At the step at which a try [begins in the middle](#begin-in-the-middle) a pin does not count, because you want to see that one.
+- **A read** with a pin gives this answer whoever asks for it and whatever is asked for, also when an agent asks. Everything else is as always: whether the agent may read
+  it, whether its input fits, and what the area hides. It cannot be pinned when it is a read of documents: pin the step in its place.
+- **What changes something has no pin**: an action goes its whole way, with its rule, its approval and its limit, and so does what a workflow
+  [remembers](kept-values.md). Its checks ask the system, and never the pin.
+- The answer has to fit the draft. When its output has another shape by now, no try begins with this pin, and Studio says which field it is.
+- An answer with a [file](files.md) in it has no pin, because the file goes with its try. Nor has one of more than 100 KB. A try takes up to 50 steps and
+  50 reads with a pin, of 1 MB together.
+
+The [record](record.md) of the run says at its beginning which answers were pinned (`answers.pinned`).
+
 ## One step with code alone
 
 A step that runs a [script](scripts.md) can be tried without the steps around it. Fill in its own input, and the script runs in a

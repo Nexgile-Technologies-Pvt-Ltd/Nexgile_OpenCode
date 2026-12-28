@@ -98,6 +98,7 @@ import { registerTreeReadJobs } from './specs/design-docs/tree-store.ts'
 import { registerFeatureRecheckJobs, startRechecks } from './specs/feature-rechecks/index.ts'
 import { registerCodeSortsJobs, startCodeSorts } from './specs/code-sorts/index.ts'
 import { startRuleVerdicts } from './specs/rule-verdicts/env.ts'
+import { oldSystemFilesEnv, registerOldSystemFilesJobs } from './specs/old-system-files/env.ts'
 import { registerWordChangesJobs, startWordChanges } from './specs/word-changes/env.ts'
 import { registerOldSystemJobs, watchOldSystems } from './specs/old-system/index.ts'
 import { registerOldSpecsJobs, startOldSpecs } from './specs/old-specs/index.ts'
@@ -1251,6 +1252,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const removeCodeSortPushes = registerCodeSortsJobs(registry, deps)
     deps.lifecycle.onShutdown('specs.code_sorts.pushes', async () => removeCodeSortPushes())
     registerOldSystemJobs(registry, deps)
+    registerOldSystemFilesJobs(registry, () => oldSystemFilesEnv(deps))
     registerProductForkJobs(registry, deps)
     // RPO-16: the look for features of several projects that are the same capability
     registerComparisonJobs(registry, deps)

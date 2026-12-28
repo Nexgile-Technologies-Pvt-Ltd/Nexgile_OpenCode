@@ -66,6 +66,7 @@ export function AgentList({ area, known, above }: { area: AreaOfMe; known: Shown
             </div>
           )}
         </section>
+        <p className="max-w-prose text-label text-secondary">{t('a2a.tried')}</p>
       </div>
     </Page>
   )

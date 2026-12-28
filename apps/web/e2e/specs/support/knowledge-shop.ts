@@ -78,8 +78,11 @@ export async function addFiles(page: Page, files: readonly PickedFile[]): Promis
 /** What a menu that is open offers, in its order. */
 export const menuOf = (page: Page) => page.getByRole('menuitem').allTextContents()
 export async function openRowMenu(page: Page, name: string): Promise<void> {
-  await rowOf(page, name).hover()
-  await rowOf(page, name).locator('.tree-menu button').click()
+  // the button is there while the pointer is on the row, and rows that open meanwhile push it down
+  await expect(async () => {
+    await rowOf(page, name).hover({ timeout: 2_000 })
+    await rowOf(page, name).locator('.tree-menu button').click({ timeout: 2_000 })
+  }).toPass({ timeout: 30_000 })
   await expect(page.getByRole('menuitem').first()).toBeVisible()
 }
 

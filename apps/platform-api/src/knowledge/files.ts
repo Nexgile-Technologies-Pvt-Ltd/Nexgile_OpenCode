@@ -710,7 +710,7 @@ const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
  * `sourceId` keeps the files of one source, in a project also of one of the organisation's that is shared with it; `inProject`
  * keeps those of the organisation's own that count in this project, or with `every` in all of them.
  */
-export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?: string; limit: number; cursor?: string; folderId?: string; personalData?: 'undecided'; owner?: 'none'; needs?: KnowledgeFileNeed; sourceId?: string; inProject?: string }): Promise<{ items: KnowledgeFile[]; nextCursor: string | null }> {
+export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?: string; limit: number; cursor?: string; folderId?: string; personalData?: 'undecided'; owner?: 'none'; needs?: KnowledgeFileNeed; kind?: KnowledgeFile['kind']; sourceId?: string; inProject?: string }): Promise<{ items: KnowledgeFile[]; nextCursor: string | null }> {
   const after = decodeCursor(q.cursor)
   // only the filters somebody asked for: with all of them in the statement, PostgreSQL plans for any and reads every file
   const place = projectId === null ? tx.fragment`f.project_id is null` : q.sourceId === undefined ? tx.fragment`f.project_id = ${projectId}` : ofProject(tx, projectId)
@@ -725,6 +725,7 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
   const undecided = q.personalData === undefined ? tx.fragment`` : tx.fragment`and v.personal_data in ('held', 'listed')`
   const unowned = q.owner === undefined ? tx.fragment`` : tx.fragment`and ${UNOWNED(tx)}`
   const needing = q.needs === undefined ? tx.fragment`` : tx.fragment`and ${NEEDS(tx)} = ${q.needs}`
+  const ofKind = q.kind === undefined ? tx.fragment`` : tx.fragment`and f.kind = ${q.kind}`
   const further = after ? tx.fragment`and (f.name, f.id) > (${after.name}, ${after.id}::uuid)` : tx.fragment``
   const rows = await tx.named('knowledge.files.list')<FileRow>`
     select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion", f.description,
@@ -750,7 +751,7 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
       left join knowledge_files w on ${replacesIt(tx)}
       left join knowledge_connections c on c.id = s.connection_id and c.org_id = f.org_id
-    where f.org_id = ${tx.orgId} and ${place} and f.status <> 'deleted' ${named} ${inFolder} ${undecided} ${unowned} ${needing} ${ofSource} ${counted} ${further}
+    where f.org_id = ${tx.orgId} and ${place} and f.status <> 'deleted' ${named} ${inFolder} ${undecided} ${unowned} ${needing} ${ofKind} ${ofSource} ${counted} ${further}
     order by f.name, f.id
     limit ${q.limit + 1}`
   const page = rows.slice(0, q.limit)

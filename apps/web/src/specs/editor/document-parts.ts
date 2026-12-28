@@ -57,3 +57,5 @@ import '../skills'
 import '../drawings'
 // DOC-1: the Changes tab of a feature (the specs that change it)
 import '../features'
+// KNW-2: "/page" in a page of Knowledge
+import '../knowledge/use-page-in-text'

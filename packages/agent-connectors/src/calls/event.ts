@@ -18,11 +18,12 @@ export function startIn(app: Pick<AppDescription, 'starts' | 'older_starts'>, { 
   return { ...found, ...(event && { event: { ...event, page: withSettings(event.page, settings) } }), ...(fields && { fields: withSettings(fields, settings) }), ask: { ...ask, answer: withSettings(ask.answer, settings) } }
 }
 
-/** The bytes under a signature. Null: a header is missing that is signed too. */
-export function signedBytes({ of }: Pick<AppEvent['signature'], 'of'>, headerOf: (name: string) => string | null, body: Uint8Array): Uint8Array | null {
+/** The bytes under a signature. `address`: ours, as the system knows it. Null: a header is missing that is signed too. */
+export function signedBytes({ of }: Pick<AppEvent['signature'], 'of'>, headerOf: (name: string) => string | null, body: Uint8Array, address: string): Uint8Array | null {
   const parts: Uint8Array[] = []
-  for (const piece of of.split(/(\{body\}|\{header:[^{}]+\})/)) {
+  for (const piece of of.split(/(\{body\}|\{address\}|\{header:[^{}]+\})/)) {
     if (piece === '{body}') parts.push(body)
+    else if (piece === '{address}') parts.push(new TextEncoder().encode(address))
     else if (!piece.startsWith('{header:')) parts.push(new TextEncoder().encode(piece))
     else {
       const value = headerOf(piece.slice('{header:'.length, -1))
@@ -38,6 +39,9 @@ export function signedBytes({ of }: Pick<AppEvent['signature'], 'of'>, headerOf:
   }
   return all
 }
+
+/** What a body tells: one event, or each of a list. */
+export const eventsIn = ({ list }: Pick<AppEvent, 'list'>, body: Json): Json[] => (list ? (Array.isArray(body) ? body : []) : [body])
 
 /** Whether this event is about what a start waits for. */
 export function isMeant({ is }: Pick<AppEvent, 'is'>, event: Json): boolean {

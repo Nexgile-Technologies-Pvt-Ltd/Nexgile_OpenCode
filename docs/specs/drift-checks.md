@@ -1,9 +1,71 @@
-# Drift checks on pull requests
+# Code and documents: the list, and the checks that fill it
+
+Code and documents that say different things stand in one list, **Code and documents**, and each waits for one decision of a person.
+Two checks fill it: one looks at a pull request before it is merged, the other at the code after each merge. This page starts with
+[the list](#the-list), [one answer for several](#one-answer-for-several) and [how the checks are switched on](#switching-the-checks-on). Then it describes
+[the check of a pull request](#drift-checks-on-pull-requests), [the one after a merge](#drift-on-push) and [a difference](#differences) with its page.
+It is for everybody in a project, for support, and for the web app's help link.
+
+## The list
+
+`/o/<organisation>/specs/<project>/differences` belongs to the new screens (`useNewScreens()`); without them the address leads to the
+project. **All tools**, the links beside Requirements, the tree of the requirements and of the designs, and the project's home lead to it, with how many wait. That
+number is the same in all of these places.
+
+- **On top** stands how many places say different things, when a check looked last, and at which commit: "15 places say different
+  things. Last checked today at 14:20 on a1b2c3d." The commit is a link to the Git host for who may see the code. With nothing in the
+  list it says "Code and documents say the same", and when nobody compared them yet, that no check has looked.
+- **Four views**, each with its number: **Waits for me**, **Open** (all that wait, whomever they wait for), **Decided** and **Gone** (it ended by
+  itself). Differences of a pull request that is not merged yet wait for nobody and are not in them.
+- **Cards**: the designs that are behind the code, the requirements, and documents that contradict each other. **Group by** makes cards
+  by document, by pull request or by person instead. A card shows four lines; **more** opens the others.
+- **A line** has the document, the question with what the sides come to, what the agent thinks, the person who is asked first, and since when.
+  Press the question to open [its page](#the-page-of-a-difference), where **Next** goes on through the list. A requirement has **Decide**.
+- **The address keeps the view**: `?show=mine|waiting|decided|gone|all`, `?by=document|pull_request|person`, and `?found=2026-12` for those that a check found
+  in that month (UTC), whatever became of them; the page of the automations links to it.
+- A Viewer reads the list and chooses nothing. A guest, and who works in a part of the project, has the lines of the documents they
+  may open; the code's side has no words for who may not see the repository.
+
+### One answer for several
+
+Choose lines with a click or with Space; with Shift all between the last one and this one; the arrow keys go from line to line.
+When the page opens, the designs of which the agent thinks that the code is right are chosen already (fifty at most). One that somebody
+was asked about, one that the agent could not change before, and one that comes while the page is open are not.
+
+- **Bring them up to date**: the code is right, and the designs follow. It is one press. One run of the agent suggests the changes in all of the
+  chosen designs, and in other designs and features that say the same. Nothing counts before a person accepted it: the list says when the
+  changes are ready, and **Review** goes through all of them with the bar that [reviews suggestions](suggestions.md), document after document. The bar says
+  what it costs about, from what the last ones of the organisation cost.
+- **Make items instead**: the documents are right, and the code has to change. After a question it makes [a bug](#what-follows-from-an-answer) for each, as a single answer does.
+- **Requirements are counted apart.** People agreed to them, so no answer changes them together with designs: the agent is not even given one.
+  What says the old thing too and was not changed, a requirement or a test, is named beside the run. Items can be made for requirements and
+  designs together, and **Decide them one by one** leads through the requirements.
+- Documents that contradict each other are decided one by one: only a person knows which text is right.
+- **Somebody was faster**: what was answered, changed or gone since the page was read stays as it is, and the page says how many and by whom. The
+  same press twice makes one run and one bug.
+- **When the agent could not change one** of them, that one is open again with the reason, and the others have their suggestions.
+- One answer takes at most fifty.
+
+### Switching the checks on
+
+When a repository is connected, a card asks its Owners and Admins once: "Shall I tell you when code and documents say different things?" It stands
+where the repository was connected, at the project's home and in **Get started**; the list has it for as long as a check is off.
+
+- Both checks are ticked: **On pull requests** (the project setting **Check linked pull requests**, which is on from the start) and **After each
+  merge** (the automation **Detect code drift**, one for each repository). **Yes** switches on what is ticked; **Only on pull requests**
+  leaves the one after a merge off; **Not now** is kept for the project, also when another repository is connected, for 60 days. The list still has the offer.
+- **What it costs in a month** is worked out from the project's own pull requests: those that were merged in the last four weeks, and the
+  documents that link the files they changed. Once a check ran three times it is worked out from what it cost. With no merge, no answer of the Git host, or
+  no document that links code it says that it is not known yet.
+- The card comes only when the project has documents that could say something else than the code. Anyone else reads in the list who can
+  switch the checks on.
+- Nexgile's operators can switch the offer off for an organisation with `specs.code_drift_offer`.
+
+## Drift checks on pull requests
 
 A drift check compares a pull request with the work items it names and with their spec, and shows the result on
 GitHub as the check **Nexgile drift check**. When the code does something the spec does not say, it proposes changes
-to the spec as suggestions that a person accepts or rejects. This page is for project Admins and Owners, for support,
-and for the web app's help link. The service is `apps/platform-api/src/drift/` (SAG-06); when it stops working, the
+to the spec as suggestions that a person accepts or rejects. This part is for project Admins and Owners. The service is `apps/platform-api/src/drift/` (SAG-06); when it stops working, the
 runbook is [docs/runbooks/specs-drift-checks.md](../runbooks/specs-drift-checks.md).
 
 After code is merged, **Detect code drift** compares each push to the default branch with the documents that link the
@@ -19,7 +81,7 @@ comment). GitLab merge requests get the same check as a commit status and a note
 [On Azure DevOps pull requests](#on-azure-devops-pull-requests). Bitbucket pull requests get a build status and a comment: see
 [On Bitbucket pull requests](#on-bitbucket-pull-requests).
 
-## When a pull request is checked
+### When a pull request is checked
 
 A pull request gets a check when it is opened, reopened, marked ready for review, or gets a new commit, and:
 
@@ -34,7 +96,7 @@ A pull request that names items of several projects is checked against the proje
 new commit gets its own check; the check of the older commit is cancelled ("A newer commit is checked instead").
 **Re-run** on the check in GitHub checks the same commit again.
 
-### Re-run from a comment
+#### Re-run from a comment
 
 A comment on the pull request whose first line is `/nexgile drift` (any case; text on the next lines is fine) checks
 the pull request's head commit again, as **Re-run** does (SYNC-6). Only a person who may write to the repository can
@@ -46,7 +108,7 @@ repository's hourly limit still apply. The line is for Nexgile alone: a thread t
 told it, only what stands below it. The GitHub App must be subscribed to the **Issue comment** event
 ([docs/cloud/github-app.md](../cloud/github-app.md)); an App registered before December 2026 needs it ticked once.
 
-### On GitLab merge requests
+#### On GitLab merge requests
 
 A repository of a GitLab connection (organisation settings, Git; [docs/cloud/git-hosts.md](../cloud/git-hosts.md)) that is
 connected to the project gets the same check on its merge requests (SYNC-6). The connection's webhook must be set up,
@@ -82,7 +144,7 @@ checked at all.
 - GitLab 15.7 or later lists a merge request's changed files for "Not covered by any document"; an older GitLab gives
   the check no list (the rest of the check is unchanged).
 
-### On Azure DevOps pull requests
+#### On Azure DevOps pull requests
 
 A repository of an Azure DevOps connection ([docs/cloud/azure-devops.md](../cloud/azure-devops.md)) that is connected to the
 project gets the same check (RPO-3.2). The connection's [service hooks](../cloud/azure-devops.md#5-let-azure-devops-tell-nexgile-what-happens)
@@ -109,7 +171,7 @@ pull request from a fork is never checked, and neither is a draft.
   status, and a policy that applies always would hold it for ever. Tick **Reset status whenever there are new changes**. A policy lets
   **succeeded** and **not applicable** pass.
 
-### On Bitbucket pull requests
+#### On Bitbucket pull requests
 
 A repository of a Bitbucket connection ([docs/cloud/bitbucket.md](../cloud/bitbucket.md), for a server of your own
 [bitbucket-server.md](../cloud/bitbucket-server.md)) that is connected to the project gets the same check (RPO-4). The connection's [webhook](../cloud/bitbucket.md#let-bitbucket-tell-nexgile-what-happens) starts it when a pull
@@ -136,7 +198,7 @@ without it nothing is checked. On a Data Center server it needs **Repository wri
   raise the number for it. Without the plan Premium, Bitbucket only warns. A Data Center server has **Required builds** for this in
   the settings of a repository: they name the build by its key, `nexgile-drift`.
 
-## What is read, and where it goes
+### What is read, and where it goes
 
 The check is an agent job (see [Agent jobs](agent-jobs.md)) that runs in the project's agent workspace, on the
 organisation's default shared AI connection. The agent reads:
@@ -153,7 +215,7 @@ The pull request's text is written by whoever opened it, and may try to instruct
 it as data. Whatever it answers, nothing in the spec changes without a person: proposed changes are suggestions, and
 the conclusion follows the project's setting, never the pull request's text.
 
-## What the check says
+### What the check says
 
 For each linked work item the agent gives a verdict, **Matches**, **Partial**, **Differs** or **Not addressed**, with
 a short piece of evidence, which begins with what is missing or different. It also lists changed files that no linked item covers, and the spec sections it would
@@ -221,7 +283,7 @@ What GitHub shows depends on who can read the repository:
 Every text is checked for secrets before it is sent (a key the diff contains is masked), and the agent's words are
 shown as code, so a mention, a link or HTML in them does not render.
 
-## Spec updates
+### Spec updates
 
 When the code shows the spec is out of date, the agent proposes new text for one section of the requirements, bugfix
 or design document. Nexgile turns it into suggestions on that section. They appear in the document's Suggestions tab
@@ -230,7 +292,7 @@ The check run's **Review the suggested spec changes** link opens the document wi
 shown. Accepting them changes the spec; rejecting them leaves it as it was. A heading the agent names that is not in
 the document, or that appears in it more than once, gets no suggestion.
 
-## The settings
+### The settings
 
 Project settings, **Drift checks**. Everyone who can see the project sees the tab and the project's recent checks;
 project Admins and Owners change the settings.
@@ -246,7 +308,7 @@ project Admins and Owners change the settings.
 The comment shows the same table as the check run: work item keys, verdicts and evidence, to everyone who can read the
 repository.
 
-## The responsible person
+### The responsible person
 
 Drift checks and their suggestions are attributed to one person of the project: whoever last changed the drift
 settings (the days and the time zone of "When nobody answers" do not count), or the project's creator until then. The tab names that person. When that person leaves the project or may
@@ -254,7 +316,7 @@ no longer suggest, checks complete **Neutral** with "Set who drift checks are at
 and no agent runs, until a project Admin or Owner changes a setting (and so becomes the responsible person); then use
 **Re-run** on GitHub.
 
-## Limits
+### Limits
 
 - 20 checks per repository per hour (`DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR`). The 21st is **Skipped** with "Hourly
   limit for drift checks reached" and no agent runs; **Re-run** on GitHub checks it later.
@@ -264,7 +326,7 @@ and no agent runs, until a project Admin or Owner changes a setting (and so beco
 - 20 differences per check, with up to five places each; more are counted.
 - See also [docs/cloud/limits.md](../cloud/limits.md).
 
-## The "Drift checks" list
+### The "Drift checks" list
 
 The tab lists the project's checks, newest first: the pull request, its head commit, the result or why nothing was
 compared, what was found (for example "1 of 2 items match · 1 differs · 2 suggestions to review"), and a link to the
@@ -284,7 +346,7 @@ reads `organisation/project/repository!12` and says **Azure DevOps not updated**
 **Contribute to pull requests** or Azure DevOps did not answer. One of Bitbucket reads `workspace/repository#12` and says **Bitbucket
 not updated**, when the token was refused, may no longer read pull requests, or Bitbucket did not answer.
 
-## Turning it off
+### Turning it off
 
 - For one project: turn off **Check linked pull requests**. Checks already queued finish.
 - For a pull request: none; a draft pull request is not checked.
@@ -589,7 +651,8 @@ request that brings it is merged. The page says what comes next: "After 3 workin
 
 **One message a day.** Each person gets at most one message on a day of an organisation, in the app, by email and in Slack or
 Teams as their [notification settings](../cloud/notifications.md) say. It counts all that waits for them, a few minutes after the
-merge that brought it, so twelve differences of one merge are one message. What comes later on the same day is on their list at
+merge that brought it, so twelve differences of one merge are one message. It leads to the difference, or to the list with what
+[waits for them](#the-list) when there are several. What comes later on the same day is on their list at
 once and in the message of the next working morning. Second persons, Owners and Admins, and what is left of the day before, are
 told only from 8 to 18 o'clock on a working day of the project. Nobody is told what they did themselves, nor of a difference that
 was answered in the meantime. While the mail server cannot be reached, the line on the home and the message in the app are there

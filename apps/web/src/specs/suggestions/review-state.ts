@@ -1,6 +1,6 @@
 /**
  * EDT-2: the filters the Suggestions panel and the review bar share, one store per open document. It starts from the
- * page's address (`?author=`, `?source=`, `?chat=`, `?drift=`) and writes each change back into it (`replaceState`,
+ * page's address (`?author=`, `?source=`, `?chat=`, `?drift=`, `?job=`) and writes each change back into it (`replaceState`,
  * the other parameters kept), so a reload keeps the filter and Next document carries it on. A chat's link followed
  * while the document is open (EDT-1.2) names the chat again.
  *
@@ -8,8 +8,8 @@
  */
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useShellSearch } from '../../shell/router'
-import { chatFilterOf } from './panel-model'
-import { reviewFiltersOf, withReviewFilters, type ReviewFilters } from './review-model'
+import { chatFilterOf, jobFilterOf } from './panel-model'
+import { filtersKeyOf, reviewFiltersOf, withReviewFilters, type ReviewFilters } from './review-model'
 
 export interface ReviewState {
   filters: ReviewFilters
@@ -41,7 +41,7 @@ export function createReviewStore(initial: ReviewFilters, options: ReviewStoreOp
     set(patch, authorName) {
       const filters = { ...state.filters, ...patch }
       const name = filters.author === null ? null : authorName !== undefined ? authorName : filters.author === state.filters.author ? state.authorName : null
-      if (filters.author === state.filters.author && filters.source === state.filters.source && filters.chat === state.filters.chat && filters.drift === state.filters.drift && name === state.authorName) return
+      if (filtersKeyOf(filters) === filtersKeyOf(state.filters) && name === state.authorName) return
       state = { filters, authorName: name }
       options.write?.(filters)
       for (const l of [...listeners]) l()
@@ -100,14 +100,15 @@ export function useReviewStore(documentId: string, given?: ReviewStore): ReviewS
     return release
   }, [documentId, given, store])
   const state = useSyncExternalStore(store.subscribe, store.get, store.get)
-  // EDT-1.2: a chat's link to this document while it is open names the chat in the address
+  // EDT-1.2: a chat's link to this document while it is open names the chat in the address, and that of an answer for several differences its job
   const search = useShellSearch()
   const searched = useRef(search)
   useEffect(() => {
     if (search === searched.current) return
     searched.current = search
     const chat = chatFilterOf(search)
-    if (chat !== null) store.set({ chat })
+    const job = jobFilterOf(search)
+    if (chat !== null || job !== null) store.set({ chat, job })
   }, [search, store])
   return { ...state, store }
 }

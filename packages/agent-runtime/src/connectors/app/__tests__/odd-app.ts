@@ -84,6 +84,10 @@ export const ODD: AppDescription = AppDescriptionSchema.parse({
       ...changes('Write a note with our number'), repeat: 'look', input: { type: 'object', properties: { text }, required: ['text'] }, output: { type: 'object', properties: { id: text }, required: ['id'] },
       request: { method: 'PUT', path: '/notes', as: 'text', headers: { 'X-Mark': '${run.attempt}' }, body: '${input.text}' }, look: { request: { method: 'GET', path: '/notes/found', query: { mark: '${run.attempt}' } }, answer: { value: 'note' } },
     },
+    'say-inside': {
+      ...changes('Say something that is found by its words'), repeat: 'look', input: { type: 'object', properties: { id: text, text }, required: ['id', 'text'] }, output: { type: 'object', properties: { id: text }, required: ['id'] },
+      request: { method: 'POST', path: '/records/{id}/words', body: { text: '${input.text}' } }, look: { code: 'said', answer: { list: 'said' } },
+    },
     'read-thing': {
       ...reads('Read a thing of any kind'), input: { type: 'object', properties: { kind: text, id: text }, required: ['kind', 'id'] }, output: things, own_fields: { of: { field: 'kind' }, output: 'own' }, prepare: 'names',
       request: { method: 'GET', path: '/things/{id}', query: { fields: '${made.names}' } }, answer: { value: 'thing', fields: { kind: 'type' } },
@@ -120,6 +124,11 @@ export const ODD: AppDescription = AppDescriptionSchema.parse({
       fields: { madeAt: { time: 'made' } },
       ask: { every: '1m', prepare: 'since', id: '{id}', time: 'madeAt', request: { method: 'POST', path: '/questions', body: { q: '${made.question}' } }, answer: { list: 'things' } },
     },
+    'crew-came': {
+      ...about('Somebody came on board'), right: 'records.read', input: { type: 'object', properties: { name: text } }, output: { type: 'object', properties: { id: text, name: text, cameAt: { type: 'string', format: 'date-time' } }, required: ['id', 'cameAt'] }, only: { name: 'name' },
+      event: { signature: { header: 'X-Odd-Signature', form: 'base64', of: 'POST{address}{body}{header:X-Odd-Time}', time: 'X-Odd-Time', secret: 'client_secret' }, page: docs, list: true, is: { at: 'type', one_of: ['crew.came'] }, account: 'user', value: 'who' },
+      ask: { every: '1h', id: '{id}', time: 'cameAt', request: { method: 'GET', path: '/crew', query: { since: '${run.since}' } }, answer: {} },
+    },
     'note-came': {
       ...about('A note came'), right: [], input: { type: 'object', properties: {} }, output: { type: 'object', properties: { id: text, cameAt: { type: 'string', format: 'date-time' } }, required: ['id', 'cameAt'] },
       ask: { every: '1h', id: '{id}', time: 'cameAt', request: { method: 'GET', path: '/notes', query: { since: '${run.since}' } }, answer: { next: { link_header: true } } },
@@ -134,6 +143,11 @@ export const ODD_FUNCTIONS: AppFunctions = {
       const { value } = await ask({ method: 'GET', path: '/records/{id}' })
       const { value: note } = await ask({ method: 'GET', at: 'files', path: '/notes/{of}' }, { of: input.id! })
       return { ...(value as { record: object }).record, note: (note as { note: string }).note }
+    },
+    async said({ input, ask }) {
+      const { value } = await ask({ method: 'GET', path: '/records/{id}/words' })
+      const { value: words } = await ask({ method: 'POST', path: '/words', body: { ids: (value as { ids: string[] }).ids } })
+      return { said: (words as { words: Array<{ id: string; text: string }> }).words.filter(({ text: one }) => one === input.text) }
     },
     async 'add-file'({ input, ask }) {
       const { value } = await ask({ method: 'POST', path: '/files', headers: { 'Idempotency-Key': '${run.key}' }, body: { name: '${input.name}' } })
@@ -221,6 +235,10 @@ export const ODD_EXAMPLES: Examples = ExamplesSchema.parse({
       look: { request: { method: 'GET', path: '/mails', query: { mark: '${run.attempt}' } }, answer: { items: [{ id: 'm-1' }] }, output: { id: 'm-1' } },
     }],
     'note-once': [{ input: { text: 'Hello' }, request: { method: 'PUT', path: '/notes', headers: { 'X-Mark': '${run.attempt}' }, body: 'Hello' }, answer: { id: 'n-1' }, output: { id: 'n-1' }, look: { request: { method: 'GET', path: '/notes/found', query: { mark: '${run.attempt}' } }, answer: { note: { id: 'n-1' } }, output: { id: 'n-1' } } }],
+    'say-inside': [{
+      input: { id: 'r-1', text: 'Hello' }, request: { method: 'POST', path: '/records/r-1/words', body: { text: 'Hello' } }, answer: { id: 'w-1' }, output: { id: 'w-1' },
+      look: { request: { method: 'GET', path: '/records/r-1/words' }, answer: { ids: ['w-0', 'w-1'] }, then: [{ request: { method: 'POST', path: '/words', body: { ids: ['w-0', 'w-1'] } }, answer: { words: [{ id: 'w-0', text: 'Bye' }, { id: 'w-1', text: 'Hello' }] } }], output: { id: 'w-1' } },
+    }],
     'read-thing': [{
       input: { kind: 'Boat', id: 'b-1' }, own: { title: text, Home_port: { ...text, nullable: true }, price: { type: 'string', format: 'decimal', sent_as: 'number' } }, before: [BOAT],
       request: { method: 'GET', path: '/things/b-1', query: { fields: 'id,type,title,Home port,price' } }, answer: { thing: { id: 'b-1', type: 'Boat', title: "The 'Räuber'", 'Home port': null, price: 12.5 } }, output: { kind: 'Boat', id: 'b-1', own: { title: "The 'Räuber'", Home_port: null, price: '12.5' } },
@@ -243,6 +261,10 @@ export const ODD_EXAMPLES: Examples = ExamplesSchema.parse({
     }],
     'mail-came': [{ input: {}, event: { body: { type: 'mail.came', user: 7 } }, ask: { request: { method: 'GET', path: '/mails', query: { since: '${run.since}', until: '${run.until}' } }, answer: { items: [{ id: 'm-1', cameAt: '2027-03-30T10:20:00Z' }] } }, output: { id: 'm-1', cameAt: '2027-03-30T10:20:00Z' } }],
     'thing-made': [{ input: {}, ask: { request: { method: 'POST', path: '/questions', body: { q: 'made >= 1806400800 and made < 1806404400' } }, answer: { things: [{ id: 'b-1', made: 1_806_403_200 }] } }, output: { id: 'b-1', madeAt: '2027-03-30T10:40:00Z' } }],
+    'crew-came': [{
+      input: { name: 'Kim' }, event: { headers: { 'X-Odd-Time': '1806403200000' }, body: [{ type: 'crew.came', user: 7, who: { id: 'c-1', name: 'Kim', cameAt: '2027-03-30T10:20:00Z' } }] },
+      ask: { request: { method: 'GET', path: '/crew', query: { since: '${run.since}' } }, answer: [{ id: 'c-1', name: 'Kim', cameAt: '2027-03-30T10:20:00Z' }] }, output: { id: 'c-1', name: 'Kim', cameAt: '2027-03-30T10:20:00Z' },
+    }],
     'note-came': [{ input: {}, ask: { request: { method: 'GET', path: '/notes', query: { since: '${run.since}' } }, answer: [{ id: 'n-1', cameAt: '2027-03-30T10:20:00Z' }] }, output: { id: 'n-1', cameAt: '2027-03-30T10:20:00Z' } }],
   },
   tasks: [{ language: 'en', text: 'x', finds: 'read-record' }, { language: 'de', text: 'x', finds: 'read-record' }],

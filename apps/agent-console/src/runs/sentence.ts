@@ -166,6 +166,10 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       const steps = more > 1 ? words.list([...names.slice(0, MOST_TAKEN), words.t('runs.story.taken.more', { count: more })]) : words.list(names)
       return say('plain', sentence('runs.story.taken', { count: names.length, steps }))
     }
+    case 'answers.pinned': {
+      const names = [...event.steps.map((step) => words.step(step.split('>').at(-1)!)), ...event.reads.map((id) => words.tool({ kind: 'read', id }))]
+      return say('plain', sentence('runs.story.pinned', { count: names.length, answers: words.list(names) }))
+    }
     case 'rule.decided': {
       const rule = words.rule(event.rule)
       const values = [fact('runs.fact.input', event.input), fact('runs.fact.output', event.output), words.version()]
@@ -434,7 +438,7 @@ function answeredSentence(event: EventOf<'other_agent.answered'>, words: Words):
       ...(marks.includes('speaks_of_approval') ? [sentence('runs.story.otherAgentSpeaksOfApproval')] : []),
     ].join(' '),
     tone: marks.length > 0 ? 'bad' : tone,
-    facts: words.facts(words.fact('runs.fact.said', text || null), words.fact('runs.fact.data', data.length > 0 ? data : null), filesFact('runs.fact.files', files.map((name) => ({ name })), words), cutFact(event, words)),
+    facts: words.facts(words.fact('runs.fact.said', text || null), words.fact('runs.fact.data', data.length > 1 ? data : (data[0] ?? null)), filesFact('runs.fact.files', files.map((name) => ({ name })), words), cutFact(event, words)),
   }
 }
 

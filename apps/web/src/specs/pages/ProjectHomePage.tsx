@@ -58,6 +58,8 @@ import { guestMayAsk, useAgentReadiness } from '../agent/readiness'
 import { GET_STARTED_SOURCE, runUnderWay, startGetStarted } from '../agent/chat/get-started'
 import { GetStartedBlock, useWorkflowView } from '../agent/chat/GetStarted'
 import { chatStoreFor } from '../agent/chat/store'
+import { NewChecksOffer } from '../differences/ChecksOffer'
+import { WaitingLine } from '../differences/WaitingLinks'
 import { peopleOf } from '../areas/model'
 import { GUEST_PAGES, LIVE_TEXT_PAGES, OpenPagesContext, PART_PAGES, SpecsPageContext } from '../areas/places'
 import { AREA_WORDS, areaRequest, areasShown } from '../home/areas'
@@ -193,11 +195,13 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     <ProjectFrame orgSlug={org.slug} project={project} current={newScreens ? 'home' : 'specs'}>
       {newScreens && project.description && <p className="max-w-3xl text-label wrap-anywhere whitespace-pre-line text-muted-foreground" data-project-description="">{project.description}</p>}
       {newScreens && <StagesRow stages={stages} place={place} retrying={recounting} onRetry={recount} hasResults={project.kind !== 'programme' && !seesLess(project)} />}
+      {newScreens && <NewChecksOffer client={client} org={org} project={project} at="home" />}
       {showsWaits && (
         <div className="@container">
           <div className="grid min-w-0 items-start gap-4 @4xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
             <WaitsForYou
               waits={waits}
+              inDocuments={<WaitingLine client={client} org={org} project={project} />}
               problem={homeError === null ? null : specsProblem(homeError)}
               onRetry={() => void refreshHome()}
               place={place}

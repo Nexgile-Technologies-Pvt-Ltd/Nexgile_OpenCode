@@ -1646,9 +1646,33 @@
         "kind": "agent",
         "id": "refund-agent"
       },
+      "type": "answers.pinned",
+      "v": 1,
+      "previousDigest": "418506144240921ae268cd469a68fc49a53d2261e31dc2f1ad10c29f66f31ab1",
+      "details": {
+        "type": "answers.pinned",
+        "v": 1,
+        "steps": [
+          "pay>check/2"
+        ],
+        "reads": [
+          "list-orders"
+        ]
+      },
+      "private": null,
+      "digest": "34f289800e6e2985ecfc4de179afcea727a72ebf2b8599f8bc931e0a12c31023"
+    },
+    {
+      "number": 65,
+      "key": "example-65",
+      "at": "2026-12-04T10:01:05.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
       "type": "approval.said",
       "v": 2,
-      "previousDigest": "418506144240921ae268cd469a68fc49a53d2261e31dc2f1ad10c29f66f31ab1",
+      "previousDigest": "34f289800e6e2985ecfc4de179afcea727a72ebf2b8599f8bc931e0a12c31023",
       "details": {
         "type": "approval.said",
         "v": 2,
@@ -1660,20 +1684,20 @@
         "moreNeeded": 1,
         "channel": "teams"
       },
-      "private": "AAGwsbjy5aOq56CZnZn3HVo0X/VNcy27T5u+1b8SZAMKjZ6Qa58uxNaA5L4i2RSUZekUoME5aS16+I9ZL234omRGylae/4rA22vTnEvMHKzhAqgUv5SEc5qTBHI8jkABHezDWI9XI6YKqlMv3hNdBjZ8jN08JLvNvWpy6lky",
-      "digest": "80dd7b4f5fb69d8a78fb96f693e4ae574c2394d373d5ed58ab4506f0bca3b3c5"
+      "private": "AAG1wedem7d6fWX/QxrwI8cMG4KUk8mPV4bPgKaCYhhQxlbNb5ljZIEtEjc0cdkNGNFfSdUx5Zf9pu9WmOIsRXCl4LD0ETEISm4MQxNfEGkbX6so7kTzTzgMiHCZE7Dp+75sGDW36l6m3tTdtcIFOd4LjKln6y+aKqY6kXc3",
+      "digest": "ae572be95f252581b02434651264aae921823124df762acef72bb09639c2b692"
     },
     {
-      "number": 65,
-      "key": "example-65",
-      "at": "2026-12-04T10:01:05.000Z",
+      "number": 66,
+      "key": "example-66",
+      "at": "2026-12-04T10:01:06.000Z",
       "actor": {
         "kind": "agent",
         "id": "refund-agent"
       },
       "type": "question.answered",
       "v": 2,
-      "previousDigest": "80dd7b4f5fb69d8a78fb96f693e4ae574c2394d373d5ed58ab4506f0bca3b3c5",
+      "previousDigest": "ae572be95f252581b02434651264aae921823124df762acef72bb09639c2b692",
       "details": {
         "type": "question.answered",
         "v": 2,
@@ -1682,8 +1706,8 @@
         "person": "person-3",
         "channel": "slack"
       },
-      "private": "AAGCr0cxw4mFVCAY5R8Y05HLZMQpFRyxv3GUDh9WU0BeN03PT7Nyy/sSOm/BPheERk7IIOoPPRRv3UuFxA0C7QUXH5X8HX0=",
-      "digest": "f829db0a48fb19c7e0da1175d38ba11510173123389842ad49ce6340edcf8421"
+      "private": "AAHwntwdL0coeRtHu8xRiSO0GSoGoShopPXn7WQTfJY0wbcQr87h3GpAiAupvttnVSfy9UQOo95RcoiNis/wud1RWjgIqqs=",
+      "digest": "7c8506bec505dbbe5a80c876912894e4a7356cb67e31498e20905ebb33165041"
     }
   ]
 }

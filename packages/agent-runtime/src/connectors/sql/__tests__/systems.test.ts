@@ -248,14 +248,14 @@ test('a value fits its column or is refused, and none becomes another one', () =
 
 describe('the test of a connection', () => {
   /** A server that takes a connection, and an account of which the rights say nothing. */
-  async function tested(session: Partial<Session>): Promise<ConnectionTest> {
+  async function tested(session: Partial<Session>, mayWrite?: boolean): Promise<ConnectionTest> {
     using server = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } })
     const settings = SqlSettingsSchema.parse({ system: 'mysql', host: '127.0.0.1', port: server.port, database: 'sales', user: 'reads', tls: 'off' })
     const report: AccountReport = { version: 'MySQL 8.4.0', refusal: null, canChange: null, warnings: [] }
     const opened = spyOn(SYSTEMS.mysql, 'open').mockResolvedValue({ inspect: async () => report, tryToWrite: async () => false, destroy() {}, ...session } as unknown as Session)
     const reader = spyOn(SYSTEMS.mysql, 'reader').mockReturnValue({ list: async () => [{ readable: true }] } as unknown as ReturnType<typeof SYSTEMS.mysql.reader>)
     try {
-      return await testConnection(settings, { password: 'made-up' }, AROUND)
+      return await testConnection(settings, { password: 'made-up' }, AROUND, { mayWrite })
     } finally {
       opened.mockRestore()
       reader.mockRestore()
@@ -270,6 +270,13 @@ describe('the test of a connection', () => {
     expect(could).toMatchObject({ ok: false, question: 'no_write', state: 'no', code: 'too_many_rights' })
     expect(could.message).toMatch(/it could make the table nexgile_write_test_[0-9a-f]{8}, which was taken away again.*Make an account that can only read/s)
     expect(could.message).toContain(names[0]!)
+  })
+
+  test('of the Runtime itself, that comes again and again, does not try to write, and says so', async () => {
+    let tries = 0
+    const result = await tested({ tryToWrite: async () => (tries++, false) }, false)
+    expect(result.steps.map(({ question, state }) => `${question} ${state}`)).toEqual(['reached yes', 'certificate not_tested', 'sign_in yes', 'can_read yes', 'no_write not_tested'])
+    expect([result.ok, tries]).toEqual([true, 0])
   })
 
   test('does not say yes when nobody knows whether it could write', async () => {

@@ -18,7 +18,7 @@ export const TRY_STATES: Readonly<Record<StudioTryState, string>> = {
 }
 export const STEP_STATES: Readonly<Record<TryStep['state'], string>> = {
   running: 'studio.try.step.running', waiting: 'studio.try.step.waiting', done: 'studio.try.step.done', failed: 'studio.try.step.failed', skipped: 'studio.try.step.skipped',
-  canceled: 'studio.try.step.canceled', taken_over: 'studio.try.step.takenOver',
+  canceled: 'studio.try.step.canceled', taken_over: 'studio.try.step.takenOver', pinned: 'studio.try.step.pinned',
 }
 export const TOOL_STATES: Readonly<Record<TryTool['state'], string>> = {
   asked: 'studio.try.tool.asked', done: 'studio.try.tool.done', refused: 'studio.try.tool.refused', failed: 'studio.try.tool.failed', unknown: 'studio.try.tool.unknown',

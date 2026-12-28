@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Archive, Bot, Coins, Pencil, Plus, Replace, Trash2 } from 'lucide-react'
+import { Archive, Bot, Coins, Download, Pencil, Plus, Replace, Trash2 } from 'lucide-react'
 import { createIdempotencyKey, type OldSystem, type OldSystemNext, type OldSystemStepName, type OldSystemStepOf, type OldSystemView, type SpecProjectDetail } from '@nexgile/platform-client'
 import { isMac } from '@/lib/platform'
 import { formatList, formatNumber } from '../../format'
@@ -16,8 +16,7 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
-import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
-import { agentShortcutLabel, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
+import { agentShortcutLabel, toggleAgentDrawer } from '../agent/chat/drawer-state'
 import { EmptyWays } from '../components/EmptyWays'
 import { PageBar } from '../components/PageBar'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -27,6 +26,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
 import { KindBars } from '../old-specs/KindBars'
 import { oldSpecsSearch } from '../old-specs/model'
+import { PublishStep } from '../old-system-files/PublishStep'
 import { WithProject } from '../pages/ProjectHomePage'
 import { featuresPath, oldSpecsPlanPath, oldSystemPath, ownDocPath, projectSettingsPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, wordChangesPath } from '../paths'
 import { projectAllows } from '../permissions'
@@ -38,7 +38,7 @@ import { CheckStep, useRunQuery } from './CheckStep'
 import { CompareStep } from './CompareStep'
 import { AutoDialog, SystemDialog } from './dialogs'
 import { Fact, Facts } from './Facts'
-import { oldSystemProblem, oldSystemSearch, pieceFilterSearch, readOldSystemQuery, readPieceFilter, reasonWords, shownSteps, sizeOf, standsAt, stateKey, STEP_KEYS, stepInFocus, stepOf, type OldSystemQuery } from './model'
+import { hasRules, oldSystemProblem, oldSystemSearch, pieceFilterSearch, readOldSystemQuery, readPieceFilter, reasonWords, sizeOf, standsAt, stateKey, STEP_KEYS, stepInFocus, stepOf, type OldSystemQuery } from './model'
 import { NextStep } from './NextStep'
 import { ReadStep } from './ReadStep'
 import { SortStep } from './SortStep'
@@ -135,7 +135,6 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
   const locale = i18n.language || 'en'
   const id = useId()
   const heading = usePageHeadingFocus()
-  const drawer = useAgentDrawer()
   const search = useShellSearch()
   const query = useMemo(() => readOldSystemQuery(search), [search])
   const filter = readPieceFilter(search)
@@ -152,7 +151,7 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
   // decided once for each system: a step that ends does not take the page away from who reads it
   const [first, setFirst] = useState<{ of: string; step: OldSystemStepName } | null>(null)
   if (system && first?.of !== system.id) setFirst({ of: system.id, step: stepInFocus(system) })
-  const steps = system ? shownSteps(system, Boolean(import.meta.env?.DEV)) : []
+  const steps = system?.steps ?? []
   const open = steps.find((s) => s.step === query.step)?.step ?? (system && first?.of === system.id ? first.step : 'read')
   const panel = useRef<HTMLHeadingElement>(null)
   const toPanel = useRef(false)
@@ -192,8 +191,9 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
   }
 
   const at = system && standsAt(system, allows('start'))
-  const hasRules = system !== null && (stepOf(system, 'write').numbers?.rules ?? 0) > 0
-  const words = system && allows('change') && { id: 'words', label: t('specs.wordChanges.title'), icon: Replace, href: wordChangesPath(org.slug, project.key), notNow: hasRules ? undefined : t('specs.wordChanges.notNow'), data: { 'data-old-words': '' } }
+  const noRules = system === null || !hasRules(system)
+  const words = system && allows('change') && { id: 'words', label: t('specs.wordChanges.title'), icon: Replace, href: wordChangesPath(org.slug, project.key), notNow: noRules ? t('specs.wordChanges.notNow') : undefined, data: { 'data-old-words': '' } }
+  const publish = system && { id: 'publish', label: t('specs.oldSystemFiles.form.save'), icon: Download, primary: true, notNow: noRules ? t('specs.oldSystem.publish.notNow') : undefined, data: { 'data-old-publish': '' }, onSelect: () => showStep('publish') }
   const step = system && stepOf(system, open)
   const why = step && reasonWords(step)
   const toAccept = system && stepOf(system, 'write').numbers?.firstToAccept
@@ -210,8 +210,9 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
           headingRef={heading}
           state={at && { label: at.step ? t('specs.oldSystem.standsAt', { step: t(STEP_KEYS[at.step]), state: t(at.state) }) : t(at.state), tone: at.tone }}
           fact={system && system.spentUsd !== null && system.spentUsd > 0 ? t('specs.recovery.facts.spent', { spent: usd(system.spentUsd) }) : null}
-          actions={[words, { id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), expanded: drawer.open, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) }]}
+          actions={[words, publish]}
           menu={[
+            { id: 'agent', entries: [{ id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) }] },
             {
               id: 'system',
               label: t('specs.oldSystem.one'),
@@ -332,7 +333,7 @@ function StepWork({ org, project, client, params, system, view, open, seq, filte
     case 'experts':
       return <ExpertsStep {...{ org, project, client, params, system, seq, onChanged }} />
     case 'publish':
-      return <p className="text-label-sm text-foreground/70">{t('specs.oldSystem.card.publish')}</p>
+      return <PublishStep {...{ org, project, client, params, seq, onChanged }} systemId={system.id} />
   }
 }
 

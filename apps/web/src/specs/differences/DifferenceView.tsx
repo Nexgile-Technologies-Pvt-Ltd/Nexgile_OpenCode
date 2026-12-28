@@ -47,6 +47,7 @@ import { answersOf, opinionSide, rightOf, sideName, type AnswerView, type Words 
 import { PersonForm, PRESS, Spinner, WORDS_MAX } from './PersonForm'
 import { bodyOfStays, faultsOfStays, NOT_SAID, StaysFields, type MustStay } from './MustStay'
 import { SIDE_ICONS, SideCards } from './SideCards'
+import { sayName, sideValue } from './side-words'
 
 export interface DifferenceViewProps {
   client: SpecsClient
@@ -63,7 +64,6 @@ export interface DifferenceViewProps {
 }
 
 type T = (key: string, values?: Record<string, unknown>) => string
-const sayName = ({ key, values }: Words, t: T) => t(key, values)
 /** The names of sides or of people in a sentence. */
 const sayAll = (all: readonly Words[], t: T): string => formatList([...new Set(all.map((x) => (x.key === '' ? String(x.values?.name ?? '') : sayName(x, t))))])
 const saySentence = ({ key, values, sides }: Sentence, t: T): string => {
@@ -235,7 +235,7 @@ export function answerWords(d: Difference, answer: AnswerView, t: T): { title: s
   const code = wrong.some((p) => p.kind === 'code')
   const texts = wrong.filter((p) => p.kind !== 'code')
   const press = !code ? (texts.length > 1 ? t('specs.differences.answers.changeTexts') : t(`specs.differences.answers.change.${texts[0]!.kind}`)) : texts.length > 0 ? t('specs.differences.answers.changeOthers') : t('specs.differences.answers.fixCode')
-  const says = lead.says === null && lead.readable ? t('specs.differences.answers.saysNothing', { side: name }) : lead.value ? t('specs.differences.answers.value', { side: name, value: lead.value }) : name
+  const says = lead.says === null && lead.readable ? t('specs.differences.answers.saysNothing', { side: name }) : (sideValue(d, lead, t) ?? name)
   return { title: says, press }
 }
 

@@ -101,6 +101,14 @@ export interface LegendEntry {
   means: string
 }
 
+/** What a box without a word is called, for each thing that the map shows. */
+const NONE_KEYS: Readonly<Record<ShownMap['about']['show'], string>> = {
+  state: 'specs.designMap.legend.none.state',
+  work: 'specs.designMap.legend.none.work',
+  tests: 'specs.designMap.legend.none.tests',
+  changes: 'specs.designMap.legend.none.changes',
+}
+
 /** What the words on this map mean, in the order of what matters most. */
 export function legendOf(t: TFunction, map: ShownMap, release: DesignMap['release']): LegendEntry[] {
   const { about } = map
@@ -108,7 +116,7 @@ export function legendOf(t: TFunction, map: ShownMap, release: DesignMap['releas
   const signs = boxes.map((box) => ({ box, sign: signOf(t, box, about) }))
   const has = (is: SignIs, when: (box: DesignMapBox) => boolean = () => true) => signs.some(({ box, sign }) => sign?.is === is && when(box))
   const entry = (is: LegendEntry['is'], isThere: boolean, words: string, means: string, values: Record<string, unknown> = {}): LegendEntry[] => (isThere ? [{ is, words: t(words, values), means: t(means, values) }] : [])
-  const none = (means: string, values?: Record<string, unknown>) => entry('none', signs.some(({ sign }) => sign === null), 'specs.designMap.legend.none', means, values)
+  const none = (means: string, values?: Record<string, unknown>) => entry('none', signs.some(({ sign }) => sign === null), NONE_KEYS[about.show], means, values)
   const unknown = entry('unknown', has('unknown'), 'specs.designMap.state.unknown', 'specs.designMap.legend.unknown')
   switch (about.show) {
     case 'state':

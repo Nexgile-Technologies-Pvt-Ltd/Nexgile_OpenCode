@@ -5,7 +5,7 @@
 import { createHmac } from 'node:crypto'
 import { describe, expect, test } from 'bun:test'
 import { listIn, signedBytes } from '@nexgile/agent-connectors/calls'
-import { type AppDescription, type Examples, rightsOf, type StartDescription, type StartExample } from '@nexgile/agent-connectors/schema'
+import { type AppDescription, type AppEvent, type Examples, type Place, rightsOf, stepsOf, type StartDescription, type StartExample } from '@nexgile/agent-connectors/schema'
 import { withAt, withRun } from '@nexgile/agent-connectors/testing'
 import type { AskedForStart, AskForStart, EventFound, Json, JsonObject, SentEvent, WaitingStart } from '../../../contracts/index.ts'
 import { AppEvents, type AppConnector } from '../index.ts'
@@ -13,6 +13,7 @@ import type { Play, Seen } from './app-tests.ts'
 import type { SecretsToTry } from '../../../secrets/index.ts'
 
 const EVENT_SECRET = 'made-up-secret-for-events-0123456789'
+const ADDRESS = 'https://agents.acme.test/api/v1/connection-events/office.mine'
 const NOW = new Date('2027-03-30T11:00:00Z')
 
 export interface StartScene {
@@ -93,8 +94,8 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
         if (time) headers[time.toLowerCase()] = asWritten(headers[time.toLowerCase()], seconds)
         const headerOf = (name: string) => headers[name.toLowerCase()] ?? null
         const bytes = new TextEncoder().encode(text)
-        headers[header.toLowerCase()] = `${before}${createHmac('sha256', secret).update(signedBytes(event.signature, headerOf, bytes)!).digest(form)}`
-        return { headers, headerOf, body: bytes }
+        headers[header.toLowerCase()] = `${before}${createHmac('sha256', secret).update(signedBytes(event.signature, headerOf, bytes, ADDRESS)!).digest(form)}`
+        return { headers, headerOf, body: bytes, address: ADDRESS }
       }
       const events = ({ settings = connected(() => ({ status: 500 })).settings, account = examples.account.id as string | null, secret = EVENT_SECRET, program = null as SecretsToTry | null } = {}) =>
         new AppEvents({
@@ -111,16 +112,27 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
         expect(found.found).toEqual([{ trigger: 'p.w.t', entry: entries[0]! }])
       })
 
+      if (event.list) test.concurrent('a list of events starts what one of them means, once for the same thing', async () => {
+        const [one] = sample.event!.body as Json[]
+        const other = withAt(one, event.is.at, 'something.else')
+        const { found: alone } = (await events().read('office', 'mine', signed(body), [waiting])) as Extract<EventFound, { kind: 'proven' }>
+        expect(await events().read('office', 'mine', signed(JSON.stringify([other, 7, one!, other])), [waiting])).toEqual({ kind: 'proven', found: alone })
+        expect(await events().read('office', 'mine', signed(JSON.stringify([other, 7])), [waiting])).toEqual({ kind: 'proven', found: [] })
+        if (event.tells_only) expect(await events().read('office', 'mine', signed(JSON.stringify([one!, one!])), [waiting])).toEqual({ kind: 'proven', found: alone })
+      })
+
       test.concurrent('without the right signature nobody reads it', async () => {
         const right = signed(body)
         const name = event.signature.header.toLowerCase()
-        const other = (headers: Record<string, string | null>, bytes = right.body): SentEvent => ({ body: bytes, headerOf: (asked) => { const all: Record<string, string | null> = { ...right.headers, ...headers }; return all[asked.toLowerCase()] ?? null } })
+        const other = (headers: Record<string, string | null>, bytes = right.body): SentEvent => ({ body: bytes, address: ADDRESS, headerOf: (asked) => { const all: Record<string, string | null> = { ...right.headers, ...headers }; return all[asked.toLowerCase()] ?? null } })
         const wrong: SentEvent[] = [
           signed(body, { secret: `${EVENT_SECRET}x` }), other({ [name]: null }), other({ [name]: '' }), other({ [name]: `${right.headers[name]!.slice(0, -4)}AAAA` }), other({ [name]: right.headers[name]!.slice(0, 20) }),
           other({}, new TextEncoder().encode(`${body} `)), other({}, new Uint8Array()),
           ...(event.signature.before ? [other({ [name]: right.headers[name]!.slice(event.signature.before.length) })] : []),
           ...(event.signature.time ? [other({ [event.signature.time.toLowerCase()]: '1700000000' }), other({ [event.signature.time.toLowerCase()]: null })] : []),
         ]
+        // one that was meant for somebody else
+        if (event.signature.of.includes('{address}')) wrong.push({ ...right, address: `${ADDRESS}-too` })
         for (const one of wrong) expect(await events().read('office', 'mine', one, [waiting])).toEqual({ kind: 'not_proven', reason: 'wrong_signature' })
         if (event.signature.time) for (const minutes of [-6, 6]) expect(await events().read('office', 'mine', signed(body, { seconds: NOW.getTime() / 1000 + minutes * 60 }), [waiting])).toEqual({ kind: 'not_proven', reason: 'old_time' })
         expect(await events({ secret: 'short' }).read('office', 'mine', signed(body, { secret: 'short' }), [waiting])).toEqual({ kind: 'not_proven', reason: 'short_secret' })
@@ -138,7 +150,7 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
       test.concurrent('one about something else, or of another account, starts nothing', async () => {
         const nothing: EventFound = { kind: 'proven', found: [] }
         const read = (text: string, more?: Parameters<typeof events>[0], wants: WaitingStart[] = [waiting]) => events(more).read('office', 'mine', signed(text), wants)
-        expect(await read(JSON.stringify(withAt(sample.event!.body as Json, event.is.at, 'something.else')))).toEqual(nothing)
+        expect(await read(JSON.stringify(withAt(sample.event!.body as Json, inEach(event, event.is.at), 'something.else')))).toEqual(nothing)
         for (const odd of ['[]', '{}', 'null', '7']) expect(await read(odd)).toEqual(nothing)
         expect(await read('{"half":')).toEqual({ kind: 'not_json' })
         expect(await read(body, undefined, [])).toEqual(nothing)
@@ -146,7 +158,7 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
         if (event.account !== undefined) {
           expect(await read(body, { account: 'another-account' })).toEqual(nothing)
           // one that names no account is about nobody, also while nobody can say whose account the connection has
-          for (const account of ['own-account', null]) expect(await read(JSON.stringify(withAt(sample.event!.body as Json, event.account, null)), { account })).toEqual(nothing)
+          for (const account of ['own-account', null]) expect(await read(JSON.stringify(withAt(sample.event!.body as Json, inEach(event, event.account!), null)), { account })).toEqual(nothing)
           // nobody can say now whose account the connection has: the system sends it again
           expect(await read(body, { account: null })).toEqual({ kind: 'wait' })
         }
@@ -168,6 +180,8 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
   }
 }
 
+/** The way to a value of an event, also when they come as a list. */
+const inEach = ({ list }: Pick<AppEvent, 'list'>, place: Place): Place => (list ? ['*', ...stepsOf(place)] : place)
 const withoutNext = (answer: Json, { ask: { answer: how } }: StartDescription): Json => {
   const { next } = how
   const place = next === undefined ? undefined : 'cursor' in next ? next.cursor : 'link' in next ? next.link : undefined

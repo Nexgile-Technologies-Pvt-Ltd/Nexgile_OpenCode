@@ -79,11 +79,28 @@ The answer to each is `yes`, `no` or `not_tested`, with a sentence and, where so
 - No answer holds a secret, also when the system repeats it.
 - A `worker` answers when a program of it is connected. The test counts the functions that it offers, and calls none.
 
+## Runs wait until it is repaired
+
+With `features: [connections]` in the area, a run does not fail because a key ran out. When a system refuses the sign-in of a call, the Runtime tests the connection once. When the test says the same, the connection counts as refused, and every step that needs it waits. The run says for which connection, the list of connections says how many wait, and the operators of the area have one entry (`connection.refused`).
+
+- **They go on by themselves** within a few seconds after a test that the system takes. Nobody starts a step again, an approval that was given still holds, and what was done is not done a second time.
+- **When it is tested again.** At once when somebody has changed the settings, the secret or the account, also where the secret lies outside of the Runtime. When a person presses the test. And by itself after 5, 30 and 60 minutes and then once an hour, so that a repair on the side of the system is seen. When nobody answers there, it is asked each minute.
+- **The system does not see the wrong key again and again.** A hundred runs that need it make one test, and those that come later ask nothing. Many systems lock an account after a few wrong passwords.
+- **When the test says that all is right,** somebody may have repaired it while the call was out. So the run asks once more after a few seconds. When it is refused again beside a good test, the step fails as before: then the system takes the account, and refuses this one call.
+- **A call had left already** when the key ran out, and its answer was lost: the run waits, too. After the repair the Runtime looks what became of the call, as [after every lost answer](gateway.md#the-same-work-is-done-once), and does nothing twice.
+- **A connection that is not there,** because somebody took it away or the settings have it as another kind, is waited for in the same way.
+- **How long.** Until the `deadline` of the step or the workflow, as with [a worker that is not there](workers.md). A run that waits needs no place in the Runtime, goes on after a restart, and an operator can cancel it.
+- **While a person holds the connection back** ([a stop](stops.md)), nothing is tested.
+
+Some do not wait and hear at once that the sign-in was refused, because a person is there who can do something, or because the answer is worth nothing later: a chat, a try of a draft, an agent of another kit that asks for itself, whoever takes an action back, and whoever looks again at what an approval rests on. The account of one person is a matter of that person, who is [asked to connect it again](person-access.md).
+
+A connection of the kind `http` tells apart "the key is wrong" and "this address is not for you" only when it has a [`test_path`](http.md). Without one the test cannot say that the sign-in is refused, and a step fails as before. The same holds in an area without the part `connections`: there [an operator lets the failed steps go on](change-secrets.md#the-key-of-a-business-system).
+
 ## For other programs
 
 | Request | Does | Who |
 | --- | --- | --- |
-| `GET /api/v1/areas/<area>/connections` | All connections with their kind, where the secret lies, and who gave it | Builder, operator, auditor, administrator |
+| `GET /api/v1/areas/<area>/connections` | All connections with their kind, where the secret lies, who gave it, what the last test said (`lastTest`), and how many runs wait for each (`waiting`) | Builder, operator, auditor, administrator |
 | `GET /api/v1/areas/<area>/connection-forms` | The fields of every kind and of every way to sign in, with their words in English and German. They are made from the schema that also reads the file | Administrator |
 | `GET /api/v1/areas/<area>/connections/<name>` | The settings of one, which parts of its secret are missing, when it ends (`endsAt`), until when the one before goes on (`oldUntil`), and whether that is possible here (`mayGoOn`) | Operator, auditor, administrator |
 | `PUT /api/v1/areas/<area>/connections/<name>` | Saves one: `kind`, `settings`, `secret` with its parts, `secretEndsAt`, `test`, `reason`, and `replaces`, the number of the change that you have seen | Administrator, signed in as a person |

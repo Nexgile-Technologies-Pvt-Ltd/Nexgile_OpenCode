@@ -202,6 +202,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.differences.answers.mayNotCode': 'team',
   'specs.differences.answers.mayNotText': 'team',
   'specs.differences.whoCan.roles': 'team',
+  // the person who reads it is no Owner or Admin of the project
+  'specs.differences.offer.adminsCan': 'team',
   // DFT-5: nobody else to ask when the only member does not answer, so neither the settings nor these lines are shown
   'specs.differences.askedNext.admins_one': 'team',
   'specs.differences.askedNext.admins_other': 'team',

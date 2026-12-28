@@ -87,6 +87,13 @@ export const PARTS: readonly Part[] = [
         where s.org_id = ${tx.orgId} and s.project_id = ${id} limit ${rows})) returning 1`,
   },
   {
+    // each up to a megabyte
+    table: 'studio_case_tests', rows: 20,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_case_tests')`
+      delete from studio_case_tests where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_case_tests where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_map_decisions', rows: 1_000,
     go: (tx, id, rows) => tx.named('studio.projects.purge_decisions')`
       delete from studio_map_decisions where org_id = ${tx.orgId} and ctid = any(array(

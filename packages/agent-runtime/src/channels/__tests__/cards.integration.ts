@@ -160,7 +160,7 @@ describe('who gets a card', () => {
 
   test(`${MOST_CARDS} in ten minutes, and then one sentence that leads to the Console; the others are emails`, async () => {
     await linked('ada')
-    for (let n = 0; n < MOST_CARDS + 5; n++) await asked()
+    for (let n = 0; n < MOST_CARDS + 10; n++) await asked()
     await rounds()
     const all = at('ada')
     // eight are made at the same moment
@@ -489,7 +489,8 @@ describe('a button that somebody has changed by hand', () => {
     for (const person of ['ada', 'ben']) await linked(person)
     const [one, two] = [await asked(), await asked()]
     await rounds()
-    const [first, second] = at('ada').map(({ message }) => button(message)) as [string, string]
+    // two of the same moment come in any order
+    const [first, second] = [one, two].map((id) => button(at('ada').find(({ message }) => JSON.stringify(message.buttons).includes(`/${id}`))!.message)) as [string, string]
     const [card, id, version, , sign] = first.split(':') as [string, string, string, string, string]
     const changed = [
       `${card}:${id}:${version}:no:${sign}`, `${card}:${id}:${Number(version) + 1}:yes:${sign}`, `${card}:${second.split(':')[1]}:${version}:yes:${sign}`, `${card}:${id}:${version}:yes:${'0'.repeat(64)}`, `${card}:${id}:${version}:yes`, 'card:', `${first} `,

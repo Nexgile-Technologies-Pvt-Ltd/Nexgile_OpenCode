@@ -11,7 +11,7 @@ import { cardLike, ibanLike, ipLike, macLike, madeHouse, madeStreet, madePhone, 
 import { mapTexts, type Piece, type Place, placesOf, plainText, type ReplacedKind, withPlaces } from './marks.ts'
 import { casedAs, MadeUpNames, wordsOfName } from './names.ts'
 import { asRead } from './as-read.ts'
-import { isNumberField, isSecretField, isWordForThing, numbersIn, passwordsIn, wordsOfField } from './numbers.ts'
+import { isNumberField, isSecretField, isWordForThing, numbersIn, passwordsIn, phonesIn, wordsOfField } from './numbers.ts'
 import { type ValueAt, valuesIn } from './written.ts'
 import { compactOf, domainPattern, emailPattern, fold, numberPattern, phoneOf, phonePattern, quoted, wordPattern } from './spelling.ts'
 
@@ -188,7 +188,8 @@ export class CaseReplacer {
     const isOpen = (text: string): boolean => !this.options.isInPackage(text) && !isMadeUp(text) && datesIn(text, this.options).length === 0
     this.putInOrder(marked, isOpen)
     marked = this.numbersOfFields(marked, isOpen)
-    for (const one of [...known, ...this.pieces.map(({ kind, real }) => ({ kind, value: real }))]) this.lookFor(one)
+    const phones = texts.flatMap(({ as }) => phonesIn(as.read).filter(isOpen)).map((value) => ({ kind: 'phone' as const, value }))
+    for (const one of [...known, ...phones, ...this.pieces.map(({ kind, real }) => ({ kind, value: real }))]) this.lookFor(one)
     marked = this.lookThrough(marked)
     return this.moveDates(marked, madeUp)
   }

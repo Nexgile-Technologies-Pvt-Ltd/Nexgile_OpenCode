@@ -1,4 +1,5 @@
 /** The page "Connections" (CNX-3, #2011): the catalogue of ready connections, what one system can do, and the ways to connect, test and take back an account. */
+import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
@@ -9,6 +10,7 @@ const main = (page: Page) => page.getByRole('main')
 const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const german = (page: Page) => page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
 const cards = (page: Page) => main(page).getByRole('list', { name: 'Ready connections' }).getByRole('button')
+const card = (page: Page, system: string) => cards(page).filter({ has: page.getByText(system, { exact: true }) })
 const row = (page: Page, name: string) => main(page).getByRole('row').filter({ has: page.getByRole('rowheader', { name }) })
 const account = (page: Page, name: string) => main(page).getByRole('region', { name, exact: true })
 /** On light and dark, on a wide screen and on two phones: nothing is cut off, and axe finds nothing. */
@@ -40,8 +42,8 @@ test('somebody finds a system by its name, by its kind and by the task in both l
   await page.goto(`${bench.address}/areas/brewery/overview`)
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Connections' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Ready connections' })).toBeFocused()
-  await expect(main(page)).toContainText('1 system')
-  await expect(cards(page)).toHaveCount(1)
+  await expect(main(page)).toContainText(`${SUMMARIES.length} systems`)
+  await expect(cards(page)).toHaveCount(SUMMARIES.length)
 
   const search = page.getByRole('searchbox', { name: 'Find a system or a task' })
   for (const [text, found] of [['remind me of something', 'Make a task'], ['etwas abhaken', 'Finish a task'], ['Aufgabe loeschen', 'Delete a task'], ['a task was finished', 'A task was finished']] as const) {
@@ -51,7 +53,7 @@ test('somebody finds a system by its name, by its kind and by the task in both l
   await search.fill('launch a rocket')
   await expect(main(page)).toContainText('Nothing in the catalogue does that.')
   await expect(voice(page)).toContainText('Nothing in the catalogue does that.')
-  await expect(main(page)).toContainText('0 of 1 systems')
+  await expect(main(page)).toContainText(`0 of ${SUMMARIES.length} systems`)
   // what somebody looked for is the beginning of what they ask for
   await page.getByRole('button', { name: 'Ask for another system' }).click()
   await expect(page.getByRole('dialog').getByLabel('Which system?')).toHaveValue('launch a rocket')
@@ -59,7 +61,7 @@ test('somebody finds a system by its name, by its kind and by the task in both l
   await expect(page.getByRole('button', { name: 'Ask for another system' })).toBeFocused()
   await page.getByRole('button', { name: 'Show all systems' }).click()
   await expect(search).toBeFocused()
-  await expect(cards(page)).toHaveCount(1)
+  await expect(cards(page)).toHaveCount(SUMMARIES.length)
   await page.getByRole('button', { name: 'Finance and people' }).click()
   await expect(cards(page)).toHaveCount(0)
   await expect(page).toHaveURL(/group=finance/)
@@ -67,7 +69,7 @@ test('somebody finds a system by its name, by its kind and by the task in both l
   await expect(page.getByRole('button', { name: 'Finance and people' })).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Office', exact: true }).click()
 
-  await cards(page).press('Enter')
+  await card(page, 'Todoist').press('Enter')
   await expect(main(page).getByRole('heading', { level: 2, name: 'Todoist' })).toBeFocused()
   await expect(row(page, 'to-dos')).toContainText('No account yet')
   await expect(row(page, 'to-dos')).toContainText('The area')
@@ -229,7 +231,7 @@ test('an area without a connection to the system gets the lines for its settings
   await asAdministrator(bench, context, 'hatchery')
   await open(page, bench, 'hatchery', '?system=todoist')
   await expect(main(page)).toContainText('No connection of this area leads to Todoist yet.')
-  await expect(cards(page)).toContainText('Not connected')
+  await expect(card(page, 'Todoist')).toContainText('Not connected')
   await main(page).getByRole('link', { name: 'Set up a connection' }).click()
   const setUp = main(page).getByRole('region', { name: 'Set up a connection' })
   await expect(setUp).toContainText(`${bench.address}/connect/callback`)
@@ -308,7 +310,7 @@ test('the page is only where the part is on, and only for whoever may see it', a
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('There is no such system in the catalogue.')
   }
   await page.getByRole('link', { name: 'Ready connections' }).click()
-  await expect(cards(page)).toHaveCount(1)
+  await expect(cards(page)).toHaveCount(SUMMARIES.length)
   await open(page, bench, 'brewery', '?group=nothing&system=nothing&find=%F0%9F%A6%8A')
   await expect(main(page)).toContainText('Nothing in the catalogue does that.')
 })
@@ -336,11 +338,12 @@ test('a thousand systems are there within a second, and the search answers while
   await asAdministrator(bench, context, 'hatchery')
   const one = { group: 'tickets', triedWith: 'made_up_service', signIn: ['area'], short: { en: 'Many things', de: 'Viele Dinge' }, words: { en: ['warehouse'], de: ['Lager'] } }
   const actions = Array.from({ length: 12 }, (_, n) => ({ id: `do-${n}`, title: { en: `Do thing ${n}`, de: `Ding ${n} tun` }, words: { en: ['stack of paper'], de: ['Stapel'] }, changes: true }))
-  const many = Array.from({ length: 999 }, (_, n) => ({ ...one, id: `made-up-${n}`, name: `Made up ${n}`, actions, starts: [] }))
+  const many = Array.from({ length: 1000 - SUMMARIES.length }, (_, n) => ({ ...one, id: `made-up-${n}`, name: `Made up ${n}`, actions, starts: [] }))
   await page.route('**/assets/*.js', async (route) => {
     const answer = await route.fetch()
     const text = await answer.text()
-    return route.fulfill({ response: answer, body: text.replace('[{"id":"todoist","name":', () => `${JSON.stringify(many).slice(0, -1)},{"id":"todoist","name":`) })
+    const first = `{"id":"${SUMMARIES[0]!.id}","name":`
+    return route.fulfill({ response: answer, body: text.replace(`[${first}`, () => `${JSON.stringify(many).slice(0, -1)},${first}`) })
   })
   await open(page, bench, 'hatchery', '/ready/todoist')
   await expect(page.getByRole('heading', { level: 1, name: 'Todoist' })).toBeVisible()

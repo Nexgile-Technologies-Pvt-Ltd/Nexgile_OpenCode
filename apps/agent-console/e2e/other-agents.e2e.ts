@@ -133,7 +133,8 @@ test('an administrator adds an agent with the keyboard alone: its card, what may
   expect(await shipment('freight-agent')).toBe('on the way')
   const saved = await one('freight-agent')
   expect(saved.settings).toMatchObject({ url: `${freight.address}/.well-known/agent-card.json`, skills: { 'find-shipment': 'reads' }, signed: true, a_minute: 30 })
-  expect(saved.settings.hide.length).toBeGreaterThan(1)
+  // an email address holds the name of whoever has it, so it goes with the names
+  expect(saved.settings.hide).toEqual(['name', 'address', 'email'])
   // the secret is nowhere any more
   for (const text of [JSON.stringify(saved), await page.content()]) expect(text).not.toContain(freight.client.clientSecret)
   await expect(button(page, 'Save')).toHaveCount(0)

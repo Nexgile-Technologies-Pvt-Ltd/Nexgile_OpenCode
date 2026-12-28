@@ -578,6 +578,37 @@ It follows these documents, read on 2026-12-28: [developer.zendesk.com/api-refer
 | `POST /_dev/zendesk/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/zendesk/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
 
+### HubSpot: contacts, companies, deals, tickets and notes
+
+`hubspot`, at `/api.hubapi.com`, `/api.hubspot.com`, `/app.hubspot.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A token that is unknown, ended or taken back | 401 | [developers.hubspot.com](https://developers.hubspot.com/docs/api-reference/error-handling) |
+| A call that needs a scope the token does not have | 403 MISSING_SCOPES | [developers.hubspot.com](https://developers.hubspot.com/docs/api-reference/error-handling) |
+| A property that is not there, a choice that it does not have, a text in a field for numbers, a stage of another pipeline | 400 VALIDATION_ERROR | [developers.hubspot.com](https://developers.hubspot.com/docs/api-reference/latest/crm/properties/guide) |
+| A second record with the same value in a property that is there once only | 409 CONFLICT | [developers.hubspot.com](https://developers.hubspot.com/docs/api-reference/latest/crm/properties/guide) |
+| A batch in which some records are not there | 207, with those that are | [developers.hubspot.com](https://developers.hubspot.com/docs/api-reference/error-handling) |
+| A search for something that is less than some moments old | 200, without it | [developers.hubspot.com](https://developers.hubspot.com/docs/api-reference/latest/crm/search-the-crm) |
+| More than five searches in a second, or 100 calls in ten seconds | 429 without Retry-After | [developers.hubspot.com](https://developers.hubspot.com/docs/developer-tooling/platform/usage-guidelines) |
+| A call when those of the day are used up | 429 with policyName DAILY | [developers.hubspot.com](https://developers.hubspot.com/docs/developer-tooling/platform/usage-guidelines) |
+| A webhook that answers no success, or not within five seconds | it comes again, ten times | [developers.hubspot.com](https://developers.hubspot.com/docs/api-reference/latest/webhooks/guide) |
+
+It does not play: other objects, such as products, quotes and objects of the company itself; associations with labels, and their change after a record is there; files, forms, marketing and workflows; the search with CONTAINS_TOKEN and BETWEEN, and its order by anything but the two times; what a user of an app on the level of a user may not see: every token sees the whole account; the signatures of the versions 1 and 2.
+
+It follows these documents, read on 2026-12-28: [developers.hubspot.com/docs/api-reference/latest/crm/understanding-the-crm](https://developers.hubspot.com/docs/api-reference/latest/crm/understanding-the-crm), [developers.hubspot.com/docs/api-reference/latest/crm/search-the-crm](https://developers.hubspot.com/docs/api-reference/latest/crm/search-the-crm), [developers.hubspot.com/docs/api-reference/latest/crm/properties/guide](https://developers.hubspot.com/docs/api-reference/latest/crm/properties/guide), [developers.hubspot.com/docs/api-reference/latest/crm/activities/notes/guide](https://developers.hubspot.com/docs/api-reference/latest/crm/activities/notes/guide), [developers.hubspot.com/docs/api-reference/latest/crm/pipelines/guide](https://developers.hubspot.com/docs/api-reference/latest/crm/pipelines/guide), [developers.hubspot.com/docs/api-reference/latest/conversations/conversations/guide](https://developers.hubspot.com/docs/api-reference/latest/conversations/conversations/guide), [developers.hubspot.com/docs/api-reference/latest/webhooks/guide](https://developers.hubspot.com/docs/api-reference/latest/webhooks/guide), [developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/oauth/working-with-oauth](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/oauth/working-with-oauth), [developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/request-validation](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/request-validation), [developers.hubspot.com/docs/developer-tooling/platform/usage-guidelines](https://developers.hubspot.com/docs/developer-tooling/platform/usage-guidelines).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/hubspot/app` | `{ "request_url": "http://127.0.0.1:…" }` says where the events go. An empty text: nowhere |
+| `POST /_dev/hubspot/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "ticket"?: "<number or subject>" }: the customer writes a mail, a new ticket or once more to one |
+| `POST /_dev/hubspot/change` | { "person": "mia", "ticket": "<number or subject>", "properties"?: { "hs_pipeline_stage": "4" }, "answer"?: "…", "note"?: "…" }: a colleague works in HubSpot |
+| `POST /_dev/hubspot/mark` | { "there": false }: whether an administrator has made the property nexgile_attempt |
+| `POST /_dev/hubspot/day` | { "calls": 0 }: so many calls are left today |
+| `POST /_dev/hubspot/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/hubspot/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
+| `POST /_dev/hubspot/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
 <!-- end of services -->
 
 ## What this does not prove

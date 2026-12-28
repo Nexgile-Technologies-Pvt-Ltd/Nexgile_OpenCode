@@ -134,7 +134,7 @@ bun run apps/agent-runtime/src/main.ts try-read --connection freight.yaml --read
 
 The first one names the skills of the card with their digests, what the settings say of each, and whether the signature is right. The second one shows everything about one skill. The third one asks: that begins a task over there. `try-read` keeps nothing, so a task that takes longer than `seconds` is given up.
 
-On your machine, `bun run agents:dev` starts a [made-up freight agent](made-up-apps.md#a2a-the-agent-of-another-company-and-an-assistant-that-asks-ours) that refuses what the protocol refuses, and can be told to ask back, to need days, to break off or to lie.
+On your machine, `bun run agents:dev` starts a [made-up freight agent](made-up-apps.md#a2a-the-agent-of-another-company-and-an-assistant-that-asks-ours) that refuses what the protocol refuses, and can be told to ask back, to need days, to break off or to lie. The [local stack](local-stack.md#an-agent-that-asks-the-agent-of-another-company) says how to ask it from a run in five minutes.
 
 For [tests of a package](tests.md), each test gets an agent of its own that begins with what the test says:
 
@@ -167,7 +167,7 @@ What another agent asks back goes to the operators when a step of the workflow h
 
 The Runtime speaks 1.0, and 0.3 with an agent that knows only that, over JSON-RPC and over HTTP with JSON. The third way, gRPC, is not spoken: an agent that offers nothing else is refused with that reason. The card says which way is taken, and the first one on it that the Runtime knows is used. An agent that requires an extension of the protocol is refused with its name.
 
-It was tried with made-up agents, and not yet with one of another company.
+It was tried with made-up agents, and with small ones that were made with the protocol's own kits: JavaScript 1.3, and Python 0.3, 1.0 and 1.4. Nobody has tried it yet with an agent that another company runs.
 
 ## Behind it
 

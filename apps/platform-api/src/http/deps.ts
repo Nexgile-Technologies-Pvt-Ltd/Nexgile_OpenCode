@@ -371,6 +371,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
       now,
       enabled: (orgId) => flags.isEnabled(STUDIO_FLAG, { orgId }),
+      takesCases: (orgId) => flags.isEnabled('studio.gaps.qua', { orgId }),
       releases: RELEASES,
       rules: rulesForRuntimes(orgRulesHold(flags)),
       contentRules: contentRulesForRuntimes({ decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), isOn: (orgId) => flags.isEnabled('studio.gaps.saf', { orgId }) }),

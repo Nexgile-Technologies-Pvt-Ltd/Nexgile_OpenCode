@@ -1,4 +1,4 @@
-import { useContext } from 'react'
+import { useContext, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { OpenPagesContext } from '../areas/places'
 import { matchSpecsRoute } from '../paths'
@@ -8,7 +8,7 @@ interface SpecsSubNavProps {
   name: 'feedback' | 'tests' | 'programme' | 'points' | 'old-specs' | 'requirements'
   label: string
   current: string | null
-  links: readonly { id: string; label: string; href: string; icon: LucideIcon }[]
+  links: readonly { id: string; label: string; href: string; icon: LucideIcon; /** After its name: how many wait there. */ count?: ReactNode }[]
 }
 
 /** The page an address of the project leads to: what is after `/o/<slug>/specs/`, without its question. */
@@ -22,7 +22,7 @@ export function SpecsSubNav({ name, label, current, links: all }: SpecsSubNavPro
   return (
     <nav aria-label={label} className="w-full min-w-0 sm:w-auto" {...{ [`data-${name}-nav`]: '' }}>
       <ul role="list" data-specs-segments="standard" className="grid w-full grid-cols-[repeat(auto-fit,minmax(min(7rem,100%),1fr))] gap-1 border border-border bg-sunken sm:inline-flex sm:w-auto sm:max-w-full sm:flex-wrap">
-        {links.map(({ id, label, href, icon: Icon }) => (
+        {links.map(({ id, label, href, icon: Icon, count }) => (
           <li key={id} className="min-w-0">
             <ShellLink
               href={href}
@@ -32,6 +32,7 @@ export function SpecsSubNav({ name, label, current, links: all }: SpecsSubNavPro
             >
               <Icon aria-hidden="true" className="size-4 shrink-0" />
               <span className="min-w-0">{label}</span>
+              {count}
             </ShellLink>
           </li>
         ))}

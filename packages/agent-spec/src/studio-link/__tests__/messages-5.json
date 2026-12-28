@@ -1,0 +1,11 @@
+{
+  "order": {
+    "do": "try", "id": "0194b6a2-0000-7000-8000-0000000000f5", "link": 5, "area": "sales-tests",
+    "start": { "workflow": "refund-a-complaint" },
+    "input": { "letter": "Please pay back 50.00 EUR." },
+    "pins": {
+      "steps": [{ "step": "read-the-letter", "output": { "amount": "50.00" } }, { "step": "pay>check/2", "output": null }],
+      "reads": [{ "read": "list-invoices", "output": [{ "number": "R-1", "total": "120.00" }] }]
+    }
+  }
+}

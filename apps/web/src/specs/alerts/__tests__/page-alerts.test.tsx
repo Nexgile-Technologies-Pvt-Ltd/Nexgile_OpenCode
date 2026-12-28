@@ -8,7 +8,7 @@ import { PAGE_ALERT_KINDS, PAGE_ALERT_REASONS, PageAlert, type HiddenPageAlert, 
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { SENTENCE_LIMIT, TITLE_LIMIT } from '../../components/piece-text'
-import { DocumentAlertsView, STOPS_THE_PERSON, type DocumentAlert } from '../../editor/DocumentAlerts'
+import { DocumentAlertsView, newWords, STOPS_THE_PERSON, type DocumentAlert } from '../../editor/DocumentAlerts'
 import { PageList } from '../../editor/page-list'
 import { alertHref, alertOf, asksForChanges, docChangesHref, docVersionOf } from '../../paths'
 import { PutAsideList } from '../PutAside'
@@ -155,7 +155,7 @@ describe('the cards', () => {
 
   test('0, 1, 2, 3 and 9 of them: two are drawn, and a button says how many more there are', () => {
     const many = (n: number) => drawn(Array.from({ length: n }, (_, i) => card(i, 60 - i)))
-    expect(many(0)).toBe('')
+    expect([textOf(many(0)), many(0).includes('<section')]).toEqual(['', false])
     expect([1, 2, 3, 9].map((n) => [ids(many(n)).length, /data-document-alerts-more="(\d+)"/.exec(many(n))?.[1]])).toEqual([[1, undefined], [2, undefined], [2, '1'], [2, '7']])
     expect(textOf(many(9))).toContain('7 more')
   })
@@ -168,7 +168,7 @@ describe('the cards', () => {
     expect(textOf(drawn([card(1, 64)], true))).toContain('1 thing needs you')
     // nothing to fold: no line
     expect(drawn([card(3, STOPS_THE_PERSON)], true)).not.toContain('data-document-alerts-folded')
-    expect(drawn([], true)).toBe('')
+    expect(textOf(drawn([], true))).toBe('')
   })
 
   test('a line for what went wrong is no card: it is not counted, and it says nothing of "no problems"', () => {
@@ -178,6 +178,21 @@ describe('the cards', () => {
     expect(alone).not.toContain('data-alert-card')
     expect(textOf(alone)).toBe('What is open on this page could not be read. Try again')
     expect(ids(drawn([card(1, 64), card(2, 63), line]))).toEqual(['card-1', 'card-2', 'card-9'])
+  })
+
+  test('a screen reader hears of a card once: not when it is unfolded again, but when its words are others, or when it went and is back', () => {
+    const known = new Map<string, string>()
+    const say = (...all: Array<[string, string, boolean]>) => newWords(known, all)
+    expect(say()).toBe('')
+    expect(say(['flags', '1 open flag', true], ['untested', '3 criteria', true])).toBe('1 open flag. 3 criteria')
+    expect(say(['flags', '1 open flag', true], ['untested', '3 criteria', true])).toBeNull()
+    // folded while the agent works, then unfolded
+    expect([say(['flags', '1 open flag', false], ['untested', '3 criteria', false]), say(['flags', '1 open flag', true], ['untested', '3 criteria', true])]).toEqual([null, null])
+    // one that lies behind "1 more" is said when it comes out
+    expect([say(['flags', '2 open flags', true], ['source', 'A source', false]), say(['flags', '2 open flags', true], ['source', 'A source', true])]).toEqual(['2 open flags', 'A source'])
+    expect([say(['source', 'A source', true]), say(['flags', '2 open flags', true], ['source', 'A source', true])]).toEqual([null, '2 open flags'])
+    // another page has the same words: nothing is left of the one before
+    expect([say(), say(['source', 'A source', true])]).toEqual(['', 'A source'])
   })
 
   test('"Not now" is a button with a list of reasons, named after its card; a problem is said on the card', () => {

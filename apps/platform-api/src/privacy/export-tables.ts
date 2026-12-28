@@ -563,6 +563,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     studio_map_decisions: ['org_id', 'project_id', 'kind', 'entry_id', 'decision', 'person_id', 'decided_at', 'note', 'version'],
     // studio-test-decisions.json (EVL-4): in which settled cases the person said who was right
     studio_test_cases: ['org_id', 'project_id', 'case_id', 'who_was_right', 'decided_by', 'decided_at', 'note'],
+    // studio-case-tests.json (QUA-3): which tests of real cases the person took over or declined
+    studio_case_tests: ['org_id', 'id', 'project_id', 'title', 'state', 'decided_by', 'decided_at', 'project_version'],
     // studio-releases.json (STU-8): the releases that the person asked for, approved or refused, published or took back
     studio_releases: ['org_id', 'project_id', 'package', 'version', 'for_tests', 'asked_by', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'published_by', 'published_at', 'taken_back_by', 'taken_back_at', 'taken_back_words'],
     // studio-store.json (#1775): what the person put in the app store, and about which of its versions they decided

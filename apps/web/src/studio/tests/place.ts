@@ -4,10 +4,10 @@
 export const CASE_LISTS = ['open', 'ready', 'locked', 'left_out'] as const
 export type CaseList = (typeof CASE_LISTS)[number]
 
-/** `new`: a new set. `edit`: its title and its owner. `file`: a file with cases. `judges`: who says whether an answer is good (QUA-1). */
-const PAGES = ['new', 'edit', 'file', 'judges'] as const
+/** `new`: a new set. `edit`: its title and its owner. `file`: a file with cases. `judges`: who says whether an answer is good (QUA-1). `proposed`: tests from real cases (QUA-3). */
+const PAGES = ['new', 'edit', 'file', 'judges', 'proposed'] as const
 /** They belong to no set. */
-const WITHOUT_SET: readonly TestsPage[] = ['new', 'judges']
+const WITHOUT_SET: readonly TestsPage[] = ['new', 'judges', 'proposed']
 export type TestsPage = (typeof PAGES)[number]
 
 export interface TestsPlace {
@@ -22,6 +22,8 @@ export interface TestsPlace {
   file: string | null
   /** The judges of the project, and not those of the library. */
   isProject: boolean
+  /** The test from a real case that is open. */
+  proposal: string | null
 }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -40,11 +42,12 @@ export function placeOf(search: string): TestsPlace {
   return {
     set, page: page !== null && WITHOUT_SET.includes(page) === (set === null) ? page : null, list: set === null ? null : among(query.get('cases'), CASE_LISTS), search: set === null ? '' : (query.get('search')?.slice(0, 200) ?? ''),
     judge, file: judge === null ? named('file') : null, isProject: isJudges && query.get('of') === 'project',
+    proposal: page === 'proposed' && set === null && UUID.test(query.get('proposal') ?? '') ? query.get('proposal')!.toLowerCase() : null,
   }
 }
 
 /** The query of the address, for `studioProjectPath`. */
-export const queryOf = ({ set = null, page = null, list = null, search = '', judge = null, file = null, isProject = false }: Partial<TestsPlace>): Record<string, string | null> => ({ set, page, cases: list, search: search.trim() || null, of: isProject ? 'project' : null, judge, file })
+export const queryOf = ({ set = null, page = null, list = null, search = '', judge = null, file = null, isProject = false, proposal = null }: Partial<TestsPlace>): Record<string, string | null> => ({ set, page, cases: list, search: search.trim() || null, of: isProject ? 'project' : null, judge, file, proposal })
 
 /** What the service is asked for. */
 export const LIST_QUERY: Readonly<Record<CaseList, { state?: 'open' | 'ready' | 'left_out'; locked?: 'true' | 'false' }>> = {

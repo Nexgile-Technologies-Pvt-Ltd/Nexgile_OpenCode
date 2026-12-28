@@ -59,7 +59,7 @@ export interface SqlConnector extends ToolConnector {
    * The test of a connection, one line for each question: is the server there, is its certificate right, does it take the account, can the
    * account read, and is a write refused. For the page of an administrator, before a connection is kept, and for the command line.
    */
-  test(asked: Pick<TestAsked, 'areaId' | 'connection'>): Promise<ConnectionTest>
+  test(asked: Pick<TestAsked, 'areaId' | 'connection' | 'byItself'>): Promise<ConnectionTest>
   /** For the watch: what the database says now about the tables, columns and queries that entries of the map rest on. No row is read. */
   look(areaId: string, connection: string, questions: DatabaseQuestions, signal?: AbortSignal): Promise<DatabaseLook>
   /**
@@ -222,10 +222,10 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     }
   }
 
-  async function test(areaId: string, name: string): Promise<ConnectionTest> {
+  async function test(areaId: string, name: string, mayWrite: boolean): Promise<ConnectionTest> {
     try {
       const { settings, secret, secrets, old } = await settingsOf(areaId, name)
-      const result = await testConnection(settings, secret, aroundOf(areaId), old && (async () => ({ works: await takesSecret(settings, old.secret, aroundOf(areaId)), until: old.from.until ?? null })))
+      const result = await testConnection(settings, secret, aroundOf(areaId), { old: old && (async () => ({ works: await takesSecret(settings, old.secret, aroundOf(areaId)), until: old.from.until ?? null })), mayWrite })
       const { message } = result
       return { ...result, ...(message !== undefined && { message: withoutSecrets(message, secrets) }), steps: result.steps.map((step) => ({ ...step, message: withoutSecrets(step.message, secrets) })) }
     } catch (error) {
@@ -259,9 +259,9 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         throw error
       }
     },
-    test({ areaId, connection: name }) {
-      const key = JSON.stringify([areaId, name])
-      const running = tests.get(key) ?? test(areaId, name).finally(() => tests.delete(key))
+    test({ areaId, connection: name, byItself = false }) {
+      const key = JSON.stringify([areaId, name, byItself])
+      const running = tests.get(key) ?? test(areaId, name, !byItself).finally(() => tests.delete(key))
       tests.set(key, running)
       return running
     },

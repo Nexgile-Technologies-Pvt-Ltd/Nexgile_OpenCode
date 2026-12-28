@@ -75,6 +75,7 @@ export interface ApiRoutes {
         sees: {
           starts: boolean
           runs: boolean
+          bases?: boolean
         }
         features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
       }>
@@ -513,6 +514,18 @@ export interface ApiRoutes {
           fields: Record<string, string>
           isMadeUp: boolean
         }
+        lastTest?: {
+          ok: boolean
+          code?: string
+          at: string
+          by: {
+            id: string
+            name: string | null
+          } | null
+          goodAt: string | null
+          refusedSince: string | null
+        } | null
+        waiting?: number
       }>
       unused: Array<{
         changedBy: {
@@ -649,6 +662,33 @@ export interface ApiRoutes {
       endsAt: string | null
       oldUntil: string | null
       mayGoOn: boolean
+      lastTest: {
+        ok: boolean
+        version: string | null
+        steps: Array<{
+          question: "reached" | "certificate" | "sign_in" | "can_read" | "no_write"
+          state: "yes" | "no" | "not_tested"
+          code?: string
+          message: string
+          ms?: number
+          count?: number
+        }>
+        warnings: Array<string>
+        code?: string
+        message?: string
+        old?: {
+          works: boolean
+          until: string | null
+        }
+        at: string
+        by: {
+          id: string
+          name: string | null
+        } | null
+        goodAt: string | null
+        refusedSince: string | null
+      } | null
+      waiting: number
       timeZone: string
     }
   }
@@ -1308,6 +1348,33 @@ export interface ApiRoutes {
       endsAt: string | null
       oldUntil: string | null
       mayGoOn: boolean
+      lastTest: {
+        ok: boolean
+        version: string | null
+        steps: Array<{
+          question: "reached" | "certificate" | "sign_in" | "can_read" | "no_write"
+          state: "yes" | "no" | "not_tested"
+          code?: string
+          message: string
+          ms?: number
+          count?: number
+        }>
+        warnings: Array<string>
+        code?: string
+        message?: string
+        old?: {
+          works: boolean
+          until: string | null
+        }
+        at: string
+        by: {
+          id: string
+          name: string | null
+        } | null
+        goodAt: string | null
+        refusedSince: string | null
+      } | null
+      waiting: number
       timeZone: string
     }
   }
@@ -4434,6 +4501,7 @@ export interface ApiRoutes {
         }
         madeAt: string
         changedAt: string
+        seen: string
       }>
       mayMake: boolean
     }
@@ -4494,6 +4562,7 @@ export interface ApiRoutes {
       }
       madeAt: string
       changedAt: string
+      seen: string
     }
   }
   /** One knowledge base: who may do what with it, how much is in it, and which agents and workflows search in it. */
@@ -4542,6 +4611,7 @@ export interface ApiRoutes {
       }
       madeAt: string
       changedAt: string
+      seen: string
       timeZone: string
     }
   }
@@ -4562,6 +4632,7 @@ export interface ApiRoutes {
       needsApproval?: boolean
       forTests?: boolean
       keepDays?: number
+      seen?: string
     }
     answer: {
       id: string
@@ -4601,6 +4672,7 @@ export interface ApiRoutes {
       }
       madeAt: string
       changedAt: string
+      seen: string
     }
   }
   /** Deletes a knowledge base with all of its documents, files and versions. For its owner and an administrator. While an agent or a workflow searches in it, it is refused, and the answer names them. */
@@ -4709,7 +4781,7 @@ export interface ApiRoutes {
       waiting: number
     }
   }
-  /** One document with its text, as agents get it, in the version that answers or in an older one. For whoever searches in the base and may read this document. */
+  /** One document with its text, as agents get it, in the version that answers or in an older one. For whoever searches in the base and may read this document, and without its text for whoever changes documents. */
   'knowledge_bases.document': {
     params: {
       area: string
@@ -4743,8 +4815,12 @@ export interface ApiRoutes {
       texts: Array<{
         place: string
         text: string
-      }>
+      }> | null
       hasFile: boolean
+      people?: Array<{
+        id: string
+        name: string | null
+      }>
     }
   }
   /** Takes a document out of every version for ever, with its files: what must not be kept, such as the data of a person. To take it out of the next version only, send a change with `remove`. For the owner and an administrator. */
@@ -5027,8 +5103,21 @@ export interface ApiRoutes {
         message: string
         change: number
         at: string
+        isThere: boolean
       }>
     }
+  }
+  /** Takes a document off the list of those that nobody could read, or all of them when no name is said. No document changes by it: an older text of the same one stays. For whoever changes documents. */
+  'knowledge_bases.forget_unreadable': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      name?: string
+    }
+    body: undefined
+    answer: null
   }
   /** The versions of a knowledge base, the newest first: what each changed, who made it, since when it answered, and what its owner said. */
   'knowledge_bases.versions': {
@@ -8578,7 +8667,7 @@ export interface ApiRoutes {
         deadlineAt: string | null
         costUsd: string
         waitsFor: Array<{
-          about: "approval" | "question" | "event" | "time" | "worker" | "agent"
+          about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection"
           id: string
           role: string | null
           people: Array<string>
@@ -8636,7 +8725,7 @@ export interface ApiRoutes {
       deadlineAt: string | null
       costUsd: string
       waitsFor: Array<{
-        about: "approval" | "question" | "event" | "time" | "worker" | "agent"
+        about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection"
         id: string
         role: string | null
         people: Array<string>
@@ -11985,6 +12074,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'knowledge_bases.changes': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/changes', roles: ['*'] },
   'knowledge_bases.get_change': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/changes/{change}', roles: ['*'] },
   'knowledge_bases.unreadable': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/unreadable', roles: ['*'] },
+  'knowledge_bases.forget_unreadable': { method: 'DELETE', path: '/api/v1/areas/{area}/knowledge-bases/{base}/unreadable', roles: ['*'] },
   'knowledge_bases.versions': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/versions', roles: ['*'] },
   'knowledge_bases.compare': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/compare', roles: ['*'] },
   'knowledge_bases.approve': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/approve', roles: ['*'] },

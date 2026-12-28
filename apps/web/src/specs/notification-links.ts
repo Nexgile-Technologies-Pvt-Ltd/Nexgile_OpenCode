@@ -27,6 +27,8 @@
  * - rules to check (RUL-3, `specs.rule_checks.*`): the person's queue, `/o/<slug>/specs/<KEY>/checks`;
  * - rules of a sample to grade (OLD-5, `specs.rule_samples.asked`): the step Experts of the old system, `/o/<slug>/specs/<KEY>/
  *   old-system?system=<id>&step=experts`, or of the project's first one without a usable id;
+ * - the files of a published old system (OLD-7, `specs.old_system_files.*`): the step that gives them, `/o/<slug>/specs/<KEY>/old-system?
+ *   system=<id>&step=publish`, or that of the project's first one without a usable id;
  * - a drop of a parity plan to agree to (RPL-1, `specs.parity.asked`): the plan with what waits, `/o/<slug>/specs/<KEY>/
  *   parity?plan=<id>&show=waiting`, or the project's parity plans without a usable id;
  * - security finding types (IMP-10, `specs.security_finding.*`): the finding, `/o/<slug>/specs/<KEY>/security/<id>`, or
@@ -41,13 +43,13 @@
  * - The types of a made file (SGN-3, `specs.document_file.*`): the file's page, `/o/<slug>/specs/<KEY>/files/<fileId>`;
  * - urgent fix types (IMP-5, `specs.urgent_fix.*`): the fix, `/o/<slug>/specs/<KEY>/urgent-fixes/<id>`; the weekly one,
  *   or without a usable id, the project's urgent fixes that are overdue;
- * - new code types (RPO-8, `specs.new_code.*`): the list on the project's Design page, `/o/<slug>/specs/<KEY>/design#new-code`;
+ * - new code types (RPO-8, `specs.new_code.*`): the list on the project's Design page, `/o/<slug>/specs/<KEY>/design?view=text#new-code`;
  * - fixes on release branches (RPO-14, `specs.release_fixes.*`): the list on the project's Releases page,
  *   `/o/<slug>/specs/<KEY>/releases#release-fixes`;
  * - proposed automations (LRN-5, `specs.skill_proposal.*`): the proposal beside the project's Automations page,
  *   `/o/<slug>/specs/<KEY>/automations?sheet=proposal:<id>`;
- * - differences between code and documents (DFT-1, `specs.drift.*`): the one that waits, `/o/<slug>/specs/<KEY>/differences/<n>`, or the project's
- *   home when there are several;
+ * - differences between code and documents (DFT-1, `specs.drift.*`): the one that waits, `/o/<slug>/specs/<KEY>/differences/<n>`, or the list
+ *   of those that wait for the person when there are several; for somebody who may not answer any more, all that wait;
  * - long recovery runs (RPO-7.3, `specs.recovery_run.*`): the run, `/o/<slug>/specs/<KEY>/recovery?run=<id>`, or without a
  *   usable id the project's newest;
  * - document source types (SRC-5, `specs.knowledge_source.*`): the sources on the project's Knowledge page, or in the
@@ -78,7 +80,7 @@
 import { PAGE_ALERT_KINDS } from '@nexgile/platform-client'
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { alertHref, automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, differencePath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
+import { alertHref, automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, differencePath, differencesPath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
 import { memberQuestionsPath } from '../guest/paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
@@ -165,6 +167,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     const systemId = payloadString(item, 'systemId')
     return `${oldSystemPath(org.slug, key)}?${systemId && isDocumentId(systemId) ? `system=${systemId.toLowerCase()}&` : ''}step=experts`
   }
+  // OLD-7: the files of an old system are ready, or could not be made
+  if (item.type.startsWith('specs.old_system_files.')) {
+    const systemId = payloadString(item, 'systemId')
+    return `${oldSystemPath(org.slug, key)}?${systemId && isDocumentId(systemId) ? `system=${systemId.toLowerCase()}&` : ''}step=publish`
+  }
   // RUL-5: questions that wait for the recipient; one whose questions are all answered, for who asked
   if (item.type === 'specs.expert_interview.done') {
     const interviewId = payloadString(item, 'interviewId')
@@ -233,7 +240,8 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   // DFT-1: places where code and documents say different things
   if (item.type.startsWith('specs.drift.')) {
     const number = item.payload?.number
-    return typeof number === 'number' && Number.isSafeInteger(number) && number > 0 ? differencePath(org.slug, key, number) : home
+    if (typeof number === 'number' && Number.isSafeInteger(number) && number > 0) return differencePath(org.slug, key, number)
+    return differencesPath(org.slug, key, item.type === 'specs.drift.differences_waiting' ? '?show=mine' : '')
   }
   // RPO-7.3: a long run whose areas are ready, or that paused or ended
   if (item.type.startsWith('specs.recovery_run.')) {

@@ -14,7 +14,7 @@ import { newRulesKey, rulesFile } from '@nexgile/agent-runtime/organization-rule
 import { COMPANY_SECRET, companyServer, KNOWN, MADE_UP_AWS, MADE_UP_KEY, opaServer, startContentVendors } from '@nexgile/agent-runtime/testing'
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { testClamd } from '@nexgile/agent-runtime/files/testing'
-import type { GivenDocument } from '@nexgile/agent-runtime/knowledge-bases'
+import { fillBase, type GivenDocument } from '@nexgile/agent-runtime/knowledge-bases'
 import { sealSetting, settingDigest } from '@nexgile/agent-runtime/area-settings'
 import { madeUpPart } from '@nexgile/agent-runtime/releases/testing'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
@@ -22,7 +22,7 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import { readPublicKey } from '@nexgile/agent-spec/release'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
-import { startAzure, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
+import { startAzure, startEmbeddingVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { activateRelease, addApproval, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdSettings, linkChannelPerson, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
 import { DEV_ENTRA, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TODOIST, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, PEOPLE, slackUser, startFakeApps, type World } from '../../../../infra/dev/fake-apps.ts'
 import { startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys } from '../../../../infra/dev/fake-business.ts'
@@ -270,7 +270,8 @@ for (const [area, is] of Object.entries(QUALITY_AREAS)) MODEL_AREAS[area] = { is
 /** Where the settings file alone says the models, or what is judged. */
 const WITHOUT_SETTINGS = ['loom', 'sonata']
 BOOKING_AREAS.push(...Object.keys(MODEL_AREAS))
-const MODEL_CONNECTIONS = `    letters: { kind: openai-compatible, address: '${quality.writer.url}', key: none }
+const MODEL_CONNECTIONS = (): string => `    meanings: { kind: openai-compatible, address: '${holdable.url.origin}/v1', key: { env: MEANING_KEY } }
+    letters: { kind: openai-compatible, address: '${quality.writer.url}', key: none }
     judges: { kind: openai-compatible, address: '${quality.judge.url}', key: none }
     azure: { kind: azure-openai, address: '${models.address}', key: { env: MADE_UP_MODELS }, labels: [eu, no-training] }
     bedrock: { kind: amazon-bedrock, region: eu-central-1, address: '${models.address}', access: { key: { env: MADE_UP_MODELS } }, labels: [eu] }
@@ -308,9 +309,22 @@ const appsIn = (area: string): string => {
     todoist('few', 'key', 'TODOIST_KEY', `, actions: [find-tasks, make-task], only: { make-task: { project: [6XGgm6PHrGgMpCFX] } }`),
   ].join('')
 }
-// and those of the knowledge bases (#1995)
-const BASE_AREAS = ['scriptorium']
+// and those of the knowledge bases (#1995): one without a model for the meaning, one with it, one that is empty, and one that is full of them (KBS-3)
+const BASE_AREAS = ['scriptorium', 'papyrus', 'parchment', 'vellum']
 BOOKING_AREAS.push(...BASE_AREAS)
+const embeddings = startEmbeddingVendors()
+/** The model of `papyrus` makes no vector while a test holds it. */
+const meaning = { isHeld: false }
+const holdable = Bun.serve({
+  port: 0,
+  hostname: '127.0.0.1',
+  async fetch(request) {
+    if (meaning.isHeld) return Response.json({ error: { code: 'busy' } }, { status: 503 })
+    const answer = await fetch(`${embeddings.address}${new URL(request.url).pathname}`, { method: request.method, headers: request.headers, body: await request.arrayBuffer() })
+    return new Response(await answer.arrayBuffer(), { status: answer.status, headers: { 'content-type': 'application/json' } })
+  },
+})
+MODEL_AREAS.papyrus = { roles: "{ main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } }, embedding: { connection: meanings, model: text-embedding-3-small, dimensions: 256 } }" }
 // and those whose workflows keep something between their runs (#2084): for all tests, for a thousand values, and where nothing is kept
 const KEPT_AREAS = ['mailroom', 'archive', 'pantry']
 BOOKING_AREAS.push(...KEPT_AREAS)
@@ -382,7 +396,7 @@ const CLINIC = `  clinic:
 /** Beside the model that `withLedgerly` gives to `finance`. */
 const withBookings = (text: string): string =>
   `${text
-    .replace(/^models:\n {2}connections:\n/m, `$&    own: { kind: openai-compatible, address: '${bookings.origin}/v1', key: none }\n${desk.connection}${MODEL_CONNECTIONS}`)
+    .replace(/^models:\n {2}connections:\n/m, `$&    own: { kind: openai-compatible, address: '${bookings.origin}/v1', key: none }\n${desk.connection}${MODEL_CONNECTIONS()}`)
     .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n${THOUSAND_PROVIDERS}$&${BOOKING_AREAS.map((id) => WITH_DESK.includes(id) ? `    ${id}: ${desk.models()}\n` : MODEL_AREAS[id] ? `    ${id}: ${MODEL_AREAS[id].roles}\n` : `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}releases: { keys: [{ name: Test, publicKey: { file: ./release-key.pem } }, { name: Organization, publicKey: ${JSON.stringify(rulesKey.trusted.public_key)} }] }\nnetwork: { noProxy: [127.0.0.1], insideHosts: [.acme.test] }\n${boxes.settings}`
 
 /** What `starts` adds for a workflow that reads with the access of a person. */
@@ -453,7 +467,7 @@ Object.assign(installation.env, boxes.env, { CHECK_SECRET: COMPANY_SECRET })
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, ...cloud.appEnv, MADE_UP_MODELS: 'made-up' }, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), callsWith: programAt, channels, consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
+  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, ...cloud.appEnv, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key' }, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), callsWith: programAt, channels, consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
 }
 await start()
 
@@ -588,14 +602,50 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async runWithRounds(options) {
     return drawnOnce(JSON.stringify(options), async () => ({ runId: await runWithRounds(program!, installation.owner, options) }))
   },
-  /** A knowledge base with a version for each of `changes`. The people of `searchers` may read in it. */
-  async base({ area, id, changes, needsApproval = false, searchers = [] }: { area: string; id: string; changes: Array<Array<Omit<GivenDocument, 'changedOn'> & { changedOn?: string }>>; needsApproval?: boolean; searchers?: string[] }) {
+  /** A knowledge base with a version for each of `changes`. The people of `searchers` may read in it. `more`: other settings of it. */
+  async base({ area, id, changes, needsApproval = false, searchers = [], ...more }: { area: string; id: string; changes: Array<Array<Omit<GivenDocument, 'changedOn'> & { changedOn?: string }>>; needsApproval?: boolean; searchers?: string[]; title?: string; about?: string; owner?: string; editors?: string[]; agents?: string[] }) {
     const { bases } = program!.runtime
-    await bases.make(area, BASE_OWNER, { id, title: 'Refund rules', about: '', owner: 'administrator', editors: [], searchers, agents: ['*'], needsApproval, forTests: false, keepDays: 365 })
+    await bases.make(area, BASE_OWNER, { id, title: 'Refund rules', about: '', owner: 'administrator', editors: [], searchers, agents: ['*'], needsApproval, forTests: false, keepDays: 365, ...more })
     for (const put of changes) {
       const { endedAt } = await bases.whenRead(area, BASE_OWNER, id, await bases.change(area, BASE_OWNER, id, { put: put.map(({ changedOn, ...one }) => ({ ...one, ...(changedOn !== undefined && { changedOn: new Date(changedOn) }) })) }), 20_000)
       if (!endedAt) throw new Error('Nobody has read the documents.')
     }
+    return {}
+  },
+  /** So many knowledge bases, with nothing in them. */
+  async bases({ area, count }: { area: string; count: number }) {
+    return drawnOnce(`bases of ${area}`, async () => {
+      for (let i = 1; i <= count; i++) {
+        await program!.runtime.bases.make(area, BASE_OWNER, { id: `base-${i}`, title: `Knowledge base ${String(i).padStart(3, '0')}`, about: '', owner: i % 2 === 0 ? 'librarian' : 'administrator', editors: [], searchers: ['support'], agents: ['*'], needsApproval: false, forTests: false, keepDays: 365 })
+      }
+      return {}
+    })
+  },
+  /** A knowledge base with so many documents, which are there at once. */
+  async filledBase({ area, id, count }: { area: string; id: string; count: number }) {
+    const documents = Array.from({ length: count }, (_, i) => ({ name: `rules/${String(i + 1).padStart(5, '0')}.md`, title: `Rule ${i + 1}`, text: `# Rule ${i + 1}\n\nThe limit of the rule is ${i + 1} euros.`, changedOn: null, readers: null, fields: {} }))
+    await program!.runtime.store.inArea(area, (tx) => fillBase(tx, { id, title: 'All rules', about: '', owner: 'administrator', editors: [], searchers: ['support'], agents: ['*'], needsApproval: false, forTests: false, keepDays: 365, documents, until: '2099-01-01', by: 'test' }, new Date()))
+    return {}
+  },
+  /** A base with so many documents, written in one statement each: `folder-0/rule-000100.pdf` and on, a hundred folders, each third one a PDF, each fiftieth read in part, each tenth only for the role `clerk`. */
+  async largeBase({ area, id, count }: { area: string; id: string; count: number }) {
+    await DEEDS.filledBase!({ area, id, count: 1 })
+    await installation.owner.begin(async (sql) => {
+      const [base] = await sql`select shelf_id::text as shelf from knowledge_bases where area_id = ${area} and id = ${id}`
+      const shelf: string = base.shelf
+      await sql`insert into search_documents (area_id, id, shelf_id, name, title, digest, parts, words, editions, about, readers)
+        select ${area}, gen_random_uuid(), ${shelf}::uuid, 'folder-' || (i % 100) || '/rule-' || lpad(i::text, 6, '0') || '.pdf', 'Rule ' || i, md5(i::text), 1, 10, int4multirange(int4range(1, null)),
+          jsonb_build_object('address', null, 'changedAt', null, 'version', '1', 'notes', '[]'::jsonb, 'noticed', null, 'isInPart', i % 50 = 0, 'file', null, 'type', case when i % 3 = 0 then 'application/pdf' else 'text/markdown' end, 'bytes', 100, 'source', null, 'fields', '{}'::jsonb, 'set', '{}'::jsonb),
+          case when i % 10 = 0 then array['role:clerk'] end from generate_series(1, ${count - 1}::int) i`
+      await sql`insert into search_parts (area_id, document_id, number, shelf_id, length, place, text, words)
+        select ${area}, id, 1, shelf_id, 10, '', 'The refund for ' || title, to_tsvector('simple', title) from search_documents where shelf_id = ${shelf}::uuid and name like 'folder-%'`
+      await sql`update knowledge_versions set added = ${count}, documents = ${count}, parts = ${count} where area_id = ${area} and base_id = ${id}`
+    })
+    await installation.owner`analyze search_documents, search_parts`
+  },
+  /** The model for the meaning answers nothing until this is said again with `false`, so an index of `papyrus` that is being made is not finished. */
+  async holdMeaning({ isHeld }: { isHeld: boolean }) {
+    meaning.isHeld = isHeld
     return {}
   },
   /** More events of a run, and its end when `to` names one. */
@@ -1404,6 +1454,8 @@ for await (const _ of Bun.stdin.stream()) {
 await control.stop(true)
 await installation.drop()
 await service.close()
+await holdable.stop(true)
+await embeddings.close()
 await collector.stop(true)
 await bookings.stop()
 await repairBooks.stop()

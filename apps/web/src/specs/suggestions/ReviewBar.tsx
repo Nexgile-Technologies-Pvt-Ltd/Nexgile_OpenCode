@@ -42,6 +42,8 @@ import {
   currentIndex,
   describeForReview,
   documentName,
+  filtersKeyOf,
+  isFiltered,
   nextDocumentHref,
   optionsWithChosen,
   pendingDocumentsQuery,
@@ -106,6 +108,7 @@ export interface ReviewBarViewProps {
   onFilter(filter: PanelFilter): void
   onClearChat(): void
   onClearDrift(): void
+  onClearJob(): void
   onNextDocument(): void
   onRetry(): void
 }
@@ -148,7 +151,7 @@ export function ReviewBarView(props: ReviewBarViewProps) {
   const { t } = useTranslation()
   const empty = props.index < 0
   const position = empty ? 0 : props.index + 1
-  const filtered = props.filters.author !== null || props.filters.source !== null || props.filters.chat !== null || props.filters.drift !== null
+  const filtered = isFiltered(props.filters)
   const complete = empty && props.total === 0 && props.hidden === 0 && !filtered
   const noNext = props.next?.status === 'none' && (
     <span className="block text-label-sm text-foreground/70" data-review-no-next="">
@@ -270,6 +273,14 @@ export function ReviewBarView(props: ReviewBarViewProps) {
               </SecondaryButton>
             </span>
           )}
+          {props.filters.job !== null && (
+            <span className="flex items-center gap-1 text-label-sm" data-review-job={props.filters.job}>
+              <span>{t('specs.suggestions.review.jobOnly')}</span>
+              <SecondaryButton className="h-6 px-1.5 text-label-sm" onClick={props.onClearJob} data-review-job-clear="">
+                {t('specs.suggestions.panel.showAll')}
+              </SecondaryButton>
+            </span>
+          )}
         </div>
       )}
       {props.lockedFile && props.confirming && (
@@ -387,7 +398,7 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
 
   // shown while the document has suggestions, or the address names a filter (Next document's page), and from then on until
   // the document is approved
-  const filtered = filters.author !== null || filters.source !== null || filters.chat !== null || filters.drift !== null
+  const filtered = isFiltered(filters)
   const [shownOnce, setShownOnce] = useState(false)
   const visible = marks.size > 0 || filtered || (shownOnce && !ctx.locked)
   if (visible && !shownOnce) setShownOnce(true)
@@ -519,7 +530,7 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
     return p ? { orgSlug: p.orgSlug, projectKey: p.key } : null
   }, [])
   const nextAllowed = !ctx.shared && !ctx.part && place !== null
-  const filtersKey = `${filters.author}|${filters.source}|${filters.chat}|${filters.drift}`
+  const filtersKey = filtersKeyOf(filters)
   const [next, setNext] = useState<(NextDocumentState & { under: string }) | null>(null)
   const [nextBusy, setNextBusy] = useState(false)
   const readNext = useCallback(
@@ -679,6 +690,7 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
         }}
         onClearChat={() => review.store.set({ chat: null })}
         onClearDrift={() => review.store.set({ drift: null })}
+        onClearJob={() => review.store.set({ job: null })}
         onNextDocument={goNext}
         onRetry={() => error?.retry?.()}
       />

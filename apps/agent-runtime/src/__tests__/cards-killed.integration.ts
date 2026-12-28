@@ -18,6 +18,7 @@ const [YES, NO] = ['Yes, once, with these values', 'No']
 const PEOPLE: ReadonlyArray<[key: string, chat: Chat]> = [['olivia', 'slack'], ['victor', 'slack'], ['eddie', 'teams'], ['adam', 'teams']]
 const w = new CardsWorld()
 const running = new Set<{ url: string }>()
+const ids = new Map<string, string>()
 let door: ReturnType<typeof Bun.serve>
 
 beforeAll(async () => {
@@ -39,7 +40,7 @@ beforeAll(async () => {
   running.add(program)
   await w.sendTo(`http://127.0.0.1:${door.port}`)
   await w.begin(program)
-  for (const [key, chat] of PEOPLE) await w.linked(program, key, chat, 'finance-lead')
+  for (const [key, chat] of PEOPLE) ids.set(key, (await w.linked(program, key, chat, 'finance-lead')).id)
   await program.stop()
   running.delete(program)
 }, 90_000)
@@ -92,6 +93,8 @@ test('programs are killed at random places while finance answers in two chat pro
           return false
         }, 180_000)
       }))
+      // as if they had come a while ago: nobody gets more than twenty in ten minutes, and this is about all of them
+      await w.t.owner`update channel_cards set sent_at = sent_at - interval '10 minutes' where state = 'closed'`
     }
   }
   await Promise.all(['a', 'b', 'c'].map(line))
@@ -100,23 +103,34 @@ test('programs are killed at random places while finance answers in two chat pro
   await until('every refund that got a yes is booked', async () => refunds.every(({ invoice, answer }) => answer === NO || w.bookedFor(invoice).length > 0), 120_000)
   // a killed program held what it had begun for a minute at most
   await until('nothing waits to be said', async () => ((await w.t.owner`select 1 from channel_messages where state in ('waits', 'sending') union all select 1 from channel_cards where about = 'approval' and state = 'open' limit 1`) as unknown[]).length === 0, 150_000)
-  // somebody has answered before this person had a card, or they had twenty in ten minutes: then no message says anything of it
-  const never = (await w.t.owner`select c.result, p.outside_id as who, c.id from channel_cards c join channel_people p on p.area_id = c.area_id and p.id = c.channel_person_id where c.round = 0`) as Array<{ result: string; who: string }>
-  let [twice, none] = [0, 0]
+  // whoever has a card, as the Runtime knows it. The others were too late: somebody had answered before it was there
+  const sent = (await w.t.owner`
+    select c.person_id as person, k.key as number from channel_cards c
+    join channel_messages m on m.area_id = c.area_id and m.key = 'card:' || c.id || ':' || c.round and m.result is null
+    join approvals a on a.id = c.about_id join runs r on r.id = a.run_id join cases k on k.id = r.case_id`) as Array<{ person: string; number: string }>
+  const has = new Set(sent.map(({ person, number }) => `${person} ${number}`))
+  let [twice, none, lost] = [0, 0, 0]
   for (const { number, invoice, answer } of refunds) {
     expect([number, w.bookedFor(invoice).length]).toEqual([number, answer === YES ? 1 : 0])
     for (const person of PEOPLE) {
       const cards = w.shown(person[1], person[0]).filter((one) => about(number)(one) && one.words.includes('Book a refund'))
+      if (!has.has(`${ids.get(person[0])} ${number}`)) {
+        // Teams alone can have one of which the program could not write down that it is there
+        if (person[1] === 'slack') expect([number, person[0], cards.length]).toEqual([number, person[0], 0])
+        for (const card of cards) if (card.buttons.includes(YES)) await w.press(person[1], person[0], card, YES)
+        lost += cards.length
+        none += 1
+        continue
+      }
       // the last one is the one that the Runtime knows
-      expect([number, person[0], cards.at(-1)?.buttons ?? []]).toEqual([number, person[0], []])
-      if (person[1] === 'slack') expect([number, person[0], cards.length <= 1]).toEqual([number, person[0], true])
-      if (cards.length === 0) none += 1
-      else twice += cards.length - 1
+      expect([number, person[0], cards.at(-1)?.buttons]).toEqual([number, person[0], []])
+      if (person[1] === 'slack') expect([number, person[0], cards.length]).toEqual([number, person[0], 1])
+      twice += cards.length - 1
     }
   }
-  expect([none, never.map(({ result }) => result).filter((result) => result !== 'over' && result !== 'too_many')]).toEqual([never.length, []])
+  await until('every press is looked at', async () => ((await w.t.owner`select 1 from channel_events where state = 'waits' limit 1`) as unknown[]).length === 0, 90_000)
   const [{ n }] = (await w.t.owner`select count(*)::int as n from decisions`) as [{ n: number }]
   expect(n).toBe(refunds.length)
-  console.log(`${falls} programs killed, ${refunds.length} refunds, ${refunds.filter(({ answer }) => answer === YES).length} booked once each, ${twice} cards that Teams has twice, ${none} that nobody needed any more`)
+  console.log(`${falls} programs killed, ${refunds.length} refunds, ${refunds.filter(({ answer }) => answer === YES).length} booked once each, ${twice} cards that Teams has twice, ${none} that nobody needed any more, ${lost} of them in Teams all the same`)
   for (const program of last) await killProcess(program)
 })

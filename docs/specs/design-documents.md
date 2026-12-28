@@ -657,11 +657,13 @@ several parts use, the designs of the features, the decisions, and what must not
   boxes show, one at a time, and under it what each word on the map means. Each state has a border of its own too, so that they are told
   apart without colour. It is in the address (`?show=work`), and on paper the meanings stand under the map. In a narrow window the list
   begins at the top: the switch stays at the lower end of the window, and the meanings stand after the list.
+- **On a phone** the bar has the name of the page and one menu, with Map, List and Text, what can be taken away, and **Update from the code**.
 - **A sign on the corner of a box** says that somebody works on it: a press opens the item, or, of several, the page of the box with
   all of them. In the list the items stand under their row.
-- **The line at the lower end** has what is most important on the level, with its button: a difference that waits (**Decide the
-  difference**, for those who may; with **Read why** when something that must not be touched stands at the same box), else a place that is not
-  in the code, else [what must not be touched](oddities.md#do-not-touch).
+- **The line at the lower end** has what is most important on the level, with its button: a difference that waits, with what each side
+  says ("The design: midnight · The code: 03:10") and **Decide the difference** for those who may (with **Read why** when something
+  that must not be touched stands at the same box), else a place that is not in the code, else
+  [what must not be touched](oddities.md#do-not-touch).
 - **A press** on a part opens it in place with its pieces; on anything else it opens its page beside the map: its text, its code (each
   place with whether it is there), the work and the tests connected to it, and its arrows. The open part has the same on a card over
   the picture. The path in the bar ("Whole system / Checkout service") and Back lead out of it.

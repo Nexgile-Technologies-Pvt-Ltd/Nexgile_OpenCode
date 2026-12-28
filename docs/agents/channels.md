@@ -108,7 +108,7 @@ The page **Channels** (`areas/<area>/channels`) shows each chat program of the a
 
 Events that did not show who sent them are counted under the state. A few after a change of the secret are usual. Many, or some that go on, mean that the bot has another secret here than there, or that somebody tries.
 
-**Approvals and questions there** is a part of the box: **None**, **Those up to an amount** or **All of them**, whether also those that cannot be undone, and questions. It holds from the moment when you save it. Whoever has something waiting and is linked gets a card for it then. When you take it back, or only some of it, the cards that may not be answered there any more lead to the Console, and those people get the email after all. The box says it too: a card holds the values of the case, and the chat program keeps it as it keeps every message.
+**Approvals and questions there** is a part of the box: **None**, **All of them** or **Up to an amount**, whether also those that cannot be undone, and questions. It holds from the moment when you save it. Whoever has something waiting and is linked gets a card for it then. When you take it back, or only some of it, the cards that may not be answered there any more lead to the Console, and those people get the email after all. The box says it too: a card holds the values of the case, and the chat program keeps it as it keeps every message.
 
 **Test message** sends a sentence to you alone, over the same way as an answer. The bot has to know you first.
 

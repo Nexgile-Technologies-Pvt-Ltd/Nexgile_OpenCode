@@ -1,0 +1,137 @@
+/**
+ * OLD-7: the described form of what is published of an old system, as its JSON file has it (docs/specs/publish-old-system.md; the
+ * JSON Schema beside it is made from this). The other three forms, pages, Excel and PDF, are written from the same content.
+ *
+ * Another reader's program depends on it: a member that is taken away or means something else asks for a new `version`; one that is
+ * added does not.
+ */
+import { OLD_SPEC_DIFFERENCE_KINDS, OLD_SPEC_DIFFERENCE_STATES, OLD_SPEC_OUTCOMES, OLD_SYSTEM_FILE_RULES, RULE_GRADES } from '@nexgile/platform-client'
+import { RULE_CERTAINTIES } from '@nexgile/spec-model/rule-certainty'
+import { z } from 'zod'
+
+export const DATA_FORMAT = 'nexgile-old-system'
+export const DATA_VERSION = 1
+
+/** What the code of a rule is about (OLD-2). */
+export const CODE_KINDS = ['business', 'mixed', 'technical'] as const
+/** What came of reading a rule beside its code (OLD-3). */
+export const CODE_CHECKS = ['agrees', 'decided', 'waits', 'hidden', 'not_checked'] as const
+
+const Count = z.int().min(0)
+const At = z.iso.datetime()
+const Sha256 = z.string().regex(/^[0-9a-f]{64}$/)
+const PersonName = z.string().describe('The name of a person, or "Expert 1" where the project does not name people in files. The same one is the same person in the whole file.')
+
+const Code = z.strictObject({
+  repository: z.string(),
+  path: z.string(),
+  from: z.int().min(1).describe('The first line.'),
+  to: z.int().min(1).describe('The last line.'),
+  commit: z.string().nullable().describe('The commit at which the lines were read. Null: they were never compared with their file.'),
+  url: z.string().nullable(),
+  test: z.boolean().describe('The lines are those of a test.'),
+})
+const Handbook = z.strictObject({
+  file: z.string(),
+  heading: z.array(z.string()).describe('The headings above the passage, the highest first.'),
+  page: z.int().nullable(),
+  quote: z.string().nullable().describe('Word for word as the file has it.'),
+})
+
+const Rule = z.strictObject({
+  id: z.uuid().describe('Stays the same when the words of the rule change.'),
+  ref: z.string().nullable().describe('The id that the document shows, for example REQ-BIL-014.'),
+  area: z.uuid().describe('`areas[].id`'),
+  heading: z.string().nullable(),
+  text: z.string(),
+  kind: z.enum(CODE_KINDS).nullable().describe('What its code is about. Null: it has none, or that was not sorted.'),
+  state: z.enum(RULE_CERTAINTIES).describe('confirmed: by a person. read: from lines of code. concluded: by the agent. observed: on a screen. without_evidence: nothing says where it is from.'),
+  reason: z.string().nullable().describe('Of a concluded rule why, of an observed one what was seen.'),
+  confirmed: z.strictObject({ by: PersonName.nullable(), at: At }).nullable(),
+  checked: z.enum(CODE_CHECKS).nullable().describe('What came of reading the rule beside its code again. agrees: the code says so. decided: a person decided. waits: for a person. hidden: agents may not read the code. Null: it has no code.'),
+  code: z.array(Code),
+  handbook: Handbook.nullable().describe('Where the old handbook says the same.'),
+  handbookLeftOut: z.boolean().describe('The handbook says the same in a file that whoever published this may not open.'),
+  differences: z.array(z.int().min(1)).describe('`differences[].number`'),
+  tests: z.array(z.strictObject({ key: z.string(), title: z.string() })),
+})
+export type DataRule = z.output<typeof Rule>
+
+const Difference = z.strictObject({
+  number: z.int().min(1),
+  kind: z.enum(OLD_SPEC_DIFFERENCE_KINDS),
+  state: z.enum(OLD_SPEC_DIFFERENCE_STATES),
+  title: z.string().nullable(),
+  amount: z.number().nullable().describe('The largest amount of money that is named.'),
+  rule: z.uuid().nullable().describe('`rules[].id`. Null: it is about no rule, or about one that is not in this file.'),
+  area: z.uuid().nullable(),
+  today: z.strictObject({ text: z.string().nullable(), code: z.array(Code.omit({ test: true })) }).describe('What the documents and the code say today.'),
+  handbook: z.array(Handbook).describe('What the old handbook says. Empty: nothing, or it is left out.'),
+  leftOut: z.boolean().describe('The handbook says it in files that whoever published this may not open.'),
+  decision: z
+    .strictObject({ outcome: z.enum(OLD_SPEC_OUTCOMES), reason: z.string().nullable(), by: PersonName.nullable(), at: At })
+    .nullable()
+    .describe('What a person decided.'),
+  openPoint: z.int().nullable().describe('The number of the open point that asks about it.'),
+})
+export type DataDifference = z.output<typeof Difference>
+
+const Figure = z.strictObject({
+  share: z.number().min(0).max(1).describe('The share of right rules.'),
+  from: z.number().min(0).max(1),
+  to: z.number().min(0).max(1).describe('from and to: the range that holds the share of all rules in 95 of 100 samples.'),
+})
+const Sample = z.strictObject({
+  number: z.int().min(1),
+  drawnAt: At,
+  endedAt: At.nullable().describe('Null: rules are still graded, and no single grade is in this file.'),
+  seed: z.string().describe('What the draw follows from: with the same rules it gives the same sample again.'),
+  population: Count.describe('Business rules with code that it was drawn from.'),
+  size: Count.describe('Rules to grade.'),
+  graded: Count,
+  goal: z.strictObject({ share: z.number(), within: z.number() }),
+  figure: Figure.nullable().describe('Null: too few rules are graded to say one.'),
+  layers: z.array(z.strictObject({ area: z.string().nullable().describe('Null: small areas together.'), money: z.boolean(), rules: Count, graded: Count, figure: Figure.nullable() })),
+  grades: z.array(
+    z.strictObject({
+      place: z.int().min(1),
+      rule: z.uuid().nullable(),
+      ref: z.string().nullable(),
+      area: z.string(),
+      text: z.string().describe('As it was when it was graded.'),
+      now: z.enum(['same', 'words', 'code', 'gone']).describe('What became of the rule since: other words, other code, or it is gone.'),
+      answers: z.array(z.strictObject({ by: PersonName.nullable(), answer: z.enum(RULE_GRADES), right: z.string().nullable(), at: At, counts: z.boolean().describe('It is the answer that the figure counts.') })),
+    }),
+  ),
+})
+export type DataSample = z.output<typeof Sample>
+
+export const OldSystemData = z
+  .strictObject({
+    format: z.literal(DATA_FORMAT),
+    version: z.literal(DATA_VERSION),
+    check: Sha256.describe('SHA-256 of this object as JSON without `check` and `madeAt`, its members in the order of their names and without spaces. The same content has the same one.'),
+    madeAt: At.describe('When this content was published first.'),
+    system: z.strictObject({ id: z.uuid(), name: z.string(), project: z.string().describe('The key of the project.') }),
+    choice: z.strictObject({ rules: z.enum(OLD_SYSTEM_FILE_RULES), areas: z.array(z.uuid()).nullable().describe('Null: all.') }),
+    people: z.enum(['named', 'numbered']).describe('Whether the project names people in its files; numbered: each is "Expert 1" and so on.'),
+    counts: z.strictObject({
+      rules: Count.describe('Rules in this file.'),
+      all: Count.describe('Rules of the whole system.'),
+      states: z.strictObject({ confirmed: Count, read: Count, concluded: Count, observed: Count, without_evidence: Count }).describe('The rules in this file by `state`.'),
+      differences: Count,
+      leftOut: Count.describe('Passages of the handbook that are left out, because whoever published this may not open their files.'),
+    }),
+    repositories: z.array(z.strictObject({ name: z.string(), commits: z.array(z.strictObject({ commit: z.string(), places: Count })).describe('The commits at which its lines were read, those of the most places first.') })),
+    areas: z.array(z.strictObject({ id: z.uuid(), name: z.string(), title: z.string(), version: z.int(), rules: Count, confirmed: Count, differences: Count })),
+    rules: z.array(Rule),
+    differences: z.array(Difference),
+    sample: Sample.nullable().describe('The newest sample of rules that people graded.'),
+  })
+  .describe('What an old system does: its rules with their proof, as Nexgile publishes them.')
+export type OldSystemData = z.output<typeof OldSystemData>
+/** Everything but when it was published first, and its number. */
+export type Content = Omit<OldSystemData, 'check' | 'madeAt'>
+
+/** The JSON Schema of the file, as it stands in docs/specs/publish-old-system.schema.json. */
+export const dataSchema = (): Record<string, unknown> => z.toJSONSchema(OldSystemData, { target: 'draft-2020-12' }) as Record<string, unknown>

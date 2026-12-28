@@ -61,6 +61,7 @@ import { STUDIO_PIPELINE_ROUTES } from './schemas/studio-pipeline.ts'
 import { STUDIO_PROGRESS_ROUTES } from './schemas/studio-progress.ts'
 import { STUDIO_STORE_ROUTES } from './schemas/studio-store.ts'
 import { STUDIO_CONTENT_RULES_ROUTES } from './schemas/studio-content-rules.ts'
+import { STUDIO_CASE_TEST_ROUTES } from './schemas/studio-case-tests.ts'
 import { STUDIO_JUDGE_ROUTES } from './schemas/studio-judges.ts'
 import { STUDIO_TABLES_ROUTES } from './schemas/studio-tables.ts'
 import { STUDIO_TEXT_ROUTES } from './schemas/studio-texts.ts'
@@ -92,6 +93,7 @@ import { SPECS_OLD_SPECS_ROUTES } from './schemas/specs-old-specs.ts'
 import { SPECS_CODE_SORTS_ROUTES } from './schemas/specs-code-sorts.ts'
 import { SPECS_RULE_VERDICT_ROUTES } from './schemas/specs-rule-verdicts.ts'
 import { SPECS_RULE_SAMPLE_ROUTES } from './schemas/specs-rule-samples.ts'
+import { SPECS_OLD_SYSTEM_FILE_ROUTES } from './schemas/specs-old-system-files.ts'
 import { SPECS_WORD_CHANGE_ROUTES } from './schemas/specs-word-changes.ts'
 import { SPECS_OLD_SYSTEM_ROUTES } from './schemas/specs-old-system.ts'
 import { SPECS_FORK_ROUTES } from './schemas/specs-forks.ts'
@@ -275,6 +277,7 @@ export const ROUTES = {
   ...SPECS_RULE_VERDICT_ROUTES,
   ...SPECS_RULE_SAMPLE_ROUTES,
   ...SPECS_WORD_CHANGE_ROUTES,
+  ...SPECS_OLD_SYSTEM_FILE_ROUTES,
   ...SPECS_OLD_SYSTEM_ROUTES,
   ...SPECS_FORK_ROUTES,
   ...SPECS_COMPARISON_ROUTES,
@@ -415,6 +418,7 @@ export const ROUTES = {
   ...STUDIO_REGISTRY_ROUTES,
   ...STUDIO_PROGRESS_ROUTES,
   ...STUDIO_GIT_ROUTES,
+  ...STUDIO_CASE_TEST_ROUTES,
   ...STUDIO_JUDGE_ROUTES,
   ...STUDIO_CONTENT_RULES_ROUTES,
   ...STUDIO_TABLES_ROUTES,

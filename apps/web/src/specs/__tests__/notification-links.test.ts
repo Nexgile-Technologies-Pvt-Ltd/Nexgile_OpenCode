@@ -69,8 +69,8 @@ describe('specsNotificationLink', () => {
       expect(link(type, { projectKey: 'NEX', fixId })).toBe(`/o/acme-dev/specs/NEX/urgent-fixes/${fixId.toLowerCase()}`)
     }
     // RPO-8: new code without a document, on the Design page
-    expect(link('specs.new_code.weekly', { projectKey: 'NEX', fresh: 2, folders: 5 })).toBe('/o/acme-dev/specs/NEX/design#new-code')
-    expect(link('specs.new_code.waiting', { projectKey: 'NEX', folders: 1, files: 10, days: 14 })).toBe('/o/acme-dev/specs/NEX/design#new-code')
+    expect(link('specs.new_code.weekly', { projectKey: 'NEX', fresh: 2, folders: 5 })).toBe('/o/acme-dev/specs/NEX/design?view=text#new-code')
+    expect(link('specs.new_code.waiting', { projectKey: 'NEX', folders: 1, files: 10, days: 14 })).toBe('/o/acme-dev/specs/NEX/design?view=text#new-code')
     expect(link('specs.new_code.waiting', { projectKey: 'NEX/..' })).toBe('/o/acme-dev/specs')
     // RPO-14: fixes on a release branch
     expect(link('specs.release_fixes.missing', { projectKey: 'NEX', fixes: 2, branch: 'release/5' })).toBe('/o/acme-dev/specs/NEX/releases#release-fixes')
@@ -224,6 +224,15 @@ describe('specsNotificationLink', () => {
     expect(link('specs.rule_samples.asked', payload)).toBe('/o/acme-dev/specs/NEX/old-system?system=0198f1b0-0000-7000-8000-000000000001&step=experts')
     expect(link('specs.rule_samples.asked', { ...payload, systemId: '1&step=read' })).toBe('/o/acme-dev/specs/NEX/old-system?step=experts')
     expect(link('specs.rule_samples.asked', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+  })
+
+  test('OLD-7: the files of a published old system open the page that gives them', () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', systemId: '0198F1B0-0000-7000-8000-000000000001', publicationId: '0198f1b0-0000-7000-8000-000000000002' }
+    for (const type of ['specs.old_system_files.ready', 'specs.old_system_files.failed']) {
+      expect(link(type, payload)).toBe('/o/acme-dev/specs/NEX/old-system?system=0198f1b0-0000-7000-8000-000000000001&step=publish')
+      expect(link(type, { ...payload, systemId: '1&step=read' })).toBe('/o/acme-dev/specs/NEX/old-system?step=publish')
+      expect(link(type, { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+    }
   })
 
   test('RUL-5: questions open where the person answers them, and what was answered the page of who asked', () => {
@@ -388,13 +397,13 @@ describe('handoverNotificationLink (SGN-9)', () => {
 })
 
 describe('differences between code and documents (DFT-1)', () => {
-  test("the one that waits, or the project's home; without a key that is one, Specs home", () => {
+  test("the one that waits, or the list of those that wait for the person; without a key that is one, Specs home", () => {
     const at = (payload: Record<string, unknown> | null, type = 'specs.drift.differences_waiting') => specsNotificationLink({ type, payload } as Pick<InboxItem, 'type' | 'payload'>, ORG)
-    expect(at({ projectKey: 'NEX', differences: 3, number: null })).toBe('/o/acme-dev/specs/NEX')
+    expect(at({ projectKey: 'NEX', differences: 3, number: null })).toBe('/o/acme-dev/specs/NEX/differences?show=mine')
     expect(at({ projectKey: 'NEX', differences: 1, number: 12, specSlug: 'dark-mode', documentKind: 'design' })).toBe('/o/acme-dev/specs/NEX/differences/12')
-    for (const number of ['12', 0, -1, 1.5, '../x']) expect(at({ projectKey: 'NEX', differences: 1, number })).toBe('/o/acme-dev/specs/NEX')
+    for (const number of ['12', 0, -1, 1.5, '../x']) expect(at({ projectKey: 'NEX', differences: 1, number })).toBe('/o/acme-dev/specs/NEX/differences?show=mine')
     // DFT-5: somebody who looked after some may not answer any more
-    expect(at({ projectKey: 'NEX', personName: 'Dan', differences: 2, pages: 1 }, 'specs.drift.person_left')).toBe('/o/acme-dev/specs/NEX')
+    expect(at({ projectKey: 'NEX', personName: 'Dan', differences: 2, pages: 1 }, 'specs.drift.person_left')).toBe('/o/acme-dev/specs/NEX/differences')
     for (const payload of [null, {}, { projectKey: '../x' }]) expect(at(payload)).toBe('/o/acme-dev/specs')
   })
 })

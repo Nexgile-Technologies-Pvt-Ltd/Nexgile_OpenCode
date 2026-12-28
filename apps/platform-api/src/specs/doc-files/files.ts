@@ -204,6 +204,8 @@ export async function makeFile(env: DocumentFilesEnv, orgId: string, fileId: str
       await asReader({ userId: row.requestedBy, areas: true }, () => make(env, orgId, row, job.signal))
       job.log.info('A document file is made', { event: 'specs.document_file.made', file_id: fileId, ms: env.now() - started })
     } catch (err) {
+      // another process has the job by now, and says what comes of it
+      if (job.signal.aborted) throw err
       const failure = failureOf(err)
       const last = failure !== null || job.attempt >= job.maxAttempts || (err instanceof ApiError && err.code === 'feature_disabled')
       job.log.warn('A document file was not made', { event: 'specs.document_file.failed', file_id: fileId, failure: failure ?? 'failed', error_name: err instanceof Error ? err.name : typeof err, last })

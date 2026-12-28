@@ -4,6 +4,7 @@ import type { DifferencePlace } from '@nexgile/platform-client'
 import { answersOf, differingSides, goneThrough, groupsOf, opinionSide, placeWords, rightOf, shownOf, sideName, sidesOf, turnOf } from '../model'
 import { handedOn } from '../queue'
 import { readPlace } from '../PlaceSheet'
+import { sideValues } from '../side-words'
 import { ALL, code, design, difference, EDDIE, NOTHING, OLIVIA, requirement } from './fixtures'
 
 const positions = (groups: DifferencePlace[][]) => groups.map((g) => g.map((p) => p.position))
@@ -200,7 +201,7 @@ describe('one after the other', () => {
   })
 
   test('the list of the page before is read only when it is one', () => {
-    expect(handedOn({ differences: { of: 'mine', numbers: [1, 2] } })).toEqual({ of: 'mine', numbers: [1, 2] })
+    for (const of of ['mine', 'all', 'these']) expect(handedOn({ differences: { of, numbers: [1, 2] } }) as unknown).toEqual({ of, numbers: [1, 2] })
     for (const state of [null, undefined, {}, 'x', { differences: [1] }, { differences: { of: 'some', numbers: [1] } }, { differences: { of: 'all', numbers: [0] } }, { differences: { of: 'all', numbers: ['1'] } }, { differences: { of: 'all', numbers: Array(1001).fill(1) } }]) expect(handedOn(state)).toBeNull()
   })
 })
@@ -208,4 +209,16 @@ describe('one after the other', () => {
 test('the address of a place', () => {
   expect(readPlace('12/3')).toEqual({ number: 12, position: 3 })
   for (const id of ['', '12', '12/0', '0/1', '12/10', '12/3/1', 'a/1', '1234567890/1']) expect(readPlace(id)).toBeNull()
+})
+
+describe('the two sides in a few words, for the line under the map', () => {
+  const words = (key: string, values?: Record<string, unknown>) => (key.endsWith('answers.value') ? `${values!.side}=${values!.value}` : key.replace(/^specs\.differences\./, ''))
+  test('one for each side that is right for somebody: what agrees is said once', () => {
+    expect(sideValues(difference({ places: [requirement(), design(), code()], may: NOTHING }), words)).toEqual(['Side.requirement=90 days', 'Side.code=60 days'])
+  })
+  test('nothing when a side has no short value, may not be read, or is gone: half of it would mislead', () => {
+    expect(sideValues(difference({ places: [design(), code({ value: null })] }), words)).toEqual([])
+    expect(sideValues(difference({ places: [design({ gone: true }), code()] }), words)).toEqual([])
+    expect(sideValues(difference({ places: [code()] }), words)).toEqual([])
+  })
 })

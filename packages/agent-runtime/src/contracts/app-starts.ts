@@ -44,6 +44,8 @@ export interface SentEvent {
    */
   headerOf(name: string): string | null
   body: Uint8Array
+  /** Ours, to which it was sent, as people see it. Some systems sign it too. */
+  address: string
 }
 
 /** A start of an active release that waits for events of a connection. */

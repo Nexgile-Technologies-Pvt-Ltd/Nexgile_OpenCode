@@ -22,6 +22,15 @@ export const shortDayIn = (language: Language, day: string): string => new Intl.
 /** `Monday` */
 export const weekdayIn = (language: Language, day: string): string => new Intl.DateTimeFormat(tagOf(language), { weekday: 'long', timeZone: 'UTC' }).format(Date.parse(day))
 
+/** `Today, 08:12`, `Yesterday`, `19 Dec` and, of another year, `19 Dec 2025`: when something was changed the last time, in a list. The days are those of the area. */
+export function sinceIn(language: Language, at: number, now: number, timeZone?: string): string {
+  const day = (moment: number): string => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(moment)
+  const ago = Math.round((Date.parse(day(now)) - Date.parse(day(at))) / 86_400_000)
+  if (ago !== 0 && ago !== 1) return day(at).slice(0, 4) === day(now).slice(0, 4) ? shortDayIn(language, day(at)) : dayIn(language, day(at))
+  const word = new Intl.RelativeTimeFormat(tagOf(language), { numeric: 'auto' }).format(-ago, 'day')
+  return `${word.charAt(0).toLocaleUpperCase(tagOf(language))}${word.slice(1)}${ago === 0 ? `, ${clockIn(language, at, timeZone)}` : ''}`
+}
+
 /** `3 minutes ago` */
 export const agoIn = (language: Language, ms: number): string => relativeIn(language, ms, -1)
 

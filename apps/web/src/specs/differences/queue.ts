@@ -1,7 +1,8 @@
 /**
  * DFT-3: Before and Next go through the differences that wait, the oldest first: those that wait for this person, or, on one that waits
  * for somebody else, all of them. The list goes from page to page in the history (`state`), so "1 of 3" stays while they are answered
- * and after a reload; what came meanwhile stands after them.
+ * and after a reload; what came meanwhile stands after them. Those that somebody chose in the list "Code and documents" (DFT-6) are gone
+ * through as they are.
  */
 import { useEffect, useMemo, useState } from 'react'
 import type { Difference } from '@nexgile/platform-client'
@@ -17,7 +18,8 @@ const PAGES_MAX = 5
 const MOST = 2 * PAGE * PAGES_MAX
 
 export interface Queue {
-  of: 'mine' | 'all'
+  /** `these`: a choice of a person, to which nothing comes. */
+  of: 'mine' | 'all' | 'these'
   numbers: readonly number[]
 }
 
@@ -25,11 +27,11 @@ export interface Queue {
 export function handedOn(state: unknown): Queue | null {
   const kept = (state as Record<string, unknown> | null)?.[STATE] as Partial<Queue> | undefined
   const { of, numbers } = kept ?? {}
-  if ((of !== 'mine' && of !== 'all') || !Array.isArray(numbers)) return null
+  if ((of !== 'mine' && of !== 'all' && of !== 'these') || !Array.isArray(numbers)) return null
   return numbers.length <= MOST && numbers.every((n) => Number.isSafeInteger(n) && n > 0) ? { of, numbers } : null
 }
 
-export async function readQueue(client: SpecsClient, orgId: string, projectId: string, of: Queue['of']): Promise<number[]> {
+export async function readQueue(client: SpecsClient, orgId: string, projectId: string, of: Exclude<Queue['of'], 'these'>): Promise<number[]> {
   const found: Array<Pick<Difference, 'number' | 'since'>> = []
   let cursor: string | undefined
   for (let page = 0; page < PAGES_MAX; page++) {
@@ -39,6 +41,13 @@ export async function readQueue(client: SpecsClient, orgId: string, projectId: s
     cursor = answer.nextCursor
   }
   return found.sort((a, b) => a.since.localeCompare(b.since) || a.number - b.number).map((d) => d.number)
+}
+
+/** Opens one of a list, whose Before and Next then go through this list; without `at` the first one. */
+export function openInTurn(orgSlug: string, projectKey: string, { of, numbers }: Queue, at: number | undefined = numbers[0]): void {
+  if (at === undefined) return
+  const from = Math.max(0, Math.min(numbers.indexOf(at), numbers.length - MOST))
+  navigateShell(differencePath(orgSlug, projectKey, at), { state: { [STATE]: { of, numbers: numbers.slice(from, from + MOST) } } })
 }
 
 export interface Going extends Turn {
@@ -56,7 +65,7 @@ export function useQueue(client: SpecsClient, org: { orgId: string; slug: string
   const { id: projectId, key } = project
   const version = d?.version
   useEffect(() => {
-    if (kind === null || version === undefined) return
+    if (kind === null || kind === 'these' || version === undefined) return
     let isHere = true
     readQueue(client, orgId, projectId, kind).then(
       (waiting) => isHere && setQueue((was) => ({ of: kind, numbers: was ? goneThrough(was.numbers, waiting) : waiting })),

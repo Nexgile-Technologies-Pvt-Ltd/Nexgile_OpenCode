@@ -102,6 +102,12 @@ describe('an answer', () => {
     expect(entryFrom({}, { fields }, ['link', 'people'])).toEqual({})
     expect(entryFrom('just a text', {}, [])).toBe('just a text')
   })
+  test('one that is there twice comes once, where the description says so', () => {
+    const twice = { to: [{ id: '7', type: 'a' }, { id: '7', type: 'b' }, { id: '8', type: 'a' }] }
+    const people = (once?: true) => ({ fields: { people: { each: 'to', fields: { person: 'id' }, ...(once && { once }) } } })
+    expect(entryFrom(twice, people(true), ['people'])).toEqual({ people: [{ person: '7' }, { person: '8' }] })
+    expect(entryFrom(twice, people(), ['people'])).toEqual({ people: [{ person: '7' }, { person: '7' }, { person: '8' }] })
+  })
   test('has its list where the description says, or is one', () => {
     expect(listIn({ value: [1] }, { list: 'value' })).toEqual([1])
     expect(listIn([1], {})).toEqual([1])

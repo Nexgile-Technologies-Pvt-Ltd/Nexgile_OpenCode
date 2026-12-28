@@ -920,3 +920,34 @@ export async function takeDueTalks(tx: AdminTx, due: { now: Date; until: Date; l
     returning t.area_id as "areaId", ${talkColumns(tx)}, is_write as "isWrite", looks, silences, begun_at as "begunAt"`
   return rows.map(({ areaId, isWrite, looks, silences, begunAt, ...talk }) => ({ areaId, isWrite, looks, silences, begunAt, talk: toTalk(talk) }))
 }
+
+export interface RefusedConnection {
+  areaId: string
+  connection: string
+  /** A digest of what was tested. */
+  of: string
+  lookAt: Date
+  looks: number
+}
+
+/** The connections whose sign-in a system refuses, so that somebody looks whether they are repaired. */
+export async function listRefusedConnections(tx: AdminTx): Promise<RefusedConnection[]> {
+  return all(
+    await sqlOf(tx)<RefusedConnection>`
+      select area_id as "areaId", connection, tested_what as of, look_at as "lookAt", looks from connection_tests where refused_since is not null order by look_at, area_id, connection`,
+  )
+}
+
+/**
+ * For which connections runs wait that nothing holds up: none of them is refused. Whether the settings have it now is for the caller to say. Before
+ * that, the waits of runs that are over go. `tellAgain`: a signal that was on its way before then and never came counts as not sent.
+ */
+export async function listConnectionsWaitedFor(tx: AdminTx, tellAgain: Date): Promise<Array<{ areaId: string; connection: string; kind: string }>> {
+  await sqlOf(tx)`delete from connection_waits w using runs r where r.area_id = w.area_id and r.id = w.run_id and r.ended_at is not null`
+  return all(
+    await sqlOf(tx)<{ areaId: string; connection: string; kind: string }>`
+      select distinct w.area_id as "areaId", w.connection, w.kind from connection_waits w
+      where (w.told_at is null or w.told_at < ${tellAgain}) and not exists (select 1 from connection_tests t where t.area_id = w.area_id and t.connection = w.connection and t.refused_since is not null)
+      order by 1, 2, 3`,
+  )
+}

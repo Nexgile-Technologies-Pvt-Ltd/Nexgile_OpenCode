@@ -1,0 +1,27 @@
+/** When something was changed, in a list. The days are those of the area, also on the two nights in which its clocks change. */
+import { expect, test } from 'bun:test'
+import { sinceIn } from '../time.ts'
+
+const BERLIN = 'Europe/Berlin'
+const since = (at: string, now: string, zone = BERLIN) => sinceIn('en', Date.parse(at), Date.parse(now), zone)
+
+test('today has its time, yesterday its word, and every other day its date', () => {
+  const now = '2027-06-16T10:00:00Z'
+  expect(['2027-06-16T06:12:00Z', '2027-06-15T06:12:00Z', '2027-06-14T06:12:00Z', '2026-06-14T06:12:00Z'].map((at) => since(at, now))).toEqual(['Today, 08:12', 'Yesterday', '14 Jun', '14 Jun 2026'])
+  expect(['2027-06-16T06:12:00Z', '2027-06-15T06:12:00Z', '2027-06-14T06:12:00Z'].map((at) => sinceIn('de', Date.parse(at), Date.parse(now), BERLIN))).toEqual(['Heute, 08:12', 'Gestern', '14. Juni'])
+  // the clock of the Runtime is a little ahead of the one of this computer, over midnight
+  expect(since('2027-06-16T22:00:01Z', '2027-06-16T21:59:59Z')).toBe('17 Jun')
+})
+
+test('a day ends at midnight in the area, wherever the reader sits', () => {
+  // 23:30 and 00:30 in Berlin
+  expect(since('2027-06-15T21:30:00Z', '2027-06-15T22:30:00Z')).toBe('Yesterday')
+  expect(since('2027-06-15T21:30:00Z', '2027-06-15T22:30:00Z', 'UTC')).toBe('Today, 21:30')
+  expect(since('2027-06-15T21:30:00Z', '2027-06-15T22:30:00Z', 'Pacific/Auckland')).toBe('Today, 09:30')
+})
+
+test('a day of 23 or 25 hours is one day', () => {
+  // the clocks go forward in the night of 28 March 2027, and back in that of 31 October
+  expect([since('2027-03-27T23:30:00Z', '2027-03-28T21:30:00Z'), since('2027-03-27T22:30:00Z', '2027-03-28T21:30:00Z'), since('2027-03-28T21:30:00Z', '2027-03-28T22:10:00Z')]).toEqual(['Today, 00:30', 'Yesterday', 'Yesterday'])
+  expect([since('2027-10-30T22:30:00Z', '2027-10-31T22:30:00Z'), since('2027-10-30T21:30:00Z', '2027-10-31T22:30:00Z'), since('2027-10-31T01:30:00Z', '2027-10-31T22:30:00Z')]).toEqual(['Today, 00:30', 'Yesterday', 'Today, 02:30'])
+})

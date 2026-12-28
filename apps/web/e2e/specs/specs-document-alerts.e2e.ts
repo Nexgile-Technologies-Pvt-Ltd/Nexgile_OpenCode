@@ -18,7 +18,7 @@ import { signedInRequestContext } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
-import { finishWith, shareConnection } from './support/chat-turns.ts'
+import { finishWith } from './support/chat-turns.ts'
 import { alertCard, alertKinds, alertPages, ALERTS, allKinds, causes, flags, line, more, notNow, pageOf, putAside, reason, settle, type AlertPages } from './support/page-alerts.ts'
 import { openPanel, showTab } from './support/side-panel.ts'
 import { editorArea } from './support/spec-editor.ts'
@@ -82,7 +82,7 @@ const KINDS: Readonly<Record<PageAlertKind, { title: string; text: string; butto
     title: 'A source of this page has changed', text: 'See whether this page still says the right thing.', button: 'Read what changed',
     leads: async (page) => {
       await expect(page).toHaveURL(/\/sources-to-check\?document=/)
-      await expect(page.getByText('src/basket.ts').first()).toBeInViewport({ timeout: 20_000 })
+      await expect(page.getByText('const DAYS = 60')).toBeInViewport({ timeout: 20_000 })
     },
   },
   design_behind: {
@@ -103,7 +103,7 @@ test('each of the seven kinds: its card on its page says what is open, one press
   const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
   for (const [at, kind] of (Object.keys(KINDS) as PageAlertKind[]).entries()) {
     await test.step(kind, async () => {
-      const pages = await alertPages(team, { [EDDIE]: 'editor' }, `K${at}K`)
+      const pages = await alertPages(team, { [EDDIE]: 'editor' }, { key: `K${at}K` })
       const { page } = team.people[EDDIE]!
       const { title, text, button, leads } = KINDS[kind]
       await open(page, pages, { on: pageOf(kind) })
@@ -166,8 +166,18 @@ test('0, 1, 2, 3 and 9 things: two cards and "more", and without any the page is
   await page.setViewportSize({ width: 1440, height: 900 })
   await open(page, pages)
   await expect(page.locator('[data-document-alerts]')).toHaveCount(0)
+  // nothing is open: the box for a question is what the panel begins with, in sight without scrolling, and the ready starts are below it
   const box = askBox(page)
-  await expect(box).toBeInViewport()
+  await expect(box).toBeInViewport({ ratio: 1 })
+  const [question, starts] = [(await box.boundingBox())!, (await page.locator('[data-agent-drawer] [data-spec-starters]').boundingBox())!]
+  expect(question.y + question.height).toBeLessThanOrEqual(starts.y)
+  // it can be reached however many things there are
+  const isThere = async () => {
+    await box.scrollIntoViewIfNeeded()
+    await expect(box).toBeInViewport()
+    await expect(box).toBeEditable()
+  }
+  await isThere()
 
   await causes(pages, ['source_changed'], EDDIE)
   await again(page, pages)
@@ -181,7 +191,7 @@ test('0, 1, 2, 3 and 9 things: two cards and "more", and without any the page is
 
   await flags(pages, ['say so'])
   await expect.poll(() => alertKinds(page), soon).toEqual(['flags', 'untested'])
-  await expect(more(page)).toHaveText(en('specs.frame.moreAlerts', { count: 1 }))
+  await expect(more(page)).toHaveText(en('specs.frame.moreAlerts_one', { count: 1 }))
   expect(await allKinds(page)).toEqual(['flags', 'untested', 'source_changed'])
   await more(page).click()
   await expect.poll(() => alertKinds(page)).toEqual(['flags', 'untested'])
@@ -192,12 +202,11 @@ test('0, 1, 2, 3 and 9 things: two cards and "more", and without any the page is
   await again(page, pages)
   await expect.poll(() => alertKinds(page), soon).toEqual(['difference', 'contradiction'])
   await expect(alertCard(page, 'difference')).toContainText('Code and requirements differ in 2 places')
-  await expect(more(page)).toHaveText(en('specs.frame.moreAlerts', { count: 3 }))
+  await expect(more(page)).toHaveText(en('specs.frame.moreAlerts_other', { count: 3 }))
   expect(await allKinds(page)).toEqual(['difference', 'contradiction', 'flags', 'untested', 'source_changed'])
   await expect(alertCard(page, 'flags')).toContainText('2 open flags')
   await expect(alertCard(page, 'source_changed')).toContainText('2 sources of this page have changed')
-  // the box of a question is there however many there are
-  await expect(box).toBeInViewport()
+  await isThere()
 })
 
 test('Not now: "later" hides it for one person, after a reload and in a second tab; the history has it, and Show again brings it back; something new does too', async ({ browser, specsTeam }) => {
@@ -243,9 +252,9 @@ test('Not now: "later" hides it for one person, after a reload and in a second t
   await expect(row).toContainText('You put it aside on')
   await expectNoSeriousViolations(eddie)
   await row.locator('[data-show-again]').click()
-  await expect(row).toContainText('It is shown again since', soon)
-  await expect(row.locator('[data-show-again]')).toHaveCount(0)
-  await expect(putAsideList(eddie).locator('[data-side-section-fold]')).toBeFocused()
+  // what somebody put aside for themselves is no history: the list goes with its last row, and the focus to the open tab
+  await expect(putAsideList(eddie)).toHaveCount(0, soon)
+  await expect(eddie.locator('[data-frame-tab="history"]')).toBeFocused()
   await expect.poll(() => alertKinds(eddie), soon).toEqual(['difference', 'untested'])
 
   // one more difference is something new
@@ -371,6 +380,9 @@ test('it cannot be read: the page and the chat work, one line says so and nothin
   const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
   const pages = await alertPages(team, { [EDDIE]: 'editor' })
   const { page } = team.people[EDDIE]!
+  // the browser's own word for the answers that fail here
+  team.people[EDDIE]!.consoleGuard.allow(/status of 503/)
+  team.people[EDDIE]!.consoleGuard.allow(/ERR_CONNECTION_RESET/)
   await causes(pages, ['difference', 'untested'], EDDIE)
   const failure = { status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'x', requestId: 'r', retryable: true } }) }
   await page.route(ALERTS, (route) => route.fulfill(failure))
@@ -445,8 +457,7 @@ test('while the agent works the cards are one line that a press opens; when it i
   test.setTimeout(180_000)
   const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
   const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
-  await shareConnection(team, model)
-  const pages = await alertPages(team, { [EDDIE]: 'editor' })
+  const pages = await alertPages(team, { [EDDIE]: 'editor' }, { model })
   const { page } = team.people[EDDIE]!
   await causes(pages, ['untested', 'source_changed'], EDDIE)
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -454,9 +465,9 @@ test('while the agent works the cards are one line that a press opens; when it i
   await expect.poll(() => alertKinds(page), soon).toEqual(['untested', 'source_changed'])
   const box = askBox(page)
   await box.fill('How long is a basket kept?')
-  await page.keyboard.press('Enter')
+  await page.keyboard.press('ControlOrMeta+Enter')
   const folded = page.locator('[data-document-alerts-folded]')
-  await expect(folded).toHaveText(en('specs.frame.foldedAlerts', { count: 2 }), soon)
+  await expect(folded).toHaveText(en('specs.frame.foldedAlerts_other', { count: 2 }), soon)
   await expect(alertCard(page)).toHaveCount(0)
   await expectNoSeriousViolations(page)
   await folded.click()
@@ -474,15 +485,14 @@ test('by keyboard alone, and said once to a screen reader: the focus goes on to 
   const pages = await alertPages(team, { [EDDIE]: 'editor' })
   const { page } = team.people[EDDIE]!
   await open(page, pages)
-  // what a screen reader hears of new cards: whatever comes into a place that is read out politely
+  // what a screen reader hears of new cards: whatever comes into the place that is read out politely
   await page.evaluate(() => {
     const heard: string[] = []
     ;(window as unknown as { heard: string[] }).heard = heard
     new MutationObserver((changes) => {
       for (const { target } of changes) {
-        const at = (target instanceof Element ? target : target.parentElement)?.closest('[role="status"], [aria-live="polite"]')
-        const text = at?.textContent?.trim()
-        if (at?.closest('[data-document-alert]') && text && heard.at(-1) !== text) heard.push(text)
+        const text = (target instanceof Element ? target : target.parentElement)?.closest('[data-alerts-said]')?.textContent?.trim()
+        if (text && heard.at(-1) !== text) heard.push(text)
       }
     }).observe(document.body, { subtree: true, childList: true, characterData: true })
   })
@@ -498,9 +508,11 @@ test('by keyboard alone, and said once to a screen reader: the focus goes on to 
   await notNow(page, 'flags').focus()
   await page.keyboard.press('Enter')
   await expect(reason(page, 'later')).toBeFocused()
-  await page.keyboard.press('ArrowDown')
-  await page.keyboard.press('ArrowDown')
-  await expect(reason(page, 'not_my_part')).toBeFocused()
+  // the menu moves the focus a moment after the key: a second press before that would count for the same line
+  for (const next of ['not_a_problem', 'not_my_part'] as const) {
+    await page.keyboard.press('ArrowDown')
+    await expect(reason(page, next)).toBeFocused()
+  }
   await page.keyboard.press('Enter')
   await expect.poll(() => alertKinds(page), soon).toEqual(['untested'])
   await expect(main(page, 'untested')).toBeFocused()

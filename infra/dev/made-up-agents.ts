@@ -1,7 +1,8 @@
 /**
- * The scripted model plays the agents of three examples, so that somebody without a key can try them from the letter to the refund: the return
- * desk and its two helpers in packages/adk/examples/returned-goods, the reader of letters in packages/agent-runtime/examples/refund, and the
- * help desk in packages/agent-runtime/examples/helpdesk, with which people talk. It also keeps the minutes of a conversation that has become long. It is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
+ * The scripted model plays the agents of four examples, so that somebody without a key can try them from the letter to the refund: the return
+ * desk and its two helpers in packages/adk/examples/returned-goods, the reader of letters in packages/agent-runtime/examples/refund, the
+ * help desk in packages/agent-runtime/examples/helpdesk, with which people talk, and the dispatcher in packages/agent-spec/fixtures/v1/parcels,
+ * who asks the agent of a freight company. It also keeps the minutes of a conversation that has become long. It is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
  * sentence.
  */
 import { messageText, offeredToolName, type FakeResponder, type FakeTurn } from '../../apps/electron/e2e/support/fake-llm-server.ts'
@@ -168,6 +169,21 @@ function playHelpDesk(talk: Talk, tools: { rules: string; invoice: string; small
   return say(lines.map(([english]) => english).join('\n\n'), lines.map(([, german]) => german).join('\n\n'))
 }
 
+/** Asks the freight agent, and tells it the number of the shipment when it wants one. A question with a day in it is an order for that day. */
+function playDispatcher({ question, number }: { question: string; number?: string }, answers: readonly string[], tools: { ask: string; move: string }): FakeTurn {
+  const day = /\b\d{4}-\d{2}-\d{2}\b/.exec(question)?.[0]
+  const [name, values] = day && number ? [tools.move, { number, day }] : [tools.ask, { question }]
+  const call = (more: Record<string, unknown> = {}): FakeTurn => ({ toolCalls: [{ name, arguments: { ...values, ...more } }] })
+  const last = answers.at(-1)
+  if (last === undefined) return call()
+  const asked = /"answers_question": \{"question": "([^"]+)"/.exec(last)?.[1]
+  if (asked) return call({ answers_question: { question: asked, text: number || 'I do not know its number.' } })
+  const said = dataIn([{ role: 'tool', content: last }])
+  const [text, files] = [fieldOf(said, 'text'), fieldOf(said, 'files')]
+  const answer = typeof text === 'string' ? `The freight company says: ${text}` : `The freight company did not do it. ${last.replace(/<\/?data-[^>]*>/g, '')}`
+  return { content: JSON.stringify({ answer: answer.trim().slice(0, 1_900), ...(Array.isArray(files) && files.length > 0 && { papers: files }) }) }
+}
+
 export const playMadeUpAgents: FakeResponder = (body) => {
   const messages = (body?.messages ?? []) as Message[]
   const input = dataIn(messages.filter(({ role }) => role === 'user'))
@@ -207,6 +223,8 @@ export const playMadeUpAgents: FakeResponder = (body) => {
     // somebody reads along
     return { ...turn, ...(turn.content !== undefined && { everyMs: 40 }) }
   }
+  const [ask, move] = [tool('ask-freight'), tool('move-delivery')]
+  if (ask && move) return playDispatcher({ question: String(fieldOf(input, 'question') ?? ''), number: fieldOf(input, 'number') }, seen.map(messageText), { ask, move })
   const listInvoices = tool('list-invoices')
   if (listInvoices) {
     if (seen.length === 0) return call(listInvoices, { customerId: fieldOf(input, 'customerId') })

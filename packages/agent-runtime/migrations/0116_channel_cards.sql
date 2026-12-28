@@ -1,4 +1,4 @@
--- 0115_channel_cards: approvals and questions answered in a chat program (CHN-5, #1993).
+-- 0116_channel_cards: approvals and questions answered in a chat program (CHN-5, #1993).
 
 -- Whether the settings let people answer there. Without it, nobody makes a card, and the email goes out as before
 alter table channels add column asks boolean not null default false;

@@ -1971,6 +1971,14 @@ The base tables:
 - `0505_studio_content_rules.sql` (SAF-1, [content-rules.md](../agents/content-rules.md#in-studio)) adds
   `studio_content_rules`, on the tenant convention: one row for each version of the content rules of an organisation, with who wrote, asked for,
   approved and signed it. The rules and the signed file are encrypted with the organisation's key. At most one version is open. Expand only.
+- `0506_old_system_files.sql` (OLD-7, [../specs/publish-old-system.md](../specs/publish-old-system.md)) adds two tables on the tenant convention with
+  `area_limit`. `old_system_publications`: one publishing of an old system, with what was chosen, how much is in it, its number and what is different
+  from the one before; ids and counts, never a rule's words. `file_ids` has the handbook files that are quoted, and with one of them its files go.
+  `old_system_publication_files`: its files (objects of class `old_system_file`), for 30 days. Both go with the system and the project; who asked is set
+  to null. `old_systems.names_in_files` says whether files name people. Expand only.
+- `0507_studio_case_tests.sql` (QUA-3, [case tests](../agents/case-tests.md)) adds `studio_case_tests` on the tenant convention, with `project_access`:
+  the tests out of real cases that the connected Runtimes propose for a project, each with its file, the release with which the case ran, and what a
+  person decided about it. The id is the Runtime's own, so that the same one can come twice. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

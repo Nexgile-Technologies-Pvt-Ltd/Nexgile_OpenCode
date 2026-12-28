@@ -40,3 +40,45 @@ desk:
 - **A macro** is not run by Zendesk itself: it says how the ticket would look, and the update writes that. "Use a macro for internal work" refuses a macro that writes to the customer, also when somebody has changed it since the package was tested. A macro that does something which nobody here knows, such as adding a follower, is refused whole.
 - **Starts** ask the export of changed tickets, which only an administrator of Zendesk may read, ten times a minute at most. What has changed in the last minute comes with the next look. For events at once, make a webhook in the Admin Center with the events of tickets, write down the address that the Console shows, and give its signing secret to the connection.
 - A deleted ticket can be brought back for 30 days, by an administrator on the page "Deleted tickets".
+
+## HubSpot
+
+```yaml
+crm:
+  kind: app
+  settings:
+    app: hubspot
+    sign_in: key                                           # or area, person
+  secret: { env: CRM_SECRET }
+```
+
+**First, a property for the mark.** HubSpot has no place where a program can write the number of its attempt. So an administrator of HubSpot makes one property, once for each kind of record that the agents make: contacts, companies, deals, tickets. Until it is there, an action that makes a record is refused before anything leaves, and says this. Everything else works without it.
+
+1. In HubSpot, open "Settings", "Properties", and choose the kind of record.
+2. Make a property with the type "Single-line text". Its internal name has to be `nexgile_attempt`.
+3. Turn on "Require unique values for this property". This cannot be turned on later. HubSpot allows ten such properties for each kind of record.
+4. The Runtime sees the new property after a minute at the latest.
+
+Nobody has to look at this property, and nobody has to fill it in. Take it off the forms for colleagues.
+
+**Signing in**
+
+| `sign_in` | The secret | Whose work it is |
+| --- | --- | --- |
+| `key` | The access token of a private app | The app. It sees what its scopes allow, in the whole account |
+| `{ area: { client_id } }` | The client secret of an app with OAuth | The app, after one administrator has agreed |
+| `{ person: { client_id } }` | The client secret of an app with OAuth | Each person, with the rights that they have in HubSpot, when the app has `isUserLevel: true` in the `config` of its `app-hsmeta.json`. **Without this line everybody who agrees can see and change what the app may in the whole account.** An app that is there already cannot be changed to it: make a new one |
+
+**Its rights** are the scopes `crm.objects.<contacts, companies, deals, tickets>.read` and `.write`, `crm.objects.owners.read` for the list of colleagues, and `conversations.read` and `conversations.write` for the conversation of a ticket. Notes need the scopes of contacts too. Choose those that the chosen actions need: the page of the connection lists them.
+
+**What to know**
+
+- **An answer to a customer goes out in the name of a colleague.** HubSpot takes no message from a program. It is the colleague who has the conversation, or the one whose number stands in `user`. "Find colleagues" gives this number. The answer goes to the customer who wrote last, in the same way as they wrote. A ticket in which no customer has written has no conversation, so nothing is sent.
+- **Stages have numbers.** "List stages of tickets" and "List stages of deals" give them with their names. A stage of another pipeline is refused.
+- The search needs some moments until it knows a new or changed record. To read a record that was just made, use its number.
+- **Two people at once.** HubSpot has no way to change a record only when nobody else has changed it. So a change writes its fields, whatever a colleague wrote into the same ones a moment before. Fields that the change does not name stay as they are.
+- A change that was lost is found by looking whether its values stand there. When they do, it counts as done, whoever wrote them.
+- A second contact with the same mail address is refused, and the answer has the number of the first one.
+- **Starts** ask the search every five minutes. For events at once, add webhooks for `ticket.creation`, `ticket.propertyChange` and the same of deals and contacts to the app with OAuth, with the address that the Console shows. HubSpot signs them with the client secret, so the connection needs no other one. A connection with `key` does not know this secret, so its starts only ask.
+- HubSpot takes 100 calls in ten seconds, five searches in a second, and a number of calls each day that depends on the plan. All programs of the account share the last one.
+- A deleted record can be brought back for 90 days, on the page of its kind under "Actions", "Restore records".

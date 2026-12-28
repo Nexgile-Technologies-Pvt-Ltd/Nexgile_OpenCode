@@ -5,22 +5,34 @@ import { type AppSummary, CatalogueSearch, likeness, plain, SUMMARIES, wordsIn }
 import { missingRights, rightsNeeded } from '../rights/index.ts'
 
 const search = new CatalogueSearch(SUMMARIES)
-const best = (text: string, kinds: Array<'action' | 'start'>) => search.find(text, { kinds, most: 1 })[0]
+/** Read once: a description is long. */
+const READ = new Map(appIds().map((id) => [id, { app: readApp(id), tasks: readExamples(id).tasks }]))
+const kindOf = (app: string, id: string) => (Object.hasOwn(READ.get(app)!.app.actions, id) ? ('action' as const) : ('start' as const))
+/** Of one system: several of them have tickets and customers, and then the person takes the one that the company has. */
+const best = (text: string, kinds: Array<'action' | 'start'>, app: string) => search.find(text, { kinds, most: 1_000 }).find((one) => one.app === app)
 
 /** Whoever chooses an action searches among actions, and whoever chooses a start among starts. */
 function hits(tasks: Array<{ app: string; text: string; finds: string }>): { found: number; missed: string[] } {
   const missed = tasks.flatMap(({ app, text, finds }) => {
-    const first = best(text, [Object.hasOwn(readApp(app).actions, finds) ? 'action' : 'start'])
+    const first = best(text, [kindOf(app, finds)], app)
     return first?.app === app && first.id === finds ? [] : [`${text} → ${first?.id ?? 'nothing'}, not ${finds}`]
   })
   return { found: tasks.length - missed.length, missed }
 }
 
 test('finds the right action first for nine of ten written tasks', () => {
-  const tasks = appIds().flatMap((app) => readExamples(app).tasks.map((task) => ({ app, ...task })))
+  const tasks = [...READ].flatMap(([app, { tasks: written }]) => written.map((task) => ({ app, ...task })))
   expect(tasks.length).toBeGreaterThanOrEqual(40)
   const { found, missed } = hits(tasks)
   expect(missed.join('\n')).toBe(found >= Math.ceil(tasks.length * 0.9) ? missed.join('\n') : `at most ${Math.floor(tasks.length * 0.1)} misses`)
+})
+
+test('whoever names the system in the task gets one of its actions first', () => {
+  const missed = [...READ].flatMap(([id, { app, tasks }]) => tasks.flatMap(({ text, finds }) => {
+    const first = search.find(`${text} ${app.name}`, { kinds: [kindOf(id, finds)], most: 1 })[0]
+    return first?.app === id ? [] : [`${text} ${app.name} → ${first?.app} ${first?.id}`]
+  }))
+  expect(missed).toEqual([])
 })
 
 test('finds it for tasks that nobody looked at when the words were written', () => {
@@ -59,7 +71,7 @@ test('a group holds the search to its systems', () => {
 })
 
 describe('with 1,000 systems', () => {
-  const [one] = SUMMARIES as [AppSummary]
+  const one = SUMMARIES.find(({ id }) => id === 'todoist') as AppSummary
   const many = Array.from({ length: 1_000 }, (_, n): AppSummary => ({ ...one, id: `made-up-${n}`, name: `Made-up ${n}` }))
   const large = new CatalogueSearch([...many, one])
   test('answers while somebody types, and still knows the one that is named', () => {

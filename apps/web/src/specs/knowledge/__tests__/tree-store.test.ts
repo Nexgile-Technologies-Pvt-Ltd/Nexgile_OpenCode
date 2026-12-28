@@ -1,7 +1,7 @@
 /** KNW-1: what the tree of a project's knowledge reads, when it reads it again, and what quick moves show. With a server that answers when the test says so. */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { PlatformApiError, type KnowledgeTreeItem } from '@nexgile/platform-client'
-import { levelKey, moveInto, OURS } from '../tree-model'
+import { levelKey, moveInto, openedToAll, OURS } from '../tree-model'
 import { KnowledgeTreeStore, TREE_GAP_MS } from '../tree-store'
 
 type Asked = { route: string; query: { of?: string; in?: string; cursor?: string }; body: unknown; answer(value: unknown): void; refuse(error: unknown): void }
@@ -9,7 +9,7 @@ type Asked = { route: string; query: { of?: string; in?: string; cursor?: string
 const file = (id: string, over: Partial<KnowledgeTreeItem> = {}): KnowledgeTreeItem => ({ kind: 'file', fileId: id, folderId: null, documentId: null, name: `${id}.md`, contentType: 'text/markdown', status: 'ready', below: 0, needs: null, connected: false, ...over })
 const folder = (id: string, below: number): KnowledgeTreeItem => ({ ...file(id), kind: 'folder', fileId: null, folderId: id, name: id, status: null, contentType: null, below })
 const PLACE = { reading: 0, needs: { secret: 0, unread: 0, personal_data: 0, old: 0 } }
-const page = (items: KnowledgeTreeItem[], over: object = {}) => ({ items, nextCursor: null, noPages: null, place: PLACE, ...over })
+const page = (items: KnowledgeTreeItem[], over: object = {}) => ({ items, nextCursor: null, hidden: 0, noPages: null, place: PLACE, ...over })
 const TOP = levelKey(OURS, null)
 const notFound = () => new PlatformApiError({ status: 404, code: 'not_found', message: 'gone', requestId: 'r' } as never)
 const settled = async () => {
@@ -94,6 +94,24 @@ describe('reading', () => {
     expect(w.names()).toEqual(['a.md', 'b.md', 'c.md'])
     await w.store.refresh()
     expect(w.names()).toEqual(['a.md', 'b.md', 'c.md'])
+  })
+
+  test('how many are only for others comes with the level, newest first, and none with one that could not be read', async () => {
+    let hidden = 2
+    const w = world({ ...around, 'tree.level': ({ query }) => page([file(query.cursor ?? 'a')], { hidden, nextCursor: query.cursor ? null : 'b' }) })
+    await w.store.refresh()
+    expect(w.store.snapshot().levels.get(TOP)!.hidden).toBe(2)
+    hidden = 1
+    await w.store.more(TOP)
+    expect(w.store.snapshot().levels.get(TOP)).toMatchObject({ hidden: 1, items: [{ fileId: 'a' }, { fileId: 'b' }] })
+    const failing = world(around)
+    const first = failing.store.refresh()
+    failing.next('tree.level').answer(page([folder('a', 1)]))
+    await first
+    failing.store.need('tree', [TOP, 'ours/a'])
+    failing.next('tree.level', 'ours/a').refuse(new Error('offline'))
+    await settled()
+    expect(failing.store.snapshot().levels.get('ours/a')).toEqual({ items: [], nextCursor: null, hidden: 0, noPages: null, state: 'failed' })
   })
 
   test('a folder that is gone says so and reads above it; what only failed stays as it was', async () => {
@@ -182,40 +200,64 @@ describe('moves', () => {
 
   test('show at once and are sent one after the other; everything is read again when the last is done', async () => {
     const w = await start()
-    const one = w.store.move(moveInto(file('b'), null, 'a'))
-    const two = w.store.move(moveInto(file('c'), null, 'a'))
+    const one = w.store.move(moveInto(file('b'), null, { folderId: 'a' }))
+    const two = w.store.move(moveInto(file('c'), null, { folderId: 'a' }))
     expect(both(w)).toEqual([['a'], ['in-a.md', 'b.md', 'c.md']])
     expect(w.store.snapshot().levels.get(TOP)!.items[0]!.below).toBe(3)
     await settled()
     expect(w.asked.map((ask) => ask.body)).toEqual([{ item: { fileId: 'b' }, under: { folderId: 'a' } }])
-    w.next('tree.move').answer({})
-    expect(await one).toBeNull()
+    w.next('tree.move').answer({ folderId: 'a' })
+    expect(await one).toEqual({ folderId: 'a' })
     expect(w.asked.map((ask) => ask.body)).toEqual([{ item: { fileId: 'c' }, under: { folderId: 'a' } }])
-    w.next('tree.move').answer({})
+    w.next('tree.move').answer({ folderId: 'a' })
     await settled()
     w.next('tree.level', TOP).answer(page([folder('a', 3)]))
     w.next('tree.level', 'ours/a').answer(page([file('b'), file('c'), file('in-a')]))
-    expect(await two).toBeNull()
+    expect(await two).toEqual({ folderId: 'a' })
     expect(both(w)).toEqual([['a'], ['b.md', 'c.md', 'in-a.md']])
+  })
+
+  test('below a page that holds nothing yet: it leaves its level at once, and the answer names the folder that the page has now', async () => {
+    const w = await start()
+    const moved = w.store.move(moveInto(file('b'), null, { fileId: 'c' }))
+    expect(both(w)).toEqual([['a', 'c.md'], ['in-a.md']])
+    await settled()
+    const ask = w.next('tree.move')
+    expect(ask.body).toEqual({ item: { fileId: 'b' }, under: { fileId: 'c' } })
+    ask.answer({ folderId: 'new' })
+    await settled()
+    w.next('tree.level', TOP).answer(page([folder('a', 1), { ...file('c'), kind: 'page', folderId: 'new', below: 1 }]))
+    w.next('tree.level', 'ours/a').answer(page([file('in-a')]))
+    expect(await moved).toEqual({ folderId: 'new' })
+  })
+
+  test('said again with the word that others may open it', async () => {
+    const w = await start()
+    const plan = moveInto(file('b'), null, { folderId: 'a' })
+    const moved = w.store.move(openedToAll(plan))
+    await settled()
+    expect(w.next('tree.move').body).toEqual({ item: { fileId: 'b' }, under: { folderId: 'a' }, openToAll: true })
+    expect(plan.body).not.toHaveProperty('openToAll')
+    void moved
   })
 
   test('a refused one says why, and the tree shows what the server has', async () => {
     const w = await start()
-    const moved = w.store.move(moveInto(file('b'), null, 'a'))
+    const moved = w.store.move(moveInto(file('b'), null, { folderId: 'a' }))
     await settled()
     const error = new Error('taken')
     w.next('tree.move').refuse(error)
     await settled()
     w.next('tree.level', TOP).answer(page([folder('a', 1), file('b'), file('c')]))
     w.next('tree.level', 'ours/a').answer(page([file('in-a')]))
-    expect(await moved).toBe(error)
+    expect(await moved).toEqual({ refused: error })
     expect(both(w)).toEqual([['a', 'b.md', 'c.md'], ['in-a.md']])
   })
 
   test('what was asked for before a move, or while one is on its way, never brings the old order back', async () => {
     const w = await start()
     const before = w.store.refresh()
-    const moved = w.store.move(moveInto(file('b'), null, 'a'))
+    const moved = w.store.move(moveInto(file('b'), null, { folderId: 'a' }))
     const old = () => {
       w.next('tree.level', TOP).answer(page([folder('a', 1), file('b'), file('c')]))
       w.next('tree.level', 'ours/a').answer(page([file('in-a')]))
@@ -228,7 +270,7 @@ describe('moves', () => {
     old()
     await between
     expect(both(w)).toEqual([['a', 'c.md'], ['in-a.md', 'b.md']])
-    w.next('tree.move').answer({})
+    w.next('tree.move').answer({ folderId: 'a' })
     await settled()
     w.next('tree.level', TOP).answer(page([folder('a', 2), file('c')]))
     w.next('tree.level', 'ours/a').answer(page([file('in-a'), file('b')]))

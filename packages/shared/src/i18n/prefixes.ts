@@ -437,6 +437,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   codeSort: 'specs',
   // OLD-5: a sample of the rules of an old system that experts grade, and how sure it makes.
   ruleSamples: 'specs',
+  // OLD-7: what an old system does, published as pages, Excel, PDF and JSON: the page, and the words in the files.
+  oldSystemFiles: 'specs',
   // OLD-6: one word instead of another in all rules, or the rules written again another way.
   wordChanges: 'specs',
   // RUL-6: the rules of a second look at the code beside those of a feature.
@@ -539,6 +541,9 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'specs.controls.result.*': 'apps/platform-api/src/specs/controls/auditor-export.ts',
   // SRC-3: the groups of types a person can leave out, by the group's id (`groupKey`).
   'specs.knowledge.places.types.*': 'apps/web/src/specs/knowledge/filters-model.ts',
+  // KNW-2: how much is deleted or copied together, by its kind, and why it stays, by the server's word.
+  'specs.knowledge.pages.counted.*': 'apps/web/src/specs/knowledge/pages-model.ts',
+  'specs.knowledge.pages.delete.refused.*': 'apps/web/src/specs/knowledge/PageWindows.tsx',
   // docs/cloud/setup.md: how far a colleague is with a step of the setup, and the notices about it, by the step.
   'web.setup.handed.*': 'apps/web/src/home/setup-steps.ts',
   'web.notifications.inbox.stepDone.*': 'apps/web/src/notifications/catalogue.ts',

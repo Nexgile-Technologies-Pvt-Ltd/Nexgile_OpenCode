@@ -25,7 +25,7 @@ import { ToolLines } from './ToolLines.tsx'
 /** Loaded with the first file that an agent has made. */
 const MADE = { path: 'files/made', load: async () => (await withLateTexts(import('../../files/MadeFile.tsx'), 'made')).MadeFile }
 /** Loaded with the first thing that somebody is asked: most answers ask nothing. */
-const CARD = { path: 'chat/card', load: async () => (await withLateTexts(import('./AskedCard.tsx'), 'chat', 'documents')).AskedCard }
+const CARD = { path: 'chat/card', load: async () => (await withLateTexts(import('./AskedCard.tsx'), 'chat', 'documents', 'inbox.now')).AskedCard }
 
 export interface TalkEntryProps {
   entry: Entry

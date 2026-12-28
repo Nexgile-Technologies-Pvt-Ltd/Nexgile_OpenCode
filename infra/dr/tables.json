@@ -953,6 +953,12 @@
   "rule_samples": {
     "optional": true
   },
+  "old_system_publications": {
+    "optional": true
+  },
+  "old_system_publication_files": {
+    "optional": true
+  },
   "word_changes": {
     "optional": true
   },
@@ -1315,6 +1321,9 @@
     "optional": true
   },
   "studio_files": {
+    "optional": true
+  },
+  "studio_case_tests": {
     "optional": true
   },
   "studio_chat_documents": {

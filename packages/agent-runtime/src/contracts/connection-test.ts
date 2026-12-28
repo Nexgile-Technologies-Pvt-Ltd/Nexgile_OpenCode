@@ -48,6 +48,8 @@ export interface TestAsked {
   connection: string
   /** Where each person signs in with an account of their own: whose account is tried. */
   forPerson: string | null
+  /** Nobody has asked for this test: the Runtime looks whether a connection is repaired. Then no database is asked to make a table. */
+  byItself?: true
   signal?: AbortSignal
 }
 

@@ -126,13 +126,14 @@ async function endWriting(env: WordChangesEnv, orgId: string, changeId: string):
       return null
     })
   if (back && change.terms === 'kept' && change.termsBefore) {
-    const done = await onList(async (tx) => {
+    const isBack = await onList(async (tx) => {
       if (!(await mayWrite(tx, change.projectId, userId)).edit) throw new ApiError('forbidden')
-      await bringTermsBack(tx, env.specs, { userId, source: 'person' }, change.projectId, change.termsBefore!)
-      return true
+      return bringTermsBack(tx, env.specs, { userId, source: 'person' }, change.projectId, change.termsBefore!)
     })
-    if (done) [terms, termsBefore] = ['back', null]
-  } else if (!back && change.putting === 'rule' && change.terms === 'waiting') {
+    // refused, because the old word is on the list again: it can be tried once more. Changed by somebody since: it stays for good
+    if (isBack !== null) [terms, termsBefore] = [isBack ? 'back' : 'kept', null]
+  } else if (!back && change.terms === 'waiting') {
+    // the rules are the first that are written: after them it says what became of the list
     termsBefore = await onList(async (tx) => {
       if (!(await mayWrite(tx, change.projectId, userId)).edit) throw new ApiError('forbidden')
       return keepNewWords(tx, env.specs, { userId, source: 'person' }, change.projectId, change.words)
@@ -163,13 +164,13 @@ async function mayWrite(tx: OrgTx, projectId: string, userId: string): Promise<{
   return { edit: allowed.includes('document.edit'), suggest: allowed.includes('document.suggest') }
 }
 
-/** Keeps what became of texts, with the row of their change held. A text that somebody decided meanwhile keeps that. */
+/** Keeps what became of texts, with the row of their change held. What another job wrote of one meanwhile holds: this one was overtaken. */
 async function keep(env: WordChangesEnv, w: Writing, texts: readonly TextRow[]): Promise<void> {
   if (texts.length === 0) return
   await env.db.withOrg(
     w.orgId,
     async (tx) => {
-      if (!(await readChange(tx, w.change.id, { lock: true }))) return
+      await readChange(tx, w.change.id, { lock: true })
       const now = new Map((await textsByIds(tx, w.change.id, texts.map((t) => t.id))).map((t) => [t.id, t]))
       const open = new Set(w.back ? ['changed', 'proposed'] : ['made'])
       await writeTexts(tx, texts.filter((t) => open.has(now.get(t.id)?.state ?? '')), new Date(env.now()))
@@ -317,8 +318,6 @@ async function propose(env: WordChangesEnv, w: Writing, documentId: string, way:
     const made = await createWrittenSuggestion(env.suggestions, { userId: w.userId, source: 'person' }, w.orgId, documentId, {
       id: text.id,
       write: correctRule({ ref: rule.ref, key: rule.textKey, nth: rule.nth }, way.to.words),
-      // the person who pressed the button is the only one who has to know, and the page tells them
-      quiet: true,
     })
     return 'skipped' in made ? { ...stays(text, false, 'in_the_way'), isConfirmed: true } : proposed
   } catch (err) {

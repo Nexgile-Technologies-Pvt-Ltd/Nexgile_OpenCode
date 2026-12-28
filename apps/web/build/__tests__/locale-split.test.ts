@@ -3,10 +3,11 @@
  * Specs area's with its page, the shared app's with the workspace page.
  */
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { build, type Rollup } from 'vite'
-import { APP_BOUNDARIES, localeSplitChunk, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, namedAs, shellModules, splitMessages, studioTextsNobodyNames, webLocaleSplit, type GraphModule } from '../locale-split'
+import { APP_BOUNDARIES, localeSplitChunk, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, namedAs, shellModules, splitMessages, studioTextsNobodyNames, textsBuiltUnseen, webLocaleSplit, type GraphModule } from '../locale-split'
 
 const FIXTURE = resolve(import.meta.dir, 'fixtures/locale-split')
 
@@ -93,6 +94,19 @@ describe('splitMessages', () => {
   test('a text that only platform-api writes, as DYNAMIC_KEYS says, is nothing that a page misses', () => {
     const messages = { 'studio.registry.csv.name': 'Name', 'studio.registry.nobody': 'Nobody', 'studio.registry.nobodyElse': 'Nobody else' }
     expect(studioTextsNobodyNames(messages, [])).toEqual(['studio.registry.nobodyElse'])
+  })
+
+  test('a text whose key a module puts together with its beginning in a constant is said; one that a template begins with is not', () => {
+    const messages = { 'specs.agent.chat.helpers.line.begins': 'It begins', 'specs.agent.chat.helpers.state.done': 'done', 'specs.typo': 'Not in DYNAMIC_KEYS' }
+    expect(textsBuiltUnseen(messages, ["const KEY = 'specs.agent.chat.helpers'; t(`${KEY}.line.begins`); t(`specs.agent.chat.helpers.state.${state}`)"])).toEqual(['specs.agent.chat.helpers.line.begins'])
+    expect(textsBuiltUnseen(messages, ["t('specs.agent.chat.helpers.line.begins'); t(`specs.agent.chat.helpers.state.${state}`)"])).toEqual([])
+  })
+
+  test('no page of this app has a text that its strings would miss at first', async () => {
+    const messages = JSON.parse(readFileSync(resolve(import.meta.dir, '../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
+    const src = resolve(import.meta.dir, '../../src')
+    const codes = [...new Bun.Glob('**/*.{ts,tsx}').scanSync(src)].filter((file) => !/__tests__|\.test\./.test(file)).map((file) => readFileSync(resolve(src, file), 'utf8'))
+    expect(textsBuiltUnseen(messages, codes)).toEqual([])
   })
 
   test('code that only looks like a key (a property path, a sentence) names nothing', () => {

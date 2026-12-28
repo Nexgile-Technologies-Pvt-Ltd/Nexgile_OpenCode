@@ -425,7 +425,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
           skills={skills}
           share={share}
           part={project.part === true}
-          starters={project.canWrite === true && offersStarters(looking?.context)}
+          starters={project.canWrite === true && offersStarters(looking?.context) && (s.seat === null || 'below')}
           models={pick}
           tabs={tabs}
           canDownload={typeof client.download === 'function'}

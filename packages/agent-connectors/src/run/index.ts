@@ -6,6 +6,7 @@
 import type { Json, JsonObject } from '../json.ts'
 import type { AppRequest, RunName } from '../schema/index.ts'
 import type { KindName, RecordKind } from './fields.ts'
+import * as hubspot from './hubspot.ts'
 import * as zendesk from './zendesk.ts'
 
 export { fieldNameOf } from '../names.ts'
@@ -56,6 +57,6 @@ export type AppPrepares = Readonly<Record<string, Readonly<Record<string, Prepar
 /** By the id of the system, for those with `fields_of`. */
 export type FieldReaders = Readonly<Record<string, FieldReader>>
 
-export const FUNCTIONS: AppFunctions = {}
-export const PREPARES: AppPrepares = { zendesk: zendesk.PREPARE }
-export const FIELD_READERS: FieldReaders = { zendesk: zendesk.FIELDS }
+export const FUNCTIONS: AppFunctions = { hubspot: hubspot.RUN }
+export const PREPARES: AppPrepares = { hubspot: hubspot.PREPARE, zendesk: zendesk.PREPARE }
+export const FIELD_READERS: FieldReaders = { hubspot: hubspot.FIELDS, zendesk: zendesk.FIELDS }

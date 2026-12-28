@@ -7,8 +7,8 @@
  */
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleHelp, Download, ExternalLink, FolderInput, ImageIcon, ListChecks, Pencil, RotateCw, Scale, TextCursorInput, Trash2 } from 'lucide-react'
-import type { KnowledgeFileDetail, KnowledgeFolder } from '@nexgile/platform-client'
+import { CircleHelp, Copy, Download, ExternalLink, FilePlus2, FolderInput, ImageIcon, ListChecks, Pencil, RotateCw, Scale, TextCursorInput, Trash2 } from 'lucide-react'
+import type { KnowledgeFile, KnowledgeFileDetail, KnowledgeFolder } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useFlag } from '../../shell/flags'
@@ -42,10 +42,12 @@ import { useMeeting, type OpenMeeting } from './meeting/useMeeting'
 import { canRetry, isImageFile, knowledgeDownloadPath, knowledgeProblem, originalHref, stillWorking } from './model'
 import { canRename } from './name-model'
 import { OpenAtSource } from './OpenAtSource'
+import { standsIn } from './pages-model'
 import { hasSpeakers } from './recordings-model'
 import { KNOWLEDGE_PASSAGES_FLAG } from './text-blocks'
 import type { FileActionProps } from './useFileActions'
 import { useKnowledgeNote } from './use-knowledge-note'
+import { usePageInText } from './use-page-in-text'
 import type { OpenFile } from './use-open-file'
 import { useKnowledgeText } from './use-knowledge-text'
 
@@ -56,7 +58,10 @@ const NoteEditor = lazy(() => import('./NoteEditor'))
 export interface FileAsks {
   onRename(): void
   onMove(): void
+  onCopy(): void
   onDelete(): void
+  /** A new page below this one. `onMade` takes it in the place of opening it. Null where none can be. */
+  onNewBelow: ((onMade?: (page: Pick<KnowledgeFile, 'id' | 'name'>) => void) => void) | null
 }
 
 export interface KnowledgeFileViewProps extends FileAsks {
@@ -69,9 +74,13 @@ export interface KnowledgeFileViewProps extends FileAsks {
   actions: FileActionProps
   /** The version and the passage that the address names. */
   place: KnowledgePlace
+  /** The person sees a part of the project only. */
+  isPart: boolean
   /** A link asked for what the meeting decided (KNW-4). */
   isMeetingAsked: boolean
   folders: readonly KnowledgeFolder[]
+  /** The pages below it (KNW-2). */
+  below: ReactNode
   connections: PageBarAction | null
   /** The heading of what is open gets the focus (`use-middle-heading.ts`). */
   headingRef: Ref<HTMLHeadingElement>
@@ -94,7 +103,7 @@ interface FileBar extends Pick<PageBarProps, 'title' | 'state' | 'fact' | 'actio
 }
 
 /** The way to the file itself, and the menu of everything that can be done with it. */
-function useFileBar({ detail, actions, connections, onRename, onMove, onDelete }: KnowledgeFileViewProps, meeting: OpenMeeting | null): FileBar {
+function useFileBar({ detail, actions, connections, onRename, onMove, onCopy, onDelete, onNewBelow }: KnowledgeFileViewProps, meeting: OpenMeeting | null): FileBar {
   const { t } = useTranslation()
   const frame = useDocumentFrame()
   const { file, versions } = detail
@@ -107,6 +116,7 @@ function useFileBar({ detail, actions, connections, onRename, onMove, onDelete }
       ? { id: 'download', label: t('specs.knowledge.versions.download'), icon: Download, onSelect: () => follow(knowledgeDownloadPath(orgId, file.id, file.currentVersion)), data: { 'data-knowledge-file-download': '' } }
       : null
   const busy = actions.busy
+  const isKeptHere = file.source === null || file.source.kind === 'api'
   const menu: PageBarGroup[] = [
     {
       id: 'see',
@@ -132,7 +142,9 @@ function useFileBar({ detail, actions, connections, onRename, onMove, onDelete }
         ? [
             canRetry(file) && { id: 'retry', label: t('specs.knowledge.page.retry'), icon: RotateCw, busy, onSelect: actions.onRetry, data: { 'data-knowledge-retry': '' } },
             canRename(file) && { id: 'rename', label: t('specs.knowledge.rename.open'), icon: Pencil, onSelect: onRename },
-            file.source === null || file.source.kind === 'api' ? { id: 'move', label: t('specs.knowledge.folders.move'), icon: FolderInput, onSelect: onMove } : null,
+            file.kind === 'note' && onNewBelow && { id: 'page-below', label: t('specs.knowledge.pages.newBelow'), icon: FilePlus2, onSelect: () => onNewBelow() },
+            isKeptHere && { id: 'move', label: t('specs.knowledge.folders.move'), icon: FolderInput, onSelect: onMove },
+            isKeptHere && { id: 'copy', label: t('specs.knowledge.pages.copy'), icon: Copy, onSelect: onCopy },
             isImageFile(file) && {
               id: 'describe',
               label: t(file.description ? 'specs.knowledge.describe.edit' : 'specs.knowledge.page.describe'),
@@ -160,12 +172,12 @@ function useFileBar({ detail, actions, connections, onRename, onMove, onDelete }
 
 const NOTHING = () => undefined
 
-/** What was decided in this file. A guest has no agent, and nothing of this. */
-function useMeetingOf({ client, actions, projectId, detail: { file }, isMeetingAsked }: KnowledgeFileViewProps): OpenMeeting | null {
+/** What was decided in this file. A guest has no agent, and nothing of this; nor has who sees a part of the project only. */
+function useMeetingOf({ client, actions, projectId, detail: { file }, isPart, isMeetingAsked }: KnowledgeFileViewProps): OpenMeeting | null {
   const frame = useDocumentFrame()
   const { orgId } = actions
   const isMember = useSession().session?.memberships.some((m) => m.orgId === orgId) === true
-  const meeting = useMeeting(client, orgId, projectId, file, isMeetingAsked, isMember && frame !== null)
+  const meeting = useMeeting(client, orgId, projectId, file, isMeetingAsked, isMember && !isPart && frame !== null)
   const reveal = frame?.reveal
   const isOpen = meeting !== null && isMeetingAsked
   useEffect(() => {
@@ -296,6 +308,7 @@ function NoteView(p: KnowledgeFileViewProps & { documentId: string }) {
   const row: FileRowProps = { ...actions, file, expanded: true, versions: detail.versions, onToggleVersions: NOTHING }
   const page = useRef<HTMLDivElement>(null)
   useOpenAtText(page, note.status === 'ready' ? documentId : null)
+  usePageInText(p)
   // the editor brings the bar with it; until it is here the file has its own
   const ownBar = <InFrame part="bar"><PageBar {...bar} menu={menu} isHeading={false} /></InFrame>
   const waits = <SkeletonRows rows={6} label={t('specs.knowledge.notePage.loading')} />
@@ -313,6 +326,7 @@ function NoteView(p: KnowledgeFileViewProps & { documentId: string }) {
         {note.status === 'error' && <SpecsProblemNotice problem={knowledgeProblem(note.error)} onRetry={() => void load(false)} />}
         {(note.status === 'notFound' || note.status === 'ended') && <p className="text-label-sm">{t('specs.knowledge.notePage.ended')}</p>}
         {note.status === 'ready' && <Suspense fallback={<>{ownBar}{waits}</>}><NoteEditor note={note.value} documentId={documentId} onRightsChanged={() => void load(true)} bar={bar} /></Suspense>}
+        {p.below}
       </div>
     </>
   )
@@ -324,7 +338,7 @@ function AboutFile({ detail, actions, folders, row }: KnowledgeFileViewProps & {
   const { file } = detail
   const { locale } = actions
   const isImage = isImageFile(file)
-  const path = folderPath(folders, file.folderId)
+  const path = folderPath(folders, standsIn(folders, file))
   const fact = (id: string, name: string, what: ReactNode) => (
     <div className="flex min-w-0 flex-wrap gap-x-2" key={id} data-knowledge-fact={id}>
       <dt className="text-foreground/70">{name}</dt>

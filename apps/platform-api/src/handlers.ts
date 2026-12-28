@@ -94,6 +94,7 @@ import { studioAssistantHandlers } from './studio/assistant/routes.ts'
 import { studioAgentHandlers } from './studio/agents/routes.ts'
 import { studioStoreHandlers } from './studio/store/routes.ts'
 import { studioContentRulesHandlers } from './studio/content-rules/routes.ts'
+import { studioCaseTestHandlers } from './studio/case-tests/routes.ts'
 import { studioJudgeHandlers } from './studio/judges/routes.ts'
 import { studioTablesHandlers } from './studio/tables/routes.ts'
 import { studioRegistryHandlers } from './studio/registry/routes.ts'
@@ -206,6 +207,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioAssistantHandlers(deps),
       ...studioDocumentHandlers(deps),
       ...studioStoreHandlers(deps),
+      ...studioCaseTestHandlers(deps),
       ...studioJudgeHandlers(deps),
       ...studioContentRulesHandlers(deps),
       ...studioTablesHandlers(deps),

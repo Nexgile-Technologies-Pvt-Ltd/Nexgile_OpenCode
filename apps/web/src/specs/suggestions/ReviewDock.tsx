@@ -3,7 +3,7 @@
  * It lies at the lower edge of the text on the new screens; `ReviewBar.tsx` is the bar of the screens before.
  *
  * - "**1** of 4 changes" counts what stands in the text, in its order, under the filters of the Suggestions panel and the address (a
- *   chat, a drift check). What is decided leaves the number when it leaves the text, so bar, text and the agent's box are never apart.
+ *   chat, a drift check, one answer for several differences). What is decided leaves the number when it leaves the text, so bar, text and the agent's box are never apart.
  * - The change that is shown is decided where it stands (`ChangeCard.tsx`). After a decision the same button of the next one has the
  *   focus, and after the last one **Next**, so nine changes in three documents take eleven presses.
  * - **Reject all** and **Accept all** are for the open document. For every document of a chat they are in the menu and ask once.
@@ -34,7 +34,7 @@ import { WriteRequestLink } from '../change-requests/WriteRequestLink'
 import { MoreMenu, type PageBarGroup } from '../components/PageBar'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
-import { projectOfPath, suggestionOf } from '../paths'
+import { differencesPath, projectOfPath, suggestionOf } from '../paths'
 import { sourcesStoreFor, useSourcesSnapshot } from '../sources/store'
 import { installChangeCard, type ChangeCardView } from './change-card'
 import { ChangeCard, sourcesOfChange } from './ChangeCard'
@@ -48,7 +48,7 @@ import { useMarksInDocument, withMarks } from './marks-in-document'
 import { clearOpenChanges, goThrough, openChangeOf, setOpenChanges, useGoingTo, wentThrough } from './open-review'
 import { bulkOutcome, idsBulkBody, inDocumentOrder } from './panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from './records'
-import { currentIndex, NO_REVIEW_FILTERS, nextDocumentHref, passes, pendingDocumentsQuery, REVIEW_ARIA_KEYS, reviewKeyLabel, reviewKeyOf, reviewList, stepIndex, type ReviewCurrent, type ReviewKey } from './review-model'
+import { currentIndex, filtersKeyOf, isFiltered, NO_REVIEW_FILTERS, nextDocumentHref, passes, pendingDocumentsQuery, REVIEW_ARIA_KEYS, reviewKeyLabel, reviewKeyOf, reviewList, stepIndex, type ReviewCurrent, type ReviewKey } from './review-model'
 import { useReviewStore, type ReviewStore } from './review-state'
 import { undoDecision, undoWords } from './undo-decision'
 import { decidedCounts, useDecided, type DecidedEntry, type Decision, type UndoStack } from './undo-stack'
@@ -80,6 +80,8 @@ export interface ReviewDockViewProps {
   place: { position: number; documents: number } | null
   /** The next document with changes; null: none is known. */
   next: { name: string } | null
+  /** Where the person came from, once nothing is left anywhere: its name. */
+  back: string | null
   /** What the person accepted and rejected, said once nothing is left. */
   decided: Record<Decision, number>
   /** What **Undo** brings back, in words; null when there is nothing. */
@@ -98,6 +100,7 @@ export interface ReviewDockViewProps {
   onStep(delta: 1 | -1): void
   onDecideAll(decision: Decision): void
   onNext(): void
+  onBack(): void
   onUndo(): void
   onApprove(): void
   onShowAll(): void
@@ -213,6 +216,12 @@ export function ReviewDockView(props: ReviewDockViewProps) {
                 </DockButton>
               )}
             </div>
+          )}
+          {isDone && props.next === null && props.back !== null && (
+            <DockButton look="next" onClick={props.onBack} data={{ 'data-dock-back': '' }}>
+              <span>{t('specs.suggestions.dock.back', { name: props.back })}</span>
+              <ArrowRight aria-hidden="true" />
+            </DockButton>
           )}
           {props.menu.some((group) => group.entries.some(Boolean)) && <MoreMenu menu={props.menu} className="review-dock-button" label={t('specs.suggestions.dock.more')} data={{ 'data-look': 'icon', 'data-dock-menu': '' }} />}
           {isDone && <DockButton look="icon" label={t('specs.suggestions.dock.close')} onClick={props.onClose} data={{ 'data-dock-close': '' }}><X aria-hidden="true" /></DockButton>}
@@ -344,8 +353,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   const index = currentIndex(list, current, positions)
   const shown: Suggestion | null = index >= 0 ? (list[index] ?? null) : null
   const shownId = shown?.id ?? null
-  const filtersKey = `${filters.author}|${filters.source}|${filters.chat}|${filters.drift}`
-  const isFiltered = filters.author !== null || filters.source !== null || filters.chat !== null || filters.drift !== null
+  const filtersKey = filtersKeyOf(filters)
 
   // the text comes over its own connection: before its marks are there, "nothing waits" would be wrong
   const hasMarks = useRef(false)
@@ -360,7 +368,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   // shown once something waits, or the address names a filter, and from then on until the document is approved or the person closes it
   const [wasShown, setWasShown] = useState(false)
   const [isClosed, setClosed] = useState(false)
-  const isWanted = marks.size > 0 || isFiltered || (wasShown && !ctx.locked)
+  const isWanted = marks.size > 0 || isFiltered(filters) || (wasShown && !ctx.locked)
   if (isWanted && !wasShown) setWasShown(true)
   if (isClosed && list.length > 0) setClosed(false)
   const isVisible = isWanted && !(isClosed && list.length === 0)
@@ -422,7 +430,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
       if (list.length > 0 && Date.now() < next.until) return
       focusNext.current = null
       const bar = dock()
-      ;(bar?.querySelector<HTMLElement>('[data-dock-next-document]') ?? bar)?.focus({ preventScroll: true })
+      ;(bar?.querySelector<HTMLElement>('[data-dock-next-document], [data-dock-back]') ?? bar)?.focus({ preventScroll: true })
       return
     }
     if (next.id !== shownId || !host?.isConnected) return
@@ -674,7 +682,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   useEffect(() => {
     if (isPlaced.current || !isCounted) return
     isPlaced.current = true
-    if (isGoing || !isFiltered || first === null || suggestionOf(window.location.search) || new URLSearchParams(window.location.search).has('thread')) return
+    if (isGoing || !isFiltered(filters) || first === null || suggestionOf(window.location.search) || new URLSearchParams(window.location.search).has('thread')) return
     show(first.id)
   })
 
@@ -772,7 +780,8 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
         nextBusy={isLeaving}
         place={ahead?.place ?? null}
         next={nextDocument ? { name: changedDocumentName(nextDocument, t) } : null}
-        decided={decidedCounts(decidedHere, { chatId: nextDocument === null ? filters.chat : null, documentId })}
+        back={place !== null && filters.job !== null ? t('specs.differences.title') : null}
+        decided={decidedCounts(decidedHere, { chatId: nextDocument === null ? (filters.chat ?? filters.job) : null, documentId })}
         undo={last && undoWords(last, t)}
         undoWaits={unanswered > 0}
         approveFile={approvePhase ? SPEC_DOC_FILE_NAMES[approvePhase] : null}
@@ -786,6 +795,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
         onStep={(delta) => step(delta, 'bar')}
         onDecideAll={decideAll}
         onNext={goNext}
+        onBack={() => place && navigate(differencesPath(place.orgSlug, place.projectKey))}
         onUndo={() => undo(last)}
         onApprove={() => approvePhase && ctx.specId && requestApprove(ctx.specId, approvePhase)}
         onShowAll={() => filterStore.set(NO_REVIEW_FILTERS)}
