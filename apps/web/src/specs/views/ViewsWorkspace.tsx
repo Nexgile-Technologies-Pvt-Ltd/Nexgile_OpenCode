@@ -93,6 +93,7 @@ const MY_WORK_EDITS: ReadonlySet<CellEdit> = new Set(['status', 'priority', 'typ
 const LIST_FIELDS = ['title', 'status', 'blockedReason', 'dueDate', 'waitsFor', 'agentRun', 'phaseId'] as const
 /** The counts of the phases are read again this long after the last change. */
 const PHASES_AFTER_MS = 250
+const NO_PHASES: readonly WorkItemPhase[] = []
 
 /** What a roadmap bar needs. */
 const ROADMAP_FIELDS = ['title', 'status', 'startDate', 'dueDate', 'phaseId', 'assigneeId', 'assigneeName', 'specId', 'waitsFor'] as const
@@ -401,6 +402,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const tableFields = useMemo(() => fieldsFor(columns.map((c) => c.id), state.sort, asList ? LIST_FIELDS : []), [columns, state.sort, asList])
   const boardFields = useMemo(() => [...new Set([...CARD_FIELDS, ...(lanes === 'spec' ? (['specId'] as const) : [])])], [lanes])
   const phases = props.phases ?? lookups.phases
+  const listPhases = props.phases ?? NO_PHASES
   const phasesRead = props.phasesRead ?? true
   // A project without phases has nothing to put them under: the plain list
   const group = myWork ? null : kind === 'board' ? field : kind === 'roadmap' ? null : asList && state.group === 'phase' && phases.length === 0 ? null : state.group
@@ -435,7 +437,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     group,
     viewId: open?.id ?? null,
     isFiltered: Object.keys(state.filters).length > 0,
-    phases,
+    phases: listPhases,
     lookups,
     statuses: statusChoiceList,
     today,
@@ -446,8 +448,8 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   })
   const folded = asList ? workList.folded : collapsed
   useEffect(() => {
-    store.readingOrder = asList ? (sections) => readingOrder(sections, group, phases, today) : null
-  }, [store, asList, group, phases, today])
+    store.readingOrder = asList ? (sections) => readingOrder(sections, group, listPhases, today) : null
+  }, [store, asList, group, listPhases, today])
   const dates = kind === 'roadmap' ? windowFilter(roadWindow, state.filters.dates) : null
   // a board's columns field changed: its own folded columns
   const lastField = useRef(field)
@@ -839,13 +841,13 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       {(snap.status === 'loading' || waiting) && kind !== 'roadmap' && <SkeletonRows rows={6} label={t('specs.workItems.list.loading')} />}
       {snap.status === 'error' && !waiting && <SpecsProblemNotice problem={workItemProblem(snap.error)} onRetry={() => void store.refresh()} />}
       {snap.truncated && <Notice tone="info">{t('specs.views.groupsTruncated')}</Notice>}
-      {empty && !waiting && !(asList && group !== null) && (
+      {empty && !waiting && !(asList && group !== null && workList.groups.length > 0) && (
         <p className="flex flex-col items-center gap-3 rounded-lg border border-border bg-sunken px-4 py-7 text-center text-label text-muted-foreground" data-work-items-empty="">
           <ListTodo aria-hidden="true" className="size-10 rounded-xl bg-accent-tint p-2.5 text-accent" />
           {filtered ? t('specs.workItems.list.noMatch') : myWork ? t('specs.views.myWork.empty') : t('specs.workItems.list.empty')}
         </p>
       )}
-      {asList && project && snap.status === 'ready' && !waiting && (
+      {asList && project && snap.status === 'ready' && !waiting && workList.lines.length > 0 && (
         <>
           {state.group === 'phase' && phases.length === 0 && canChangePhases && !empty && (
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label-sm text-secondary" data-offer-phases="">

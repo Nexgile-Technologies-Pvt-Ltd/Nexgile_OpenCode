@@ -42,7 +42,7 @@ export function moveInList(at: ListPos, event: { key: string; ctrlKey?: boolean;
     case 'Home':
       return { to: { row: isFar ? 0 : at.row, col: 0 } }
     case 'End':
-      return { to: { row: isFar ? last : at.row, col: line.cols - 1 } }
+      return { to: { row: isFar ? last : at.row, col: (isFar ? lines[last]! : line).cols - 1 } }
     case 'ArrowRight':
       if (line.isOpen === false) return { fold: false }
       return { to: { row: at.row, col: Math.min(line.cols - 1, at.col + 1) } }
