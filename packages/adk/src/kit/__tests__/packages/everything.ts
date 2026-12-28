@@ -390,7 +390,20 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
     w.writeFile('letter', { ...THEN, after: [counted], name: 'Letter', template: letter, with: { orderId: 'a', lines: look.output.lines }, as: 'pdf', language: 'de', retry: { attempts: 2, wait: '1s' }, onFailure: 'stop' })
     w.writeFile('words', { name: 'Words', content: 'Order {{orderId}}', with: { orderId: 'a' }, as: 'txt' })
     const table = w.writeFile('table', { name: 'Table', rows: every.output, columns: [{ field: 'status', heading: 'Status' }], as: 'csv' })
-    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [table], onFailure: 'stop' })
+    const sorted = w.classify('sort', w.input.orderId, {
+      ...THEN, after: [table], question: 'Which one is it?',
+      classes: { near: { title: 'Near', description: 'The first one.', examples: ['One'] }, far: { title: 'Far', description: 'The second one.' } },
+      model: 'small', votes: 3, setRight: { cases: 200, of: 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', points: [{ said: 60, right: 50 }, { said: 95, right: 90 }] },
+      budget: { money: money('0.05', 'EUR'), tokens: 10_000 }, retry: { attempts: 2, wait: '1s' }, timeout: '1m', onFailure: 'stop',
+    })
+    const best = w.rank('best', look.output.lines, {
+      ...THEN, after: [sorted], by: 'The shortest one first.', max: 9, model: 'small', atOnce: 2, budget: { money: money('0.05', 'EUR'), tokens: 10_000 }, retry: { attempts: 2, wait: '1s' }, timeout: '1m', onFailure: 'stop',
+    })
+    const better = w.improve('better', helper, { orderId: 'a' }, {
+      ...THEN, after: [best], score: { rule: mayClose, with: ({ output }) => ({ country: output.text }), field: 'who' }, goodFrom: '4.5', atOnce: 2, max: 6, withoutGain: 2,
+      budget: { money: money('1.00', 'EUR'), tokens: 200_000 }, timeout: '10m', onFailure: 'stop',
+    })
+    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [better], onFailure: 'stop' })
     w.end('closed', { id: 'over', description: 'Last.', after: [more], when: 'true', state: 'done', message: `Closed ${w.input.orderId}.` })
     return { text: think.output.text }
   },

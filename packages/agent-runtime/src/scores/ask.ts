@@ -1,0 +1,136 @@
+/**
+ * A question of a step to a model, without an agent (FLW-6): a class, points for a list, a judgement. Everything is around it that is around a call
+ * of an agent: the stops, the rules of the area for what a model may read, the budgets of the step and of its case, and the record. A model that
+ * gives no usable answer is told what is wrong with it, twice at most.
+ */
+import type { JsonSchema, Validator } from '@earendil-works/pi-schema'
+import { compileSchema, readAnswer } from '../agent-step/answer.ts'
+import type { Budgets, SharedBudget } from '../agent-step/budget.ts'
+import { CallRecord } from '../agent-step/call-record.ts'
+import { askPerson, checkAnswer, checkForModel, kindsWith, looksAtAnswers, whyHeld } from '../agent-step/content-step.ts'
+import { emptyUse } from '../agent-step/limits.ts'
+import { callModel, type ToRepair } from '../agent-step/model-step.ts'
+import type { AgentStepFailure } from '../agent-step/types.ts'
+import type { ContentAbout, ContentAllowed, ContentChecks, DurableContext, Json, ModelAnswer, ModelClient, ModelMessage, ModelRequest, Questions, RunRecord, RunScope, Stops } from '../contracts/index.ts'
+
+/** How often the model may repair an answer that has another shape. */
+const MOST_REPAIRS = 2
+
+export interface AskServices {
+  ctx: DurableContext
+  models: ModelClient
+  stops: Stops
+  content: ContentChecks
+  questions: Questions
+  budgets: Budgets
+  record: Pick<RunRecord, 'append'>
+}
+
+/** For whom a model is asked. All questions of one step have the same one. */
+export interface Asker {
+  scope: RunScope
+  workflowId: string
+  /** The key of the step, for its events. */
+  step: string
+  /** That of the step, and those of its case. */
+  shared: readonly SharedBudget[]
+  /** Time at work of one question, with its repairs. */
+  activeMs: number
+  until: Date | null
+  waitsForModel: boolean
+  waitsForRepair: readonly ToRepair[]
+  /** What a person let go to a model in this step. A yes to one question holds for the others too. */
+  allowed: ContentAllowed[]
+}
+
+export interface Asking {
+  /** A role of `models.yaml`. */
+  role: string
+  instructions: string
+  text: string
+  /** Of the answer. The same object gives the same check. */
+  form: Form
+  mostTokens: number
+  modelLabels?: readonly string[]
+}
+/** The shape of an answer, and what checks it. */
+export interface Form {
+  schema: JsonSchema
+  validator: Validator
+}
+export const formOf = (schema: JsonSchema): Form => ({ schema, validator: compileSchema(schema) })
+
+export type NotAsked = { kind: 'failed'; code: AgentStepFailure; message: string }
+export type Asked = { kind: 'answered'; value: Json; model: Extract<ModelAnswer, { kind: 'answer' }>['model'] } | NotAsked
+
+const OVERDUE: NotAsked = { kind: 'failed', code: 'overdue', message: 'The time of the run was over before the step had its answer.' }
+
+/** One question. `key`: its place in the run, for its durable steps. */
+export async function askModel(key: string, { role, instructions, text, form, mostTokens, modelLabels }: Asking, of: Asker, services: AskServices): Promise<Asked> {
+  const { ctx, content, record, questions } = services
+  const { scope, workflowId, step, until, allowed } = of
+  const about: ContentAbout = { run: scope.runId, workflow: workflowId }
+  const actor = { kind: 'workflow', id: workflowId } as const
+  const written = new CallRecord({ ctx, record, scope, step, actor })
+  const messages: ModelMessage[] = [{ role: 'user', text }]
+  const use = emptyUse()
+  let counted = { messages: 0, tokens: 0 }
+  for (let asked = 1; ; asked++) {
+    const request: ModelRequest = {
+      areaId: scope.areaId, runId: scope.runId, releaseDigest: scope.releaseDigest, role, instructions, messages: [...messages], tools: [], maxOutputTokens: mostTokens, ...(modelLabels?.length && { labels: modelLabels }),
+    }
+    const result = await callModel({
+      ...services,
+      key: `${key}/model-${asked}`,
+      scope,
+      who: { agentIds: [], workflowId },
+      request,
+      check: (one, signal) => checkForModel(content, scope, one, allowed, signal, about),
+      ask: async (callKey, note) => {
+        const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agentId: null, note, until })
+        if (isAllowed) allowed.push(...kindsWith(note, 'ask'))
+        return isAllowed
+      },
+      // the budgets hold the money and the tokens. A call that got no answer is no repair: how often it is tried again is not counted here
+      limits: { costUsd: null, tokens: null, modelCalls: Number.MAX_SAFE_INTEGER, toolCalls: 0, activeMs: of.activeMs },
+      shared: of.shared,
+      until,
+      waitsForModel: of.waitsForModel,
+      waitsForRepair: of.waitsForRepair,
+      isWatched: false,
+      use,
+      counted,
+      report: (callKey, answer, note, shown) => written.call(callKey, role, answer, note, shown),
+    })
+    switch (result.kind) {
+      case 'limit': return { kind: 'failed', ...result.hit }
+      case 'held': return until !== null && ctx.now() >= until ? OVERDUE : { kind: 'failed', code: 'content_refused', message: whyHeld(result.note) }
+      case 'not_wanted':
+      case 'overdue': return OVERDUE
+      case 'failed': return whyNoAnswer(result.answer, result.triedOften)
+    }
+    const { message, ended, usage, model } = result.answer
+    const reading = readAnswer(message.text, form.validator)
+    let problem = ended === 'length' ? `The answer was cut off at ${mostTokens} tokens. Answer again, and shorter.` : reading.ok ? null : reading.message
+    let code: AgentStepFailure = ended === 'length' ? 'answer_cut' : 'answer_invalid'
+    if (problem === null) {
+      const value = (reading as Extract<typeof reading, { ok: true }>).value
+      const checked = (await looksAtAnswers({ content }, scope, about))
+        ? await checkAnswer({ ctx, content, record }, { scope, name: `${key}/answer-${asked}`, actor, output: value, isForPerson: false, about, ...(modelLabels?.length && { modelLabels }) })
+        : { output: value, why: null }
+      if (checked.why === null) return { kind: 'answered', value: checked.output, model }
+      problem = `${checked.why} Write the whole answer again without that.`
+      code = 'content_refused'
+    }
+    if (asked > MOST_REPAIRS) return { kind: 'failed', code, message: `The model gave no usable answer in ${asked} tries. The last problem: ${problem}` }
+    messages.push(message, { role: 'user', text: problem })
+    // the vendor has counted what stands before the last message
+    counted = { messages: messages.length - 1, tokens: usage.input + usage.cacheRead + usage.cacheWrite + usage.output }
+  }
+}
+
+function whyNoAnswer({ code, message }: Extract<ModelAnswer, { kind: 'failed' }>, triedOften: boolean): NotAsked {
+  if (code === 'too_long') return { kind: 'failed', code: 'step_too_large', message: `What the step gives its model is longer than it can read. Give the step less. (${message})` }
+  if (triedOften) return { kind: 'failed', code: 'model_unavailable', message: `The model did not answer in several tries. The last answer: ${message}` }
+  return { kind: 'failed', code: code as AgentStepFailure, message }
+}

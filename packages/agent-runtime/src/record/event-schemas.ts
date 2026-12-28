@@ -213,6 +213,20 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       output: personal(jsonObject),
     }),
   },
+  'answer.scored': {
+    1: z.strictObject({
+      type: z.literal('answer.scored'),
+      v: v1,
+      step: name,
+      number: count,
+      round: count,
+      answer: personal(json),
+      score: decimal,
+      most: decimal.nullable(),
+      reason: personal(z.string()),
+      judges: personal(z.array(z.strictObject({ judge: name, result: z.number(), least: z.number(), most: z.number(), reason: z.string() })).max(100)),
+    }),
+  },
   'memory.used': {
     1: z.strictObject({
       type: z.literal('memory.used'),

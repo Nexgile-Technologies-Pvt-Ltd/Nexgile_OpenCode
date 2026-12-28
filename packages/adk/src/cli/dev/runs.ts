@@ -297,6 +297,10 @@ export class Runs {
         const { agent, state, text, files } = event as unknown as { agent: string; state: string; text: string | null; files: string[] }
         return `${agent} says (${state.replaceAll('_', ' ')})${text === null ? '' : `: ${text}`}${files.length === 0 ? '' : `, with ${files.join(', ')}`}`
       }
+      case 'answer.scored': {
+        const { number, score, most, reason } = event as unknown as { number: number; score: string; most: string | null; reason: string }
+        return `answer ${number} has a score of ${score}${most === null ? '' : ` of ${most}`}${reason === '' ? '' : `: ${reason}`}`
+      }
       case 'code.asked':
         return `runs a program in ${event.language === 'python' ? 'Python' : 'JavaScript'} in a sealed box${event.writtenBy === 'agent' ? `, which it wrote itself: ${valueText(event.program)}` : ''}`
       case 'code.ended': {

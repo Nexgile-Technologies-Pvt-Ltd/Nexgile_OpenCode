@@ -68,7 +68,7 @@ export function choiceWord(t: TFunction, part: PartName, path: StepPath, value: 
 }
 
 /** By the first of the forms that a place can have, and where that is not enough by the name of the field. */
-const WAYS: Readonly<Record<string, string>> = { step: 'note', manual: 'start', stop: 'failure', kind: 'source', method: 'call', row_rules: 'person', none: 'key', sum_of: 'limit', never: 'approval', contains: 'check', yes_no: 'scale', json: 'answer', map: 'columns' }
+const WAYS: Readonly<Record<string, string>> = { judges: 'score', step: 'note', manual: 'start', stop: 'failure', kind: 'source', method: 'call', row_rules: 'person', none: 'key', sum_of: 'limit', never: 'approval', contains: 'check', yes_no: 'scale', json: 'answer', map: 'columns' }
 
 /** The word for one of several forms: "In money" or "How often" for a limit. */
 export function wayWord(t: TFunction, ids: readonly string[], id: string, path: StepPath): string {

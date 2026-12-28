@@ -6,10 +6,12 @@
 
 import { createHash } from 'node:crypto'
 import {
+  type Actor,
   type ContentAnswer,
   type ContentChecks,
   type ContentAllowed,
   type ContentAbout,
+  type ContentRequest,
   type ContentShape,
   type DurableContext,
   type Json,
@@ -19,12 +21,13 @@ import {
   type Question,
   type Questions,
   questionSignal,
+  type RunRecord,
   type RunScope,
 } from '../contracts/index.ts'
 import { HARM_WORDS } from '../content-checks/harm/held.ts'
-import type { ContentNote } from '../content-checks/note.ts'
+import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import type { ShownFile } from './pictures.ts'
-import { RECORD_OPTIONS } from './steps.ts'
+import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import type { HearsWaits } from './tool-step.ts'
 
 export interface CheckedRequest {
@@ -197,13 +200,42 @@ export function counted(note: ContentNote, rule: 'ask' | 'refuse'): string {
 /** ` "Export control" says: It goes to Norway.`, for the person who decides. */
 export const reasonsOf = (note: Pick<ContentNote, 'checks'>): string => (note.checks ?? []).flatMap(({ check, says, reason }) => (says === 'ask' && reason !== null ? [` "${check}" says: ${reason}`] : [])).join('')
 
+/** An answer as it may get out. `why` not null: it does not, and that says why. */
+export interface CheckedAnswer {
+  output: Json
+  why: string | null
+}
+/** Whether the rules look at the answers of models that no person reads at this moment. */
+export const looksAtAnswers = async ({ content }: { content: ContentChecks }, { areaId, caseId }: RunScope, about: ContentAbout): Promise<boolean> =>
+  content.looksAtAnswers !== undefined && (await content.looksAtAnswers({ areaId, caseId, about }))
+
+/** Looks for what the area has written itself, its words, patterns and topics, in what a model has answered. `name`: of the durable step. */
+export async function checkAnswer(
+  { ctx, content, record }: { ctx: DurableContext; content: ContentChecks; record: Pick<RunRecord, 'append'> },
+  { scope, name, actor, output, isForPerson, about, modelLabels }: { scope: RunScope; name: string; actor: Actor; output: Json; isForPerson: boolean; about: ContentAbout } & Pick<ContentRequest, 'modelLabels'>,
+): Promise<CheckedAnswer> {
+  const checked = await ctx.step(
+    name,
+    async (_attempt, signal): Promise<Json> => {
+      const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'to_system', value: output, ...(isForPerson ? { forPerson: true } : { onlyOwn: true }), about, ...(modelLabels && { modelLabels }) }, signal)
+      if (saysSomething(note)) await record.append({ scope, actor, ...noteEvent(name, 'to_system', note) })
+      const why = whyAnswerHeld(note)
+      return { output: why === null ? value : null, why }
+    },
+    TOOL_OPTIONS,
+  )
+  return checked as unknown as CheckedAnswer
+}
+
+const stepOf = (key: string): string => key.split('/')[0]!
+
 /**
  * Asks a person whether the kinds of `note` may go to the model in this step. Only a clear yes in time is a yes. The person
  * reads how many there are and not the values: these stand in the case.
  */
 export async function askPerson(
   { ctx, questions }: { ctx: DurableContext; questions: Questions },
-  { scope, key, agentId, note, until, onWait }: { scope: RunScope; key: string; agentId: string; note: ContentNote; until?: Date | null; onWait?: HearsWaits },
+  { scope, key, agentId, note, until, onWait }: { scope: RunScope; key: string; /** Null: the step itself asks the model. */ agentId: string | null; note: ContentNote; until?: Date | null; onWait?: HearsWaits },
 ): Promise<boolean> {
   const what = counted(note, 'ask')
   const requestKey = `${key}/content`
@@ -214,9 +246,9 @@ export async function askPerson(
       const { questionId } = await questions.ask({
         scope,
         requestKey,
-        title: `May the agent "${agentId}" give its model ${what}?`,
+        title: agentId === null ? `May the step "${stepOf(key)}" give a model ${what}?` : `May the agent "${agentId}" give its model ${what}?`,
         text:
-          `The step "${key}" is about to send texts to a model, and the area wants a person to decide about ${what} in them. ` +
+          `The step "${agentId === null ? stepOf(key) : key}" is about to send texts to a model, and the area wants a person to decide about ${what} in them. ` +
           'With a yes, all of this goes to the model until the step ends. With a no, the step ends.' + reasonsOf(note),
         form: {
           type: 'object',

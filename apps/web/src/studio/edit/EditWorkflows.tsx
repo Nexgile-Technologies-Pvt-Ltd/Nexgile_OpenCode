@@ -385,7 +385,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
   }
   const onNew = (part: PartName, use: (id: string) => void) => setMaking({ part, use, problem: null })
   const aside = panel?.kind === 'step'
-    ? <NewStepPanel key={panel.at} context={context} picture={picture} at={panel.at} disabled={isLocked} kinds={kindsOffered({ data: offersData, script: offersScripts, remember: offersRemember, 'write-file': hasFiles })} onAdd={addStep} onClose={closePanel} />
+    ? <NewStepPanel key={panel.at} context={context} picture={picture} at={panel.at} disabled={isLocked} kinds={kindsOffered({ data: offersData, classify: offersData, rank: offersData, improve: offersData, script: offersScripts, remember: offersRemember, 'write-file': hasFiles })} onAdd={addStep} onClose={closePanel} />
     : panel?.kind === 'parts'
       ? <PartsPanel ref={heading} editing={editing} onOpen={(next) => openThing(next)} onNew={(part) => setMaking({ part, problem: null })} onReady={editing.hasConnections ? () => setTaking({ wanted: 'all', problem: null }) : undefined} onClose={closePanel} />
       : thing && (

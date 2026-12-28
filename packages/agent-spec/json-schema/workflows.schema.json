@@ -3140,6 +3140,662 @@
             },
             "kind": {
               "type": "string",
+              "const": "classify"
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "of": {
+              "description": "What is looked at: a text or data, \"${input.letter}\" or { subject: \"${input.subject}\", text: \"${input.text}\" }."
+            },
+            "question": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "description": "What the classes answer: \"What does the customer want?\" Without it, the title of the step is the question."
+            },
+            "classes": {
+              "minItems": 2,
+              "maxItems": 26,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]*$",
+                    "maxLength": 64,
+                    "description": "What the step gives as \"class\": order."
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "A short name for people, in any language."
+                  },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "description": "What belongs to it, and what does not: \"The customer wants to buy something. A question about a price is no order.\""
+                  },
+                  "examples": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4000
+                    },
+                    "description": "Made-up texts that belong to it."
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "description"
+                ],
+                "additionalProperties": false
+              },
+              "description": "The classes. One of them is the result, so one is for what fits nowhere else."
+            },
+            "model": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The role of the model in models.yaml, such as \"small\"."
+            },
+            "votes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9,
+              "description": "How often the model is asked, each time with the classes in another order. The mean is the score. 3 when nothing is written."
+            },
+            "set_right": {
+              "type": "object",
+              "properties": {
+                "cases": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000,
+                  "description": "How many marked cases it was made from."
+                },
+                "of": {
+                  "type": "string",
+                  "pattern": "^sha256:[0-9a-f]{64}$",
+                  "description": "The digest of the question, the classes and the model that were measured. When they are others now, the check says that the scores have to be measured again."
+                },
+                "points": {
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "said": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100,
+                        "description": "The score that the model said, in percent."
+                      },
+                      "right": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100,
+                        "description": "How many percent of these answers were right."
+                      }
+                    },
+                    "required": [
+                      "said",
+                      "right"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "What a score stands for. Between two points it goes in a straight line, and outside of them it stays."
+                }
+              },
+              "required": [
+                "cases",
+                "of",
+                "points"
+              ],
+              "additionalProperties": false,
+              "description": "What a score of the model is worth, as it was measured with cases that people have marked. Studio writes it. Without it, a score is what the model says, and most models are too sure of themselves."
+            },
+            "budget": {
+              "type": "object",
+              "properties": {
+                "money": {
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+                      "description": "How much, in quotes: \"0.10\"."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "pattern": "^[A-Z]{3}$",
+                      "description": "The currency, with three capital letters: EUR, USD."
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false,
+                  "description": "What the calls of models may cost in this step."
+                },
+                "tokens": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000000,
+                  "description": "Tokens of this step, read and written."
+                }
+              },
+              "required": [
+                "money"
+              ],
+              "additionalProperties": false,
+              "description": "What this step may cost. It ends before the call that would pass it."
+            },
+            "retry": {
+              "type": "object",
+              "properties": {
+                "attempts": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10,
+                  "description": "All attempts, with the first one."
+                },
+                "wait": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                  "description": "The time before the second attempt. It doubles for each one after it."
+                },
+                "errors": {
+                  "type": "string",
+                  "enum": [
+                    "before_effect",
+                    "any_error"
+                  ],
+                  "description": "\"before_effect\": only when it is proven that nothing has happened. This holds when nothing is written."
+                }
+              },
+              "required": [
+                "attempts",
+                "wait"
+              ],
+              "additionalProperties": false,
+              "description": "Trying again after a failure. Without it, there is one attempt."
+            },
+            "timeout": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "The longest time of one attempt."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "kind",
+            "of",
+            "classes",
+            "model",
+            "budget"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "kind": {
+              "type": "string",
+              "const": "rank"
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "The list: \"${steps.find.output.claims}\"."
+            },
+            "by": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "description": "What counts: \"First the claims where somebody cannot work. Then the ones with the most money.\""
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5000,
+              "description": "The most entries. A longer list is an error, never a part of the work."
+            },
+            "model": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The role of the model in models.yaml, such as \"small\"."
+            },
+            "at_once": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "How many groups of a long list are looked at side by side. 4 when nothing is written."
+            },
+            "budget": {
+              "type": "object",
+              "properties": {
+                "money": {
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+                      "description": "How much, in quotes: \"0.10\"."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "pattern": "^[A-Z]{3}$",
+                      "description": "The currency, with three capital letters: EUR, USD."
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false,
+                  "description": "What the calls of models may cost in this step."
+                },
+                "tokens": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000000,
+                  "description": "Tokens of this step, read and written."
+                }
+              },
+              "required": [
+                "money"
+              ],
+              "additionalProperties": false,
+              "description": "What this step may cost. It ends before the call that would pass it."
+            },
+            "retry": {
+              "type": "object",
+              "properties": {
+                "attempts": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10,
+                  "description": "All attempts, with the first one."
+                },
+                "wait": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                  "description": "The time before the second attempt. It doubles for each one after it."
+                },
+                "errors": {
+                  "type": "string",
+                  "enum": [
+                    "before_effect",
+                    "any_error"
+                  ],
+                  "description": "\"before_effect\": only when it is proven that nothing has happened. This holds when nothing is written."
+                }
+              },
+              "required": [
+                "attempts",
+                "wait"
+              ],
+              "additionalProperties": false,
+              "description": "Trying again after a failure. Without it, there is one attempt."
+            },
+            "timeout": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "The longest time of one attempt."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "kind",
+            "items",
+            "by",
+            "max",
+            "model",
+            "budget"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "kind": {
+              "type": "string",
+              "const": "improve"
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "agent": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "A file in agents/. It is asked several times, so it only reads (\"mode: read\")."
+            },
+            "with": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "The input: for each field a fixed value or a reference, { invoiceId: \"${input.invoiceId}\" }."
+            },
+            "score": {
+              "description": "Who scores each answer.",
+              "$ref": "#/$defs/ScoredBy"
+            },
+            "good_from": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+              "description": "From this score on an answer is good enough, as text: \"4.5\". It is on the scale of the judges or of the rule. Judges with different scales are counted in percent."
+            },
+            "at_once": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "description": "How many answers are made side by side, which is one round. The next round gets the best answer so far, with what was missing in it."
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "description": "The most answers of all rounds."
+            },
+            "without_gain": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "description": "It stops after so many rounds without a better answer. 2 when nothing is written."
+            },
+            "budget": {
+              "type": "object",
+              "properties": {
+                "money": {
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+                      "description": "How much, in quotes: \"0.10\"."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "pattern": "^[A-Z]{3}$",
+                      "description": "The currency, with three capital letters: EUR, USD."
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false,
+                  "description": "What the calls of models may cost in this step."
+                },
+                "tokens": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000000,
+                  "description": "Tokens of this step, read and written."
+                }
+              },
+              "required": [
+                "money"
+              ],
+              "additionalProperties": false,
+              "description": "What all answers and their scores may cost together. When it is used up, the best answer so far goes on."
+            },
+            "timeout": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "The longest time of one answer, without the time it waits for a person."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "kind",
+            "agent",
+            "score",
+            "good_from",
+            "at_once",
+            "max",
+            "budget"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "kind": {
+              "type": "string",
               "const": "remember"
             },
             "after": {
@@ -3841,6 +4497,62 @@
           "required": [
             "rows_of",
             "columns"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ScoredBy": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "judges": {
+              "minItems": 1,
+              "maxItems": 5,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "Files in judges/. Of several, the mean counts."
+            }
+          },
+          "required": [
+            "judges"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "rule": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "A file in ontology/rules/ that gives a number."
+            },
+            "with": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "The input of the rule. \"${output.letter}\" is a field of the answer that is scored."
+            },
+            "field": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "maxLength": 64,
+              "description": "The field of its output with the number. More is better."
+            }
+          },
+          "required": [
+            "rule",
+            "field"
           ],
           "additionalProperties": false
         }

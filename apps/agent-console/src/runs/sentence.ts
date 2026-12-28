@@ -220,6 +220,13 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       }
       return missing(event)
     }
+    case 'answer.scored': {
+      const { number, round, most, judges } = event
+      const score = words.number(event.score)
+      const values = { step: words.step(event.step), number, score }
+      return say('plain', most === null ? sentence('runs.story.answerScoredPlain', values) : sentence('runs.story.answerScored', { ...values, most: words.number(most) }),
+        fact('runs.fact.answer', event.answer), fact('runs.fact.whyScore', event.reason || null), judgesFact(judges, words), fact('runs.fact.round', round))
+    }
     case 'code.kept':
       return say('plain', sentence('runs.story.codeKept', { agent: 'id' in actor ? words.agent(actor.id) : '' }))
     case 'model.called': {
@@ -364,6 +371,10 @@ const filesFact = (label: TextKey, files: ReadonlyArray<{ name: string }>, words
 const written = (fact: Fact | null, text: string | null): Fact | null => (fact && text ? { ...fact, written: text } : fact)
 
 const bound = (words: Words) => ({ fact: words.fact.bind(words), facts: words.facts.bind(words), sentence: words.sentence.bind(words) })
+
+/** What each judge said, on its own scale: "4 of 5: The letter names no date." With one judge the reason of the answer says it already. */
+const judgesFact = (judges: Extract<RunEvent, { type: 'answer.scored' }>['judges'], words: Words): Fact | null =>
+  judges.length < 2 ? null : named(words, 'runs.fact.judges', judges.map(({ judge, result, most, reason }) => ({ name: judge, value: words.t('runs.value.judged', { result: words.number(String(result)), most: words.number(String(most)), reason }) })))
 
 /** Titles with what belongs to each: facts whose values have names. */
 const named = (words: Words, label: TextKey, values: Array<{ name: string; value: string }>): Fact | null => (values.length === 0 ? null : { label: words.t(label), values })

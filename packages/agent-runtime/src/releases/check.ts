@@ -10,6 +10,7 @@ import type { OpenPackage } from '@nexgile/agent-spec/files'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
 import { type Agent, type AgentPackage, modelLabelsOf, needsApproval, type Read, walkSteps } from '@nexgile/agent-spec/schema'
+import { rolesOfSteps } from '@nexgile/agent-spec/scores'
 import { agentProblem } from '../agent-step/index.ts'
 import { CannotRun, checkedWorkflow } from '../interpreter/index.ts'
 import { addressOf } from '../people/outside/address.ts'
@@ -54,10 +55,10 @@ export function basesOf(pkg: AgentPackage): Array<{ base: string; connections: s
 /** For its answers, and for the summary of a long conversation. */
 const modelsOfAgent = ({ model, chat }: Agent): string[] => [...new Set([model, ...(chat?.history?.model ? [chat.history.model] : [])])]
 
-/** The models that the agents and the content rules ask for, by their role, and those that only stand in for one. */
+/** The models that the agents, the steps with scores and the content rules ask for, by their role, and those that only stand in for one. */
 export function modelsOf(pkg: AgentPackage): { needed: string[]; reserves: string[] } {
   // one looks for the topics that the package does not want
-  const needed = new Set([...Object.values(pkg.agents).flatMap(modelsOfAgent), ...((pkg.manifest.content_rules?.topics ?? []).length > 0 ? [JUDGE_ROLE] : [])])
+  const needed = new Set([...Object.values(pkg.agents).flatMap(modelsOfAgent), ...rolesOfSteps(pkg), ...((pkg.manifest.content_rules?.topics ?? []).length > 0 ? [JUDGE_ROLE] : [])])
   const reserves = [...needed].flatMap((role) => pkg.models?.models[role]?.reserve ?? []).filter((role) => !needed.has(role))
   return { needed: [...needed].sort(), reserves: [...new Set(reserves)].sort() }
 }

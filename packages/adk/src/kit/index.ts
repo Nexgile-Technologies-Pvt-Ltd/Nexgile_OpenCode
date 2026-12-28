@@ -24,6 +24,7 @@ export type { Kept, KeptList, KeptListSpec, KeptValue, KeptValueSpec, KeptWay } 
 export { action, askTables, link, number, object, read, rule } from './map.ts'
 export type { ActionCall, ActionEntry, ActionSpec, Answer, AskedColumn, AskTablesSpec, Cell, ColumnRight, CountLimit, EffectKind, FormulaWords, LinkSpec, NeededApproval, NoApproval, NoLimit, NumberSpec, ObjectEntry, ObjectSpec, PersonExpr, QuestionsSpec, Range, ReadCall, ReadEntry, ReadSpec, RoleRows, RuleEntry, RuleSpec, Sent, SumLimit } from './map.ts'
 export { agentPackage } from './package.ts'
+export type { Classified, Classifying, ClassSpec, Improved, Improving, Ranked, Ranking, ScoreSpec, StepBudgetSpec } from './scores.ts'
 export { script } from './scripts.ts'
 export type { ScriptEntry, ScriptSpec } from './scripts.ts'
 export type { CodePlace } from './place.ts'

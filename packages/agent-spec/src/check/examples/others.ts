@@ -40,6 +40,25 @@ title: Same meaning as the known answer
 version: 1
 ready: same-meaning
 `
+/** The step that writes the answer lets the agent write it again until it is polite enough. */
+const WRITES_ONCE = `    kind: agent
+    agent: clerk
+    with: { complaint: "\${input.complaint}", wish: "\${steps.read-it.output.wish}" }
+`
+const WRITES_AGAIN = `    kind: improve
+    agent: clerk
+    with: { complaint: "\${input.complaint}", wish: "\${steps.read-it.output.wish}" }
+    score: { judges: [polite] }
+    good_from: "4.5"
+    at_once: 2
+    max: 6
+    budget: { money: { amount: "1.00", currency: EUR } }
+`
+const POLITE_POINTS = POLITE.replace('scale: yes_no', 'scale: { points: [It greets, It thanks, It explains, It offers help, It says goodbye] }').replace('for: every_test\n', '')
+const ONLY_READS = [swap(CLERK, 'mode: act\ntools: [read:get-invoice, action:unmark-invoice]', 'mode: read\ntools: [read:get-invoice]'), swap(CLERK, '  When an invoice was marked by mistake, take the mark away with the tool action:unmark-invoice.\n', '')] as const
+const BEST_IN_QUESTION = swap(COMPLAINT, '      ${steps.write.output.answer}\n', '      ${steps.write.output.best.answer}\n')
+const BEST_IN_LETTER = swap(COMPLAINT, 'text: "${steps.write.output.answer}"', 'text: "${steps.write.output.best.answer}"')
+const again = (...swaps: Array<readonly [string, string]>) => [swap(COMPLAINT, WRITES_ONCE, swaps.reduce((step, [from, to]) => step.replace(from, to), WRITES_AGAIN)), BEST_IN_QUESTION, BEST_IN_LETTER] as const
 const NUMBER = `id: number
 title: It names the invoice
 check: { kind: pattern, pattern: "INV-[0-9]{1,6}" }
@@ -812,6 +831,52 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'SCRIPT_UNUSED', name: 'an-old-script', base: 'deliveries', at: { file: 'scripts/old.py' },
     changes: [copy(DAYS_LATE, 'scripts/old.py')],
+  },
+
+  // Steps that work with scores
+  {
+    code: 'IMPROVES_AN_ACTION', name: 'six-letters-and-six-marks', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].agent' },
+    changes: [...again(), write('judges/polite.yaml', POLITE_POINTS)],
+    repair: ONLY_READS,
+  },
+  {
+    code: 'SCORE_IMPOSSIBLE', name: 'nine-of-five-points', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].good_from' },
+    changes: [...again(['"4.5"', '"9"']), write('judges/polite.yaml', POLITE_POINTS), ...ONLY_READS],
+    repair: [swap(COMPLAINT, 'good_from: "9"', 'good_from: "4.5"')],
+  },
+  {
+    code: 'SCORE_WITHOUT_NUMBER', name: 'a-rule-that-says-who-answers', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].score.field' },
+    changes: [...again(['score: { judges: [polite] }', 'score: { rule: how-to-answer, with: { wish: "${steps.read-it.output.wish}", invoices: 1 }, field: way }']), ...ONLY_READS],
+    repair: [swap(COMPLAINT, 'score: { rule: how-to-answer, with: { wish: "${steps.read-it.output.wish}", invoices: 1 }, field: way }', 'score: { judges: [polite] }'), write('judges/polite.yaml', POLITE_POINTS)],
+  },
+  {
+    code: 'JUDGE_NOT_FOR_ANSWERS', name: 'it-compares-with-the-known-answer', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].score.judges[0]' },
+    changes: [...again(['[polite]', '[same-meaning]']), write('judges/same-meaning.yaml', SAME_MEANING), ...ONLY_READS],
+    repair: [write('judges/same-meaning.yaml', POLITE_POINTS.replace('id: polite', 'id: same-meaning'))],
+  },
+  {
+    code: 'SCORES_OF_OTHER_CLASSES', name: 'a-third-class-came-later', base: 'complaints', at: { file: COMPLAINT, path: 'steps[1].set_right.of' },
+    changes: [swap(COMPLAINT, '  - id: mark-all\n', `  - id: how-angry
+    title: How angry is the customer?
+    kind: classify
+    of: \${input.complaint}
+    classes:
+      - { id: calm, title: Calm, description: The customer writes in a friendly or neutral way. }
+      - { id: angry, title: Angry, description: The customer writes that they are angry or disappointed. }
+      - { id: leaves, title: Leaves, description: The customer wants to end the contract. }
+    model: main
+    set_right:
+      cases: 200
+      of: sha256:${'5'.repeat(64)}
+      points: [{ said: 60, right: 52 }, { said: 95, right: 88 }]
+    budget: { money: { amount: "0.05", currency: EUR } }
+
+  - id: mark-all\n`)],
+    repair: [swap(COMPLAINT, `    set_right:
+      cases: 200
+      of: sha256:${'5'.repeat(64)}
+      points: [{ said: 60, right: 52 }, { said: 95, right: 88 }]
+`, '')],
   },
 
   // What a workflow keeps for its next run

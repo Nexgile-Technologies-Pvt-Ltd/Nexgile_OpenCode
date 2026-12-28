@@ -55,6 +55,7 @@ from nexgile_adk import (
     retry,
     role,
     rows,
+    scoring,
     script,
     sent_in_header,
     simulated_user,
@@ -1015,3 +1016,32 @@ def test_a_file_that_cannot_be_written_is_said_with_how_it_is_right() -> None:
         assert 'Its name ends with ".docx", ".xlsx" or ".pptx"' in says(partial(template, cast(str, name), b"PK"))
     assert "cannot be the id of a template" in says(partial(template, "../claim.docx", b"PK"))
     assert 'The template "claim.docx" is a file: Path("claim.docx")' in says(partial(template, "claim.docx", cast(bytes, "claim.docx")))
+
+
+def test_steps_with_a_score_say_how_they_are_right() -> None:
+    cost = money("0.05", "EUR")
+
+    def about(w: Steps, classes: object) -> None:
+        w.classify("about", w.input.id, classes=cast(dict[str, scoring.OneClass], classes), model="small", budget=cost)
+
+    def write(w: Steps, score: object) -> None:
+        w.improve("write", "writer", score=cast(scoring.Score, score), good_from=4, at_once=1, max=2, budget=cost)
+
+    for classes in (["order", "other"], {"order": "Order"}):
+        found = says(partial(steps_of, partial(about, classes=classes)))
+        assert found.startswith('`classes` of the step "about" are the classes by their ids: {"order": scoring.one_class(')
+    assert "cannot be the id of a class" in says(
+        lambda: steps_of(lambda w: about(w, {"An order": scoring.one_class("Order", "Wants to buy.")}))
+    )
+    assert says(lambda: steps_of(lambda w: write(w, ["good"]))).startswith('`score` of the step "write" says who scores the answers:')
+    assert says(scoring.by_judges) == "Name at least one judge: scoring.by_judges(good_letter)."
+
+    def both(w: Steps) -> None:
+        first = w.rank("first", w.input.lines, by="The dearest first.", max=9, model="small", budget=cost)
+        write(w, scoring.by_rule("points", field="points"))
+        w.end("done", when=first.output.best.pieces > 3)
+
+    ranked, improved, _ = steps_of(both)
+    assert ranked["items"] == "${input.lines}"
+    assert (improved["score"], improved["good_from"], improved["agent"]) == ({"rule": "points", "field": "points"}, "4", "writer")
+    assert "with" not in improved

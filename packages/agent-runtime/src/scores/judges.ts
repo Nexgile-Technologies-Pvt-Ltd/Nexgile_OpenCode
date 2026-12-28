@@ -1,0 +1,115 @@
+/** The judges of a package score an answer while a case runs (FLW-6), with the same question and the same scale as in a test (`../evals`). */
+import { type AnyJudge, judgeOf, needsAnswer, runCheck } from '@nexgile/agent-spec/judges'
+import { checkPlace, judgedPlace } from '@nexgile/agent-spec/places'
+import { evaluate } from '@nexgile/agent-spec/expr'
+import { type AgentPackage, modelLabelsOf } from '@nexgile/agent-spec/schema'
+import { meanOfJudges, scaleOfJudges, type ScoreScale } from '@nexgile/agent-spec/scores'
+import { shorten } from '../agent-step/data-text.ts'
+import { RECORD_OPTIONS } from '../agent-step/steps.ts'
+import type { Json, JsonObject, JudgeSaid, ModelMessage } from '../contracts/index.ts'
+import { toldTo } from '../evals/judges.ts'
+import { INSTRUCTIONS, MOST_TOKENS, questionOf, rateTogether, whyOwnModel } from '../evals/rate.ts'
+import type { Rated, ToRate } from '../evals/types.ts'
+import { knownValues } from '../interpreter/hidden.ts'
+import { type Asker, askModel, type AskServices } from './ask.ts'
+import type { Scored } from './improve.ts'
+
+/** What the judges look at. */
+export interface ToScore {
+  agentId: string
+  input: JsonObject
+  answer: Json
+  /** Every message of the agent, for a judge that sees what it has read. */
+  messages: readonly ModelMessage[]
+  /** The input names files, and their text stands in the first message. */
+  hasFiles: boolean
+  writers: ReadonlySet<string>
+}
+
+/** The judges by their names, as the step names them. A name that the package or this program does not know is a fault of the package. */
+export function judgesOf(pkg: Pick<AgentPackage, 'judges'>, names: readonly string[]): AnyJudge[] {
+  return names.map((id) => {
+    const judge = Object.hasOwn(pkg.judges, id) ? judgeOf(pkg.judges[id]!) : null
+    if (!judge) throw new Error(`Nobody can judge with "${id}": the package has no such judge, or this program does not know its version.`)
+    return judge
+  })
+}
+
+export const scaleOf = (pkg: Pick<AgentPackage, 'judges'>, names: readonly string[]): ScoreScale => scaleOfJudges(judgesOf(pkg, names))
+
+/** `key`: the place of the answer in the run. Only all judges together give a score: the mean of some of them would be another one. */
+export async function scoreByJudges(pkg: AgentPackage, names: readonly string[], key: string, made: ToScore, asker: Asker, services: AskServices): Promise<Scored> {
+  const { ctx } = services
+  const judges = judgesOf(pkg, names)
+  const said = await ctx.all(judges.map((judge) => () => judged(pkg, judge, `${key}/judge/${judge.id}`, made, asker, services)), { atOnce: judges.length })
+  const none = said.find((one) => 'code' in one)
+  if (none) return none as Extract<Scored, { kind: 'none' }>
+  const all = said as JudgeSaid[]
+  const { most } = scaleOfJudges(judges)
+  return {
+    kind: 'scored',
+    score: meanOfJudges(judges, all.map(({ result }) => result)),
+    said: all.length === 1 ? all[0]!.reason : all.map(({ result, most: highest, reason }, index) => `${judges[index]!.title}: ${highest === most ? result : `${result} of ${highest}`}. ${reason}`).join('\n'),
+    judges: all,
+  }
+}
+
+type None = Extract<Scored, { kind: 'none' }>
+
+async function judged(pkg: AgentPackage, judge: AnyJudge, key: string, made: ToScore, asker: Asker, services: AskServices): Promise<JudgeSaid | None> {
+  const { ctx, content } = services
+  const { of } = pkg.judges[judge.id]!
+  const shown = part(pkg, of, made)
+  const missing = shown === undefined || shown === null
+  if (judge.kind === 'program') {
+    // a rule about the length or the form of an answer counts the values and not the signs that stand for them
+    const checked = await ctx.step(key, async (): Promise<Json> => {
+      const why = missing && needsAnswer(judge.check) ? `There is nothing to look at: ${of} is not there.` : null
+      if (why !== null) return { good: false, reason: why }
+      const { value } = await knownValues(content, asker.scope, shown ?? null)
+      return { ...runCheck(judge.check, value, [], shown ?? null) }
+    }, RECORD_OPTIONS)
+    const { good, reason } = checked as { good: boolean; reason: string }
+    return { judge: judge.id, result: good ? 1 : 0, least: 0, most: 1, reason }
+  }
+  const first = made.messages[0]
+  const toRate: ToRate = {
+    judge,
+    answer: missing ? null : shown,
+    input: made.hasFiles && first ? first.text : made.input,
+    told: judge.sees.includes('instructions') ? toldTo(pkg, [made.agentId]) : null,
+    read: judge.sees.includes('sources') ? readIn(made.messages) : null,
+    known: null,
+    writers: made.writers,
+    labels: modelLabelsOf([pkg.agents[made.agentId]!]),
+  }
+  const question = questionOf(toRate, null)
+  const rated = question.kind !== 'ask' ? question : await rateTogether(
+    judge,
+    async (nth): Promise<Rated> => {
+      const { text, schema, validator, resultIn } = question
+      const asked = await askModel(`${key}/${nth}`, { role: judge.role, instructions: INSTRUCTIONS, text, form: { schema, validator }, mostTokens: MOST_TOKENS, modelLabels: toRate.labels ?? [] }, asker, services)
+      if (asked.kind === 'failed') return { ...asked, kind: 'none', asked: 0, costUsd: '0' }
+      return whyOwnModel(toRate, asked.model) ?? { kind: 'rated', ...resultIn(asked.value), asked: 1, costUsd: '0' }
+    },
+    (all) => ctx.all(all, { atOnce: all.length }),
+  )
+  if (rated.kind === 'none') return { kind: 'none', code: rated.code, message: rated.message }
+  const { least, most } = scaleOfJudges([judge])
+  return { judge: judge.id, result: rated.result, least, most, reason: missing && of !== undefined ? `There is nothing to judge: ${of} is not there.` : rated.reason }
+}
+
+/** What the judge looks at: the answer, or the part of it that its file names. */
+function part(pkg: AgentPackage, of: string | undefined, { agentId, input, answer }: ToScore): Json | undefined {
+  if (of === undefined) return answer
+  const place = judgedPlace(of, { id: 'answer', title: 'Answer', agent: agentId, input: {}, expect: {} }, pkg)
+  const checked = place && checkPlace(place).checked
+  if (checked?.form !== 'expression') return undefined
+  const result = evaluate(checked.checked, { input, output: answer, steps: {} })
+  return result.ok ? result.value : undefined
+}
+
+/** What its tools have said, each as long as the agent has read it. */
+function readIn(messages: readonly ModelMessage[]): Array<{ source: string; text: string }> {
+  return messages.flatMap((message) => (message.role === 'tool' && !message.isError ? [{ source: `what it got from "${message.name}"`, text: shorten(message.text, '', undefined, false).text }] : []))
+}

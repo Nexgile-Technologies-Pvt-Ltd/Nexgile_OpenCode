@@ -356,6 +356,16 @@ describe('random changes with a fixed seed', () => {
     expect(writePackage({ ...before.model, skills, skillFiles }, before)).toMatchObject({ ok: true, removed: expect.arrayContaining([`skills/${skill}/SKILL.md`]) })
   })
 
+  test.each(['\nThen words.', ' \nThen words.', '\r\n\r\nThen words.'])('the text of a skill that begins with an empty line is refused with words, because the file could not keep it: %j', (body) => {
+    const before = open(example('v1/claims'))
+    const [name, skill] = Object.entries(before.model.skills!)[0]!
+    const write = (text: string) => writePackage({ ...before.model, skills: { ...before.model.skills, [name]: { ...skill, body: text } } }, before)
+    const refused = write(body)
+    expect(refused.ok ? [] : refused.problems.map(({ path, message }) => [path.at(-1), message])).toEqual([['body', 'This text begins with an empty line, and the file cannot keep that. Begin with its first words.']])
+    expect(write(body.trimStart())).toMatchObject({ ok: true })
+    expect(write('  Two spaces are none.')).toMatchObject({ ok: true })
+  })
+
   test('500 changes of whole packages that stay valid: write, read, compare, and count the files', () => {
     const packages = examples.map((name) => open(example(name)))
     let count = 0
@@ -364,6 +374,9 @@ describe('random changes with a fixed seed', () => {
       const before = pick(random, packages)
       const { value, what } = changeSomething(random, before.model)
       const model = value as AgentPackage
+      // whoever takes a skill away takes its files too: one without its skill is a mistake of the package
+      const { skills = {}, skillFiles = {} } = model
+      model.skillFiles = Object.fromEntries(Object.entries(skillFiles).filter(([path]) => Object.hasOwn(skills, path.split('/')[0]!)))
       const result = writePackage(model, before)
       // Most changes make a package that is not valid: those are refused, and the files stay.
       if (!result.ok) continue

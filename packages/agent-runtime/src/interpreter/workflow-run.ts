@@ -623,6 +623,7 @@ export class WorkflowRun {
       case 'code':
         return { ...question, connection: step.connection }
       case 'agent':
+      case 'improve':
         return { ...question, agentId: step.agent }
       default:
         return question
@@ -731,7 +732,8 @@ export class WorkflowRun {
 
   // --- Values of the file -----------------------------------------------------------------------------------------------------------------
 
-  private values(frame: Frame) {
+  /** What the expressions of a step can use. */
+  values(frame: Frame) {
     const { steps, item, index } = frame
     return { input: this.start.input, steps, run: this.run, kept: this.kept ?? {}, ...(index !== undefined && { item, index }) }
   }

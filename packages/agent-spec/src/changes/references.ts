@@ -4,7 +4,7 @@ import type { JudgeCheck } from '../schema/judges.ts'
 import type { PartName } from '../schema/package.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import type { Json } from '../schema/values.ts'
-import { walkSteps } from '../schema/workflows.ts'
+import { agentOfStep, walkSteps } from '../schema/workflows.ts'
 import type { ValuePath } from './types.ts'
 
 export interface FileReference {
@@ -46,7 +46,8 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
     workflow.triggers?.forEach((trigger, index) => trigger.kind === 'app' && add('connections', trigger.connection, ['triggers', index, 'connection']))
     walkSteps(workflow, (step, path) => {
       const here = { id: step.id, title: step.title }
-      if (step.kind === 'agent') add('agents', step.agent, [...path, 'agent'], here)
+      const agent = agentOfStep(step)
+      if (agent !== null) add('agents', agent, [...path, 'agent'], here)
       if (step.kind === 'read') add('reads', step.read, [...path, 'read'], here)
       if (step.kind === 'rule') add('rules', step.rule, [...path, 'rule'], here)
       if (step.kind === 'action') add('actions', step.action, [...path, 'action'], here)
@@ -54,6 +55,10 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
       if (step.kind === 'script') add(step.language, step.script, [...path, 'script'], here)
       if (step.kind === 'write-file' && step.template !== undefined) add('templates', step.template, [...path, 'template'], here)
       if (step.kind === 'code') add('connections', step.connection, [...path, 'connection'], here)
+      if (step.kind === 'classify' || step.kind === 'rank') add('models', step.model, [...path, 'model'], here)
+      if (step.kind !== 'improve') return
+      if ('rule' in step.score) add('rules', step.score.rule, [...path, 'score', 'rule'], here)
+      else step.score.judges.forEach((judge, index) => add('judges', judge, [...path, 'score', 'judges', index], here))
     })
   },
   objects(object: Model['objects'][string], add) {

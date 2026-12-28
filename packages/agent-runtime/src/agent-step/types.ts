@@ -212,8 +212,18 @@ export interface AgentStepRequest {
   calledBy?: string
   /** Somebody tries a draft, as `FileToPrint.isTrial` says it. */
   isTrial?: true
+  /** It is one of several answers to the same input, and the best one is used (FLW-6). */
+  draft?: Draft
   /** For a helper: what others of its team ask a person too. */
   sameQuestions?: SameQuestions
+}
+
+/** Which of the answers this one is, and what is known of those before it. */
+export interface Draft {
+  number: number
+  most: number
+  /** The best one so far, with its score and what was said about it. Null: nobody has scored one yet. */
+  best: { answer: Json; score: string; said: string } | null
 }
 
 export interface AgentStepServices {
@@ -284,6 +294,8 @@ export type AgentStepResult = {
   observationIds: string[]
   /** The receipts of the actions that were done, in the order of the answers. */
   receipts: string[]
+  /** The models that have answered, by their exact names and by the versions that the vendors named. Also those of its helpers. */
+  models: string[]
 } & (
   | { kind: 'done'; output: Json }
   /** `attemptId` is set for `action_unknown`. */

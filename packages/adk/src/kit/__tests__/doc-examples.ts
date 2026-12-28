@@ -379,6 +379,9 @@ export const refund = workflow('refund', { timeZone: 'Europe/Berlin', case: { ke
 })
 // @end
 
+export const writer = agent('writer', { role: 'You answer the customers of a shop.', instructions: 'Answer the letter in at most eight sentences.', model: 'main', mode: 'read', tools: [], input: { letter: 'text' }, output: { text: 'text' }, budget: { money: money('0.20', 'EUR') }, maxModelCalls: 2 })
+export const goodReply = judge('good-reply', { question: 'How good is the answer to this letter?', scale: { levels: ['Bad', 'It helps a little', 'It helps', 'Good', 'Very good', 'Nothing can be better'] }, goodFrom: 4 })
+
 /** One step of each kind. It is no sensible process: it is here for the examples of the steps. */
 export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', customerId: 'text', letter: 'text', file: file() }, deadline: '10d' }, (w) => {
   // @example workflow.ts StepBuilder.agent
@@ -465,6 +468,27 @@ export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key:
   // it gives letter.output.file, .name and .version, and beside a PDF .madeFrom, which is the file of Word
   w.writeFile('note', { name: 'Note', content: 'Invoice **{{invoice}}**: {{amount}} go back.', with: { invoice: facts.output.invoiceId, amount: facts.output.amount } })
   // @end
+  // @example workflow.ts StepBuilder.classify
+  const about = w.classify('about', w.input.letter, {
+    classes: {
+      refund: { title: 'Money back', description: 'The customer wants money back.', examples: ['The lamp came broken.'] },
+      other: { title: 'Something else', description: 'Everything else.' },
+    },
+    model: 'small',
+    budget: { money: money('0.02', 'EUR') },
+  })
+  w.end('not-sure', { when: about.output.score.below('0.8') })
+  // @end
+  // @example workflow.ts StepBuilder.rank
+  const urgent = w.rank('urgent', every.output, { by: 'The invoice with the most money first.', max: 100, model: 'small', budget: { money: money('0.10', 'EUR') } })
+  // urgent.output.best is the first one, and urgent.output.entries are all of them
+  // @end
+  // @example workflow.ts StepBuilder.improve
+  const reply = w.improve('reply', writer, { letter: w.input.letter }, {
+    score: { judges: [goodReply] }, goodFrom: '4.5', atOnce: 2, max: 6, budget: { money: money('0.60', 'EUR') },
+  })
+  w.end('needs-a-person', { when: reply.output.score.below('4.5') })
+  // @end
   // @example workflow.ts StepBuilder.code
   const score = w.code('score', { connection: 'worker', function: 'riskScore', version: '3', with: { amount: facts.output.amount }, output: { score: 'integer' } })
   // @end
@@ -477,7 +501,7 @@ export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key:
   // @example workflow.ts StepBuilder.end
   w.end('risky', { when: score.output.score.above(80), state: 'failed', message: `The refund for ${facts.output.invoiceId} needs a person.` })
   // @end
-  return { refundId: allowed.yes.output.refundId, status: look.branches.invoice.output.status, letter: letter.output.madeFrom }
+  return { refundId: allowed.yes.output.refundId, status: look.branches.invoice.output.status, letter: letter.output.madeFrom, class: about.output.class, first: urgent.output.best, reply: reply.output.best.text }
 })
 
 // --- The test and the package ----------------------------------------------------------------------------------------------------------------

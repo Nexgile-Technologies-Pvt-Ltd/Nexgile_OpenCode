@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { isMap, isScalar, isSeq, LineCounter, parseDocument, type Document, type Node } from 'yaml'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { rolesAtWork } from '@nexgile/agent-spec/test-report'
 import type { Call, Option, Surroundings } from '../command.ts'
 import { fileError, wrongUse } from '../exit.ts'
 import type { Finding } from '../findings.ts'
@@ -231,8 +232,8 @@ function wholePaths(value: unknown, at: (path: string) => string): unknown {
   return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, name === 'certificates' && Array.isArray(item) ? item.map((path) => (typeof path === 'string' ? at(path) : path)) : wholePaths(item, at)]))
 }
 
-/** The roles of models that the agents of a package need. One that only stands in for another can stay empty: the same model would be away at the same time. */
-export const modelRoles = (pkg: Pick<AgentPackage, 'agents'>): string[] => [...new Set(Object.values(pkg.agents).map(({ model }) => model))].sort()
+/** The roles of models that the agents and the steps of a package need. One that only stands in for another can stay empty: the same model would be away at the same time. */
+export const modelRoles = (pkg: Pick<AgentPackage, 'agents' | 'workflows' | 'judges'>): string[] => rolesAtWork(pkg)
 
 /** The variable with the key of the workers. When it is there, they come from this machine to the Runtime of the tests. */
 export const WORKER_KEY = 'NEXGILE_DEV_WORKER_KEY'

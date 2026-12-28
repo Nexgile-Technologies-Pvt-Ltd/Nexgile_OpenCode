@@ -147,6 +147,9 @@ class Work {
         if (!this.ends.has(step.result)) this.ends.set(step.result, { ...(step.state && { state: step.state }), ...(step.message !== undefined && { message: step.message }) })
         return
       case 'remember': throw new Impossible('keeps', `The step "${step.id}" uses what the workflow keeps for its next run, and an agent has no tool for that.`)
+      case 'classify':
+      case 'rank':
+      case 'improve': throw new Impossible('scores', `The step "${step.id}" gives a score, and what one agent says about itself is none.`)
       case 'wait': throw new Impossible('waits', `The step "${step.id}" waits for a time or for an event, and an agent has no tool for that.`)
       case 'script': throw new Impossible('own_code', `The step "${step.id}" runs the script "${step.script}", and an agent has no tool for that.`)
       case 'write-file': throw new Impossible('own_code', `The step "${step.id}" writes a file from what the steps before it have given, and an agent has no tool for that.`)

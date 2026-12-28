@@ -110,6 +110,20 @@ export const PACKAGE_LIMITS = {
   scriptLeastMemoryMb: 64,
   /** Rounds of one `repeat` step. */
   rounds: 50,
+  /**
+   * Classes of one step `classify`: each has a letter of its own, because a model says its probability for one letter. Examples of one class, how
+   * often a model is asked at most, and the points of a curve that sets the scores right.
+   */
+  classes: 26,
+  classExamples: 20,
+  votes: 9,
+  scorePoints: 20,
+  /** Entries that one step `rank` puts in order, and the characters of what counts. */
+  ranked: 5_000,
+  rankBy: 4_000,
+  /** Answers that one step `improve` makes, and the judges that score each of them. */
+  candidates: 50,
+  judgesOfStep: 5,
   /** Named results of one `data` step, and the fields that one of them writes into each item. */
   results: 50,
   resultFields: 100,

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { MadeUpBoxes } from '../../box/testing/index.ts'
 import { type ActionGateway, type RunEvent, workerSignal } from '../../contracts/index.ts'
-import { MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, ScriptedModel, SystemSays } from '../../testing/index.ts'
+import { MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, scoreReply, ScriptedModel, SystemSays } from '../../testing/index.ts'
 import type { StopPlace } from '../../testing/index.ts'
 import { packageWith, workflowFile } from './made-up.ts'
 
@@ -181,6 +181,40 @@ const KINDS: Record<string, Kind> = {
     steps: '- { id: it, title: It, kind: write-file, name: "Letter ${input.invoiceId}", content: "Dear **{{who}}**", with: { who: "${input.invoiceId}" } }',
     output: { file: 'file-case-1-Letter R-1.docx-1', name: 'Letter R-1.docx', version: 1 },
     fails: { steps: '- { id: it, title: It, kind: write-file, name: Letter, content: "Dear **{{who}}**", with: { who: "${input.amount}" } }', code: 'file_not_written' },
+  },
+  classify: {
+    steps: '- { id: it, title: What is it about?, kind: classify, of: "${input.invoiceId}", classes: [{ id: order, title: Order, description: Somebody orders. }, { id: other, title: Other, description: Everything else. }], model: small, budget: { money: { amount: "1.00", currency: EUR } } }',
+    options: () => ({ models: new ScriptedModel((request) => scoreReply(request, { classOf: (_given, titles) => ({ Order: titles[0] === 'Order' ? 96 : 90, Other: titles[0] === 'Order' ? 4 : 10 }) })!) }),
+    output: { class: 'order', score: '0.92', scores: [{ class: 'order', score: '0.92' }, { class: 'other', score: '0.08' }], reason: 'It is about Order.' },
+    fails: { options: () => ({ models: new ScriptedModel(() => ({ fails: 'not_set_up' })) }), code: 'not_set_up' },
+  },
+  rank: {
+    steps: '- { id: it, title: In what order?, kind: rank, items: "${input.list}", by: The highest number first., max: 5, model: small, budget: { money: { amount: "1.00", currency: EUR } } }',
+    options: () => ({ models: new ScriptedModel((request) => scoreReply(request, { pointsOf: (entry) => Number(entry.slice(2)) * 20 })!) }),
+    output: {
+      best: 'R-3',
+      entries: [
+        { place: 1, entry: 'R-3', score: '0.60', reason: '60 points for it.', before: 1 }, { place: 1, entry: 'R-3', score: '0.60', reason: '60 points for it.', before: 3 },
+        { place: 3, entry: 'R-1', score: '0.20', reason: '20 points for it.', before: 2 },
+      ],
+    },
+    fails: { steps: '- { id: it, title: In what order?, kind: rank, items: "${input.list}", by: The highest number first., max: 2, model: small, budget: { money: { amount: "1.00", currency: EUR } } }', code: 'too_many_items' },
+  },
+  improve: {
+    steps: '- { id: it, title: The best answer, kind: improve, agent: letter-reader, with: { invoiceId: R-1, letter: Please. }, score: { judges: [clear] }, good_from: "80", at_once: 2, max: 3, budget: { money: { amount: "5.00", currency: EUR } } }',
+    more: [['judges/clear.yaml', 'id: clear\ntitle: Is it clear?\nquestion: Is the reason clear?\nscale: percent\ngood_from: 80\nown_model: allowed\n']],
+    options: () => ({
+      gateway: gateway(),
+      models: new ScriptedModel((request) => scoreReply(request, { judge: (answer) => (answer.includes('broken') ? 90 : 40) }) ?? JSON.stringify({ amount: '40.00', reason: request.messages[0]!.text.includes('answer 3 of') ? 'broken' : 'late' })),
+    }),
+    output: {
+      best: { amount: '40.00', reason: 'broken' }, score: '90', most: '100', stopped: 'good',
+      answers: [
+        { number: 1, round: 1, score: '40', reason: 'As the made-up judge sees it.' }, { number: 2, round: 1, score: '40', reason: 'As the made-up judge sees it.' },
+        { number: 3, round: 2, score: '90', reason: 'As the made-up judge sees it.' },
+      ],
+    },
+    fails: { options: () => ({ models: new ScriptedModel(() => ({ fails: 'not_set_up' })) }), code: 'not_set_up' },
   },
   remember: {
     steps: '- { id: it, title: It, kind: remember, name: seen, put: "${input.invoiceId}" }',

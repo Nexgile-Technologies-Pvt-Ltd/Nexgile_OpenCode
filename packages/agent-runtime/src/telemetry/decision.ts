@@ -5,7 +5,7 @@
  */
 import { partsOfResult } from '@nexgile/agent-spec/data-step'
 import { checkExpression, checkValue, type ExprReference } from '@nexgile/agent-spec/expr'
-import { type AgentPackage, type DataSchema, listsInside, type ObjectData, type Step, type StepKind, walkSteps, type Workflow } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, agentOfStep, BY_MODEL, type DataSchema, listsInside, type ObjectData, type Step, type StepKind, walkSteps, type Workflow } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, KeptEvent } from '../contracts/index.ts'
 
 export interface Said {
@@ -251,11 +251,10 @@ export class DecisionReader {
     if (step.kind === 'end') {
       this.decision = { result: step.result, words: typeof fields.message === 'string' ? fields.message : null, at }
       this.decidedAt = placeOf(name)
-    } else if (step.kind === 'agent') {
+    } else if (BY_MODEL.has(step.kind)) {
       const known = this.ai.get(step.id)
-      const agent = own(this.pkg.agents, step.agent)
       if (known) known.times++
-      else this.ai.set(step.id, { title: step.title, wrote: Object.keys(fields).map((field) => nameOf(field, agent?.output)), models: [], times: 1 })
+      else this.ai.set(step.id, { title: step.title, wrote: this.wroteIn(step, fields), models: [], times: 1 })
     } else if (step.kind === 'choose') {
       if (isAgain(name)) this.forget(this.isIn([...step.branches.filter(({ id }) => id !== fields.branch), ...(step.otherwise && fields.branch !== 'otherwise' ? [step.otherwise] : [])].map(({ steps }) => steps), loopsOf(name)))
       const references = step.branches.flatMap(({ when }) => checkExpression(when, { steps: {} }, { result: ['boolean'] }).references)
@@ -264,8 +263,17 @@ export class DecisionReader {
       const way = step.branches.find(({ id }) => id === fields.branch)?.title ?? step.otherwise?.title ?? null
       // Nothing was the case, and nothing came of it
       if (way === null && (step.otherwise?.steps.length ?? 0) === 0) return
-      this.because(placeOf(name), { kind: 'way', at, title: step.title, way, ways: step.branches.map(({ title }) => title), fromAi: this.kindsOf(references).includes('agent') })
+      this.because(placeOf(name), { kind: 'way', at, title: step.title, way, ways: step.branches.map(({ title }) => title), fromAi: this.kindsOf(references).some((kind) => kind !== null && BY_MODEL.has(kind as StepKind)) })
     }
+  }
+
+  /** The names of what an AI has written down in this step. The answers that were not used, and the numbers of the entries, say nothing to the person. */
+  private wroteIn(step: Step, fields: JsonObject): string[] {
+    const agent = agentOfStep(step)
+    if (agent === null) return Object.keys(fields).filter((field) => field !== 'scores' && field !== 'said').map((field) => inWords(field))
+    const { best } = fields
+    const answer = step.kind !== 'improve' ? fields : best !== null && typeof best === 'object' && !Array.isArray(best) ? best : {}
+    return Object.keys(answer).map((field) => nameOf(field, own(this.pkg.agents, agent)?.output))
   }
 
   /**
@@ -287,7 +295,7 @@ export class DecisionReader {
       if (isThere(this.decidedAt)) this.decision = null
     }
     // It asks for everything anew
-    if (this.steps.get(idOf(name))?.kind === 'agent') {
+    if (['agent', 'improve'].includes(this.steps.get(idOf(name))?.kind ?? '')) {
       this.drop(({ place, reason }) => place === placeOf(name) && ((reason.kind === 'action' && reason.result !== 'unknown') || (reason.kind === 'approval' && reason.result !== 'given')))
     }
   }

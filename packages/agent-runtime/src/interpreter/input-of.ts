@@ -6,6 +6,7 @@ const NOTHING: ObjectData = { type: 'object', properties: {} }
 export function inputOf(pkg: AgentPackage, step: Step): ObjectData | null {
   switch (step.kind) {
     case 'agent':
+    case 'improve':
       return pkg.agents[step.agent]?.input ?? NOTHING
     case 'read':
       return pkg.reads[step.read]?.input ?? null

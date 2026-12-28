@@ -8,7 +8,7 @@ import { type InboxClockwork, StoredCaseFiles } from '@nexgile/agent-runtime/peo
 import { type AskedKept, type KeptAtTheEnd, keptAtTheEnd } from '@nexgile/agent-runtime/kept-values'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
 import { type ApprovalRow, type AreaTx, FINAL_RUN_STATES, getApproval, getQuestion, getRun, type Kept, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
-import { type AgentPackage, mediaTypeOf, readPart, TestFileSchema, walkSteps } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, agentOfStep, mediaTypeOf, readPart, TestFileSchema, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
 import type { SharedTime } from './clock.ts'
 import type { OpenSystems } from './systems.ts'
@@ -364,7 +364,7 @@ export class ProgramRoom implements Room {
       // a step that a person let go again has a row for each attempt, and the last one counts
       const last = new Map(steps.map((step) => [step.key, step]))
       const agents = new Map<string, string>()
-      if (Object.hasOwn(pkg.workflows, workflow)) walkSteps(pkg.workflows[workflow]!, (step) => void (step.kind === 'agent' && agents.set(step.id, step.agent)))
+      if (Object.hasOwn(pkg.workflows, workflow)) walkSteps(pkg.workflows[workflow]!, (step) => void (agentOfStep(step) !== null && agents.set(step.id, agentOfStep(step)!)))
       runs.push({
         caseId,
         steps: await Promise.all([...last.values()].map(async ({ key, step, kind, state, input, output }) => ({ key, agent: kind === 'agent' ? (agents.get(step) ?? agentAlone ?? step) : null, isDone: state === 'done', input: await load(input), output: await load(output) }))),

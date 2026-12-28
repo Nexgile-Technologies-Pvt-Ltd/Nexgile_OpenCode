@@ -4,6 +4,7 @@
  */
 import type { TemplateOfAgent } from '../schema/agents.ts'
 import type { DataSchema, ObjectData } from '../schema/data.ts'
+import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import type { Json } from '../schema/values.ts'
 import { COLUMN_TYPES, type ColumnType, type DataResult, type KeptValue, type Step, type TableColumn, type Workflow } from '../schema/workflows.ts'
 import { isFields } from './json-schema.ts'
@@ -99,6 +100,20 @@ function stepOf(value: Fields, name: string): Step {
     case 'remember':
       step.name = textOf(value.name)
       break
+    case 'classify': {
+      step.classes = listOf(value.classes).map(fieldsOf).map((one) => ({ ...one, id: textOf(one.id), title: textOf(one.title), description: textOf(one.description), examples: texts(one.examples) }))
+      if (!isFields(value.set_right)) delete step.set_right
+      break
+    }
+    case 'rank':
+      Object.assign(step, { items: textOf(value.items), max: typeof value.max === 'number' ? value.max : PACKAGE_LIMITS.ranked })
+      break
+    case 'improve': {
+      const { judges, rule, with: given, field } = fieldsOf(value.score)
+      step.score = typeof rule === 'string' ? { rule, field: textOf(field), ...(isFields(given) && { with: given }) } : { judges: texts(judges) }
+      step.max = typeof value.max === 'number' ? value.max : PACKAGE_LIMITS.candidates
+      break
+    }
     case 'code':
       step.output = dataOf(output) ?? objectOf(null)
       break

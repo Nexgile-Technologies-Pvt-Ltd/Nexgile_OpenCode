@@ -34,6 +34,11 @@ test('a step with code stands apart: its fields, its file and what it can use, a
   expect(formatPartsAbout(false)).toEqual(formatPartsAbout(true).filter((about) => !about.startsWith('scripts: ')))
 })
 
+test('the steps with a score stand apart, with what a score means', () => {
+  const [steps, scores] = [formatHelp('steps'), formatHelp('scores')]
+  for (const words of ['**`kind: classify`**', '**`kind: rank`**', '**`kind: improve`**', '| `good_from` |', '| `set_right.cases` |', 'What comes first?']) expect([words, scores.includes(words), steps.includes(words)]).toEqual([words, true, false])
+})
+
 test('a system that speaks XML or SOAP has a part of its own, with an example of each and the rule of a list with one entry', () => {
   const xml = formatHelp('xml')
   for (const words of ['<Text>${input.text}</Text>', 'key_sent_as: { field: MessageID }', '`type: array`, also when there is only one', 'decimal_sign: ","', 'Windows-1252']) expect([words, xml.includes(words)]).toEqual([words, true])
@@ -53,6 +58,6 @@ test('the image of the service has the pages', () => {
   const dockerfile = readFileSync(join(root, 'infra/Dockerfile.api'), 'utf8')
   const ignored = readFileSync(join(root, '.dockerignore'), 'utf8').split('\n')
   const copied = /^COPY ((?:docs\/agents\/\S+\.md )+)docs\/agents\/$/m.exec(dockerfile)![1]!.trim().split(' ')
-  expect(copied).toEqual(['docs/agents/package-format.md', 'docs/agents/expressions.md', 'docs/agents/questions.md', 'docs/agents/scripts.md', 'docs/agents/xml.md'])
+  expect(copied).toEqual(['docs/agents/package-format.md', 'docs/agents/expressions.md', 'docs/agents/questions.md', 'docs/agents/scripts.md', 'docs/agents/scores.md', 'docs/agents/xml.md'])
   for (const page of copied) expect(ignored.indexOf(`!/${page}`)).toBeGreaterThan(ignored.indexOf('/docs/'))
 })

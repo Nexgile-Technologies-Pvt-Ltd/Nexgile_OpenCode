@@ -11,7 +11,8 @@ const TOOL_PARTS = ['reads', 'actions', 'rules'] as const
 
 export function checkJudges(known: Known, add: Add): void {
   const { pkg } = known
-  const named = new Set<string>()
+  // a step that scores answers asks its judges in real work too
+  const named = new Set(Object.values(pkg.workflows).flatMap((workflow) => known.stepsOf(workflow).flatMap(({ step }) => (step.kind === 'improve' && 'judges' in step.score ? step.score.judges : []))))
   for (const test of Object.values(pkg.tests)) {
     const file = filePath('tests', test.id)
     const tested = testedBy(test)
@@ -55,7 +56,7 @@ function checkJudge(known: Known, judge: PackageJudge, isNamed: boolean, add: Ad
   }
   if (!isNamed && (judge.for !== 'every_test' || judgeNeedsKnown(judge))) {
     add({
-      code: 'JUDGE_NOT_USED', file, path: [], message: `No test names the judge "${judge.id}", so it judges nothing.`,
+      code: 'JUDGE_NOT_USED', file, path: [], message: `No test and no step names the judge "${judge.id}", so it judges nothing.`,
       fix: judgeNeedsKnown(judge) ? `Name it in "expect.judges" of a test, with the answer that is "known" to be right.` : `Write "for: every_test" into ${file}, or name it in "expect.judges" of a test.`,
     })
   }

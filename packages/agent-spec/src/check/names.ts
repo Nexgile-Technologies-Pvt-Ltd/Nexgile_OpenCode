@@ -1,12 +1,12 @@
 /** Names that one file uses and another one has to have, and calls that fit the kind of their connection. */
 import { closest } from '../expr/problem.ts'
-import { PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, type PackageTest, type PartName, type ProblemPath, type ReadCall, type ScriptLanguage, type Step, testedBy, workflowsOf } from '../schema/index.ts'
+import { agentOfStep, PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, type PackageTest, type PartName, type ProblemPath, type ReadCall, type ScriptLanguage, type Step, testedBy, workflowsOf } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
-type FilePart = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'skills' | 'templates' | ScriptLanguage
+type FilePart = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'skills' | 'templates' | 'judges' | ScriptLanguage
 
-const WORDS: Record<FilePart, string> = { agents: 'agent', workflows: 'workflow', objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', skills: 'skill', templates: 'template', python: 'Python script', javascript: 'JavaScript script' }
+const WORDS: Record<FilePart, string> = { agents: 'agent', workflows: 'workflow', objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', skills: 'skill', templates: 'template', judges: 'judge', python: 'Python script', javascript: 'JavaScript script' }
 const OF_TOOL = { read: 'reads', action: 'actions', rule: 'rules', object: 'objects' } as const
 
 const a = (word: string) => `${/^[aeio]/.test(word) ? 'an' : 'a'} ${word}`
@@ -111,7 +111,12 @@ export function checkNames(known: Known, add: Add): void {
     }
     for (const { step, path } of known.stepsOf(workflow)) {
       const used = usedBy(step)
-      if (used) file(from, [...path, step.kind], used.part, used.id)
+      if (used) file(from, [...path, used.field], used.part, used.id)
+      if (step.kind === 'classify' || step.kind === 'rank') inside(from, [...path, 'model'], 'models', step.model)
+      if (step.kind === 'improve') {
+        if ('rule' in step.score) file(from, [...path, 'score', 'rule'], 'rules', step.score.rule)
+        else step.score.judges.forEach((name, index) => file(from, [...path, 'score', 'judges', index], 'judges', name))
+      }
       if (step.kind === 'script') file(from, [...path, 'script'], step.language, step.script)
       if (step.kind === 'write-file' && step.template !== undefined) file(from, [...path, 'template'], 'templates', step.template)
       if (step.kind !== 'code') continue
@@ -262,16 +267,17 @@ const canDecide = (known: Known, id: string): boolean => known.rule(id)?.decided
 /** Whether a run can wait for a person at this step. An agent waits when one of its tools has to be approved, or for a rule that a person decides. An MCP server and an agent of another platform can ask something before they answer a read. */
 const canAsk = (known: Known, step: Step): boolean =>
   (step.kind === 'read' && ['mcp', 'a2a'].includes(known.connection(known.pkg.reads[step.read]?.connection ?? '')?.kind ?? '')) ||
-  step.kind === 'ask' || step.kind === 'action' || step.kind === 'agent' || (step.kind === 'rule' && (canDecide(known, step.rule) || known.is('rules', step.rule) === 'absent'))
+  step.kind === 'ask' || step.kind === 'action' || agentOfStep(step) !== null || (step.kind === 'rule' && (canDecide(known, step.rule) || known.is('rules', step.rule) === 'absent'))
 
-/** What a step uses by its name. Its field is called like its kind. */
-export function usedBy(step: Step): { part: 'agents' | 'reads' | 'rules' | 'actions' | 'workflows'; id: string } | null {
+/** What does the work of a step, by its name. */
+export function usedBy(step: Step): { part: 'agents' | 'reads' | 'rules' | 'actions' | 'workflows'; id: string; field: string } | null {
   switch (step.kind) {
-    case 'agent': return { part: 'agents', id: step.agent }
-    case 'read': return { part: 'reads', id: step.read }
-    case 'rule': return { part: 'rules', id: step.rule }
-    case 'action': return { part: 'actions', id: step.action }
-    case 'workflow': return { part: 'workflows', id: step.workflow }
+    case 'agent':
+    case 'improve': return { part: 'agents', id: step.agent, field: 'agent' }
+    case 'read': return { part: 'reads', id: step.read, field: 'read' }
+    case 'rule': return { part: 'rules', id: step.rule, field: 'rule' }
+    case 'action': return { part: 'actions', id: step.action, field: 'action' }
+    case 'workflow': return { part: 'workflows', id: step.workflow, field: 'workflow' }
     default: return null
   }
 }

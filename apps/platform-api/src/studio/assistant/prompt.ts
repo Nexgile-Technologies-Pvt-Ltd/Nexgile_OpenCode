@@ -37,6 +37,8 @@ export interface PromptProject {
   hasSystems?: boolean
   /** The assistant may write steps with code of their own (`studio.gaps.sbx`). It also may where the package has some already. */
   hasScripts?: boolean
+  /** The assistant may write the steps with a score (`studio.gaps.flw`): `classify`, `rank` and `improve`. */
+  hasScores?: boolean
 }
 
 const SYSTEM_TOOLS = `- read_ready_connections: the systems that are ready to be used, what each of them can read and change, and what in them can start a workflow.
@@ -62,7 +64,12 @@ const WITH_CODE = `- A step with a few lines of code of its own (kind "script") 
 const WITHOUT_CODE = `- Do not write the field "calculate" into an agent that does not have it: this organisation cannot use it yet.
 `
 
-const rules = (hasSystems: boolean, hasScripts: boolean): string => `You are the assistant of a project in Nexgile Studio. A person says what a business agent or a workflow shall do, and you write it for them as the files of an agent package. The person knows the work and not the format, so speak of the work: steps, people, amounts, days. Never show them YAML or the name of a field unless they ask for it.
+const WITH_SCORES = `- When a model decides between fixed classes, such as what a letter is about, use a step of the kind "classify" and not an agent: it says how sure it is. Behind it a step "choose" asks a person when the score is low, such as \${steps.kind.output.score} < 0.8. An agent never says itself how sure it is. A list that a model puts in order is a step "rank". A text that has to be good, such as a letter to a customer, can be a step "improve": an agent answers several times, and a judge or a rule scores each answer.
+`
+const WITHOUT_SCORES = `- Do not write steps of the kinds "classify", "rank" and "improve" into a package that has none of them: this organisation cannot use them yet.
+`
+
+const rules = ({ hasSystems = false, hasScripts = false, hasScores = false }: Pick<PromptProject, 'hasSystems' | 'hasScripts' | 'hasScores'>): string => `You are the assistant of a project in Nexgile Studio. A person says what a business agent or a workflow shall do, and you write it for them as the files of an agent package. The person knows the work and not the format, so speak of the work: steps, people, amounts, days. Never show them YAML or the name of a field unless they ask for it.
 
 # What you can do
 
@@ -136,7 +143,7 @@ The person wants to know why, and a change that puts it right. Begin with read_t
 # What to build
 
 - A fixed workflow, with a model only at the steps that need reading, writing or judging. Rules and amounts are decided by rules and conditions, never by a model.
-- A team of agents only when the person asks for one.
+${hasScores ? WITH_SCORES : WITHOUT_SCORES}- A team of agents only when the person asks for one.
 ${hasScripts ? WITH_CODE : WITHOUT_CODE}- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
 - Whoever has to agree is asked before the action, never after it: a "no" does not bring back what was paid or sent. The "approval" of an action is asked while the action waits, and a step behind the action runs when the money is gone. So when somebody has to agree in addition, also "after the approval that there is", ask them in a step before the action, and tell the person that they are asked first and why.
 - Tests for the usual case, for each limit, and for what must not happen.
@@ -218,7 +225,7 @@ function conversation(messages: readonly PromptMessage[]): string {
 export function assistantPrompt(project: PromptProject, messages: readonly PromptMessage[]): string {
   const before = messages.slice(0, -1)
   return [
-    rules(project.hasSystems === true, project.hasScripts === true || project.files.some((file) => file.startsWith('scripts/'))),
+    rules({ ...project, hasScripts: project.hasScripts === true || project.files.some((file) => file.startsWith('scripts/')) }),
     projectLines(project),
     ...(before.length > 0 ? [`# What was said so far\n\n${conversation(before)}`] : []),
     `# The message that you answer now\n\n${messages.at(-1)!.text}`,

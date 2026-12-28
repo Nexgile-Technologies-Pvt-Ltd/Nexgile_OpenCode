@@ -7,7 +7,7 @@
  */
 import type { AgentPackage } from '../schema/package.ts'
 import type { PackageTest } from '../schema/tests.ts'
-import { type Step, stepsBefore, walkSteps, type Workflow, workflowsOf } from '../schema/workflows.ts'
+import { agentOfStep, type Step, stepsBefore, walkSteps, type Workflow, workflowsOf } from '../schema/workflows.ts'
 import { ruleRunner } from './run-rule.ts'
 
 interface Named {
@@ -59,8 +59,10 @@ export function untouched(pkg: AgentPackage, tests: Tests): Untouched {
         if (!reached.has(step.id)) return
         steps.add(`${one.id}\n${step.id}`)
         if (step.kind === 'rule') touched.rule.add(step.rule)
+        if (step.kind === 'improve' && 'rule' in step.score) touched.rule.add(step.score.rule)
         if (step.kind === 'action') touched.action.add(step.action)
-        if (step.kind === 'agent') touched.agent.add(step.agent)
+        const agent = agentOfStep(step)
+        if (agent !== null) touched.agent.add(agent)
         if (step.kind === 'workflow') touched.workflow.add(step.workflow)
       })
     }

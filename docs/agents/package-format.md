@@ -617,44 +617,53 @@ Every step has `kind` and these fields:
 | `after` |  | list: text | The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none. |
 | `when` |  | text | False: the step is skipped. |
 
-For `agent`, `read`, `rule`, `action`, `script`, `code`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `script`, `code`, `improve`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `with` |  | by name: any value | The input: for each field a fixed value or a reference, { invoiceId: "${input.invoiceId}" }. |
 
-For `agent`, `read`, `code`:
+For `agent`, `read`, `code`, `classify`, `rank`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `retry` |  | fields | Trying again after a failure. Without it, there is one attempt. |
 
-For `agent`, `read`, `action`, `script`, `write-file`, `code`:
+For `agent`, `read`, `action`, `script`, `write-file`, `code`, `classify`, `rank`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `retry.attempts` | yes | whole number | All attempts, with the first one. |
 | `retry.wait` | yes | text | The time before the second attempt. It doubles for each one after it. |
 
-For `agent`, `read`, `action`, `code`:
+For `agent`, `read`, `action`, `code`, `classify`, `rank`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `retry.errors` |  | `before_effect`, `any_error` | "before_effect": only when it is proven that nothing has happened. This holds when nothing is written. |
 | `timeout` |  | text | The longest time of one attempt. |
 
-For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `remember`, `workflow`:
+For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `remember`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure` |  | `stop`, `continue` or fields | What happens when this step fails: "stop", "continue", or steps of its own and then one of the two. |
 
-For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `remember`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `remember`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure.steps` | yes | list: [step](#the-kinds-of-steps) | The steps inside. |
 | `on_failure.then` | yes | `stop`, `continue` | What comes after these steps. |
+
+For `classify`, `rank`, `improve`:
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `budget.money` | yes | fields | What the calls of models may cost in this step. |
+| `budget.money.amount` | yes | text | How much, in quotes: "0.10". |
+| `budget.money.currency` | yes | text | The currency, with three capital letters: EUR, USD. |
+| `budget.tokens` |  | whole number | Tokens of this step, read and written. |
 
 **`kind: agent`**
 
@@ -828,6 +837,55 @@ For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `rep
 | `function` | yes | text | The name of a function that only reads or calculates. One that changes something is an action. |
 | `version` | yes | text | The version of the function, in quotes. |
 | `output` | yes | [shape](#shapes-of-data) | The shape of what the function gives. |
+
+**`kind: classify`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `of` | yes | any value | What is looked at: a text or data, "${input.letter}" or { subject: "${input.subject}", text: "${input.text}" }. |
+| `question` |  | text | What the classes answer: "What does the customer want?" Without it, the title of the step is the question. |
+| `classes` | yes | list: fields | The classes. One of them is the result, so one is for what fits nowhere else. |
+| `classes[].id` | yes | text | What the step gives as "class": order. |
+| `classes[].title` | yes | text | A short name for people, in any language. |
+| `classes[].description` | yes | text | What belongs to it, and what does not: "The customer wants to buy something. A question about a price is no order." |
+| `classes[].examples` |  | list: text | Made-up texts that belong to it. |
+| `model` | yes | text | The role of the model in models.yaml, such as "small". |
+| `votes` |  | whole number | How often the model is asked, each time with the classes in another order. The mean is the score. 3 when nothing is written. |
+| `set_right` |  | fields | What a score of the model is worth, as it was measured with cases that people have marked. Studio writes it. Without it, a score is what the model says, and most models are too sure of themselves. |
+| `set_right.cases` | yes | whole number | How many marked cases it was made from. |
+| `set_right.of` | yes | text | The digest of the question, the classes and the model that were measured. When they are others now, the check says that the scores have to be measured again. |
+| `set_right.points` | yes | list: fields | What a score stands for. Between two points it goes in a straight line, and outside of them it stays. |
+| `set_right.points[].said` | yes | whole number | The score that the model said, in percent. |
+| `set_right.points[].right` | yes | whole number | How many percent of these answers were right. |
+| `budget` | yes | fields | What this step may cost. It ends before the call that would pass it. |
+
+**`kind: rank`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `items` | yes | text | The list: "${steps.find.output.claims}". |
+| `by` | yes | text | What counts: "First the claims where somebody cannot work. Then the ones with the most money." |
+| `max` | yes | whole number | The most entries. A longer list is an error, never a part of the work. |
+| `model` | yes | text | The role of the model in models.yaml, such as "small". |
+| `at_once` |  | whole number | How many groups of a long list are looked at side by side. 4 when nothing is written. |
+| `budget` | yes | fields | What this step may cost. It ends before the call that would pass it. |
+
+**`kind: improve`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `agent` | yes | text | A file in agents/. It is asked several times, so it only reads ("mode: read"). |
+| `score` | yes | fields | Who scores each answer. |
+| `score.judges` | yes | list: text | Files in judges/. Of several, the mean counts. |
+| `score.rule` | yes | text | A file in ontology/rules/ that gives a number. |
+| `score.with` |  | by name: any value | The input of the rule. "${output.letter}" is a field of the answer that is scored. |
+| `score.field` | yes | text | The field of its output with the number. More is better. |
+| `good_from` | yes | text | From this score on an answer is good enough, as text: "4.5". It is on the scale of the judges or of the rule. Judges with different scales are counted in percent. |
+| `at_once` | yes | whole number | How many answers are made side by side, which is one round. The next round gets the best answer so far, with what was missing in it. |
+| `max` | yes | whole number | The most answers of all rounds. |
+| `without_gain` |  | whole number | It stops after so many rounds without a better answer. 2 when nothing is written. |
+| `budget` | yes | fields | What all answers and their scores may cost together. When it is used up, the best answer so far goes on. |
+| `timeout` |  | text | The longest time of one answer, without the time it waits for a person. |
 
 **`kind: remember`**
 

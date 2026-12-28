@@ -4,7 +4,7 @@
  * have to stay what they are in the package.
  */
 import { evaluate } from '@nexgile/agent-spec/expr'
-import { type AgentPackage, byPlace, PACKAGE_LIMITS, type PackageTest, type RecordedKind, type Step, walkSteps } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, agentOfStep, byPlace, PACKAGE_LIMITS, type PackageTest, type RecordedKind, type Step, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, RunEvent } from '../contracts/index.ts'
 import { withoutAttempt } from '../evals/evidence.ts'
 import { DOCUMENTS } from '../evals/recorded.ts'
@@ -359,7 +359,7 @@ class Builder {
         const key = withoutAttempt(event.step)
         const helper = helpers.get(key)
         const step = this.stepOf(run, key)
-        const agent = helper?.helper ?? (step?.kind === 'agent' ? step.agent : null)
+        const agent = helper?.helper ?? (step ? agentOfStep(step) : null)
         const is = agent === null || !Object.hasOwn(this.pkg.agents, agent) ? undefined : this.pkg.agents[agent]!.memory
         if (agent === null || !is) continue
         const input = helper?.input ?? run.steps.find((one) => one.key === key)?.input

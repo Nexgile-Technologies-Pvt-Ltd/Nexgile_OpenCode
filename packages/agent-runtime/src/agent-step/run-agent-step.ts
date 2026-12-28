@@ -28,8 +28,9 @@ import type { SharedBudget } from './budget.ts'
 import { Decision } from './decision.ts'
 import { heldHarms } from '../content-checks/harm/held.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
+import { CallRecord } from './call-record.ts'
 import { answerFile, calculate, calculateTool, fileOfAnswer, type FirstFolder, firstFolder, type StepCalculate, tellFolder, withCaseFiles } from './calculate-step.ts'
-import { askPerson, checkForModel, type CheckedRequest, kindsWith, whyAnswerHeld, whyFileHeld, whyHeld } from './content-step.ts'
+import { askPerson, checkAnswer, type CheckedAnswer, checkForModel, type CheckedRequest, kindsWith, looksAtAnswers, whyFileHeld, whyHeld } from './content-step.ts'
 import { markAsData } from './data-text.ts'
 import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './helper-step.ts'
 import { LONGEST_TOOL_NAME } from './from-package.ts'
@@ -117,6 +118,7 @@ class AgentStep {
   private readonly use: StepUse = emptyUse()
   private readonly messages: ModelMessage[] = []
   private readonly receipts: string[] = []
+  private readonly models = new Set<string>()
   private readonly seen: Set<string>
   private readonly actor: Actor
   private readonly tools = new Map<string, Offered>()
@@ -159,10 +161,7 @@ class AgentStep {
   private readonly outcomes = new Map<string, ToolOutcome>()
   /** The kinds of values that a person let go to the model in this step. */
   private readonly allowed: ContentAllowed[]
-  /** The last thing that was written about the content. Each call sends all messages, so each one finds the same again. */
-  private noted = ''
-  /** What was written down about each file that a model has seen, by the number of the file. */
-  private readonly notedShown = new Map<string, string>()
+  private readonly written: CallRecord
   /** What the model wrote as input, by the id of the call. */
   private readonly asked = new Map<string, unknown>()
   /** How often each helper was called, for the keys of its steps. */
@@ -188,6 +187,7 @@ class AgentStep {
     const { calledBy, budgets = [], key, scope, chat } = request
     const { team, limits } = agent
     this.actor = { kind: 'agent', id: agent.id, ...(calledBy !== undefined && { calledBy }) }
+    this.written = new CallRecord({ ctx: services.ctx, record: services.record, scope, step: key, actor: this.actor })
     this.seen = new Set(request.observationIds)
     this.allowed = [...(request.allowed ?? [])]
     this.budgets = team ? [...budgets, { runId: scope.runId, key, owner: `The agent "${agent.id}" with its helpers`, costUsd: limits.costUsd, tokens: limits.tokens }] : budgets
@@ -248,6 +248,7 @@ class AgentStep {
       messages: this.messages,
       observationIds: [...this.seen],
       receipts: this.receipts,
+      models: [...this.models],
     }
   }
 
@@ -338,7 +339,7 @@ class AgentStep {
     return hearOlder(chat.older, {
       ctx, content, record, scope, actor: this.actor, step: key, forChecks: { about: this.about, ...this.forModels },
       ask: (callKey, instructions, messages) => this.askForSummary(callKey, { ...asked, role: model, instructions, messages, tools: [], maxOutputTokens: SUMMARY_TOKENS }, use),
-      write: (name, events) => this.write(name, events),
+      write: (name, events) => this.written.write(name, events),
     })
   }
 
@@ -506,7 +507,10 @@ class AgentStep {
       ...(reader && { watch: () => quietWatch(reader) }),
       use: this.use,
       counted,
-      report: (callKey, answer, note, shown) => this.recordCall(callKey, request.role, answer, note, shown),
+      report: (callKey, answer, note, shown) => {
+        if (answer?.kind === 'answer') for (const name of [answer.model.model, answer.model.version]) if (name !== null) this.models.add(name)
+        return this.written.call(callKey, request.role, answer, note, shown)
+      },
       ...more,
     })
   }
@@ -918,6 +922,7 @@ class AgentStep {
       this.use.unsaid += result.use.unsaid
       for (const id of result.observationIds) this.seen.add(id)
       this.receipts.push(...result.receipts)
+      for (const name of result.models) this.models.add(name)
       if (result.kind === 'failed' && result.code === 'overdue') this.ending = { kind: 'failed', code: 'overdue', message: result.message, attemptId: null }
     }
     this.lookForUnknown(outcomes)
@@ -1034,54 +1039,10 @@ class AgentStep {
     }
     const refused: RunEvent = { type: 'action.refused', v: 2, requestKey, problem: recordedProblem(problem), allowedBy: [] }
     try {
-      await this.write(requestKey, [asked, refused])
+      await this.written.write(requestKey, [asked, refused])
     } catch (error) {
       this.escape(error)
     }
-  }
-
-  private async recordCall(callKey: string, role: string, answer: ModelAnswer | null, note: ContentNote, shown: readonly ShownFile[] = []): Promise<void> {
-    const { key, agent } = this.request
-    const events: RunEvent[] = []
-    const { verdict, found, harms, checks, marks, gaps, raisesApproval } = note
-    const noted = JSON.stringify([verdict, found, harms ?? [], checks ?? [], marks, gaps, raisesApproval])
-    if (saysSomething(note) && noted !== this.noted) {
-      this.noted = noted
-      const place = 'to_model'
-      events.push({ type: 'content.checked', v: 1, step: key, requestKey: null, place, verdict, found, ...(harms && { harms }), ...(checks && { checks }), marks, gaps, raisesApproval })
-    }
-    for (const one of shown) {
-      if (this.notedShown.get(one.file) === JSON.stringify(one)) continue
-      this.notedShown.set(one.file, JSON.stringify(one))
-      events.push({ type: 'file.shown', v: 1, step: key, ...one })
-    }
-    if (answer) {
-      const failure = answer.kind === 'failed' ? answer.code : null
-      const { model, usage, costUsd, left, passedOver } = answer
-      const of = { type: 'model.called', step: key, role } as const
-      // a model that was left after it began to work has a line and a cost of its own
-      if (left) events.push({ ...of, v: 1, model: left.model, usage: left.usage, costUsd: left.costUsd, failure: left.failure })
-      const said = { ...of, model, usage, costUsd: left ? left.restUsd : costUsd, failure }
-      events.push(passedOver ? { ...said, v: 2, passedOver } : { ...said, v: 1 })
-    }
-    if (events.length > 0) await this.write(`${callKey}/event`, events)
-  }
-
-  private async write(key: string, events: RunEvent[]): Promise<void> {
-    const { ctx, record } = this.services
-    const { scope } = this.request
-    await ctx.step(
-      key,
-      async () => {
-        for (const [index, event] of events.entries()) {
-          // the last one of a kind has the name that it always had
-          const isLast = !events.slice(index + 1).some(({ type }) => type === event.type)
-          await record.append({ scope, eventKey: `${key}/${event.type}${isLast ? '' : `/${index}`}`, actor: this.actor, event })
-        }
-        return null
-      },
-      RECORD_OPTIONS,
-    )
   }
 
   private missingTool(name: string): string {
@@ -1148,23 +1109,11 @@ class AgentStep {
    * person. The kinds with a shape are not: the model has only read their signs. In a conversation they are, because the person may read the
    * answer while it comes, and both have to be the same.
    */
-  private async checkAnswer(output: Json): Promise<{ output: Json; why: string | null }> {
-    const { ctx, content, record } = this.services
+  private async checkAnswer(output: Json): Promise<CheckedAnswer> {
     const { key, scope } = this.request
     const isForPerson = this.sources !== null
-    if (!isForPerson && (!content.looksAtAnswers || !(await content.looksAtAnswers({ areaId: scope.areaId, caseId: scope.caseId, about: this.about })))) return { output, why: null }
-    const name = `${key}/answer-${++this.answers}`
-    const checked = await ctx.step(
-      name,
-      async (_attempt, signal): Promise<Json> => {
-        const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'to_system', value: output, ...(isForPerson ? { forPerson: true } : { onlyOwn: true }), about: this.about, ...this.forModels }, signal)
-        if (saysSomething(note)) await record.append({ scope, actor: this.actor, ...noteEvent(name, 'to_system', note) })
-        const why = whyAnswerHeld(note)
-        return { output: why === null ? value : null, why }
-      },
-      TOOL_OPTIONS,
-    )
-    return checked as { output: Json; why: string | null }
+    if (!isForPerson && !(await looksAtAnswers(this.services, scope, this.about))) return { output, why: null }
+    return checkAnswer(this.services, { scope, name: `${key}/answer-${++this.answers}`, actor: this.actor, output, isForPerson, about: this.about, ...this.forModels })
   }
 
   private end(hit: LimitHit): null {

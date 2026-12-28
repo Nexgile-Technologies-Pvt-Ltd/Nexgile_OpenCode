@@ -9,6 +9,7 @@ import { calculateRules } from './calculate-step.ts'
 import { type WritingTools, writingRules } from './write-step.ts'
 import { markAsData } from './data-text.ts'
 import type { RuleStanding } from './own-tools.ts'
+import type { Draft } from './types.ts'
 
 /** An approved entry of the business map that the agent needs, as text for the model. */
 export interface KnowledgeEntry {
@@ -79,6 +80,7 @@ export interface PromptParts {
   documents: readonly SourceText[]
   /** What lies in the folder of its programs, marked as data. */
   folder?: string | null
+  draft?: Draft
 }
 
 const DATA_RULE =
@@ -114,6 +116,15 @@ const SOURCE_RULE =
   'What a tool has read has a sign, such as "[source 3]". Write the sign behind each fact that you take from there, ' +
   'exactly as you read it. Never make up a sign. What nothing says that you have read, you do not know: then say so.'
 
+/** The names of what an answer gets of those before it. */
+const BEST = 'the best answer so far'
+const SAID = 'what was said about it'
+const DRAFT_RULE =
+  'Your answer is one of several to the same input. Each one is scored, and only the best one is used. When the data ' +
+  `"${BEST}" is there, it was written before to the same input, and "${SAID}" says its score and what was missing. Write a ` +
+  'better one: keep what is good, repair what is missing, and answer with the whole answer. Never speak of the scores, or ' +
+  'of another answer. Who reads yours knows of none.'
+
 const ANSWER_RULE =
   'When your work is finished, answer with one JSON value that fits this JSON Schema, and with no other text:'
 
@@ -133,6 +144,7 @@ export function buildInstructions(parts: PromptParts): string {
     sections.push(`# Names of your tools\n\n${names.join('\n')}`)
   }
   sections.push(`# How you work\n\n- ${DATA_RULE}\n- ${ACTION_RULE}\n- ${SIGN_RULE}${parts.hasHelpers ? `\n- ${HELPER_RULE}` : ''}${parts.isChat ? `\n- ${CHAT_RULE}` : ''}`)
+  if (parts.draft) sections.push(`# Several answers\n\n${DRAFT_RULE}`)
   if (parts.isChat) sections.push(`# Your answer\n\n${CHAT_ANSWER}\n\n${SOURCE_RULE}`)
   else sections.push(`# Your answer\n\n${ANSWER_RULE}\n\n${JSON.stringify(parts.outputSchema, null, 2)}`)
   return sections.filter((section) => section !== '').join('\n\n')
@@ -143,7 +155,14 @@ export function buildFirstMessage(parts: PromptParts): string {
   for (const { id, values } of parts.serverPrompts ?? []) if (hasValues(values)) blocks.push(dataOf(id, values))
   for (const document of parts.documents) blocks.push(markAsData(document.source, document.text))
   if (parts.folder) blocks.push(parts.folder)
+  if (parts.draft) blocks.push(draftWords(parts.draft))
   return blocks.join('\n\n')
+}
+
+/** Comes last: what stands before it is the same for every answer of a round, and a vendor reads that for a part of the price. */
+function draftWords({ number, most, best }: Draft): string {
+  const before = best ? [markAsData(BEST, JSON.stringify(best.answer, null, 2)), markAsData(SAID, `${best.score}. ${best.said}`)] : []
+  return [...before, `This is answer ${number} of at most ${most}. Others are written at the same time: go your own way.`].join('\n\n')
 }
 
 /** What a person writes in a conversation, with the text of the files that came with it. The time is not in the instructions, which stay the same: a vendor reads what is the same as before for a part of the price. */

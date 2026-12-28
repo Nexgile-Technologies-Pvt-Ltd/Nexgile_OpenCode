@@ -4,7 +4,7 @@
  */
 import { compareDecimals } from '../schema/data.ts'
 import { DECIMAL_PATTERN, durationMs, type Json } from '../schema/values.ts'
-import { USUAL_SCRIPT_LIMITS } from '../schema/workflows.ts'
+import { USUAL_GROUPS_AT_ONCE, USUAL_SCRIPT_LIMITS, USUAL_VOTES, USUAL_WITHOUT_GAIN } from '../schema/workflows.ts'
 import {
   bringsIn, count, duration, flip, forAction, forOthers, gives, guards, ifMatters, largest, least, less, letsThrough, level, money, more, neutral, onTheWay, rank, smallest, unclear, whenDone, yes,
   type Compare, type RiskRule,
@@ -600,6 +600,9 @@ const scriptRetry: Field = { as: 'group', shape: { name: 'step.retry', fields: {
 const SCRIPT_LIMITS: Shape = { name: 'step.limits', fields: { seconds: value(neutral, absent(USUAL_SCRIPT_LIMITS.seconds)), memory_mb: value(neutral, absent(USUAL_SCRIPT_LIMITS.memory_mb)) } }
 const inner: Field = { as: 'steps' }
 
+/** One of the classes of a step `classify`. Its words are what the model decides by. */
+const CLASS: Shape = { name: 'class', what: 'class', fields: { id, title: value(), description: { as: 'text', risk: unclear }, examples: { as: 'set', one: unclear, optional: true } } }
+const scored = { budget: { as: 'group', shape: budget('step.budget') }, retry, timeout: time(more(duration), optional), on_failure } satisfies Shape['fields']
 const branch = (fields: Shape['fields']): Shape => ({ name: 'branch', what: 'branch', fields: { id, title: value(), steps: inner, ...fields } })
 const byWeight: RiskRule = (before, after, around) => {
   if (around.weight === 'none') return 'neutral'
@@ -665,6 +668,23 @@ export const STEP: Shape = {
         language: value(neutral, optional),
         retry: scriptRetry,
         on_failure,
+      }),
+      // with a score, later steps decide what a person sees
+      classify: step({
+        of: value(forAction),
+        question: { as: 'text', risk: unclear, optional: true },
+        classes: { as: 'things', by: 'id', shape: CLASS, one: unclear, ordered: () => true, moved: neutral },
+        model: value(unclear),
+        votes: value(unclear, absent(USUAL_VOTES)),
+        set_right: value(unclear, { ...optional, covers: ['cases', 'of', 'points', 'points.said', 'points.right'] }),
+        ...scored,
+      }),
+      rank: step({ items: { as: 'expression', risk: forAction }, by: { as: 'text', risk: unclear }, max: value(more(count)), model: value(unclear), at_once: value(neutral, absent(USUAL_GROUPS_AT_ONCE)), ...scored }),
+      improve: step({
+        agent: value(unclear), with: with_,
+        score: value(unclear, { covers: ['judges', 'rule', 'with', 'field'] }),
+        good_from: value(unclear), at_once: value(), max: value(more(count)), without_gain: value(neutral, absent(USUAL_WITHOUT_GAIN)),
+        budget: scored.budget, timeout: scored.timeout, on_failure,
       }),
       // several runs share it, so another way to change it is another behaviour of the runs after this one
       remember: step({

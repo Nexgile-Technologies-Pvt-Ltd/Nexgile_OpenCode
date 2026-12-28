@@ -19,6 +19,16 @@ valid: { from: 2027-01-01, until: null }
 
 /** Beside those of the example. */
 const MORE: Record<string, string> = {
+  // `small`: the model of the steps that work with scores
+  'models.yaml': `models:
+  main:
+    description: Reads letters and fills in a form.
+    reserve: reserve
+  reserve:
+    description: Used when the main model cannot be reached.
+  small:
+    description: Decides and ranks.
+`,
   'ontology/reads/find-invoices.yaml': `id: find-invoices
 title: Find invoices
 connection: ledgerly

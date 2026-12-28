@@ -45,6 +45,7 @@ from nexgile_adk import (
     retry,
     role,
     rule,
+    scoring,
     script,
     sent_in_field,
     sent_in_header,
@@ -488,7 +489,22 @@ def everything(w: Steps) -> Mapping[str, Value]:
     )
     w.write_file("words", "Words", content="Order {{orderId}}", input={"orderId": "a"}, as_="txt")
     table = w.write_file("table", "Table", rows=every.output, columns={"status": "Status"}, as_="csv")
-    more = w.workflow("more", "everything", {"orderId": "b"}, description="Then.", after=[table], when=True, on_failure="stop")
+    sort = w.classify(
+        "sort", w.input.orderId, description="Then.", after=[table], when=True, question="Which one is it?",
+        classes={"near": scoring.one_class("Near", "The first one.", examples=["One"]), "far": scoring.one_class("Far", "The second one.")},
+        model=small, votes=3, set_right=scoring.set_right(200, "sha256:" + "0123456789abcdef" * 4, {60: 50, 95: 90}),
+        budget=money("0.05", "EUR"), budget_tokens=10_000, retry=retry(2, "1s"), timeout="1m", on_failure="stop",
+    )  # fmt: skip
+    best = w.rank(
+        "best", look.output.lines, description="Then.", after=[sort], when=True, by="The shortest one first.", max=9, model=small, at_once=2,
+        budget=money("0.05", "EUR"), budget_tokens=10_000, retry=retry(2, "1s"), timeout="1m", on_failure="stop",
+    )  # fmt: skip
+    better = w.improve(
+        "better", helper, {"orderId": "a"}, description="Then.", after=[best], when=True,
+        score=scoring.by_rule(may_close, lambda c: {"country": c.output.text}, field="who"), good_from="4.5", at_once=2, max=6, without_gain=2,
+        budget=money("1.00", "EUR"), budget_tokens=200_000, timeout="10m", on_failure="stop",
+    )  # fmt: skip
+    more = w.workflow("more", "everything", {"orderId": "b"}, description="Then.", after=[better], when=True, on_failure="stop")
     w.end("closed", id="over", description="Last.", after=[more], when=True, state="done", message=f"Closed {w.input.orderId}.")
     with w.on_failure():
         w.end("failed", state="failed")

@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'talks' | 'mails' | 'questions' | 'scripts' | 'calculations' | 'written'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'talks' | 'mails' | 'questions' | 'scripts' | 'calculations' | 'written' | 'scores'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -37,6 +37,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   mails: { title: 'Emails, and answers from outside', about: 'An email that says something waits can be read by many people, and whoever answers from outside the company has no account here. [The guide of the answers from outside](outside-answers.md) says what they see.' },
   documents: { title: 'Documents', about: 'What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first.' },
   scripts: { title: 'Scripts', about: 'A script is read before the release, and never run by the check. It runs in a sealed box, and finds there only what [the guide of the box](sealed-box.md) lists.' },
+  scores: { title: 'Steps that work with scores', about: 'A step can decide with a score, put a list in order, or let an agent answer again until an answer is good enough ([Steps with scores](scores.md)). A score that nobody can give, or that nobody has measured, helps nobody.' },
   calculations: { title: 'Agents that calculate with code', about: 'Nobody has read a program that an agent writes. What it gives is a number of the agent, and no word of a rule or of a system ([Calculate with code](calculate.md)).' },
   written: { title: 'Files that a step writes', about: 'The places of a template are compared with the shape of the data that the step gives them. [The guide of the templates](written-files.md) says what stands between the braces.' },
 }
@@ -549,6 +550,32 @@ export const CODES = codes({
     group: 'scripts', severity: 'warning',
     says: 'No step uses a script.',
     why: 'A second person has to read every script before a release, and this one for nothing.',
+  },
+
+  IMPROVES_AN_ACTION: {
+    group: 'scores', severity: 'error',
+    says: 'A step lets an agent answer several times, and this agent can change something in a business system.',
+    why: 'Every answer would change it once more, also those that nobody takes.',
+  },
+  SCORE_IMPOSSIBLE: {
+    group: 'scores', severity: 'error',
+    says: 'The score from which an answer is good enough does not lie on the scale of who scores it.',
+    why: 'Either every answer would be good enough, or none ever is, and the whole budget is spent each time.',
+  },
+  SCORE_WITHOUT_NUMBER: {
+    group: 'scores', severity: 'error',
+    says: 'A rule that scores answers gives no number in the field that is named, or a person decides it.',
+    why: 'Nobody could say which answer is the best one.',
+  },
+  JUDGE_NOT_FOR_ANSWERS: {
+    group: 'scores', severity: 'error',
+    says: 'A judge that scores the answers of a step needs something that is only there in a test.',
+    why: 'It could not judge a single answer, so the step would fail each time.',
+  },
+  SCORES_OF_OTHER_CLASSES: {
+    group: 'scores', severity: 'warning',
+    says: 'The scores of a step were set right with other classes, another question or another model than it has now.',
+    why: 'Nobody has measured how often these scores are right. A later step that goes by them could let through too much.',
   },
 
   ACTS_ON_CALCULATION: {

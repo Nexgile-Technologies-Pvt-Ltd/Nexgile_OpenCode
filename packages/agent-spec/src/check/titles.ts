@@ -67,6 +67,7 @@ export function checkTitles(known: Known, add: Add): void {
     const file = filePath('workflows', workflow.id)
     for (const { step, path } of known.stepsOf(workflow)) {
       if (step.kind === 'ask') checkForm(step.form, file, [...path, 'form'])
+      if (step.kind === 'classify') tellApart(step.classes.map(({ id, title }, index) => ({ id, title, file, path: [...path, 'classes', index, 'title'] })), 'classes', 'Whoever reads what was decided')
       if (step.kind === 'choose' || step.kind === 'parallel') {
         tellApart(step.branches.map(({ id, title }, index) => ({ id, title: title ?? id, file, path: [...path, 'branches', index, 'title'] })), 'ways', 'Whoever reads which way a case went')
       }

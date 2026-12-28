@@ -131,7 +131,7 @@ models:
   connections:
     claude: { kind: anthropic, key: { env: ANTHROPIC_API_KEY } }
   areas:
-    support-test:
+    finance:
       main: { connection: claude, model: claude-opus-5-6 }
       judge: { connection: claude, model: claude-sonnet-5-6 }
       simulated-user: { connection: claude, model: claude-haiku-5-5 }

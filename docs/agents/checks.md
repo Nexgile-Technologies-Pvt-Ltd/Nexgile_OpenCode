@@ -1515,7 +1515,7 @@ judge is stands in [Judges](judges.md).
 +for: every_test
 ```
 
-- **The check says:** No test names the judge "polite", so it judges nothing.
+- **The check says:** No test and no step names the judge "polite", so it judges nothing.
 - **Repair:** Write "for: every_test" into judges/polite.yaml, or name it in "expect.judges" of a test.
 
 ### JUDGE_WITHOUT_KNOWN
@@ -1818,6 +1818,106 @@ A script takes a package or a file that is not in the sealed box. Nothing can be
 
 - **The check says:** No step uses the script "old".
 - **Repair:** Take the file scripts/old.py away, or name it in a step of the kind "script".
+
+<!-- end -->
+
+## Steps that work with scores
+
+A step can [decide with a score, put a list in order, or let an agent answer until an answer is good enough](scores.md). The check says
+where a score can never be reached, where nobody can give one, and where nobody has measured what one is worth.
+
+<!-- codes: scores -->
+
+### IMPROVES_AN_ACTION
+
+A step lets an agent answer several times, and this agent can change something in a business system. Every answer would change it once more, also those that nobody takes.
+
+`agents/clerk.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   Write the answer to the complaint. Promise nothing that the file does not show.
+-  When an invoice was marked by mistake, take the mark away with the tool action:unmark-invoice.
+-model: main
+-mode: act
+-tools: [read:get-invoice, action:unmark-invoice]
++model: main
++mode: read
++tools: [read:get-invoice]
+ input:
+```
+
+- **The check says:** The step "write" lets the agent "clerk" answer up to 6 times, and it can use "action:unmark-invoice". Each answer could do that once more.
+- **Repair:** Take "action:unmark-invoice" out of agents/clerk.yaml, and let a step after this one do it with the best answer. Or use another agent in line 44 of workflows/complaint.yaml that only reads.
+
+### SCORE_IMPOSSIBLE
+
+The score from which an answer is good enough does not lie on the scale of who scores it. Either every answer would be good enough, or none ever is, and the whole budget is spent each time.
+
+`workflows/complaint.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ score: { judges: [polite] }
+-good_from: "9"
++good_from: "4.5"
+ at_once: 2
+```
+
+- **The check says:** With "good_from: 9", no answer is ever good enough: the scores of the step "write" go from 0 to 5.
+- **Repair:** Write a number that is more than 0 and at most 5 in line 47 of workflows/complaint.yaml.
+
+### SCORE_WITHOUT_NUMBER
+
+A rule that scores answers gives no number in the field that is named, or a person decides it. Nobody could say which answer is the best one.
+
+`workflows/complaint.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ with: { complaint: "${input.complaint}", wish: "${steps.read-it.output.wish}" }
+-score: { rule: how-to-answer, with: { wish: "${steps.read-it.output.wish}", invoices: 1 }, field: way }
++score: { judges: [polite] }
+ good_from: "4.5"
+```
+
+- **The check says:** The rule "how-to-answer" cannot score an answer of the step "write". Its field "way" is no number.
+- **Repair:** Let the rule give a number, such as "points: { type: integer, minimum: 0, maximum: 100 }", and name this field in line 46 of workflows/complaint.yaml.
+
+### JUDGE_NOT_FOR_ANSWERS
+
+A judge that scores the answers of a step needs something that is only there in a test. It could not judge a single answer, so the step would fail each time.
+
+`judges/same-meaning.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ id: same-meaning
+-title: Same meaning as the known answer
+-version: 1
+-ready: same-meaning
++title: The letter is polite
++question: Does the letter speak to the customer with respect?
++scale: { points: [It greets, It thanks, It explains, It offers help, It says goodbye] }
++model: judge
+```
+
+- **The check says:** The judge "same-meaning" cannot score an answer of the step "write". It compares with an answer that is known to be right, and only a test has one.
+- **Repair:** Name another judge in line 46 of workflows/complaint.yaml.
+
+### SCORES_OF_OTHER_CLASSES
+
+**A warning.** The scores of a step were set right with other classes, another question or another model than it has now. Nobody has measured how often these scores are right. A later step that goes by them could let through too much.
+
+`workflows/complaint.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ model: main
+-set_right:
+-  cases: 200
+-  of: sha256:5555555555555555555555555555555555555555555555555555555555555555
+-  points: [{ said: 60, right: 52 }, { said: 95, right: 88 }]
+ budget: { money: { amount: "0.05", currency: EUR } }
+```
+
+- **The check says:** The scores of the step "how-angry" were set right with 200 marked cases, and its classes, its question or its model are others since then.
+- **Repair:** Measure the marked cases once more in Studio, on the page "Are the scores right?" of this step. Or take "set_right" out in line 32 of workflows/complaint.yaml: then the scores are what the model says.
 
 <!-- end -->
 

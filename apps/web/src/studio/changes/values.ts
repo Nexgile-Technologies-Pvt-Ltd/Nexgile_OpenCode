@@ -64,7 +64,7 @@ export const day: Phrase = (value) => (typeof value === 'string' ? dayWords(valu
 export const names: Phrase = (value, say) => (Array.isArray(value) ? (value.length > 0 ? formatList(value.map(raw)) : say.t('studio.changes.value.none')) : raw(value))
 
 /** A number with what it counts, in the right form: "1 item", "2 items". */
-export const count = (what: 'characters' | 'items' | 'tokens' | 'times' | 'runs' | 'results' | 'people' | 'messages' | 'answers'): Phrase => (value, say) =>
+export const count = (what: 'characters' | 'items' | 'tokens' | 'times' | 'rounds' | 'runs' | 'results' | 'people' | 'messages' | 'answers'): Phrase => (value, say) =>
   typeof value === 'number' ? say.t(`studio.changes.count.${what}`, { count: value, number: numberWords(value) }) : raw(value)
 
 /** A word of the format, such as `final` or `before_effect`. One that this app does not know yet stays as it is. */
@@ -353,7 +353,7 @@ export const step: Phrase = (value, say) => {
   const one = fieldsOf(value)
   if (typeof one.kind !== 'string') return any(value, say)
   if (one.kind === 'write-file') return wordOf('step', one.kind, say, { name: any(one.name, say) })
-  const name = { agent: one.agent, read: one.read, rule: one.rule, action: one.action, script: one.script, code: one.function, remember: one.name, workflow: one.workflow, end: one.result }[one.kind]
+  const name = { agent: one.agent, read: one.read, rule: one.rule, action: one.action, script: one.script, code: one.function, improve: one.agent, remember: one.name, workflow: one.workflow, end: one.result }[one.kind]
   return wordOf('step', one.kind, say, { name: one.kind === 'ask' ? who(one.to ?? MISSING, say) : raw(name) })
 }
 /** How many steps, also inside others. */
@@ -394,6 +394,26 @@ export const languageOf: Phrase = (value, say) => (isScriptLanguage(value) || ty
 export const columnsOf = (value: Json | undefined): string[] => itemsOf(value).map(fieldsOf).map(({ field, heading }) => (heading === undefined || heading === field ? raw(field) : `${raw(heading)} (${raw(field)})`))
 export const columns: Phrase = (value, say) => names(columnsOf(value), say)
 export const scriptLanguage: Phrase = (value, say) => (isScriptLanguage(value) ? say.t(`studio.form.choice.language_${value}`) : raw(value))
+/** A class of a step that decides, with what belongs to it. */
+export const classOfStep: Phrase = (value, say) => {
+  const { title, id, description, examples } = fieldsOf(value)
+  const said = say.t('studio.canvas.classOf', { title: raw(title ?? id), id: raw(id), about: raw(description) })
+  return Array.isArray(examples) && examples.length > 0 ? say.t('studio.canvas.classWithExamples', { said, examples: formatList(examples.map((one) => say.t('studio.judges.quoted', { text: raw(one) }))) }) : said
+}
+/** Who gives the answers of a step their score: judges, or a rule with the field that holds the number. */
+export const scoredBy: Phrase = (value, say) => {
+  const { judges, rule, field, with: input } = fieldsOf(value)
+  if (has(rule)) return `${say.t('studio.changes.value.scoredByRule', { rule: raw(rule), field: raw(field) })}${given(input, say)}`
+  return Array.isArray(judges) ? say.t('studio.changes.value.scoredByJudges', { count: judges.length, names: formatList(judges.map(raw)) }) : raw(value)
+}
+/** With how many cases that a person marked the scores of a step were set right, and what each of its scores counts as since then. */
+export const setRight: Phrase = (value, say) => {
+  const { cases, points } = fieldsOf(value)
+  if (typeof cases !== 'number') return raw(value)
+  const percent = (one: Json | undefined) => numberFormat(activeLanguage(), { style: 'percent', maximumFractionDigits: 1 }).format(Number(one) / 100)
+  const each = itemsOf(points).map(fieldsOf).map(({ said, right }) => say.t('studio.changes.value.setRightPoint', { said: percent(said), right: percent(right) }))
+  return say.t('studio.changes.value.setRight', { count: cases, number: numberWords(cases), points: formatList(each) || MISSING })
+}
 export const otherwiseTitle: Phrase = (value, say) => {
   const { title } = fieldsOf(value)
   return has(title) ? raw(title) : say.t('studio.changes.value.none')

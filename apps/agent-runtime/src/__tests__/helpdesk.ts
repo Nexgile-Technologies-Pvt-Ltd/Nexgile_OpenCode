@@ -44,6 +44,8 @@ const textOf = ({ content }: Sent): string => (typeof content === 'string' ? con
 export class HelpdeskWorld {
   /** What the model says. A text is the answer to the person. */
   script: (heard: Heard) => Says | Promise<Says> = () => 'Good morning.'
+  /** What the service calls the model that answers. The settings name it otherwise. */
+  versionOf: (model: string) => string = () => 'made-up'
   readonly heard: Heard[] = []
   readonly invoices = new Map([['INV-1', { invoiceId: 'INV-1', customerId: 'C-1', amount: '120.00', status: 'paid' }], ['INV-2', { invoiceId: 'INV-2', customerId: 'C-1', amount: '80.00', status: 'open' }]])
   /** Every refund that was booked, also a second one for the same invoice. */
@@ -76,7 +78,7 @@ export class HelpdeskWorld {
   private async answer(request: Request): Promise<Response> {
     const url = new URL(request.url)
     if (url.pathname.startsWith('/issuer')) return Response.json({ issuer: `${this.origin}/issuer`, authorization_endpoint: `${this.origin}/issuer/authorize`, token_endpoint: `${this.origin}/issuer/token`, jwks_uri: `${this.origin}/issuer/keys` })
-    if (url.pathname === '/v1/chat/completions') return this.say((await request.json()) as { messages: Sent[]; tools?: Array<{ function: { name: string } }> })
+    if (url.pathname === '/v1/chat/completions') return this.say((await request.json()) as { model: string; messages: Sent[]; tools?: Array<{ function: { name: string } }> })
     const [, , kind, id] = url.pathname.split('/')
     if (kind === 'invoices' && this.invoices.has(id!)) return Response.json(this.invoices.get(id!))
     if (kind === 'refunds' && request.method === 'POST') {
@@ -91,7 +93,7 @@ export class HelpdeskWorld {
     return Response.json({ error: 'not_found' }, { status: 404 })
   }
 
-  private async say({ messages, tools = [] }: { messages: Sent[]; tools?: Array<{ function: { name: string } }> }): Promise<Response> {
+  private async say({ model, messages, tools = [] }: { model: string; messages: Sent[]; tools?: Array<{ function: { name: string } }> }): Promise<Response> {
     const number = ++this.calls
     const last = messages.findLastIndex(({ role }) => role === 'user')
     const heard: Heard = {
@@ -102,7 +104,7 @@ export class HelpdeskWorld {
     this.heard.push(heard)
     const says = await this.script(heard)
     if (typeof says === 'object' && 'status' in says) return Response.json({ error: { message: 'Not now' } }, { status: says.status })
-    const piece = (value: object) => `data: ${JSON.stringify({ id: `c${number}`, object: 'chat.completion.chunk', model: 'made-up', ...value })}\n\n`
+    const piece = (value: object) => `data: ${JSON.stringify({ id: `c${number}`, object: 'chat.completion.chunk', model: this.versionOf(model), ...value })}\n\n`
     const { pieces, everyMs = 0, breaks = false, tools: calls = [] } = typeof says === 'string' ? { pieces: [says] } : 'pieces' in says ? { ...says, tools: says.tool ? [says.tool] : [] } : { pieces: [], tools: 'tools' in says ? says.tools : [says] }
     const delta = (words: object) => piece({ choices: [{ index: 0, delta: { role: 'assistant', ...words }, finish_reason: null }] })
     const written = async function* () {

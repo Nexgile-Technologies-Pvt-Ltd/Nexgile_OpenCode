@@ -30,6 +30,7 @@ import type { PackageTest } from '../schema/tests.ts'
 import type { PackageJudge } from '../schema/judges.ts'
 import { finishedBefore, itemsOfKept, kindToWrite, listsInside, stepsBefore, walkSteps, workflowsOf } from '../schema/workflows.ts'
 import type { AppTrigger, DataStep, KeptValue, RememberStep, Step, StepPath, TableColumn, Workflow, WriteFileStep } from '../schema/workflows.ts'
+import { outputOfClassify, outputOfImprove, outputOfRank } from '../scores/output.ts'
 import { checkRule } from '../tables/index.ts'
 import { checkAddress } from './address.ts'
 import { checkHttpCall } from './http.ts'
@@ -277,6 +278,27 @@ class WorkflowPlaces {
         input(step.with, undefined)
         this.outputs.set(step.id, fieldOfData(step.output, true))
         return
+      case 'classify':
+        this.places.push({ form: 'value', path: [...path, 'of'], value: step.of, types })
+        this.outputs.set(step.id, surely(typeOfData(outputOfClassify(step))))
+        return
+      case 'rank': {
+        this.places.push({ form: 'expression', path: [...path, 'items'], text: step.items, types, result: ['list'], most: step.max })
+        const { type } = checkExpression(step.items, types)
+        this.outputs.set(step.id, surely(outputOfRank(type?.kind === 'list' ? type.of : UNKNOWN, step.max)))
+        return
+      }
+      case 'improve': {
+        const agent = own(this.known.agents, step.agent)
+        input(step.with, agent && (agent.input ?? { type: 'object', properties: {} }))
+        // the rule looks at one answer, with everything that the agent knew too
+        if ('rule' in step.score) {
+          const { input: into } = own(this.known.rules, step.score.rule) ?? {}
+          this.places.push({ form: 'value', path: [...path, 'score', 'with'], value: step.score.with ?? {}, types: { ...types, output: agent ? typeOfData(agent.output) : UNKNOWN }, ...(into && { into }) })
+        }
+        this.outputs.set(step.id, surely(agent ? typeOfData(outputOfImprove(step, agent)) : UNKNOWN))
+        return
+      }
       case 'workflow': {
         const workflow = own(this.known.workflows, step.workflow)
         input(step.with, workflow?.input)
