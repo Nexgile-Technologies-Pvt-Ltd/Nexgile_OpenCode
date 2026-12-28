@@ -14,7 +14,7 @@ import type { Page } from '@playwright/test'
 import type { CloudRun } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { ago, ALL_DONE, answerCloudRuns, AT_TESTS, BUILT, cloudRunAnswer, PLANNED, PULL_REQUEST, readyRun, runStep, type RunPlace } from './support/cloud-run-answers.ts'
+import { ago, ALL_DONE, answerCloudRuns, AT_TESTS, BUILT, cloudRunAnswer, PLANNED, PULL_REQUEST, readyRun, runStep, triedLine, triedOut, withTry, type RunPlace } from './support/cloud-run-answers.ts'
 import { clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const KEY = 'SHOP'
@@ -60,6 +60,22 @@ test('what a run says, in the item and on its page, whatever became of it', asyn
     {
       what: 'ready', run: readyRun(at), title: 'Cowork built this', chip: 'Ready for you', inBox: ['22 minutes, $2.90 of $5', 'See what was done'],
       onPage: ['What the agents did', '22 of 22 pass, 5 of them new', 'What is left: read the pull request. Then merge it, or ask for a change.', 'Read pull request 219', 'Ask for a change'],
+    },
+    {
+      what: 'tried out in the running application', run: readyRun(at, { steps: withTry(), tries: [triedOut()] }), title: 'Cowork built this', chip: 'Ready for you', inBox: ['29 minutes, $2.90 of $5'],
+      onPage: ['Tried it out 7 min', 'All 3 "Done when" lines hold', 'Signed in on two devices.', '3 of 3 hold', 'Every item of both baskets is there', '0:14', 'The higher number wins', '0:38', 'A failed merge keeps this basket', '0:55', 'also in the window of a phone'],
+      never: ['went back to the agent', 'did not get'],
+    },
+    {
+      what: 'one line does not hold and is being repaired', title: 'Cowork builds this', chip: 'Running',
+      run: cloudRunAnswer(at, { steps: [...withTry().slice(0, 1), runStep('build', 'running', { seconds: 900, numbers: { files: 6, added: 180, removed: 32 } }), runStep('tests', 'waits'), runStep('try', 'waits', { startedAt: ago(4), seconds: 200 }), runStep('pull_request', 'waits')], tries: [triedOut({ lines: [triedLine(1), triedLine(2, 'does_not_hold', { sentence: 'Two socks here and one there became three.' }), triedLine(3, 'could_not_try', { sentence: 'The connection could not be cut.', second: undefined })], extras: [{ what: 'Paying with an empty basket', result: 'holds', sentence: 'It said that the basket is empty.', second: 61 }], refused: ['cdn.example.com'] })] }),
+      inBox: ['Now: 6 files changed so far'],
+      onPage: ['1 of 3 hold', 'Two socks here and one there became three.', 'The connection could not be cut.', 'What does not hold went back to the agent that built it.', 'What a user can do wrong', 'Paying with an empty basket', '1:01', 'did not get it: cdn.example.com'],
+    },
+    {
+      what: 'an application that could not be started', title: 'Cowork built this', chip: 'Ready for you',
+      run: readyRun(at, { steps: withTry({ state: 'not_possible', reason: 'not_started', numbers: {}, startedAt: null, endedAt: null, seconds: 0, summary: 'The application could not be started: nobody has said how it starts: the workstream has no run command, and the repository has no .nexgile/start.json.' }), tries: [triedOut({ state: 'not_started', why: 'nobody has said how it starts', lines: [], phone: false, recordingSeconds: null })] }),
+      inBox: ['See what was done'], onPage: ['The application could not be started: nobody has said how it starts', 'Read pull request 219'], never: ['Done when'],
     },
     {
       what: 'at its limit in the middle of the build', title: 'Cowork needs you', chip: 'Needs you',
@@ -117,7 +133,7 @@ test('what a run says, in the item and on its page, whatever became of it', asyn
     })
   }
   // six bars, each in words, and no step said by its colour alone
-  answers.runs = [cases[6]!.run]
+  answers.runs = [cases[9]!.run]
   await openShown(page, team, item, box(page))
   expect(await box(page).locator('[data-run-bar] > .sr-only').allTextContents()).toEqual(['Step 1 of 4, Plan, done', 'Step 2 of 4, Build, done', 'Step 3 of 4, Tests, failed', 'Step 4 of 4, Pull request, failed'])
   await expect(bar(page, 'tests').locator('svg')).toHaveCount(1)
@@ -133,6 +149,12 @@ test('what a run says, in the item and on its page, whatever became of it', asyn
   answers.runs = [cases[2]!.run]
   await openShown(page, team, pageOf(answers.runs[0]!), did(page))
   await page.screenshot({ path: testInfo.outputPath('page.png') })
+  // and the one of CWK-4, as wide as it is there
+  await page.setViewportSize({ width: 1440, height: 900 })
+  answers.runs = [cases[3]!.run]
+  await openShown(page, team, pageOf(answers.runs[0]!), page.locator('[data-run-done-when]'))
+  expect(await page.locator('[data-run-done-when] [data-run-tried]').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-run-tried')))).toEqual(['holds', 'holds', 'holds'])
+  await page.screenshot({ path: testInfo.outputPath('page-tried.png') })
   // whoever reads the page finds the way back
   await page.locator('[data-run-item]').click()
   await expect(page).toHaveURL(new RegExp(`${item}$`))
@@ -292,7 +314,7 @@ test('every width, the zoom of 200 %, a finger, the keyboard alone and less moti
   const { team, at, item, pageOf } = await anItem(browser, specsTeam, page)
   const long = 'Reisekostenabrechnungsgenehmigungsverfahren'.repeat(3)
   const run = cloudRunAnswer(at, { branch: `nexgile/${long}`, workspaceName: long, repository: `acme-dev/${'very-long-name-'.repeat(6)}`, steps: AT_TESTS.map((s) => (s.step === 'plan' ? { ...s, summary: long } : s)) })
-  const ready = readyRun(at, { round: 2, changes: [{ round: 2, text: long, askedBy: at.userId, askedByName: long.slice(0, 80), at: ago(30) }], steps: [...ALL_DONE, ...ALL_DONE.slice(1).map((s) => ({ ...s, round: 2 }))] })
+  const ready = readyRun(at, { round: 2, changes: [{ round: 2, text: long, askedBy: at.userId, askedByName: long.slice(0, 80), at: ago(30) }], steps: [...ALL_DONE, ...withTry({ state: 'failed', reason: 'does_not_hold', numbers: { lines: 2, held: 1, findings: 1 }, summary: long }).slice(1).map((s) => ({ ...s, round: 2 }))], tries: [triedOut({ round: 2, lines: [triedLine(1), triedLine(2, 'does_not_hold', { text: long, sentence: long, second: 3725 })], extras: [{ what: long, result: 'holds', sentence: long, second: 61 }], refused: [`${'very-long-name-'.repeat(4)}.example.com`, 'cdn.example.com'] })] })
   const answers = await answerCloudRuns(page, [run])
   // 640 is what 1280 pixels are at the zoom of 200 %
   for (const width of [1440, 1280, 640, 390, 320]) {

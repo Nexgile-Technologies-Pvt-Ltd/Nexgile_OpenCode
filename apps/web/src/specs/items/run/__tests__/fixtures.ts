@@ -1,5 +1,5 @@
 /** CWK-2 test data: a cloud run with steps, as the platform answers it. */
-import type { CloudRun, CloudRunStep, CloudRunStepName, CloudRunStepState } from '@nexgile/platform-client'
+import type { CloudRun, CloudRunStep, CloudRunStepName, CloudRunStepState, CloudRunTry, CloudRunTryLine } from '@nexgile/platform-client'
 import { ME } from '../../__tests__/fixtures'
 
 export const NOW = Date.parse('2026-12-28T12:00:00.000Z')
@@ -46,6 +46,16 @@ export const FINISHED: CloudRunStep[] = [
   notSetUp('try'),
   step('pull_request', 'done', { seconds: 30 }),
 ]
+
+const TRIED = ['Every item of both baskets is there', 'The higher number wins', 'A failed merge keeps this basket']
+export const triedLine = (n: number, result: CloudRunTryLine['result'] = 'holds', overrides: Partial<CloudRunTryLine> = {}): CloudRunTryLine => ({ line: n, text: TRIED[n - 1] ?? `Line ${n}`, result, sentence: `I tried line ${n} and saw it.`, second: [14, 38, 55][n - 1] ?? 60 + n, ...overrides })
+
+/** The three lines of the picture of the task, tried in the browser. */
+export const triedOut = (overrides: Partial<CloudRunTry> = {}): CloudRunTry => ({
+  round: 1, time: 1, state: 'tried', kind: 'web', why: null, lines: [triedLine(1), triedLine(2), triedLine(3)], extras: [], phone: false, refused: [], recordingSeconds: 72, at: before(6), ...overrides,
+})
+/** The step of a try. */
+export const TRIED_STEP = step('try', 'done', { seconds: 7 * 60, numbers: { lines: 3, held: 3, findings: 0 }, summary: 'Signed in on two devices.' })
 
 export function cloudRun(overrides: Partial<CloudRun> = {}): CloudRun {
   return {

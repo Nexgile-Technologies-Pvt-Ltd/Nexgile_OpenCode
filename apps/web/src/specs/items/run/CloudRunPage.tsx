@@ -28,6 +28,7 @@ import { workItemPath } from '../../paths'
 import { awaitsPullRequest, canStop } from '../cloud-run-model'
 import { CloudRunPanelView } from '../CloudRunPanel'
 import { AskForChange } from './AskForChange'
+import { DoneWhen } from './DoneWhen'
 import { useCloudRun } from './run-live'
 import { barWords, dollars, effortWords, hasSteps, nowWords, pullRequestNumber, pullRequestStateOf, STAGE_CHIPS, stageOf, startedWords, stepNow, stepsOf } from './run-model'
 import { RunNotes, RunWays } from './RunNotes'
@@ -185,7 +186,10 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, isStoppin
           {stage === 'ready' && <p className="text-label-sm font-medium" data-run-left="">{t(run.mayAskForChange ? 'specs.cloudRun.page.leftOrChange' : 'specs.cloudRun.page.left')}</p>}
           <p className="run-only-people"><Shield aria-hidden="true" className="size-3.5 shrink-0" /><span>{t('specs.cloudRun.page.onlyPeople')}</span></p>
         </section>
-        <About org={org} project={project} run={run} />
+        <div className="run-side">
+          <DoneWhen run={run} />
+          <About org={org} project={project} run={run} />
+        </div>
       </div>
       {isAsking && <AskForChange run={run} text={draft} onText={setDraft} onAsk={onAsk} onClose={() => setIsAsking(false)} />}
     </>

@@ -175,6 +175,8 @@ An example of `.nexgile/start.json`:
 
 - **Each line gets a result**: it holds, it does not hold, or it could not be tried, with one sentence and the second of the recording at which
   it was tried. The agent also looks at it in the window of a phone, and does one or two things that a user would do wrong.
+  The page of the run shows them under **Done when**, with the addresses that the application asked for and did not get. Everybody who may
+  see the item sees it.
 - **What does not hold goes back to the builder**, at most twice in a round. It repairs the cause, runs the tests again, and all of it is tried
   once more.
 - **Without pages** the agent sends requests, or runs the command as somebody would who installed it, and says so.
