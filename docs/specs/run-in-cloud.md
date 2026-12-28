@@ -293,8 +293,9 @@ the item reads "You cannot open this" and nothing else. The video itself is neve
 
 When a run has ended, a person who may change the item and may work in the run's workspace (its owner or an editor) can ask for
 something different, on the page of the run. The words, at most 4,000 characters, go to the same agent, which still knows what it did; it works
-on the same branch and the same pull request. That is a new **round** with steps of its own: build, tests, pull request, without a
-plan. The rounds before it stay on the page, folded, each with the words that were asked. The item goes back to In progress.
+on the same branch and the same pull request. That is a new **round** with steps of its own: the same as before, without a plan. A second
+agent reads the new change, and it is tried out again with what you asked for, so the pull request gets a new video. The
+rounds before it stay on the page, folded, each with the words that were asked. The item goes back to In progress.
 
 - The budget is that of the run, not a new one. When less than a fifth of it is left the window says so; at its end the agent stops and
   asks in its thread whether it may spend more.
