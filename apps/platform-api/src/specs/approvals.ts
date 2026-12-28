@@ -11,7 +11,7 @@
  *   two approvers are counted one after the other and SPC-02's group commit (which reads the document row) either
  *   stored its updates before or finds the lock after. It writes an `approval` version with `writeDocumentVersion`
  *   (which materializes the stored updates first) and compares its revision with the one the person looked at (409
- *   `stale_revision`), then stores the approval. When the open approvals reach `required`, `workflow =
+ *   `stale_revision`, unless everything since is their own: `onlyChangedBySince`), then stores the approval. When the open approvals reach `required`, `workflow =
  *   approvePhase(workflow, phase)`, the document is locked (`lock = 'approved'`), live editors are told
  *   (`notifyRightsChanged`), open review requests close, and `specs.phase.approved` is recorded (SPC-10 subscribes).
  * - Withdraw: the approver's own open approval while the phase is not approved yet. An open approval of a phase that
@@ -136,6 +136,7 @@ import {
 import { forgetPersonInTemplates, newSpecPolicy } from './approval-templates.ts'
 import { approverOf, belongsTo, deputyMayApprove, deputyNeeds, ROLE_RANK, roleMayApprove, sourceMayApprove, type Acting, type ApprovingRole, type Who } from './approver-rules.ts'
 import { combineRoles, effectiveAccess, effectiveRole, findLiveProject, readOnlyRow, specsCheckOf, type SpecsActor, type SpecsCheck, type SpecsRole } from './authz.ts'
+import { onlyChangedBySince } from './collab/authors.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, runMaterializedHandlers, type DocumentMaterialized } from './collab/materialize.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { writeDocumentVersion } from './collab/versions.ts'
@@ -1009,7 +1010,11 @@ async function runApproval(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: st
         const turn = !before ? free! : stepped ? await requireTurn(tx, spec, phase, before, acting, input.stepId) : requireFreeTurn(before, acting)
         const step = stepped ? turn.step : null
         const { forUserId } = turn
-        if (version.revision !== input.revision) throw new ApiError('stale_revision', undefined, { details: { revision: version.revision } })
+        if (version.revision !== input.revision) {
+          // The revision follows two seconds behind the text: what the person themself typed or decided just before is on the page they approve
+          const own = actor.source === 'person' && !asked && input.revision < version.revision && (await onlyChangedBySince(tx, { specId, documentId: doc.id, revision: input.revision, userId: actor.userId }))
+          if (!own) throw new ApiError('stale_revision', undefined, { details: { revision: version.revision } })
+        }
         if (input.asGuest && version.revision === 1 && (await stillStarter(tx, specId, phase))) throw new ApiError('conflict', 'Nobody has written this document yet.', { details: { reason: 'not_written' } })
         if (late) {
           await requireDecided(tx, spec.approvalPolicy, approving)
