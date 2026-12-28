@@ -11,7 +11,7 @@ import { suggestionErrorKey } from './errors'
 import { suggestionRecordsFor } from './records'
 import { createRegistrar, type Registrar } from './registrar'
 import { installSuggestWriter, type SuggestRefusal } from './suggest-plugin'
-import { collabAnchor, installSuggestRemote } from './suggest-remote'
+import { collabAnchor, installSuggestRemote, type SuggestRemoteHandle, type SuggestRemoteOptions } from './suggest-remote'
 
 export interface SuggestControllerDeps {
   client: Pick<PlatformClient, 'call'>
@@ -44,6 +44,8 @@ function safeStorage(): Storage | null {
 
 export function createSuggestModeController(deps: SuggestControllerDeps): SuggestModeController {
   const active = new Map<Editor, () => void>()
+  // drafts that the server does not have yet outlive Suggesting: turned on again, it goes on with them
+  const remotes = new WeakMap<Editor, SuggestRemoteHandle>()
   // one per person and document for the page's life: retries go on after Suggesting is turned off
   const registrars = new Map<string, Registrar>()
   const storage = deps.storage === undefined ? safeStorage() : deps.storage
@@ -80,7 +82,7 @@ export function createSuggestModeController(deps: SuggestControllerDeps): Sugges
         })
         off = installSuggestWriter(editor, { mine, onNew: (s) => registrar.add(s), onRefused: refuse })
       } else {
-        off = installSuggestRemote(editor, {
+        const options: SuggestRemoteOptions = {
           api: {
             create: (body, idempotencyKey) => deps.client.call('specs.suggestions.create', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, body }, { idempotencyKey }),
           },
@@ -88,7 +90,11 @@ export function createSuggestModeController(deps: SuggestControllerDeps): Sugges
           t: ctx.t,
           onRefused: refuse,
           target,
-        })
+        }
+        const before = remotes.get(editor)
+        const remote = before?.resume(options) ? before : installSuggestRemote(editor, options)
+        remotes.set(editor, remote)
+        off = remote
       }
       active.set(editor, off)
     },

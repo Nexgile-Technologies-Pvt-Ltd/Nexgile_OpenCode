@@ -16,6 +16,9 @@
  * - A draft that got no answer (no connection, the service away) waits: it is sent again by itself, as a writer's
  *   records are (`registrar.ts`), and at once when the browser is back online. The browser asks before it closes a
  *   page with words that were not sent.
+ * - Suggesting turned off (Viewing, a change of role) takes nothing back: a draft the server does not have yet stays
+ *   drawn, with Retry and Discard, and goes on being sent. After the person went to another page of the app, what
+ *   waits is still sent from there.
  * - Line breaks, formatting, drops and code blocks follow the writer's rules (`suggest-plugin.ts`).
  */
 import type { Editor } from '@tiptap/core'
@@ -24,7 +27,8 @@ import type { Node as ProseMirrorNode, Slice } from '@tiptap/pm/model'
 import type { Mapping } from '@tiptap/pm/transform'
 import { ReplaceStep } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
-import { ySyncPluginKey } from '@tiptap/y-tiptap'
+import { absolutePositionToRelativePosition, relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
+import type { Doc as YDoc, RelativePosition, XmlFragment } from 'yjs'
 import { SUGGESTION_LIMITS, type CreateSuggestionBody, type SuggestionAnchorInput } from '@nexgile/platform-client'
 import { N, SPEC_COLLAB_FIELD, suggestionsIn, utf8Length, yjsAdapter, type CollabDoc, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
@@ -55,6 +59,8 @@ export interface Draft {
   waits?: boolean
   /** The suggestion it became. */
   id?: string
+  /** The range in the shared document itself (`placeOf`); none in an editor without one. */
+  place?: DraftPlace
   /** The last request, sent again by Retry while the draft is unchanged. */
   request?: { body: CreateSuggestionBody; idempotencyKey: string }
 }
@@ -159,12 +165,56 @@ export function editDrafts(drafts: readonly Draft[], doc: ProseMirrorNode, actio
   }
 }
 
+/** The two ends of a range, each tied to the character beside it: the first and the last of the range, or the one before an insertion. */
+export interface DraftPlace {
+  start: RelativePosition
+  end: RelativePosition
+}
+
+type Binding = { doc: YDoc; type: XmlFragment; mapping: Map<unknown, unknown> } | null | undefined
+const bindingOf = (state: EditorState): Binding => (ySyncPluginKey.getState(state) as { binding?: Binding } | undefined)?.binding
+
+/**
+ * Where `from..to` is in the shared document. The binding replaces the block that somebody changed, and the whole text
+ * when a plugin comes or goes or a connection brings what was missed: ProseMirror's mapping then puts every place in it
+ * at its end, and the words of a draft stood behind the text, where the server refuses them.
+ */
+export function placeOf(state: EditorState, from: number, to: number): DraftPlace | undefined {
+  const binding = bindingOf(state)
+  if (!binding) return undefined
+  const at = (pos: number) => absolutePositionToRelativePosition(pos, binding.type, binding.mapping as never) as RelativePosition
+  try {
+    const end = at(to)
+    if (from === to) return { start: end, end }
+    // before the first character of the range, not after the one before it: what others type there stays outside
+    const first = at(from + 1)
+    return { start: first.item ? { ...first, assoc: 0 } : at(from), end }
+  } catch {
+    return undefined
+  }
+}
+
+/** The range of a place now, or null when the shared document does not have it any more. */
+export function rangeOfPlace(state: EditorState, place: DraftPlace): { from: number; to: number } | null {
+  const binding = bindingOf(state)
+  if (!binding) return null
+  const at = (pos: RelativePosition) => relativePositionToAbsolutePosition(binding.doc, binding.type, pos, binding.mapping as never) as number | null
+  try {
+    const from = at(place.start)
+    const to = at(place.end)
+    return from === null || to === null ? null : { from, to: Math.max(from, to) }
+  } catch {
+    return null
+  }
+}
+
 /**
  * The drafts after a change of the shared document: ranges shrink rather than take in text typed at their edges; a
  * range whose text is all gone leaves the typed text as an insertion there and refuses the draft (the person decides
- * whether to send it again). Sent drafts whose marks arrived are taken away.
+ * whether to send it again). Sent drafts whose marks arrived are taken away. `placed` is where the shared document has a
+ * draft; without an answer the change's mapping says it.
  */
-export function mapDrafts(drafts: readonly Draft[], mapping: Mapping, doc: ProseMirrorNode): Draft[] {
+export function mapDrafts(drafts: readonly Draft[], mapping: Mapping, doc: ProseMirrorNode, placed: (draft: Draft) => { from: number; to: number } | null = () => null): Draft[] {
   const out: Draft[] = []
   let present: Map<string, unknown> | null = null
   for (const d of drafts) {
@@ -172,13 +222,14 @@ export function mapDrafts(drafts: readonly Draft[], mapping: Mapping, doc: Prose
       present ??= suggestionsIn(doc)
       if (present.has(d.id)) continue
     }
+    const now = placed(d)
     if (d.from === d.to) {
-      const at = mapping.map(d.from, 1)
+      const at = now?.to ?? mapping.map(d.from, 1)
       out.push({ ...d, from: at, to: at })
       continue
     }
-    const from = mapping.map(d.from, 1)
-    const to = Math.max(from, mapping.map(d.to, -1))
+    const from = now?.from ?? mapping.map(d.from, 1)
+    const to = now?.to ?? Math.max(from, mapping.map(d.to, -1))
     if (from === to && (d.status === 'editing' || d.status === 'refused')) {
       if (!d.text) continue
       out.push({ ...d, from, to, status: 'refused', reason: 'specs.suggestions.errors.anchorNotFound', waits: false })
@@ -237,18 +288,28 @@ function unanswered(error: unknown): boolean {
   return registerRetryable(error) && status !== 401 && status !== 429
 }
 
+/** Whether a draft goes on by itself. Of an editor that is gone only these are kept: nobody sees a refusal there. */
+const isUnderway = (draft: Draft): boolean => draft.waits === true || draft.status === 'sending'
+
 interface RemoteState {
   drafts: Draft[]
+  /** False once Suggesting is off and the drafts left are only sent. */
+  on: boolean
 }
 
 export const suggestRemoteKey = new PluginKey<RemoteState>('specSuggestRemote')
+
+/** Whether what this person types is a draft for the server: Suggesting is on for someone who may not write. */
+export function suggestsRemotely(state: EditorState): boolean {
+  return suggestRemoteKey.getState(state)?.on === true
+}
 
 /**
  * Whether Suggesting is on for this editor, for a writer (`suggest-plugin.ts`) or for someone who may not write (this
  * file): a suggestion holds text only, so EDT-3's embeds are neither dropped, pasted as files nor replaced then.
  */
 export function isSuggesting(state: EditorState): boolean {
-  return suggestWriterKey.get(state) !== undefined || suggestRemoteKey.get(state) !== undefined
+  return suggestWriterKey.get(state) !== undefined || suggestsRemotely(state)
 }
 
 /** The drafts on an editor in Suggesting mode without write access. */
@@ -366,41 +427,67 @@ function pastedText(slice: Slice, plain: string, lineBreak: string | null): stri
   return lineBreak ? normal : normal.replace(/\n+/g, ' ')
 }
 
-/** Turns Suggesting off; `retry` and `discard` are what a refused draft's buttons do. */
-export type SuggestRemoteHandle = (() => void) & { retry(key: string): void; discard(key: string): void }
+/**
+ * Turns Suggesting off; `retry` and `discard` are what a refused draft's buttons do. `resume` turns it on again with the
+ * drafts that are still there, and says false when none were left and it has to be installed anew.
+ */
+export type SuggestRemoteHandle = (() => void) & { retry(key: string): void; discard(key: string): void; resume(options: SuggestRemoteOptions): boolean }
 
 /**
  * Turns Suggesting on for a person without write access on `editor`; the function returned turns it off (a draft
- * being typed is sent first).
+ * being typed is sent first, and one the server does not have yet stays until it does).
  */
-export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlugin' | 'unregisterPlugin' | 'isDestroyed'>, options: SuggestRemoteOptions): SuggestRemoteHandle {
+export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlugin' | 'unregisterPlugin' | 'isDestroyed'>, asked: SuggestRemoteOptions): SuggestRemoteHandle {
+  let options = asked
   const view: EditorView = editor.view
   const newKey = options.newKey ?? (() => crypto.randomUUID())
   const setTimer = options.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
   const clearTimer = options.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>))
   let sendTimer: unknown = null
   const sentTimers = new Map<string, unknown>()
+  let on = true
   let removed = false
+  /** The drafts of an editor that is gone, still to be sent. */
+  let left: readonly Draft[] | null = null
   let resendTimer: unknown = null
   let resendDelay: number = REGISTER_BACKOFF_MS.first
 
+  const current = (): readonly Draft[] => (editor.isDestroyed ? (left ??= draftsOf(view.state).filter(isUnderway)) : draftsOf(view.state))
   const setDrafts = (drafts: Draft[], caret: number | null = null) => {
-    if (removed || editor.isDestroyed) return
-    let tr = view.state.tr.setMeta(suggestRemoteKey, { drafts })
-    if (caret !== null) tr = tr.setSelection(TextSelection.create(tr.doc, Math.max(0, Math.min(caret, tr.doc.content.size))))
-    view.dispatch(tr)
+    if (removed) return
+    if (editor.isDestroyed) left = drafts.filter(isUnderway)
+    else {
+      let tr = view.state.tr.setMeta(suggestRemoteKey, { drafts, on } satisfies RemoteState)
+      if (caret !== null) tr = tr.setSelection(TextSelection.create(tr.doc, Math.max(0, Math.min(caret, tr.doc.content.size))))
+      view.dispatch(tr)
+    }
+    rest()
+  }
+  /** Takes the plugin and the listeners away once Suggesting is off and nothing is left to send. */
+  const rest = () => {
+    if (removed || (on && !editor.isDestroyed) || current().length > 0) return
+    removed = true
+    options.target?.removeEventListener('online', onOnline)
+    options.target?.removeEventListener('beforeunload', onBeforeUnload)
+    if (resendTimer !== null) clearTimer(resendTimer)
+    if (sendTimer !== null) clearTimer(sendTimer)
+    for (const h of sentTimers.values()) clearTimer(h)
+    sentTimers.clear()
+    if (!editor.isDestroyed) editor.unregisterPlugin(suggestRemoteKey)
   }
   const patch = (key: string, change: Partial<Draft> | null) => {
-    const drafts = draftsOf(view.state)
-    if (!drafts.some((d) => d.key === key)) return
+    const drafts = current()
+    if (!drafts.some((d) => d.key === key)) return rest()
     setDrafts(change === null ? drafts.filter((d) => d.key !== key) : drafts.map((d) => (d.key === key ? { ...d, ...change } : d)))
   }
 
   const send = (draft: Draft) => {
     let request: NonNullable<Draft['request']>
     try {
+      // an editor that is gone has no place to work out: the last request says it
+      const last = editor.isDestroyed ? draft.request?.body : undefined
       if (utf8Length(draft.text) > SUGGESTION_LIMITS.textBytes) throw Object.assign(new Error('too long'), { localReason: 'specs.suggestions.errors.tooLong' })
-      const body = draftBody(draft, options.anchor(view.state, draft.from, draft.to))
+      const body = last ?? draftBody(draft, options.anchor(view.state, draft.from, draft.to))
       const same = draft.request && JSON.stringify(draft.request.body) === JSON.stringify(body)
       request = { body, idempotencyKey: same ? draft.request!.idempotencyKey : newKey() }
     } catch (error) {
@@ -412,7 +499,7 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
       (made) => {
         resendDelay = REGISTER_BACKOFF_MS.first
         // the server sends the marks before it answers: they may be here already
-        if (suggestionsIn(view.state.doc, made.id).has(made.id)) {
+        if (editor.isDestroyed || suggestionsIn(view.state.doc, made.id).has(made.id)) {
           patch(draft.key, null)
           return
         }
@@ -437,7 +524,8 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
   const sendWaiting = () => {
     if (resendTimer !== null) clearTimer(resendTimer)
     resendTimer = null
-    for (const d of draftsOf(view.state)) if (d.waits) send(d)
+    for (const d of current()) if (d.waits) send(d)
+    rest()
   }
 
   const armResend = () => {
@@ -451,7 +539,7 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
     sendWaiting()
   }
   const onBeforeUnload = (event: Event) => {
-    if (draftsOf(view.state).some((d) => d.status !== 'sent' && hasContent(d))) event.preventDefault()
+    if (current().some((d) => d.status !== 'sent' && hasContent(d))) event.preventDefault()
   }
   options.target?.addEventListener('online', onOnline)
   options.target?.addEventListener('beforeunload', onBeforeUnload)
@@ -474,15 +562,17 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
   const act = (asked: DraftAction) => {
     const action = asked.type === 'escape' ? asked : { ...asked, ...rangeOfText(view.state.doc, asked.from, asked.to) }
     if (action.type !== 'escape' && !takesSuggestions(view.state, action.from, action.to)) return options.onRefused('code')
-    const edit = editDrafts(draftsOf(view.state), view.state.doc, action, newKey)
-    setDrafts(edit.drafts, edit.caret)
+    const before = draftsOf(view.state)
+    const edit = editDrafts(before, view.state.doc, action, newKey)
+    const isWhereItWas = (d: Draft) => before.some((b) => b.key === d.key && b.from === d.from && b.to === d.to)
+    setDrafts(edit.drafts.map((d) => (isWhereItWas(d) ? d : { ...d, place: placeOf(view.state, d.from, d.to) })), edit.caret)
     for (const d of edit.send) send(d)
     armSend()
   }
 
   const controls = {
     retry: (key: string) => {
-      const draft = draftsOf(view.state).find((d) => d.key === key)
+      const draft = current().find((d) => d.key === key)
       if (draft) send(draft)
     },
     discard: (key: string) => patch(key, null),
@@ -491,12 +581,13 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
   const plugin = new Plugin<RemoteState>({
     key: suggestRemoteKey,
     state: {
-      init: () => ({ drafts: [] }),
-      apply(tr, value, _old, state) {
+      init: () => ({ drafts: [], on: true }),
+      apply(tr, value, old, state) {
         const meta = tr.getMeta(suggestRemoteKey) as RemoteState | undefined
         if (meta) return meta
         if (!tr.docChanged || value.drafts.length === 0) return value
-        return { drafts: mapDrafts(value.drafts, tr.mapping, state.doc) }
+        // the binding is one object, and has the new text before it is drawn
+        return { ...value, drafts: mapDrafts(value.drafts, tr.mapping, state.doc, (d) => (d.place ? rangeOfPlace(old, d.place) : null)) }
       },
     },
     // The server writes a sent draft's text where the caret is, and the shared document's selection restore keeps the
@@ -524,7 +615,7 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
     },
     // the shared document changes only through the server for this person
     filterTransaction(tr: Transaction) {
-      if (!tr.docChanged || tr.getMeta(ySyncPluginKey) !== undefined) return true
+      if (!on || !tr.docChanged || tr.getMeta(ySyncPluginKey) !== undefined) return true
       if (tr.steps.some((s) => !(s instanceof ReplaceStep))) options.onRefused('formatting')
       // blocks a command puts in (a table, a list item) say so instead of doing nothing
       else if (tr.steps.some((s) => s instanceof ReplaceStep && holdsMoreThanText(s.slice))) options.onRefused('structure')
@@ -533,12 +624,14 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
     props: {
       decorations: (state) => decorationsOf(state, options.t, controls),
       handleTextInput(v, from, to, text) {
+        if (!on) return false
         // an input method's text is taken when it is done
         if (v.composing) return true
         act({ type: 'type', from, to, text })
         return true
       },
       handleKeyDown(v, event) {
+        if (!on) return false
         const { from, to } = v.state.selection
         if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey && !event.altKey) {
           const lineBreak = lineBreakAt(v.state)
@@ -557,12 +650,14 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
         return false
       },
       handlePaste(v, event, slice) {
+        if (!on) return false
         const { from, to } = v.state.selection
         const text = pastedText(slice, event.clipboardData?.getData('text/plain') ?? '', lineBreakAt(v.state))
         if (text) act({ type: 'type', from, to, text })
         return true
       },
       handleDrop() {
+        if (!on) return false
         options.onRefused('drop')
         return true
       },
@@ -574,7 +669,7 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
         cut: (v) => {
           const { from, to } = v.state.selection
           // the browser copies first; the deletion it then asks for is refused above and drafted here
-          if (from < to) queueMicrotask(() => act({ type: 'backspace', from, to }))
+          if (on && from < to) queueMicrotask(() => act({ type: 'backspace', from, to }))
           return false
         },
       },
@@ -582,26 +677,21 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
   })
   editor.registerPlugin(plugin, (p, plugins) => [p, ...plugins])
 
-  const remove = () => {
-    if (removed) return
-    // what was being typed is sent; its answer is no longer shown here
-    const editing = draftsOf(view.state).find((d) => d.status === 'editing')
-    if (editing && !editor.isDestroyed) {
-      try {
-        const body = draftBody(editing, options.anchor(view.state, editing.from, editing.to))
-        void options.api.create(body, newKey()).catch(() => undefined)
-      } catch {
-        // an anchor that cannot be read leaves the draft unsent
-      }
-    }
-    removed = true
-    options.target?.removeEventListener('online', onOnline)
-    options.target?.removeEventListener('beforeunload', onBeforeUnload)
-    if (resendTimer !== null) clearTimer(resendTimer)
+  const turnOff = () => {
+    if (!on) return
+    // what was being typed is sent; it stays, as every draft does that the server has not taken yet
+    if (!editor.isDestroyed) flushEditing()
+    on = false
     if (sendTimer !== null) clearTimer(sendTimer)
-    for (const h of sentTimers.values()) clearTimer(h)
-    sentTimers.clear()
-    if (!editor.isDestroyed) editor.unregisterPlugin(suggestRemoteKey)
+    sendTimer = null
+    setDrafts(current().filter((d) => d.status !== 'sent' && hasContent(d)))
   }
-  return Object.assign(remove, controls)
+  const resume = (again: SuggestRemoteOptions): boolean => {
+    if (removed || editor.isDestroyed) return false
+    options = again
+    on = true
+    setDrafts([...current()])
+    return true
+  }
+  return Object.assign(turnOff, controls, { resume })
 }
