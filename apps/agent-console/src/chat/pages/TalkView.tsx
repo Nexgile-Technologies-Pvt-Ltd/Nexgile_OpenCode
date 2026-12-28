@@ -1,7 +1,7 @@
 /** A conversation: what was said, the cards for what somebody has to decide, what the agent used for each answer, and the field to go on. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { addressOf, ApiError, Unreachable, type Answer } from '../../api/client.ts'
-import { withLateTexts } from '../../i18n/index.ts'
+import { withLateTexts, type TextKey } from '../../i18n/index.ts'
 import { toldSentence } from '../../runs/budget.ts'
 import type { Times } from '../../runs/times.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
@@ -51,12 +51,13 @@ export function TalkView({ place, about, onChange, talk, state: { messages, hasE
   const times = useTimes(messages[0]?.at, messages.at(-1)?.at)
   const entries = useMemo(() => entriesOf(messages), [messages])
   const params = { area: place.area.id, conversation: about.id }
-  const isAtWork = messages.some((one) => one.role === 'agent' && !isOver(one))
+  // whoever stops what is being written does not mean a question that waits for days: that one has a button of its own
+  const isAtWork = messages.some((one) => one.role === 'agent' && !isOver(one) && one.state !== 'waits')
   const newest = messages.findLast((one): one is PersonMessage => one.role === 'person')
   const { list, end, keepPlace, toEnd } = useScrolling(messages)
   useNewsHeard(messages, about.agentTitle, place)
   const agent = visible(about.agentTitle)
-  const stop = isAtWork && <Stop place={place} conversation={about.id} talk={talk} />
+  const stop = isAtWork && <Stop place={place} conversation={about.id} talk={talk} text="chat.stop" />
   const earlier = async (): Promise<void> => {
     keepPlace()
     await talk.earlier()
@@ -149,7 +150,10 @@ function useScrolling(messages: TalkState['messages']) {
   }
 }
 
-/** Reads out each answer once, when it is whole, and each new card that waits for this person. What was there when the page came is not read out. */
+/**
+ * Reads out each answer once, when it is whole, and each new card. What was there when the page came is not read out. An answer is no aside of what the
+ * person has just done: it can come in the same moment as "You said yes", and is what they wait for.
+ */
 function useNewsHeard(messages: TalkState['messages'], agentTitle: string, place: TalkPlace): void {
   const texts = useTexts()
   const { voice } = useConsole()
@@ -166,12 +170,12 @@ function useNewsHeard(messages: TalkState['messages'], agentTitle: string, place
       for (const one of [...partsOf(answer, 'approval'), ...partsOf(answer, 'question')]) {
         if (one.state !== 'open' || was?.asked.has(one.id)) continue
         const title = one.kind === 'approval' ? deedOf(texts, { title: one.title ?? texts.t('inbox.approval'), amount: one.amount }) : visible(one.title ?? '') || texts.t('inbox.question')
-        voice.say(`${title}. ${standingOf(texts, one).words}.`, { from: one.id, isAside: true })
+        voice.say(`${title}. ${standingOf(texts, one).words}.`, { from: one.id })
       }
       if (!isOver(answer) || was?.isOver) continue
       const words = spoken(textOf(answer).slice(was?.length ?? 0))
       const why = answer.state === 'failed' && answer.problem ? problemWords(texts, answer.problem) : answer.state === 'stopped' ? texts.t('chat.state.stopped') : ''
-      voice.say([`${visible(agentTitle)}:`, visible(words), why].filter((part) => part !== '').join(' '), { from: `answer ${answer.turn}`, isAside: true })
+      voice.say([`${visible(agentTitle)}:`, visible(words), why].filter((part) => part !== '').join(' '), { from: `answer ${answer.turn}` })
     }
   }, [messages, place.area.id])
 }
@@ -271,6 +275,12 @@ function HowItStands({ place, answer, about, talk, times }: { place: TalkPlace; 
         </Quiet>
       )
     }
+    case 'waits':
+      return (
+        <div className="flex flex-wrap gap-2">
+          <Stop place={place} conversation={about.id} talk={talk} turn={answer.turn} text="chat.stop.one" />
+        </div>
+      )
     case 'held':
       return <Notice>{t('chat.state.held')}</Notice>
     case 'stopped':
@@ -314,16 +324,25 @@ function usePressed(talk: Talk, does: () => Promise<unknown>): { press(): void; 
   }
 }
 
-function Stop({ place, conversation, talk }: { place: TalkPlace; conversation: string; talk: Talk }) {
+/** With `turn` it stops that one answer, also when a person has to decide. Without it, whatever is on its way or in the line. */
+function Stop({ place, conversation, talk, turn, text }: { place: TalkPlace; conversation: string; talk: Talk; turn?: number; text: TextKey }) {
   const { t } = useTexts()
   const { client } = useConsole()
-  const { press, isOff, error } = usePressed(talk, async () => talk.stopped((await client('conversations.stop', { params: { area: place.area.id, conversation }, body: {} })).turns))
+  const button = useRef<HTMLSpanElement>(null)
+  const { press, isOff, error } = usePressed(talk, async () => {
+    // the button goes away. Whoever has pressed it beside the field goes on there, and not at the top of a long page
+    const field = button.current?.closest('form')?.querySelector('textarea')
+    talk.stopped((await client('conversations.stop', { params: { area: place.area.id, conversation }, body: { ...(turn !== undefined && { turn }) } })).turns)
+    if (document.activeElement === document.body) field?.focus()
+  })
   return (
     <>
-      <Button disabled={isOff} onClick={press}>
-        <Icon name="stop" />
-        {t('chat.stop')}
-      </Button>
+      <span ref={button} className="contents">
+        <Button disabled={isOff} onClick={press}>
+          <Icon name="stop" />
+          {t(text)}
+        </Button>
+      </span>
       <div className="order-last basis-full empty:hidden has-[>:empty]:hidden">{error}</div>
     </>
   )

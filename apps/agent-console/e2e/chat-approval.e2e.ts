@@ -12,7 +12,7 @@ const fits = async (page: Page) => expect(await page.evaluate(() => document.doc
 const booked = async (bench: Bench, ...invoices: string[]): Promise<Array<{ invoiceId: string; amount: string }>> => (await bench.tell('booked', { invoices })).refunds
 /** What stands on the page, in its order. */
 const inOrder = async (page: Page, ...words: string[]) => {
-  const text = await main(page).innerText()
+  const text = (await main(page).innerText()).replaceAll('\u00a0', ' ')
   const places = words.map((one) => text.indexOf(one))
   expect(places).not.toContain(-1)
   expect(places).toEqual([...places].sort((a, b) => a - b))
@@ -119,7 +119,7 @@ test('what is answered in the conversation is over in the inbox within two secon
   await page.bringToFront()
   await yes(card(title)).click()
   await expect(card(title)).toContainText('Mia said yes.')
-  await Promise.all([expect(button).toHaveCount(0, SOON), expect(line).toContainText('This is over.', SOON)])
+  await Promise.all([expect(button).toHaveCount(0, SOON), expect(line).toContainText('Not open any more', SOON)])
 })
 
 test('two questions with their form at once: the second is answered first, one here and one in the inbox', async ({ bench, context }) => {
@@ -159,8 +159,10 @@ test('when the invoice has changed since the card came, a yes is not sent before
   await read(yes(card(title)))
   await expect(card(title)).toContainText('33.00')
   await bench.tell('helpDesk', { area: 'loggia', invoices: { [number]: '30.00' } })
+  // the Runtime asks a business system once in ten seconds, for however many people look at the same thing
+  await page.waitForTimeout(10_000)
   await yes(card(title)).click()
-  await expect(card(title)).toContainText('Something has changed since the card came')
+  await expect(card(title)).toContainText('Something has changed since you opened this')
   await expect(card(title)).toContainText('30.00')
   expect((await booked(bench, number)).length).toBe(0)
   await expectAccessible(page)
@@ -170,11 +172,11 @@ test('the lines of the tools: how much it was, how long it took and what was ask
   const { page, number } = await small(bench, context, '5.00', { area: 'lounge' })
   const line = main(page).getByText('looked up 1 thing')
   await expect(line).toBeVisible()
-  await expect(main(page).getByText('What was asked')).toHaveCount(0)
+  await expect(main(page).getByText('What was asked', { exact: true })).toHaveCount(0)
   await line.click()
-  await expect(main(page).getByText(/^Book a refund/).filter({ hasText: 'waits for an answer' })).toBeVisible()
+  await expect(main(page).getByRole('listitem').filter({ hasText: /^Book a refund · waits for an answer/ })).toBeVisible()
   await main(page).locator('summary', { hasText: 'Read an invoice' }).click()
-  await expect(main(page).getByText('What was asked')).toBeVisible()
+  await expect(main(page).getByText('What was asked', { exact: true })).toBeVisible()
   await expect(main(page).getByRole('definition').filter({ hasText: number }).first()).toBeVisible()
   // the agent has read it with the access of the company
   await expect(main(page).getByText(/^You do not see this here/)).toBeVisible()
@@ -190,6 +192,39 @@ test('an answer that is written stops at once, what came until then stays, and t
   expect((await answerOf(talk, 1)).parts[0].text).not.toContain('on its way')
   await write('When do you close?')
   await expect(page.getByText('We are open until six.')).toBeVisible()
+})
+
+test('"Stop" ends what is written and leaves alone what waits for somebody. That one has a button of its own, and then nobody is asked any more', async ({ bench, context, browser }) => {
+  const number = invoice()
+  const area = 'veranda'
+  const { page, card, write, ...talk } = await talking(bench, context, `Please pay 501.00 back for ${number}.`, { area, invoices: { [number]: '501.00' } })
+  const own = card('Book a large refund')
+  await expect(own).toContainText('Waits for “finance lead”')
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0)
+  const theirs = await browser.newContext({ locale: 'en-GB' })
+  await bench.signInAs(theirs, 'Lena', { [area]: ['finance-lead'] })
+  const inbox = await theirs.newPage()
+  await inbox.goto(`${bench.address}/areas/${area}/inbox`)
+  const line = main(inbox).getByRole('listitem').filter({ hasText: /EUR\s501\.00/ })
+  await expect(line).toBeVisible()
+
+  await write('Write slowly, please.')
+  await expect(page.getByText('Every parcel is looked at')).toBeVisible()
+  await page.getByRole('button', { name: 'Stop', exact: true }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('This answer was stopped.', { exact: true })).toHaveCount(1, SOON)
+  await expect(page.getByRole('textbox', { name: /^Write to/ })).toBeFocused()
+  await expect(own).toContainText('Waits for “finance lead”')
+
+  await page.getByRole('button', { name: 'Stop this answer' }).click()
+  await expect(own).toContainText('Not needed any more', SOON)
+  await expect(line).toContainText('Not open any more', SOON)
+  await expect(page.getByText('This answer was stopped.', { exact: true })).toHaveCount(2)
+  await expect(page.getByRole('button', { name: /^Stop/ })).toHaveCount(0)
+  expect((await answerOf(talk, 1)).state).toBe('stopped')
+  expect(await booked(bench, number)).toEqual([])
+  await expectAccessible(page)
+  await theirs.close()
 })
 
 test('on a phone in German, with a finger: the card fits, and a yes is large enough', async ({ bench, browser }) => {

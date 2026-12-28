@@ -19,6 +19,12 @@ export const textOf = (message: Pick<Message, 'parts'>): string => partsOf(messa
 /** Nothing of it changes any more by itself. */
 export const isOver = ({ state }: Pick<AnswerMessage, 'state'>): boolean => state === 'answered' || state === 'stopped' || state === 'failed'
 
+/**
+ * Whether the page has the last word about it. An answer that was stopped is over at once, and what somebody was asked for it is taken back a
+ * moment later.
+ */
+const isSettled = (answer: AnswerMessage): boolean => isOver(answer) && ![...partsOf(answer, 'approval'), ...partsOf(answer, 'question')].some(({ state }) => state === 'open')
+
 export interface TalkState extends Omit<Messages, 'events' | 'hasLater'> {
   /** When the question began to which this is the answer. Null: nothing has come yet. */
   at: number | null
@@ -151,8 +157,8 @@ export class Talk {
         this.#follow(events)
         return
       }
-      // everything from the first answer on that was not over, also what another window has written behind it
-      const open = before.find((one): one is AnswerMessage => one.role === 'agent' && !isOver(one))
+      // everything from the first answer on in which something can still change, also what another window has written behind it
+      const open = before.find((one): one is AnswerMessage => one.role === 'agent' && !isSettled(one))
       let after = (open?.turn ?? before.at(-1)?.turn ?? 0) - 1
       for (let isMore = true; isMore; ) {
         const { messages, events, hasLater, summary, deleted } = await this.#ask({ after: Math.max(0, after), limit: MOST })

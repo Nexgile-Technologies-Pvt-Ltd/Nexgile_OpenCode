@@ -1287,6 +1287,7 @@
   "chat.state.uses": "{{tool}} …",
   "chat.state.works": "Arbeitet …",
   "chat.stop": "Anhalten",
+  "chat.stop.one": "Diese Antwort anhalten",
   "chat.title": "Gespräch",
   "chat.tool.asked": "Was gefragt wurde",
   "chat.tool.before": "war schon erledigt, also nicht noch einmal",

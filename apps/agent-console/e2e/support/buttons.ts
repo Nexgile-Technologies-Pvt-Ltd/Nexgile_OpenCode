@@ -473,7 +473,7 @@ export const BUTTONS: Record<string, PressedButton> = {
     hears: /^Your message was sent\./,
     async open(bench, context) {
       const talk = await talking(bench, context, 'Hello')
-      await expect(talk.page.getByText('We are open until six.')).toBeVisible()
+      await says(talk.page, 'We are open until six.')()
       const written = (): Locator => talk.page.getByRole('textbox', { name: /^Write to/ })
       await written().fill('When do you open?')
       return { page: talk.page, written, words: 'When do you open?', button: () => talk.page.getByRole('button', { name: 'Send', exact: true }), shows: () => expect(talk.page.getByRole('list', { name: 'Messages' }).getByText('When do you open?')).toBeVisible(), count: async () => (await talk.get(`conversations/${talk.conversation}/messages`)).messages.length / 2 }
@@ -484,7 +484,7 @@ export const BUTTONS: Record<string, PressedButton> = {
     hears: /This answer was stopped\.$/,
     async open(bench, context) {
       const { page, get, conversation } = await talkCard(bench, context)
-      return { page, button: () => page.getByRole('button', { name: 'Stop', exact: true }), shows: says(page, 'This answer was stopped.'), count: async () => ((await answerOf({ get, conversation }, 1)).state === 'stopped' ? 1 : 0) }
+      return { page, button: () => page.getByRole('button', { name: 'Stop this answer' }), shows: says(page, 'This answer was stopped.'), count: async () => ((await answerOf({ get, conversation }, 1)).state === 'stopped' ? 1 : 0) }
     },
   },
   'an answer that failed, once more': {
