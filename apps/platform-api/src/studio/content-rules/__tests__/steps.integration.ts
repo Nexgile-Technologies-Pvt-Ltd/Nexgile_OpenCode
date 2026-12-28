@@ -528,6 +528,16 @@ describe('who hears of it', () => {
     await s.step(await s.r.fresh(A.owner), 'approve')
     expect(await heard()).toEqual(['admin: signed 1', 'bea: signed 1'])
   })
+  test('whoever asked without having written a word hears it too, and of each no anew', async () => {
+    await s.save(NAMES, A.admin)
+    for (const words of ['Not yet.', 'Still not.']) {
+      await s.step(A.bea, 'ask')
+      expect(await heard()).toEqual(['owner: waits 1'])
+      s.r.m.w.clock.now += 1_000
+      await s.step(A.owner, 'refuse', { words })
+      expect(await heard()).toEqual(['admin: refused 1', 'bea: refused 1'])
+    }
+  })
 })
 
 describe('with the key at the customer', () => {
