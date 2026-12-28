@@ -45,10 +45,12 @@ export function isDrawnAt({ active, collisionRect: at, draggingNodeRect: from, c
 export function endsWhenDrawn<P extends SensorProps>(props: P): P {
   let from: Point = { x: 0, y: 0 }
   let to = from
+  let isDragged = false
   return {
     ...props,
     onStart(at: Point) {
       from = to = at
+      isDragged = true
       props.onStart(at)
     },
     onMove(at: Point) {
@@ -56,6 +58,8 @@ export function endsWhenDrawn<P extends SensorProps>(props: P): P {
       props.onMove(at)
     },
     onEnd() {
+      // A press that moved nothing ends here too: nothing is ever drawn for it, and its late end would stop the next drag
+      if (!isDragged) return props.onEnd()
       const until = performance.now() + DRAWN_WITHIN_MS
       const look = () => {
         if (isDrawnAt(props.context.current, { x: to.x - from.x, y: to.y - from.y }) || performance.now() > until) props.onEnd()

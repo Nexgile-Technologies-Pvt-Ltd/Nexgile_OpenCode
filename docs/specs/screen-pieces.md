@@ -120,7 +120,7 @@ characters; it may hold any character, also a colon. A kind that a page does not
 
 | Kind | Id | Drawn by |
 | --- | --- | --- |
-| `item` | the key of a work item | `items/ItemSheet.tsx`, on the table of work items |
+| `item` | the key of a work item | `items/ItemSheet.tsx`, on the table, the board and the roadmap of work items, in My work and on the Epics page |
 | `passage` | the id of a comment thread | `comments/PassageSheet.tsx`, on the page of a document: the place that a finding contradicts |
 
 Whoever adds a kind adds its line here. So that the address, Back and the list go together:
@@ -138,6 +138,7 @@ never tells the two apart. Show at once what the row already knows, and read the
 
 **Words that are not stored yet.** With `isUnsaved` the sheet asks once before it closes or goes to another thing. Without it, it never
 asks, so set it only while there is something to lose. `keepsText` says that the content keeps the words of each thing by itself: then only closing asks.
+`focusNext` says that the person deleted the thing, and where the focus goes when the sheet closes, for the row of the thing is about to go.
 
 **Widths.** Half, two thirds or all of the page. The person drags or presses the edge, or uses the arrow keys on it, and the choice is
 kept in the browser; `startWidth` counts before the first choice. Where the page has less than 900 pixels the sheet covers it, and

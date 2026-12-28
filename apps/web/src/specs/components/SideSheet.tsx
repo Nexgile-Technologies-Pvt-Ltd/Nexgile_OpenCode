@@ -120,6 +120,14 @@ function giveFocusBack(name: string): void {
   if (row && !own) row.scrollIntoView({ block: 'nearest' })
 }
 
+/** To the row of another thing, or to the page's heading. */
+function giveFocusTo(sheet: SheetRef | null): void {
+  const link = sheet && linkOf(sheetName(sheet))
+  const row = link?.closest<HTMLElement>('[role="gridcell"], [role="rowheader"]') ?? link
+  ;(row ?? document.querySelector<HTMLElement>('main h1'))?.focus({ preventScroll: true })
+  row?.scrollIntoView({ block: 'nearest' })
+}
+
 // ── the sheet ─────────────────────────────────────────────────────────────────
 
 export type SheetContent = 'ready' | 'loading' | 'missing' | { problem: SpecsProblem; onRetry(): void; isRetrying?: boolean }
@@ -139,6 +147,8 @@ export interface SideSheetProps {
   is?: SheetContent
   isUnsaved?: boolean
   keepsText?: boolean
+  /** The person deleted what it shows, whose row is about to go: the focus goes to this one when it closes. Null: to the page's heading. */
+  focusNext?: SheetRef | null
   /** Until the person chooses a width. */
   startWidth?: SheetWidth
   /** After the person closed it. */
@@ -157,7 +167,7 @@ export function SideSheet(props: SideSheetProps) {
   return column && createPortal(<Sheet {...props} column={column.parentElement} />, column)
 }
 
-function Sheet({ sheet, title, actions, before, after, openFull, is = 'ready', isUnsaved = false, keepsText = false, startWidth = 'half', onClose, children, column }: SideSheetProps & { column: HTMLElement | null }) {
+function Sheet({ sheet, title, actions, before, after, openFull, is = 'ready', isUnsaved = false, keepsText = false, focusNext, startWidth = 'half', onClose, children, column }: SideSheetProps & { column: HTMLElement | null }) {
   const { t } = useTranslation()
   const id = useId()
   const name = sheetName(sheet)
@@ -170,8 +180,8 @@ function Sheet({ sheet, title, actions, before, after, openFull, is = 'ready', i
     setWidth(next)
     keepSheetWidth(next)
   }
-  const latest = useRef({ name, before, after, keepsText, onClose })
-  latest.current = { name, before, after, keepsText, onClose }
+  const latest = useRef({ name, before, after, keepsText, focusNext, onClose })
+  latest.current = { name, before, after, keepsText, focusNext, onClose }
 
   // ── the list behind ─────────────────────────────────────────────────────────
   const isCovered = room !== null && (place !== 'beside' || width === 'full')
@@ -221,9 +231,11 @@ function Sheet({ sheet, title, actions, before, after, openFull, is = 'ready', i
       // Another page came, or another sheet takes its place
       if (window.location.pathname !== page || sheetOf(window.location.search) !== null) return
       // Who is in the list by now stays there. The page's heading has the focus of a page that just opened: nobody is there
-      const isGivenBack = isFocusLost() || element?.contains(document.activeElement) || document.activeElement?.matches('h1')
+      const { name: shown, focusNext: next } = latest.current
+      // Who deletes it is in the question that asked, which goes with the sheet
+      const isGivenBack = next !== undefined || isFocusLost() || element?.contains(document.activeElement) || document.activeElement?.matches('h1')
       // After React is done: it gives the focus back to what had it before the change
-      if (isGivenBack) queueMicrotask(() => giveFocusBack(latest.current.name))
+      if (isGivenBack) queueMicrotask(() => (next === undefined ? giveFocusBack(shown) : giveFocusTo(next)))
       latest.current.onClose?.()
     }
   }, [])

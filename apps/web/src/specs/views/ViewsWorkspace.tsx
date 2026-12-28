@@ -34,6 +34,7 @@ import { useNewScreens } from '../hooks/useNewScreens'
 import { workItemProblem } from '../items/errors'
 import { itemSheet } from '../items/ItemLink'
 import { ItemSheet } from '../items/ItemSheet'
+import { useItemMemories } from '../items/item-memory'
 import type { ItemLookups } from '../items/use-item-lookups'
 import { detailString } from '../../shell/errors'
 import { useConfirmDone } from '../items/DoneWaitsDialog'
@@ -425,6 +426,25 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     // `sideSnap` belongs to `more`
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, side, more])
+  // A change in the row and one beside the list are the same person's: they go one after the other, and neither is a conflict of the other
+  const memories = useItemMemories()
+  useEffect(() => {
+    for (const s of [store, side]) if (s) s.onStored = (key, named, stored) => memories.of(key).turns.stored(named, stored)
+    return () => {
+      for (const s of [store, side]) if (s) s.onStored = null
+    }
+  }, [store, side, memories])
+  const inTurn = async (item: WorkItemListItem, seen: number | undefined, save: (seen: number | undefined) => Promise<boolean>): Promise<boolean> => {
+    if (item.key !== openKey) return save(seen)
+    const { turns } = memories.of(item.key)
+    let isSaved = false
+    await turns.take(async () => {
+      isSaved = await save(seen === undefined ? undefined : turns.version(seen))
+      // The list says itself what it could not store
+      return true
+    })
+    return isSaved
+  }
   const onReadBeside = (item: WorkItemDetail) => {
     const isNews = [store, side].map((s) => s?.show(item) ?? false)
     // It can have moved between the chart and "Unscheduled"
@@ -501,7 +521,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     lookups,
     editable: !canEdit ? new Set() : myWork ? MY_WORK_EDITS : ALL_EDITS,
     saving: snap.saving,
-    onEdit: (item: WorkItemListItem, change: ItemChange, shown: Partial<WorkItemListItem>, seen?: number) => void store.edit(item.id, change, shown, shown.status === 'done', seen),
+    onEdit: (item: WorkItemListItem, change: ItemChange, shown: Partial<WorkItemListItem>, seen?: number) => void inTurn(item, seen, (from) => store.edit(item.id, change, shown, shown.status === 'done', from)),
     onBlock: (item: WorkItemListItem, statusId?: string) => {
       setReason('')
       setBlockingStatus(statusId ?? null)
@@ -521,11 +541,11 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const selectedIds = selectedInOrder(selection, order)
 
   // the board's moves and the roadmap's dates
-  const onMove = (item: WorkItemListItem, to: MoveTarget, change: Partial<MoveWorkItemBody>, shown: Partial<WorkItemListItem>) => void store.move(item.id, to, change, shown, undefined, item.version)
+  const onMove = (item: WorkItemListItem, to: MoveTarget, change: Partial<MoveWorkItemBody>, shown: Partial<WorkItemListItem>) => void inTurn(item, item.version, (from) => store.move(item.id, to, change, shown, undefined, from))
   const onSchedule = (item: WorkItemListItem, change: ScheduleChange, from: 'chart' | 'unscheduled') => {
     const s = from === 'unscheduled' && side ? side : store
     const other = s === store ? side : store
-    void s.edit(item.id, change, change as Partial<WorkItemListItem>).then((saved) => {
+    void inTurn(item, undefined, (from) => s.edit(item.id, change, change as Partial<WorkItemListItem>, undefined, from)).then((saved) => {
       // it moved between the chart and "Unscheduled"
       if (saved) void other?.recheck(new Set([item.id]))
     })
@@ -647,6 +667,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       {opensSheet && (
         <ItemSheet
           itemKey={openKey}
+          memories={memories}
           org={org}
           project={project}
           client={client}
@@ -657,7 +678,11 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           stray={openRow ? stray : null}
           onRead={onReadBeside}
           onGone={() => {
-            if (openId !== null) for (const s of [store, side]) void s?.recheck(new Set([openId]))
+            if (openId === null) return
+            for (const s of [store, side]) {
+              s?.hold(null)
+              void s?.recheck(new Set([openId]))
+            }
           }}
         />
       )}
@@ -787,10 +812,8 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
             const why = reason.trim()
             if (!why) return
             const own = blockingStatus ? statusChoiceList.find((s) => s.value === blockingStatus) : undefined
-            if (own) {
-              const { change, shown } = statusChange(own)
-              void store.edit(blocking.id, { ...change, blockedReason: why }, { ...shown, blockedReason: why })
-            } else void store.edit(blocking.id, { status: 'blocked', blockedReason: why }, { status: 'blocked', statusId: null, statusName: null, blockedReason: why })
+            const { change, shown } = own ? statusChange(own) : { change: { status: 'blocked' as const }, shown: { status: 'blocked' as const, statusId: null, statusName: null } }
+            void inTurn(blocking, undefined, (from) => store.edit(blocking.id, { ...change, blockedReason: why }, { ...shown, blockedReason: why }, false, from))
             setBlocking(null)
           }}
           actions={

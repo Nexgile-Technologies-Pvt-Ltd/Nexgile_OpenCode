@@ -396,8 +396,8 @@ export function WorkItemView(props: WorkItemViewProps) {
           </div>
         )}
         <Row id={id('assignee')} name={t('specs.workItems.field.assignee')}>
-          <div className="flex items-center gap-2">
-            <select id={id('assignee')} className={field} value={item.assigneeId ?? ''} disabled={!edit || setInJira(item, 'assignee')} onChange={event => props.onChange({ assigneeId: event.target.value || null })} data-item-field="assignee" {...described('assignee')}>
+          <div className="flex flex-wrap items-center gap-2">
+            <select id={id('assignee')} className={`${field} flex-[1_1_9rem]`} value={item.assigneeId ?? ''} disabled={!edit || setInJira(item, 'assignee')} onChange={event => props.onChange({ assigneeId: event.target.value || null })} data-item-field="assignee" {...described('assignee')}>
               <option value="">{t('specs.workItems.unassigned')}</option>
               {item.assigneeId && !assignees.some(p => p.userId === item.assigneeId) && <option value={item.assigneeId}>{assigneeName}</option>}
               {assignees.map(p => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.members.unnamed')}</option>)}

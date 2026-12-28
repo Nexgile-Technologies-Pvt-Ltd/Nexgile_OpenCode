@@ -166,6 +166,8 @@ export class TableStore {
   private held: string | null = null
   /** The page's question before Done (none: nothing is asked). */
   confirmDone: ConfirmDone | null = null
+  /** A change of one item is stored: the version that it named and the one that it made. */
+  onStored: ((key: string, named: number, stored: number) => void) | null = null
 
   constructor(
     private readonly client: TableClient,
@@ -376,6 +378,7 @@ export class TableStore {
       const answer = await this.write((signal) =>
         this.client.call('specs.workItems.update', { params: { orgId: this.scope.orgId, key: item.key }, body: { ...change, version: seen ?? item.version } as UpdateWorkItemBody }, { signal }),
       )
+      this.onStored?.(item.key, seen ?? item.version, answer.version)
       this.set({ saving: done(), sections: patchItems(this.state.sections, id, sameFields(item, answer as unknown as Record<string, unknown>)) })
       // it may belong elsewhere now (another group, another place, out of the filters)
       void this.recheck(new Set([id]))
@@ -464,6 +467,7 @@ export class TableStore {
           { signal, idempotencyKey },
         ),
       )
+      this.onStored?.(item.key, seen ?? item.version, answer.version)
       this.set({ saving: done(), sections: patchItems(this.state.sections, id, sameFields(moved, answer as unknown as Record<string, unknown>)) })
       // a place among other cards may have given every card of the project a new key (the server spreads the keys when
       // a neighbour has none yet, or when they grow too long), so the card's column is read again, not the card alone

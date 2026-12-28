@@ -80,6 +80,9 @@ signing in again shows the same rows. A part of a link that can no longer be rea
 
 Viewers and Commenters see the same table without the edit controls and checkboxes.
 
+With the [new screens](screen-pieces.md#the-switch), an item opens [beside the table](work-items.md#the-work-items-tab); so it does on the
+board, on the roadmap and in My work.
+
 ### Export CSV
 
 **Export CSV** next to the heading saves the table as it is now as a file (`<KEY>-work-items-<date>.csv`): the items
@@ -194,6 +197,7 @@ The board (`/o/<org>/specs/<KEY>/items/board`) shows the items as cards in colum
   lane (a move changes one field); to change the lane's field too, change the item itself.
 - A card shows its key (a link to the item), title, priority, assignee, labels, its pull request's state, why it is
   blocked, and "Waits for 2 items" when it waits for items that are not done.
+- With the [new screens](screen-pieces.md#the-switch), a press anywhere on a card opens its item beside the board. A drag opens nothing.
 - Each column reads 50 cards, and the next 50 when you scroll to its end (or with **Show more**).
 - Drag a card to another column or between two cards (see "Moving cards"). **Move to…** on every card does the same
   without dragging: pick the column and the place (at the top, at the bottom, or after a card you choose).
@@ -211,7 +215,8 @@ The roadmap (`/o/<org>/specs/<KEY>/items/roadmap`) shows the items with dates as
 - A bar runs from the item's start date to its due date; an item with one date is one day long. Drag a bar to move both
   dates, or drag its left or right edge (where the pointer turns into a resize arrow; a bar too short to show the
   edges moves whole) to change one. In phase lanes, dragging a bar up or down also moves it to that phase. Click a bar
-  to type its dates (and pick its phase).
+  to type its dates (and pick its phase). With the [new screens](screen-pieces.md#the-switch) the click opens the item beside the
+  roadmap, where its dates and its phase are; so does a click on the title of an unscheduled item.
 - **Dependency lines** go from an item to the items that wait for it. A line is red and dashed when the waiting item
   starts before the item it waits for is due.
 - **Unscheduled** beside the chart lists the items without dates that are still to do (Done and Canceled ones only when
@@ -236,7 +241,7 @@ Every change on the three views can be made without a mouse.
   (at the top, at the bottom, or after a card you choose); the focus stays on the card in its new column. The column
   fold buttons, **Columns by** and **Swimlanes** are reached with Tab too.
 - **Roadmap**: each bar takes the focus. Alt+Left and Alt+Right move it by a day, Shift+Alt+Left and Shift+Alt+Right by
-  a week (several presses are saved as one change); Enter opens its dates to type them. **Schedule…** gives an
+  a week (several presses are saved as one change); Enter opens its dates to type them (with the new screens: the item, beside the roadmap). **Schedule…** gives an
   unscheduled item its dates.
 - Colours always come with words: statuses, priorities, late dependency lines (dashed) and blocked cards are also said
   in text.

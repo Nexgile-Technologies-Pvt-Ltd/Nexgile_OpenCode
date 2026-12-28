@@ -813,3 +813,22 @@ describe('the item that is open beside the list (WRK-1)', () => {
     expect(store.getSnapshot().stray).toBeNull()
   })
 })
+
+test('a stored change says which version it named and which one it made; one that fails says nothing', async () => {
+  let isOff = false
+  const { client } = fakeClient(({ id, input }) => {
+    if (id === 'specs.workItems.list') return { items: [item(1)], nextCursor: null }
+    if (isOff) throw err(503, 'internal')
+    return { ...item(1), version: (input.body!.version as number) + 1 }
+  })
+  const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+  store.setQuery(Q, new Set())
+  await flush()
+  const told: unknown[] = []
+  store.onStored = (...what) => told.push(what)
+  await store.edit('id-1', { title: 'New' }, { title: 'New' })
+  await store.edit('id-1', { title: 'Newer' }, { title: 'Newer' }, false, 7)
+  isOff = true
+  await store.edit('id-1', { title: 'Newest' }, { title: 'Newest' })
+  expect(told).toEqual([['NEX-1', 1, 2], ['NEX-1', 7, 8]])
+})

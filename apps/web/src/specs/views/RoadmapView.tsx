@@ -348,7 +348,11 @@ export function RoadmapView(props: RoadmapViewProps) {
     const wasPressed = pressed.current === shown
     pressed.current = null
     if (!el || shown === null || wasPressed) return
-    if (!box) return el.closest('[data-roadmap]')?.querySelector(`[data-unscheduled="${CSS.escape(shown)}"]`)?.scrollIntoView({ block: 'nearest' })
+    if (!box) {
+      // Without `return`: the newest browsers answer a scroll with a promise, which an effect must not give back
+      el.closest('[data-roadmap]')?.querySelector(`[data-unscheduled="${CSS.escape(shown)}"]`)?.scrollIntoView({ block: 'nearest' })
+      return
+    }
     const [width, height] = [el.clientWidth - LABEL_PX, el.clientHeight - AXIS_PX]
     if (box.x < el.scrollLeft || box.x + Math.min(box.width, width) > el.scrollLeft + width) el.scrollLeft = Math.max(0, box.x - ROW_PX)
     if (box.y < el.scrollTop || box.y + BAR_PX > el.scrollTop + height) el.scrollTop = Math.max(0, box.y - height / 2)

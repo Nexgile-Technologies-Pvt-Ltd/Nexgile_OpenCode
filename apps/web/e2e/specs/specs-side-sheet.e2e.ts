@@ -377,9 +377,10 @@ test.describe('the side sheet', () => {
     await expect(row(page, 'SHOP-3')).toBeVisible()
     const before = asked
     await retry.click()
-    // The client asks more than once by itself. Nobody can press meanwhile
-    await expect(retry).toHaveAttribute('aria-disabled', 'true')
-    await expect(retry).not.toHaveAttribute('aria-disabled', 'true')
+    // The client asks more than once by itself. Meanwhile it says that it reads, and there is nothing to press
+    await expect(text(page)).toHaveAttribute('aria-busy', 'true')
+    await expect(retry).toHaveCount(0)
+    await expect(retry).toBeVisible()
     expect(asked).toBeGreaterThan(before)
     await page.unroute(detail)
 

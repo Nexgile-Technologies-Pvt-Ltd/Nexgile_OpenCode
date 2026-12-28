@@ -19,6 +19,7 @@ import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { ItemLinksContext, itemSheet } from '../items/ItemLink'
 import { ItemSheet } from '../items/ItemSheet'
+import { useItemMemories } from '../items/item-memory'
 import { useItemLookups } from '../items/use-item-lookups'
 import { WithProject } from '../pages/ProjectHomePage'
 import { specPlanPath, specStartPath } from '../paths'
@@ -72,6 +73,7 @@ export function EpicRow({ epic, place, open, onToggle, children }: { epic: Epic;
 function ItemBeside({ org, project, client, list, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; list: RefObject<HTMLElement | null>; onChanged(): void }) {
   const sheet = useSheet()
   const open = sheet?.kind === 'item' ? sheet.id : null
+  const memories = useItemMemories()
   const { lookups, reload } = useItemLookups(client, org.orgId, project)
   const keys = useItemsShown(list, open !== null)
   const neighbours = useNeighbours(keys, open)
@@ -85,6 +87,7 @@ function ItemBeside({ org, project, client, list, onChanged }: { org: CurrentOrg
   return (
     <ItemSheet
       itemKey={open}
+      memories={memories}
       org={org}
       project={project}
       client={client}

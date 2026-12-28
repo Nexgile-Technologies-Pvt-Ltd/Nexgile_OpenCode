@@ -25,7 +25,7 @@ import type { SpecsProblem } from '../specs-errors'
 import { projectKeyOf } from '../views/cells'
 import type { Stray } from '../views/model/sections'
 import { workItemProblem } from './errors'
-import { useItemMemories, useMemoriesNow, type ItemMemories, type LeftBehind } from './item-memory'
+import { useMemoriesNow, type ItemMemories, type LeftBehind } from './item-memory'
 import { ItemLinksContext, itemSheet } from './ItemLink'
 import { statusLabel } from './statuses'
 import { useItemLookups, type ItemLookups } from './use-item-lookups'
@@ -34,6 +34,8 @@ import { WorkItemContent, type ItemParts, type WorkItemContentProps } from './Wo
 export interface ItemSheetProps {
   /** The item that is open; null: none. */
   itemKey: string | null
+  /** What was begun in the items of the list (`useItemMemories`). */
+  memories: ItemMemories
   org: CurrentOrg
   client: SpecsClient
   /** The project of the list with what the list knows of it; null: a list of several projects. */
@@ -63,11 +65,11 @@ interface Report {
 const STRAY_WORDS: Record<Stray, string> = { filter: 'specs.workItems.sheet.strayFilter', place: 'specs.workItems.sheet.strayPlace' }
 
 export function ItemSheet(props: ItemSheetProps) {
-  const { itemKey, org, client, project, row, onGone } = props
+  const { itemKey, memories, org, client, project, row, onGone } = props
   const { t } = useTranslation()
-  const memories = useItemMemories()
   const { isBegun, refused } = useMemoriesNow(memories)
   const [last, setReport] = useState<Report | null>(null)
+  const [deleted, setDeleted] = useState<{ key: string; next: SheetRef | null } | null>(null)
   const onReport = useCallback((next: Report) => setReport((was) => (was && was.key === next.key && was.is === next.is && was.item === next.item ? was : next)), [])
   // Somebody typed or cut the address: the platform would answer that this is no key
   const isKey = itemKey !== null && ITEM_KEY_PATTERN.test(itemKey)
@@ -90,7 +92,10 @@ export function ItemSheet(props: ItemSheetProps) {
     ...(props.onRead ? { onRead: props.onRead } : {}),
     onDeleted: () => {
       // At once: the question before leaving would still count what was begun in it
-      flushSync(() => memories.of(itemKey).forget())
+      flushSync(() => {
+        memories.of(itemKey).forget()
+        setDeleted({ key: itemKey, next: props.after ?? props.before })
+      })
       closeSheet()
       onGone?.(itemKey)
     },
@@ -112,6 +117,7 @@ export function ItemSheet(props: ItemSheetProps) {
       openFull={workItemPath(org.slug, itemsProject, itemKey)}
       isUnsaved={isBegun}
       keepsText
+      {...(deleted?.key === itemKey ? { focusNext: deleted.next } : {})}
       onClose={() => memories.forget()}
     >
       <div className="flex min-w-0 flex-col gap-4 p-4 sm:p-5" aria-busy={report?.is !== 'ready'} data-item-sheet-text={report?.is ?? 'loading'}>

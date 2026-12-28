@@ -18,7 +18,7 @@ const client = { call: () => new Promise(() => {}) } as never
 const lookups: ItemLookups = { people: [], assignees: [], specs: new Map(), statuses: null, phases: [] }
 const row = (more: Partial<WorkItemListItem> = {}): WorkItemListItem => ({ id: 'id-2', key: 'NEX-2', number: 2, projectId: PROJECT_ID, version: 1, updatedAt: '2026-12-01T10:00:00.000Z', title: 'Merge the <b>baskets</b>', status: 'ready', ...more })
 const item = (key: string) => ({ kind: 'item', id: key })
-const sheet = (more: Partial<ItemSheetProps> = {}) => render(<ItemSheet itemKey="NEX-2" org={org} client={client} project={project()} lookups={lookups} row={row()} before={null} after={item('NEX-3')} {...more} />)
+const sheet = (more: Partial<ItemSheetProps> = {}) => render(<ItemSheet itemKey="NEX-2" memories={new ItemMemories()} org={org} client={client} project={project()} lookups={lookups} row={row()} before={null} after={item('NEX-3')} {...more} />)
 
 describe('the item beside the list', () => {
   test('shows the title and the status of its row at once, as text, and says that the rest is being read', () => {

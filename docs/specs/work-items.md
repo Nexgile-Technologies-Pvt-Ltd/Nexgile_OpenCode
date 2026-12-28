@@ -220,6 +220,19 @@ that has no links (below). If someone else changed the item since you opened it,
 **Reload and apply my change again**. A text of the description stays in its form until it is stored, and what somebody else wrote
 in it meanwhile stands above it.
 
+**An item beside its list.** With the [new screens](screen-pieces.md#the-switch), a press on an item in the table, on the board, on the
+roadmap, in My work or on the Epics page opens it in a [sheet](screen-pieces.md#the-side-sheet) beside them, with everything that its page
+has. The list keeps its filters, order, groups and place.
+
+- **Next** and **Previous** (J and K) follow what the list shows: the rows below each other, the cards of one column and then of the
+  next, the bars and then the unscheduled items. What is folded is passed over.
+- What you change in the sheet shows in the list at once, and the other way round. An item that no longer fits the filter, its group or
+  the order stays where it is, with a note, until you go to another item or close the sheet.
+- What you began to write in an item is kept while you look at others, and closing the sheet asks first. Reloading the page loses it. A
+  change that could not be saved after you went on is named in the sheet, with the way back to its item.
+- The address of the list with the open item (`…/items?sheet=item:SHOP-2`) can be copied. The item's own address opens its page, as before,
+  where **Open in the list** leads to the sheet. On a phone the sheet is a page.
+
 **Diagrams in an item.** With the [new screens](screen-pieces.md#the-switch), a ```` ```mermaid ```` block in Purpose, Out of scope or
 a comment is drawn, as in a [design document](design-documents.md) and with the same limits. A press opens it large, to
 make it larger, copy its text or save it as a picture; its text stands folded under it. A block that cannot be drawn shows its

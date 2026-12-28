@@ -38,6 +38,13 @@ describe('the end of a drag', () => {
     expect(slow.told.filter((one) => one === 'end')).toHaveLength(1)
   })
 
+  test('comes at once for a press that dragged nothing: a late one would stop the next drag', () => {
+    const told: string[] = []
+    const props = endsWhenDrawn({ context: { current: drag({ active: null }) }, onStart: () => void told.push('start'), onMove: () => void told.push('move'), onEnd: () => void told.push('end') })
+    props.onEnd()
+    expect(told).toEqual(['end'])
+  })
+
   test('comes after two seconds at the latest', async () => {
     const stuck = sensor(drag({ active: null }))
     stuck.props.onEnd()
