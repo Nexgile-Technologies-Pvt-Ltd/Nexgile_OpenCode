@@ -106,12 +106,12 @@ async function until<T>(read: () => T | Promise<T>, ok: (v: T) => boolean, what:
   }
 }
 
-let made = 0
+const made: string[] = []
 async function newRepository(over: { removed?: boolean } = {}): Promise<Repo> {
   const [inst] = (await w.t.admin`select id from git_installations where org_id = ${A} limit 1`) as Array<{ id: string }>
   const id = Bun.randomUUIDv7()
-  const n = ++made
-  const fullName = `rpo-org/service-${String(n).padStart(2, '0')}`
+  const fullName = `rpo-org/service-${String(made.length + 1).padStart(2, '0')}`
+  made.push(fullName)
   await w.t.admin`
     insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at, removed_at)
     values (${id}, ${A}, ${inst!.id}, 'github', ${`rpo10-${id}`}, ${fullName}, 'main', true, ${`https://github.com/${fullName}`}, ${`https://github.com/${fullName}.git`}, now(), ${over.removed ? new Date() : null})`
@@ -214,6 +214,8 @@ beforeAll(async () => {
     values (${Bun.randomUUIDv7()}, ${A}, 'github', ${`rpo10-${Date.now()}`}, 'rpo-org', 'organization', 'selected')`
   runner = createFakeRunnerCalls()
   runner.onCall('workspaces:get', () => [{ id: ENGINE_WS, rootPath: '/data/ws' }])
+  // today's code is read whole (HLP-4): these answers have nothing to say about it
+  runner.onCall('codebaseIndex:status', () => made.map((repository) => ({ repository, state: 'ready', fileCount: 10, fileTotal: 10, chunkCount: 1, symbolCount: 1, truncated: false, commit: TODAY, updatedAt: Date.now(), lastError: null })))
   runner.onCall('codeRelease:open', (args) => {
     if (refuse) refuse()
     const at = args[1] as CodeReleaseRequest

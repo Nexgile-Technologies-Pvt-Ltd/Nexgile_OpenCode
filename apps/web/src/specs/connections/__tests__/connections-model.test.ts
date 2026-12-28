@@ -14,6 +14,7 @@ const t = (key: string, values: Record<string, unknown> = {}): string => {
 const NOW = Date.parse('2026-12-12T15:00:00Z')
 const at: WordsAt = { t, locale: 'en', now: NOW }
 const DOC = '01a2ba2d-7680-7539-8277-9d2d780c6fa4'
+const PHASE = `https://app.nexgile.test/o/acme/specs/SHOP/items/roadmap#phase-${DOC}`
 
 const node = (kind: ConnectionKind, more: Partial<OpenConnectionNode> = {}): OpenConnectionNode => ({ ref: `${kind}:1`, kind, key: null, title: 'A title', state: null, fact: null, place: {}, ...more })
 const criterion = node('criterion', { ref: `criterion:${DOC}/1.3`, key: '1.3', title: 'If the same item is in both, the higher number is kept.', state: 'proved', place: { documentId: DOC, documentKind: 'requirements', spec: 'saved-basket', anchor: '1.3', page: 'Saved basket' } })
@@ -53,6 +54,10 @@ describe('the words of a box', () => {
     expect(say('design', { state: 'empty' })).toBe('Design, nothing written yet')
     expect(say('source', { source: 'comment', fact: { code: 'said', name: 'Mia', at: '2026-12-12T08:00:00Z' } })).toBe('A comment, Mia, today')
     expect(say('source', { source: 'web' })).toBe('A web page')
+    // the address of a phase or of an open point, whose name the platform found
+    expect(say('source', { source: 'web', title: 'Payments', place: { url: PHASE } })).toBe('Phase')
+    expect(say('source', { source: 'web', title: 'OP-3 Which bank?', place: { url: 'https://app.nexgile.test/o/acme/specs/SHOP/open-points/OP-3' } })).toBe('An open point')
+    expect(say('source', { source: 'web', title: PHASE, place: { url: PHASE } })).toBe('A web page')
     // a state the app does not know yet is not shown as a raw word
     for (const kind of CONNECTION_KINDS) if (kind !== 'work_item') expect(factWords(node(kind, { state: 'something_new' }), at)).toBeNull()
   })
@@ -244,6 +249,9 @@ describe('one box', () => {
     expect(go(node('page', { place: { documentKind: 'product', name: 'vision' } }))!.href).toBe(`${base}/product/vision`)
     expect(go(node('work_item', { key: 'SHOP-2' }))!.href).toBe(`${base}/items/SHOP-2`)
     expect(go(node('test', { key: 'TC-12' }))!.href).toBe(`${base}/tests/cases/12`)
+    expect(go(node('source', { source: 'web', title: 'The law', place: { url: 'https://law.shop.test/returns' } }))).toEqual({ href: 'https://law.shop.test/returns', isOutside: true })
+    expect(go(node('source', { source: 'web', title: 'Payments', place: { url: PHASE } }))).toEqual({ href: PHASE.replace('https://app.nexgile.test', ''), isOutside: false })
+    expect(go(node('source', { source: 'web', title: 'Payments', place: { url: PHASE.replace('/SHOP/', '/OTHER/') } }))).toEqual({ href: PHASE.replace('/SHOP/', '/OTHER/'), isOutside: true })
     expect(go(node('pull_request', { place: { url: 'https://github.com/acme/shop/pull/219' } }))).toEqual({ href: 'https://github.com/acme/shop/pull/219', isOutside: true })
     for (const kind of ['code', 'source', 'pull_request', 'page', 'design', 'theme', 'work_item', 'test'] as const) expect(go(node(kind))).toBeNull()
   })

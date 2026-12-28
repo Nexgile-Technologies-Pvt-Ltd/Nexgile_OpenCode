@@ -194,7 +194,7 @@ function CommentCard({ comment, version, isSlides, isChosen, busy, onShow, onDon
       </p>
       <p className="text-label-sm text-foreground/70 wrap-anywhere">
         {comment.place ? <button type="button" className={`${SPECS_LINK_ACTION} text-start pointer-coarse:min-h-11`} onClick={onShow} data-drawing-comment-show=""><bdi>{wordsOf(comment.place)}</bdi></button> : wordsOf(null)}
-        {comment.version !== version && <>{', '}{t('specs.drawings.comments.onVersion', { version: formatNumber(comment.version, { locale }) })}</>}
+        {comment.version !== version && <>{' '}{t('specs.drawings.comments.onVersion', { version: formatNumber(comment.version, { locale }) })}</>}
       </p>
       <p className="text-label-sm whitespace-pre-wrap wrap-anywhere"><bdi>{comment.body}</bdi></p>
       {isDone && <p className="text-label-sm text-foreground/70">{t('specs.drawings.comments.doneBy', { person: comment.doneBy?.name ?? t('specs.drawings.nobody'), when: dateTime(comment.doneAt!) })}</p>}

@@ -23,6 +23,7 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import type { CommentAnchor, SpecCommentThread } from '@nexgile/platform-client'
 import { SPEC_COLLAB_FIELD, yjsAdapter, type CollabDoc, type SpecAnchor, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { editMapping } from '../editor/edit-mapping'
 import { previewDecorations } from './answer-preview'
 import { findingDecorations, type PlacedFinding } from './finding-marks'
 import { viewFor, type FindingsView } from './findings-view'
@@ -246,13 +247,14 @@ export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' |
         if (tr.getMeta(commentHighlightsKey)) return build(state)
         if (!tr.docChanged) return value
         // until the places are read again, the highlights move with the edit
+        const mapping = editMapping(tr)
         const placed = new Map<string, { from: number; to: number }>()
         for (const [id, r] of value.placed) {
-          const from = tr.mapping.map(r.from, 1)
-          const to = tr.mapping.map(r.to, -1)
+          const from = mapping.map(r.from, 1)
+          const to = mapping.map(r.to, -1)
           if (from < to) placed.set(id, { from, to })
         }
-        return { ...value, placed, decorations: value.decorations.map(tr.mapping, tr.doc), stale: true }
+        return { ...value, placed, decorations: value.decorations.map(mapping, tr.doc), stale: true }
       },
     },
     props: {

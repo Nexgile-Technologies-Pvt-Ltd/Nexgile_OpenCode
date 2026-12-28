@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
-import { ySyncPlugin } from '@tiptap/y-tiptap'
+import { ySyncPlugin, ySyncPluginKey } from '@tiptap/y-tiptap'
 import { applyUpdate, encodeStateAsUpdate, XmlElement, XmlText, type XmlFragment } from 'yjs'
 import { SPEC_COLLAB_FIELD, specSchema, yjsAdapter, type CollabDoc, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { SpecCommentThread } from '@nexgile/platform-client'
@@ -136,6 +136,22 @@ describe('which threads are highlighted, and where', () => {
     expect(commentHighlightsKey.getState(view.state)).toBeUndefined()
   })
 
+  test('what somebody else writes comes as a whole block in the place of the one before: the highlight stays at its words', () => {
+    const { ydoc, state } = shared()
+    const lock = anchored(ydoc, state, 'lock the account')
+    const store = storeWith([lock])
+    store.upsert(lock)
+    const { editor, view } = fakeEditor(state)
+    installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null })
+    write(ydoc, 'five failed', 'the first ')
+    const now = yjsAdapter.read(ydoc, KIND)
+    view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, now.content).setMeta(ySyncPluginKey, { isChangeOrigin: true }))
+    const { placed, decorations } = commentHighlightsKey.getState(view.state)!
+    expect(view.state.doc.textContent).toContain('After the first five failed')
+    expect(textAt(view.state, placed.get(lock.id)!)).toBe('lock the account')
+    expect(decorations.find().filter((one) => one.from < one.to).map((one) => textAt(view.state, one))).toEqual(['lock the account'])
+  })
+
   test('when the mode changes the whole text is drawn anew before the highlights watch it again: they find their places', async () => {
     const { ydoc, state } = shared()
     const lock = anchored(ydoc, state, 'lock the account')
@@ -144,9 +160,10 @@ describe('which threads are highlighted, and where', () => {
     const { editor, view, plugins } = fakeEditor(state)
     installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null })
     // what ProseMirror does when a plugin is registered: the views are made again, the shared document's first, which
-    // replaces the text with the same text
+    // replaces the text with the same text: nothing moves
+    const before = commentHighlightsKey.getState(view.state)!.placed
     view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, view.state.doc.content))
-    expect(commentHighlightsKey.getState(view.state)!.placed.size).toBe(0)
+    expect(commentHighlightsKey.getState(view.state)!.placed).toEqual(before)
     const highlights = plugins().find((p) => p.spec.key === commentHighlightsKey)!
     const drawn = highlights.spec.view!(view as never)
     await Promise.resolve()
