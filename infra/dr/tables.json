@@ -1121,6 +1121,15 @@
   "spec_documents": {
     "optional": true
   },
+  "spec_drawing_comments": {
+    "optional": true
+  },
+  "spec_drawing_versions": {
+    "optional": true
+  },
+  "spec_drawings": {
+    "optional": true
+  },
   "spec_exports": {
     "optional": true
   },

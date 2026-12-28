@@ -712,6 +712,12 @@ describe('the registry', () => {
       'specs.testData.keep': 'specs.test_data',
       'specs.testData.update': 'specs.test_data',
       'specs.testData.setOfCase': 'specs.test_data',
+      'specs.drawings.create': 'specs.drawings',
+      'specs.drawings.update': 'specs.drawings',
+      'specs.drawings.addVersion': 'specs.drawings',
+      'specs.drawings.keep': 'specs.drawings',
+      'specs.drawings.comment': 'specs.drawings',
+      'specs.drawings.changeComment': 'specs.drawings',
       'specs.returnedFiles.read': 'specs.returned_files',
       'specs.returnedFiles.add': 'specs.returned_files',
       // DRD-8: changing what is known of a file's pictures (reading it is not behind it)

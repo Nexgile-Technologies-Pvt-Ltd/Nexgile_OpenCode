@@ -1696,6 +1696,17 @@ export const FLAGS = [
     enforcedIn: 'testing/test-data/service.ts (workOnSet: the job)',
   },
   {
+    key: 'specs.drawings',
+    description:
+      'Clickable designs and slides (KNW-5): while off, none is made, changed, kept or commented on, by a person or by the agent (403 feature_disabled). What is there can still be read, pressed through and deleted.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.drawings.create', 'specs.drawings.update', 'specs.drawings.addVersion', 'specs.drawings.keep', 'specs.drawings.comment', 'specs.drawings.changeComment'] },
+    enforcedIn: 'mcp/tools/drawings.ts (the agent of a chat), specs/drawings/routes.ts (the list says that nothing can be made)',
+  },
+  {
     key: 'specs.contracts',
     description:
       "API contracts of a spec (DSI-1): while off, no OpenAPI or AsyncAPI file is added to a spec, renamed or replaced (feature_disabled), and the agent neither drafts nor takes one over. Contracts that exist can still be read and edited as text, compared, checked, exported, imported, approved with the Design phase and deleted.",

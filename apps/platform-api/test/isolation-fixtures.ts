@@ -2493,6 +2493,27 @@ function testDataFixture(
   }
 }
 
+/** KNW-5: a clickable design of A's requirements with a version that everybody sees, a draft of A's owner and a comment. */
+function drawingFixture(make: (d: { projectId: string; documentId: string; drawingId: string; commentId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const owner = ctx.members.A.owner.userId
+      const [drawingId, commentId, at] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), new Date(ctx.world.clock.now)]
+      const documentId = p.documentIds[0]!
+      const admin = ctx.world.t.admin
+      const title = `A secret design ${drawingId}`
+      const html = (words: string) => `<!doctype html><title>x</title><p>${words}</p>`
+      await admin`insert into spec_drawings (id, org_id, project_id, kind, title, document_id, created_by, created_at, updated_at) values (${drawingId}, ${A(ctx)}, ${p.projectId}, 'clickable', ${title}, ${documentId}, ${owner}, ${at}, ${at})`
+      await admin`insert into spec_drawing_versions (org_id, drawing_id, number, html, is_by_agent, note, made_by, made_at, kept_by, kept_at)
+        values (${A(ctx)}, ${drawingId}, 1, ${html('A secret page')}, false, 'A secret change', ${owner}, ${at}, ${owner}, ${at}), (${A(ctx)}, ${drawingId}, 2, ${html('A secret draft')}, true, 'A secret note', ${owner}, ${at}, null, null)`
+      await admin`insert into spec_drawing_comments (id, org_id, drawing_id, version, body, author_id, created_at) values (${commentId}, ${A(ctx)}, ${drawingId}, 1, 'A secret comment', ${owner}, ${at})`
+      const input = make({ projectId: p.projectId, documentId, drawingId, commentId }, ctx)
+      return { input, ids: [...p.ids, drawingId, commentId, title, 'A secret page', 'A secret draft', 'A secret change', 'A secret note', 'A secret comment'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** DSI-7: a test set of A with one run. */
 function aiTestSetFixture(make: (s: { projectId: string; setId: string; resultId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -6340,6 +6361,19 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testCases.comment': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId }, body: { body: 'Written by B' } })),
   'specs.testCases.attachments': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
   // OLD-8: A's test data; B's members get 404, nothing of A (no name, column or value), and nothing is made, kept, changed or deleted
+  'specs.drawings.list': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId } })),
+  'specs.drawings.create': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId }, body: { kind: 'clickable', title: 'B was here', html: '<!doctype html><title>B</title><p>B</p>', documentId: d.documentId } })),
+  'specs.drawings.ofDocument': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d.documentId } })),
+  'specs.drawings.get': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), drawingId: d.drawingId } })),
+  'specs.drawings.update': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), drawingId: d.drawingId }, body: { title: 'Renamed by B' } })),
+  'specs.drawings.delete': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), drawingId: d.drawingId } })),
+  'specs.drawings.html': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), drawingId: d.drawingId, number: '1' } })),
+  'specs.drawings.addVersion': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), drawingId: d.drawingId }, body: { after: 2, from: 1 } })),
+  'specs.drawings.keep': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), drawingId: d.drawingId, number: '2' } })),
+  'specs.drawings.drop': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), drawingId: d.drawingId, number: '2' } })),
+  'specs.drawings.comment': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), drawingId: d.drawingId }, body: { version: 1, body: 'B was here' } })),
+  'specs.drawings.changeComment': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), drawingId: d.drawingId, commentId: d.commentId }, body: { done: true } })),
+  'specs.drawings.deleteComment': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), drawingId: d.drawingId, commentId: d.commentId } })),
   'specs.testData.list': testDataFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId } })),
   'specs.testData.create': testDataFixture((d, ctx) => ({
     params: { orgId: A(ctx), projectId: d.projectId },

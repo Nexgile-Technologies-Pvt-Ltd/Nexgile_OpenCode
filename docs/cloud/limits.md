@@ -650,6 +650,19 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.documentMarks.remove` (POST /api/v1/orgs/:orgId/documents/:documentId/restricted-sources/remove-mark) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.downloads.combined` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/download/combined) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.downloads.combined` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/download/combined) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.drawings.addVersion` (POST /api/v1/orgs/:orgId/drawings/:drawingId/versions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-5 |
+| `specs.drawings.changeComment` (PATCH /api/v1/orgs/:orgId/drawings/:drawingId/comments/:commentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-5 |
+| `specs.drawings.comment` (POST /api/v1/orgs/:orgId/drawings/:drawingId/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-5 |
+| `specs.drawings.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/drawings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-5 |
+| `specs.drawings.delete` (DELETE /api/v1/orgs/:orgId/drawings/:drawingId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-5 |
+| `specs.drawings.deleteComment` (DELETE /api/v1/orgs/:orgId/drawings/:drawingId/comments/:commentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-5 |
+| `specs.drawings.drop` (DELETE /api/v1/orgs/:orgId/drawings/:drawingId/versions/:number) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-5 |
+| `specs.drawings.get` (GET /api/v1/orgs/:orgId/drawings/:drawingId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-5 |
+| `specs.drawings.html` (GET /api/v1/orgs/:orgId/drawings/:drawingId/versions/:number) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-5 |
+| `specs.drawings.keep` (POST /api/v1/orgs/:orgId/drawings/:drawingId/versions/:number/keep) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-5 |
+| `specs.drawings.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/drawings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-5 |
+| `specs.drawings.ofDocument` (GET /api/v1/orgs/:orgId/documents/:documentId/drawings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-5 |
+| `specs.drawings.update` (PATCH /api/v1/orgs/:orgId/drawings/:drawingId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-5 |
 | `specs.drift.checks` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/drift/checks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-06 |
 | `specs.drift.retry` (POST /api/v1/orgs/:orgId/drift-checks/:driftCheckId/retry) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-06 |
 | `specs.drift.settings` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/drift/settings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-06 |
@@ -2008,6 +2021,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.configTables.import` | request | 7,252,652 bytes | — | 413 `payload_too_large` | DBR-2 |
 | A request body of `specs.contracts.create` | request | 6 MiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.contracts.replace` | request | 6 MiB | — | 413 `payload_too_large` | SPC-01 |
+| A request body of `specs.drawings.addVersion` | request | 13 MiB | — | 413 `payload_too_large` | KNW-5 |
+| A request body of `specs.drawings.create` | request | 13 MiB | — | 413 `payload_too_large` | KNW-5 |
 | A request body of `specs.feedback.alarm` | request | 1 MiB | — | 413 `payload_too_large` | BTN-4 |
 | A request body of `specs.feedback.publicSubmit` | request | 128 KiB | — | 413 `payload_too_large` | SAG-05 |
 | A request body of `specs.feedback.send` | request | 128 KiB | — | 413 `payload_too_large` | BTN-1 |
@@ -2298,6 +2313,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Entries of the history from before Nexgile, waiting ones too | document | 500 | — | 422 `limit_reached` (`details.limit`: `past_versions_per_document`) | JSY-5 |
 | Entries taken over or removed at once | request | 200 | — | 400 `validation_failed` | JSY-5 |
 | A table of the history of many documents | file | 1,000,000 bytes, 2,000 rows | — | 422 `limit_reached` (`details.limit`: `past_versions_table_bytes`, `past_versions_table_rows`) | JSY-5 |
+| Clickable designs and slides | project | 200 | — | 422 `limit_reached` (`details.limit`: `drawings_per_project`) | KNW-5 |
+| Versions of a clickable design or of slides | drawing | 50 | — | 422 `limit_reached` (`details.limit`: `drawing_versions`) | KNW-5 |
+| Page of a clickable design or of slides | version | 2 MiB; 20 slides | — | 400 `validation_failed` (`details.reason`: `too_large`, `too_many_slides`) | KNW-5 |
+| Comments on a clickable design or on slides | drawing | 200, each 4,000 characters | — | 422 `limit_reached` (`details.limit`: `drawing_comments`) | KNW-5 |
 | Terms | project | 500 | — | 422 `limit_reached` (`details.limit`: `terms_per_project`) | DSI-4 |
 | Parity plans | project | 20 | — | 422 `limit_reached` (`details.limit`: `parity_plans_per_project`) | RPL-1 |
 | Features and rules of a parity plan | plan | 20,000 | — | the rest is left out, and the plan says so | RPL-1 |
@@ -2933,6 +2952,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | The images, prototypes and videos of one export or archive | export | 100 MiB in all (each image at most 10 MiB) | — | 422 `limit_reached` (`details.limit`: `export_asset_bytes`) | SPC-17 |
 | One prototype or video of a document (an embed) | attachment | an HTML prototype 5 MiB, an MP4 or WebM video 100 MiB (another file 10 MiB); 200 images, prototypes and videos a document | — | 413 `payload_too_large` (`details.maxBytes`); 422 `limit_reached` (`details.limit`: `images_per_document`) | EDT-3 |
 | A wireframe the chat agent proposes (propose_wireframe) | wireframe | 1 MiB of HTML a version, 20 versions (each counted in the document's 200 files) | — | the tool error `too_large` (HTML) or `limit_reached` (versions, files) | UX-1 |
+| A clickable design or slides that the chat agent proposes (`propose_drawing`) | version | 500,000 characters of HTML | — | refused (`invalid_input`) | KNW-5 |
 | An export left running | export | 15 minutes after its last step | the next export, or the hourly sweep | `failed` with `error: abandoned`, which frees the project and repository | SPC-13 |
 | Import previews from a repository | spec project | 10 | 1 hour | 429 `rate_limited` (`details.limit`: `imports_per_hour`) with `Retry-After` | SPC-13 |
 | Applying an import | spec project and repository | 1 | at once, and none while an export runs | 409 `export_running` (`details.reason`: `import_running` for another apply) | SPC-13 |

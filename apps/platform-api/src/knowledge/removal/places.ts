@@ -88,6 +88,17 @@ export const SCANS: readonly Scan[] = [
       from spec_comment_threads t where t.org_id = ${tx.orgId} and t.id > ${after}::uuid order by t.id limit ${limit}`,
   },
   {
+    // KNW-5: the pages of its versions are read after it, one at a time
+    kind: 'drawing',
+    tables: ['spec_drawings', 'spec_drawing_versions', 'spec_drawing_comments'],
+    rows: 50,
+    read: (tx, after, limit) => tx.named('knowledge.places.drawings')<ScanRow>`
+      select w.id::text as id, w.id::text as object, w.project_id as "projectId", w.document_id as "documentId", jsonb_build_array(w.title,
+        (select jsonb_agg(jsonb_build_array(c.body, c.place)) from spec_drawing_comments c where c.org_id = w.org_id and c.drawing_id = w.id),
+        (select jsonb_agg(v.note) from spec_drawing_versions v where v.org_id = w.org_id and v.drawing_id = w.id)) as text
+      from spec_drawings w where w.org_id = ${tx.orgId} and w.id > ${after}::uuid order by w.id limit ${limit}`,
+  },
+  {
     kind: 'spec',
     tables: ['specs', 'spec_phase_approvals', 'spec_phase_reopens', 'spec_rule_changes', 'spec_impact_marks', 'spec_impact_reports'],
     // its impact reports repeat the wording of up to some hundred rules
@@ -640,6 +651,7 @@ export async function findPlaces(db: Pick<Db, 'withOrg'>, orgId: string, files: 
         const at = { kind: scan.kind, objectId: row.object, projectId: row.projectId, documentId: row.documentId }
         look({ ...at, current: true }, row.text)
         if (row.old) look({ ...at, current: false }, row.old)
+        if (scan.kind === 'drawing') await lookAtPages(db, orgId, row, (text, current) => look({ ...at, current }, text), pause)
         if (scan.kind === 'document') await lookAtVersions(db, orgId, row, (text) => look({ ...at, current: false }, text), pause)
       }
       if (rows.length < scan.rows) break
@@ -650,6 +662,28 @@ export async function findPlaces(db: Pick<Db, 'withOrg'>, orgId: string, files: 
   for (const q of questions) look({ kind: 'quality_question', objectId: q.id, projectId: null, documentId: null, current: true }, q.content)
   await lookAtFiles(db, orgId, look, pause)
   return found.map((f) => ({ places: [...f.places.values()], more: f.more }))
+}
+
+const ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'", nbsp: ' ' }
+/** The words of a page, those of its script too, near enough to compare them. */
+const wordsOfPage = (html: string): string => html.replace(/<[^<>]*>/g, ' ').replace(/&(amp|lt|gt|quot|apos|#39|nbsp);/g, (_, name: string) => ENTITIES[name]!)
+
+/** The pages of a drawing, the newest version first, and one at a time: each may have 2 MB. */
+async function lookAtPages(db: Pick<Db, 'withOrg'>, orgId: string, drawing: ScanRow, look: (text: unknown, isNewest: boolean) => void, pause: () => Promise<void>): Promise<void> {
+  for (let before: number | null = null; ; ) {
+    await pause()
+    const under: number | null = before
+    const [page]: Array<{ number: number; html: string }> = await db.withOrg(
+      orgId,
+      (tx) => tx.named('knowledge.places.drawing_pages')<{ number: number; html: string }>`
+        select v.number, v.html from spec_drawing_versions v
+        where v.org_id = ${orgId} and v.drawing_id = ${drawing.id}::uuid and (${under}::int is null or v.number < ${under}::int) order by v.number desc limit 1`,
+      { name: 'knowledge.removal.places', files: 'platform' },
+    )
+    if (!page) return
+    look([wordsOfPage(page.html)], under === null)
+    before = page.number
+  }
 }
 
 /** The document's earlier versions, a few at a time: each is as long as the document. */

@@ -45,6 +45,7 @@ import { registerCodeImportResolver } from '../../src/specs/code-imports/store.t
 import { guestVisits } from '../../src/specs/guests/visits.ts'
 import { registerSpecAttachmentHooks } from '../../src/modules/storage/classes.ts'
 import { registerAttachmentResolver, specAttachmentHooks } from '../../src/specs/attachments.ts'
+import { registerDrawingResolver } from '../../src/specs/drawings/routes.ts'
 import { registerWorkItemResolver } from '../../src/specs/work-items/records.ts'
 import { registerVersionResolver } from '../../src/specs/versions/store.ts'
 import { registerExportResolver, registerImportResolver } from '../../src/specs/repo-sync/store.ts'
@@ -165,6 +166,7 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
   registerCloudRunResolver(workspaces.grants)
   // SPC-17: the spec_attachment resolver, and the storage class's rules for its objects (decided through this registry)
   registerAttachmentResolver(workspaces.grants)
+  registerDrawingResolver(workspaces.grants)
   registerSpecAttachmentHooks(specAttachmentHooks((tx, actor, action, target) => authorizeSpecs(tx, actor, action, target, workspaces.grants)))
   const auditLog = createCapturingLogger({ env: 'test', version: 'test' })
   // The log guard (PLT-09) searches every log line and answer of the world.

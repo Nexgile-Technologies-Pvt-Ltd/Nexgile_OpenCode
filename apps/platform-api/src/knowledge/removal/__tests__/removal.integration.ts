@@ -594,6 +594,38 @@ describe('the report', () => {
     expect(others[chat]).toMatchObject({ kind: 'chat', title: null, url: null, person: expect.any(String) })
   })
 
+  // KNW-5
+  test('a clickable design that says it, in its page, in an earlier one or in a comment, opens from there; a draft says its name to its own person only', async () => {
+    const f = await twoFiles()
+    const page = (words: string) => `<!doctype html><html><body><p>${words}</p></body></html>`
+    const drawing = async (title: string, pages: readonly string[], keptBy: string | null) => {
+      const id = Bun.randomUUIDv7()
+      await w.t.admin`insert into spec_drawings (id, org_id, project_id, kind, title, created_by, created_at, updated_at) values (${id}, ${A}, ${project}, 'clickable', ${title}, ${P.editor.userId}, now(), now())`
+      for (const [i, html] of pages.entries())
+        await w.t.admin`insert into spec_drawing_versions (org_id, drawing_id, number, html, is_by_agent, note, made_by, made_at, kept_by, kept_at)
+          values (${A}, ${id}, ${i + 1}, ${html}, true, '', ${P.editor.userId}, now(), ${keptBy}::uuid, ${keptBy ? new Date() : null})`
+      return id
+    }
+    // the words stand in marks, as a page writes them
+    const now2 = await drawing('Now', [page('Nothing'), page(TERMS.replace('six weeks', '<b>six weeks</b>').replace('reason', 'reason&nbsp;'))], P.editor.userId)
+    const once = await drawing('Once', [page(TERMS), page('Nothing')], P.editor.userId)
+    const said = await drawing('Said', [page('Nothing')], P.editor.userId)
+    await w.t.admin`insert into spec_drawing_comments (id, org_id, drawing_id, version, body, author_id, created_at) values (gen_random_uuid(), ${A}, ${said}, 1, ${TERMS}, ${P.editor.userId}, now())`
+    const draft = await drawing('My private drawing', [page(TERMS)], null)
+    const other = await drawing('Other', [page(RATE)], P.editor.userId)
+    const done = KnowledgeRemovalResult.parse((await legal(P.admin, f.a)).body)
+    await work()
+    const seenBy = async (who: Person) => Object.fromEntries((await report(done.removals[0]!.id, who)).places.map((p) => [p.objectId, p]))
+    const seen = await seenBy(P.admin)
+    // The tests after this one count every place that has these words
+    await w.t.admin`delete from spec_drawings where id in (${now2}, ${once}, ${said}, ${draft}, ${other})`
+    expect(Object.keys(seen).sort()).toEqual([now2, once, said, draft].sort())
+    expect(seen[now2]).toMatchObject({ kind: 'drawing', title: 'Now', current: true, gone: false, url: expect.stringMatching(new RegExp(`/knowledge/drawings/${now2}$`)) })
+    expect(seen[once]).toMatchObject({ kind: 'drawing', title: 'Once', current: false })
+    expect(seen[said]).toMatchObject({ kind: 'drawing', title: 'Said' })
+    expect(seen[draft]).toMatchObject({ kind: 'drawing', title: null, url: null })
+  })
+
   // #1322: only files whose whole text was nearly the same were looked at
   test('names every other knowledge file that has a paragraph of it, once each: a long one, one whose earlier version had it, and one of the organisation; a note is named as the document it is', async () => {
     // more passages than one page of the look has

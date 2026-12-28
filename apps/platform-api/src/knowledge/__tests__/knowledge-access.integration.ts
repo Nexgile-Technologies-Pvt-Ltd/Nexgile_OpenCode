@@ -381,6 +381,8 @@ const TOOLS: Record<string, Entry<Args>> = {
   propose_terms: { none: MADE_HERE },
   propose_test_links: { none: MADE_HERE },
   propose_test_data: { none: 'rows that the service makes up' },
+  propose_drawing: { none: MADE_HERE },
+  read_drawing: { none: MADE_HERE },
   ask_questions: { none: MADE_HERE },
   // what waits is documents, work and comments made here; a clause of a tender goes with its file (home-waits-agent.integration.ts)
   read_what_waits: { none: MADE_HERE },

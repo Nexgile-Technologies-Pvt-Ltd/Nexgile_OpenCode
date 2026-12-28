@@ -157,6 +157,7 @@ export const SPEC_AGENT_STEP_TOOLS: Readonly<Record<string, StepTool>> = {
   propose_test_cases: propose('test cases'),
   propose_test_links: propose('links between tests and rules'),
   propose_test_data: propose('test data'),
+  propose_drawing: tool('write', 'Drawing', 'Drew', 'a clickable design or slides'),
   propose_contract: propose('an API contract'),
   propose_wireframe: tool('write', 'Drawing a wireframe for', 'Drew a wireframe for', 'a document'),
   propose_open_point: propose('an open point'),
@@ -197,6 +198,7 @@ export const SPEC_AGENT_STEP_TOOLS: Readonly<Record<string, StepTool>> = {
   set_workflow_state: tool('other', 'Saving', 'Saved', 'how far the work is'),
   // the person
   ask_questions: tool('ask', 'Asking', 'Asked', 'questions'),
+  read_drawing: tool('read', 'Looking at', 'Looked at', 'a clickable design or slides'),
   read_what_waits: tool('read', 'Reading', 'Read', 'what waits for you'),
   // the rest
   look_into_part: tool('other', 'Looking into', 'Looked into', 'a part of the question'),

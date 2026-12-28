@@ -114,6 +114,7 @@ import { registerLostProgramJobs } from './specs/lost-programs/session.ts'
 import { configureTestAgent, registerTestAgentJobs, testAgentEnvOf } from './testing/agent-run.ts'
 import { registerRulePointsJob } from './testing/rule-sightings.ts'
 import { registerTestDataJobs } from './testing/test-data/routes.ts'
+import { registerDrawingJobs, registerDrawingResolver } from './specs/drawings/routes.ts'
 import { documentFilesEnv, registerDocumentFileJobs } from './specs/doc-files/routes.ts'
 import { registerDifferences, registerDifferencesExportPart, startDifferencePushes, startDifferenceWork } from './drift/differences/index.ts'
 import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from './drift/index.ts'
@@ -493,6 +494,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerImportResolver()
   // SPC-17: an attachment resolves to its project; its storage class reads, inspects and refuses through the specs rules
   registerAttachmentResolver()
+  // KNW-5: a clickable design or slides, by the document it draws
+  registerDrawingResolver()
   registerSpecAttachmentHooks(specAttachmentHooks(specsCheckOf(deps)))
   // SPC-13: an exported document keeps its file name (SPC-08's name_locked)
   const removeExportedCheck = registerDocumentExportedCheck()
@@ -867,6 +870,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.code_imports.pushes', async () => removeComparisonPushes())
     // OLD-8: uploaded test data looked at and made harmless, and the sweep of what its time deletes
     registerTestDataJobs(registry, () => deps)
+    // KNW-5: the drafts of drawings that nobody kept
+    registerDrawingJobs(registry, () => deps)
     // IMP-9: what a project has on SAP or Salesforce, read from its repositories, and each upgrade held against the vendor's notes
     registerPlatformUpgradeJobs(registry, () => platformEnv(deps))
     // SGN-3: the files people ask for, each made by a process of its own, and the daily sweep of the old ones

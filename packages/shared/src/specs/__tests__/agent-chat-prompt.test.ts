@@ -11,6 +11,7 @@ import {
   type AgentChatPastProposal,
   AGENT_CHAT_TEST_CASES_TOOL_LINE,
   AGENT_CHAT_DIFFERENCES_TOOL_LINE,
+  AGENT_CHAT_DRAWINGS_TOOL_LINE,
   AGENT_CHAT_TEST_DATA_TOOL_LINE,
   AGENT_CHAT_TEST_LINKS_TOOL_LINE,
   AGENT_CHAT_PARITY_READ_LINE,
@@ -1012,6 +1013,21 @@ describe('buildAgentChatInstructions', () => {
       buildAgentChatInstructions(input({ writesAvailable: true, testDataAvailable: true, toolsAvailable: false })),
     ]) {
       expect(q).not.toContain('propose_test_data');
+    }
+  });
+
+  it('KNW-5: propose_drawing is offered with the writes while clickable designs are on: a draft for a person, read again before it is changed; never otherwise', () => {
+    const p = buildAgentChatInstructions(input({ writesAvailable: true, drawingsAvailable: true }));
+    expect(p).toContain(AGENT_CHAT_DRAWINGS_TOOL_LINE);
+    expect(AGENT_CHAT_DRAWINGS_TOOL_LINE).toContain('It is a draft until the person keeps it');
+    expect(AGENT_CHAT_DRAWINGS_TOOL_LINE).toContain('read it with read_drawing first');
+    expect(p.indexOf('propose_drawing')).toBeLessThan(p.indexOf('These act as the person who asked'));
+    for (const q of [
+      buildAgentChatInstructions(input({ writesAvailable: true })),
+      buildAgentChatInstructions(input({ drawingsAvailable: true })),
+      buildAgentChatInstructions(input({ writesAvailable: true, drawingsAvailable: true, toolsAvailable: false })),
+    ]) {
+      expect(q).not.toContain('propose_drawing');
     }
   });
 

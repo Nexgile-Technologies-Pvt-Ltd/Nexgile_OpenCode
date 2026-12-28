@@ -126,6 +126,7 @@ import {
   TEST_DATA_USED_BY,
   TEST_DATA_WAYS,
   THEME_LIVE_SOURCES,
+  DRAWING_KINDS,
   THEME_VERDICT_SOURCES,
   THEME_VERDICT_ANSWERS,
   THEME_VERDICTS,
@@ -3594,6 +3595,31 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ projectId: Uuid, way: z.enum(TEST_DATA_WAYS), format: z.enum(['csv', 'sql']), tables: Count, rows: Count }),
     description: 'Someone downloaded test data, a whole set or the rows of a test case, as CSV or SQL. For rows of several sets `way` is `real` when one of them is.',
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', way: 'made_up', format: 'csv', tables: 1, rows: 6 },
+  },
+  // KNW-5: clickable designs and slides. Never a title, a word of the page or of a comment.
+  'specs.drawing.created': {
+    targetType: 'spec_drawing',
+    details: z.strictObject({ kind: z.enum(DRAWING_KINDS), version: Count, byAgent: z.boolean() }),
+    description: 'A clickable design or slides are there for the others from now on: somebody uploaded them, or kept what the agent had made for them (`byAgent`).',
+    sample: { kind: 'clickable', version: 1, byAgent: true },
+  },
+  'specs.drawing.changed': {
+    targetType: 'spec_drawing',
+    details: z.strictObject({ kind: z.enum(DRAWING_KINDS), version: Count, byAgent: z.boolean() }),
+    description: 'A clickable design or slides have a new version, which somebody uploaded, brought back or kept from the agent (`byAgent`), or a new name.',
+    sample: { kind: 'clickable', version: 3, byAgent: false },
+  },
+  'specs.drawing.deleted': {
+    targetType: 'spec_drawing',
+    details: z.strictObject({ kind: z.enum(DRAWING_KINDS), versions: Count }),
+    description: 'Someone deleted a clickable design or slides, with all versions and comments.',
+    sample: { kind: 'slides', versions: 4 },
+  },
+  'specs.drawing.commented': {
+    targetType: 'spec_drawing',
+    details: z.strictObject({ kind: z.enum(DRAWING_KINDS), commentId: Uuid, hasPlace: z.boolean() }),
+    description: 'Someone wrote a comment on a clickable design or on slides, at a place in it (`hasPlace`) or on all of it.',
+    sample: { kind: 'clickable', commentId: '01a2273d-97a2-7000-9e62-918f72541ca0', hasPlace: true },
   },
   // SGN-3: Word files and PDFs of documents. Never a title, a text or a file's name.
   'specs.document_file.made': {

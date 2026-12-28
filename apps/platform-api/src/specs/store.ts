@@ -152,6 +152,10 @@ export type SpecsLimitName =
   | 'contracts_per_spec'
   // RPL-2: the rehearsals of a spec that moves data (`REHEARSAL_LIMITS.perSpec`)
   | 'rehearsals_per_spec'
+  // KNW-5: a project's clickable designs and slides, the versions of one and its comments (`DRAWINGS_LIMITS`)
+  | 'drawings_per_project'
+  | 'drawing_versions'
+  | 'drawing_comments'
   // IMP-3: what the criteria of one spec do to the rules of its features (`FEATURE_RULE_LIMITS.changesPerSpec`)
   | 'rule_changes_per_spec'
 

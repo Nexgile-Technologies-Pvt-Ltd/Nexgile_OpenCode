@@ -157,6 +157,21 @@ const ROUTES = [
   'specs.attachments.listForItem',
   'specs.attachments.delete',
 
+  // clickable designs and slides of their documents
+  'specs.drawings.list',
+  'specs.drawings.ofDocument',
+  'specs.drawings.get',
+  'specs.drawings.html',
+  'specs.drawings.create',
+  'specs.drawings.update',
+  'specs.drawings.delete',
+  'specs.drawings.addVersion',
+  'specs.drawings.keep',
+  'specs.drawings.drop',
+  'specs.drawings.comment',
+  'specs.drawings.changeComment',
+  'specs.drawings.deleteComment',
+
   // tests
   'specs.testCases.list',
   'specs.testCases.get',

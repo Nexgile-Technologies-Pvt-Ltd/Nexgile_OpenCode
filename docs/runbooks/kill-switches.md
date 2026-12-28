@@ -2424,6 +2424,18 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
 - **Command and back on**: `kill specs.test_case_rules`, then `set specs.test_case_rules --enabled true`. Guide:
   [../specs/tests.md](../specs/tests.md#cases-and-rules).
 
+### specs.drawings
+
+- **When**: clickable designs and slides (KNW-5) misbehave: they are made in great numbers, or the page of one harms who opens it.
+- **What stops**: none is made, changed, kept, renamed or deleted, and nobody comments on one (every such route answers 403
+  `feature_disabled`). The agent's tools `propose_drawing` and `read_drawing` are not listed, and **Make a clickable design** and
+  **Make slides** are gone from the menu of a document.
+- **What people see**: the drawings that are there still open and can be pressed through, with the versions and comments they have. To
+  keep the page of one from opening too, somebody of its project deletes it before the switch, or restores an earlier version.
+- **What stays**: every drawing. What the agent drafted and nobody kept is still deleted after 7 days.
+- **Command and back on**: `kill specs.drawings`, then `set specs.drawings --enabled true`. Guide:
+  [../specs/clickable-designs.md](../specs/clickable-designs.md).
+
 ### specs.test_data
 
 - **When**: test data (OLD-8) misbehaves: sets are made in great numbers, personal data comes through where it was made harmless, or the

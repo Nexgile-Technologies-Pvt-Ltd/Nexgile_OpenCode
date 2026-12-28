@@ -27,6 +27,7 @@ export const KNOWLEDGE_REMOVAL_PLACE_KINDS = [
   'document',
   'suggestion',
   'comment',
+  'drawing',
   'spec',
   'chat',
   'agent_job',

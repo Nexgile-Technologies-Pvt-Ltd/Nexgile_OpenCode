@@ -325,6 +325,10 @@ describe('a file whose words stand everywhere', () => {
 describe('what the report reads', () => {
   /** Columns that cannot hold 40 characters of a file: one word of ours, a name of a branch, an id, a digest, a cursor, an address. */
   const NOT_READ: Record<string, string> = {
+    spec_drawings: 'kind requirement',
+    // the ids of criteria, and names of hosts
+    spec_drawing_versions: 'marks reaches',
+    spec_drawing_comments: '',
     spec_documents: 'kind name markdown_sha256 lock sources_since_version design_scope export_path skill_source position repository_path authors_since_version agent_chats_since_version criterion_ids',
     spec_document_versions: 'kind name state markdown_sha256 source authors sources agent_chats requirement_sources',
     requirement_sources: 'anchor anchor_text kind url label heading_path quote_sha256 origin source source_ref wording_key confirm_note valid_seen_step valid_told_step',
@@ -538,7 +542,7 @@ describe('what the report reads', () => {
         JSON.stringify(
           await w.t.db.withOrg(A, async (tx) => {
             await tx.sql`select set_config('search_path', 'scans, public', true)`
-            return [await scan.read(tx, '00000000-0000-0000-0000-000000000000', 10), scan.kind === 'document' ? await tx.sql`select markdown from spec_document_versions where org_id = ${A}` : []]
+            return [await scan.read(tx, '00000000-0000-0000-0000-000000000000', 10), scan.kind === 'document' ? await tx.sql`select markdown from spec_document_versions where org_id = ${A}` : scan.kind === 'drawing' ? await tx.sql`select html from spec_drawing_versions where org_id = ${A}` : []]
           }),
         )
       let seen = await read()
