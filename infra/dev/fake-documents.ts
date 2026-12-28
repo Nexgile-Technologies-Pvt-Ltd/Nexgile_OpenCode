@@ -4,7 +4,7 @@
  * with SharePoint sites, a Confluence and a Jira of Atlassian's cloud, one of each as a Data Center (JSY-1), a Figma
  * (DSI-5), a Google with shared drives and a workspace of Notion (SRC-12), a workspace of Slack and teams of
  * Microsoft Teams (SRC-13), the issues of a GitHub and a GitLab (`fake-issues.ts`), and a library of policies that is
- * reached over MCP (docs/specs/other-systems.md). Development and tests only:
+ * reached over MCP (docs/specs/other-systems.md), and the files of a service (`fake-service-files.ts`). Development and tests only:
  * with NEXGILE_ENV set to staging or production it exits 1 at once. It listens on 127.0.0.1 and calls nothing, except
  * an address of this machine that a command names.
  *
@@ -39,6 +39,7 @@ import { createFakeSignIn, type FakeSignIn } from '../../apps/platform-api/test/
 import { createFakeSlack, type FakeSlack, type FakeSlackApp, type FakeSlackChannel, type FakeSlackPerson } from '../../apps/platform-api/test/fakes/fake-slack.ts'
 import { createFakeTeams, TEAMS_RIGHTS, type FakeTeam, type FakeTeams, type FakeTeamsChannel, type TeamsPost } from '../../apps/platform-api/test/fakes/fake-teams.ts'
 import { serveSources, type FaultMatch, type SourceFake, type SourceFault, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
+import { fakeServiceFiles } from './fake-service-files.ts'
 import { issueCommands, issueMessages, issuesToEnter, startFakeIssues, type FakeIssues } from './fake-issues.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 import { deliverHere, onThisMachine } from './webhooks.ts'
@@ -1122,7 +1123,7 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   const issues = startFakeIssues()
   let docs: FakeDocuments | null = null
   // Jira and Confluence share Atlassian's hosts: Jira knows its own paths there, Confluence takes the rest. Teams and Graph do the same
-  const server = await serveSources([teams, graph, jira, jiraDataCenter, cloud, dataCenter, figma, google, notion, library, peoplesLibrary, signIn, slack, ...Object.values(issues), ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
+  const server = await serveSources([teams, graph, jira, jiraDataCenter, cloud, dataCenter, figma, google, notion, library, peoplesLibrary, signIn, slack, ...Object.values(issues), fakeServiceFiles(), ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
   signIn.page = `${server.url}/_dev/sign-in`
   // a change that Nexgile sent brings a message too, as a change by hand does
   const messages = setInterval(() => deliverHere(messagesOf(docs!)), 250)

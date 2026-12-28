@@ -133,7 +133,7 @@ function withoutQuotes(content: EntryContent, closed: ReadonlySet<string>): Entr
   return { ...content, source: Array.isArray(source) ? source.map(strip) : strip(source) }
 }
 
-const changesJson = (changes: readonly FieldChange[]): StudioMapChange[] => changes.slice(0, L.changes).map(({ path, ...sides }) => ({ path: path.slice(), ...sides }))
+export const changesJson = (changes: readonly FieldChange[]): StudioMapChange[] => changes.slice(0, L.changes).map(({ path, ...sides }) => ({ path: path.slice(), ...sides }))
 const pointsJson = (points: readonly OpenPoint[] | undefined): StudioMapPoint[] => (points ?? []).map(({ kind, code, field, risk, text, value, reason }) => ({ kind, code, risk, text, ...(field !== undefined && { field }), ...(value !== undefined && { value }), ...(reason !== undefined && { reason }) }))
 
 /**

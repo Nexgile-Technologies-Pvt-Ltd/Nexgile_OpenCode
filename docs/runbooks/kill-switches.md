@@ -2682,6 +2682,24 @@ routes.
 
 The flag expires on 2027-06-20: the issue that opens Studio for everyone removes it and this section.
 
+### studio.gaps.cnx
+
+Not a kill switch: the rollout of the new ways to connect systems in Studio (epic CNX, #1966, of plan #1959 "Studio without
+gaps"), off by default until the test walk of the epic. It counts only where `studio.enabled` is on too. It gates the routes
+`studio.map.serviceFile`, `studio.map.source` and `studio.map.compare`, and the web app shows "Take in a service" in the
+business map only while it is on.
+
+- **To offer it**: to one organisation, `set studio.gaps.cnx --enabled true --allow-org <slug>`; to everyone,
+  `set studio.gaps.cnx --enabled true --percent 100`.
+- **When to take it away**: Studio asks hosts at addresses that people type, and that harms somebody, or the page takes in
+  what it should not. `kill studio.gaps.cnx` for everyone, or `set studio.gaps.cnx --deny-org <slug>` for one organisation.
+- **What people see**: "Take in a service" is gone from the business map within a minute, and an open page of it says "This
+  feature is turned off for now." Its routes answer 403 `feature_disabled`. **Keeps working**: every entry that was taken in,
+  its review and its approval, and the commands `draft-map` and `nexgile-adk map draft` with "A file for the map".
+- **Back on**: `set studio.gaps.cnx --enabled true` (with the earlier `--percent` or allow-list).
+
+The flag expires on 2027-06-25: the issue that opens these pages for everyone removes it and this section.
+
 ### cloud.uploads, cloud.email
 
 - **When**: uploads (PLT-17, and large files into cloud workspaces, WEB-14) are abused or the object store is in

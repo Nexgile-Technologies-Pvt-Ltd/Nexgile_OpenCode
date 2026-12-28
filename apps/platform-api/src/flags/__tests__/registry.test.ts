@@ -25,7 +25,7 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and cloud.git_relay (RPO-9, off until its steps outside are done) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.new_screens (UIK-1, off until every new screen is there) and studio.enabled (STU-1, off until the owner opens Studio)', () => {
+  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and cloud.git_relay (RPO-9, off until its steps outside are done) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.new_screens (UIK-1, off until every new screen is there) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
       ['cloud.git_relay', false, '2027-06-20'],
@@ -37,6 +37,7 @@ describe('the registry', () => {
       ['specs.knowledge_recordings', false, '2027-06-20'],
       ['specs.new_screens', false, '2027-06-25'],
       ['studio.enabled', false, '2027-06-20'],
+      ['studio.gaps.cnx', false, '2027-06-25'],
     ])
     for (const f of ALL.filter((x) => x.killSwitch)) expect([f.key, f.defaultOn]).toEqual([f.key, true])
   })

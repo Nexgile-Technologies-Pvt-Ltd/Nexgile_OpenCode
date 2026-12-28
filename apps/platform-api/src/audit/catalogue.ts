@@ -6328,6 +6328,12 @@ export const AUDIT_ACTIONS = {
     description: 'A person put drafts of a program into the business map: how many are new, changed, waiting beside what a person wrote, as before, or still out because somebody took them out.',
     sample: { from: 'from-sql', added: 31, updated: 2, proposed: 1, unchanged: 204, stayRemoved: 3 },
   },
+  'studio.map.service_file_read': {
+    targetType: 'studio_project',
+    details: z.strictObject({ host: z.string().max(253), bytes: Count }),
+    description: 'A person had the file of a service read at an address of the internet, to choose operations for the business map. The row names the host and never the address.',
+    sample: { host: 'api.ledgerly.test', bytes: 48_213 },
+  },
   'studio.map.checks_put': {
     targetType: 'studio_project',
     details: z.strictObject({ from: z.string().max(64).regex(/^[a-z0-9][a-z0-9-]*$/), passed: Count, failed: Count, notKnown: Count, leftOut: Count }),

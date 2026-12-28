@@ -33,6 +33,18 @@ export type FileForm = 'openapi' | 'postman' | 'curl'
 /** What the drafts call a file: its name without the folders and without `.json`. The same for the commands and for Studio, because each entry holds it. */
 export const nameOfFile = (path: string): string => path.split(/[/\\]/).at(-1)!.replace(/\.(?:json|ya?ml)$/i, '')
 
+/**
+ * The text in the bytes of a file, or null when they are none, such as a picture. Most files are UTF-8. A program on Windows can write UTF-16,
+ * and an old one the letters of Western Europe.
+ */
+export function textOfFile(bytes: Uint8Array): string | null {
+  const [first, second] = bytes
+  const wide = first === 0xff && second === 0xfe ? 'utf-16le' : first === 0xfe && second === 0xff ? 'utf-16be' : null
+  const read = (form: 'utf-8' | 'utf-16le' | 'utf-16be' | 'windows-1252') => { try { return new TextDecoder(form, { fatal: true }).decode(bytes) } catch { return null } }
+  const text = wide ? read(wide) : (read('utf-8') ?? read('windows-1252'))
+  return text === null || /[\0-\x08\x0e-\x1a]/.test(text) ? null : text
+}
+
 export interface ApiFile {
   root: Fields
   form: FileForm

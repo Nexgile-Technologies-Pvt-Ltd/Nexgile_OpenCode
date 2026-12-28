@@ -57,6 +57,9 @@ describe('who may do what', () => {
     'studio.map.decide': { method: 'POST', rest: `/entries/${RULE}`, body: async (id) => { const now = await m.entry(id, RULE); return { decision: 'approve', seen: now.digest, revision: now.revision } }, decides: true },
     'studio.map.approve': { method: 'POST', rest: '/approvals', body: async (id) => { const now = await m.entry(id, OBJECT); return { entries: [{ ...keyOf(OBJECT), seen: now.digest, revision: now.revision }] } }, decides: true },
     'studio.map.drafts': { method: 'POST', rest: '/drafts', body: async () => ({ from: 'from-sql', entries: [{ kind: 'object', content: { title: 'Found', source: { kind: 'database', ref: 'orders', place: 'public.found' } } }] }), writes: true },
+    'studio.map.compare': { method: 'POST', rest: '/drafts/compare', body: async () => ({ from: 'from-openapi', entries: [{ kind: 'object', content: { title: 'Found', source: { kind: 'service', ref: 'ledgerly', place: 'GET /found' } } }] }), writes: true },
+    'studio.map.source': { method: 'GET', rest: '/source?ref=ledgerly' },
+    'studio.map.serviceFile': { method: 'POST', rest: '/service-file', body: async () => ({ address: 'https://files.ledgerly.test/ledgerly.json' }), writes: true },
     'studio.map.checks': { method: 'POST', rest: '/checks', body: async (id) => ({ from: 'map-check', at: new Date(m.w.clock.now).toISOString(), entries: [{ ...keyOf(OBJECT), digest: (await m.entry(id, OBJECT)).digest, results: [{ name: 'key', outcome: 'passed' }] }] }), writes: true },
   }
   for (const [route, call] of Object.entries(CALLS) as Array<[keyof typeof CALLS, Call]>) {

@@ -11,7 +11,8 @@ import type { AppDeps } from '../../http/deps.ts'
 import { actorOf } from '../projects/routes.ts'
 import type { StudioEnv } from '../projects/service.ts'
 import { putChecks } from './checks.ts'
-import { putDrafts } from './drafts.ts'
+import { compareWith, entriesOfService, putDrafts } from './drafts.ts'
+import { readServiceFile, type ServiceFileEnv } from './service-file.ts'
 import { approveTogether, decide, mapEntry, mapHistory, mapList, mapReviewers, setMap } from './service.ts'
 import { callerOf } from './view.ts'
 
@@ -21,13 +22,17 @@ const DECISIONS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 
 /** A file of drafts, or of results, can have thousands of entries. */
 const IMPORTS: RateLimitRule = { key: 'user', limit: 10, windowSeconds: 60 }
+/** Another choice of operations is another look. */
+const LOOKS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 
 const VIEW = { action: 'studio.project.view', orgFrom: 'params.orgId' } as const
 const DECIDE = { action: 'studio.entry.approve', orgFrom: 'params.orgId' } as const
+const EDIT = { action: 'studio.package.edit', orgFrom: 'params.orgId' } as const
 const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction of the decision (none when nothing changed)' } as const
 
 export function studioMapHandlers(deps: AppDeps): Handlers<typeof STUDIO_MAP_ROUTES> {
   const env: StudioEnv = { audit: deps.auditSink, now: deps.now, queue: createJobQueue(deps.db) }
+  const files: ServiceFileEnv = { ...env, db: deps.db, rules: deps.serviceFiles }
   const caller = (ctx: RequestContext) => callerOf(orgScope(ctx).tx, actorOf(ctx).userId, orgScope(ctx))
 
   return {
@@ -74,13 +79,31 @@ export function studioMapHandlers(deps: AppDeps): Handlers<typeof STUDIO_MAP_ROU
       handle: async (ctx, { params, body }) => approveTogether(env, orgScope(ctx).tx, actorOf(ctx), await caller(ctx), params.projectId, body),
     },
     'studio.map.drafts': {
-      authz: { action: 'studio.package.edit', orgFrom: 'params.orgId' },
+      authz: EDIT,
       rateLimit: IMPORTS,
       audit: OWN_ROWS,
-      handle: (ctx, { params, body }) => putDrafts(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, { from: body.from, finds: body.entries, standing: { owner: body.owner, valid: body.valid } }),
+      handle: (ctx, { params, body }) => putDrafts(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, { from: body.from, finds: body.entries, standing: { owner: body.owner, valid: body.valid }, ...(body.only && { only: body.only }) }),
+    },
+    'studio.map.compare': {
+      authz: EDIT,
+      rateLimit: LOOKS,
+      audit: { none: 'changes nothing: it says what the drafts would change' },
+      handle: (ctx, { params, body }) => compareWith(env, orgScope(ctx).tx, params.projectId, { from: body.from, finds: body.entries }),
+    },
+    'studio.map.source': {
+      authz: VIEW,
+      rateLimit: READS,
+      audit: null,
+      handle: (ctx, { params, query }) => entriesOfService(orgScope(ctx).tx, params.projectId, query.ref),
+    },
+    'studio.map.serviceFile': {
+      authz: { ...EDIT, transaction: 'authz-only' },
+      rateLimit: IMPORTS,
+      audit: { none: 'writes its own studio.map.service_file_read row when a file was read' },
+      handle: (ctx, { params, body }) => readServiceFile(files, actorOf(ctx), params.orgId, params.projectId, body.address, ctx.signal),
     },
     'studio.map.checks': {
-      authz: { action: 'studio.package.edit', orgFrom: 'params.orgId' },
+      authz: EDIT,
       rateLimit: IMPORTS,
       audit: OWN_ROWS,
       handle: (ctx, { params, body }) => putChecks(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, body),

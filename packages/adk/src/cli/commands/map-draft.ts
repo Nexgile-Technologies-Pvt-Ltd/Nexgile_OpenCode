@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ENTRY_KINDS, type EntryKind } from '@nexgile/agent-ontology'
 import { byRisk, contentText, keyOf, mergeDrafts, type EntryContent, type MapEntry, type MergeReport, type OpenPoint } from '@nexgile/agent-ontology/entry'
-import { draftFromOpenApi, nameOfFile, operationsIn, sayTaken, type LeftOut } from '@nexgile/agent-ontology/from-openapi'
+import { draftFromOpenApi, nameOfFile, operationsIn, sayTaken, textOfFile, type LeftOut } from '@nexgile/agent-ontology/from-openapi'
 import { draftFromDatabase, placeDrafts, placeOf, TooManyObjects, type DraftStep } from '@nexgile/agent-ontology/from-sql'
 import { dateProblem, idProblem, OwnerSchema, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { digestOf, draftBytes, pathOf, type MapOnDisk, type Said } from '../../map/state.ts'
@@ -38,13 +38,15 @@ function fromOpenApi(file: string, { options }: Call, around: Surroundings): Sou
   return {
     name,
     async draft({ disk }, said, choose, readAt) {
-      let text: string
+      let bytes: Buffer
       try {
-        text = readFileSync(path, 'utf8')
+        bytes = readFileSync(path)
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code === 'ENOENT') throw wrongUse(`There is no file ${shown(path, around.cwd)}.`)
         throw fileError(err, shown(path, around.cwd), 'read')
       }
+      const text = textOfFile(bytes)
+      if (text === null) throw new CommandError(EXIT.problem, 'wrong_source', `${shown(path, around.cwd)}: This is no text. Give the file that describes the service, as JSON or YAML.`)
       const list = operationsIn(text)
       if (!list.ok) throw new CommandError(EXIT.problem, 'wrong_source', `${shown(path, around.cwd)}: ${list.message}`)
       if (choose.length === 0) return listed('operation', list.operations.map(({ place, title, becomes, deprecated }) => ({ place, says: `${deprecated ? 'goes away' : (becomes ?? 'not used')}, ${title}` })))

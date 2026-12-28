@@ -229,6 +229,8 @@ export const FLAG_KEYS = [
   'cloud.desktop_workspaces',
   // STU-1: the Studio area and every route of it, off until the owner opens it
   'studio.enabled',
+  // Plan #1959, "Studio without gaps": one switch for each group of new parts, `studio.gaps.<group>`, off until its owner has walked through it
+  'studio.gaps.cnx',
 ] as const
 
 export type FlagKey = (typeof FLAG_KEYS)[number]

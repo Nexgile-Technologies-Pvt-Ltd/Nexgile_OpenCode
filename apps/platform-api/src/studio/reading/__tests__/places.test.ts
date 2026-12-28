@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { ROUTES, STUDIO_PACKAGE_WORK, type AnyRouteDef } from '@nexgile/platform-client'
+import { ROUTES, STUDIO_MAP_LIMITS, STUDIO_PACKAGE_WORK, type AnyRouteDef } from '@nexgile/platform-client'
 import type { HandlerDef } from '../../../http/bind-routes.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { createPackagePlaces, needPlace, READS_PACKAGES, WAIT_MS, withPlaces, type PackagePlaces, type PlaceOf } from '../places.ts'
@@ -120,7 +120,10 @@ describe('places for requests that read whole packages', () => {
 
   test('the browser waits for the longest wait and the longest work of each of these routes, and gives up after 15 seconds on every other one (#1673)', () => {
     const studio = Object.entries(ROUTES as Record<string, AnyRouteDef>).filter(([id]) => id.startsWith('studio.'))
-    expect(studio.filter(([, route]) => route.answerSeconds !== undefined).map(([id]) => id).sort()).toEqual([...READS_PACKAGES].sort())
+    // it reads no package and waits for a server outside, so it takes no place and has a limit of its own (CNX-12)
+    const waitsOutside = { 'studio.map.serviceFile': STUDIO_MAP_LIMITS.serviceFileSeconds }
+    expect(studio.filter(([, route]) => route.answerSeconds !== undefined).map(([id]) => id).sort()).toEqual([...READS_PACKAGES, ...Object.keys(waitsOutside)].sort())
+    for (const [id, seconds] of Object.entries(waitsOutside)) expect([id, (ROUTES as Record<string, AnyRouteDef>)[id]?.answerSeconds]).toEqual([id, seconds + 5])
     for (const id of READS_PACKAGES) expect([id, (ROUTES as Record<string, AnyRouteDef>)[id]?.answerSeconds]).toEqual([id, STUDIO_PACKAGE_WORK.answerSeconds])
     // what is left is for the save after the work; many proxies close a connection that says nothing for 60 seconds, that of Fly.io too
     expect(STUDIO_PACKAGE_WORK.answerSeconds * 1000).toBeGreaterThan(WAIT_MS + TIMEOUT_MS + 10_000)

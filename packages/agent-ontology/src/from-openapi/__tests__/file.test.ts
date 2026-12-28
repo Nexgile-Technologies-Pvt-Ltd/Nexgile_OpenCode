@@ -1,12 +1,39 @@
 /** Reading a file: JSON and YAML, versions, broken and hostile files, and references. */
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { processorTime } from '../../__tests__/processor-time.ts'
-import { follow, MOST_CHARACTERS, MOST_CHARACTERS_OF_YAML, partOf, readApiFile, type Fields } from '../file.ts'
+import { follow, MOST_CHARACTERS, MOST_CHARACTERS_OF_YAML, partOf, readApiFile, textOfFile, type Fields } from '../file.ts'
 import { draftFromOpenApi, operationsIn } from '../index.ts'
 import { answers, at, draftsOf, fileOf, group, json, pointsOf, problemsOf, READ_AT, ref } from './api.ts'
 
 const text = { type: 'string' }
 const code = (file: string) => { const read = readApiFile(file); return read.ok ? read.file.version : read.code }
+
+describe('the text in the bytes of a file', () => {
+  const bytes = (...given: (string | number[])[]) => Uint8Array.from(given.flatMap((one) => (typeof one === 'string' ? [...new TextEncoder().encode(one)] : one)))
+  const wide = (words: string, isLittle: boolean) => [...words].flatMap((letter) => { const code = letter.charCodeAt(0); return isLittle ? [code & 255, code >> 8] : [code >> 8, code & 255] })
+  const says = 'title: Größe in €'
+
+  test.each([
+    ['UTF-8', bytes(says)],
+    ['UTF-8 with a mark in front', bytes([0xef, 0xbb, 0xbf], says)],
+    ['UTF-16 of Windows', bytes([0xff, 0xfe], wide(says, true))],
+    ['UTF-16 the other way round', bytes([0xfe, 0xff], wide(says, false))],
+    ['the letters of Western Europe', bytes('title: Gr', [0xf6, 0xdf], 'e in ', [0x80])],
+  ])('%s', (_form, given) => { expect(textOfFile(given)).toBe(says) })
+
+  test('an empty file is an empty text, and tabs and line ends stay', () => {
+    expect(textOfFile(bytes())).toBe('')
+    expect(textOfFile(bytes('a:\r\n\tb\f\n'))).toBe('a:\r\n\tb\f\n')
+  })
+
+  test.each([
+    ['a picture', bytes([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])],
+    ['a packed file', bytes('PK', [3, 4, 20, 0, 0, 0, 8, 0])],
+    ['a text with a zero', bytes('{"openapi":"3.1.0"}', [0])],
+    ['half a letter of UTF-16', bytes([0xff, 0xfe, 0x7b, 0, 0x22])],
+    ['UTF-16 without its mark', bytes(wide('{}', true))],
+  ])('%s is none', (_what, given) => { expect(textOfFile(given)).toBeNull() })
+})
 
 describe('which files can be read', () => {
   test('OpenAPI 3.0 and 3.1, as JSON and as YAML, also with a mark of the byte order in front', () => {

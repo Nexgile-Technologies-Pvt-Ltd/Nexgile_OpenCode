@@ -142,6 +142,20 @@ export async function readEntries(tx: OrgTx, projectId: string, keys: readonly S
   return rows.map(fromRow)
 }
 
+const nameOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null)
+
+/** Every entry whose first source is this one: what it is called, and where it stands there. */
+export async function entriesOfSource(tx: OrgTx, projectId: string, { kind, ref }: Pick<Source, 'kind' | 'ref'>): Promise<Array<StudioMapKey & { title: string; state: StudioMapState; place: string | null; connection: string | null }>> {
+  const rows = await tx.named('studio.map.of_source')<{ kind: EntryKind; id: string; title: string; state: StudioMapState; source: unknown; connection: unknown }>`
+    select e.kind, e.entry_id as id, e.title, e.state, e.content->'source' as source, e.content->'connection' as connection
+    from studio_map_entries e where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and ${clip(`${kind} ${ref}`, 1_100)} = any(e.sources)
+    order by e.kind, e.entry_id`
+  return rows.flatMap(({ source, connection, ...row }) => {
+    const first = (Array.isArray(source) ? source[0] : source) as Partial<Source> | null
+    return first?.kind === kind && first.ref === ref ? [{ ...row, place: nameOrNull(first.place), connection: nameOrNull(connection) }] : []
+  })
+}
+
 /** What a caller writes: the revision counts up by itself. `restart`: what people approved before does not count any more. */
 export type NewRow = Omit<MapRow, 'revision' | 'digest' | 'updatedAt' | 'countsFrom'> & { restart?: true }
 

@@ -18,6 +18,9 @@
  * POST   /entries/:kind/:entryId        studio.map.decide     studio.entry.approve
  * POST   /approvals                     studio.map.approve    studio.entry.approve
  * POST   /drafts                        studio.map.drafts     studio.package.edit
+ * POST   /drafts/compare                studio.map.compare    studio.package.edit    what `/drafts` would do; it changes nothing (CNX-12)
+ * GET    /source                        studio.map.source     studio.project.view    the entries of one service (CNX-12)
+ * POST   /service-file                  studio.map.serviceFile studio.package.edit   reads the file of a service at an address (CNX-12)
  * POST   /checks                        studio.map.checks     studio.package.edit
  */
 import { z } from 'zod'
@@ -49,6 +52,9 @@ export const STUDIO_MAP_LIMITS = {
   /** What is wrong with an entry, and what changed in it, in one answer. */
   problems: 100,
   changes: 500,
+  /** The file of a service that is read at an address, and how long its host may take. A larger one can be chosen as a file. */
+  serviceFileBytes: 10 * 1024 * 1024,
+  serviceFileSeconds: 20,
 } as const
 const L = STUDIO_MAP_LIMITS
 
@@ -317,6 +323,10 @@ export type StudioMapApproved = z.infer<typeof StudioMapApproved>
 const ProgramName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
 const DraftPoint = StudioMapPoint.extend({ code: z.string().max(100), field: z.string().max(300).optional(), text: z.string().max(4_000), reason: z.string().max(4_000).optional() })
 const DraftContent = z.looseObject({ id: z.string().max(200).optional(), title: z.string().max(400) })
+const DraftEntries = z
+  .array(z.strictObject({ kind: z.enum(STUDIO_MAP_KINDS), content: DraftContent, open: z.array(DraftPoint).max(L.points).optional() }))
+  .min(1)
+  .max(L.entries)
 
 /**
  * What a program found, such as `draft-map` in a database of the customer. Only the words of each entry count: whoever sends a file that
@@ -324,6 +334,9 @@ const DraftContent = z.looseObject({ id: z.string().max(200).optional(), title: 
  *
  * `owner` and `valid` are what the person says once for all of them, because no program can know it. They fill what an entry does not say
  * itself, also in drafts of a program that are there already. An entry that a person wrote or approved keeps its own.
+ *
+ * `only`: places in `entries`, counted from 0, when a person takes over one after the other. The new entries that these name come along, for
+ * example the object of an action. The others change nothing.
  */
 export const StudioMapDrafts = z.strictObject({
   from: ProgramName,
@@ -334,11 +347,9 @@ export const StudioMapDrafts = z.strictObject({
     .strictObject({ from: z.iso.date(), until: z.iso.date().nullable() })
     .refine(({ from, until }) => until === null || from <= until, { message: 'The last day is before the first day.', path: ['until'] })
     .optional(),
-  entries: z
-    .array(z.strictObject({ kind: z.enum(STUDIO_MAP_KINDS), content: DraftContent, open: z.array(DraftPoint).max(L.points).optional() }))
-    .min(1)
-    .max(L.entries),
-})
+  entries: DraftEntries,
+  only: z.array(z.number().int().min(0)).min(1).max(L.entries).optional(),
+}).refine(({ entries, only }) => only === undefined || only.every((place) => place < entries.length), { message: '`only` names a place that `entries` does not have.', path: ['only'] })
 export type StudioMapDrafts = z.input<typeof StudioMapDrafts>
 export const StudioMapDrafted = z.strictObject({
   added: Count,
@@ -356,6 +367,65 @@ export const StudioMapDrafted = z.strictObject({
   sameNames: z.array(z.strictObject({ kind: z.enum(STUDIO_MAP_KINDS), name: z.string(), ids: z.array(z.string()).max(20) })).max(50),
 })
 export type StudioMapDrafted = z.infer<typeof StudioMapDrafted>
+
+/** The drafts of a program, to see what they would change before somebody takes them over. */
+export const StudioMapCompare = z.strictObject({ from: ProgramName, entries: DraftEntries })
+export type StudioMapCompare = z.input<typeof StudioMapCompare>
+/** What becomes of a draft, in the words of `StudioMapDrafted`. */
+export const STUDIO_MAP_BECOMES = ['added', 'updated', 'proposed', 'unchanged', 'stayRemoved'] as const
+export type StudioMapBecomes = (typeof STUDIO_MAP_BECOMES)[number]
+export const StudioMapCompared = z.strictObject({
+  /** Those without a source, or with a value that no entry can have, are not there. */
+  entries: z.array(StudioMapKey.extend({
+    /** Its place in the list that was sent, for `only`. */
+    at: Count,
+    /** Of the entry that is there. Of a new one, what it would be called. */
+    title: z.string(),
+    becomes: z.enum(STUDIO_MAP_BECOMES),
+    /** Null for a new one. */
+    state: z.enum(STUDIO_MAP_STATES).nullable(),
+    /** What is different from what the entry says now. */
+    changes: z.array(StudioMapChange).max(L.changes),
+    /** The new ones that come along with it: their places in the list. */
+    brings: z.array(Count),
+  })).max(L.entries),
+})
+export type StudioMapCompared = z.infer<typeof StudioMapCompared>
+
+/** Every entry that came from one service, also those that somebody took out. */
+export const StudioMapSourceQuery = z.strictObject({ /** How the map names the service: `ledgerly`. */ ref: z.string().min(1).max(1_000) })
+export const StudioMapSourceEntries = z.strictObject({
+  entries: z.array(StudioMapKey.extend({
+    title: z.string(),
+    state: z.enum(STUDIO_MAP_STATES),
+    /** Where it stands in the file of the service: `POST /refunds`. */
+    place: z.string().nullable(),
+    /** The connection of a read or an action. */
+    connection: z.string().nullable(),
+  })),
+})
+export type StudioMapSourceEntries = z.infer<typeof StudioMapSourceEntries>
+
+/** The file of a service at an address. The service of Studio reads it, because a page may not. Nothing of it is kept. */
+export const StudioServiceFileRead = z.strictObject({ address: z.string().trim().min(1).max(2_000) })
+export type StudioServiceFileRead = z.input<typeof StudioServiceFileRead>
+export const StudioServiceFile = z.strictObject({ /** The last part of the address: `ledgerly.yaml`. */ name: z.string(), text: z.string() })
+export type StudioServiceFile = z.infer<typeof StudioServiceFile>
+/** Why the file at an address was not read. */
+export const STUDIO_SERVICE_FILE_REFUSALS = [
+  'no_address', 'not_https',
+  /** A name with a password, or a parameter that is a key. It would stand in the lists of every program between here and there. */
+  'key_in_address',
+  /** The host is inside a network. The service of Studio never asks one. */
+  'inside', 'no_such_host', 'wants_sign_in', 'web_page', 'not_there',
+  /** Another status than 200: `status` says which. */
+  'other_answer',
+  'too_large', 'too_slow', 'too_many_hops', 'no_answer', 'not_text',
+] as const
+export type StudioServiceFileRefusal = (typeof STUDIO_SERVICE_FILE_REFUSALS)[number]
+/** `details` of 409 `conflict`. */
+export const StudioServiceFileProblem = z.strictObject({ reason: z.enum(STUDIO_SERVICE_FILE_REFUSALS), status: z.number().int().optional() })
+export type StudioServiceFileProblem = z.infer<typeof StudioServiceFileProblem>
 
 const CheckResult = z.strictObject({ name: z.string().min(1).max(100), outcome: z.enum(['passed', 'failed', 'not_run']), note: z.string().max(L.checkNote).optional() })
 
@@ -421,5 +491,8 @@ export const STUDIO_MAP_ROUTES = {
   }),
   'studio.map.approve': defineRoute({ ...own, id: 'studio.map.approve', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${MAP}/approvals`, params: ofProject, body: StudioMapApprove, response: StudioMapApproved, idempotency: 'supported' }),
   'studio.map.drafts': defineRoute({ ...own, id: 'studio.map.drafts', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${MAP}/drafts`, params: ofProject, body: StudioMapDrafts, response: StudioMapDrafted, idempotency: 'supported', maxBodyBytes: L.draftBytes }),
+  'studio.map.compare': defineRoute({ ...own, id: 'studio.map.compare', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${MAP}/drafts/compare`, params: ofProject, body: StudioMapCompare, response: StudioMapCompared, maxBodyBytes: L.draftBytes }),
+  'studio.map.source': defineRoute({ ...own, id: 'studio.map.source', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${MAP}/source`, params: ofProject, query: StudioMapSourceQuery, response: StudioMapSourceEntries }),
+  'studio.map.serviceFile': defineRoute({ ...own, id: 'studio.map.serviceFile', answerSeconds: L.serviceFileSeconds + 5, method: 'POST', path: `${MAP}/service-file`, params: ofProject, body: StudioServiceFileRead, response: StudioServiceFile }),
   'studio.map.checks': defineRoute({ ...own, id: 'studio.map.checks', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${MAP}/checks`, params: ofProject, body: StudioMapChecks, response: StudioMapChecked, idempotency: 'supported', maxBodyBytes: L.draftBytes }),
 } as const

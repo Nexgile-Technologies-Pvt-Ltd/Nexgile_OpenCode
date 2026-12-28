@@ -1490,13 +1490,16 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.home.get` (GET /api/v1/orgs/:orgId/studio) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-1 |
 | `studio.map.approve` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/approvals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.checks` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/checks) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
+| `studio.map.compare` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/drafts/compare) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.decide` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/entries/:kind/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.drafts` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/drafts) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/entries/:kind/:entryId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.history` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/entries/:kind/:entryId/history) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.reviewers` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/reviewers) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
+| `studio.map.serviceFile` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/service-file) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.settings` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId/map) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
+| `studio.map.source` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/source) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.progress.list` (GET /api/v1/orgs/:orgId/studio/progress) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | STU-1 |
 | `studio.projects.bringBack` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/bring-back) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.projects.create` (POST /api/v1/orgs/:orgId/studio/projects) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
@@ -1815,6 +1818,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.assistant.start` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
 | A request body of `studio.documents.read` | request | 20 MiB | — | 413 `payload_too_large` | #1765 |
 | A request body of `studio.map.checks` | request | 32 MiB | — | 413 `payload_too_large` | ONT-6 |
+| A request body of `studio.map.compare` | request | 32 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.map.decide` | request | 2 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.map.drafts` | request | 32 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.projects.create` | request | 32 MiB | — | 413 `payload_too_large` | STU-2 |

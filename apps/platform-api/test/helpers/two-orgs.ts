@@ -48,11 +48,12 @@ import { registerAttachmentResolver, specAttachmentHooks } from '../../src/specs
 import { registerWorkItemResolver } from '../../src/specs/work-items/records.ts'
 import { registerVersionResolver } from '../../src/specs/versions/store.ts'
 import { registerExportResolver, registerImportResolver } from '../../src/specs/repo-sync/store.ts'
+import { serviceFilesNetwork } from './service-files.ts'
 import { TestWorkspaces } from './test-workspace-grants.ts'
 
 export const BASE = 'http://localhost:8080'
 const CLIENT_SECRET = 'orgs-integration-secret'
-const STUDIO_OPEN = FLAGS.map((flag) => (flag.key === 'studio.enabled' ? { ...flag, defaultOn: true } : flag))
+const STUDIO_OPEN = FLAGS.map((flag) => (flag.key.startsWith('studio.') ? { ...flag, defaultOn: true } : flag))
 
 export interface Answer {
   status: number
@@ -187,8 +188,10 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
         db: t.db,
         now: () => clock.now,
         rateLimitStore: new MemoryRateLimitStore({ cleanupIntervalMs: 0, now: () => clock.now }),
-        // Every switch as it is without a rule, but Studio open: its flag is off by default (STU-1)
+        // Every switch as it is without a rule, but Studio open with its new parts: their flags are off by default (STU-1, plan #1959)
         flags: new FlagService({ env: 'test', source: dbFlagSource(t.db), logger: auditLog.logger, now: () => clock.now, definitions: STUDIO_OPEN }),
+        // CNX-12: no test asks a host of the internet
+        serviceFiles: serviceFilesNetwork(),
         // audit_events rows, as main.ts writes them
         audit: auditSinkHook(createAuditSink({ db: t.db, env: 'test' }), auditLog.logger),
         // SGN-2: guests as the service lets them in, by the switch and with the audit row of what they read

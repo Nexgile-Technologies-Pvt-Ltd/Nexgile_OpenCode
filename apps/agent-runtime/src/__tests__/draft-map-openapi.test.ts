@@ -91,6 +91,14 @@ test('a mistake ends with 2 and a sentence, and writes nothing', async () => {
   expect(existsSync(out)).toBe(false)
 })
 
+test('reads a file that Windows wrote as UTF-16, and refuses a picture', async () => {
+  const [, ...before] = (await draft('--openapi', file)).said
+  writeFileSync(file, Buffer.from(`\uFEFF${readFileSync(file, 'utf8')}`, 'utf16le'))
+  expect((await draft('--openapi', file)).said.slice(1)).toEqual(before)
+  writeFileSync(file, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]))
+  expect(await draft('--openapi', file)).toEqual({ code: 2, said: [], err: `${file} is no text. Give the file that describes the service, as JSON or YAML.` })
+})
+
 test('a file that is no map is not overwritten', async () => {
   writeFileSync(out, 'my notes')
   expect(await draft('--openapi', file, '--operations', '*', '--connection', 'ledgerly', '--out', out)).toEqual({ code: 2, said: [], err: `${out} is there and is no business map. It was not changed. Name another file with --out.` })

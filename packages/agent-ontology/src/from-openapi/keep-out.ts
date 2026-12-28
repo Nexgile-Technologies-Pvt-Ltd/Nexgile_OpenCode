@@ -47,3 +47,14 @@ export const chancePlaces = (text: string): [from: number, to: number][] =>
 
 /** Whether a value holds a secret, whatever its name is. */
 export const holdsSecret = (value: string): boolean => value.length > 100_000 || secretPlaces(value).length > 0 || chancePlaces(value).length > 0
+
+/**
+ * Whether an address holds a key: a password before the host, or a parameter that is one, also behind "#". A long number that somebody made by chance is none,
+ * because the address of a file often names its version that way.
+ */
+export function keyInAddress(address: string): boolean {
+  let url: URL
+  try { url = new URL(address.trim()) } catch { return secretPlaces(address).length > 0 }
+  const parameters = [...url.searchParams, ...new URLSearchParams(url.hash.slice(1))]
+  return url.username !== '' || url.password !== '' || parameters.some(([name, value]) => value !== '' && isSecretName(name)) || secretPlaces(address).length > 0
+}

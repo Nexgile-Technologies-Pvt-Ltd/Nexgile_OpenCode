@@ -65,6 +65,16 @@ describe('drafts from a service', () => {
     expect(new Set(later.json.findings.map(({ file }: { file: string }) => file).filter((file: string) => file.includes('ontology/')))).toEqual(new Set(['shop/ontology/actions/create-refund.yaml']))
   })
 
+  test('reads a file that Windows wrote as UTF-16, and refuses a picture', async () => {
+    const before = await draft()
+    writeFileSync(join(cwd, 'ledgerly.json'), Buffer.from(`\uFEFF${read('ledgerly.json')}`, 'utf16le'))
+    expect(await draft()).toEqual(before)
+    writeFileSync(join(cwd, 'ledgerly.json'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]))
+    const { exit, error } = await draft()
+    expect(exit).not.toBe(0)
+    expect(error).toContain('ledgerly.json: This is no text. Give the file that describes the service, as JSON or YAML.')
+  })
+
   test('only what was chosen, with stars. A pattern that fits nothing is a mistake', async () => {
     const { json } = await draft('--choose', 'GET /refunds*', '--connection', 'ledgerly', '--json')
     expect(json.added.sort()).toEqual(['object/refund', 'read/get-refund', 'read/list-refunds'])

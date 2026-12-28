@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { mergeDrafts } from '@nexgile/agent-ontology/entry'
-import { draftFromOpenApi, nameOfFile, operationsIn, sayTaken, type Operation } from '@nexgile/agent-ontology/from-openapi'
+import { draftFromOpenApi, nameOfFile, operationsIn, sayTaken, textOfFile, type Operation } from '@nexgile/agent-ontology/from-openapi'
 import { idProblem } from '@nexgile/agent-spec/schema'
 import { count, number, readMap, sayReport, WrongCall, writeWhole } from './draft-map-file.ts'
 import type { Output } from './main.ts'
@@ -83,11 +83,15 @@ function readOptions(args: string[]): Options {
 }
 
 function readText(path: string): string {
+  let bytes: Buffer
   try {
-    return readFileSync(path, 'utf8')
+    bytes = readFileSync(path)
   } catch (error) {
     throw new WrongCall(`${path} cannot be read (${(error as { code?: string }).code ?? 'unknown'}).`)
   }
+  const text = textOfFile(bytes)
+  if (text === null) throw new WrongCall(`${path} is no text. Give the file that describes the service, as JSON or YAML.`)
+  return text
 }
 
 /** A star stands for any letters, also for "/". A pattern that fits nothing is a mistake. */

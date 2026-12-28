@@ -2549,6 +2549,17 @@ export const FLAGS = [
     expires: '2027-06-20',
     gates: { routes: STUDIO_ROUTE_IDS },
   },
+  {
+    key: 'studio.gaps.cnx',
+    description:
+      'New ways to connect systems in Studio (epic CNX #1966, plan #1959): a service is taken into the business map on a page, from a file, an address or a pasted command. Off by default until the test walk of the epic; it is turned on for one organisation at a time.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-28',
+    expires: '2027-06-25',
+    gates: { routes: ['studio.map.serviceFile', 'studio.map.source', 'studio.map.compare'] },
+  },
 ] as const satisfies readonly FlagDefinition[]
 
 export type { FlagKey }

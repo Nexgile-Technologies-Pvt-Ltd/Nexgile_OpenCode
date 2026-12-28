@@ -11,8 +11,8 @@ import { contentText, contentTextOrNull, textDigest } from './canonical.ts'
 import { changeContent, newEntry } from './change.ts'
 import { entryKey, keyOf, type Actor, type BusinessMap, type EntryContent, type EntryFields, type MapEntry, type Proposal } from './entry.ts'
 import { freeId, idFrom, sameNames, takenIds } from './map.ts'
-import type { OpenPoint } from './open.ts'
-import { followIds, followIdsInPoints, type IdOf } from './references.ts'
+import { fieldOf, type OpenPoint } from './open.ts'
+import { followIds, followIdsInPoints, REFERENCES, type IdOf } from './references.ts'
 
 /**
  * One entry as a machine drafted it. Its id is a wish: the map gives it another one when it is taken, and what other finds of the same list
@@ -63,14 +63,21 @@ export function originOf(kind: EntryKind, content: { source?: Source | Source[] 
   return JSON.stringify([kind, first.kind, first.ref, first.place ?? '', first.kind === 'document' ? (first.quote ?? '') : ''])
 }
 
-/**
- * `standing` fills what the finds do not say: in new entries, and in drafts of the machine that nobody has touched. Said again with another
- * owner, those get the other one. An entry that a person wrote or approved keeps its own.
- */
-export async function mergeDrafts(existing: BusinessMap, found: readonly Find[], by: Extract<Actor, { kind: 'program' }>, at: string, standing: Standing = {}): Promise<{ map: BusinessMap; report: MergeReport }> {
-  const report: MergeReport = { added: [], updated: [], proposed: [], unchanged: [], stayRemoved: [], twice: [], withoutSource: 0, placed: [], sameNames: [] }
-  const entries = [...existing.entries]
-  const removed = [...existing.removed]
+type Program = Extract<Actor, { kind: 'program' }>
+
+/** Where each find belongs, and what the map calls it. Nothing is written yet. */
+interface Places {
+  placed: Placed[]
+  idOf: IdOf
+  twice: string[]
+  withoutSource: number
+  /** As `MergeReport.placed`. */
+  keys: (string | null)[]
+}
+
+function placesOf(existing: BusinessMap, found: readonly Find[]): Places {
+  const { entries, removed } = existing
+  const report: Places = { placed: [], idOf: () => undefined, twice: [], withoutSource: 0, keys: [] }
   const places = new Map<string, { list: 'entries' | 'removed'; index: number }>()
   const remember = (origin: string | undefined, place: { list: 'entries' | 'removed'; index: number }) => { if (origin !== undefined && !places.has(origin)) places.set(origin, place) }
   // An entry of a person has no `origin`, but it may name the same place as its source.
@@ -92,28 +99,70 @@ export async function mergeDrafts(existing: BusinessMap, found: readonly Find[],
   const heirs = heirsOf(wished, (base) => { const place = places.get(base); return place && (place.list === 'entries' ? { id: entries[place.index]!.content.id, lastFound: entries[place.index]!.lastFound } : removed[place.index]!) }, (apart) => places.has(apart))
 
   // First the place and the id of each find, because one find can name another one that comes later in the list.
-  const placed: Placed[] = []
+  const { placed } = report
   const keyAt = new Map<string, string | null>()
-  for (const { find, wish, base, text } of wished) {
-    if (base === null) { report.withoutSource++; report.placed.push(null); continue }
+  for (const [index, { find, wish, base, text }] of wished.entries()) {
+    if (base === null) { report.withoutSource++; report.keys.push(null); continue }
     const origin = heirs.get(base) === wish ? base : apartFrom(base, wish)
     const before = seen.get(origin)
-    if (before) { if (before.text !== text) report.twice.push(wish); report.placed.push(keyAt.get(origin) ?? null); continue }
+    if (before) { if (before.text !== text) report.twice.push(wish); report.keys.push(keyAt.get(origin) ?? null); continue }
     seen.set(origin, { wish, text })
     const place = places.get(origin)
     const id = place ? (place.list === 'entries' ? entries[place.index]!.content.id : removed[place.index]!.id) : freeId(wish, takenOf(find.kind))
     takenOf(find.kind).add(id)
-    placed.push({ find, wish, id, origin, text, place })
+    placed.push({ index, find, wish, id, origin, text, place })
     keyAt.set(origin, place?.list === 'removed' ? null : entryKey(find.kind, id))
-    report.placed.push(keyAt.get(origin)!)
+    report.keys.push(keyAt.get(origin)!)
   }
   const ids = new Map<string, string>()
   for (const { find, wish, id } of placed) if (!ids.has(entryKey(find.kind, wish))) ids.set(entryKey(find.kind, wish), id)
-  const idOf: IdOf = (kind, id) => ids.get(entryKey(kind, id))
+  return { ...report, idOf: (kind, id) => ids.get(entryKey(kind, id)) }
+}
 
-  for (const { find, id, origin, text, place } of placed) {
-    const content: EntryContent = followIds(find.kind, { ...find.content, id }, idOf)
-    const open = followIdsInPoints(find.kind, find.open ?? [], idOf)
+/** What the map would say with this find: with the ids of the map in the place of the wishes. */
+const saysNow = ({ find, id }: Placed, idOf: IdOf): { content: EntryContent; open: OpenPoint[] } => ({ content: followIds(find.kind, { ...find.content, id }, idOf), open: followIdsInPoints(find.kind, find.open ?? [], idOf) })
+
+/** The new finds that each find names, such as the object of an action: without them it would name something that the map does not have. */
+function newOnesNamedBy(placed: readonly Placed[]): (index: number) => number[] {
+  const byWish = new Map<string, Placed>()
+  for (const one of placed) { const key = entryKey(one.find.kind, one.wish); if (!byWish.has(key)) byWish.set(key, one) }
+  const byIndex = new Map(placed.map((one) => [one.index, one]))
+  return (index) => {
+    const { find } = byIndex.get(index) ?? {}
+    if (!find) return []
+    return [...new Set(REFERENCES[find.kind].flatMap(([field, to]) => {
+      const named = fieldOf(find.content as EntryContent, field)
+      const other = typeof named === 'string' ? byWish.get(entryKey(to, named)) : undefined
+      return other && !other.place && other.index !== index ? [other.index] : []
+    }))]
+  }
+}
+
+/** The chosen finds with the new ones that they name, and those that these name. */
+function withNamed(chosen: ReadonlySet<number>, namedBy: (index: number) => number[]): ReadonlySet<number> {
+  const all = new Set(chosen)
+  for (const index of all) for (const other of namedBy(index)) all.add(other)
+  return all
+}
+
+/**
+ * `standing` fills what the finds do not say: in new entries, and in drafts of the machine that nobody has touched. Said again with another
+ * owner, those get the other one. An entry that a person wrote or approved keeps its own.
+ *
+ * `only`: the places in the list of the finds that a person chose, when they take over one after the other. The new entries that these name
+ * come along. The others change nothing, but they have to be in the list, because the chosen ones name them.
+ */
+export async function mergeDrafts(existing: BusinessMap, found: readonly Find[], by: Program, at: string, standing: Standing = {}, only?: ReadonlySet<number>): Promise<{ map: BusinessMap; report: MergeReport }> {
+  const entries = [...existing.entries]
+  const removed = [...existing.removed]
+  const { placed, idOf, twice, withoutSource, keys } = placesOf(existing, found)
+  const report: MergeReport = { added: [], updated: [], proposed: [], unchanged: [], stayRemoved: [], twice, withoutSource, placed: keys, sameNames: [] }
+  const chosen = only && withNamed(only, newOnesNamedBy(placed))
+
+  for (const one of placed) {
+    const { index, find, id, origin, text, place } = one
+    if (chosen && !chosen.has(index)) { if (!place) keys[index] = null; continue }
+    const { content, open } = saysNow(one, idOf)
     if (!place) {
       entries.push(withOpen({ ...newEntry(find.kind, withStanding(content, standing), by, at), origin, lastFound: text }, open))
       report.added.push(entryKey(find.kind, id))
@@ -130,6 +179,36 @@ export async function mergeDrafts(existing: BusinessMap, found: readonly Find[],
   const map = { entries, removed }
   report.sameNames = sameNames(map)
   return { map, report }
+}
+
+export interface Compared {
+  /** What `mergeDrafts` would do with it. */
+  becomes: 'added' | 'updated' | 'proposed' | 'unchanged' | 'stayRemoved'
+  /** The entry that it belongs to, or what a new one would be called. */
+  id: string
+  /** Null for a new one. Of one that was taken out: what the machine found last is not kept, so null too. */
+  before: MapEntry | null
+  content: EntryContent
+  open: OpenPoint[]
+  /** Places in the list of the new finds that come along with it. */
+  with: number[]
+}
+
+/** What `mergeDrafts` would do with each find, for a person who decides first. Null: the find has no source, or came twice. Nothing changes. */
+export async function compareDrafts(existing: BusinessMap, found: readonly Find[], by: Program, at: string): Promise<(Compared | null)[]> {
+  const { placed, idOf } = placesOf(existing, found)
+  const namedBy = newOnesNamedBy(placed)
+  const result = found.map((): Compared | null => null)
+  for (const one of placed) {
+    const { index, id, origin, text, place } = one
+    const said = saysNow(one, idOf)
+    const more = [...withNamed(new Set([index]), namedBy)].filter((other) => other !== index)
+    if (!place || place.list === 'removed') { result[index] = { becomes: place ? 'stayRemoved' : 'added', id: place ? existing.removed[place.index]!.id : id, before: null, ...said, with: place ? [] : more }; continue }
+    const before = existing.entries[place.index]!
+    const { how } = await joined(before, { ...said, text, origin }, by, at, {})
+    result[index] = { becomes: how, id, before, content: withStanding(said.content, before.content), open: said.open, with: how === 'unchanged' ? [] : more }
+  }
+  return result
 }
 
 /** Two things can stand at one place, for example two rules on a page. Then the wished id tells them apart. */
@@ -163,6 +242,8 @@ function newsText({ source, ...content }: Find['content']): string {
 
 /** A find with its place in the map: `place` is where its entry is already, and `id` what the map calls it. */
 interface Placed {
+  /** Its place in the list of the finds. */
+  index: number
   find: Find
   wish: string
   id: string
