@@ -93,7 +93,7 @@ test('a mistake ends with 2 and a sentence, and writes nothing', async () => {
   expect(await wrong('--openapi', file, '--operations', '*', '--connection', 'ledgerly')).toBe('Say where to write the map: --out <file>')
   expect(await wrong('--openapi', file, '--operations', '*', '--connection', 'My Service', '--out', out)).toStartWith('--connection: An id has only small letters')
   expect(await wrong('--openapi', file, '--name', 'a\nb')).toStartWith('Give the description a name of one line')
-  for (const [text, says] of [['', 'This file is empty.'], ['{"swagger":"1.2"}', 'This file is written in version 1.2.'], ['[1]', 'This file does not describe a service: it is no OpenAPI file, no Postman collection, no WSDL file and no cURL command.'], ['<html>', 'This file does not describe a service: it is a web page.']] as const) {
+  for (const [text, says] of [['', 'This file is empty.'], ['{"swagger":"1.2"}', 'This file is written in version 1.2.'], ['[1]', 'This file does not describe a service: it is no OpenAPI file, no Postman collection, no WSDL file and no cURL command.'], ['<html>', 'This file is neither JSON nor YAML. It is a web page.']] as const) {
     writeFileSync(file, text)
     expect(await wrong('--openapi', file)).toStartWith(`${file}: ${says}`)
   }
