@@ -3,7 +3,8 @@
  *
  * - A Viewer forwards a customer's email with a screenshot: one message in the inbox, the Viewer's own, with the customer's words.
  * - What creates nothing: another sender, a forged one, somebody of another organisation or without the project, an address that
- *   was replaced or taken away, the 51st email of a day, one that says nothing, the switch, an archived project.
+ *   was replaced or taken away, the 51st email of a day, one that says nothing, the switch, an archived project, an organisation
+ *   that is suspended or deleted, too many in a minute. The metric says each time why.
  * - The address: who sees it and who changes it; that it is never the one for Knowledge, and an email to both comes to both.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
@@ -177,6 +178,14 @@ describe('a forwarded email', () => {
     expect(item.metadata).toEqual({ filesLeftOut: 4 })
   })
 
+  test('a file that says only that it is one is known by its ending, and nobody\'s address stands in a name', async () => {
+    const plain = 'application/octet-stream'
+    expect(await hand(P.editor.email, { attachments: [{ name: 'basket of ann@shop.test.png', type: plain, bytes: png(400, 300) }, { name: 'basket.exe', type: plain, bytes: png(400, 300) }] })).toEqual(TAKEN)
+    const item = await read((await list())[0]!.id)
+    expect(item.attachments.map((a) => [a.name, a.contentType])).toEqual([['basket of …@shop.test.png', 'image/png']])
+    expect(item.metadata).toEqual({ filesLeftOut: 1 })
+  })
+
   test('while the storage does not answer, the words are kept and the files are counted as left out', async () => {
     const down = { ...w.deps.objects, putFromServer: async () => { throw new ObjectStoreUnavailableError('putFromServer', 'objects', 'timeout') } } as unknown as typeof w.deps.objects
     const service = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.knowledge_mail', { enabled: true, percent: 100 }]])), logger: w.deps.logger })
@@ -189,10 +198,21 @@ describe('a forwarded email', () => {
 })
 
 describe('an email that leaves nothing', () => {
+  /** Why it was not taken, as the metric counts it. */
+  async function why(handed: () => Promise<unknown>): Promise<string[]> {
+    const reasons = ['unknown_address', 'switched_off', 'busy', 'not_a_member', 'may_not_add', 'over_day', 'no_words', 'known', 'stored']
+    const count = () => reasons.map((result) => app.deps.metrics.knowledgeMails.get({ result }))
+    const before = count()
+    await handed()
+    return count().flatMap((now, i) => (now > before[i]! ? [reasons[i]!] : []))
+  }
+
   test('from somebody who is no member, from another organisation, without the project, or forged', async () => {
     expect(await hand('ann@shop.test')).toEqual(REFUSED)
     expect(await hand(P.outsider.email)).toEqual(REFUSED)
     expect(await hand(P.stranger.email)).toEqual(REFUSED)
+    expect(await why(() => hand('ann@shop.test'))).toEqual(['not_a_member'])
+    expect(await why(() => hand(P.stranger.email))).toEqual(['may_not_add'])
     const domain = P.editor.email.split('@')[1]!
     expect(await hand(P.editor.email, {}, { fields: [resultsField({ spf: ['fail', domain], dkim: [['fail', domain]], dmarc: ['fail', domain] })] })).toEqual(REFUSED)
     expect(await hand(P.editor.email, {}, { fields: [] })).toEqual(REFUSED)
@@ -220,6 +240,23 @@ describe('an email that leaves nothing', () => {
     const third = (await make(P.editor)).body.mail.address as string
     await w.t.admin`update spec_projects set archived_at = now() where id = ${project}`
     expect(await hand(P.editor.email, {}, { to: third })).toEqual(REFUSED)
+    expect(await why(() => hand(P.editor.email, {}, { to: third }))).toEqual(['unknown_address'])
+  })
+
+  test('to an organisation that is suspended or deleted, and too many in one minute, which the mail server sends again', async () => {
+    await w.t.admin`update organizations set suspended_at = now(), suspended_reason = 'a test', suspended_by = 'test' where id = ${A}`
+    expect(await why(() => hand(P.editor.email))).toEqual(['unknown_address'])
+    await w.t.admin`update organizations set suspended_at = null, suspended_reason = null, suspended_by = null, deleted_at = now() where id = ${A}`
+    expect(await why(() => hand(P.editor.email))).toEqual(['unknown_address'])
+    await w.t.admin`update organizations set deleted_at = null where id = ${A}`
+    expect(await list()).toEqual([])
+
+    w.clock.now += 61_000
+    for (let i = 0; i < KNOWLEDGE_MAIL_LIMITS.perOrgMinute; i++) await app.deps.rateLimitStore.hit(`webhooks.mail:${A}`, KNOWLEDGE_MAIL_LIMITS.perOrgMinute, 60)
+    expect(await why(async () => expect(await hand(P.editor.email, {}, { id: '<later@mail.test>' })).toMatchObject({ taken: false }))).toEqual(['busy'])
+    w.clock.now += 61_000
+    expect(await hand(P.editor.email, {}, { id: '<later@mail.test>' })).toEqual(TAKEN)
+    expect((await list()).length).toBe(1)
   })
 
   test('that says nothing, and the 51st of a day', async () => {

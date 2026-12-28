@@ -120,7 +120,7 @@ test('a colour in the forms that people paste', () => {
 
 describe('heard from', () => {
   const heard = (o: Parameters<typeof sender>[0], now = NOW) => {
-    const answer = heardFrom(sender(o), now, 'en')
+    const answer = heardFrom(sender(o), now, 'en', 'just now')
     return answer && [said(answer.words), answer.isDevelopment]
   }
   test('the first message, the last one, a server that signs, and an address that was not kept', () => {
@@ -130,6 +130,10 @@ describe('heard from', () => {
     expect(heard({ firstHeardAt: '2027-01-10T11:58:00.000Z', lastHeardAt: at, lastHeardFrom: 'https://shop.example' })).toEqual(['Last message 2 minutes ago, from shop.example', false])
     expect(heard({ firstHeardAt: at, lastHeardAt: at, lastHeardFrom: 'signed' })).toEqual(['First message 2 minutes ago, from your server', false])
     expect(heard({ firstHeardAt: null, lastHeardAt: at, lastHeardFrom: null })).toEqual(['Last message 2 minutes ago', false])
+  })
+  test('a message of this moment', () => {
+    const at = '2027-01-14T11:59:40.000Z'
+    expect(heard({ firstHeardAt: at, lastHeardAt: at, lastHeardFrom: 'https://shop.example' })).toEqual(['First message just now, from shop.example', false])
   })
   test("one of somebody's own machine is marked", () => {
     const at = '2027-01-14T11:59:00.000Z'

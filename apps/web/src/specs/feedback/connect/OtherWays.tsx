@@ -9,13 +9,12 @@ import { API_TOKEN_SCOPES, type FeedbackAlarmAddress, type FeedbackMailAddressRe
 import { CreateTokenDialog } from '../../../account/tokens/CreateTokenDialog'
 import { TokenRevealDialog } from '../../../account/tokens/TokenRevealDialog'
 import type { CreatedToken } from '../../../account/tokens/token-form'
-import { formatDate, formatDateTime } from '../../../format'
+import { formatDate } from '../../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { serverNow } from '../../../server-clock'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
 import { ToldValue, ToldValues } from '../../../settings/components/ToldValues'
 import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
-import { relativeTime } from '../../../cloud/agents/relative-time'
 import { codeOf } from '../../../shell/errors'
 import { useFlag } from '../../../shell/flags'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
@@ -29,7 +28,7 @@ import { FeedbackFormSettings } from '../FeedbackFormSettings'
 import { feedbackProblem, type FeedbackProblem } from '../model'
 import { FeedbackProblemNotice } from '../parts'
 import { copyWhenThere } from './copy'
-import type { Part, Words } from './model'
+import { agoOf, type Part, type Words } from './model'
 import { Card, Chip, CodeBlock, CopyButton, SMALL_BUTTON, Way } from './parts'
 
 /** Whether an alarm or a message came is not told to an open page, so it asks this often. */
@@ -107,7 +106,7 @@ function AlarmsHeard({ address }: { address: FeedbackAlarmAddress }) {
   const { t, i18n } = useTranslation()
   const at = address.lastHeardAt!
   const tool = address.lastHeardFrom && ALARM_TOOL_NAMES[address.lastHeardFrom]
-  const when = relativeTime(at, serverNow(), i18n.language) ?? formatDateTime(at)
+  const when = agoOf(at, serverNow(), i18n.language, t('specs.feedback.desk.live.justNow'))
   return <span data-connect-alarms-heard="">{tool ? t('specs.feedback.connect.alarms.heardFrom', { when, tool }) : t('specs.feedback.connect.alarms.heard', { when })}</span>
 }
 

@@ -82,7 +82,7 @@ export function TwoLines(props: TwoLinesProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const { sender, tests, now, busy, mayChange } = props
-  const heard = sender && heardFrom(sender, now, i18n.language)
+  const heard = sender && heardFrom(sender, now, i18n.language, t('specs.feedback.desk.live.justNow'))
   const needsAddress = mayChange && (sender?.addresses.length ?? 0) === 0
   const press = (what: NonNullable<TwoLinesProps['busy']>) => ({ className: SMALL_BUTTON, disabled: busy === what, 'aria-busy': busy === what || undefined })
   return (

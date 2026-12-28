@@ -450,6 +450,12 @@ test('BTN-3: the other ways in: an alarm, a key that may only send, the page of 
   expect(await forwardMail(EDITOR, to, 'To the old one', { text: 'Too late.' })).toBe(false)
 
   expect(new Map((await p.items()).map(({ title, source }) => [title, source]))).toEqual(new Map([['Where is my order?', 'email'], ['The basket is empty', 'api'], ['Payment service: 38 timeouts in 10 minutes', 'alarm']]))
+
+  // a deployment that takes no emails offers none
+  await editor.route('**/feedback-mail', (route) => route.fulfill({ json: { available: false, mail: null } }))
+  await reloadShown(editor, team, way(editor, 'alarms'))
+  await expect(way(editor, 'form').getByText(words('ways.on'), { exact: true })).toBeVisible()
+  await expect(way(editor, 'email')).toHaveCount(0)
 })
 
 test('BTN-3: a Viewer sees the ways without a key; another organisation sees nothing; without the new screens the settings of before are there', async ({ browser, specsTeam }) => {
