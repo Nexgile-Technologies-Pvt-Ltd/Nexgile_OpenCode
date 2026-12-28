@@ -47,7 +47,7 @@ export function Choices({ field, label, hint, error, children }: FieldProps & { 
 const saidOf = (id: string, hint: string | undefined, error: ReactNode): string | undefined => [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
 const Hint = ({ id, text }: { id: string; text: string | undefined }) =>
   text ? (
-    <p id={`${id}-hint`} className="mb-1 text-label text-secondary">
+    <p id={`${id}-hint`} className="mb-1 text-label text-secondary wrap-anywhere">
       {text}
     </p>
   ) : null

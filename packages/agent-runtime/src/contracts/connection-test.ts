@@ -87,10 +87,8 @@ export const saidYes = (message: string, facts: Pick<Said, 'ms' | 'count'> = {})
 export const saidNo = ({ code, message }: { code: string; message: string }): Said => ({ state: 'no', code, message })
 export const notTested = (message: string, code?: string): Said => ({ state: 'not_tested', message, ...(code !== undefined && { code }) })
 
-const day = (at: Date): string => `${at.toISOString().slice(0, 16).replace('T', ' ')} UTC`
-
-/** What the line about the sign-in says when the new secret is refused, and another one goes on beside it. */
-export function withOldOne(said: Said, old: OldOne): Said {
-  const until = old.until === null ? '' : ` It goes on until ${day(old.until)}.`
-  return { ...said, message: `${said.message} ${old.works ? `The one before still works, so agents go on with it.${until}` : 'The one before is refused, too.'}` }
-}
+/** What the line about the sign-in says when the new secret is refused, and another one goes on beside it. Until when stands in `old`: a page says it in the time of the area. */
+export const withOldOne = (said: Said, { works }: OldOne): Said => ({
+  ...said,
+  message: `${said.message} ${works ? 'The one before still works, so agents go on with it.' : 'The one before is refused, too.'}`,
+})

@@ -47,7 +47,7 @@ describe.each(Object.entries(WAYS))('%s', (_, way) => {
     const beside = open(wrong, {}, { value: way.secret, until })
     const result = await beside.connector.test(ONE)
     expect([result.ok, result.old]).toEqual([false, { works: true, until }])
-    expect(wordsOf(result, 'sign_in')).toEndWith('The one before still works, so agents go on with it. It goes on until 2027-01-05 08:30 UTC.')
+    expect(wordsOf(result, 'sign_in')).toEndWith('The one before still works, so agents go on with it.')
     const none = await open(wrong, {}, { value: `${wrong}2`, until }).connector.test(ONE)
     expect([none.old, wordsOf(none, 'sign_in').endsWith('The one before is refused, too.')]).toEqual([{ works: false, until }, true])
     expect(JSON.stringify([refused, result, none])).not.toContain('MARKER')

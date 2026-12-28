@@ -33,6 +33,8 @@ export function standingOf(one: Listed, now: number): Standing {
   const { pausedAt, ready, lastTest = null, isOfPeople } = one
   if (pausedAt !== null) return { tone: 'none', words: 'connect.state.paused' }
   const account = ready ? stateOfReady({ pausedAt, ready }) : null
+  // without a consent there is nothing that could have ended: the system does not take the key
+  if (account === 'over' && ready!.account === null) return { tone: 'bad', words: 'connect.state.refused' }
   if (account === 'over' || account === 'taken_back') return { tone: 'bad', words: account === 'over' ? 'connect.state.over' : 'connect.state.takenBack' }
   if (account === 'waits' && ready!.way === 'area') return { tone: 'info', words: 'connect.state.noAccount' }
   if (lacksSecret(one)) return { tone: 'info', words: 'connect.state.noSecret' }

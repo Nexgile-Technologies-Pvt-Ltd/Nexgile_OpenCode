@@ -1,6 +1,7 @@
 /** `connections/new-database`: a further database that agents may read. The cards say which there are, and the form of the chosen one stands below (docs/agents/databases.md). */
 import { type ReactNode, useMemo } from 'react'
 import type { Answer } from '../../api/client.ts'
+import { useTaken } from '../../connections/names.ts'
 import { formOf } from '../../http-services/form.ts'
 import type { ConsolePageProps } from '../../pages/index.ts'
 import { useSettings } from '../../settings/pages/state.ts'
@@ -27,6 +28,7 @@ export function NewDatabase({ area, me, above }: Pick<ConsolePageProps, 'area' |
   const asked = address.query().get('system')
   const form = useMemo(() => (forms.data && asked !== null ? formFor(forms.data, asked) : null), [forms.data, asked])
   const { known, settings, proposals } = useSettings(area, me, () => {})
+  const taken = useTaken(area.id, settings)
   const choose = (system: string): void => address.go(databasePath(area.id, null, system), { replace: true })
   const card = cards.find(({ systems }) => asked !== null && systems.includes(asked))
   return (
@@ -45,6 +47,7 @@ export function NewDatabase({ area, me, above }: Pick<ConsolePageProps, 'area' |
             held={null}
             name={null}
             settings={settings}
+            taken={taken}
             proposals={proposals}
             at={known.at}
             refresh={() => void known.refresh()}

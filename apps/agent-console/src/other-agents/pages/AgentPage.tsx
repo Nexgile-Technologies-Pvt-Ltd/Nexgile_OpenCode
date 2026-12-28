@@ -1,5 +1,6 @@
 /** `connections/a2a/<name>`: one agent of another platform that is saved. Administrators change it here; everybody else sees what holds, and what its card says now. */
 import { type ReactNode, useEffect, useState } from 'react'
+import { useWithChanges } from '../../connections/pages/ChangesStrip.tsx'
 import { SecretTimes } from '../../connections/pages/SecretTimes.tsx'
 import { ReadPage, SavedPage, Shown } from '../../http-services/pages/SavedPage.tsx'
 import { CertificateLine } from '../../http-services/pages/Secret.tsx'
@@ -19,7 +20,7 @@ type Props = Pick<ConsolePageProps, 'area' | 'me'> & { name: string; all: Asked<
 
 export function SavedAgent({ area, me, name, all, above }: Props) {
   const { t } = useTexts()
-  const known = useAnswer('other_agents.get', { params: { area: area.id, connection: name } })
+  const known = useWithChanges(area.id, name, useAnswer('other_agents.get', { params: { area: area.id, connection: name } }))
   return (
     <SavedPage area={area} me={me} name={name} known={known} above={above} about={t('connect.kind.a2a')} list={agentsPath(area.id)}>
       {(data, now) =>

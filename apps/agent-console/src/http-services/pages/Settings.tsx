@@ -26,7 +26,13 @@ export function SettingsShown({ held: { settings, test }, words = OF_SERVICE }: 
     const known = typeof value === 'string' ? choiceWords(place, value) : null
     if (known) return t(known)
     if (Array.isArray(value)) return value.map(String).join(', ')
-    return isObject(value) ? Object.entries(value).map(([name, one]) => `${name}: ${claimText(one)}`).join('\n') : String(value)
+    return isObject(value) ? Object.entries(value).map(([name, one]) => entryOf(place, name, one)).join('\n') : String(value)
+  }
+  /** One line for each entry. A claim is shown as it goes into the token; everything else in words, such as a function with its secrets. */
+  const entryOf = (place: string, name: string, one: unknown): string => {
+    if (place.endsWith('claims')) return `${name}: ${claimText(one)}`
+    if (!isObject(one)) return `${name}: ${textOf(`${place}.${name}`, one)}`
+    return [name, ...Object.entries(one).map(([part, value]) => `${labelIn(t, words.field(`${place}.${part}`), part)}: ${textOf(`${place}.${part}`, value)}`)].join('. ')
   }
   const line = ([place, value]: [string, unknown]) => {
     return (
