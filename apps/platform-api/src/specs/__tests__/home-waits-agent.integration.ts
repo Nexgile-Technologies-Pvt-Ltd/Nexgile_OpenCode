@@ -126,6 +126,7 @@ const SAYS: Record<ProjectWaitKind, { title: string | null; asked: string; fact:
   comment: { title: 'How long does the basket stay?', asked: 'answer', fact: /About the words "the basket"/, link: /\/s\/[^/]+\/requirements\?thread=[0-9a-f-]{36}$/ },
   approval: { title: 'Pay by card', asked: 'review it and say yes or no', fact: /Comments on it: 0 open, 0 settled/, link: /\/s\/[^/]+\/requirements\?panel=approvals$/ },
   difference: { title: 'How long is a basket kept?', asked: 'decide', fact: /The code says "90 days"/, link: /\/differences\/\d+$/ },
+  chat_question: { title: 'A basket on every device', asked: 'answer', fact: /questions of the agent in another chat of theirs[^\n]*\n(?:- [^\n]*\n)*- 2 questions$/m, link: /\/ask\?chat=[0-9a-f-]{36}$/ },
   page_alert: { title: null, asked: 'have test cases drafted, or write them', fact: /- The page: "Count the stock: [^"]+"\n- What is open: 2 criteria have no test$/m, link: /\/s\/[^/]+\/requirements\?alert=untested$/ },
   status_proposal: { title: 'Keep the basket', asked: 'review it and say yes or no', fact: /the check says that the code does it/i, link: /\/items\?check=[0-9a-f-]{36}&proposal=[0-9a-f-]{36}$/ },
   old_system: { title: 'The old till', asked: 'open it, and do the step that is next', fact: /The step that is next: read$/im, link: /\/old-system\?system=[0-9a-f-]{36}&step=read$/ },

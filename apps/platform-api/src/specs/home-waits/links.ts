@@ -42,6 +42,8 @@ export function waitUrl(wait: ProjectWait, { origin, orgSlug, project, document 
       return `${project}/differences/${wait.number}`
     case 'meeting':
       return `${project}/knowledge/${enc(wait.fileId)}?panel=meeting`
+    case 'chat_question':
+      return `${project}/ask?chat=${enc(wait.chatId)}`
     case 'page_alert':
       return `${at(wait.document)}?alert=${wait.alert}`
     case 'old_system':

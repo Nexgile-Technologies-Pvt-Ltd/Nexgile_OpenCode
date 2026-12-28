@@ -1,7 +1,7 @@
 /**
  * SHL-3 (#1873): "Waits for you" on a project's home, on the local stack.
  *
- * - One of each of the 17 kinds: the button of the first line is pressed again and again. Each opens the place where the thing is
+ * - One of each kind: the button of the first line is pressed again and again. Each opens the place where the thing is
  *   done with one press, the thing is done there, and coming back its line is gone, without a reload, until nothing waits.
  * - In real documents: the open comment, the two sides of a difference, the suggestion and the approval stand in view, two of them in
  *   the same document.
@@ -169,6 +169,15 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
       await expect(page.locator('[data-difference-result]')).toBeVisible()
     },
   },
+  chat_question: {
+    // GRN-2: the card of the chat, on the page of the agent
+    opens: (page) => page.locator('[data-project-ask] [data-questions-state="open"] [data-questions-form]'),
+    async does(page) {
+      await page.locator('[data-questions-form] textarea').first().fill('For 30 days.')
+      await page.locator('[data-questions-submit]').click()
+      await expect(page.locator('[data-questions-form]')).toHaveCount(0)
+    },
+  },
   page_alert: {
     // PGE-6: the page with the card of what is not finished
     opens: (page) => alertCard(page, 'untested'),
@@ -216,11 +225,12 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
   },
 }
 
-const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
+const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
 
-test('one of each kind: the first button of the home opens the exact place, the thing is done there, and coming back the line is gone, until nothing waits', async ({ browser, specsTeam }) => {
+test('one of each kind: the first button of the home opens the exact place, the thing is done there, and coming back the line is gone, until nothing waits', async ({ browser, specsTeam, scriptedModel }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
   await setNewScreens(team, true)
   const { project, url, o, page } = await shopOf(team, 'EACH')
   const real = await savedBasket(team, project.id)
@@ -665,9 +675,9 @@ test('from 320 to 1440 pixels and with zoom, light and dark, long names, by keyb
   const box = page.locator('[data-agent-drawer] [data-chat-question]')
   await expect(box).toHaveValue(w('walk.prompt_other', { count: 5 }))
   await expect(box).toBeFocused()
-  await holds(async () => (await chats()).length, 0, 1_000, 'the chats with the agent')
+  await holds(async () => (await chats()).length, 1, 1_000, 'the chats with the agent')
   await page.keyboard.press('Control+Enter')
-  await expect.poll(async () => (await chats()).length, soon).toBe(1)
+  await expect.poll(async () => (await chats()).length, soon).toBe(2)
   await expect(page.locator('[data-agent-drawer]')).toContainText(w('walk.prompt_other', { count: 5 }))
   // the list is there beside it, as it was: the agent decides nothing
   await expect(read(page, 18)).toBeVisible()

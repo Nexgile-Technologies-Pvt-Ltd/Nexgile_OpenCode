@@ -10,7 +10,7 @@
  * - `hidden` are the entries that the person put off until tomorrow (put-off.ts): they are not counted, or only they are (`show`).
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import { DEMAND_LIMITS, HOME_PAGE_ALERTS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, type DifferencePlaceKind, type FindingKind, type FlagKey, type HomePageAlert, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
+import { DEMAND_LIMITS, HOME_PAGE_ALERTS, PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, type DifferencePlaceKind, type FindingKind, type FlagKey, type HomePageAlert, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
 import { automationActionsOf } from '../../automations/authz.ts'
 import { waitsForSql, waitsSql, placesOf } from '../../drift/differences/store.ts'
 import { DIFFERENCES_FLAG } from '../../drift/differences/env.ts'
@@ -84,6 +84,7 @@ export function waitReader(deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, orgI
     contract_clause: contractScopeOn(deps.flags, orgId, who.userId),
     difference: deps.flags.isEnabled(DIFFERENCES_FLAG, { orgId }),
     meeting: deps.flags.isEnabled(MEETING_POINTS_FLAG, at),
+    chat_question: deps.flags.isEnabled('specs.agent_chat', at),
     // who may write it; the others tell who looks after the page, and that is this person
     page_alert: may('document.edit') && !who.seesNoCode,
     old_system: may('document.edit') && !who.seesNoCode,
@@ -452,6 +453,40 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       since: iso(r.since),
       dueOn: null,
       fileId: r.fileId,
+      waiting: r.waiting,
+    }))
+  },
+
+  /**
+   * A chat of the person's own whose last answer ended with questions to them, as `needsInput` of the chat says it (agent-chat/store.ts).
+   * An answer that goes through this very list with them asks too (`read_what_waits`): what it asks about is here already.
+   */
+  async chat_question(q) {
+    const { tx, project, reader } = q
+    const from = new Date(reader.now.getTime() - PROJECT_HOME_LIMITS.chatQuestionDays * DAY_MS)
+    const rows = await tx.named('specs.home.waits.chat_questions')<Counted & { id: string; title: string; waiting: number; since: Date }>`
+      select c.id, c.title, jsonb_array_length(m.questions) as waiting, coalesce(m.finished_at, m.created_at) as since, count(*) over ()::int as total
+      from spec_agent_chats c
+      cross join lateral (
+        select l.* from spec_agent_chat_messages l
+        where l.org_id = c.org_id and l.chat_id = c.id and l.status not in ('queued', 'steering') order by l.created_at desc, l.id desc limit 1) m
+      where c.org_id = ${tx.orgId} and c.project_id = ${project.id} and c.user_id = ${reader.userId} and c.deleted_at is null and c.archived_at is null and c.updated_at >= ${from}
+        and m.role = 'agent' and m.status = 'done' and jsonb_array_length(m.questions) > 0
+        and not exists (select 1 from recovery_jobs j where j.org_id = c.org_id and j.chat_id = c.id)
+        and not exists (select 1 from spec_agent_chat_steps t where t.org_id = c.org_id and t.message_id = m.id and t.tool = 'read_what_waits')
+        and ${asked(q, tx.fragment`c.id`)}
+      order by since, c.id
+      limit ${q.limit}`
+    return found(rows, (r) => ({
+      id: `chat_question:${r.id}`,
+      kind: 'chat_question',
+      ...weighed('chat_question'),
+      title: r.title || null,
+      person: null,
+      byAgent: true,
+      since: iso(r.since),
+      dueOn: null,
+      chatId: r.id,
       waiting: r.waiting,
     }))
   },

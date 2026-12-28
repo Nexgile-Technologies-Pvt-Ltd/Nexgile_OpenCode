@@ -1,16 +1,16 @@
 /**
  * SHL-3 on PostgreSQL: "Waits for you" of a project's home. One of each kind for one person: the order, the word on
- * the button, and that the list has exactly the things of the twelve lists of `needsAttention` and of the differences, for seven
- * people; who gets what (a Viewer, a guest, somebody with a part of the project, a deputy, another organisation); "Not today" at
+ * the button, and that the list has exactly the things of the twelve lists of `needsAttention`, of the differences and of the chats that
+ * wait for an answer, for seven people; who gets what (a Viewer, a guest, somebody with a part of the project, a deputy, another organisation); "Not today" at
  * 23:59 and 00:01 in two time zones; who did it when somebody was faster; 300 entries in pages; a kind that cannot be read; and the
  * time of the home. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { PROJECT_WAIT_KINDS, PROJECT_WAIT_WEIGHTS, ProjectHome, ProjectWaitList, ProjectWaitState, PutOffResult, type ProjectWait, type ProjectWaitKind, type ProjectWaits } from '@nexgile/platform-client'
+import { PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, PROJECT_WAIT_WEIGHTS, ProjectHome, ProjectWaitList, ProjectWaitState, PutOffResult, type ProjectWait, type ProjectWaitKind, type ProjectWaits } from '@nexgile/platform-client'
 import { guestRows } from '../../../test/helpers/guests.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
-import { aBlockedItem, aCall, aComment, aDifference, anApproval, aSkillProposal, aSuggestion, dayAt, IN_ORDER, oneOfEach, type WaitsFor } from '../home-waits/__tests__/world.ts'
+import { aBlockedItem, aCall, aChatQuestion, aComment, aDifference, anApproval, aSkillProposal, aSuggestion, dayAt, IN_ORDER, oneOfEach, type WaitsFor } from '../home-waits/__tests__/world.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { seedLargeProject } from '../work-items/seed-large.ts'
@@ -130,6 +130,7 @@ describe('the list', () => {
       ['comment', 'stops_others', 'answer'],
       ['approval', 'stops_others', 'review'],
       ['difference', 'differs', 'decide'],
+      ['chat_question', 'unfinished', 'answer'],
       ['page_alert', 'unfinished', 'draft_tests'],
       ['old_system', 'unfinished', 'go_on'],
       ['status_proposal', 'proposed', 'review'],
@@ -148,6 +149,7 @@ describe('the list', () => {
     expect(of.question_set).toMatchObject({ title: 'Before we build the basket', waiting: 1, setId: made.question_set })
     expect([of.rule_check.waiting, of.expert_question.waiting, of.expert_question.toRead, of.restricted_text.waiting]).toEqual([1, 2, 0, 1])
     expect(of.difference).toMatchObject({ title: 'How long is a basket kept?', sides: [{ kind: 'requirement', value: '30 days' }, { kind: 'code', value: '90 days' }], document: { kind: 'requirements' }, anchor: '1.1', threadId: null })
+    expect(of.chat_question).toMatchObject({ title: 'A basket on every device', chatId: made.chat_question, waiting: 2, byAgent: true, person: null })
     expect(of.page_alert).toMatchObject({ title: null, person: null, byAgent: false, alert: 'untested', count: 2, document: { kind: 'requirements', specName: 'Count the stock' } })
     expect(of.old_system).toMatchObject({ title: 'The old till', systemId: made.old_system, step: 'read', person: null, byAgent: false })
     expect(of.suggestion).toMatchObject({ title: 'The basket', pending: 1, byAgent: true, document: { kind: 'design' } })
@@ -190,6 +192,8 @@ describe('the list', () => {
       const mine = await w.call(who, 'GET', at(p, '/differences?mine=true&limit=50'))
       const learned = await w.call(who, 'GET', at(p, '/skill-proposals?state=waits'))
       same('skill_proposal', learned.status === 200 ? learned.body.items.flatMap((l: { id: string; canAccept: boolean }) => (l.canAccept ? [l.id] : [])) : [])
+      const chats = await ok(w.call(who, 'GET', at(p, '/agent-chats')))
+      same('chat_question', chats.items.flatMap((c: { id: string; needsInput: boolean }) => (c.needsInput ? [c.id] : [])))
       same('difference', mine.status === 200 ? mine.body.items.map((d: { id: string }) => d.id) : [])
       expect([name, new Set(ids(list)).size, waits!.total]).toEqual([name, list.length, list.length])
       expect(ids(waits!.items)).toEqual(ids(list).slice(0, 5))
@@ -280,6 +284,62 @@ describe('the list', () => {
     w.clock.now += 5_000
     expect((await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/comment-threads/${second}/read`)).status).toBe(204)
     expect(await ofEditor()).toEqual([named, own].map((thread) => `comment:${thread}`).toSorted())
+  })
+
+  test('a chat whose last answer ended with questions waits for its person alone, until they answered, skipped, archived or left it for two weeks', async () => {
+    const p = await newProject()
+    const o = forMia(p)
+    const DAYS = PROJECT_HOME_LIMITS.chatQuestionDays
+    const mine = async () => ids(await allOf(P.mia, p)).map((entry) => entry.replace('chat_question:', ''))
+    const say = (chat: string, role: 'person' | 'agent', status: string, more: { text?: string; at?: number } = {}) => w.t.admin`
+      insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, delivery, queued_at, text, created_at, finished_at)
+      values (${Bun.randomUUIDv7()}, ${A}, ${chat}, ${role}, ${status}, ${status === 'queued' ? 'queue' : null}, ${status === 'queued' ? new Date(w.clock.now) : null}, ${more.text ?? 'Thirty days.'}, ${new Date(w.clock.now + (more.at ?? 0))}, ${status === 'streaming' ? null : new Date(w.clock.now + (more.at ?? 0))})`
+    const old = await aChatQuestion(w.t.admin, o, { at: new Date(w.clock.now - (DAYS * DAY - MINUTE)), title: '', questions: 1 })
+    const chat = await aChatQuestion(w.t.admin, o)
+    await aChatQuestion(w.t.admin, o, { at: new Date(w.clock.now - DAYS * DAY - MINUTE), title: 'Forgotten' })
+    const other = await aChatQuestion(w.t.admin, { ...o, person: P.editor.userId }, { title: 'Of Eddie' })
+    expect(await mine()).toEqual([old, chat])
+    expect((await listOf(P.mia, p)).items).toMatchObject([{ title: null, waiting: 1 }, { title: 'A basket on every device', waiting: 2, weight: 'unfinished', action: 'answer', byAgent: true, person: null, dueOn: null }])
+    // a chat is its person's own: nobody else has it, not even an Owner, and nobody hears of it
+    expect(ids(await allOf(P.editor, p))).toEqual([`chat_question:${other}`])
+    expect(ids(await allOf(P.owner, p))).toEqual([])
+    expect(await stateOf(P.owner, p, `chat_question:${chat}`)).toEqual({ waits: false, done: null })
+    expect((await putOff(P.owner, p, `chat_question:${chat}`)).status).toBe(404)
+
+    // a message that waits until the answer is over is no answer yet; what the person sent is, and so is the agent's next answer
+    await say(chat, 'person', 'queued')
+    expect(await mine()).toEqual([old, chat])
+    await say(chat, 'person', 'done', { at: 1000 })
+    expect(await mine()).toEqual([old])
+    expect(await stateOf(P.mia, p, `chat_question:${chat}`)).toEqual({ waits: false, done: null })
+    await say(chat, 'agent', 'streaming', { at: 2000 })
+    expect(await mine()).toEqual([old])
+
+    const [archived, deleted] = [await aChatQuestion(w.t.admin, o, { title: 'Put away' }), await aChatQuestion(w.t.admin, o, { title: 'Deleted' })]
+    expect(await mine()).toEqual([old, archived, deleted])
+    await ok(w.call(P.mia, 'PATCH', `/api/v1/orgs/${A}/agent-chats/${archived}`, { archived: true }))
+    await ok(w.call(P.mia, 'DELETE', `/api/v1/orgs/${A}/agent-chats/${deleted}`), 204)
+    expect(await mine()).toEqual([old])
+    await ok(w.call(P.mia, 'PATCH', `/api/v1/orgs/${A}/agent-chats/${archived}`, { archived: false }))
+    expect(await mine()).toEqual([old, archived])
+    expect((await putOff(P.mia, p, `chat_question:${archived}`)).status).toBe(200)
+    expect(await mine()).toEqual([old])
+
+    // the agent that goes through this list with the person asks about what is in it: that is no line of its own
+    const walk = await aChatQuestion(w.t.admin, o, { title: 'Go through what waits for me' })
+    expect(await mine()).toEqual([old, walk])
+    await w.t.admin`
+      insert into spec_agent_chat_steps (org_id, message_id, position, kind, tool, state, started_seq, ended_seq, started_at, ended_at)
+      select org_id, id, 1, 'read', 'read_what_waits', 'done', 1, 2, created_at, finished_at from spec_agent_chat_messages where chat_id = ${walk} and role = 'agent'`
+    expect(await mine()).toEqual([old])
+
+    await flag('specs.agent_chat', false)
+    try {
+      expect(await mine()).toEqual([])
+      expect((await waitsOf(P.mia, p)).missing).toEqual([])
+    } finally {
+      await flag('specs.agent_chat', true)
+    }
   })
 
   test('an entry goes when it is done, for the person who did it and for everybody else', async () => {
@@ -552,10 +612,10 @@ describe('somebody was faster', () => {
     const [{ name }] = (await w.t.admin`select display_name as name from users where id = ${e}`) as [{ name: string }]
     for (const entry of entries) {
       const state = await stateOf(P.mia, p, entry)
-      const isOwn = ['rule_check', 'expert_question', 'restricted_text'].includes(entry.split(':')[0]!)
+      const isOwn = ['rule_check', 'expert_question', 'restricted_text', 'chat_question'].includes(entry.split(':')[0]!)
       expect([entry, state]).toEqual([entry, isOwn ? { waits: true, done: null } : { waits: false, done: /^(?:page_alert|old_system):/.test(entry) ? null : { by: name, byMe: false, at: expect.any(String) } }])
     }
-    expect((await allOf(P.mia, p)).length).toBe(3)
+    expect((await allOf(P.mia, p)).length).toBe(4)
     // the editor did it, and is told so
     expect((await stateOf(P.editor, p, `comment:${made.comment}`)).done).toMatchObject({ byMe: true })
     // a thing that never was

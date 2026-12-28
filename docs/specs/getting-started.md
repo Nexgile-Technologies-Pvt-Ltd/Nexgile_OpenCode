@@ -337,10 +337,11 @@ The order is always the same, for everybody and for the agent:
    due within 14 days, decisions of a meeting that somebody asked you to put into pages.
 3. **Two things say something different**: a [difference](drift-checks.md#differences) that waits for you, and a comment in which the
    agent says what is wrong with a text.
-4. **A page that you look after is not finished** ([alerts beside a page](checks.md#alerts-beside-a-page)): criteria without a test, a
-   source that changed, a design that is out of date, a page that is ready for approval; in this order. After them an
-   [old system](old-systems.md) whose next step waits for a person, for everybody who may edit the project's documents. It is
-   not there while an agent works on it, when its steps go on by themselves, and once its rules are published.
+4. **Something of yours is not finished**: a chat in which the agent asked you something and goes on once you answered, for two
+   weeks and unless you archive it; then a page that you look after ([alerts beside a page](checks.md#alerts-beside-a-page)): criteria
+   without a test, a source that changed, a design that is out of date, a page that is ready for approval; in this order. After
+   them an [old system](old-systems.md) whose next step waits for a person, for everybody who may edit the project's documents. It
+   is not there while an agent works on it, when its steps go on by themselves, and once its rules are published.
 5. **Only a proposal**: suggestions of other people and of the agent, what **Check against code** proposes, and what
    [the agents learned](skills.md#deciding-about-a-proposal) and propose for a skill or an automation, if you may accept it,
    and [what a meeting decided](knowledge.md#what-a-meeting-decided) that you had an agent read, as long as it is on no page.
@@ -351,7 +352,7 @@ two documents, and those before a flag. What somebody hid on a page with **Not n
 | The button says | It leads to |
 | --- | --- |
 | **Decide** | the difference, the call of the automation in its run, or the texts that wait for your word |
-| **Answer** | the comment in its document, your questions, or the rules that you were asked about |
+| **Answer** | the comment in its document, your questions, the rules that you were asked about, or the questions of the agent in its chat |
 | **Review** | the document that waits for your approval, the first suggestion in its document, the decisions of a meeting beside its text, or the proposal for a status |
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
 | **Read** | a clause of a contract, what was made of your answers, a proposal of what the agents learned, or a page whose source or requirements changed |

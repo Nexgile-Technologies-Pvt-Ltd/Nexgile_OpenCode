@@ -26,6 +26,7 @@ export const WAIT_TABLE: Readonly<Record<ProjectWaitKind, Said>> = {
   contract_clause: { weight: 'stops_others', action: 'read' },
   difference: { weight: 'differs', action: 'decide' },
   meeting: { weight: 'proposed', action: 'review' },
+  chat_question: { weight: 'unfinished', action: 'answer' },
   page_alert: { weight: 'unfinished', action: 'read' },
   old_system: { weight: 'unfinished', action: 'go_on' },
   suggestion: { weight: 'proposed', action: 'review' },
@@ -59,12 +60,16 @@ const ALERT_ACTIONS: Readonly<Record<HomePageAlert, ProjectWaitAction>> = { unte
 export const weighedAlert = (alert: HomePageAlert): Said => ({ ...weighed('page_alert'), action: ALERT_ACTIONS[alert] })
 
 /** What the order needs of an entry. */
-export type Placed = Pick<ProjectWait, 'weight' | 'since' | 'id'> & Partial<Pick<Extract<ProjectWait, { kind: 'difference' }>, 'sides'> & Pick<Extract<ProjectWait, { kind: 'page_alert' }>, 'alert'>>
+export type Placed = Pick<ProjectWait, 'weight' | 'since' | 'id'> &
+  Partial<Pick<Extract<ProjectWait, { kind: 'difference' }>, 'sides'> & Pick<Extract<ProjectWait, { kind: 'page_alert' }>, 'alert'> & Pick<Extract<ProjectWait, { kind: 'chat_question' }>, 'chatId'>>
 
-/** Its place among those of the same weight: a difference with the code, one between two pages, a flag; the alerts of a page in their order, then an old system. */
+/**
+ * Its place among those of the same weight: a difference with the code, one between two pages, a flag; a question of the agent, the
+ * alerts of a page in their order, an old system.
+ */
 function rankOf(wait: Placed): number {
-  if (wait.alert !== undefined) return HOME_PAGE_ALERTS.indexOf(wait.alert)
-  if (wait.weight === 'unfinished') return HOME_PAGE_ALERTS.length
+  if (wait.alert !== undefined) return HOME_PAGE_ALERTS.indexOf(wait.alert) + 1
+  if (wait.weight === 'unfinished') return wait.chatId === undefined ? HOME_PAGE_ALERTS.length + 1 : 0
   if (wait.weight !== 'differs') return 0
   return wait.sides === undefined ? 2 : wait.sides.some((s) => s.kind === 'code') ? 0 : 1
 }

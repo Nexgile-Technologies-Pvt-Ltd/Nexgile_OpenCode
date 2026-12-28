@@ -42,6 +42,7 @@ const KIND_WORDS: Readonly<Record<ProjectWaitKind, string>> = {
   contract_clause: 'a clause of a contract that they have to deliver',
   difference: 'a difference: two places do not say the same',
   meeting: 'what a meeting decided, which is on no page yet',
+  chat_question: 'questions of the agent in another chat of theirs, which goes on once they answered',
   page_alert: 'something that is not finished on a page they look after',
   old_system: 'an old system whose reading does not go on without a person',
   suggestion: 'suggestions to change a document',
@@ -99,6 +100,7 @@ function facts(wait: ProjectWait): string[] {
     case 'automation_call':
       return [`the step: ${wait.tool}`, `it waits until ${wait.expiresAt}`, ...(wait.test ? ['the run is only a test'] : [])]
     case 'question_set':
+    case 'chat_question':
       return [many(wait.waiting, 'question', 'questions')]
     case 'rule_check':
       return [many(wait.waiting, 'rule', 'rules')]

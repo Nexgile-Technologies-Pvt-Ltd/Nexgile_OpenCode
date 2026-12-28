@@ -14,7 +14,7 @@ import { toolWords } from '../automations/model'
 import { sawWords } from '../automations/proposals-model'
 import { DELIVERY_KEYS, demandsHref, todayOf } from '../demands/model'
 import { STEP_KEYS } from '../old-system/model'
-import { alertHref, askedApprovalPath, automationRunPath, differencePath, meetingPath, oldSystemStepPath, projectPath, reviewWalkHref, ruleChecksPath, rulesFirstPath, skillProposalPath, statusProposalPath, suggestionHref, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
+import { alertHref, askedApprovalPath, askPath, automationRunPath, differencePath, meetingPath, oldSystemStepPath, projectPath, reviewWalkHref, ruleChecksPath, rulesFirstPath, skillProposalPath, statusProposalPath, suggestionHref, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
 import { dayWords } from '../urgent/model'
 import { homeDocumentLabel, PHASE_DOCUMENT_KEYS, type HomePlace } from './home-model'
 
@@ -46,6 +46,7 @@ export const CHIP_KEYS: Readonly<Record<Exclude<ProjectWaitKind, 'page_alert'> |
   contract_clause: 'specs.project.waits.chip.contractClause',
   difference: 'specs.pieces.kind.differs',
   code_differs: 'specs.project.waits.chip.codeDiffers',
+  chat_question: 'specs.project.waits.chip.chatQuestion',
   meeting: 'specs.project.waits.chip.meeting',
   old_system: 'specs.project.waits.chip.oldSystem',
   suggestion: 'specs.project.waits.chip.suggestion',
@@ -75,6 +76,7 @@ export const KIND_KEYS: Readonly<Record<ProjectWaitKind, string>> = {
   restricted_text: 'specs.project.waits.kind.restrictedText',
   contract_clause: 'specs.project.waits.kind.contractClause',
   difference: 'specs.project.waits.kind.difference',
+  chat_question: 'specs.project.waits.kind.chatQuestion',
   meeting: 'specs.project.waits.kind.meeting',
   page_alert: 'specs.project.waits.kind.pageAlert',
   old_system: 'specs.project.waits.kind.oldSystem',
@@ -123,6 +125,8 @@ export function waitHref(wait: ProjectWait, place: HomePlace): string {
       return demandsHref(orgSlug, projectKey, { list: wait.listId, demand: wait.demandId })
     case 'difference':
       return differencePath(orgSlug, projectKey, wait.number)
+    case 'chat_question':
+      return askPath(orgSlug, projectKey, wait.chatId)
     case 'meeting':
       return meetingPath(orgSlug, projectKey, wait.fileId)
     case 'page_alert':
@@ -177,6 +181,7 @@ export function waitTitle(wait: ProjectWait, t: Translate): string {
     case 'difference':
     case 'question_set':
     case 'automation_call':
+    case 'chat_question':
     case 'meeting':
     case 'old_system':
       return wait.title ?? t(CHIP_KEYS[wait.kind])
@@ -250,6 +255,8 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
     }
     case 'meeting':
       return [{ text: t('specs.project.waits.decisions', { count: wait.waiting }) }, name ? asked : { text: t('specs.project.waits.meetingRead', { when }) }]
+    case 'chat_question':
+      return [{ text: t('specs.project.waits.agentAsks', { count: wait.waiting }) }, { text: when }]
     case 'page_alert':
       return [{ text: t(ALERT_KEYS[wait.alert].why, { count: wait.count }) }, { text: when }]
     case 'old_system':

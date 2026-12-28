@@ -35,6 +35,7 @@ const WAITS: { [K in ProjectWaitKind]: Extract<ProjectWait, { kind: K }> } = {
   restricted_text: { ...every('restricted_text'), kind: 'restricted_text', action: 'decide', person: null, waiting: 1 },
   contract_clause: { ...every('contract_clause'), kind: 'contract_clause', action: 'read', title: 'The shop hands over its data.', dueOn: '2026-12-31', demandId: ID(9), listId: ID(8), listName: 'Contract with Acme', number: '2.4', delivery: 'not_started' },
   difference: { ...every('difference'), kind: 'difference', weight: 'differs', action: 'decide', title: 'How long is a basket kept?', person: null, byAgent: true, number: 41, sides: [{ kind: 'requirement', value: '90 days' }, { kind: 'code', value: '60 days' }], document: inSpec('requirements', 'Requirements'), anchor: '1.1', threadId: ID(9), pullRequest: 214 },
+  chat_question: { ...every('chat_question'), kind: 'chat_question', weight: 'unfinished', action: 'answer', title: 'A basket on every device', person: null, byAgent: true, chatId: ID(9), waiting: 3 },
   meeting: { ...every('meeting'), kind: 'meeting', weight: 'proposed', action: 'review', title: 'Weekly, 12 December', person: null, byAgent: true, fileId: ID(9), waiting: 4 },
   page_alert: { ...every('page_alert'), kind: 'page_alert', weight: 'unfinished', action: 'draft_tests', person: null, alert: 'untested', document: inSpec('requirements', 'Requirements'), count: 4 },
   old_system: { ...every('old_system'), kind: 'old_system', weight: 'unfinished', action: 'go_on', title: 'The old till', person: null, systemId: ID(9), step: 'compare' },
@@ -57,6 +58,7 @@ describe('the words of a line', () => {
     restricted_text: ['Restricted', '1 text', 'Written for you 3 hours ago, from files that not everybody may read', 'Decide'],
     contract_clause: ['Contract', '2.4 The shop hands over its data.', 'Due Dec 31, 2026 · Not started · Contract with Acme', 'Read'],
     difference: ['Code differs', 'How long is a basket kept?', 'The requirement says 90 days, the code says 60 days · Found in pull request 214 3 hours ago', 'Decide'],
+    chat_question: ['The agent asks', 'A basket on every device', 'The agent goes on when you have answered 3 questions · 3 hours ago', 'Answer'],
     meeting: ['Meeting', 'Weekly, 12 December', '4 decisions are on no page yet · The agent read it 3 hours ago', 'Review'],
     page_alert: ['No test', 'Saved baskets › Requirements', '4 criteria have no test · 3 hours ago', 'Draft the tests'],
     old_system: ['Old system', 'The old till', 'The next step is Compare', 'Go on'],
@@ -95,6 +97,7 @@ describe('the words of a line', () => {
     expect(said({ ...WAITS.difference, sides: [{ kind: 'requirement', value: null }], pullRequest: null })).toBe('Found 3 hours ago')
     expect(waitTitle({ ...WAITS.expert_question, waiting: 0, toRead: 2 }, en)).toContain('2 sentences')
     expect(said({ ...WAITS.meeting, byAgent: false, person: { name: 'Mia Member' }, waiting: 1 })).toBe('1 decision is on no page yet · Mia Member asked 3 hours ago')
+    expect([waitTitle({ ...WAITS.chat_question, title: null }, en), said({ ...WAITS.chat_question, waiting: 1 })]).toEqual(['The agent asks', 'The agent goes on when you have answered 1 question · 3 hours ago'])
     expect(said({ ...WAITS.suggestion, byAgent: false, pending: 4 })).toBe('Eddie Editor proposed 4 changes, the first 3 hours ago')
     expect(said({ ...WAITS.suggestion, byAgent: false, person: null, pending: 2 })).toBe('2 changes were proposed, the first 3 hours ago')
   })
@@ -146,6 +149,7 @@ describe('where a button leads', () => {
     restricted_text: '/o/acme/specs/NEX/waiting-texts',
     contract_clause: `/o/acme/specs/NEX/demands?list=${ID(8)}&demand=${ID(9)}`,
     difference: '/o/acme/specs/NEX/differences/41',
+    chat_question: `/o/acme/specs/NEX/ask?chat=${ID(9)}`,
     meeting: `/o/acme/specs/NEX/knowledge/${ID(9)}?panel=meeting`,
     page_alert: '/o/acme/specs/NEX/s/saved-baskets/requirements?alert=untested',
     old_system: `/o/acme/specs/NEX/old-system?system=${ID(9)}&step=compare`,

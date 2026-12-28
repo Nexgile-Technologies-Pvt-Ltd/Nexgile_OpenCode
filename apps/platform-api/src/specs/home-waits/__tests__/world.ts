@@ -24,9 +24,9 @@ export interface WaitsFor {
 }
 
 /** The light kinds are made first, so that a list in the order of its age is wrong. */
-export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'old_system', 'page_alert', 'difference', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
+export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'old_system', 'page_alert', 'chat_question', 'difference', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
 /** Their places in the list. */
-export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'page_alert', 'old_system', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal'] as const satisfies readonly ProjectWaitKind[]
+export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal'] as const satisfies readonly ProjectWaitKind[]
 
 export const dayAt = (now: number, days: number): string => new Date(now + days * DAY).toISOString().slice(0, 10)
 
@@ -118,6 +118,18 @@ export async function anOldSystem(sql: Admin, o: WaitsFor, of: { at?: Date; name
   return system
 }
 
+/** A chat of the person's own whose answer ended with questions to them. */
+export async function aChatQuestion(sql: Admin, o: WaitsFor, of: { at?: Date; title?: string; questions?: number; person?: string } = {}): Promise<string> {
+  const chat = id()
+  const at = of.at ?? new Date(o.now - MINUTE)
+  const questions = Array.from({ length: of.questions ?? 2 }, (_, i) => ({ id: `q${i + 1}`, kind: 'text', text: `How long is basket ${i + 1} kept?` }))
+  await sql`insert into spec_agent_chats (id, org_id, project_id, user_id, title, created_at, updated_at) values (${chat}, ${o.orgId}, ${o.projectId}, ${of.person ?? o.person}, ${of.title ?? 'A basket on every device'}, ${at}, ${at})`
+  await sql`insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, questions, created_at, finished_at) values
+    (${id()}, ${o.orgId}, ${chat}, 'person', 'A basket on every device', null, ${new Date(at.getTime() - 2000)}, ${new Date(at.getTime() - 2000)}),
+    (${id()}, ${o.orgId}, ${chat}, 'agent', 'Before I write it, I need to know something.', ${questions}::jsonb, ${new Date(at.getTime() - 1000)}, ${at})`
+  return chat
+}
+
 /** Between a requirement and its design, or (`code`) between a requirement and the code. */
 export async function aDifference(sql: Admin, o: WaitsFor, documents: { requirement: string; design?: string }, of: { at?: Date; question?: string } = {}): Promise<string> {
   const difference = id()
@@ -180,6 +192,7 @@ export async function oneOfEach(sql: Admin, o: WaitsFor, real?: { specId: string
   out.skill_proposal = await aSkillProposal(sql, o, { at: at.skill_proposal })
   out.old_system = await anOldSystem(sql, o, { at: at.old_system })
   out.page_alert = (await anUntestedPage(sql, o, { at: at.page_alert })).id
+  out.chat_question = await aChatQuestion(sql, o, { at: at.chat_question })
   out.difference = await aDifference(sql, o, { requirement: spec.documentId }, { at: at.difference })
 
   // a clause waits from 14 days before its last day on: since yesterday

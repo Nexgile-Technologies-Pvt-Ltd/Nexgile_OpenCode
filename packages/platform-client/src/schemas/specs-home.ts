@@ -102,6 +102,8 @@ export const PROJECT_HOME_LIMITS = {
   /** SHL-3: the entries of "Waits for you" on the home, and of a page of the whole list. */
   waits: 5,
   waitRows: 100,
+  /** The days for which a question of the agent in a chat of the person's own waits there. */
+  chatQuestionDays: 14,
   /** SHL-4: the documents, and the work items, that one question about the last opened ones may name. */
   opened: 10,
 } as const
@@ -374,7 +376,8 @@ export type ProjectStageRows = z.infer<typeof ProjectStageRows>
  * `difference` is one between the code and a document, or between two documents, that waits for this person (DFT-1). A `skill_proposal` is
  * something that the agents learned from the work of the project and propose for a skill or an automation (LRN-5), for whoever may accept it.
  * A `page_alert` is one of the alerts beside a page that the person looks after (PGE-6): those of `HOME_PAGE_ALERTS`, because the heavier
- * ones are there as a `difference` or a `comment`.
+ * ones are there as a `difference` or a `comment`. A `chat_question` is a chat of the person with the agent that ended with questions to
+ * them (GRN-2): the agent goes on once they answered.
  */
 export const PROJECT_WAIT_KINDS = [
   'urgent_fix',
@@ -388,6 +391,7 @@ export const PROJECT_WAIT_KINDS = [
   'restricted_text',
   'contract_clause',
   'difference',
+  'chat_question',
   'page_alert',
   'old_system',
   'meeting',
@@ -483,6 +487,8 @@ export const ProjectWait = z.discriminatedUnion('kind', [
     threadId: Id.nullable(),
     pullRequest: z.number().int().min(1).nullable(),
   }),
+  /** `title` is the chat's: the start of its first question. */
+  z.strictObject({ ...WaitFields, kind: z.literal('chat_question'), chatId: Id, waiting: z.number().int().min(1) }),
   /** `count`: how many criteria, sources or finished specs it is about. */
   z.strictObject({ ...WaitFields, kind: z.literal('page_alert'), alert: z.enum(HOME_PAGE_ALERTS), document: WaitDocument, count: z.number().int().min(1) }),
   /** OLD-1: an old system that does not go on without a person. `title` is its name, `step` the one that is next. */
