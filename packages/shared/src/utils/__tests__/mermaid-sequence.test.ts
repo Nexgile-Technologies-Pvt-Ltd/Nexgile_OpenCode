@@ -13,7 +13,8 @@ describe('names of several words in a sequence', () => {
     const code = sequence('Customer->>Web shop: Sign in', 'Web shop->>Card service: Pay', 'Card service-->>Web shop: Paid', 'Web shop--)Customer: Done')
     expect(unreadMermaidStatement(code)).toBeNull()
     expect(wordsOf(code).sort()).toEqual(['Card service', 'Customer', 'Done', 'Paid', 'Pay', 'Sign in', 'Web shop'])
-    expect(normalizeMermaidSource(code).split('\n').filter(line => line.includes('participant'))).toEqual(['  participant person1 as Web shop', '  participant person2 as Card service'])
+    const people = renderMermaidSVG(normalizeMermaidSource(code)).match(/<text[^>]*>(?:Customer|Web shop|Card service)</g)!.map(text => [Number(/ x="([\d.]+)"/.exec(text)![1]), text.slice(text.indexOf('>') + 1, -1)] as const)
+    expect(people.sort((a, b) => a[0] - b[0]).map(([, name]) => name)).toEqual(['Customer', 'Web shop', 'Card service'])
   })
 
   test('are the same person in an introduction, a note and a message', () => {

@@ -15,41 +15,41 @@ const AROUND = /^(?:$|%%|(?:loop|alt|opt|par|critical|break|rect|else|and|option
 /** The renderer draws no arrow with two heads. */
 const TWO_HEADS = /^<</
 
-/** The statements with one-word names; who has more than one word is introduced where the name stands first. */
+/** The statements with one-word names. Who has more than one word is introduced where the name stands first, after those who came before. */
 export function plainSequence([head = '', ...statements]: string[]): string[] {
   const used = new Set(statements.flatMap(line => line.match(/[^\s:;,<>+()-]+/g) ?? []))
-  const names = new Map<string, string>()
+  const words = new Map<string, string>()
+  const wordOf = (name: string): string => {
+    let word = /\s/.test(name) ? words.get(name) : name
+    for (let n = 1; word === undefined; n++) if (!used.has(`person${n}`)) word = `person${n}`
+    used.add(word)
+    words.set(name, word)
+    return word
+  }
+  const named = (name: string) => `${wordOf(name)}${wordOf(name) === name ? '' : ` as ${name}`}`
+  /** What stands before a statement about these people: those who are new, if one of them needs another name. */
+  const introduced = (indent: string, names: string[]): string[] => {
+    const fresh = [...new Set(names)].filter(name => !words.has(name))
+    const lines = fresh.map(name => `${indent}participant ${named(name)}`)
+    return fresh.some(name => /\s/.test(name)) ? lines : []
+  }
   return [head, ...statements.flatMap(line => {
-    const introduced: string[] = []
-    const nameOf = (name: string, indent: string, isIntroduced = false): string => {
-      if (!/\s/.test(name)) return name
-      let word = names.get(name)
-      if (word === undefined) {
-        for (let n = names.size + 1; word === undefined; n++) if (!used.has(`person${n}`)) word = `person${n}`
-        names.set(name, word)
-        used.add(word)
-        if (!isIntroduced) introduced.push(`${indent}participant ${word} as ${name}`)
-      }
-      return word
-    }
     const person = PERSON.exec(line)
     if (person) {
       const [, indent = '', kind, name = '', shown] = person
-      const word = nameOf(name, indent, true)
-      return [`${indent}${kind} ${word}${shown ? ` as ${shown}` : word === name ? '' : ` as ${name}`}`]
+      return [`${indent}${kind} ${shown ? `${wordOf(name)} as ${shown}` : named(name)}`]
     }
     const note = NOTE.exec(line)
     if (note) {
-      const [, indent = '', where, who = '', words] = note
-      const at = who.split(',').map(name => nameOf(name.trim(), indent)).join(',')
-      return [...introduced, `${indent}${where} ${at}: ${words}`]
+      const [, indent = '', where, who = '', text] = note
+      const names = who.split(',').map(name => name.trim())
+      return [...introduced(indent, names), `${indent}${where} ${names.map(wordOf).join(',')}: ${text}`]
     }
     const message = MESSAGE.exec(line)
     if (!message || TWO_HEADS.test(message[3]!)) return [line]
-    const [, indent = '', from = '', arrow, bar, to = '', words = ''] = message
-    const [first, second] = [nameOf(from, indent), nameOf(to, indent)]
+    const [, indent = '', from = '', arrow, bar, to = '', text = ''] = message
     // The renderer wants words, and takes the spaces away from them
-    return [...introduced, `${indent}${first}${arrow}${bar}${second}: ${words.trim() || '\u200B'}`]
+    return [...introduced(indent, [from, to]), `${indent}${wordOf(from)}${arrow}${bar}${wordOf(to)}: ${text.trim() || '\u200B'}`]
   })]
 }
 

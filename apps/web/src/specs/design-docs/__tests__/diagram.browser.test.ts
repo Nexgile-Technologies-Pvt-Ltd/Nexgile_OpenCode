@@ -31,7 +31,7 @@ describe.skipIf(fixture.isMissing)('a diagram in a text', () => {
       await Bun.sleep(50)
       now = await read()
     }
-    expect(now).toEqual(wanted)
+    expect<unknown>(now).toEqual(wanted)
   }
 
   test('no attack runs, loads or leads anywhere, and what it says stands there as words', async () => {
