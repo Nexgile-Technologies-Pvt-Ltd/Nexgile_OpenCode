@@ -3,6 +3,8 @@
  *
  * - **Ours** has the folders, pages and files that people keep here, **Connected** a row for each connected source, with what it brought
  *   below it. A folder that has both stands in both places, each time with what belongs there. The order is the server's.
+ * - **Only you** has what this person keeps for themselves (KNW-3), in a row of its own. It is another place for the server, so nothing is
+ *   moved from here to there or back: a page is published, and what others could read stays readable to them.
  * - The clickable designs and slides (KNW-5) stand after the files under **Ours**, in a row of their own that nothing is moved into.
  * - A page can have others below it, and is then a row that opens (KNW-2). It stands in the folder that holds them, which the server makes with
  *   the first one, so a page with none is a folder that is not there yet.
@@ -12,12 +14,22 @@
 import { KNOWLEDGE_TREE_LEVELS, KnowledgeTree, type TreeFolder } from '@nexgile/spec-model/knowledge-tree'
 import type { Drawing, KnowledgeFile, KnowledgeFileNeed, KnowledgeFolder, KnowledgeSharedSource, KnowledgeSource, KnowledgeTreeItem, KnowledgeTreeMoveBody, KnowledgeTreeRef } from '@nexgile/platform-client'
 import type { TreeArrow, TreeLine, TreePlace } from '../contents/spec-tree'
-import { drawingPath, drawingsPath, knowledgeFilePath, knowledgeFolderPath, knowledgeSourcePath } from '../paths'
+import { drawingPath, drawingsPath, knowledgeFilePath, knowledgeFolderPath, knowledgeMinePath, knowledgeSourcePath } from '../paths'
 import { ancestorsOf } from './folders-model'
 
-/** Whose files a level has: what people keep here, or what the source with this id brought. */
+/** Whose files a level has: what people keep here, what this person keeps for themselves, or what the source with this id brought. */
 export const OURS = 'ours'
+export const MINE = 'mine'
 export type TreeOf = string
+export type KeptBy = typeof OURS | typeof MINE
+
+/** What people keep in it can be moved and changed here; what a source brought cannot. */
+export const isKeptBy = (of: TreeOf): of is KeptBy => of === OURS || of === MINE
+/** A folder that something can be put into, or the top (null), of what everybody has here or of what the person keeps for themselves. */
+export interface Spot {
+  of: KeptBy
+  folderId: string | null
+}
 
 export const levelKey = (of: TreeOf, folderId: string | null): string => `${of}/${folderId ?? ''}`
 
@@ -44,7 +56,7 @@ interface NodeBase {
 }
 export interface GroupNode extends NodeBase {
   kind: 'group'
-  group: 'ours' | 'connected'
+  group: 'ours' | 'connected' | 'mine'
 }
 export interface SourceNode extends NodeBase {
   kind: 'source'
@@ -55,6 +67,10 @@ export interface ItemNode extends NodeBase {
   kind: 'folder' | 'item'
   item: KnowledgeTreeItem
   of: TreeOf
+}
+/** KNW-3: what holds everything that the person keeps for themselves. */
+export interface NotesNode extends NodeBase {
+  kind: 'notes'
 }
 /** KNW-5: the clickable designs and slides of the project, after what people keep here, and one of them. */
 export interface DrawingsNode extends NodeBase {
@@ -71,7 +87,7 @@ export interface GapNode extends NodeBase {
   /** How many they are; null: nobody counted. */
   left: number | null
 }
-export type KnowledgeNode = GroupNode | SourceNode | ItemNode | GapNode | DrawingsNode | DrawingNode
+export type KnowledgeNode = GroupNode | SourceNode | ItemNode | GapNode | NotesNode | DrawingsNode | DrawingNode
 
 export interface KnowledgeRow extends TreeLine {
   node: KnowledgeNode
@@ -83,6 +99,7 @@ export interface KnowledgeRow extends TreeLine {
 const itemKey = (of: TreeOf, item: Pick<KnowledgeTreeItem, 'fileId' | 'folderId'>) => `${of}/${item.folderId ? `folder:${item.folderId}` : `file:${item.fileId}`}`
 export const groupKey = (group: GroupNode['group']): string => `group:${group}`
 export const DRAWINGS_KEY = 'drawings'
+export const NOTES_KEY = 'notes'
 export const drawingKey = (drawingId: string): string => `drawing:${drawingId}`
 export const sourceKey = (sourceId: string): string => `source:${sourceId}`
 export const fileKey = (of: TreeOf, fileId: string): string => itemKey(of, { fileId, folderId: null })
@@ -100,7 +117,9 @@ export interface TreeParts {
   sources: readonly TreeSource[]
   /** Null: the person has none here. */
   drawings?: readonly Drawing[] | null
-  titles: Record<GroupNode['group'], string> & { drawings?: string }
+  /** KNW-3: what the person keeps for themselves; `isMade` false: nothing yet. Null: they can have no such place here. */
+  mine?: { isMade: boolean } | null
+  titles: Record<'ours' | 'connected', string> & { drawings?: string; mine?: string; notes?: string }
   isOpen(key: string): boolean
 }
 
@@ -115,7 +134,7 @@ function levelNodes({ place, levels }: Pick<TreeParts, 'place' | 'levels'>, of: 
   if (level.state === 'more') nodes.push(gap('waiting', null))
   else if (level.state === 'failed') nodes.push(gap('failed', null))
   else if (level.nextCursor !== null) nodes.push(gap('more', count === null ? null : Math.max(0, count - level.items.length) || null))
-  if (of === OURS && level.hidden > 0) nodes.push(gap('hidden', level.hidden))
+  if (isKeptBy(of) && level.hidden > 0) nodes.push(gap('hidden', level.hidden))
   return nodes
 }
 
@@ -126,16 +145,18 @@ export function knowledgeRows(parts: TreeParts): { rows: KnowledgeRow[]; needed:
   /** What is below a node; null: nothing can be. */
   const below = (node: KnowledgeNode): { of: TreeOf; folderId: string | null; count: number | null } | null => {
     if (node.kind === 'group') return node.group === 'ours' ? { of: OURS, folderId: null, count: null } : null
+    if (node.kind === 'notes') return parts.mine?.isMade ? { of: MINE, folderId: null, count: null } : null
     if (node.kind === 'source') return !node.from.isShared && node.from.source.fileCount > 0 ? { of: node.from.source.id, folderId: null, count: null } : null
     return node.kind === 'folder' && node.item.below > 0 ? { of: node.of, folderId: node.item.folderId, count: node.item.below } : null
   }
   const { place, drawings = null } = parts
+  const notes: KnowledgeNode[] = [{ kind: 'notes', key: NOTES_KEY, title: parts.titles.notes ?? '', href: knowledgeMinePath(place.orgSlug, place.projectKey) }]
   const drawn: KnowledgeNode[] = drawings ? [{ kind: 'drawings', key: DRAWINGS_KEY, title: parts.titles.drawings ?? '', href: drawingsPath(place.orgSlug, place.projectKey) }] : []
   /** What stands below a node, and the level that it was read from. */
   const childrenOf = (node: KnowledgeNode): { nodes(): readonly KnowledgeNode[]; needs: string | null } | null => {
     const at = below(node)
     if (at) return { nodes: () => [...levelNodes(parts, at.of, at.folderId, at.count), ...(node.kind === 'group' ? drawn : [])], needs: levelKey(at.of, at.folderId) }
-    if (node.kind === 'group') return { nodes: () => parts.sources.map((from) => sourceNode(place, from)), needs: null }
+    if (node.kind === 'group') return { nodes: () => (node.group === 'mine' ? notes : parts.sources.map((from) => sourceNode(place, from))), needs: null }
     return node.kind === 'drawings' && drawings!.length > 0 ? { nodes: () => drawings!.map((drawing) => drawingNode(place, drawing)), needs: null } : null
   }
   /** The levels are read one after another: something that is moved meanwhile is in two of them, or in what was below it, and shows once. */
@@ -155,6 +176,7 @@ export function knowledgeRows(parts: TreeParts): { rows: KnowledgeRow[]; needed:
   }
   const groups: GroupNode[] = [{ kind: 'group', key: groupKey('ours'), title: parts.titles.ours, href: null, group: 'ours' }]
   if (parts.sources.length > 0) groups.push({ kind: 'group', key: groupKey('connected'), title: parts.titles.connected, href: null, group: 'connected' })
+  if (parts.mine) groups.push({ kind: 'group', key: groupKey('mine'), title: parts.titles.mine ?? '', href: null, group: 'mine' })
   add(groups, 1, null)
   return { rows, needed }
 }
@@ -166,10 +188,16 @@ function sourceNode(place: TreePlace, from: TreeSource): SourceNode {
 
 const drawingNode = (place: TreePlace, drawing: Drawing): DrawingNode => ({ kind: 'drawing', key: drawingKey(drawing.id), title: drawing.title, href: drawingPath(place.orgSlug, place.projectKey, drawing.id), drawing })
 
+/** Files of a list that has no folders, and whose they are. */
+export interface FlatPart {
+  of: KeptBy
+  files: readonly KnowledgeFile[]
+  hasMore: boolean
+}
+
 /** The files of a list that has no folders: what a filter or a name finds, and the files of who sees a part of the project. */
-export function flatRows(place: TreePlace, files: readonly KnowledgeFile[], hasMore: boolean): KnowledgeRow[] {
-  const nodes: KnowledgeNode[] = files.map((file) => itemNode(place, itemOf(file), OURS))
-  if (hasMore) nodes.push({ kind: 'more', key: 'more:', title: '', href: null, isButton: true, level: '', left: null })
+export function flatRows(place: TreePlace, parts: readonly FlatPart[]): KnowledgeRow[] {
+  const nodes = parts.flatMap(({ of, files, hasMore }): KnowledgeNode[] => [...files.map((file) => itemNode(place, itemOf(file), of)), ...(hasMore ? [{ kind: 'more' as const, key: `more:${of}`, title: '', href: null, isButton: true, level: of, left: null }] : [])])
   return nodes.map((node, i) => ({ key: node.key, node, level: 1, indent: 0, parentKey: null, posinset: i + 1, setsize: nodes.length, hasChildren: false, expanded: false }))
 }
 
@@ -213,7 +241,7 @@ export interface OpenRow {
 
 /** The row of a file or folder that is in the folder `folderId`, among `of`. */
 export function openRow(of: TreeOf, own: { fileId: string } | { folderId: string }, inFolder: string | null, folders: readonly KnowledgeFolder[]): OpenRow {
-  const top = of === OURS ? [groupKey('ours')] : [groupKey('connected'), sourceKey(of)]
+  const top = of === OURS ? [groupKey('ours')] : of === MINE ? [groupKey('mine'), NOTES_KEY] : [groupKey('connected'), sourceKey(of)]
   const above = inFolder === null ? [] : [...ancestorsOf(folders, inFolder).reverse(), inFolder]
   return { key: 'fileId' in own ? itemKey(of, { fileId: own.fileId, folderId: null }) : folderKey(of, own.folderId), above: [...top, ...above.map((id) => folderKey(of, id))] }
 }
@@ -237,9 +265,17 @@ export function placeInTree(levels: TreeLevels, own: { fileId: string } | { fold
   return found
 }
 
+/** What the person keeps for themselves: the id of that place, and its folders, which are among all folders too. */
+export interface OwnPlace {
+  id: string
+  folders: readonly KnowledgeFolder[]
+}
+export const isIn = (mine: OwnPlace | null, folderId: string): boolean => mine !== null && mine.folders.some((one) => one.id === folderId)
+
 /** The row of what the page shows, or null when the tree has none for it. */
-export function openAt({ levels, folders }: { levels: TreeLevels; folders: readonly KnowledgeFolder[] }, opened: { is: string; id?: string }, file: KnowledgeFile | null, projectId: string): OpenRow | null {
+export function openAt({ levels, folders }: { levels: TreeLevels; folders: readonly KnowledgeFolder[] }, opened: { is: string; id?: string }, file: KnowledgeFile | null, projectId: string, mine: OwnPlace | null = null): OpenRow | null {
   if (opened.is === 'drawings') return { key: DRAWINGS_KEY, above: [groupKey('ours')] }
+  if (opened.is === 'mine') return { key: NOTES_KEY, above: [groupKey('mine')] }
   if (opened.id === undefined) return null
   if (opened.is === 'drawing') return { key: drawingKey(opened.id), above: [groupKey('ours'), DRAWINGS_KEY] }
   if (opened.is === 'source') return { key: sourceKey(opened.id), above: [groupKey('connected')] }
@@ -249,22 +285,25 @@ export function openAt({ levels, folders }: { levels: TreeLevels; folders: reado
   if (placed?.of) return openRow(placed.of, placed.item.folderId ? { folderId: placed.item.folderId } : { fileId: placed.item.fileId! }, placed.inFolder, folders)
   // its level was not read yet: what is above it is opened, and that reads it
   const folder = folders.find((one) => (isFile ? one.pageId === opened.id : one.id === opened.id))
-  if (folder) return openRow(OURS, { folderId: folder.id }, folder.parentId, folders)
+  if (folder) return openRow(isIn(mine, folder.id) ? MINE : OURS, { folderId: folder.id }, folder.parentId, folders)
+  if (file && mine && file.projectId === mine.id) return openRow(MINE, { fileId: file.id }, file.folderId, folders)
   if (!file || file.projectId !== projectId) return null
   return openRow(file.source && isConnected(file) ? file.source.id : OURS, { fileId: file.id }, file.folderId, folders)
 }
 
-/** The folder that something new goes into from the page that is open: the open folder, or that of the open file; null: the top. */
-export function folderHere({ state, levels, folders }: { state: string; levels: TreeLevels; folders: readonly KnowledgeFolder[] }, folderId: string | null, file: KnowledgeFile | null, projectId: string): string | null {
+/** Where something new goes from the page that is open: the open folder, or that of the open file, or the top of what holds it. */
+export function spotHere({ state, levels, folders }: { state: string; levels: TreeLevels; folders: readonly KnowledgeFolder[] }, opened: { isMine: boolean; folderId: string | null }, file: KnowledgeFile | null, projectId: string, mine: OwnPlace | null = null): Spot {
+  if (opened.isMine || (mine && (file ? file.projectId === mine.id : opened.folderId !== null && isIn(mine, opened.folderId)))) return { of: MINE, folderId: opened.folderId ?? file?.folderId ?? null }
   // before the folders are read the server is the one to say whether something can go there
   const isOurs = (id: string) => (state !== 'ready' || folders.some((one) => one.id === id)) && levels.get(levelKey('', id))?.noPages !== 'connected'
-  if (folderId !== null) return isOurs(folderId) ? folderId : null
-  return file && file.projectId === projectId && !isConnected(file) && file.folderId !== null && isOurs(file.folderId) ? file.folderId : null
+  const at = opened.folderId ?? (file && file.projectId === projectId && !isConnected(file) ? file.folderId : null)
+  return { of: OURS, folderId: at !== null && isOurs(at) ? at : null }
 }
 
 // ---- moves ----
 
-export type MoveRefusal = 'connected' | 'edge' | 'cycle' | 'too_deep' | 'noPlace'
+/** `mine`: it would come to what the person keeps for themselves; `others`: it would leave that. */
+export type MoveRefusal = 'connected' | 'edge' | 'cycle' | 'too_deep' | 'noPlace' | 'mine' | 'others'
 export interface PlannedMove {
   ok: true
   item: KnowledgeTreeItem
@@ -284,7 +323,9 @@ export type MovePlan = PlannedMove | { ok: false; reason: MoveRefusal; item: Kno
 export const refOf = (item: Pick<KnowledgeTreeItem, 'fileId' | 'folderId'>): KnowledgeTreeRef => (item.fileId ? { fileId: item.fileId } : { folderId: item.folderId! })
 
 const isItem = (row: KnowledgeRow | undefined): row is KnowledgeRow & { node: ItemNode } => row !== undefined && (row.node.kind === 'folder' || row.node.kind === 'item')
-const isKept = (node: ItemNode): boolean => node.of === OURS && !node.item.connected
+const isKept = (node: ItemNode): node is ItemNode & { of: KeptBy } => isKeptBy(node.of) && !node.item.connected
+/** The row that has the top level of a place below it. */
+const topKey = (of: TreeOf): string => (of === MINE ? NOTES_KEY : groupKey('ours'))
 
 /** Whether a row can be taken somewhere else. */
 export const canMove = (row: KnowledgeRow): boolean => isItem(row) && isKept(row.node)
@@ -304,23 +345,24 @@ export function refusesIn(rules: KnowledgeTree<TreeFolder>, item: Pick<Knowledge
   return rules.level(folderId) + 1 + rules.height(item.folderId) > KNOWLEDGE_TREE_LEVELS ? 'too_deep' : null
 }
 
-/** Where a file or folder would go: into `parent` (null: the top), after `after` there (null: as the first, absent: as the last). */
-function plan(rows: readonly KnowledgeRow[], folders: readonly KnowledgeFolder[], moving: KnowledgeRow & { node: ItemNode }, parent: ItemNode | null, after?: ItemNode | null): MovePlan {
+/** Where a file or folder would go: into `parent` (null: the top of `of`), after `after` there (null: as the first, absent: as the last). */
+function plan(rows: readonly KnowledgeRow[], folders: readonly KnowledgeFolder[], moving: KnowledgeRow & { node: ItemNode }, parent: ItemNode | null, of: TreeOf, after?: ItemNode | null): MovePlan {
   const { item } = moving.node
   const refuse = (reason: MoveRefusal): MovePlan => ({ ok: false, reason, item })
   if (!isKept(moving.node) || (parent && !isKept(parent))) return refuse('connected')
+  if (of !== moving.node.of) return refuse(of === MINE ? 'mine' : 'others')
   const from = folderOf(rows, moving)
   const into = parent?.item.folderId ?? null
   const isFirst = parent !== null && into === null
   const reason = isFirst ? refusesIn(rulesOf(folders), item, folderOf(rows, rows.find((r) => r.key === parent.key)!), parent.item) : into === from ? null : refusesIn(rulesOf(folders), item, into)
   if (reason !== null) return refuse(reason)
-  const beside = rows.filter((r): r is KnowledgeRow & { node: ItemNode } => isItem(r) && r.key !== moving.key && r.parentKey === (parent?.key ?? groupKey('ours')))
+  const beside = rows.filter((r): r is KnowledgeRow & { node: ItemNode } => isItem(r) && r.key !== moving.key && r.parentKey === (parent?.key ?? topKey(of)))
   return {
     ok: true,
     item,
     body: { item: refOf(item), under: parent ? refOf(parent.item) : null, ...(after === undefined ? {} : { after: after && refOf(after.item) }) },
-    from: levelKey(OURS, from),
-    to: isFirst ? null : levelKey(OURS, into),
+    from: levelKey(of, from),
+    to: isFirst ? null : levelKey(of, into),
     at: after === undefined ? null : after === null ? 0 : beside.findIndex((r) => r.key === after.key) + 1,
     into: parent,
     after: after ?? null,
@@ -334,17 +376,19 @@ const parentOf = (rows: readonly KnowledgeRow[], row: KnowledgeRow): ItemNode | 
 /** The folder that a row stands in; null: the top. */
 export const folderOf = (rows: readonly KnowledgeRow[], row: KnowledgeRow): string | null => parentOf(rows, row)?.item.folderId ?? null
 
-/** The folder that something new goes into at a row: the folder itself, or the one that a file is in. Undefined: nothing can go there. */
-export function folderAt(rows: readonly KnowledgeRow[], row: KnowledgeRow): string | null | undefined {
-  if (row.node.kind === 'group') return row.node.group === 'ours' ? null : undefined
+/** Where something new goes at a row: into the folder itself, or into the one that a file is in. Undefined: nothing can go there. */
+export function spotAt(rows: readonly KnowledgeRow[], row: KnowledgeRow): Spot | undefined {
+  const { node } = row
+  if (node.kind === 'group') return node.group === 'ours' ? { of: OURS, folderId: null } : undefined
+  if (node.kind === 'notes') return { of: MINE, folderId: null }
   if (!isItem(row) || !isKept(row.node)) return undefined
-  return row.node.kind === 'folder' ? row.node.item.folderId : folderOf(rows, row)
+  return { of: row.node.of, folderId: row.node.kind === 'folder' ? row.node.item.folderId : folderOf(rows, row) }
 }
 
 /** Move… in a menu: into another folder, or below a page, as the last one there. */
-export function moveInto(item: KnowledgeTreeItem, from: string | null, under: KnowledgeTreeRef | null): PlannedMove {
-  const to = under === null ? levelKey(OURS, null) : 'folderId' in under ? levelKey(OURS, under.folderId) : null
-  return { ok: true, item, body: { item: refOf(item), under }, from: levelKey(OURS, from), to, at: null, into: null, after: null }
+export function moveInto(item: KnowledgeTreeItem, from: Spot, under: KnowledgeTreeRef | null): PlannedMove {
+  const to = under === null ? levelKey(from.of, null) : 'folderId' in under ? levelKey(from.of, under.folderId) : null
+  return { ok: true, item, body: { item: refOf(item), under }, from: levelKey(from.of, from.folderId), to, at: null, into: null, after: null }
 }
 
 /** Alt with an arrow: up and down among what stands beside it, right into the folder above it, left out of its folder and right after it. */
@@ -353,21 +397,22 @@ export function arrowMove(rows: readonly KnowledgeRow[], folders: readonly Knowl
   if (!isItem(row)) return null
   const refuse = (reason: MoveRefusal): MovePlan => ({ ok: false, reason, item: row.node.item })
   if (!isKept(row.node)) return refuse('connected')
+  const { of } = row.node
   const beside = rows.filter((r): r is KnowledgeRow & { node: ItemNode } => isItem(r) && r.parentKey === row.parentKey)
   const at = beside.indexOf(row)
   const parent = parentOf(rows, row)
   switch (arrow) {
     case 'ArrowUp':
-      return at === 0 ? refuse('edge') : plan(rows, folders, row, parent, beside[at - 2]?.node ?? null)
+      return at === 0 ? refuse('edge') : plan(rows, folders, row, parent, of, beside[at - 2]?.node ?? null)
     case 'ArrowDown':
-      return at === beside.length - 1 ? refuse('edge') : plan(rows, folders, row, parent, beside[at + 1]!.node)
+      return at === beside.length - 1 ? refuse('edge') : plan(rows, folders, row, parent, of, beside[at + 1]!.node)
     case 'ArrowRight': {
       const before = beside[at - 1]
-      return before && holdsOthers(before.node.item) ? plan(rows, folders, row, before.node) : refuse('noPlace')
+      return before && holdsOthers(before.node.item) ? plan(rows, folders, row, before.node, of) : refuse('noPlace')
     }
     case 'ArrowLeft': {
       const above = rows.find((r) => r.key === row.parentKey)
-      return isItem(above) ? plan(rows, folders, row, parentOf(rows, above), above.node) : refuse('edge')
+      return isItem(above) ? plan(rows, folders, row, parentOf(rows, above), of, above.node) : refuse('edge')
     }
   }
 }
@@ -380,17 +425,20 @@ export interface DropPlan {
 /** What a drop on `over` means, `share` of its height down: a quarter at each end of a folder or page is beside it, the rest is in it. */
 export function dropMove(rows: readonly KnowledgeRow[], folders: readonly KnowledgeFolder[], dragged: KnowledgeRow, over: KnowledgeRow, share: number): DropPlan | null {
   if (!isItem(dragged)) return null
-  if (over.node.kind === 'group') return over.node.group === 'ours' ? { zone: 'inside', plan: plan(rows, folders, dragged, null) } : { zone: 'inside', plan: { ok: false, reason: 'connected', item: dragged.node.item } }
+  if (over.node.kind === 'group' && over.node.group !== 'connected') return { zone: 'inside', plan: plan(rows, folders, dragged, null, over.node.group) }
+  if (over.node.kind === 'notes') return { zone: 'inside', plan: plan(rows, folders, dragged, null, MINE) }
+  if (over.node.kind === 'group') return { zone: 'inside', plan: { ok: false, reason: 'connected', item: dragged.node.item } }
   if (over.node.kind === 'source') return { zone: 'inside', plan: { ok: false, reason: 'connected', item: dragged.node.item } }
   if (!isItem(over)) return null
   // below an open one comes what is in it, so nothing can be right after it there
   const zone = holdsOthers(over.node.item) ? (share < 0.25 ? 'before' : share > 0.75 && !over.expanded ? 'after' : 'inside') : share < 0.5 ? 'before' : 'after'
   if (!isKept(over.node)) return { zone, plan: { ok: false, reason: 'connected', item: dragged.node.item } }
-  if (zone === 'inside') return { zone, plan: plan(rows, folders, dragged, over.node) }
+  const { of } = over.node
+  if (zone === 'inside') return { zone, plan: plan(rows, folders, dragged, over.node, of) }
   const parent = parentOf(rows, over)
-  if (zone === 'after') return { zone, plan: plan(rows, folders, dragged, parent, over.node) }
+  if (zone === 'after') return { zone, plan: plan(rows, folders, dragged, parent, of, over.node) }
   const beside = rows.filter((r): r is KnowledgeRow & { node: ItemNode } => isItem(r) && r.key !== dragged.key && r.parentKey === over.parentKey)
-  return { zone, plan: plan(rows, folders, dragged, parent, beside[beside.indexOf(over) - 1]?.node ?? null) }
+  return { zone, plan: plan(rows, folders, dragged, parent, of, beside[beside.indexOf(over) - 1]?.node ?? null) }
 }
 
 /** The levels as they are once the move is made; the server's answer replaces them. */
@@ -406,9 +454,11 @@ export function applyMove(levels: TreeLevels, move: PlannedMove): TreeLevels {
   if (move.to !== null && (move.at !== null || next.get(move.to)?.nextCursor === null)) change(move.to, (items) => items.toSpliced(move.at ?? items.length, 0, move.item))
   if (move.from !== move.to) {
     for (const [key, level] of next) {
+      const of = key.slice(0, key.indexOf('/'))
+      if (!isKeptBy(of)) continue
       const items = level.items.map((item) => {
-        if (item.folderId === null || !key.startsWith(`${OURS}/`)) return item
-        const own = levelKey(OURS, item.folderId)
+        if (item.folderId === null) return item
+        const own = levelKey(of, item.folderId)
         return own === move.from ? { ...item, below: Math.max(0, item.below - 1) } : own === move.to ? { ...item, below: item.below + 1 } : item
       })
       next.set(key, { ...level, items })

@@ -25,8 +25,8 @@ import { openAtStart, useOpenRows } from './open-rows'
 import { treeProblem, wouldOpen } from './pages-model'
 import { connectedSources } from './sources-model'
 import { knowledgeLook, NEEDS } from './tree-look'
-import { arrowMove, canMove, dropMove, flatRows, folderAt, fileKey, folderKey, folderOf, knowledgeRows, levelKey, openedToAll, OURS, type KnowledgeRow, type MovePlan, type MoveRefusal, type OpenRow, type TreeSource } from './tree-model'
-import type { KnowledgeTreeData, KnowledgeTreeStore } from './tree-store'
+import { arrowMove, canMove, dropMove, flatRows, fileKey, folderKey, folderOf, isIn, knowledgeRows, levelKey, MINE, NOTES_KEY, openedToAll, OURS, spotAt, type KeptBy, type KnowledgeRow, type MovePlan, type MoveRefusal, type OpenRow, type OwnPlace, type Spot, type TreeSource } from './tree-model'
+import type { JoinedTree, KnowledgeTreeData } from './tree-store'
 import type { FoundFiles, KnowledgeOnly } from './use-found-files'
 
 export interface KnowledgeFilter {
@@ -38,7 +38,9 @@ export const isFiltering = ({ text, only }: KnowledgeFilter): boolean => only !=
 export interface KnowledgeTreeProps {
   place: { orgSlug: string; projectKey: string; projectId: string }
   data: KnowledgeTreeData
-  store: KnowledgeTreeStore
+  store: JoinedTree
+  /** KNW-3: what the person keeps for themselves; `place` null: nothing yet. Null: they can have no such place here. */
+  mine: { place: OwnPlace | null } | null
   /** For who sees a part of the project: a list, without folders. */
   isFlat: boolean
   /** What is open, and what is above it. */
@@ -55,7 +57,9 @@ export interface KnowledgeTreeProps {
   passagesHref: string | null
   /** The files that the filter leaves, or all of a flat list. */
   found: FoundFiles
-  onMoreFound(): void
+  /** Those among what the person keeps for themselves; null: there is nothing to look in. */
+  foundMine: FoundFiles | null
+  onMoreFound(of: KeptBy): void
   /** Others could open something where it was moved to: `go` moves it there once the person says so. */
   onWouldOpen(name: string, go: () => Promise<void>): void
   onAgain(): void
@@ -68,7 +72,7 @@ export interface KnowledgeTreeProps {
   /** What can be done to what a row stands for; `inFolder`: the folder it is in, undefined where nobody knows. */
   actionsOf(row: KnowledgeRow, inFolder: string | null | undefined): readonly RowAction[]
   /** Files from the computer were dropped on a row. */
-  onFiles(files: File[], folderId: string | null): void
+  onFiles(files: File[], to: Spot): void
 }
 
 const REFUSED: Record<MoveRefusal, string> = {
@@ -77,6 +81,8 @@ const REFUSED: Record<MoveRefusal, string> = {
   noPlace: 'specs.knowledge.tree.stays.noPlace',
   cycle: 'specs.knowledge.tree.stays.cycle',
   too_deep: 'specs.knowledge.tree.stays.tooDeep',
+  mine: 'specs.knowledge.tree.stays.mine',
+  others: 'specs.knowledge.tree.stays.others',
 }
 const NEEDS_ORDER: readonly KnowledgeFileNeed[] = ['secret', 'unread', 'personal_data', 'old']
 
@@ -88,7 +94,7 @@ function choicesOf(t: (key: string, values?: Record<string, unknown>) => string,
 
 export function KnowledgeTree(p: KnowledgeTreeProps) {
   const { t } = useTranslation()
-  const { place, data, store, isFlat, open, filter, isFilterOpen, found } = p
+  const { place, data, store, mine, isFlat, open, filter, isFilterOpen, found, foundMine } = p
   const filterId = useId()
   const title = t('specs.project.tabs.knowledge')
   const isFiltered = isFiltering(filter)
@@ -96,25 +102,31 @@ export function KnowledgeTree(p: KnowledgeTreeProps) {
 
   // ── the rows ────────────────────────────────────────────────────────────────
   const top = data.levels.get(levelKey(OURS, null))
-  const atStart = data.state === 'ready' && top ? openAtStart(data.folders, top.nextCursor === null ? top.items.filter((item) => item.fileId !== null).length : Infinity) : null
+  const own = mine?.place ?? null
+  const atStart = data.state === 'ready' && top ? [NOTES_KEY, ...openAtStart(data.folders.filter(({ id }) => !isIn(own, id)), top.nextCursor === null ? top.items.filter((item) => item.fileId !== null).length : Infinity)] : null
   const { isOpen, toggle } = useOpenRows(place.projectId, open, atStart)
   const sources = useMemo((): TreeSource[] => {
     if (!data.sources) return []
     return [...connectedSources(data.sources.sources).map((source) => ({ source, isShared: false }) as const), ...data.sources.shared.map((source) => ({ source, isShared: true }) as const)]
   }, [data.sources])
   const { orgSlug, projectKey } = place
-  const [ours, connected, drawingsTitle] = [t('specs.knowledge.tree.ours'), t('specs.knowledge.tree.connected'), t('specs.drawings.title')]
+  const [ours, connected, drawingsTitle, onlyYou, notes] = [t('specs.knowledge.tree.ours'), t('specs.knowledge.tree.connected'), t('specs.drawings.title'), t('specs.knowledge.mine.onlyYou'), t('specs.knowledge.mine.title')]
+  const [canHaveOwn, hasOwn] = [mine !== null, own !== null]
   const { drawings } = p
   const tree = useMemo(
-    () => (isList ? { rows: [], needed: [] } : knowledgeRows({ place: { orgSlug, projectKey }, levels: data.levels, sources, drawings, titles: { ours, connected, drawings: drawingsTitle }, isOpen })),
-    [isList, orgSlug, projectKey, data.levels, sources, drawings, ours, connected, drawingsTitle, isOpen],
+    () => (isList ? { rows: [], needed: [] } : knowledgeRows({ place: { orgSlug, projectKey }, levels: data.levels, sources, drawings, mine: canHaveOwn ? { isMade: hasOwn } : null, titles: { ours, connected, drawings: drawingsTitle, mine: onlyYou, notes }, isOpen })),
+    [isList, orgSlug, projectKey, data.levels, sources, drawings, canHaveOwn, hasOwn, ours, connected, drawingsTitle, onlyYou, notes, isOpen],
   )
   const needed = tree.needed.join(' ')
   useEffect(() => store.need('tree', needed === '' ? [] : needed.split(' ')), [store, needed])
   useEffect(() => () => store.need('tree', []), [store])
-  const listed = useMemo(() => (isList && found.state === 'ready' ? flatRows({ orgSlug, projectKey }, found.files, found.hasMore) : []), [isList, found, orgSlug, projectKey])
+  const listed = useMemo(() => {
+    if (!isList || found.state !== 'ready') return []
+    return flatRows({ orgSlug, projectKey }, [{ of: OURS, ...found }, ...(foundMine?.state === 'ready' ? [{ of: MINE, ...foundMine } as const] : [])])
+  }, [isList, found, foundMine, orgSlug, projectKey])
   const rows = isList ? listed : tree.rows
-  const currentKey = isList ? p.openFile && fileKey(OURS, p.openFile) : (open?.key ?? null)
+  const isOwnOpen = foundMine?.state === 'ready' && foundMine.files.some((file) => file.id === p.openFile)
+  const currentKey = isList ? p.openFile && fileKey(isOwnOpen ? MINE : OURS, p.openFile) : (open?.key ?? null)
 
   // ── moves ───────────────────────────────────────────────────────────────────
   const [said, setSaid] = useState({ text: '', isRefused: false })
@@ -126,21 +138,23 @@ export function KnowledgeTree(p: KnowledgeTreeProps) {
     const { item, into, after, from, to } = plan
     say(from !== to ? t(into ? 'specs.knowledge.tree.moved.into' : 'specs.knowledge.tree.moved.top', { name: item.name, folder: into?.title }) : after ? t('specs.knowledge.tree.moved.after', { name: item.name, other: after.title }) : t('specs.knowledge.tree.moved.first', { name: item.name }))
     // what goes into a closed folder is not lost from sight
-    if (into?.item.folderId) toggle(folderKey(OURS, into.item.folderId), true)
+    if (into?.item.folderId) toggle(folderKey(into.of, into.item.folderId), true)
     const answer = await store.move(plan)
     if ('refused' in answer && wouldOpen(answer.refused) && !plan.body.openToAll) {
       say('')
       return p.onWouldOpen(item.name, () => move(openedToAll(plan)))
     }
     // a page that had nothing below it has a folder now
-    if (!('refused' in answer)) return into?.item.folderId === null && answer.folderId !== null ? toggle(folderKey(OURS, answer.folderId), true) : undefined
+    if (!('refused' in answer)) return into?.item.folderId === null && answer.folderId !== null ? toggle(folderKey(into.of, answer.folderId), true) : undefined
     const { key, values } = treeProblem(answer.refused)
     say(t('specs.knowledge.tree.moved.refused', { name: item.name, reason: t(key, values) }), true)
   }
-  const mayMove = (row: KnowledgeRow) => p.canManage && !isList && canMove(row)
+  /** What somebody keeps for themselves is theirs to change, whatever their role in the project is. */
+  const mayChange = ({ node }: KnowledgeRow) => p.canManage || ('of' in node && node.of === MINE)
+  const mayMove = (row: KnowledgeRow) => mayChange(row) && !isList && canMove(row)
   const onArrow = (row: KnowledgeRow, arrow: TreeArrow) => {
     if (isList) return say(t('specs.knowledge.tree.stays.list'), true)
-    if (!p.canManage) return
+    if (!mayChange(row)) return
     const plan = arrowMove(rows, data.folders, row.key, arrow)
     if (plan) void move(plan)
   }
@@ -164,15 +178,19 @@ export function KnowledgeTree(p: KnowledgeTreeProps) {
     return last < 0 ? [...own, ...steps] : [...own.slice(0, last), ...steps, ...own.slice(last)]
   }
 
+  const takesFiles = (row: KnowledgeRow) => {
+    const to = spotAt(rows, row)
+    return to !== undefined && (p.canManage || to.of === MINE)
+  }
   const takeFiles = (row: KnowledgeRow, files: File[]) => {
-    const folderId = folderAt(rows, row) ?? null
-    if (folderId !== null) toggle(folderKey(OURS, folderId), true)
-    p.onFiles(files, folderId)
+    const to = spotAt(rows, row) ?? { of: OURS, folderId: null }
+    if (to.folderId !== null) toggle(folderKey(to.of, to.folderId), true)
+    p.onFiles(files, to)
   }
 
   const press = (row: KnowledgeRow) => {
     const { node } = row
-    if (node.kind === 'more' && isList) p.onMoreFound()
+    if (node.kind === 'more' && isList) p.onMoreFound(node.level === MINE ? MINE : OURS)
     else if (node.kind === 'more' || node.kind === 'failed') void store.more(node.level)
     else openRow(row)
   }
@@ -181,7 +199,7 @@ export function KnowledgeTree(p: KnowledgeTreeProps) {
   const reading = data.place?.reading ?? 0
   const state = isList ? found.state : data.state
   const error = isList ? (found.state === 'failed' ? found.error : null) : data.error
-  const isEmpty = state === 'ready' && (isList ? rows.length === 0 : data.levels.get(`${OURS}/`)?.items.length === 0 && sources.length === 0 && !drawings?.length)
+  const isEmpty = state === 'ready' && (isList ? rows.length === 0 : top?.items.length === 0 && sources.length === 0 && !drawings?.length && !canHaveOwn)
   const count = found.state === 'ready' ? found.files.length : 0
   const saidFound = !isFiltered ? '' : isEmpty ? t(filter.text.trim() === '' ? 'specs.knowledge.tree.nothingFound' : 'specs.knowledge.tree.noNames') : found.state === 'ready' ? t(found.hasMore ? 'specs.knowledge.tree.foundMore' : 'specs.knowledge.tree.found', { count }) : found.state === 'loading' ? t('specs.knowledge.search.searching') : ''
   return (
@@ -229,7 +247,7 @@ export function KnowledgeTree(p: KnowledgeTreeProps) {
             dropOf={dropOf}
             onSay={say}
             onAction={(action) => void action.run?.()}
-            {...(p.canManage && !isList ? { files: { isTaker: (row: KnowledgeRow) => folderAt(rows, row) !== undefined, onDrop: takeFiles } } : {})}
+            {...(!isList && (p.canManage || own !== null) ? { files: { isTaker: (row: KnowledgeRow) => takesFiles(row), onDrop: takeFiles } } : {})}
           />
         )}
       </div>
