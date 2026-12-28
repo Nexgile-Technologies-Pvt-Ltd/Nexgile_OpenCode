@@ -522,13 +522,13 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
    * One request of `download`: the timeout runs until the response headers arrive; the caller's signal stays linked
    * so it can abort the body later. An error status's body is read (it is a small JSON error).
    */
-  async function attemptStream(url: string, init: RequestInit, signal: AbortSignal | undefined): Promise<Attempt> {
+  async function attemptStream(url: string, init: RequestInit, signal: AbortSignal | undefined, limitMs = timeoutMs): Promise<Attempt> {
     const controller = new AbortController()
     let timedOut = false
     const timer = setTimeout(() => {
       timedOut = true
       controller.abort(new DOMException('The request timed out.', 'TimeoutError'))
-    }, timeoutMs)
+    }, limitMs)
     const onAbort = () => controller.abort(abortReason(signal as AbortSignal))
     if (signal?.aborted) onAbort()
     else signal?.addEventListener('abort', onAbort, { once: true })
@@ -559,6 +559,7 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
     const unsafe = UNSAFE_METHODS.includes(route.method)
     const credentials: NonNullable<RequestInit['credentials']> = options.auth.type === 'cookie' ? 'include' : 'omit'
     const allowed = response.contentTypes.map((t) => t.toLowerCase())
+    const limitMs = Math.max(timeoutMs, route.answerSeconds ? (route.answerSeconds + 5) * 1000 : 0)
     let csrfRefreshed = false
 
     for (let tryNo = 0; ; tryNo++) {
@@ -566,10 +567,10 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
       headers.set('Accept', [...allowed, 'application/json'].join(', '))
       const init: RequestInit = { method: route.method, headers, credentials }
       if (bodyText !== undefined) init.body = bodyText
-      const outcome = await attemptStream(url, init, opts.signal)
+      const outcome = await attemptStream(url, init, opts.signal, limitMs)
       const canRetry = !unsafe && tryNo < delays.length
       if (outcome.kind === 'timeout') {
-        throw new PlatformApiError({ status: 0, code: 'timeout', message: `${id}: no answer within ${timeoutMs} ms`, routeId: id })
+        throw new PlatformApiError({ status: 0, code: 'timeout', message: `${id}: no answer within ${limitMs} ms`, routeId: id })
       }
       if (outcome.kind === 'network') {
         if (canRetry) {

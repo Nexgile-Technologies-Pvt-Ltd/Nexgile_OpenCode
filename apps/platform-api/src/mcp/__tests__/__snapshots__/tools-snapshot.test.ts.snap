@@ -23320,6 +23320,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                             "maxLength": 200,
                             "type": "string",
                           },
+                          "commit": {
+                            "maxLength": 64,
+                            "type": "string",
+                          },
                           "documentId": {
                             "format": "uuid",
                             "type": "string",

@@ -147,6 +147,19 @@ describe('client.download (PLT-10)', () => {
     expect(Date.now() - started).toBeGreaterThanOrEqual(150)
   })
 
+  test('a file that takes longer to make than an answer usually may is waited for as long as its route says', async () => {
+    const params = { name: 'a' }
+    // Like the real fetch: gives up when the signal says so.
+    const slow = (call: RecordedCall) =>
+      new Promise<Response>((done, reject) => {
+        const late = setTimeout(() => done(file('zip', 'application/zip')), 200)
+        call.signal?.addEventListener('abort', () => (clearTimeout(late), reject(call.signal?.reason)), { once: true })
+      })
+    expect((await failure(client(slow, { timeoutMs: 50 }).c.download('files.get', { params }))).code).toBe('timeout')
+    const patient = client(slow, { timeoutMs: 50, routes: { ...ROUTES, 'files.get': Object.assign({ answerSeconds: 5 }, ROUTES['files.get']) } })
+    expect(await (await patient.c.download('files.get', { params })).text()).toBe('zip')
+  })
+
   test('no headers within the timeout: timeout, and the POST is sent once', async () => {
     const { c, calls } = client(() => 'hang', { timeoutMs: 30 })
     const e = await failure(c.download('reports.export', exportInput))

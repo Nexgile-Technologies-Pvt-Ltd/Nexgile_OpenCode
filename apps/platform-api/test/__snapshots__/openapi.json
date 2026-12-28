@@ -28359,6 +28359,10 @@
                                   "path": {
                                     "type": "string",
                                     "maxLength": 400
+                                  },
+                                  "commit": {
+                                    "type": "string",
+                                    "maxLength": 64
                                   }
                                 },
                                 "additionalProperties": false

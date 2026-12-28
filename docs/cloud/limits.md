@@ -519,6 +519,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.configTables.jobsMeasurements` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId/jobs/measurements) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
 | `specs.configTables.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
 | `specs.configTables.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
+| `specs.connections.checkEvidence` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/connections/evidence/check) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LNK-4 |
+| `specs.connections.evidence` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/connections/evidence) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | LNK-4 |
 | `specs.connections.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/connections) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LNK-1 |
 | `specs.contents.addFolder` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/contents/folders) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-7 |
 | `specs.contents.arrange` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/contents/arrange) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-7 |

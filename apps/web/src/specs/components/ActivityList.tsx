@@ -439,6 +439,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.release.deleted': 'specs.project.activity.releaseDeleted',
   'specs.release.exported': 'specs.project.activity.releaseExported',
   'specs.release.controls_exported': 'specs.project.activity.releaseControlsExported',
+  'specs.connections.evidence_made': 'specs.project.activity.evidenceMade',
   'specs.release_policy.changed': 'specs.project.activity.releasePolicyChanged',
   // the exchange with a repository, and downloads (SPC-13)
   'specs.repo.exported': 'specs.project.activity.repoExported',

@@ -350,6 +350,17 @@ describe('around the text', () => {
 describe('tables and pictures', () => {
   const wide = (columns: number, cell: (i: number) => string) => `Before\n\n| ${Array.from({ length: columns }, (_, i) => `Column ${i + 1}`).join(' | ')} |\n|${' --- |'.repeat(columns)}\n| ${Array.from({ length: columns }, (_, i) => cell(i)).join(' | ')} |\n\nAfter`
 
+  test('a key in the font of code that fits its line is one piece when it is copied; a longer one is broken, not cut off', async () => {
+    const key = (length: number) => 'a1b2c3d4e5'.repeat(20).slice(0, length)
+    // as it is copied, with what nobody sees
+    const raw = async (markdown: string) => (await pdf(markdown)).pages.map((page) => page.text).join('\n')
+    expect(await raw(`The key \`${key(80)}\``)).toContain(key(80))
+    expect(await raw(`| Key | Of |\n| --- | --- |\n| \`${key(64)}\` | A file |`)).toContain(key(64))
+    const long = await raw(`The key \`${key(150)}\``)
+    expect(long).not.toContain(key(150))
+    expect(plainText(long).replace(/\s+/g, '')).toContain(key(150))
+  })
+
   test('a table that fits stays upright; a wide one gets a page on its side, and one wider than that a wider page', async () => {
     const shapes = async (columns: number, cell: (i: number) => string) => (await pdf(wide(columns, cell))).pages.slice(1).map(({ width, height }) => [Math.round(width), Math.round(height)])
     expect(await shapes(3, (i) => `Value ${i}`)).toEqual([[595, 842]])

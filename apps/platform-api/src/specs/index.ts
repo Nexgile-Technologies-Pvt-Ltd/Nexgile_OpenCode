@@ -122,6 +122,7 @@ import { codeUsesHandlers } from './code-uses/routes.ts'
 import { documentFileHandlers } from './doc-files/routes.ts'
 import { returnedFileHandlers } from './doc-files/returned-routes.ts'
 import { documentHandlers } from './documents.ts'
+import { evidenceHandlers } from './connections/evidence/routes.ts'
 import { connectionHandlers } from './connections/service.ts'
 import { designMapHandlers } from './design-map/routes.ts'
 import { featureHandlers } from './features.ts'
@@ -334,6 +335,7 @@ export function specsHandlers(
     ...skillHandlers(deps),
     ...featureHandlers(deps),
     ...connectionHandlers(deps),
+    ...evidenceHandlers(deps),
     ...designMapHandlers(deps),
     ...contractHandlers(deps),
     ...featureRuleHandlers(deps),

@@ -98,6 +98,7 @@ import {
   TRACKER_COMMENT_READING,
   TRACKER_GROUPINGS,
   CONTROL_EXPORT_FORMATS,
+  EVIDENCE_PAPERS,
   RELEASE_STATES,
   DOMAIN_JOIN_ROLES,
   PERSONAL_DATA_KINDS,
@@ -3836,6 +3837,13 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ projectId: Uuid, releaseId: Uuid, listId: Uuid, format: z.enum(CONTROL_EXPORT_FORMATS), controls: Count }),
     description: 'Somebody downloaded a list of controls of a frozen release for an auditor: the format, and how many controls it holds.',
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', releaseId: '01a2273d-97a2-7000-9e62-918f72541d10', listId: '01a2273d-97a2-7000-9e62-918f72541d20', format: 'docx', controls: 60 },
+  },
+  // LNK-4
+  'specs.connections.evidence_made': {
+    targetType: 'spec_document',
+    details: z.strictObject({ projectId: Uuid, documentId: Uuid, revision: Count, parts: Count, paper: z.enum(EVIDENCE_PAPERS), number: z.string().max(39).regex(/^[0-9A-F]{4}( [0-9A-F]{4}){7}$/), sha256: z.string().max(64).regex(/^[0-9a-f]{64}$/) }),
+    description: 'Somebody downloaded everything connected to a page, or to one requirement of it, as a file of evidence: of which revision, how many requirements it holds, the number at its end, and the SHA-256 of the file.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', documentId: '01a2273d-97a2-7000-9e62-918f72541d30', revision: 14, parts: 1, paper: 'a4', number: '7F3A 91C2 0B1D 44E0 5A6C 88F1 2D3E 9B07', sha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08' },
   },
   'specs.release.deleted': {
     targetType: 'release',
