@@ -10,7 +10,7 @@
 import { createHash } from 'node:crypto'
 import { BadCommand, isRecord, onlyFields, textIn, typeOf, type Answer, type Command, type Input, type Refusal } from '../core.ts'
 import { accountIn, accountOf, DOMAINS, inCompany, ofCompany, type Account } from './accounts.ts'
-import { API_HOST, GOOGLE_DOCS, GoogleError, invalid, maskOf, rateLimit, type Api, type Base, type GoogleCall, type Route } from './base.ts'
+import { API_HOST, GOOGLE_DOCS, GoogleError, invalid, maskOf, notFound, rateLimit, type Api, type Base, type GoogleCall, type Route } from './base.ts'
 import { CHANNEL_BODY, createChannels } from './channels.ts'
 import { searchOf, sortOf, wrong, type Seen, type SortKey } from './drive-search.ts'
 import { createStore, DOCUMENT, FOLDER, noBytes, permission, rank, ROLES, SHEET, SHORTCUT, SLIDES, type Drive as SharedDrive, type Item, type Permission, type Role, type Store } from './drive-store.ts'
@@ -30,7 +30,7 @@ export interface Editor<T = unknown> {
   read(type: string, bytes: Uint8Array, name: string): T | null
   /** Type → the ending of the file. */
   exports: Readonly<Record<string, string>>
-  write(content: T, type: string, name: string): Uint8Array
+  write(content: T, type: string, now: Date, name: string): Uint8Array
   /** For the search. */
   text(content: T): string
   copy(content: T): T
@@ -102,6 +102,7 @@ const ORDERED: Readonly<Record<string, { status: number; message: string; domain
 const missing = (id: string, what = 'File', location = 'fileId') => new GoogleError(404, 'notFound', `${what} not found: ${id.slice(0, 200)}.`, { location, locationType: 'parameter' })
 const refused = (reason: string, message: string, status = 403) => new GoogleError(status, reason, message)
 const noRight = (id: string) => refused('insufficientFilePermissions', `The user does not have sufficient permissions for file ${id}.`)
+const forbidden = () => new GoogleError(403, 'forbidden', 'The caller does not have permission')
 const aclChange = () => refused('invalidSharingRequest', 'Bad Request. User message: "ACL change not allowed."', 400)
 const flagIn = (c: GoogleCall, name: string): boolean => {
   const value = c.query.get(name)
@@ -441,7 +442,7 @@ export function createDrive(base: Base, gmail: Gmail, editors: readonly Editor[]
     if (!editor) throw refused('fileNotExportable', 'Export only supports Docs Editors files.')
     if (!mayDownload(c, item)) throw refused('cannotExportFile', 'This file cannot be exported by the user.')
     if (editor.exports[type] === undefined) throw refused('badRequest', 'The requested conversion is not supported.', 400)
-    const bytes = editor.write(item.content, type, item.name)
+    const bytes = editor.write(item.content, type, around.now(), item.name)
     if (bytes.byteLength > 10 * MB) throw refused('exportSizeLimitExceeded', 'This file is too large to be exported.')
     return { status: 200, headers: { 'content-type': type }, body: bytes }
   }
@@ -981,13 +982,20 @@ export function createDrive(base: Base, gmail: Gmail, editors: readonly Editor[]
       return true
     },
     open(c, id, need, mime, wide) {
-      const item = find(c, id, need, { wide, anyDrive: true })
+      // Unlike Drive, the editors say of a document that the person does not see: it is there
+      if (!store.items.has(id)) throw notFound()
+      let item: Item
+      try {
+        item = find(c, id, need, { wide, anyDrive: true })
+      } catch {
+        throw forbidden()
+      }
       if (item.mime !== mime) throw invalid('This operation is not supported for this document', { state: 'FAILED_PRECONDITION' })
       return item
     },
     create(c, mime, name) {
       const folder = store.root(c.account)
-      ownable(c, folder)
+      if (c.account.kind === 'service') throw forbidden()
       return store.add({ name, mime, ...contentFor(mime, null, name), parent: folder.id, owner: c.account, byApp: true }, c.account)
     },
     touch(item, by) {
