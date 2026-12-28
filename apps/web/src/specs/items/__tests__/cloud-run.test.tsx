@@ -393,6 +393,10 @@ describe('the run panel', () => {
     const waiting = panel([run({ threadState: 'queued', spentUsd: 0 })])
     expect(waiting).toMatch(/data-run-status-text="">Queued<\/span>/)
     expect(textOf(waiting)).toContain(en('specs.cloudRun.panel.waitsForTurn'))
+    // in its first seconds it is queued, and nobody knows yet that another one has to end first
+    const began = panel([run({ threadState: 'queued', spentUsd: 0, startedAt: new Date(now - 3_000).toISOString() })])
+    expect(began).toMatch(/data-run-status-text="">Queued<\/span>/)
+    expect(began).not.toContain('data-run-waits')
     expect(panel([run()])).not.toContain('data-run-waits')
     // a run that ended while its thread waited says how it ended
     expect(panel([run({ status: 'stopped', threadState: 'queued', errorCode: 'stopped_by_person' })])).toMatch(/data-run-status-text="">Stopped<\/span>/)

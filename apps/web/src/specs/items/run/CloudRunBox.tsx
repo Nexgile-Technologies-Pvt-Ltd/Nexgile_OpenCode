@@ -58,7 +58,7 @@ export const CloudRunBox = forwardRef<HTMLHeadingElement, CloudRunBoxProps>(func
   const Heading = useSectionHeading()
   const run = runs[0]
   if (!run) return null
-  const stage = stageOf(run, pullRequest)
+  const stage = stageOf(run, now, pullRequest)
   const steps = stepsOf(run, run.round)
   const atWork = stepNow(run)
   const effort = effortWords(run, now, t, locale)

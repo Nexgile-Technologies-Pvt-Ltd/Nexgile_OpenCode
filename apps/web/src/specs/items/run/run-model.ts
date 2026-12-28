@@ -6,7 +6,7 @@
 import { isActiveCloudRunStatus, isShownStep, type CloudRun, type CloudRunStep, type CloudRunStepModel, type CloudRunStepName, type CloudRunStepReason, type CloudRunStepState, type WorkItemDetail } from '@nexgile/platform-client'
 import { formatList, formatNumber, numberFormat, startSentence } from '../../../format'
 import { MODEL_KIND_NAMES } from '../../model-words/model-words'
-import { awaitsPullRequest, threadGoesOn, waitsForRoom, waitsForTurn, waitsForWork } from '../cloud-run-model'
+import { awaitsPullRequest, threadGoesOn, waitsForOthers, waitsForRoom, waitsForTurn, waitsForWork } from '../cloud-run-model'
 
 type T = (key: string, values?: Record<string, unknown>) => string
 
@@ -294,7 +294,7 @@ export function pullRequestStateOf(item: Pick<WorkItemDetail, 'links'> | null, r
 /** What the run is for the person who reads it. */
 export type RunStage = 'waits' | 'starting' | 'works' | 'asks' | 'ready' | 'merged' | 'closed' | 'finished' | 'stopped' | 'failed'
 
-export function stageOf(run: CloudRun, pullRequest: PullRequestState = null): RunStage {
+export function stageOf(run: CloudRun, now: number, pullRequest: PullRequestState = null): RunStage {
   switch (run.status) {
     case 'queued':
       return waitsForWork(run) || waitsForRoom(run) ? 'waits' : 'starting'
@@ -303,7 +303,7 @@ export function stageOf(run: CloudRun, pullRequest: PullRequestState = null): Ru
     case 'needs_you':
       return 'asks'
     case 'running':
-      return waitsForTurn(run) ? 'waits' : 'works'
+      return waitsForOthers(run, now) ? 'waits' : waitsForTurn(run) ? 'starting' : 'works'
     case 'finished':
       if (threadGoesOn(run) === 'asks') return 'asks'
       if (threadGoesOn(run) === 'works') return 'works'
