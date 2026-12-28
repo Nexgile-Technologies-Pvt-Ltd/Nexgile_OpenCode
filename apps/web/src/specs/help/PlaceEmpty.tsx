@@ -41,13 +41,14 @@ export interface PlaceEmptyProps {
   ways: ReadonlyArray<PieceAction | false | null | undefined>
   /** This person may make the first one; false where the ways are others, such as writing feedback in a place that somebody else sets up. */
   mayMake?: boolean
-  /** In the place of the usual sentence. */
+  /** In the place of the usual heading and sentence. */
+  heading?: string | undefined
   sentence?: string | undefined
   /** In the place of who can do it. */
   note?: string | undefined
 }
 
-export function PlaceEmpty({ place, ways, mayMake, sentence, note }: PlaceEmptyProps) {
+export function PlaceEmpty({ place, ways, mayMake, heading: ownHeading, sentence, note }: PlaceEmptyProps) {
   const { t } = useTranslation()
   const { icon, heading, sentence: usual, word } = EMPTY_PLACES[place]
   const [main, ...others] = ways.filter(isWay)
@@ -56,7 +57,7 @@ export function PlaceEmpty({ place, ways, mayMake, sentence, note }: PlaceEmptyP
   return (
     <div className="min-w-0" data-place-empty={place}>
       <BesideWord mayMake={may}>
-        <EmptyWays icon={icon} heading={t(heading)} sentence={sentence ?? t(usual)} note={may ? undefined : note ?? t('specs.help.empty.who')} main={main ?? example} others={others.slice(0, 3) as unknown as OtherWays} />
+        <EmptyWays icon={icon} heading={ownHeading ?? t(heading)} sentence={sentence ?? t(usual)} note={may ? undefined : note ?? t('specs.help.empty.who')} main={main ?? example} others={others.slice(0, 3) as unknown as OtherWays} />
       </BesideWord>
     </div>
   )

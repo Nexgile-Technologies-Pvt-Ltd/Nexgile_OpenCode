@@ -841,6 +841,54 @@ describe('Still right', () => {
     expect(await states(c.documentId, [c.id])).toEqual(['changed refund.ts:4-5 now refund.ts:4-5'])
   })
 
+  test('the rule was reworded and its code changed after that: the lines show the new words once somebody said so, and the rule is read', async () => {
+    const c = await changed()
+    const rule = async () => (await app.call(P.editor, 'GET', `${org()}/documents/${c.documentId}/rules`)).body.items.find((r: { ref: string }) => r.ref === 'REQ-BIL-001').certainty
+    expect(await rule()).toMatchObject({ state: 'read' })
+    await applyServerChange(A, c.documentId, { kind: 'api', actorUserId: P.editor.userId }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, `# Billing\n\n## Requirements\n\n- REQ-BIL-001: A refund is at most 300.\n`, kind, 'api'))
+    expect(await rule()).toMatchObject({ state: 'without_evidence', evidence: { earlierWording: 1 } })
+    expect((await sources(c.documentId)).get(c.id)!.code).toMatchObject({ state: 'changed', earlier: true })
+    const res = await confirm(P.editor, c)
+    expect(res.status).toBe(200)
+    expect(RequirementSource.parse(res.body).code).toMatchObject({ state: 'checked', text: expect.stringContaining('limit = 300') })
+    expect(res.body.code.earlier).toBeUndefined()
+    expect(await rule()).toMatchObject({ state: 'read' })
+  })
+
+  test('only the rule was reworded: whoever reads the lines beside the words of now says that they do what it says, never of words they did not see', async () => {
+    const f = await aFeature('github')
+    await commit('github', { [PATH()]: REFUND })
+    const id = await name(f.documentId, 1, PATH(), 4, 5, { part: 'the limit' })
+    const say = (who: Person, body: unknown) => app.call(who, 'POST', `${org()}/documents/${f.documentId}/sources/${id}/confirm`, body)
+    const source = async () => (await sources(f.documentId)).get(id)!
+    const reword = (text: string) => applyServerChange(A, f.documentId, { kind: 'api', actorUserId: P.editor.userId }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, `# Billing\n\n## Requirements\n\n- REQ-BIL-001: ${text}\n`, kind, 'api'))
+    // it is of the words of now already: nothing is said, and nothing is refused
+    expect((await say(P.editor, { words: (await source()).anchorText })).status).toBe(200)
+    expect(await events(id)).toEqual([])
+    await reword('A refund is at most 500.')
+    // (what reads the rules after a change does not run in this file: a reader of them does it)
+    expect((await app.call(P.editor, 'GET', `${org()}/documents/${f.documentId}/rules`)).status).toBe(200)
+    const seen = await source()
+    expect(seen).toMatchObject({ anchorText: 'A refund is at most 500.', code: { state: 'checked', earlier: true, now: null, changedAt: null } })
+    // reworded again before it was said, and the rules were not read since
+    await reword('A refund is at most 500 euros.')
+    const late = await say(P.editor, { words: seen.anchorText })
+    expect([late.status, late.body.error.details.reason]).toEqual([409, 'changed_again'])
+    expect((await source()).code!.earlier).toBe(true)
+    for (const who of [P.viewer, P.commenter]) expect((await say(who, { words: 'A refund is at most 500 euros.' })).status).toBe(403)
+    for (const body of [{}, { words: '' }, { words: 'A refund is at most 500 euros.', changedAt: new Date().toISOString() }]) expect((await say(P.editor, body)).status).toBe(400)
+    const said = await say(P.editor, { words: 'A refund is at most 500 euros.', note: 'The limit is in euros.' })
+    expect(said.status).toBe(200)
+    expect(RequirementSource.parse(said.body)).toMatchObject({ code: { state: 'checked', text: seen.code!.text }, confirmed: { note: 'The limit is in euros.' } })
+    expect(said.body.code.earlier).toBeUndefined()
+    expect(await events(id)).toEqual([{ verb: 'specs.source.confirmed', actor: P.editor.userId }])
+    // reworded, and the code is gone: there is nothing to read beside it
+    await reword('A refund is at most 600.')
+    await push('github', { [PATH()]: 'export const nothing = 1\n' })
+    const gone = await say(P.editor, { words: 'A refund is at most 600.' })
+    expect([gone.status, gone.body.error.details.reason]).toEqual([409, 'no_lines'])
+  })
+
   test('a solution of Power Platform (DBR-9): each version is a package of its own name; the new lines are taken without the day of the old export', async () => {
     const f = await aFeature('github')
     const [old, now] = [`${f.dir}/Purchasing_1_2_0_5.zip`, `${f.dir}/Purchasing_1_2_0_6.zip`]

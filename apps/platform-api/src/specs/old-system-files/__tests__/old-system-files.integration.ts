@@ -263,6 +263,20 @@ describe('what is in the files', () => {
     expect(checkOf(rest)).toBe(check)
   })
 
+  test('a rule that was reworded after the comparison: its difference has the words that were compared, and says that they are not those of now', async () => {
+    const s = await system()
+    const before = await dataOf((await published(s, { forms: ['json'] })).id)
+    expect(before.differences.map((x) => x.today.changed)).toEqual(before.differences.map(() => false))
+    const age = before.rules.find((r) => r.ref === refOf('age'))!
+    const [{ markdown }] = (await w.t.admin<{ markdown: string }[]>`select markdown from spec_documents where id = ${s.feature}`) as [{ markdown: string }]
+    expect(markdown).toContain(age.text)
+    await write(s.feature, markdown.replace(age.text, 'A locker is for people of 21 and older.'))
+    const d = await dataOf((await published(s, { forms: ['json'] })).id)
+    const now = d.rules.find((r) => r.id === age.id)!
+    expect(now).toMatchObject({ ref: age.ref, text: 'A locker is for people of 21 and older.', differences: age.differences })
+    for (const x of d.differences) expect([x.number, x.today.changed, x.today.text]).toEqual([x.number, x.rule === age.id, before.differences[x.number - 1]!.today.text])
+  })
+
   test('the figure of the experts with its range, and each grade once nobody grades any more', async () => {
     const s = await system()
     const sample = await graded(s, 8)

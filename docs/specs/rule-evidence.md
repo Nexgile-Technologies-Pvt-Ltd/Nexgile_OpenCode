@@ -191,7 +191,8 @@ What they say is a source of the rule, "Said by <name> on <date>".
 A mark in the text whose code was changed or taken away has an exclamation mark, and says "1 to check" to a screen
 reader. The **Sources** tab counts them, and **Show only these** leaves out the others. Each shows the lines **As it was
 named** and **As it is now** beside each other (one above the other where there is little room), with the lines that
-differ marked by `-` and `+` and by colour, and a link to each of the two on the host.
+differ marked by `-` and `+` and by colour, and a link to each of the two on the host. How deep the lines stand in their file is left
+out, and a line that is too long goes on below, so that the words that differ are seen at once.
 
 **Still right** says that the rule holds with the new lines: they become the evidence, and the mark goes away in every
 open page. Everyone who may edit the document has the button; on an approved document, those who decide its suggestions. When a
@@ -257,7 +258,9 @@ A confirmation is of words. Spaces and capital letters do not count, everything 
 
 The same holds for lines of code and for a conclusion: they were named for words, and when these change the rule is no
 longer read or concluded until somebody names them again. The Rules tab says how many places in the code were named for
-an earlier wording.
+an earlier wording, the Sources tab says it at each of them, and so do the [connections](connections.md) and the file that is saved as
+evidence. There, **Still right** says that the lines do what the rule says now, and the rule is read again. When the code changed after
+the rule did, because somebody built the new words, **Still right** at the new lines says both at once.
 
 When somebody changed the rule after the page was loaded, nothing is confirmed, and the page shows the new words.
 
@@ -346,7 +349,7 @@ before, and only a person confirms it.
 | `PUT /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation` | **Confirm**: `{ text }`, the words the person saw. 409 `conflict` with `details.reason` `reworded` when the rule has others by now, `not_in_text` when its line is gone |
 | `DELETE /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation` | **Take back** |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/rule-ids` | **Number the rules**: a suggestion with the ids |
-| `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**: `{ changedAt }`, the `code.changedAt` of the lines the person saw. 409 `conflict` with `details.reason` `changed_again` when a push changed them since, `no_lines` when there are none to take over |
+| `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**: `{ changedAt }`, the `code.changedAt` of the lines the person saw. 409 `conflict` with `details.reason` `changed_again` when a push changed them since, `no_lines` when there are none to take over. Of lines that no push changed and that were named for earlier words (`code.earlier`): `{ words }`, the `anchorText` that the person read beside them; 409 `changed_again` when the rule was reworded since |
 | `GET /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why` | **Why?**: `state` (`none`, `asking`, `answered`, `failed`) and the stored `answer`: its `outcome` (`reason`, `no_reason`, `not_found`), the `source` with its words, the `change`, the `tickets`, and `notRead` with what did not answer |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why` | asks (202); the stored answer when it is whole and of today. `Idempotency-Key`. 409 `conflict` with `details.reason` `no_code_evidence`, `repository_not_read` or `not_in_text` |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why/source` | **Keep as source**: `{ jobId }` of the answer that was read (201, also a second time). 409 `conflict` with `details.reason` `answered_again`, `outdated` or `no_reason` |

@@ -195,6 +195,12 @@ test.describe('with runner containers', () => {
         const document = (await client.call('specs.features.tree', { params })).items.find((f) => f.name === 'reminders')!
         for (const r of REMINDERS) expect(await storedMarkdown(team, document.id)).toContain(r.text)
         handbookRules.push(...REMINDERS.map((r) => ({ ...r, documentId: document.id })))
+        // the place for requirements has no page yet, and says where what was written is
+        const nothingYet = editor.locator('[data-place-empty="specs"]')
+        await openShown(editor, team, `${project}/requirements`, nothingYet)
+        await expect(nothingYet).toContainText(en('specs.help.empty.requirements.headingFeatures_one', { count: 1 }))
+        await nothingYet.locator('[data-open-features]').click()
+        await expect(editor).toHaveURL(`${stack.web}${project}/features`)
       })
 
       await test.step('the old handbook says something else about when the first letter goes: a person decides that the code is right', async () => {

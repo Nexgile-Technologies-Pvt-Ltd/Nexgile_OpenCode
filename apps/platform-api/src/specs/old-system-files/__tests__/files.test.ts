@@ -285,6 +285,20 @@ describe('what each file says first', () => {
   })
 })
 
+test('a difference of a rule that was reworded after the comparison says so in each file, and no other does', () => {
+  const base = data(40)
+  const d = { ...base, differences: base.differences.map((x) => (x.number === 2 ? { ...x, today: { ...x.today, text: 'The words that were compared.', changed: true } } : x)) }
+  const SAID = 'The rule has other words by now, and nobody compared these.'
+  const times = (text: string) => text.split(SAID).length - 1
+  expect(times(shown(pages(d).get('differences.html')!))).toBe(1)
+  expect(shown(pages(d).get('differences.html')!).replace(/\s+/g, ' ')).toContain(`The words that were compared. Since the comparison ${SAID}`)
+  const [head, ...rows] = readExcel(excel(d)).get('Differences')!
+  const since = Object.entries(head!).find(([, title]) => title === 'Since the comparison')![0]
+  expect(rows.map((r) => (since in r ? r[since] : null))).toEqual(d.differences.map((x) => (x.number === 2 ? SAID : null)))
+  expect(times(JSON.stringify(volumesOf(d, t).map((v) => v.documents)))).toBe(1)
+  expect([times(shown(pages(base).get('differences.html')!)), times(JSON.stringify(volumesOf(base, t)))]).toEqual([0, 0])
+})
+
 describe('PDF', () => {
   test('one file up to so many rules, volumes beyond, and each rule once', () => {
     const d = data(2_500)

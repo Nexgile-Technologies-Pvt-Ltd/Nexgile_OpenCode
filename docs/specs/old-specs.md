@@ -44,6 +44,11 @@ Then it goes the other way (OLD-4). Each rule of the feature documents that name
 anything yet, is looked for in the old files, 30 rules in a run: a file **says the same**, also in other words or units ("24 months" and
 "2 years"), it **says otherwise**, or **no file speaks of it**. Then the rule is only in the code. A sentence counts only when it stands in the file.
 
+A rule that gets other words is looked for again when the comparison goes on; until then nothing is decided about its difference. The
+comparison comes to it only when lines of code are named for the new words. When there are none, the difference says so: somebody says
+at the rule's sources that the code does what it says now (**Still right**, [rule-evidence.md](rule-evidence.md)), and **Continue** is there. A difference about a
+rule that was taken away says that too; its open point can still be decided.
+
 A rule is looked for again when its words change, or when a file changes. After a run that failed the next one takes ten rules, then
 three. A rule that was tried three times counts as not looked for, and **Continue** tries it again. The runs count towards the same amount.
 The switch [`specs.old_specs_from_code`](../runbooks/kill-switches.md#specsold_specs_from_code) turns this direction off by itself.

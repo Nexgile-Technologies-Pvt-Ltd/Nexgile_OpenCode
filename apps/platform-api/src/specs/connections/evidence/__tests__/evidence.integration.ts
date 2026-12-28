@@ -407,6 +407,26 @@ describe('odd cases', () => {
     // a rule is what is there already: that no work is planned for it is no gap
     expect(second.split(tight('What is missing'))[1]).toBe(tight('Nobody agreed to it yet. Nobody said where it comes from. No test checks it.'))
   })
+  test('a rule that says something else since its lines were read: the file does not say that it is built, and an open point stands with its question', async () => {
+    const p = await x.project()
+    const feature = await x.document(p, { kind: 'feature', name: 'reminders', title: 'Reminders' })
+    await x.write(feature.id, '# Reminders\n\n## Requirements\n\n- REQ-DUE-002: The system shall send the first reminder after 21 days.\n')
+    const rule = await x.rule(p, feature.id, 'REQ-DUE-002', 'The system shall send the first reminder after 21 days.')
+    await x.w.t.admin`update feature_rules set text_key = ${'c'.repeat(64)} where id = ${rule}`
+    await x.evidence(p, feature.id, 'REQ-DUE-002', { path: 'src/due.cbl', from: 10, to: 20, state: 'checked', wording: 'b'.repeat(64) })
+    const point = Bun.randomUUIDv7()
+    await x.w.t.admin`insert into open_points (id, org_id, project_id, number, kind, state, title, source) values (${point}, ${x.A}, ${p.id}, 13, 'contradiction', 'open', 'When is the first reminder sent?', 'person')`
+    await x.w.t.admin`insert into requirement_sources (id, org_id, project_id, document_id, anchor, kind, ref_id, label, source, activated_at) values (${Bun.randomUUIDv7()}, ${x.A}, ${p.id}, ${feature.id}, 'REQ-DUE-002', 'open_point', ${point}, 'OP-13', 'person', now())`
+    const { file } = await made(P.viewer, p, { of: `requirement:${feature.id}/REQ-DUE-002` })
+    expect(file.says('built for an earlier wording in due.cbl, no test yet.')).toBe(true)
+    expect(file.says('built in due.cbl')).toBe(false)
+    const part = file.part('Requirement REQ-DUE-002: The system shall send the first reminder after 21 days.')
+    expect(part).toContain(tight(`src/due.cbl: lines 10 to 20, named for an earlier wording, commit ${'a'.repeat(12)}`))
+    expect(part).toContain(tight('The lines of due.cbl were named for an earlier wording. Nobody has said since that they do what the text says now.'))
+    // as where it comes from too: it is what the rule rested on when it said something else
+    expect(part).toContain(tight(`the code as it was at commit ${'a'.repeat(12)}, named for an earlier wording`))
+    expect(part).toContain(tight('OP-13 When is the first reminder sent?'))
+  })
   test('a page without a requirement is one part of its own', async () => {
     const p = await x.project()
     const page = await x.document(p, { kind: 'system_design', name: 'billing', title: 'Billing', scope: 'service' })

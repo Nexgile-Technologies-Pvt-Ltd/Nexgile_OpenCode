@@ -2,7 +2,7 @@
  * What the spec page works out about the sources of requirements (TRC-1.3, docs/specs/sources.md): where each source
  * stands in the text as it is on the screen, the groups the panel lists, and the words for places, kinds and refusals.
  */
-import type { CodeSourceState, KnowledgeStateMark, RequirementSource, RequirementSourceCode, RequirementSourceComment, RequirementSourceKind, RequirementSourceProblem, RequirementSourceTicket } from '@nexgile/platform-client'
+import type { CodeSourceState, ConfirmRequirementSourceBody, KnowledgeStateMark, RequirementSource, RequirementSourceCode, RequirementSourceComment, RequirementSourceKind, RequirementSourceProblem, RequirementSourceTicket } from '@nexgile/platform-client'
 import { writtenFor } from '@nexgile/shared/specs/comment-author'
 import { compareAnchorIds, findSourceAnchor, followRememberedAnchors, kindOfAnchorId, writtenAnchorId, type RememberedAnchor, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { codeOf, detailNumber, detailString, statusOf } from '../../shell/errors'
@@ -180,6 +180,16 @@ export function changedAtOf({ code, change, frame, configRow, measurement, withd
   return (withdrawn?.toCheck ? withdrawn.at : null) ?? validity?.asks?.since ?? withdrawn?.at ?? null
 }
 
+/** Lines that are as they were, named for words that the rule no longer has: whoever reads both may say that they do what it says now. */
+export const toRename = ({ earlier, state, text }: RequirementSourceCode): boolean => earlier === true && state === 'checked' && text !== null
+
+/** What **Still right** says of a source: of the change the person looked at, or of lines beside the words of now. Null when there is nothing to say. */
+export function stillRightOf(source: RequirementSource): ConfirmRequirementSourceBody | null {
+  if (source.code && toRename(source.code)) return { words: source.anchorText }
+  const changedAt = changedAtOf(source)
+  return changedAt === null ? null : { changedAt }
+}
+
 /** What is asked of a source: of one in a knowledge file, in the server's order, its words changed, its file was withdrawn, or what it says ends (TRC-4); of a measurement, it was measured again (IMP-8). */
 export type Asked = 'change' | 'withdrawn' | 'validity' | 'measured'
 export const askedOf = ({ change, withdrawn, validity, measurement }: Pick<RequirementSource, 'change' | 'withdrawn' | 'validity'> & Partial<Pick<RequirementSource, 'measurement'>>): Asked =>
@@ -227,6 +237,17 @@ export function changedWords(before: string, after: string): { before: WordsPart
 
 /** The groups with only the sources that have to be looked at. */
 export const groupsToCheck = (groups: readonly SourceGroup[]): SourceGroup[] => groups.map((g) => ({ ...g, sources: g.sources.filter(toCheck) })).filter((g) => g.sources.length > 0)
+
+/**
+ * Pieces of code without the spaces and tabs that every line of all of them begins with: how deep the lines stand in their file says
+ * nothing of a rule, and takes the room in which the words that differ are read.
+ */
+export function withoutSharedIndent(...texts: ReadonlyArray<string | null>): Array<string | null> {
+  const lines = texts.flatMap((text) => text?.split('\n').filter((line) => line.trim() !== '') ?? [])
+  let shared = /^[ \t]*/.exec(lines[0] ?? '')![0]
+  for (const line of lines) while (!line.startsWith(shared)) shared = shared.slice(0, -1)
+  return texts.map((text) => (text === null ? text : text.split('\n').map((line) => (line.startsWith(shared) ? line.slice(shared.length) : line.trimStart())).join('\n')))
+}
 
 /** Which lines of two pieces of code the other one does not have, in their order; spaces at the ends do not count. */
 export function changedLines(before: string, after: string): { before: boolean[]; after: boolean[] } {

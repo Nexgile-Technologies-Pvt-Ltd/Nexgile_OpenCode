@@ -42,7 +42,7 @@ import { kindsToAdd } from './add-source'
 import { AddSourceDialog } from './AddSourceDialog'
 import { EvidenceFiles } from './EvidenceFiles'
 import { useFrameWaits } from './FrameView'
-import { changedAtOf, groupSources, groupsToCheck, isSource, placeName, placeOfSource, placesAsStored, sourceProblem, toCheck, type SourceGroup } from './model'
+import { groupSources, groupsToCheck, isSource, placeName, placeOfSource, placesAsStored, sourceProblem, stillRightOf, toCheck, type SourceGroup } from './model'
 import { SourceGroups, nameOf, type SharedSource, type SourceItemProps } from './SourceList'
 import { coverageOf, useSourceRequired, type Coverage } from './coverage'
 import { mayConfirmSources, mayEditSources } from './rights'
@@ -244,17 +244,17 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   }
 
   const stillRight = (source: RequirementSource) => {
-    const changedAt = changedAtOf(source)
-    if (confirming || changedAt === null) return
+    const body = stillRightOf(source)
+    if (confirming || body === null) return
     setConfirming(source.id)
     setConfirmProblem(null)
     setNotice(null)
-    client.call('specs.sources.confirm', { params: { orgId, documentId, sourceId: source.id }, body: { changedAt } }).then(
+    client.call('specs.sources.confirm', { params: { orgId, documentId, sourceId: source.id }, body }).then(
       (next) => {
         setConfirming(null)
         const focusPlace = placeToFocus(source)
         store.put(next)
-        setNotice(t(source.code ? 'specs.sources.code.confirmed' : source.frame ? 'specs.sources.frame.confirmed' : source.configRow ? 'specs.sources.configRow.confirmed' : 'specs.sources.change.confirmed'))
+        setNotice(t(body.words !== undefined ? 'specs.sources.code.earlierConfirmed' : source.code ? 'specs.sources.code.confirmed' : source.frame ? 'specs.sources.frame.confirmed' : source.configRow ? 'specs.sources.configRow.confirmed' : 'specs.sources.change.confirmed'))
         focusPlace()
       },
       (error: unknown) => {

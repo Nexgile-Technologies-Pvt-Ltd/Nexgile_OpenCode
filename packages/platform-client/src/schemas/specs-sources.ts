@@ -396,6 +396,8 @@ export const RequirementSourceCode = z.strictObject({
   commitGone: z.boolean(),
   /** DBR-7: the lines are a test's; `off`: somebody switched it off, so no rule counts as read by it. Absent for other code. */
   test: z.enum(TEST_CODE_STATES).optional(),
+  /** The lines were named for words that the rule no longer has: they show nothing of what it says now. */
+  earlier: z.literal(true).optional(),
   /** Of a `changed` one: what stands in the place of the lines now. */
   now: z
     .strictObject({
@@ -560,14 +562,19 @@ export type RequirementSourceList = z.infer<typeof RequirementSourceList>
 export const VersionRequirementSources = z.strictObject({ items: z.array(RequirementSource).max(L.perDocument) })
 export type VersionRequirementSources = z.infer<typeof VersionRequirementSources>
 
-/** RUL-1.2, TRC-2, DSI-5, DBR-2, IMP-8, SGN-6: "still right": the lines, the passage, the frame, the value, the measurement or the version of now take the place of the old ones. */
-export const ConfirmRequirementSourceBody = z.strictObject({
-  /** The change the person looked at (`code.changedAt`, `change.changedAt`, else `withdrawn.at`, `validity.asks.since`, `frame.changedAt`,
-   * `configRow.changedAt`, `measurement.changedAt`, `shared.changedAt`): when it changed again since, it is refused. */
-  changedAt: Timestamp,
-  /** Why it is still right, for who reads it later. */
-  note: z.string().trim().min(1).max(L.confirmNoteChars).optional(),
-})
+/** RUL-1.2, TRC-2, DSI-5, DBR-2, IMP-8, SGN-6: "still right": the lines, the passage, the frame, the value, the measurement or the version of now take the place of the old ones; or lines of code that are as they were do what the reworded rule says now. */
+export const ConfirmRequirementSourceBody = z
+  .strictObject({
+    /** The change the person looked at (`code.changedAt`, `change.changedAt`, else `withdrawn.at`, `validity.asks.since`, `frame.changedAt`,
+     * `configRow.changedAt`, `measurement.changedAt`, `shared.changedAt`): when it changed again since, it is refused. */
+    changedAt: Timestamp.optional(),
+    /** In its place, of lines that no push changed and that were named for earlier words (`code.earlier`): the words of the rule that the person
+     * read beside them (`anchorText`); when the rule was reworded again since, it is refused. */
+    words: z.string().min(1).max(1000).optional(),
+    /** Why it is still right, for who reads it later. */
+    note: z.string().trim().min(1).max(L.confirmNoteChars).optional(),
+  })
+  .refine((b) => (b.changedAt === undefined) !== (b.words === undefined), { message: 'Send changedAt, or words for lines that were named for an earlier wording.' })
 export type ConfirmRequirementSourceBody = z.infer<typeof ConfirmRequirementSourceBody>
 
 /**

@@ -89,8 +89,16 @@ export function connectionsSummary(answer: SummaryOf, { t, locale, day, isFile =
     }
     const files = count('code')
     if (files > 0) {
-      const file = answer.nodes.find((n) => n.kind === 'code' && !n.hidden)
-      return [files === 1 && file ? t('specs.connections.summary.codeIn', { name: file.title ?? '' }) : t('specs.connections.summary.codeInMany', { count: files })]
+      const { gone = 0, changed = 0, earlier = 0 } = states('code')
+      const file = files === 1 ? answer.nodes.find((n) => n.kind === 'code' && !n.hidden) : undefined
+      if (file) return [t(gone > 0 ? 'specs.connections.summary.codeGone' : changed > 0 ? 'specs.connections.summary.codeChanged' : earlier > 0 ? 'specs.connections.summary.codeEarlier' : 'specs.connections.summary.codeIn', { name: file.title ?? '' })]
+      const there = files - gone - earlier
+      return [
+        ...(there > 0 ? [t('specs.connections.summary.codeInMany', { count: there })] : []),
+        ...(changed > 0 ? [t('specs.connections.summary.codeChangedMany', { count: changed })] : []),
+        ...(earlier > 0 ? [t('specs.connections.summary.codeEarlierMany', { count: earlier })] : []),
+        ...(gone > 0 ? [t('specs.connections.summary.codeGoneMany', { count: gone })] : []),
+      ]
     }
     // the work is for the requirements of a spec; a rule of a feature is what is there already
     return isPlace && start?.place?.spec !== undefined && reads('work', 'code') ? [t('specs.connections.summary.notBuilt')] : []

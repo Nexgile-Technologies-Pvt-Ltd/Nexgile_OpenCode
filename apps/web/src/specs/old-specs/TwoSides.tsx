@@ -46,6 +46,9 @@ function CodeLines({ places }: { places: OldSpecTodaySide['places'] }) {
 
 const TODAY_KEYS = { rule: 'specs.oldSpecs.difference.inCode', code: 'specs.oldSpecs.difference.inCode', none: 'specs.oldSpecs.difference.inCode', passage: 'specs.oldSpecs.difference.inDocument' } as const satisfies Record<OldSpecTodaySide['side'], string>
 
+/** What a person does about a rule that has other words by now, and that the comparison does not come to again as it is. */
+const STUCK_KEYS = { no_code: 'specs.oldSpecs.difference.changedNoCode', gone: 'specs.oldSpecs.difference.changedGone' } as const satisfies Record<NonNullable<OldSpecTodaySide['stuck']>, string>
+
 export function CodeSide({ today, at }: { today: OldSpecTodaySide; at: Place }) {
   const { t } = useTranslation()
   return (
@@ -61,7 +64,7 @@ export function CodeSide({ today, at }: { today: OldSpecTodaySide; at: Place }) 
           {today.heading && <> <span aria-hidden="true">·</span> <span dir="auto">{today.heading}</span></>}
         </p>
       )}
-      {today.changed && <p className={`${WORDS} font-medium`} data-old-difference-changed="">{t('specs.oldSpecs.difference.changed')}</p>}
+      {today.changed && <p className={`${WORDS} font-medium`} data-old-difference-changed="">{t(today.stuck ? STUCK_KEYS[today.stuck] : 'specs.oldSpecs.difference.changed')}</p>}
     </div>
   )
 }

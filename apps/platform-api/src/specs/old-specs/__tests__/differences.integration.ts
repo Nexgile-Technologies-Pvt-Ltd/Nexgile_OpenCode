@@ -28,7 +28,7 @@ import { insertRepositories as insertSortRepositories, insertSort, writeFiles as
 import { findRulesKind } from '../rules-kind.ts'
 import { forgetOldSpec } from '../store.ts'
 import { OLD_SPECS_WORK_JOB } from '../work.ts'
-import { featureOf, filesSearched, handbook, insurance, isRulesPrompt, pages, reader, RULES, rulesAsked, rulesReply, SAYS, type RuleName, type SaidName } from './policies.ts'
+import { featureOf, filesSearched, handbook, insurance, isRulesPrompt, pages, reader, refOf, RULES, rulesAsked, rulesReply, SAYS, type RuleName, type SaidName } from './policies.ts'
 import { A, add, answered, app, B, change, evidence, findCopies, folder, off, on, oneRun, org, P, plan, read, requests, run, scripted, settle, start, started, stop, useOldSpecsWorld, w, whole, write, type Scene } from './world.ts'
 
 setDefaultTimeout(180_000)
@@ -479,8 +479,20 @@ describe('decided before', () => {
     await write(s.feature, featureOf({ ...RULES, fee: 'The fee for a reminder is 6.00 euros.' }))
     expect((await about(s, s.id, 'fee')).today).toMatchObject({ text: RULES.fee, changed: true })
     expect((await about(s, s.id, 'loan')).today.changed).toBe(false)
+    // the code was named for the words of before: the comparison does not come to this rule until somebody says that it does the new ones too
+    const goesOn = async () => ((await app.call(P.editor, 'GET', `${s.url}/${s.id}`)).body as { allowed: string[] }).allowed.includes('start')
+    expect([(await about(s, s.id, 'fee')).today.stuck, (await about(s, s.id, 'loan')).today.stuck, await goesOn()]).toEqual(['no_code', undefined, false])
     for (const body of [{ outcome: 'code', reason: 'x' }, { outcome: 'expert', personId: P.expert.userId }]) expect(answered(await decide(s, s.id, { differences: [loan.id, fee.id], ...body }))).toEqual([409, 'conflict', 'rule_changed'])
     expect(await decisions(s)).toBe(0)
+    const sources = (await app.call(P.editor, 'GET', `${org()}/documents/${s.feature}/sources`)).body.items as Array<{ id: string; anchor: string; anchorText: string; code: { earlier?: true } | null }>
+    const [lines] = sources.filter((x) => x.code?.earlier)
+    expect(lines).toMatchObject({ anchor: refOf('fee'), anchorText: 'The fee for a reminder is 6.00 euros.' })
+    expect((await app.call(P.editor, 'POST', `${org()}/documents/${s.feature}/sources/${lines!.id}/confirm`, { words: lines!.anchorText })).status).toBe(200)
+    expect([(await about(s, s.id, 'fee')).today, await goesOn()]).toEqual([expect.objectContaining({ changed: true }), true])
+    expect((await about(s, s.id, 'fee')).today.stuck).toBeUndefined()
+    // a rule that is taken away
+    await write(s.feature, featureOf({ ...RULES, fee: undefined as unknown as string }))
+    expect((await about(s, s.id, 'fee')).today).toMatchObject({ text: RULES.fee, changed: true, stuck: 'gone' })
   })
 
   test('a word is exchanged in the rules for another that means the same: what was found, decided and asked is about the new words, there and back', async () => {
