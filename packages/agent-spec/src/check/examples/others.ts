@@ -10,6 +10,7 @@ const CLERK = 'agents/clerk.yaml'
 const WRITE_NOTE = 'ontology/actions/write-note.yaml'
 const LIMIT_OF_NOTE = 'limit: { count_of: actions, max: 100, per: day, for: area }\n'
 /** People talk with an agent. */
+const employees = (...tools: string[]) => swap('policies/finance.cedar', 'permit (principal == Agent::"payments"', `permit (principal in Role::"employee", action in [${tools.map((id) => `Action::"${id}"`).join(', ')}], resource);\npermit (principal == Agent::"payments"`)
 const TALKS = `chat:\n  open_to: [role:employee]\n  time_zone: Europe/Berlin\n  keep: 30d\n  max_turns: 50\n  budget: { money: { amount: "5.00", currency: USD } }\n`
 const READER = 'agents/letter-reader.yaml'
 const LETTERS = 'agents/letters.yaml'
@@ -488,13 +489,18 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
   },
   {
     code: 'CHAT_ACTS_FREELY', name: 'a-note-with-every-sentence', base: 'credit', at: { file: LEAD, path: 'team.helpers[3].agent' },
-    changes: [swap(LEAD, 'team:\n', `${TALKS}team:\n`), swap(WRITE_NOTE, LIMIT_OF_NOTE, 'limit: { max: none, reason: A note costs nothing. }\n')],
+    changes: [swap(LEAD, 'team:\n', `${TALKS}team:\n`), employees('find-payments', 'find-orders', 'find-letters', 'get-customer', 'write-note'), swap(WRITE_NOTE, LIMIT_OF_NOTE, 'limit: { max: none, reason: A note costs nothing. }\n')],
     repair: [swap(WRITE_NOTE, 'limit: { max: none, reason: A note costs nothing. }\n', 'limit: { count_of: actions, max: 5, per: day, for: person }\n')],
   },
   {
     code: 'CHAT_WITHOUT_INPUT', name: 'nobody-says-which-customer', base: 'credit', at: { file: 'agents/orders.yaml', path: 'chat' },
-    changes: [swap('agents/orders.yaml', 'input:\n', `memory: { about: customerId, what: How the customer wants to get the goods., keep: 180d }\n${TALKS}input:\n`)],
+    changes: [swap('agents/orders.yaml', 'input:\n', `memory: { about: customerId, what: How the customer wants to get the goods., keep: 180d }\n${TALKS}input:\n`), employees('find-orders')],
     repair: [swap('agents/orders.yaml', 'about: customerId, ', '')],
+  },
+  {
+    code: 'CHAT_WITHOUT_RIGHT', name: 'only-the-agent-may-look', base: 'credit', at: { file: 'agents/orders.yaml', path: 'chat.open_to' },
+    changes: [swap('agents/orders.yaml', 'input:\n', `${TALKS}input:\n`)],
+    repair: [employees('find-orders')],
   },
   {
     code: 'TEAM_GIVES_TOO_MUCH', name: 'a-reader-gets-the-right-to-write', base: 'credit', at: { file: LEAD, path: 'team.helpers[0].hands_over[0]' },

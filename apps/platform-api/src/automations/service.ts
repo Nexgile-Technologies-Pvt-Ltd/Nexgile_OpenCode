@@ -51,6 +51,7 @@ import type { Logger } from '../observability/logger.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import { agentJobKind } from '../specs/agent-jobs/service.ts'
 import { refuseReadOnly } from '../specs/authz.ts'
+import { learnsSkills } from '../specs/skill-learning/runs.ts'
 import type { SpecsLimits } from '../specs/store.ts'
 import { enqueueRun, enqueueStop } from './actions/queue.ts'
 import { agentToolWords, toolsThatAlwaysAsk, toolsTheRoleMayNotAllow, unknownAgentTools } from './agent-prompt.ts'
@@ -276,6 +277,12 @@ function checkWebhookHost(action: AutomationAction, restrictions: AutomationRest
   if (action.type !== 'webhook' || typeof action.url !== 'string') return
   const address = webhookHost(action.url)
   if (isIP(address) !== 0 && blockedRange(address) !== null) throw invalid('body.action.url', 'is an address inside a network that webhooks are never sent to')
+}
+
+/** LRN-4: 403 for whoever is neither Owner nor Admin of the project, for an automation that only they add and switch on, whatever its settings are. */
+export async function refuseUnlessAdmin(tx: OrgTx, callerId: string, row: Pick<AutomationRow, 'projectId' | 'recommendedId'>): Promise<void> {
+  if (!learnsSkills(row) || roleMayUseRiskySettings(await projectRoleOf(tx, callerId, row.projectId))) return
+  throw new ApiError('forbidden', 'Only an Owner or an Admin of the project may switch this on: it learns from what everybody in the project said to the agents.', { details: { reason: 'admins_only' } })
 }
 
 /** 403 when the caller may not set the risky settings this change sets (step 13). */
@@ -656,6 +663,7 @@ export async function removeAutomation(tx: OrgTx, env: AutomationsEnv, callerId:
 export async function setEnabled(tx: OrgTx, env: AutomationsEnv, callerId: string, id: string, enabled: boolean): Promise<AutomationRow> {
   if (enabled) refuseWhileDisabled(env)
   const row = await lockedAutomation(tx, id)
+  if (enabled) await refuseUnlessAdmin(tx, callerId, row)
   const now = new Date(env.now())
   if (!enabled) {
     if (!row.enabled) return row

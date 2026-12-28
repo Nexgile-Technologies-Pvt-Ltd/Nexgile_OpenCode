@@ -126,6 +126,8 @@ format](package-format.md#checks-by-a-program).
 
 ```yaml
 models:
+  connections:
+    claude: { kind: anthropic, key: { env: ANTHROPIC_API_KEY } }
   areas:
     finance:
       main: { connection: claude, model: claude-haiku-5-5 }

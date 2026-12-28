@@ -93,7 +93,8 @@ const prices = z.strictObject({
 })
 
 const tokens = z.number().int().min(1).max(100_000_000)
-const choice = z.strictObject({
+/** Which model a role of an area has. */
+export const modelChoice = z.strictObject({
   connection: id,
   /** The name that is sent to the vendor: a model, a deployment, an ARN. */
   model: z.string().min(1).max(2048).refine(text => !hasControlCharacter(text) && text.trim() === text, 'use a name without spaces around it'),
@@ -105,9 +106,13 @@ const choice = z.strictObject({
   maxOutputTokens: tokens.optional(),
   thinking: z.enum(['off', 'low', 'medium', 'high']).default('off'),
 })
-export type ModelChoice = z.output<typeof choice>
+export type ModelChoice = z.output<typeof modelChoice>
 
-const roles = z.record(id, choice)
+const roles = z.record(id, modelChoice)
+
+export const SAME_RESERVE = 'the reserve is the same model on the same connection as main, so it would be down at the same time'
+export const isSameReserve = ({ main, reserve }: Readonly<Record<string, ModelChoice>>): boolean =>
+  main !== undefined && reserve !== undefined && main.connection === reserve.connection && main.model === reserve.model
 
 const RATE = 'write what one unit is worth in US dollars as text, such as "1.08"'
 const rate = z.string({ error: RATE }).regex(/^\d{1,6}(\.\d{1,9})?$/, RATE).refine(text => /[1-9]/.test(text), 'a currency is worth more than nothing')
@@ -131,14 +136,7 @@ export const modelSettings = z
           })
         }
       }
-      const { main, reserve } = byRole
-      if (main && reserve && main.connection === reserve.connection && main.model === reserve.model) {
-        context.addIssue({
-          code: 'custom',
-          path: ['areas', area, 'reserve'],
-          message: 'the reserve is the same model on the same connection as main, so it would be down at the same time',
-        })
-      }
+      if (isSameReserve(byRole)) context.addIssue({ code: 'custom', path: ['areas', area, 'reserve'], message: SAME_RESERVE })
     }
   })
 export type ModelSettings = z.output<typeof modelSettings>

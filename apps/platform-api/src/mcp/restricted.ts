@@ -56,6 +56,9 @@ export const RESTRICTED_TOOL_RULES: Readonly<Partial<Record<SpecsMcpToolName, Ru
   write_programme_week: 'waits',
   // the notes are read by everybody who sees the automation, and by its next run
   note_for_next_run: 'waits',
+  // the patterns are read by the run's own second answer; its proposals by everybody who sees the skills
+  note_learning_patterns: 'nothing',
+  propose_improvement: 'waits',
   record_topics: 'waits',
   record_test_result: 'waits',
   file_bug: 'waits',

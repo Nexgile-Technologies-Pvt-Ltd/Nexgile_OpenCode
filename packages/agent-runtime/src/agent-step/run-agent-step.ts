@@ -38,18 +38,20 @@ import type { SharedBudget } from './budget.ts'
 import { Decision } from './decision.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import { askPerson, checkForModel, kindsWith, whyAnswerHeld, whyFileHeld, whyHeld } from './content-step.ts'
+import { markAsData } from './data-text.ts'
 import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './helper-step.ts'
 import { MOST_FILES, MOST_OF_A_FILE, MOST_OF_ALL_FILES, textOfFile } from './input-files.ts'
 import { asMoney, emptyUse, moneyToBillionths, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
 import { callModel } from './model-step.ts'
 import { type Answer, type AnswerEnd, answerStream, endedStream, LOOP_MODEL, withUniqueCallIds } from './pi-messages.ts'
 import { askRule, readSkill, type StepRule } from './own-tools.ts'
-import { buildFirstMessage, buildInstructions, type SourceText } from './prompt.ts'
+import { buildFirstMessage, buildInstructions, chatMessage, type SourceText } from './prompt.ts'
 import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
 import { SameQuestions } from './same-questions.ts'
+import { signOf, Sources } from './sources.ts'
 import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { callTool, type ToolOutcome } from './tool-step.ts'
-import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, StepTool } from './types.ts'
+import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, ChatAnswer, StepTool } from './types.ts'
 
 /** How often the model may repair an answer that does not fit the output schema. */
 const MOST_REPAIRS = 2
@@ -63,6 +65,8 @@ const MOST_CIRCLES = 3
 const NAME = /^[A-Za-z0-9_:.-]{1,100}$/
 /** What a model may write about one source, also when the answers of the agent are short. */
 const SOURCE_TOKENS = 2_048
+/** What was asked, behind the name of a source. */
+const LONGEST_ASKED = 80
 /** The tool that reads the text of a skill. */
 const SKILL_TOOL = 'read-skill'
 const ANSWER_NOW = 'Give your final answer now, with what you know. Where that is not enough, the answer says so.'
@@ -79,6 +83,8 @@ interface Offered {
   ref: ToolRef | null
   helper?: StepHelper
   documents?: StepTool['documents']
+  /** As people call it. */
+  title?: string
   call: (key: string, input: JsonObject, observationIds: string[]) => Promise<ToolOutcome>
 }
 
@@ -103,9 +109,11 @@ class AgentStep {
   private readonly output: Validator
   /** Not null for an agent that searches for a decision: its answer has to be what the approved sources say. */
   private readonly decision: Decision | null
+  /** Not null in a conversation: what its answer can name. */
+  private readonly sources: Sources | null
   private readonly system: string
-  /** The first message, with the text of the files that the input names. */
-  private readonly first: (files: readonly SourceText[]) => string
+  /** The first messages, with the text of the files that the input names. */
+  private readonly first: (files: readonly SourceText[]) => ModelMessage[]
   /** Stops Pi's loop, not a call that is running: those are stopped by the engine or by their time limit. */
   private readonly loop = new AbortController()
 
@@ -149,15 +157,16 @@ class AgentStep {
     readonly services: AgentStepServices,
   ) {
     const { agent } = request
-    const { calledBy, budgets = [], key, scope } = request
+    const { calledBy, budgets = [], key, scope, chat } = request
     const { team, limits } = agent
     this.actor = { kind: 'agent', id: agent.id, ...(calledBy !== undefined && { calledBy }) }
     this.seen = new Set(request.observationIds)
     this.budgets = team ? [...budgets, { runId: scope.runId, key, owner: `The agent "${agent.id}" with its helpers`, costUsd: limits.costUsd, tokens: limits.tokens }] : budgets
     this.sameQuestions = team ? new SameQuestions(services.ctx, key) : (request.sameQuestions ?? null)
     this.output = compileSchema(agent.outputSchema)
+    this.sources = chat ? new Sources(chat.sources) : null
     this.decision =
-      agent.output && agent.tools.some(({ documents }) => documents?.use === 'decide')
+      !chat && agent.output && agent.tools.some(({ documents }) => documents?.use === 'decide')
         ? new Decision({ ...services, answers: services.sources, request, output: agent.output, actor: this.actor, ask: (callKey, instructions, messages) => this.askAlone(callKey, instructions, messages) })
         : null
     for (const tool of agent.tools) this.offer(this.gatewayTool(tool))
@@ -168,15 +177,20 @@ class AgentStep {
     let skillTool = SKILL_TOOL
     while (this.tools.has(skillTool)) skillTool += '-text'
     if (agent.skills.length > 0) this.offer(this.skillTool(skillTool))
-    const parts = { ...agent, ...request, skillTool, hasHelpers: team !== undefined, ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
+    const parts = { ...agent, ...request, skillTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
     this.system = buildInstructions(parts)
-    this.first = (files) => buildFirstMessage({ ...parts, documents: [...parts.documents, ...files] })
+    this.first = (files) => {
+      if (!chat) return [{ role: 'user', text: buildFirstMessage({ ...parts, documents: [...parts.documents, ...files] }) }]
+      const { timeZone } = request.time
+      const before = chat.history.map((one): ModelMessage => (one.by === 'person' ? { role: 'user', text: chatMessage(one.text, { sentAt: one.sentAt, timeZone }) } : { role: 'assistant', text: one.text, toolCalls: [], vendor: null }))
+      return [...before, { role: 'user', text: chatMessage(chat.text, { sentAt: chat.sentAt, timeZone, files }) }]
+    }
   }
 
   async run(): Promise<AgentStepResult> {
     const files = await this.readFiles()
     if (files !== null) {
-      this.messages.push({ role: 'user', text: this.first(files) })
+      this.messages.push(...this.first(files))
       await this.work()
     }
     if (this.escaped) throw this.escaped.error
@@ -354,6 +368,7 @@ class AgentStep {
       until,
       waitsForModel,
       waitsForRepair,
+      isWatched: this.request.isWatched === true,
       use: this.use,
       counted,
       report: (callKey, answer, note) => this.recordCall(callKey, answer, note),
@@ -375,6 +390,7 @@ class AgentStep {
     const { agent, scope } = this.request
     return {
       areaId: scope.areaId,
+      runId: scope.runId,
       releaseDigest: scope.releaseDigest,
       role: agent.model,
       instructions: this.system,
@@ -389,7 +405,7 @@ class AgentStep {
     this.tools.set(tool.name, { ...tool, check: compileSchema(tool.input) })
   }
 
-  private gatewayTool({ ref, name, description, input, documents }: StepTool): Omit<Offered, 'check'> {
+  private gatewayTool({ ref, name, description, input, documents, title }: StepTool): Omit<Offered, 'check'> {
     const { ctx, gateway, stops } = this.services
     const { agent, scope, workflowId, forPerson, until, calledBy, about, seenBy } = this.request
     return {
@@ -398,8 +414,9 @@ class AgentStep {
       description,
       input,
       ...(documents && { documents }),
+      ...(title !== undefined && { title }),
       call: (requestKey, given, observationIds) =>
-        callTool({ ctx, gateway, stops, workflowId, until, keepsDocuments: documents?.use === 'decide', request: { scope, requestKey, tool: ref, input: given, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }) } }),
+        callTool({ ctx, gateway, stops, workflowId, until, keepsDocuments: documents !== undefined && (documents.use === 'decide' || this.sources !== null), request: { scope, requestKey, tool: ref, input: given, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }) } }),
     }
   }
 
@@ -617,13 +634,28 @@ class AgentStep {
     const { toolCallId, toolName } = event.message
     const outcome = this.outcomes.get(toolCallId)
     if (outcome?.kind === 'unknown') return
-    const text = outcome?.text ?? textOf(event.message)
+    const said = outcome?.text ?? textOf(event.message)
+    const text = outcome && !outcome.isError ? `${said}${this.signsFor(toolName, outcome, this.asked.get(toolCallId))}` : said
     this.messages.push({ role: 'tool', callId: toolCallId, name: toolName, text, isError: event.message.isError })
-    this.lookForCircles(toolName, this.asked.get(toolCallId) ?? null, text)
+    // the same answer has another sign when it comes again
+    this.lookForCircles(toolName, this.asked.get(toolCallId) ?? null, said)
     if (outcome && !outcome.isError) this.tellDecision(toolName, outcome)
     if (!outcome?.receipt) return
     if (this.tools.get(toolName)?.ref?.kind === 'read') this.seen.add(outcome.receipt)
     else this.receipts.push(outcome.receipt)
+  }
+
+  /** In a conversation, the signs with which the answer can name what was read. */
+  private signsFor(name: string, { documents, receipt }: Extract<ToolOutcome, { kind: 'told' }>, input: unknown): string {
+    const tool = this.tools.get(name)
+    if (!this.sources || !receipt || tool?.ref?.kind !== 'read') return ''
+    const read = { tool: `read:${tool.ref.id}`, receipt }
+    if (!documents || !tool.documents) return `\nThis answer is ${signOf(this.sources.add({ title: titleOfRead(tool.title ?? tool.ref.id, input), ...read }))}.`
+    const used = documents.filter(({ why }) => why === null)
+    if (used.length === 0) return ''
+    const lines = used.map(({ page, version, address, changedAt, title }) => `${signOf(this.sources!.add({ title, ...read, document: { page, version, address, changedAt } }))} ${title}`)
+    // their titles come from outside
+    return `\nThe documents of this answer have these signs:\n${markAsData(`signs of ${tool.ref.id}`, lines.join('\n'))}`
   }
 
   /** What an answer for a decision rests on: the documents of its searches, and what the other tools say about the case. */
@@ -729,7 +761,9 @@ class AgentStep {
 
   private async readFinalAnswer(content: unknown, cut: boolean): Promise<void> {
     const texts = (content as Array<{ type: string; text?: string }>).filter((part) => part.type === 'text')
-    const reading = readAnswer(texts.map((part) => part.text ?? '').join('\n'), this.output, this.request.agent.output)
+    const words = texts.map((part) => part.text ?? '').join('\n')
+    if (this.sources) return this.readWords(words, cut, this.sources)
+    const reading = readAnswer(words, this.output, this.request.agent.output)
     if (reading.ok && !cut) {
       const settled = (await this.decision?.settle(reading.value)) ?? { kind: 'decided' }
       if (settled.kind === 'decided') {
@@ -745,6 +779,16 @@ class AgentStep {
       ? `The answer was cut off at ${this.request.agent.maxOutputTokens} tokens. Answer again, and shorter.`
       : reading.ok ? '' : reading.message
     this.askAgain(message, cut ? 'answer_cut' : 'answer_invalid', message)
+  }
+
+  /** The answer to a person in a conversation. */
+  private async readWords(words: string, cut: boolean, sources: Sources): Promise<void> {
+    const answer: ChatAnswer = sources.read(words)
+    if (cut) return this.askAgain(`The answer was cut off at ${this.request.agent.maxOutputTokens} tokens. Write the whole answer again, and shorter.`, 'answer_cut', 'The answer was too long.')
+    if (answer.text === '') return this.askAgain('The answer was empty. Answer the person in words.', 'answer_invalid', 'The answer was empty.')
+    const checked = await this.checkAnswer(answer.text)
+    if (checked.why === null) this.ending = { kind: 'done', output: { ...answer, text: checked.output as string } satisfies ChatAnswer as unknown as Json }
+    else this.askAgain(`${checked.why} ${WITHOUT_IT}`, 'content_refused', checked.why)
   }
 
   /** The model may write its answer again, a few times. `problem`: what the person reads who looks at the run. */
@@ -817,6 +861,13 @@ function toPiResult(outcome: ToolOutcome): AgentToolResult {
   const text = outcome.kind === 'told' ? outcome.text : ''
   const isError = outcome.kind === 'told' && outcome.isError
   return { content: [{ type: 'text', text }], details: undefined, ...(isError ? { isError } : {}) }
+}
+
+/** `Get an invoice: 2026-118`, when what was asked is short enough to say. */
+function titleOfRead(title: string, input: unknown): string {
+  const values = Object.values((input ?? {}) as JsonObject).filter((value) => typeof value === 'string' || typeof value === 'number').map((value) => String(value).trim())
+  const asked = values.filter((value) => value !== '').join(', ')
+  return asked === '' || asked.length > LONGEST_ASKED || asked.includes('\n') ? title : `${title}: ${asked}`
 }
 
 function textOf(result: { content?: ReadonlyArray<{ type: string; text?: string }> }): string {

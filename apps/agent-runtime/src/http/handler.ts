@@ -6,7 +6,7 @@ import { hasFeature } from '../features.ts'
 import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
 import { MAX_BODY, type Places, readFile, readJson, readPieces } from './body.ts'
-import { authorize, type Caller } from './caller.ts'
+import { authorize, type Caller, noSuchArea } from './caller.ts'
 import { errorPage, isOpenedByPerson } from './error-page.ts'
 import { HTTP_ERRORS, HttpError, httpError } from './errors.ts'
 import type { Route, RouteTable } from './routes.ts'
@@ -93,7 +93,11 @@ const nothingHere = () => new HttpError('not_found', 'There is nothing at this a
  * there. Only people of the area learn that: everybody else gets the same answer as when the part is on, which says nothing about it.
  */
 function admit(route: Route, runtime: Runtime, caller: Caller, area: string): void {
-  if (route.feature === undefined || hasFeature(runtime.settings, area, route.feature)) return authorize(route, caller, area)
+  if (route.feature === undefined || hasFeature(runtime.settings, area, route.feature)) {
+    authorize(route, caller, area)
+    if (route.who.kind === 'own' && !runtime.settings.areas.some(({ id }) => id === area)) throw noSuchArea()
+    return
+  }
   authorize({ ...route, who: { kind: 'any_role' } }, caller, area)
   throw nothingHere()
 }

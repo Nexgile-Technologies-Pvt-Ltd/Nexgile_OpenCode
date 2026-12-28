@@ -6,6 +6,7 @@
  * registration before the module runs again.
  */
 import { insertTable, kindIsSource } from '@nexgile/spec-editor'
+import { Table } from 'lucide-react'
 import { registerSpecDocumentAction, type SpecDocumentContext } from '../registries'
 
 export const INSERT_TABLE_ACTION_ID = 'tables.insert'
@@ -25,6 +26,7 @@ export function insertTableAtCaret(ctx: Pick<SpecDocumentContext, 'editor'>): vo
 if (typeof window !== 'undefined') {
   const remove = registerSpecDocumentAction({
     id: INSERT_TABLE_ACTION_ID,
+    icon: Table,
     labelKey: 'specs.editor.table.insert',
     placement: 'toolbar',
     place: 'slash',

@@ -1,0 +1,208 @@
+/** OLD-1: the words, numbers and address of "What the old system does". */
+import { describe, expect, test } from 'bun:test'
+import { OLD_SYSTEM_REASONS, OLD_SYSTEM_STATES, OLD_SYSTEM_STEPS, PlatformApiError, type OldSystemStep } from '@nexgile/platform-client'
+import { formatList } from '../../../format'
+import { en } from '../../__tests__/fixtures'
+import {
+  autoFault, cardOf, nameFault, numberOfPieces, oldSystemProblem, oldSystemSearch, PIECE_FILTERS, pieceFilterSearch, pieceQuery, readOldSystemQuery, readPieceFilter, reasonWords, repositoryErrorKey, shownSteps,
+  sizeOf, sortWords, standsAt, stateKey, STEP_KEYS, stepInFocus, whatKey, type Translate,
+} from '../model'
+import { sort, step, steps, STEPS, system, SYSTEM, uid } from './fixtures'
+
+const t: Translate = (key, values) => en(key, values)
+const card = (s: OldSystemStep) => {
+  const { main, line } = cardOf(s, t)
+  return `${main} ${line}`
+}
+
+describe('the address', () => {
+  test('keeps the system and the step, and nothing that is neither', () => {
+    expect(readOldSystemQuery('')).toEqual({ system: null, step: null })
+    expect(readOldSystemQuery(`?system=${SYSTEM.toUpperCase()}&step=write`)).toEqual({ system: SYSTEM, step: 'write' })
+    expect(readOldSystemQuery("?system=1'or'1&step=Write")).toEqual({ system: null, step: null })
+    expect(readOldSystemQuery('?step=')).toEqual({ system: null, step: null })
+  })
+  test('another step or system takes what a step kept for itself with it, and leaves what is not the page’s', () => {
+    expect(oldSystemSearch({ system: SYSTEM, step: 'sort' }, '?step=write&show=failed&repository=r&owner=o&chat=c1&sheet=item:X-1')).toBe(`?step=sort&chat=c1&system=${SYSTEM}`)
+    expect(oldSystemSearch({ system: null, step: null }, '?step=sort&pieces=person')).toBe('')
+  })
+  test('the list of pieces has its filter there', () => {
+    for (const filter of PIECE_FILTERS) expect(readPieceFilter(pieceFilterSearch(filter, '?step=sort'))).toBe(filter)
+    expect(pieceFilterSearch('all', '?step=sort&pieces=person')).toBe('?step=sort')
+    expect(pieceFilterSearch('all', '')).toBe('')
+    expect(readPieceFilter('?pieces=everything')).toBe('all')
+    expect(PIECE_FILTERS.map(pieceQuery)).toEqual([{}, { kind: 'business' }, { kind: 'technical' }, { kind: 'mixed' }, { state: 'person' }, { state: 'waiting' }])
+  })
+})
+
+describe('the cards', () => {
+  test('of a system that is far have the numbers of its steps', () => {
+    expect(STEPS.map(card)).toEqual([
+      '2,140 programs and jobs',
+      '61% is business, the rest is technical',
+      '8,420 rules in plain words',
+      '8,102 agree with the code, 318 do not',
+      '266 differ from the handbook',
+      '148 of 400 asked rules are confirmed',
+      'coming pages, Excel, JSON',
+    ])
+  })
+  test('of a system that nobody has started say what each step will bring, and never a zero that looks like a result', () => {
+    const fresh = steps(
+      step('read', 'going', { files: 0, programs: 0, jobs: 0, lines: 0, languages: [], repositories: { all: 1, read: 0, failed: 0 } }),
+      step('sort', 'not_begun', { pieces: 0, sorted: 0, businessShare: null, sortIds: [] }),
+      step('write', 'not_begun', { rules: 0, features: 0, runId: null, areas: { all: 0, done: 0, failed: 0 } }),
+      step('check', 'not_begun', { features: 0, looked: 0, same: 0, different: 0, onlyDocument: 0, onlyCode: 0 }),
+      step('compare', 'not_begun', { planId: null, name: null, files: 0, compared: 0, differs: 0, onlyHandbook: 0 }, 'no_handbook'),
+      step('experts', 'not_begun', { asked: 0, confirmed: 0, waiting: 0, toRead: 0 }),
+    )
+    expect(fresh.map(card)).toEqual(['not yet programs and jobs', 'not yet business or technical', 'not yet rules in plain words', 'not yet a second look at the code', 'not yet No handbook given', 'not yet confirm the rules', 'coming pages, Excel, JSON'])
+  })
+  test('count files where the code has no programs, and one of something as one', () => {
+    expect(card(step('read', 'done', { programs: 0, jobs: 0, files: 40 }))).toBe('40 files of code')
+    expect(card(step('read', 'done', { programs: 0, jobs: 0, files: 1 }))).toBe('1 file of code')
+    expect(card(step('read', 'done', { programs: 0, jobs: 1 }))).toBe('1 program or job')
+    // read, and there was none: that is a result
+    expect(card(step('read', 'done', { programs: 0, jobs: 0, files: 0 }, 'no_code'))).toBe('0 files of code')
+    expect(card(step('check', 'done', { same: 1, different: 0, onlyDocument: 0, onlyCode: 0 }))).toBe('1 rule agrees with the code')
+    expect(card(step('check', 'done', { same: 9, different: 1, onlyDocument: 0, onlyCode: 0 }))).toBe('9 agree with the code, 1 does not')
+    expect(card(step('compare', 'done', { differs: 1 }))).toBe('1 differs from the handbook')
+    // compared, and nothing differs
+    expect(card(step('compare', 'done', { differs: 0 }))).toBe('0 differ from the handbook')
+    expect(card(step('compare', 'not_begun', { differs: 0, compared: 0 }))).toBe('not yet with the old handbook')
+  })
+  test('say what waits for a person', () => {
+    expect(card(step('sort', 'needs_you', { person: 2, businessShare: 38.5 }, 'pieces_to_decide'))).toBe('39% is business, 2 pieces to decide')
+    expect(card(step('write', 'needs_you', { rules: 0, toReview: 1 }, 'documents_to_review'))).toBe('0 rules in plain words, 1 document to review')
+    // what nobody created comes first, as in its sentence
+    expect(card(step('write', 'needs_you', { rules: 3, toReview: 2, toAccept: 1 }, 'documents_to_review'))).toBe('3 rules in plain words, 2 documents to review')
+    // created, and no rule counts yet: it does not look as if nothing had begun
+    expect(card(step('write', 'needs_you', { rules: 0, toAccept: 1 }, 'texts_to_accept'))).toBe('0 rules in plain words, 1 document to accept')
+  })
+  test('of a step that did not answer say so', () => {
+    expect(card(step('check', 'unavailable', null))).toBe('– cannot be read right now')
+    expect(reasonWords(step('check', 'unavailable', null))).toEqual({ key: 'specs.oldSystem.reason.unavailable' })
+  })
+  test('the one of a step that nothing does yet is there in development only', () => {
+    expect(shownSteps(system(), true).map((s) => s.step)).toEqual([...OLD_SYSTEM_STEPS])
+    expect(shownSteps(system(), false).map((s) => s.step)).toEqual(OLD_SYSTEM_STEPS.filter((s) => s !== 'publish'))
+  })
+})
+
+describe('the words', () => {
+  test('there are some for every state and reason, with the number of the step', () => {
+    for (const state of OLD_SYSTEM_STATES) for (const mayAct of [true, false]) expect(en(stateKey(state, mayAct))).not.toContain('specs.')
+    expect([en(stateKey('needs_you', true)), en(stateKey('needs_you', false))]).toEqual(['needs you', 'waits for somebody'])
+    for (const reason of OLD_SYSTEM_REASONS) {
+      const words = reasonWords(step('write', 'needs_you', {}, reason))!
+      expect(en(words.key, words.values)).not.toMatch(/specs\.|\{\{/)
+    }
+    const said = (s: OldSystemStep) => en(reasonWords(s)!.key, reasonWords(s)!.values)
+    expect(said(step('read', 'needs_you', { repositories: { all: 3, read: 1, failed: 2 } }, 'repository_failed'))).toBe('2 repositories could not be read.')
+    expect(said(step('sort', 'needs_you', { person: 1 }, 'pieces_to_decide'))).toBe('The agents do not agree about 1 piece of code. Please decide.')
+    expect(said(step('write', 'needs_you', { areas: { all: 40, done: 37, failed: 3 }, toReview: 9 }, 'areas_failed'))).toBe('3 areas could not be written. Try them again or leave them out.')
+    expect(said(step('write', 'needs_you', { areas: { all: 40, done: 37, failed: 3 }, toReview: 1_200 }, 'documents_to_review'))).toBe('1,200 documents wait for somebody to review and create them.')
+    expect(said(step('write', 'needs_you', { toReview: 9, toAccept: 1 }, 'texts_to_accept'))).toBe('1 new document holds the text of the agent as suggestions. Its rules count once somebody accepts them.')
+    expect(said(step('check', 'needs_you', { features: 610, looked: 600 }, 'features_left'))).toBe('10 features have no second look yet.')
+    expect(said(step('experts', 'needs_you', { toRead: 4 }, 'answers_to_read'))).toBe('4 rules have an answer that somebody has to read.')
+    expect(reasonWords(step('read'))).toBeNull()
+  })
+  test('the system is named by its languages and its size', () => {
+    const size = (read: OldSystemStep) => sizeOf({ steps: steps(read) }, t, { locale: 'en', list: (names) => formatList(names, { locale: 'en' }) })
+    expect(size(step('read'))).toBe('COBOL and Assembly, 1.8 million lines')
+    expect(size(step('read', 'done', { lines: 9_420 }))).toBe('COBOL and Assembly, 9,420 lines')
+    expect(size(step('read', 'done', { lines: 1 }))).toBe('COBOL and Assembly, 1 line')
+    // nothing says the language of these files
+    expect(size(step('read', 'done', { files: 12, lines: 3_400, languages: [{ language: null, files: 12, lines: 3_400 }] }))).toBe('3,400 lines')
+    expect(size(step('read', 'done', { files: 12, lines: 0, languages: [{ language: null, files: 12, lines: 0 }] }))).toBe('12 files')
+    const many = (n: number) => size(step('read', 'done', { languages: ['COBOL', 'JCL', 'Assembly', 'PL/I', 'REXX'].slice(0, n).map((language) => ({ language, files: 1, lines: 1 })) }))
+    // four are named: "1 more" would take as much room as its name
+    expect(many(4)).toBe('COBOL, JCL, Assembly, and PL/I, 1.8 million lines')
+    expect(many(5)).toBe('COBOL, JCL, Assembly, and 2 more, 1.8 million lines')
+    expect(size(step('read', 'going', { files: 0 }))).toBeNull()
+    expect(size(step('read', 'unavailable', null))).toBeNull()
+  })
+  test('of a piece are known in every language that is cut, and "code" for the rest', () => {
+    expect(['function', 'paragraph', 'section', 'step', 'rule', 'declarations', 'lines', 'toString', 'x'].map((what) => en(whatKey(what)))).toEqual(['Function', 'Paragraph', 'Section', 'Step', 'Rule', 'Declarations', 'Code', 'Code', 'Code'])
+  })
+})
+
+describe('where the page begins', () => {
+  const next = (over: object) => ({ step: 'sort', action: 'start', id: uid(60), repositoryIds: [], money: null, ...over }) as never
+  test('with the step to go on with, else with what waits for a person, goes on, or was done last', () => {
+    expect(stepInFocus(system({ next: next({}) }))).toBe('sort')
+    expect(stepInFocus(system({ next: next({ action: 'plan' }) }))).toBe('read')
+    expect(stepInFocus(system({ next: next({ step: 'write', action: 'plan' }) }))).toBe('write')
+    expect(stepInFocus(system({ steps: steps(step('write', 'needs_you', {}, 'documents_to_review')) }))).toBe('write')
+    expect(stepInFocus(system())).toBe('experts')
+    expect(stepInFocus(system({ steps: steps(step('experts')) }))).toBe('experts')
+    expect(stepInFocus(system({ steps: STEPS.map((s) => ({ ...s, state: s.step === 'publish' ? 'coming' : 'not_begun' }) as OldSystemStep) }))).toBe('read')
+  })
+  test('the bar says where the whole of it stands', () => {
+    const said = (over: Parameters<typeof system>[0], mayAct = true) => {
+      const at = standsAt(system(over), mayAct)
+      return `${at.step ? `${en(STEP_KEYS[at.step])}: ` : ''}${en(at.state)} ${at.tone}`
+    }
+    expect(said({})).toBe('Experts: going on accent')
+    expect(said({ steps: steps(step('sort', 'needs_you', {}, 'pieces_to_decide')) })).toBe('Sort: needs you wait')
+    expect(said({ steps: steps(step('sort', 'needs_you', {}, 'pieces_to_decide')) }, false)).toBe('Sort: waits for somebody wait')
+    // the step that nothing does yet is no reason to say that something is left
+    expect(said({ steps: steps(step('experts')) })).toBe('All steps are done good')
+    expect(said({ steps: steps(step('compare', 'not_begun', {}), step('experts')), next: next({ step: 'compare' }) })).toBe('Compare: not begun neutral')
+  })
+})
+
+describe('the sorting', () => {
+  const said = (over: Parameters<typeof sort>[0]) => sortWords(sort(over)).map((w) => en(w.key, w.values)).join(' ')
+  const waiting = (pieces: number) => ({ waiting: { pieces, lines: pieces } })
+  const person = { person: { pieces: 2, lines: 20 } }
+  test('says where it stands, and what waits for a person', () => {
+    expect(said({})).toBe('The code is cut into its pieces, and this cost nothing. 160 pieces wait to be sorted.')
+    expect(said({ all: { pieces: 0, lines: 0 }, ...waiting(0) })).toBe('There is no code to sort.')
+    expect(said({ state: 'running', ...waiting(1) })).toBe('The agents sort the code. 1 piece is left. You can leave this page.')
+    expect(said({ state: 'stopped', ...waiting(5) })).toBe('Somebody stopped the sorting. What is sorted stays. 5 pieces are left.')
+    expect(said({ state: 'done', ...waiting(0), ...person })).toBe('Every piece of code is sorted. 2 pieces wait for a person: the agents do not agree about them.')
+    expect(said({ state: 'done', ...waiting(1) })).toBe('1 piece is new or has changed. It is sorted by itself in a moment.')
+  })
+  test('says why it paused', () => {
+    const paused = (pause: 'budget' | 'daily_limit' | 'failures' | 'agent_unavailable', error: string | null = null) => said({ state: 'paused', pause, error, ...waiting(9) })
+    expect(paused('budget')).toBe('The sorting paused, because the amount for it is spent. 9 pieces are left.')
+    expect(paused('daily_limit')).toBe('The agents have spent what they may spend in a day. The sorting goes on by itself tomorrow.')
+    expect(paused('failures', 'no_answer')).toStartWith('The sorting paused, because several runs failed one after the other. ')
+    expect(paused('agent_unavailable', 'no_access')).toBe('The sorting paused, because the person who started it may not start it any more. Somebody else can continue it.')
+    expect(paused('agent_unavailable', 'agent_not_ready')).toStartWith('The sorting paused, because the agent cannot work now. ')
+    expect(paused('agent_unavailable')).toBe('The sorting paused, because the agent cannot work now.')
+  })
+  test('has a number for each filter of its list', () => {
+    const s = sort({ kinds: { business: { pieces: 3, lines: 9 }, technical: { pieces: 4, lines: 9 }, mixed: { pieces: 5, lines: 9 } }, ...person, ...waiting(6) })
+    expect(PIECE_FILTERS.map((f) => numberOfPieces(s, f))).toEqual([160, 3, 4, 5, 2, 6])
+  })
+  test('a repository that could not be read says why, also with a code that the app does not know', () => {
+    for (const error of ['no_access', 'something_new', 'toString', null]) expect(en(repositoryErrorKey(error))).not.toContain('specs.')
+  })
+})
+
+describe('what is typed', () => {
+  test('a name has one to 120 characters', () => {
+    expect(['', '  ', 'x', 'é'.repeat(120), '😀'.repeat(120), 'x'.repeat(121)].map(nameFault)).toEqual(['missing', 'missing', null, null, null, 'too_long'])
+  })
+  test('an amount is from 1 to 10,000', () => {
+    expect(['', 'ten', '0.99', '-5', '1', '12.50', '10000', '10001', 'Infinity', '1e9'].map(autoFault)).toEqual([true, true, true, true, false, false, false, true, true, true])
+  })
+})
+
+describe('what the platform refuses', () => {
+  const refused = (status: number, code: string, details?: object) => oldSystemProblem(new PlatformApiError({ status, code: code as never, message: 'x', ...(details ? { details } : {}) }))
+  test('is said in words, and what is out of date is read again', () => {
+    expect(refused(409, 'conflict', { reason: 'repository_taken', systemId: SYSTEM })).toEqual({ key: 'specs.oldSystem.error.repositoryTaken', stale: true })
+    expect(refused(409, 'conflict', { reason: 'repository_taken' })).toMatchObject({ key: 'specs.codeSort.error.repositoryTaken', stale: true })
+    expect(refused(409, 'conflict', { reason: 'no_repository' })).toMatchObject({ key: 'specs.oldSystem.error.noRepository', stale: true })
+    expect(refused(409, 'conflict', { reason: 'too_many_systems' })).toMatchObject({ key: 'specs.oldSystem.error.tooMany', values: { max: 20 } })
+    expect(refused(409, 'conflict', { reason: 'too_many_sorts' })).toMatchObject({ key: 'specs.codeSort.error.tooMany', values: { max: 20 } })
+    expect(refused(409, 'conflict', { reason: 'sort_state' })).toMatchObject({ key: 'specs.codeSort.error.state', stale: true })
+    expect(refused(404, 'not_found')).toEqual({ key: 'specs.oldSystem.error.gone', stale: true, isGone: true })
+    expect(refused(403, 'forbidden').key).not.toContain('oldSystem')
+    expect(refused(403, 'feature_disabled')).toMatchObject({ stale: true })
+    for (const key of ['specs.oldSystem.error.repositoryTaken', 'specs.codeSort.error.repositoryTaken']) expect(en(key)).not.toBe(key)
+  })
+})

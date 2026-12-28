@@ -485,6 +485,8 @@ export const KnowledgeFolder = z.strictObject({
   projectId: Id.nullable(),
   /** The folder it sits in; null at the top. */
   parentId: Id.nullable(),
+  /** KNW-2: the note that is the page of this folder: what is in the folder is below that page, and the folder has its name. */
+  pageId: Id.optional(),
   name: z.string().max(KNOWLEDGE_FOLDER_NAME_MAX_CHARS),
   /** The files and notes in it, and the folders right under it. */
   fileCount: z.number().int().min(0),

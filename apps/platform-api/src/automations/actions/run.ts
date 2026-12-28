@@ -52,6 +52,7 @@ import { endRun, knowledgeFileReadable, type AutomationsEnv } from '../service.t
 import type { AgentChatTurnStart } from '../../specs/agent-chat/service.ts'
 import { readMessage } from '../../specs/agent-chat/store.ts'
 import { AGENT_FEEDBACK_WRITE_TOOLS, agentPromptMessage } from '../agent-prompt.ts'
+import { beginLearning, learnsSkills, READING_SHARE, secondAnswer } from '../../specs/skill-learning/runs.ts'
 import { keepsNotes, notesForRun } from '../notes.ts'
 import { APPROVING_STALE_MS, closeOpenCalls, continuationMessage, failStaleApprovals, OPEN_CALL_STATUSES, runCalls } from '../pending-calls.ts'
 import {
@@ -304,7 +305,8 @@ async function agentTurnInput(tx: OrgTx, env: AutomationsEnv, automation: Automa
     runId: run.id,
     text,
     context: triggerContextOf(run.triggerSummary),
-    maxCostUsd: p.maxCostUsd,
+    // LRN-4: its second answer needs something too
+    maxCostUsd: learnsSkills(automation) ? Math.round(p.maxCostUsd * READING_SHARE * 10_000) / 10_000 : p.maxCostUsd,
     quickModel: automation.recommendedId !== null && entryOf(RECOMMENDED_AUTOMATIONS, automation.recommendedId)?.model === 'quick',
   }
 }
@@ -387,6 +389,12 @@ async function claimRun(tx: OrgTx, env: AutomationRunEnv, runId: string, attempt
     return DONE
   }
   if (automation.action.type === 'agent_prompt') {
+    // LRN-4: what it may read is chosen here, and a night with nothing to learn asks no model
+    const nothing = learnsSkills(automation) ? await beginLearning(tx, run, automation, new Date(now)) : null
+    if (nothing) {
+      await endRun(tx, env, run, { status: 'skipped', skippedReason: nothing })
+      return DONE
+    }
     // a refusal throws: the transaction rolls back and the run job records it (`refused`)
     const turn = await env.actions.storeAgentTurn(tx, await agentTurnInput(tx, env, automation, run, p))
     const started = await markRunStarted(tx, run.id, new Date(now), { threadRef: { agentChatId: turn.chatId, agentChatMessageId: turn.messageId } })
@@ -678,6 +686,37 @@ async function waitingRun(tx: OrgTx, env: AutomationRunEnv, run: RunRow, automat
 }
 
 /**
+ * LRN-4: a run of **Improve our skills** whose first answer ended goes on with the one that writes the proposals, on the project's own model
+ * and within what is left of the run's limit. Null: it ends as it did (no pattern was noted, it was the second answer, or it was stopped). What
+ * the first answer noted before it ran into its limit is used.
+ */
+async function proposingRun(tx: OrgTx, env: AutomationRunEnv, run: RunRow, automation: AutomationRow, end: RunEnd, nowMs: number): Promise<WatchdogOutcome | null> {
+  const chatId = str(run.threadRef?.agentChatId)
+  const p = permissionsOf(run)
+  const usable = end.status === 'succeeded' || (end.status === 'failed' && (end.errorCode === 'cost_limit' || end.errorCode === 'timeout' || end.errorCode === 'context_full'))
+  if (!usable || !chatId || !p?.runAsUserId || !(await projectRoleOf(tx, p.runAsUserId, automation.projectId))) return null
+  const left = Math.floor((p.maxCostUsd - (end.costUsd ?? 0)) * 10_000) / 10_000
+  if (left < 0.01) return null
+  const text = await secondAnswer(tx, run.id)
+  if (text === null) return null
+  let turn: AgentChatTurnStart
+  try {
+    turn = await env.actions.storeAgentContinuation(tx, { chatId, runId: run.id, userId: p.runAsUserId, projectId: automation.projectId, text, maxCostUsd: left, ownModel: true })
+  } catch (err) {
+    if (!isApiError(err)) throw err
+    const ended: RunEnd = err.code === 'not_found' ? { status: 'canceled', errorCode: 'chat_deleted' } : continuationRefusalEnd(err)
+    await endRun(tx, env, run, { ...ended, costUsd: end.costUsd ?? null })
+    return { status: ended.status }
+  }
+  // the run's cost is the sum of its answers'
+  await markRunWaiting(tx, run.id, end.costUsd ?? null)
+  await markRunStarted(tx, run.id, new Date(nowMs), { threadRef: { agentChatId: chatId, agentChatMessageId: turn.messageId } })
+  await enqueueWatchdog(tx, run.id, nowMs)
+  env.log.info('Automation run goes on to its proposals', { event: 'automations.run_proposing', automation_id: automation.id, run_id: run.id })
+  return { status: 'continued', turn }
+}
+
+/**
  * `automations.run_watchdog`: see the module comment. Returns `ended`, `canceled`, the run's new status, `waiting`
  * (its work goes on), `approval` (AUTO-1.2: it waits for a person) or `continued` (its chat's next turn started).
  */
@@ -700,6 +739,8 @@ export async function runWatchdogJob(env: AutomationRunEnv, orgId: string, runId
         if (waiting) return waitingRun(tx, env, waiting, automation, now)
       }
       const end = await waitingEnd(tx, run, automation, now)
+      const proposing = end && learnsSkills(automation) ? await proposingRun(tx, env, run, automation, end, now) : null
+      if (proposing) return proposing
       if (end) {
         await endRun(tx, env, run, end)
         return { status: end.status }

@@ -61,7 +61,7 @@ export const collabStatus = (page: Page) => page.locator('[data-collab-status]')
 export const editorArea = (page: Page) => page.locator('[data-editor-ready]')
 
 /** Opens the document and waits until the editor is ready (`?perf=1` and others with `query`). */
-export async function openDocument(page: Page, team: SpecsTeam, target: EditorSpec, kind: SpecDocumentKind, query = ''): Promise<void> {
+export async function openDocument(page: Page, team: SpecsTeam, target: Pick<EditorSpec, 'project' | 'spec'>, kind: SpecDocumentKind, query = ''): Promise<void> {
   if (query) {
     await openShown(page, team, `/o/${team.orgSlug}/specs/${target.project.key}/s/${target.spec.slug}/${kind}${query}`, page.locator(`[data-spec-page="${target.spec.slug}"]`))
   } else {

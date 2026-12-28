@@ -1,0 +1,103 @@
+# Settings that change in the Console
+
+For whoever runs the Runtime, and for administrators of an area. It says which settings of an area a page of the Console can change, how they go together with the [settings file](runtime.md), who has to agree, how to go back, and how to move everything back into the file.
+
+This part is off until the settings file names it for an area:
+
+```yaml
+areas:
+  finance:
+    features: [settings]
+    locked: [pageOwners]           # only this file says it
+    twoPeople: [models.main]       # always needs a second administrator
+```
+
+Without it nothing here holds: its pages and routes are not there, and the file alone counts, as before.
+
+## Which settings
+
+| Setting | What it is | In the Console | Second administrator | A run that has begun |
+| --- | --- | --- | --- | --- |
+| `confirmWithinDays` | So many days an entry of the business map stays in use while its owner is asked [whether it is still right](map-watch.md#what-a-change-means) | Any value | No | Gets the new value |
+| `content` | [What happens with personal data, keys and hidden orders in texts](content-checks.md) | Only stricter than the file, or than the usual rules where the file says nothing | To allow more than now | Gets the new value |
+| `doorRequestsPerMinute` | [Requests of an agent of another kit](open-door.md#too-many-requests) in a minute | No more than the file. Any value where the file says nothing | To allow more than now | Gets the new value |
+| `models.<role>` | [Which model does what](models.md): `models.main`, `models.reserve`, `models.judge` and others. The connection has to stand in the file | Any value | No | Goes on with the one that it began with |
+| `observationDays` | So long measurements of runs stay | No more than the file. Any value where the file says nothing | To keep them for longer than now | Gets the new value |
+| `pageOwners` | The roles that say [which documents agents may decide with](knowledge.md#who-approves-a-page) | Any value | Always | Gets the new value |
+
+Everything else stands in the file alone: who has which role, connections with their secrets, folders, the switches of new parts, and the keys of the installation. A page cannot change it, and its route answers 403 `only_in_file`.
+
+`locked` takes a setting away from the Console. `models` locks all models of the area, `models.main` only this one. The page shows it as fixed, and its route answers 403 `locked`. A change from before does not hold any more. It stays in the list and holds again when the name leaves `locked`.
+
+## The file and the Console
+
+1. What the settings file says holds first.
+2. The newest change from the Console lies on top of it. Where a page may only be stricter, the two are joined: for each kind of data in each place the stricter rule wins, words and subjects of both hold, and of two numbers the smaller one. So when somebody makes the file stricter later, that holds too.
+3. The page shows both when both exist.
+
+A change holds in every running program of the Runtime within five seconds, without a restart. Each program looks every two seconds. While the database is away, the values of the last look hold, and the log says once a minute how old they are (`settings_not_looked_at`).
+
+A value that this version of the Runtime cannot use holds nowhere: a name from a newer version, or a model whose connection is not in the file any more. Then the file counts, the page says why, and the log has `setting_not_usable`.
+
+## Change, agree, go back
+
+- Only administrators of the area change a setting, signed in as a person and never with an access key. Auditors read everything.
+- Each change has a number, its reason, who made it and when. **Nothing is changed or deleted later.** To go back means a new change with the old value, or with "What the settings file says".
+- Whoever saves says which change they have seen. When somebody else was faster, they are told, see that change, and nothing is written over.
+- Where a second administrator is needed, the change waits as a proposal. It shows the differences. Nobody agrees to their own. Only one proposal waits for a setting at a time; whoever made it can take it back, and any other administrator can refuse it.
+- Each of these steps stands in the [record](record.md) of the area: `setting.changed`, `setting.proposed`, `setting.proposal_refused`, `setting.proposal_withdrawn`. The record has the digest of the value, and the list has the value.
+
+**No secret is ever stored here.** A value with the shape of a key or a password, or a field with such a name, is refused. Secrets belong to connections and are [stored encrypted](secrets.md).
+
+Each row is sealed with the [encryption key](change-secrets.md#the-encryption-key) of the Runtime. Somebody who writes into the database by hand changes nothing: the row does not hold, and the log says `setting_not_ours`. `keys renew` seals the rows with a new key.
+
+## Back into the file
+
+```sh
+kubectl exec deploy/agents -- /app/nexgile-agent-runtime settings list     # what was changed, and whether it holds
+kubectl exec deploy/agents -- /app/nexgile-agent-runtime settings write > runtime.yaml
+```
+
+`settings write` prints the settings file with every change that holds in its place. Comments, order and everything else stay as they were. It reads the result once, as the program would, and compares each value with the one that holds now. It has no secret in it, because a settings file only says where each one is. `--area finance` takes one area alone, and `--to <file>` writes a new file and never writes over one.
+
+From then on only the file shall count? Take `settings` out of `features` in it, and start the Runtime with it. The list stays in the database, and is there again when the switch comes back.
+
+## Over the API
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/v1/areas/{area}/settings` | Each setting: its value, whether it comes from the file, from here or both, what a page may do, and the newest change |
+| `GET …/settings/changes` | All changes, the newest first, with `search`, `name`, `before` and `limit` |
+| `GET …/settings/changes/{number}` | One change with its value and its differences. `?beside=now` compares it with what holds now |
+| `PUT …/settings/{name}` | A new value: `{ "value": …, "replaces": 7, "reason": "…" }`. `replaces` is the number of the newest change, or null |
+| `POST …/settings/{name}/back` | Back to the value of a change: `{ "to": 3, "replaces": 7, "reason": "…" }`. `"to": 0` is the settings file |
+| `GET …/settings/proposals` | What waits for a second administrator |
+| `POST …/settings/proposals/{proposal}/approve` | Agrees, with the `digest` of the value that was looked at |
+| `POST …/settings/proposals/{proposal}/refuse` | Refuses it, or takes one's own back |
+
+A refusal has a word for programs in `reason`:
+
+| `reason` | Status | What it means |
+| --- | --- | --- |
+| `unknown`, `not_there` | 404 | There is no such setting, change or waiting proposal |
+| `only_in_file`, `locked` | 403 | Only the settings file says it |
+| `own` | 403 | Nobody agrees to their own change |
+| `not_usable` | 400 | `fields` say what is wrong. No sentence repeats the value |
+| `looser` | 400 | It allows more than the settings file |
+| `too_large` | 413 | More than 100 KB |
+| `behind` | 409 | Somebody else has changed it since |
+| `waits_already` | 409 | Another change of it waits for a second administrator |
+| `unchanged` | 409 | It holds already |
+| `other_value` | 409 | The proposal is not the one that was looked at |
+
+## A new setting
+
+For whoever builds a page that changes something else. A setting has one line in three places, and everything above comes from them:
+
+1. `SETTINGS_OF_PAGES` in `apps/agent-runtime/src/area-settings/names.ts`: its name, and `many` when each has a key behind a dot, such as `models.main`.
+2. `areaSettingKinds` in `apps/agent-runtime/src/area-settings/kinds.ts`: what the file says, how a value is read and written, what a page may do beside the file, when a second person is needed, and whether a run keeps what it began with. The types ask for each of them.
+3. The table on this page.
+
+The program then asks `runtime.areaSettings.of(area, 'content')`. That reads from memory, never waits, and is right for every request: so ask each time, and keep nothing. Work inside a run asks `await areaSettings.ofRun(area, runId, 'models')`. Who has to do something when a value changes, such as a connection that is opened again, listens with `areaSettings.onChange(…)`.
+
+A page calls the routes above with the name of its setting. A secret is never part of a value: store it with `KeptSecrets` (`packages/agent-runtime/src/secrets/kept.ts`), and put its name here.

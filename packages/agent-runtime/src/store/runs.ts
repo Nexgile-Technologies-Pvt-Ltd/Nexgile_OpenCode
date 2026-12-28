@@ -115,10 +115,12 @@ export async function addRun(tx: AreaTx, run: NewRun): Promise<void> {
   const input = toColumns(run.input, `runs/${run.id}`)
   await sqlOf(tx)`
     insert into runs (area_id, id, case_id, release_id, package, workflow, parent_run_id, state, started_by_kind, started_by, is_test,
-      input, input_digest, input_size, created_at, started_at, deadline_at, subject, search_subject)
+      input, input_digest, input_size, created_at, started_at, deadline_at, subject, search_subject, settings_number)
     values (${tx.area}, ${run.id}, ${run.caseId}, ${run.releaseId}, ${run.package}, ${run.workflow}, ${run.parentRunId ?? null}, ${run.state}, ${run.startedBy.kind}, ${run.startedBy.id}, ${run.isTest ?? false},
       ${input.json}::text::jsonb, ${input.digest}, ${input.size}, ${run.at}, ${run.state === 'running' ? run.at : null}, ${run.deadlineAt ?? null},
-      ${run.subject ?? null}, lower(${run.subject ?? null}::text))`
+      ${run.subject ?? null}, lower(${run.subject ?? null}::text),
+      -- a run that another one has started works with the settings of that one
+      coalesce((select settings_number from runs where area_id = ${tx.area} and id = ${run.parentRunId ?? null}), (select settings_number from areas where id = ${tx.area})))`
 }
 
 export interface RunSummary {

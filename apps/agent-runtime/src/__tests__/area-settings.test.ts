@@ -1,0 +1,117 @@
+/** Which settings of an area a page may change, and how the settings file and the Console go together (docs/agents/area-settings.md). */
+import { describe, expect, test } from 'bun:test'
+import type { Json } from '@nexgile/agent-runtime/contracts'
+import { areaSettingKinds } from '../area-settings/kinds.ts'
+import { hasName, isSettingName, SETTINGS_OF_PAGES, SETTINGS_OF_THE_FILE } from '../area-settings/names.ts'
+import { parseSettings, SettingsError } from '../settings.ts'
+import { ENV, SOUND } from './sound-settings.ts'
+
+const MODELS = `models:
+  connections:
+    house: { kind: openai-compatible, address: https://models.example.com/v1, key: none }
+    other: { kind: openai-compatible, address: https://other.example.com/v1, key: none }
+  areas:
+    finance:
+      main: { connection: house, model: large }
+      reserve: { connection: other, model: large }
+`
+const withLines = (...lines: string[]) => SOUND.replace(/^( {4})timeZone: /m, `${lines.map((line) => `$1${line}\n`).join('')}$1timeZone: `) + MODELS
+const read = (...lines: string[]) => parseSettings(withLines(...lines), { folder: '/tmp', env: ENV })
+const problemsOf = (...lines: string[]): string[] => {
+  try {
+    read(...lines)
+  } catch (err) {
+    if (err instanceof SettingsError) return err.problems.map(({ field, message }) => `${field}: ${message}`)
+    throw err
+  }
+  return []
+}
+const kinds = (...lines: string[]) => areaSettingKinds(read(...lines))
+
+describe('the settings file', () => {
+  test('every setting of an area is either for pages or for the file alone, and none is for both', () => {
+    const { id, written, ...area } = read().areas[0]!
+    const pages = Object.keys(SETTINGS_OF_PAGES)
+    // the models of an area stand beside `areas`
+    expect([...pages, ...SETTINGS_OF_THE_FILE].toSorted()).toEqual([...Object.keys(area), 'models'].toSorted())
+    expect(Object.keys(kinds())).toEqual(pages)
+    expect([id, written]).toEqual(['finance', ['name', 'timeZone', 'roles', 'models.main', 'models.reserve']])
+  })
+
+  test('says what stands in it, and nothing of what the program takes by itself', () => {
+    expect(read('observationDays: 90', 'content:', 'pageOwners: []').areas[0]!.written).toEqual(['name', 'observationDays', 'pageOwners', 'timeZone', 'roles', 'models.main', 'models.reserve'])
+  })
+
+  test('locks names and asks for two people, and refuses names that no page can change', () => {
+    const [finance, sales] = read('locked: [content, models.main, content]', 'twoPeople: [models]').areas
+    expect([finance!.locked, finance!.twoPeople]).toEqual([['content', 'models.main'], ['models']])
+    expect([sales!.locked, sales!.twoPeople]).toEqual([[], []])
+    for (const wrong of ['roles', 'contents', 'content.places', 'models.', 'models.a.b', 'constructor', '""']) {
+      expect(problemsOf(`locked: [${wrong}]`)).toEqual([expect.stringMatching(/^areas\.finance\.locked\.0: is no setting that a page can change/)])
+      expect(problemsOf(`twoPeople: [${wrong}]`)).toEqual([expect.stringMatching(/^areas\.finance\.twoPeople\.0: is no setting that a page can change/)])
+    }
+    expect(['models', 'models.main', 'content'].map(isSettingName)).toEqual([true, true, true])
+    expect([hasName(['models'], 'models.main'), hasName(['models.main'], 'models.main'), hasName(['models.main'], 'models.judge'), hasName([], 'content')]).toEqual([true, true, false, false])
+  })
+})
+
+describe('the kinds', () => {
+  const samples: Record<keyof typeof SETTINGS_OF_PAGES, Json[]> = {
+    confirmWithinDays: [1, 365],
+    content: [{}, { places: { to_model: { email: 'hide' } }, own: [{ name: 'Project', words: ['Bluebird'], then: 'refuse' }], topics: [{ name: 'Law', about: 'A question about the law' }] }],
+    doorRequestsPerMinute: [1, 100_000],
+    models: [{ connection: 'house', model: 'small' }, { connection: 'other', model: 'x', price: undefined }].map((one) => JSON.parse(JSON.stringify(one)) as Json),
+    observationDays: [1, 36_500],
+    pageOwners: [[], ['finance-lead', 'it']],
+  }
+  test('what is written is read again as the same, for each of them', () => {
+    const all = kinds()
+    for (const [name, values] of Object.entries(samples) as Array<[keyof typeof samples, Json[]]>) {
+      const { read: take, write } = all[name] as { read(area: string, value: Json, key: string | null): { ok: true; value: any } | { ok: false }; write(value: any): Json }
+      for (const value of values) {
+        const first = take('finance', value, 'main')
+        if (!first.ok) throw new Error(`${name}: ${JSON.stringify(first)}`)
+        const written = write(first.value)
+        expect(take('finance', JSON.parse(JSON.stringify(written)) as Json, 'main')).toEqual(first)
+      }
+      // and what the settings file says is a value of its kind
+      const file = all[name].ofFile('finance') as object
+      for (const one of name === 'models' ? Object.values(file) : [file]) expect(take('finance', write(one), 'main')).toEqual({ ok: true, value: one })
+    }
+  })
+
+  test('a mistake is said with its field, as for the settings file, and never with the value', () => {
+    const { content, models, pageOwners, observationDays } = kinds()
+    const wrong = [
+      content.read('finance', { places: { to_model: { email: 'geheim' } }, colour: 1 }, null), models.read('finance', { connection: 'geheim', model: 'x' }, 'main'), models.read('finance', { model: 'x', geheim: 1 }, 'main'),
+      pageOwners.read('finance', ['Geheim!'], null), observationDays.read('finance', 0, null), observationDays.read('finance', '5', null), observationDays.read('finance', 1.5, null),
+    ].map((reading) => (reading.ok ? 'taken' : reading.problems.map(({ path, message }) => `${path.join('.')}: ${message}`)))
+    expect(wrong).toEqual([
+      [expect.stringMatching(/^places\.to_model\.email: /), 'colour: is not a setting'], ['connection: is no connection of "models.connections" in the settings file'], ['connection: is missing', 'geheim: is not a setting'],
+      ['0: is not a role: small letters, digits and "-", at most 64'], [': has to be 1 or more'], [': has to be a number'], [': has to be a whole number'],
+    ])
+    expect(JSON.stringify(wrong)).not.toMatch(/geheim(?!: is not a setting)/i)
+  })
+
+  test('models: main and reserve are not the same, and subjects of texts need a judge', () => {
+    const { models, content } = kinds()
+    const now = (topics: number, roles: object) => (name: string) => (name === 'models' ? roles : { ...content.ofFile('finance'), topics: Array.from({ length: topics }) })
+    const { main, reserve } = models.ofFile('finance')
+    expect(models.needs!('finance', { main: main!, reserve: reserve! }, now(0, {}), 'main')).toEqual([])
+    expect(models.needs!('finance', { main: main!, reserve: main! }, now(0, {}), 'main')).toHaveLength(1)
+    expect(models.needs!('finance', { main: main! }, now(1, {}), 'judge')).toHaveLength(1)
+    expect(models.needs!('finance', { main: main! }, now(0, {}), 'judge')).toEqual([])
+    // another role than the judge is changed, and nothing is worse than before
+    expect(models.needs!('finance', { main: main! }, now(1, {}), 'main')).toEqual([])
+    const law = content.read('finance', samples.content[1]!, null)
+    if (!law.ok) throw new Error('not read')
+    expect(content.needs!('finance', law.value, now(0, { main }))).toEqual([{ path: ['topics'], message: expect.stringContaining('models.judge') }])
+    expect(content.needs!('finance', law.value, now(0, { main, judge: main }))).toEqual([])
+  })
+
+  test('an area that the settings do not name any more has the values of the program', () => {
+    const all = kinds()
+    for (const name of Object.keys(all) as Array<keyof typeof all>) expect(() => all[name].ofFile('gone')).not.toThrow()
+    expect([all.models.ofFile('gone'), all.pageOwners.ofFile('gone'), all.doorRequestsPerMinute.ofFile('gone')]).toEqual([{}, [], 300])
+  })
+})

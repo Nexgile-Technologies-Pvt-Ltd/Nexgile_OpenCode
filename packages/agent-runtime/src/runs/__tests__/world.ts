@@ -20,6 +20,7 @@ import { StoredAgentMemory } from '../../agent-memory/index.ts'
 import { StoredSourceAnswers } from '../../knowledge/index.ts'
 import { StoredBudgets, StoredRights } from '../../teams/index.ts'
 import { known, MemoryGateway, ScriptedModel } from '../../testing/index.ts'
+import { StoredChatTurns } from '../../conversations/index.ts'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '../index.ts'
 
 export const KEYS: RuntimeKeys = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
@@ -134,7 +135,7 @@ export class RunsWorld {
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
       functions: { call: (...args) => this.outside.functions(...args) },
-      content,
+      content, chats: new StoredChatTurns({ store, keys: KEYS, clock }),
     }
     this.keeper = new StopKeeper({ store, record, engine, clock, cancel: run => cancelRun({ ...this.services, engine }, run), log: { warn: (event, details) => void this.warnings.push(`${event} ${JSON.stringify(details)}`) } })
     registerInterpreter(engine, this.services)

@@ -1,0 +1,90 @@
+/** What this program knows of each setting that a page of the Console may change (BAS-2, #1981). The names stand in names.ts. */
+import { keyedKind, oneKind, type LiveSettings, type OneKind, type SettingKind } from '@nexgile/agent-runtime/area-settings'
+import { type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, writeContentPolicy } from '@nexgile/agent-runtime/content-checks'
+import { isSameReserve, type ModelChoice, modelChoice, SAME_RESERVE } from '@nexgile/agent-runtime/models'
+import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
+import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
+import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, readValue, type Settings } from '../settings.ts'
+import type { SettingOfPages } from './names.ts'
+
+const JUDGE = 'judge'
+type OfArea = Pick<AreaSettings, 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'observationDays' | 'pageOwners'>
+const WITHOUT_AREA: OfArea = {
+  confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [],
+}
+const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
+
+export function areaSettingKinds({ areas, models }: Pick<Settings, 'areas' | 'models'>) {
+  const byId = new Map(areas.map((area) => [area.id, area]))
+  /** An area that the settings do not name any more is closed: for what is still read of it, the values without any setting hold. */
+  const ofFile = <Name extends keyof OfArea>(name: Name) => (id: string): OfArea[Name] => byId.get(id)?.[name] ?? WITHOUT_AREA[name]
+  const isInFile = (name: string) => (id: string): boolean => byId.get(id)?.written.includes(name) ?? false
+
+  /** A number where less is stricter: what the file says is the most that a page can set. */
+  const most = (name: 'doorRequestsPerMinute' | 'observationDays'): OneKind<number> =>
+    oneKind({
+      console: { how: 'stricter', than: 'written', join: Math.min },
+      looser: (from, to) => (to > from ? [{ path: [], message: `is more than ${from}` }] : []),
+      second: 'looser',
+      forRuns: 'at_once',
+      ofFile: ofFile(name),
+      isInFile: isInFile(name),
+      read: (_id, value) => readValue(AREA_VALUES[name], value),
+      write: (value) => value,
+    })
+
+  return {
+    confirmWithinDays: oneKind<number>({
+      console: { how: 'free' },
+      second: 'never',
+      forRuns: 'at_once',
+      ofFile: ofFile('confirmWithinDays'),
+      isInFile: isInFile('confirmWithinDays'),
+      read: (_id, value) => readValue(AREA_VALUES.confirmWithinDays, value),
+      write: (value) => value,
+    }),
+    content: oneKind<ContentPolicy>({
+      console: { how: 'stricter', than: 'always', join: joinPolicies },
+      looser: looserPlaces,
+      second: 'looser',
+      forRuns: 'at_once',
+      ofFile: ofFile('content'),
+      isInFile: isInFile('content'),
+      read: (_id, value) => readValue(contentSchema, value),
+      write: writeContentPolicy,
+      needs: (_id, would, now) => (would.topics.length > 0 && !(JUDGE in (now('models') as object)) ? [{ path: ['topics'], message: 'needs a model that says whether a text is about them: "models.judge"' }] : []),
+    }),
+    doorRequestsPerMinute: most('doorRequestsPerMinute'),
+    models: keyedKind<ModelChoice>({
+      key: /^[a-z0-9][a-z0-9-]{0,63}$/,
+      console: { how: 'free' },
+      second: 'never',
+      forRuns: 'kept',
+      ofFile: (id) => models.areas[id] ?? {},
+      read(_id, value) {
+        const reading = readValue(modelChoice, value)
+        return reading.ok && !Object.hasOwn(models.connections, reading.value.connection) ? { ok: false, problems: [{ path: ['connection'], message: 'is no connection of "models.connections" in the settings file' }] } : reading
+      },
+      write: (value) => withoutMissing(value),
+      needs(_id, would, now, key) {
+        if (isSameReserve(would)) return [{ path: [], message: key === 'main' ? 'is the same model on the same connection as the reserve, so both would be down at the same time' : SAME_RESERVE }]
+        return key === JUDGE && !would.judge && (now('content') as ContentPolicy).topics.length > 0 ? [{ path: [], message: 'is needed by the subjects of "content", which it looks for in texts' }] : []
+      },
+    }),
+    observationDays: most('observationDays'),
+    pageOwners: oneKind<string[]>({
+      console: { how: 'free' },
+      // it says who may decide which documents agents work with: nobody gives that right alone
+      second: 'always',
+      forRuns: 'at_once',
+      ofFile: ofFile('pageOwners'),
+      isInFile: isInFile('pageOwners'),
+      read: (_id, value) => readValue(AREA_VALUES.pageOwners, value),
+      write: (value) => [...value],
+    }),
+  } satisfies Record<SettingOfPages, SettingKind>
+}
+
+export type AreaSettingKinds = ReturnType<typeof areaSettingKinds>
+/** Where every part of the program asks for one of them: `settings.of(area, 'content')`. */
+export type AreaSettingsNow = LiveSettings<AreaSettingKinds>

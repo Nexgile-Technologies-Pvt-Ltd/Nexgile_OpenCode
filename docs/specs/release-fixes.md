@@ -30,7 +30,8 @@ the form says so.
 ## The comparison with the documents
 
 A push to a release branch starts the automation as a push to the default branch does. With **Detect code drift** the agent
-compares the code with these documents:
+comments on the passages that the code contradicts; it reports no [difference](drift-checks.md#differences) here, because one is
+about the default branch. It compares the code with these documents:
 
 - For a file that a document **about that release** links, with this document
   ([A document about a release](design-documents.md#a-document-about-a-release)).

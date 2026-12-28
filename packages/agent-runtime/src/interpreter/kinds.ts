@@ -5,7 +5,7 @@ import {
 } from '@nexgile/agent-spec/schema'
 import { sizeOf } from '@nexgile/agent-spec/expr'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
-import { type AgentStepResult, memoryProblem, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
+import { type AgentStepResult, type ChatAnswer, memoryProblem, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
 import { notPutBack } from '../content-checks/signs.ts'
 import { type ActionRequest, approvalSignal, busyPauseMs, type Json, type JsonObject, LONGEST_BUSY_MS, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, TOO_MANY_CALLS, workerSignal } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
@@ -15,10 +15,12 @@ import { formProblem } from '../people/form.ts'
 import { untilContinued } from '../stops/index.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { subjectOf } from './case-name.ts'
+import { type ChatBefore, type ChatTurns, chatTurnOf } from './chat-turn.ts'
 import { lengthOf } from './checked.ts'
 import { holdsSigns, knownValues } from './hidden.ts'
 import { stopThatCounts } from './next.ts'
 import { placeOf, StepProblem } from './problems.ts'
+import { readAgain } from './read-again.ts'
 import { tooLarge } from './size.ts'
 import { eventSignal, goOnSignal, runSignal } from './services.ts'
 import {
@@ -231,20 +233,28 @@ async function agent(run: WorkflowRun, work: Work<AgentStep>): Promise<Done> {
   const { step, name, frame } = work
   const { ctx, services, scope, start } = run
   const takes = run.checked.pkg.agents[step.agent]!.input
-  const input = run.input(work, takes)
-  const begun = await run.first(work, input, async () => {
+  // in a conversation it works on what the person says, and nobody gives it an input
+  const turn = chatTurnOf(start)
+  const input = turn ? { value: {}, rests: [] } : run.input(work, takes)
+  const begun = await run.first(work, input, async (): Promise<{ retries: number; waitsForRepair: ToRepair[]; before: ChatBefore | null }> => {
+    if (turn) return { retries: ctx.retries, waitsForRepair: [], before: await chatsOf(run).before(scope, turn) }
     await mustFit(run, input, takes, `the agent "${step.agent}"`)
     const problem = memoryProblem(run.checked.pkg, step.agent, (input as Extract<typeof input, { value: unknown }>).value)
     if (problem) throw new StepProblem('input', problem)
-    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR] }
+    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], before: null }
   })
   if (begun === null) return OVERDUE
-  const { value, rests } = input as Extract<typeof input, { value: unknown }>
+  const { before } = begun.value
+  const { value } = input as Extract<typeof input, { value: unknown }>
+  const rests = before?.observationIds ?? (input as Extract<typeof input, { value: unknown }>).rests
+  const words = turn && before ? await readAgain(services.clock, () => chatsOf(run).words(scope, turn, before)) : undefined
+  if (words === null) return run.fails(`${name.key}@words`, new StepProblem('data_deleted', 'What was said in this conversation is deleted.'))
   const budgets = sharedBudgets(budgetsOver(start, run.checked.pkg, ctx.retries), run.checked.pkg, services.agents)
-  const waitsForModel = start.waitsForModels === true && !run.checked.answersFailureOf(step)
+  // the person hears that there is no answer, and says when to try again
+  const waitsForModel = start.waitsForModels === true && !turn && !run.checked.answersFailureOf(step)
   // As it was when the step began: one that has failed for something under an older version does not wait for it now, because its run went on
   // after that. Nothing: it waited for no repair. `true`: a version that knew the first two
-  const { waitsForRepair: toRepair } = begun.value as { waitsForRepair?: ToRepair[] | true }
+  const { waitsForRepair: toRepair } = begun.value as unknown as { waitsForRepair?: ToRepair[] | true }
   const waitsForRepair = !waitsForModel || !toRepair ? [] : toRepair === true ? TO_REPAIR.slice(0, 2) : toRepair
   let { retries } = begun.value
   for (let attempt = 1, failures = 0; ; attempt++) {
@@ -252,13 +262,14 @@ async function agent(run: WorkflowRun, work: Work<AgentStep>): Promise<Done> {
     const request = services.agents.requestFor({ pkg: run.checked.pkg, agentId: step.agent, key, scope, workflowId: start.workflow, forPerson: start.forPerson, input: value, observationIds: rests, ...run.seen(rests), startedAt: start.startedAt, ...(start.trial?.model !== undefined && { model: start.trial.model }) })
     const { limits } = request.agent
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
-    const result = await runAgentStep({ ...request, budgets, until: frame.deadline, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
+    const result = await runAgentStep({ ...request, ...(words && { chat: words.message, files: words.files, isWatched: true }), budgets, until: frame.deadline, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
     if (result.receipts.length > 0 || (result.kind === 'failed' && result.code === 'action_unknown')) hasActed(step.id, frame.stretch)
     if (result.kind === 'failed' && result.code === 'overdue') return OVERDUE
     if (result.kind === 'failed') failures++
     const seen = retries
     const kept = await run.durable(`${key}@end`, async () => {
-      if (result.kind === 'done') return run.writeDone(work, result.output, result.observationIds)
+      const said = turn && (await chatsOf(run).answer(scope, turn, { answer: result.kind === 'done' ? (result.output as unknown as ChatAnswer) : null, tokens: result.use.tokens }))
+      if (result.kind === 'done') return run.writeDone(work, turn ? said! : result.output, result.observationIds)
       const isWorthIt = failures < (step.retry?.attempts ?? 1) && mayGoAgain(step.retry, result)
       // A person let this step go again: the agent begins anew, because its last answer would only fail again
       if (isWorthIt || ctx.retries > seen) return { again: true, retries: ctx.retries, by: isWorthIt ? 'package' : 'person' }
@@ -269,6 +280,11 @@ async function agent(run: WorkflowRun, work: Work<AgentStep>): Promise<Done> {
     if (kept.by === 'person') failures = 0
     else await ctx.sleepUntil(later(ctx.now(), lengthOf(step.retry!.wait) * 2 ** (failures - 1)))
   }
+}
+
+function chatsOf({ services: { chats } }: WorkflowRun): ChatTurns {
+  if (!chats) throw new StepProblem('cannot_run', 'Nobody can talk with an agent here.')
+  return chats
 }
 
 function mayGoAgain(retry: Retry | undefined, result: Extract<AgentStepResult, { kind: 'failed' }>): boolean {

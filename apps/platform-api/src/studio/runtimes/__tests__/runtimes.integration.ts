@@ -559,7 +559,7 @@ describe('agents', () => {
     where runtime_id = ${of.id} order by area, package, agent` as Promise<Array<Record<string, unknown>>>
   const names = async (of: MadeUpRuntime) => (await rows(of)).map(({ area, agent }) => `${String(area)} ${String(agent)}`)
   const days = (of: MadeUpRuntime) => w.t.admin`
-    select to_char(day, 'YYYY-MM-DD') as day, area, package, agent, runs, failed, trim_scale(cost_usd)::text as "costUsd" from studio_runtime_agent_numbers where runtime_id = ${of.id} order by day, area, package, agent`
+    select to_char(day, 'YYYY-MM-DD') as day, area, package, agent, runs, failed, trim_scale(cost_usd)::text as "costUsd" from studio_runtime_agent_numbers where runtime_id = ${of.id} order by day, area, package, agent` as Promise<Array<Record<string, unknown>>>
 
   test('what each agent did on a day: the newest numbers hold, and nothing is counted twice', async () => {
     const program = await connected()

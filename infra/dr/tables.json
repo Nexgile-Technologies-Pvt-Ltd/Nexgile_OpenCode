@@ -951,6 +951,12 @@
   "signing_keys": {
     "optional": false
   },
+  "skill_learning_runs": {
+    "optional": true
+  },
+  "skill_proposals": {
+    "optional": true
+  },
   "source_questions": {
     "optional": true
   },

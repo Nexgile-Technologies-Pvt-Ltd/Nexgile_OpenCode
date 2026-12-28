@@ -5,7 +5,7 @@
  * Nothing here imports the library of an engine, of a model vendor or of a database. Every method says what happens on a repeat, on a
  * restart and on a cancel. Change this folder only in a commit of its own that repairs every use, and say it in a comment on #1356.
  */
-export { notJson, type Decimal, type Json, type JsonObject, type Time } from './json.ts'
+export { isNoDeeperThan, notJson, type Decimal, type Json, type JsonObject, type Time } from './json.ts'
 export type { Actor, Problem, RunScope, ToolRef } from './scope.ts'
 export type { Clock } from './clock.ts'
 export { BOX_LANGUAGES, BOX_LIMITS, BOX_REFUSALS, BOX_TRIAL_KINDS, BOX_WAYS, CODE_REFUSALS, type BoxCall, type Boxes, type BoxEnd, type BoxFile, type BoxLanguage, type BoxLimit, type BoxLimits, type BoxRefusal, type BoxState, type BoxTimes, type BoxTrial, type BoxTrialKind, type BoxWay, type CodeRefusal } from './boxes.ts'

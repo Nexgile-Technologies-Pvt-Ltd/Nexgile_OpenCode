@@ -55,13 +55,18 @@ async function listedTools(turn = true, clientId?: string, testTurn = false, pro
   return JSON.parse(JSON.stringify(list.tools)) as Array<Record<string, unknown>>
 }
 
+/** LRN-4: the two answers of a run of **Improve our skills**. */
+const learningRun = (learning?: 'reading' | 'proposing', tools: Record<string, 'allow'> = {}): Partial<AgentTurnRef> => ({
+  automation: { automationId: 'a', name: 'Improve our skills', runId: 'r', runStatus: 'running', chainDepth: 0, tools, ...(learning ? { learning } : {}) },
+})
+
 /** LRN-3: a person goes on with the chat of a run whose automation keeps notes. */
 const AFTER_RUN: Partial<AgentTurnRef> = { afterRun: { automationId: 'a', runId: 'r' } }
 
 describe('the tools clients see', () => {
   test('tools/list matches the snapshot', async () => {
-    // every tool: as a coding agent lists them, a turn (the proposal tools), the chat's own client's file tool, a test agent turn's, a session's through a program without source, those of Studio's assistant, and the chat of an automation's run
-    const all = [...(await listedTools(false)), ...(await listedTools()), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID)), ...(await listedTools(false, SPECS_AGENT_CLIENT_ID, true)), ...(await listedTools(false, SPECS_AGENT_CLIENT_ID, false, true)), ...(await listedTools(false, SPECS_AGENT_CLIENT_ID, false, false, true)), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID, false, false, false, AFTER_RUN))]
+    // every tool: as a coding agent lists them, a turn (the proposal tools), the chat's own client's file tool, a test agent turn's, a session's through a program without source, those of Studio's assistant, the chat of an automation's run, and the two answers of Improve our skills
+    const all = [...(await listedTools(false)), ...(await listedTools()), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID)), ...(await listedTools(false, SPECS_AGENT_CLIENT_ID, true)), ...(await listedTools(false, SPECS_AGENT_CLIENT_ID, false, true)), ...(await listedTools(false, SPECS_AGENT_CLIENT_ID, false, false, true)), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID, false, false, false, AFTER_RUN)), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID, false, false, false, learningRun('reading'))), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID, false, false, false, learningRun('proposing')))]
     const tools = SPECS_MCP_TOOL_NAMES.flatMap((n) => all.filter((t) => t.name === n).slice(0, 1))
     expect(tools.map((t) => t.name)).toEqual([...SPECS_MCP_TOOL_NAMES])
     expect(tools).toMatchSnapshot()
@@ -191,9 +196,10 @@ describe('the tools clients see', () => {
   })
 
   test("AGT-4.2, AGT-3.1, RPO-5, RPO-10, IMP-10, GRN-1.1, TST-5 and FB-3: read_chat_attachment, the skill tools, open_repository, search_code_all, the tools for the code of releases, report_security_finding, the workflow tools, file_bug and the feedback writes are listed for the chat's own client alone, with or without a turn", async () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_connected_system', 'read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_difference', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'read_program', 'record_screen', 'record_try', 'note_program', 'read_package', 'read_package_format', 'read_business_map', 'read_documents', 'read_test_report', 'propose_package_change', 'write_programme_week', 'note_for_next_run', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
-    // LRN-3's note_for_next_run has a test of its own below
-    for (const name of SPECS_MCP_AGENT_ONLY_TOOLS.filter((n) => n !== 'note_for_next_run' && !SPECS_MCP_TEST_ONLY_TOOLS.includes(n) && !SPECS_MCP_PROGRAM_ONLY_TOOLS.includes(n) && !SPECS_MCP_STUDIO_ONLY_TOOLS.includes(n))) {
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_connected_system', 'read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_difference', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'read_program', 'record_screen', 'record_try', 'note_program', 'read_package', 'read_package_format', 'read_business_map', 'read_documents', 'read_test_report', 'propose_package_change', 'write_programme_week', 'note_for_next_run', 'read_learning_places', 'note_learning_patterns', 'propose_improvement', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    // LRN-3's note_for_next_run and LRN-4's three have tests of their own below
+    const ofRuns = ['note_for_next_run', 'read_learning_places', 'note_learning_patterns', 'propose_improvement']
+    for (const name of SPECS_MCP_AGENT_ONLY_TOOLS.filter((n) => !ofRuns.includes(n) && !SPECS_MCP_TEST_ONLY_TOOLS.includes(n) && !SPECS_MCP_PROGRAM_ONLY_TOOLS.includes(n) && !SPECS_MCP_STUDIO_ONLY_TOOLS.includes(n))) {
       expect((await listedTools(true)).map((t) => t.name)).not.toContain(name)
       expect((await listedTools(true, SPECS_AGENT_CLIENT_ID)).map((t) => t.name)).toContain(name)
       // RPO-5: a repository is opened, and all are searched, for the answer being written, so without a turn there is neither tool; RPO-10: nor is a release
@@ -211,6 +217,19 @@ describe('the tools clients see', () => {
     expect(await lists(true, SPECS_AGENT_CLIENT_ID, { automation: run })).toBe(false)
     expect(await lists(true, SPECS_AGENT_CLIENT_ID, { automation: { ...run, tools: { note_for_next_run: 'allow' } } })).toBe(false)
     expect([await lists(true, SPECS_AGENT_CLIENT_ID), await lists(false, SPECS_AGENT_CLIENT_ID), await lists(true), await lists(false), await lists(true, undefined, AFTER_RUN)]).toEqual([false, false, false, false, false])
+  })
+
+  test('LRN-4: the three tools of Improve our skills are listed for its runs alone, each for the answer it belongs to', async () => {
+    const names = ['read_learning_places', 'note_learning_patterns', 'propose_improvement']
+    const lists = async (turn: boolean, clientId?: string, over: Partial<AgentTurnRef> = {}) => {
+      const listed = (await listedTools(turn, clientId, false, false, false, over)).map((t) => t.name)
+      return names.filter((n) => listed.includes(n))
+    }
+    expect(await lists(true, SPECS_AGENT_CLIENT_ID, learningRun('reading'))).toEqual(['read_learning_places', 'note_learning_patterns'])
+    expect(await lists(true, SPECS_AGENT_CLIENT_ID, learningRun('proposing'))).toEqual(['read_learning_places', 'propose_improvement'])
+    expect(await lists(true, SPECS_AGENT_CLIENT_ID, learningRun(undefined, Object.fromEntries(names.map((n) => [n, 'allow']))))).toEqual([])
+    for (const [turn, client] of [[true, SPECS_AGENT_CLIENT_ID], [false, SPECS_AGENT_CLIENT_ID], [true, undefined], [false, undefined]] as const) expect(await lists(turn, client)).toEqual([])
+    expect(await lists(true, SPECS_AGENT_CLIENT_ID, AFTER_RUN)).toEqual([])
   })
 
   test("TST-4: a test agent turn's token lists get_test_case, record_test_result and file_bug, and nothing else; no other token lists record_test_result", async () => {

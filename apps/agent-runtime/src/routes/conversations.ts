@@ -1,0 +1,439 @@
+/**
+ * Conversations of people with agents (CHT-1): docs/agents/conversations.md is the page.
+ *
+ * What is said is for the person alone. So most of these routes know nothing but the conversations of the caller, and for every other number
+ * they answer 404, as if there were none. They also answer a person who has no role in the area any more: what was said stays theirs. Who
+ * looks after the area sees that there are conversations and what they cost, and their words only where the settings say so.
+ */
+import { conversationAsMarkdown, type ConversationView, EXPORT_LANGUAGES, type MessagesPage, type MessagesView, type MessageTaken, type TalkRefusal, type TalkRefused } from '@nexgile/agent-runtime/conversations'
+import { namesOfIds } from '@nexgile/agent-runtime/store'
+import { z } from 'zod'
+import { type Caller, noSuchArea } from '../http/caller.ts'
+import { HttpError, type HttpErrorCode } from '../http/errors.ts'
+import { Cursor, cursorOf, Id, Time } from '../http/fields.ts'
+import { route } from '../http/routes.ts'
+import type { Runtime } from '../runtime.ts'
+import { rolesOf } from '../runs/may-see.ts'
+import { personOf } from './people.ts'
+import { idempotencyKey } from './starts.ts'
+
+const CODES: Record<TalkRefusal, HttpErrorCode> = {
+  no_such_agent: 'not_found',
+  no_such_conversation: 'not_found',
+  release_revoked: 'conflict',
+  release_unusable: 'conflict',
+  ended: 'conflict',
+  too_many_messages: 'conflict',
+  empty: 'bad_request',
+  too_long: 'bad_request',
+  content_refused: 'bad_request',
+  other_message: 'conflict',
+  not_failed: 'conflict',
+  result_unknown: 'conflict',
+  busy: 'unavailable',
+}
+
+const refusedTalk = ({ reason, message }: TalkRefused, field: 'text' | 'title' = 'text'): HttpError =>
+  new HttpError(CODES[reason], message, { reason, ...(CODES[reason] === 'bad_request' && { fields: [{ field, message, code: reason }] }), ...(reason === 'busy' && { headers: { 'retry-after': '1' } }) })
+
+/** Whoever has no role here either is not told that there is such an area. */
+const noSuchConversation = (caller: Caller, area: string): HttpError => (rolesOf(caller, area).size === 0 ? noSuchArea() : new HttpError('not_found', 'There is no such conversation.', { reason: 'no_such_conversation' }))
+
+const FEATURE = { feature: 'chat' } as const
+const OWN = { kind: 'own' } as const
+const PEOPLE = { kind: 'any_role', people: true } as const
+
+const Text = z.string()
+const ConversationPath = z.object({ area: z.string(), conversation: Id })
+const Release = z.object({ version: z.string(), digest: z.string() })
+
+const Conversation = z.object({
+  id: Id,
+  package: z.string(),
+  agent: z.string(),
+  /** As the release has it that answers now. */
+  agentTitle: z.string(),
+  /** `waits`: a person has to decide or to answer something before an answer goes on. */
+  state: z.enum(['open', 'waits', 'ended']),
+  /** An answer is being made, or waits in the line. */
+  isAtWork: z.boolean(),
+  /** How many messages the person has sent, and how many they may send. Null: the release cannot be read. */
+  turns: z.int(),
+  mostTurns: z.int().nullable(),
+  /** The one that answers now. `since`: from when on, in this conversation. */
+  release: Release.extend({ since: Time }),
+  /** Of the models, in US dollars. */
+  costUsd: z.string(),
+  tokens: z.int(),
+  createdAt: Time,
+  /** Of the newest message. */
+  lastAt: Time,
+  endedAt: Time.nullable(),
+  /** Then it is deleted, unless there is a new message. */
+  until: Time,
+})
+const Titled = Conversation.extend({
+  /** From the first message, until the person gives it another one. Null: nobody can read it any more. */
+  title: z.string().nullable(),
+  titleBy: z.enum(['program', 'person']),
+})
+
+const Part = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('text'), text: z.string() }),
+  /**
+   * What the sign `[source 2]` in the text stands for. `tool`: the read that has found it. `receipt`: its number in the record. `document`: a
+   * page of a source of documents, in the version that was read, and when that was written, if the source says it.
+   */
+  z.object({
+    kind: z.literal('source'), number: z.int(), title: z.string(), tool: z.string(), receipt: z.string(),
+    document: z.object({ page: z.string(), address: z.string(), version: z.string(), changedAt: z.string().nullable() }).nullable(),
+  }),
+  /** What the agent has read (`read`), and what it has changed or tried to change: the others are the states of an action. */
+  z.object({ kind: z.literal('tool'), id: z.string(), tool: z.object({ kind: z.enum(['read', 'action']), id: z.string() }), title: z.string(), state: z.string(), at: Time }),
+  /** What a person was asked to approve. `role`: who is asked. */
+  z.object({ kind: z.literal('approval'), id: z.string(), action: z.string().nullable(), title: z.string().nullable(), role: z.string(), state: z.enum(['open', 'given', 'refused', 'over', 'withdrawn', 'used']), at: Time, until: Time }),
+])
+
+const said = {
+  /** Its place: 1 is the first message of the person, 2 the answer to it, 3 the second message, and so on. */
+  number: z.int(),
+  /** Which message of the person it is, or answers. */
+  turn: z.int(),
+  at: Time,
+  /** False: nobody can read its text any more. */
+  isReadable: z.boolean(),
+  parts: z.array(Part),
+}
+const Message = z.discriminatedUnion('role', [
+  z.object({ role: z.literal('person'), ...said }),
+  z.object({
+    role: z.literal('agent'),
+    ...said,
+    /**
+     * - `in_line`: an earlier message is answered first
+     * - `works`: the answer is being made
+     * - `waits`: a person has to decide or to answer something
+     * - `held`: somebody has stopped the agent or the area. It goes on when the stop is taken away
+     * - `stopped`: somebody has ended it
+     * - `failed`: there is no answer, and `problem` says why
+     */
+    state: z.enum(['in_line', 'works', 'waits', 'held', 'answered', 'stopped', 'failed']),
+    problem: z.object({ code: z.string(), message: z.string() }).nullable(),
+    /** `conversations.again` lets it be answered once more. */
+    canTryAgain: z.boolean(),
+    release: Release,
+    /** From this answer on, a newer version of the agent answers than before. */
+    isNewer: z.boolean(),
+    tokens: z.int(),
+    costUsd: z.string(),
+    /** The run that makes the answer. */
+    run: Id,
+  }),
+])
+const Messages = z.object({ messages: z.array(Message), hasEarlier: z.boolean(), hasLater: z.boolean() })
+const messagesOf = ({ messages, ...more }: MessagesView): z.input<typeof Messages> => ({ ...more, messages: messages.map(messageOf) })
+const messageOf = (one: MessagesView['messages'][number]): z.input<typeof Message> => {
+  const parts = one.parts.map((part) => (part.kind === 'source' ? { ...part, document: part.document ?? null } : part))
+  if (one.role === 'person') return { ...one, parts }
+  const { runId, ...answer } = one
+  return { ...answer, parts, run: runId }
+}
+
+const TalkFile = z.object({ format: z.literal('nexgile.conversation/v1'), conversation: Titled, messages: z.array(Message) })
+
+const PAGE = {
+  /** The messages behind this one of the person, by its `turn`. */
+  after: z.coerce.number().int().min(0).max(1_000_000).optional(),
+  /** Those before this one. Without both, the newest. */
+  before: z.coerce.number().int().min(1).max(1_000_000).optional(),
+  /** So many messages of the person, each with its answer. */
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+}
+const ONE_WAY = 'Take "after" or "before", and not both'
+const Page = z.object(PAGE).refine(({ after, before }) => after === undefined || before === undefined, { error: ONE_WAY, path: ['before'] })
+const pageOf = ({ after, before, limit }: z.output<typeof Page>): MessagesPage => (after === undefined ? { before, limit } : { after, limit })
+
+const LIST = {
+  package: Id.optional(),
+  agent: Id.optional(),
+  /** `next` of the page before. */
+  before: Cursor.transform(({ at, id }) => ({ lastAt: at, id })).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+}
+/** The place behind the last one of a page, when there may be more. */
+const nextOf = (all: readonly ConversationView[], limit: number): string | null => (all.length === limit ? cursorOf(all.at(-1)!.lastAt, all.at(-1)!.id) : null)
+
+const Taken = z.object({
+  conversation: Id,
+  /** Which message of the person this is. The answer to it has the same number. */
+  turn: z.int(),
+  /** The run that makes the answer. */
+  run: Id,
+  /** False: the same message came before, and its answer is the answer. */
+  isNew: z.boolean(),
+})
+const TAKEN = { own: '201: the message is written down, and its answer is on the way. 200: the same message came before.', json: { 200: Taken, 201: Taken } }
+const takenAs = ({ conversation, turn, runId, isNew }: MessageTaken): Response => Response.json(Taken.parse({ conversation, turn, run: runId, isNew }), { status: isNew ? 201 : 200 })
+
+const talkerOf = (caller: Caller, area: string) => ({ id: personOf(caller).id, roles: rolesOf(caller, area) })
+
+/** Those of the person; and whoever has neither a role nor a conversation here is not told that there is such an area. */
+async function mineOf({ conversations }: Runtime, area: string, caller: Caller, filter: Parameters<Runtime['conversations']['mine']>[2]): Promise<ConversationView[]> {
+  const mine = await conversations.mine(area, personOf(caller).id, filter)
+  if (mine.length === 0 && rolesOf(caller, area).size === 0) throw noSuchArea()
+  return mine
+}
+
+const EXAMPLE = '0198b3c2-7f10-7a44-9d1e-3b1f0c5a2e11'
+const EXAMPLE_RUN = '0198b3c2-7f11-7c02-8a37-51d6e0f4b9aa'
+const EXAMPLE_RELEASE = { version: '1.4.0', digest: 'sha256:9f2c5d0c6b1f4e7a8d3b2c1a0f9e8d7c6b5a49382716f5e4d3c2b1a09f8e7d6c' }
+const EXAMPLE_CONVERSATION = {
+  id: EXAMPLE, package: 'helpdesk', agent: 'helper', agentTitle: 'Help desk', title: 'Where is my new laptop?', titleBy: 'program', state: 'open', isAtWork: false, turns: 2, mostTurns: 100,
+  release: { ...EXAMPLE_RELEASE, since: '2027-01-04T08:00:00.000Z' }, costUsd: '0.0123', tokens: 4120, createdAt: '2027-01-04T08:00:00.000Z', lastAt: '2027-01-04T08:02:10.000Z', endedAt: null, until: '2027-02-03T08:02:10.000Z',
+} as const
+const EXAMPLE_TAKEN = { conversation: EXAMPLE, turn: 1, run: EXAMPLE_RUN, isNew: true }
+const EXAMPLE_MESSAGES = {
+  messages: [
+    { role: 'person', number: 1, turn: 1, at: '2027-01-04T08:00:00.000Z', isReadable: true, parts: [{ kind: 'text', text: 'Where is my new laptop?' }] },
+    {
+      role: 'agent', number: 2, turn: 1, at: '2027-01-04T08:00:07.000Z', isReadable: true, state: 'answered', problem: null, canTryAgain: false, release: EXAMPLE_RELEASE, isNewer: false, tokens: 2050, costUsd: '0.0061', run: EXAMPLE_RUN,
+      parts: [
+        { kind: 'tool', id: '0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55', tool: { kind: 'read', id: 'find-orders' }, title: 'Find orders', state: 'read', at: '2027-01-04T08:00:04.000Z' },
+        { kind: 'text', text: 'It was sent on 2 January and arrives tomorrow [source 1].' },
+        { kind: 'source', number: 1, title: 'Find orders', tool: 'read:find-orders', receipt: '0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55', document: null },
+      ],
+    },
+  ],
+  hasEarlier: false, hasLater: false,
+} as const
+
+export const conversationRoutes = [
+  route({
+    id: 'conversations.agents',
+    method: 'GET',
+    path: '/api/v1/areas/:area/chat-agents',
+    who: PEOPLE,
+    ...FEATURE,
+    summary: 'The agents with which the caller can talk: those whose file has "chat" and opens it to a role of theirs.',
+    answer: z.object({ agents: z.array(z.object({ package: z.string(), agent: z.string(), title: z.string(), description: z.string().nullable() })) }),
+    example: { answer: { agents: [{ package: 'helpdesk', agent: 'helper', title: 'Help desk', description: 'Answers questions about orders and devices.' }] } },
+    handle: async ({ runtime, area, caller }) => ({ agents: await runtime.conversations.agents(area, talkerOf(caller, area)) }),
+  }),
+  route({
+    id: 'conversations.begin',
+    method: 'POST',
+    path: '/api/v1/areas/:area/conversations',
+    who: PEOPLE,
+    ...FEATURE,
+    summary: 'Begins a conversation with its first message, and answers before the agent does. With the header Idempotency-Key, the same request can be sent again and is one message.',
+    body: z.strictObject({ package: Id, agent: Id, /** At most 100,000 characters. */ text: Text }),
+    example: { body: { package: 'helpdesk', agent: 'helper', text: 'Where is my new laptop?' }, answer: EXAMPLE_TAKEN },
+    answer: TAKEN,
+    errors: ['conflict', 'unavailable'],
+    async handle({ runtime, request, area, caller, body }) {
+      const result = await runtime.conversations.begin({ areaId: area, person: talkerOf(caller, area), ...body, key: idempotencyKey(request) })
+      if (result.kind === 'refused') throw refusedTalk(result)
+      return takenAs(result)
+    },
+  }),
+  route({
+    id: 'conversations.list',
+    method: 'GET',
+    path: '/api/v1/areas/:area/conversations',
+    who: OWN,
+    ...FEATURE,
+    summary: 'The conversations of the caller, the one with the newest message first.',
+    query: z.object(LIST),
+    answer: z.object({ conversations: z.array(Titled), next: z.string().nullable() }),
+    example: { answer: { conversations: [EXAMPLE_CONVERSATION], next: null } },
+    async handle({ runtime, area, caller, query }) {
+      const conversations = await mineOf(runtime, area, caller, query)
+      return { conversations, next: nextOf(conversations, query.limit) }
+    },
+  }),
+  route({
+    id: 'conversations.get',
+    method: 'GET',
+    path: '/api/v1/areas/:area/conversations/:conversation',
+    who: OWN,
+    ...FEATURE,
+    summary: 'One conversation of the caller, without its messages.',
+    params: ConversationPath,
+    answer: Titled,
+    example: { answer: EXAMPLE_CONVERSATION },
+    async handle({ runtime, area, caller, params }) {
+      const found = await runtime.conversations.get(area, personOf(caller).id, params.conversation)
+      if (!found) throw noSuchConversation(caller, area)
+      return found
+    },
+  }),
+  route({
+    id: 'conversations.rename',
+    method: 'PATCH',
+    path: '/api/v1/areas/:area/conversations/:conversation',
+    who: OWN,
+    ...FEATURE,
+    summary: 'Gives a conversation another title. The first one comes from the first message.',
+    params: ConversationPath,
+    body: z.strictObject({ /** At most 200 characters. */ title: z.string() }),
+    example: { body: { title: 'My new laptop' } },
+    answer: null,
+    async handle({ runtime, area, caller, params, body }) {
+      const done = await runtime.conversations.rename(area, personOf(caller).id, params.conversation, body.title)
+      if (done === false) throw noSuchConversation(caller, area)
+      if (done !== true) throw refusedTalk(done, 'title')
+    },
+  }),
+  route({
+    id: 'conversations.delete',
+    method: 'DELETE',
+    path: '/api/v1/areas/:area/conversations/:conversation',
+    who: OWN,
+    ...FEATURE,
+    summary: 'Deletes what was said, for everybody and for ever, and stops an answer that is on its way. The record keeps that there was a conversation, what it changed in other systems, and that it was deleted.',
+    params: ConversationPath,
+    answer: null,
+    async handle({ runtime, area, caller, params }) {
+      const { id } = personOf(caller)
+      if (!(await runtime.conversations.remove(area, id, params.conversation))) throw noSuchConversation(caller, area)
+      runtime.log.info('conversation_deleted', { area, conversation: params.conversation, by: id })
+    },
+  }),
+  route({
+    id: 'conversations.end',
+    method: 'POST',
+    path: '/api/v1/areas/:area/conversations/:conversation/end',
+    who: OWN,
+    ...FEATURE,
+    summary: 'Ends a conversation: from now on it takes no message, and it can still be read. An answer that is on its way still comes.',
+    params: ConversationPath,
+    answer: null,
+    async handle({ runtime, area, caller, params }) {
+      if (!(await runtime.conversations.end(area, personOf(caller).id, params.conversation))) throw noSuchConversation(caller, area)
+    },
+  }),
+  route({
+    id: 'conversations.messages',
+    method: 'GET',
+    path: '/api/v1/areas/:area/conversations/:conversation/messages',
+    who: OWN,
+    ...FEATURE,
+    summary: 'What was said, the oldest first: the newest messages, or a page before or after one of them. Each message of the person comes with its answer, or with the state of it.',
+    params: ConversationPath,
+    query: Page,
+    answer: Messages,
+    example: { answer: EXAMPLE_MESSAGES },
+    async handle({ runtime, area, caller, params, query }) {
+      const found = await runtime.conversations.messages(area, personOf(caller).id, params.conversation, pageOf(query))
+      if (!found) throw noSuchConversation(caller, area)
+      return messagesOf(found)
+    },
+  }),
+  route({
+    id: 'conversations.send',
+    method: 'POST',
+    path: '/api/v1/areas/:area/conversations/:conversation/messages',
+    who: OWN,
+    ...FEATURE,
+    summary: 'Sends the next message, and answers before the agent does. While an earlier one is still being answered, it waits. With the header Idempotency-Key, the same request can be sent again and is one message.',
+    params: ConversationPath,
+    body: z.strictObject({ /** At most 100,000 characters. */ text: Text }),
+    example: { body: { text: 'And the screen?' }, answer: { ...EXAMPLE_TAKEN, turn: 2 } },
+    answer: TAKEN,
+    errors: ['conflict', 'unavailable'],
+    async handle({ runtime, request, area, caller, params, body }) {
+      const result = await runtime.conversations.send({ areaId: area, person: talkerOf(caller, area), conversation: params.conversation, text: body.text, key: idempotencyKey(request) })
+      if (result.kind === 'refused') throw refusedNow(result, caller, area)
+      return takenAs(result)
+    },
+  }),
+  route({
+    id: 'conversations.again',
+    method: 'POST',
+    path: '/api/v1/areas/:area/conversations/:conversation/again',
+    who: OWN,
+    ...FEATURE,
+    summary: 'Lets the last message be answered once more, when its answer has failed. What was done before is not done again.',
+    params: ConversationPath,
+    answer: Taken,
+    example: { answer: { ...EXAMPLE_TAKEN, isNew: false } },
+    errors: ['conflict'],
+    async handle({ runtime, area, caller, params }) {
+      const result = await runtime.conversations.again(area, talkerOf(caller, area), params.conversation)
+      if (result.kind === 'refused') throw refusedNow(result, caller, area)
+      return { conversation: result.conversation, turn: result.turn, run: result.runId, isNew: result.isNew }
+    },
+  }),
+  route({
+    id: 'conversations.export',
+    method: 'GET',
+    path: '/api/v1/areas/:area/conversations/:conversation/export',
+    who: OWN,
+    ...FEATURE,
+    summary: 'The whole conversation as a file, to take along: as JSON for programs, or as Markdown to read.',
+    params: ConversationPath,
+    query: z.object({ format: z.enum(['json', 'markdown']).default('json'), /** Of the words around the text in Markdown. */ language: z.enum(EXPORT_LANGUAGES).default('en') }),
+    answer: { own: 'A file: JSON as below, or in Markdown a text with a heading for each message and its sources below it.', json: { 200: TalkFile } },
+    example: { answer: { format: 'nexgile.conversation/v1', conversation: EXAMPLE_CONVERSATION, messages: EXAMPLE_MESSAGES.messages } },
+    async handle({ runtime, area, caller, params, query }) {
+      const found = await runtime.conversations.whole(area, personOf(caller).id, params.conversation)
+      if (!found) throw noSuchConversation(caller, area)
+      const file = (type: string, ending: string): Record<string, string> => ({ 'content-type': type, 'content-disposition': `attachment; filename="conversation-${params.conversation.replace(/[^\w.-]/g, '_')}.${ending}"` })
+      if (query.format === 'markdown') {
+        const { timeZone } = runtime.settings.areas.find(({ id }) => id === area)!
+        return new Response(conversationAsMarkdown(found, { language: query.language, timeZone }), { headers: file('text/markdown; charset=utf-8', 'md') })
+      }
+      const talk = TalkFile.parse({ format: 'nexgile.conversation/v1', conversation: found.conversation, messages: found.messages.map(messageOf) })
+      return new Response(`${JSON.stringify(talk, null, 2)}\n`, { headers: file('application/json', 'json') })
+    },
+  }),
+  route({
+    id: 'conversations.all',
+    method: 'GET',
+    path: '/api/v1/areas/:area/all-conversations',
+    who: { kind: 'roles', roles: ['operator', 'auditor'] },
+    ...FEATURE,
+    summary: 'The conversations of everybody in the area, the one with the newest message first: who talks with which agent, in which state it is and what it costs, and nothing of what is said.',
+    query: z.object({ ...LIST, /** The id of a person. */ person: Id.optional() }),
+    answer: z.object({ conversations: z.array(Conversation.extend({ person: z.object({ id: z.string(), name: z.string().nullable() }) })), next: z.string().nullable(), /** The caller may read what is said, with `conversations.read`. */ mayRead: z.boolean() }),
+    example: { answer: { conversations: [{ ...withoutTitle(EXAMPLE_CONVERSATION), person: { id: '0198a001-12aa-7b34-8c55-6d0e7f8a9b0c', name: 'Mia' } }], next: null, mayRead: false } },
+    async handle({ runtime, area, caller, query: { person, ...filter } }) {
+      const all = await runtime.conversations.all(area, { ...filter, personId: person })
+      const names = await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people: [...new Set(all.map(({ personId }) => personId))] }), 'conversations.names')
+      return { conversations: all.map((one) => ({ ...one, person: { id: one.personId, name: names.people[one.personId] ?? null } })), next: nextOf(all, filter.limit), mayRead: mayReadTexts(runtime, area, caller) }
+    },
+  }),
+  route({
+    id: 'conversations.read',
+    method: 'GET',
+    path: '/api/v1/areas/:area/all-conversations/:conversation/messages',
+    who: PEOPLE,
+    ...FEATURE,
+    summary: 'What was said in the conversation of somebody else, where the settings of the area allow it to a role of the caller ("conversations.textsFor"). Each look stands in the record of the area. What the area hides stays hidden.',
+    params: ConversationPath,
+    query: Page,
+    answer: Messages,
+    example: { answer: EXAMPLE_MESSAGES },
+    async handle({ runtime, area, caller, params, query }) {
+      if (!mayReadTexts(runtime, area, caller)) throw new HttpError('forbidden', 'What people and agents say to each other in this area is for these people alone, unless its settings name a role that may read it ("conversations.textsFor").')
+      const found = await runtime.conversations.messagesFor(area, personOf(caller), params.conversation, pageOf(query))
+      if (!found) throw noSuchConversation(caller, area)
+      return messagesOf(found)
+    },
+  }),
+]
+
+/** In a conversation that is there: that its agent does not talk with this person any more is no 404. */
+function refusedNow(refused: TalkRefused, caller: Caller, area: string): HttpError {
+  if (refused.reason === 'no_such_conversation' && rolesOf(caller, area).size === 0) return noSuchArea()
+  return refused.reason === 'no_such_agent' ? new HttpError('forbidden', refused.message, { reason: 'no_such_agent' }) : refusedTalk(refused)
+}
+
+function mayReadTexts({ settings }: Pick<Runtime, 'settings'>, area: string, caller: Caller): boolean {
+  const roles = rolesOf(caller, area)
+  return caller.kind === 'person' && (settings.areas.find(({ id }) => id === area)?.conversations.textsFor.some((role) => roles.has(role)) ?? false)
+}
+
+function withoutTitle<T extends { title: unknown; titleBy: unknown }>({ title: _, titleBy: __, ...rest }: T): Omit<T, 'title' | 'titleBy'> {
+  return rest
+}

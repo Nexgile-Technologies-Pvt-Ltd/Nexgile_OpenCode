@@ -184,6 +184,8 @@ describe('the record', () => {
   test('stays for ever and has no copies, unless the settings say something else', () => {
     const plain = read(SOUND)
     expect([plain.record, plain.areas.map((area) => area.recordDays), plain.areas.map((area) => area.observationDays)]).toEqual([{ copies: null }, [null, null], [90, 90]])
+    expect(plain.areas.map((area) => area.conversations)).toEqual([{ textsFor: [], releaseDays: 30 }, { textsFor: [], releaseDays: 30 }])
+    expect(read(but('areas:\n  finance:\n', 'areas:\n  finance:\n    conversations: { textsFor: [auditor, operator, auditor] }\n')).areas.map((area) => area.conversations)).toEqual([{ textsFor: ['operator', 'auditor'], releaseDays: 30 }, { textsFor: [], releaseDays: 30 }])
     const set = read(but('areas:\n  finance:\n', 'record:\n  copies: { folder: ./lists }\nareas:\n  finance:\n    recordDays: 3650\n    observationDays: 7\n'))
     expect(set.record).toEqual({ copies: { kind: 'folder', folder: join(folder, 'lists') } })
     expect(set.areas.map((area) => [area.recordDays, area.observationDays])).toEqual([[3650, 7], [null, 90]])
@@ -378,6 +380,9 @@ describe('one wrong setting', () => {
     ['no day for the records', '    name: Sales', '    name: Sales\n    recordDays: 0', 'areas.sales.recordDays', 'has to be 1 or more'],
     ['a part of a day', '    name: Sales', '    name: Sales\n    recordDays: 1.5', 'areas.sales.recordDays', 'has to be'],
     ['no day for what was read', '    name: Sales', '    name: Sales\n    observationDays: 0', 'areas.sales.observationDays', 'has to be 1 or more'],
+    ['conversations that a role of a package may read', '    name: Sales', '    name: Sales\n    conversations: { textsFor: [finance-lead] }', 'areas.sales.conversations.textsFor.0', 'is not one of'],
+    ['a conversation that keeps its release for ever', '    name: Sales', '    name: Sales\n    conversations: { releaseDays: 366 }', 'areas.sales.conversations.releaseDays', 'has to be 365 or less'],
+    ['a word that nobody knows about conversations', '    name: Sales', '    name: Sales\n    conversations: { text: [auditor] }', 'areas.sales.conversations.text', 'is not a setting'],
     ['a time zone that does not exist', 'Europe/Berlin', 'Europe/Berlinn', 'areas.finance.timeZone', 'is not a time zone'],
     ['a shift for a time zone', 'Europe/Berlin', "'+01:00'", 'areas.finance.timeZone', 'is not a time zone'],
     ['an area with a capital', '  sales:', '  Sales:', 'areas.Sales', 'is not the id of an area'],

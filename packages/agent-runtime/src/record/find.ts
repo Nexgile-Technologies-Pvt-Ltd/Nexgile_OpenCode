@@ -9,6 +9,7 @@ import { BadEvent } from './event-schemas.ts'
 import { type PersonText, textsIn } from './person-text.ts'
 import { PrivatePartLost } from './private-part.ts'
 import { openRow, readCaseKey } from './run-record.ts'
+import { spokenIn } from './talk.ts'
 import { createSealer, type Sealer } from '../content-checks/seal.ts'
 import { signOf } from '../content-checks/signs.ts'
 import { openHiddenValue } from '../content-checks/stored-hidden-values.ts'
@@ -22,7 +23,7 @@ export type FoundPlace =
   | { in: 'hidden'; sign: string }
   | { in: 'name'; runId: string }
   | { in: 'event'; runId: string; number: number; type: string }
-  | { in: 'row'; runId: string; what: HeldIn | 'sender' | 'note'; name: string }
+  | { in: 'row'; runId: string; what: HeldIn | 'sender' | 'note' | 'title' | 'message' | 'reply'; name: string }
 
 export interface FoundCase {
   areaId: string
@@ -164,6 +165,18 @@ async function lookInto({ store, keys }: FindOptions, areaId: string, run: RunOf
     }
     if (events.length < EVENTS_AT_ONCE) break
     events = await store.inArea(areaId, (tx) => listRunEvents(tx, runId, { after: events.at(-1)!.number, limit: EVENTS_AT_ONCE }), 'record.find')
+  }
+
+  const spoken = await spokenIn(store, { areaId, runId }, caseKey)
+  if (spoken) {
+    const { conversationId: name, number, messages, title } = spoken
+    if (title !== null) add(seen, texts, title, { in: 'row', runId, what: 'title', name })
+    for (const { by, text, sources } of messages) {
+      const what = by === 'person' ? 'message' : 'reply'
+      if (text !== null) add(seen, texts, [text, ...sources.map((source) => source.title)], { in: 'row', runId, what, name: `${number}` })
+      // without the key of the case it was said above
+      else if (caseKey) seen.notRead.push({ ...about(`${what} ${number} of the conversation ${name}`), message: 'its bytes are lost' })
+    }
   }
 
   // the rows say mostly the same once more: only what no event has is named

@@ -5,6 +5,7 @@
  * process opens it, because the archive and the rows lie outside of the program.
  */
 import { readPublicKey, type TrustedKey, type VerifiedRelease, verifyReleaseWith } from '@nexgile/agent-spec/release'
+import { withChats } from '@nexgile/agent-spec/chats'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { pause } from '../clock/index.ts'
 import type { JsonObject } from '../contracts/index.ts'
@@ -512,7 +513,7 @@ export class StoredReleases implements Releases {
 
   private read = async (areaId: string, digest: string): Promise<AgentPackage> => {
     const { model } = await this.openArchive(areaId, digest)
-    return this.options.inTest?.(areaId, model) ?? model
+    return withChats(this.options.inTest?.(areaId, model) ?? model)
   }
 
   /** The file of a release, as it was installed. */

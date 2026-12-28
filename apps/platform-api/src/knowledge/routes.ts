@@ -33,10 +33,10 @@
  * source (the route gate) and pushes (403 `feature_disabled` from the handler); sources keep showing, and one can still
  * be deleted, as can its files.
  */
-import { KNOWLEDGE_PREVIEW_MAX_BYTES, KNOWLEDGE_PREVIEW_MEDIA_TYPE, KNOWLEDGE_QUOTES_MAX, knowledgePreviewKind, type KNOWLEDGE_PRIVATE_ROUTES, type KnowledgeUploadBody, type KnowledgeUploadResult, type SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
+import { KNOWLEDGE_PREVIEW_MAX_BYTES, KNOWLEDGE_PREVIEW_MEDIA_TYPE, KNOWLEDGE_QUOTES_MAX, knowledgePreviewKind, type KNOWLEDGE_PRIVATE_ROUTES, type KNOWLEDGE_TREE_ROUTES, type KnowledgeUploadBody, type KnowledgeUploadResult, type SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
 import { coveredExamples, PERSONAL_DATA_KINDS, scanPersonalData } from '@nexgile/shared/personal-data'
 import { quotePieces } from '@nexgile/spec-model'
-import { authorize, fileReaderOf, orgScope } from '../authz/authorize.ts'
+import { authorize, fileReaderOf, isServiceToken, orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -77,6 +77,7 @@ import { setSourceTrust } from './trust/store.ts'
 import { ownerHandlers } from './owners/routes.ts'
 import { validityHandlers } from './validity/routes.ts'
 import { withdrawalHandlers } from './withdrawals/routes.ts'
+import { treeHandlers } from './tree/routes.ts'
 import { knowledgeText } from './passages/read.ts'
 import { pageHandlers } from './page-routes.ts'
 import { OriginalAway, readOriginal } from './originals.ts'
@@ -96,7 +97,7 @@ import { knowledgeFilePassages } from './text.ts'
 import { answerWithdrawal } from './sync-withdrawal.ts'
 import { completeVersion, createSource, deleteSourceFile, listNotCopied, listSources, markSeen, pushFiles, renameSource, SOURCE_FILES_PER_HOUR, type SourceRights } from './sources.ts'
 
-type R = typeof SPECS_KNOWLEDGE_ROUTES & typeof KNOWLEDGE_PRIVATE_ROUTES
+type R = typeof SPECS_KNOWLEDGE_ROUTES & typeof KNOWLEDGE_PRIVATE_ROUTES & typeof KNOWLEDGE_TREE_ROUTES
 
 /** Step 14: per person. */
 const UPLOADS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 3600 }
@@ -146,7 +147,7 @@ function knowledgeActor(ctx: RequestContext): KnowledgeActor {
     const a = actorOf(ctx)
     return { userId: a.userId, inApp: true, meta: a.meta }
   }
-  return { userId: p.userId, tokenId: p.tokenId, meta: { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) } }
+  return { userId: p.userId, tokenId: p.tokenId, ...(isServiceToken(p) ? { isServiceToken: true as const } : {}), meta: { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) } }
 }
 
 /** SRC-1: whose rights the handler checks: the person's, or a service token's own. */
@@ -451,6 +452,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
     ...pageHandlers(deps),
     ...recordingHandlers(deps, { context, actor: knowledgeActor }),
     ...privateHandlers(deps, { context }),
+    ...treeHandlers(deps, { context, actor: knowledgeActor }),
     ...copyHandlers(deps),
     ...stateHandlers(deps),
     ...trustHandlers(deps),

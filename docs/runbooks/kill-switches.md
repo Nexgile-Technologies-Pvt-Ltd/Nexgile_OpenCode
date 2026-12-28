@@ -2002,6 +2002,15 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
   then `set specs.theme_cases --enabled true`. Nothing is deleted, and the job tells the people of the dates that came
   meanwhile within an hour. Guide: [../specs/feedback.md](../specs/feedback.md#business-cases).
 
+### specs.skill_learning
+
+- **When**: the nightly automation **Improve our skills** (LRN-4) proposes something harmful in many projects, costs more than it should, or its
+  queries endanger the database.
+- **What people see**: the automation is not listed under **Recommended**, and its runs are **Skipped** as turned off: nothing is read and
+  nothing is proposed. **Keeps working**: the proposals that are there, which people read and decide as before, and every other automation.
+- **Command and back on**: `kill specs.skill_learning` (or `set specs.skill_learning --deny-org <slug>` for one organisation), then
+  `set specs.skill_learning --enabled true`. Nothing is deleted. Guide: [../specs/skills.md](../specs/skills.md#better-skills).
+
 ### specs.skills_library
 
 - **When**: a library skill does harm in many organisations' agents at once, publishing is abused, or the library's

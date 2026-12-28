@@ -2,7 +2,7 @@
 import { describe } from 'bun:test'
 import type { JsonObject } from '../../../contracts/index.ts'
 import { connectorTests } from '../../../testing/index.ts'
-import { startProxy } from './proxy.ts'
+import { startProxy } from '../../../testing/proxy.ts'
 import { SECRET, callOf, openShop } from './world.ts'
 
 const RECORD: JsonObject = { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' } }, required: ['id', 'name'] }

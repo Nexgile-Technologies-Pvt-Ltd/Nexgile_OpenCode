@@ -46,6 +46,7 @@ const whoWords = (who: Who): string => {
   if (who.kind === 'signed_in') return 'For everybody who is signed in, and for every access key.'
   if (who.kind === 'worker') return 'Only for the access key of an action worker, of the role worker.'
   if (who.kind === 'outside_agent') return 'Only for the access key of an agent of another kit, of the role agent.'
+  if (who.kind === 'own') return 'For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key.'
   const needs = who.kind === 'any_role' ? 'a role in the area, also one that only a package names' : `the role ${who.roles.join(' or ')} in the area`
   return `Needs ${needs}.${who.people ? ' Not with an access key.' : ''}`
 }
@@ -58,7 +59,7 @@ function errorsOf(route: Route): HttpErrorCode[] {
   const codes: HttpErrorCode[] = []
   if (params || query || body) codes.push('bad_request')
   if (who.kind !== 'anyone') codes.push('not_signed_in')
-  if (who.kind === 'roles' || who.kind === 'any_role') codes.push('forbidden', 'not_found')
+  if (who.kind === 'roles' || who.kind === 'any_role' || who.kind === 'own') codes.push('forbidden', 'not_found')
   // the key of a worker or of an agent of another kit opens nothing else, and a session does nothing for another site
   if (who.kind === 'worker' || who.kind === 'outside_agent' || who.kind === 'signed_in') codes.push('forbidden')
   if (body || bytesOf(route)) codes.push('too_large', 'wrong_type')
@@ -68,17 +69,18 @@ function errorsOf(route: Route): HttpErrorCode[] {
 export function openApi(routes: readonly Route[]): JsonSchema {
   const paths: Record<string, Record<string, JsonSchema>> = {}
   for (const route of routes) {
-    const { id, method, path, who, summary, answer, body } = route
+    const { id, method, path, who, summary, answer, body, example } = route
     const file = bytesOf(route)
+    const shown = (value: unknown): JsonSchema => (value === undefined ? {} : { example: value })
     const names = path.split('/').filter((part) => part.startsWith(':')).map((part) => part.slice(1))
     const responses: Record<string, JsonSchema> = {}
     if (answer === null) responses['204'] = { description: 'Done' }
     else if ('own' in answer) {
       if (!answer.json) responses[String(answer.status ?? 200)] = { description: answer.own }
       for (const [status, description] of Object.entries(answer.or ?? {})) responses[status] = { description }
-      for (const [status, schema] of Object.entries(answer.json ?? {})) responses[status] = { description: answer.own, content: { 'application/json': { schema: schemaOf(schema, 'output') } } }
+      for (const [status, schema] of Object.entries(answer.json ?? {})) responses[status] = { description: answer.own, content: { 'application/json': { schema: schemaOf(schema, 'output'), ...shown(example?.answer) } } }
     }
-    else responses[String(route.status ?? 200)] = { description: 'Done', content: { 'application/json': { schema: schemaOf(answer, 'output') } } }
+    else responses[String(route.status ?? 200)] = { description: 'Done', content: { 'application/json': { schema: schemaOf(answer, 'output'), ...shown(example?.answer) } } }
     const error = route.errorsAs === 'json-rpc' ? 'RpcError' : 'Error'
     for (const code of errorsOf(route)) responses[String(HTTP_ERRORS[code])] ??= { description: code, content: { 'application/json': { schema: { $ref: `#/components/schemas/${error}` } } } }
     const both = [...parameters(route.params, 'path', names), ...parameters(route.query, 'query')]
@@ -87,10 +89,10 @@ export function openApi(routes: readonly Route[]): JsonSchema {
       summary,
       description: `${whoWords(who)}${switchWords(route.feature)}`,
       ...(both.length > 0 ? { parameters: both } : {}),
-      ...(body ? { requestBody: { required: true, content: { 'application/json': { schema: schemaOf(body, 'input') } } } } : {}),
+      ...(body ? { requestBody: { required: true, content: { 'application/json': { schema: schemaOf(body, 'input'), ...shown(example?.body) } } } } : {}),
       ...(file ? { requestBody: { required: true, description: `At most ${file.max} bytes.`, content: Object.fromEntries([file.type].flat().map((type) => [type, {}])) } } : {}),
       responses,
-      security: who.kind === 'anyone' ? [] : who.kind === 'worker' || who.kind === 'outside_agent' ? [{ accessKey: [] }] : who.people ? [{ session: [] }] : [{ session: [] }, { accessKey: [] }],
+      security: who.kind === 'anyone' ? [] : who.kind === 'worker' || who.kind === 'outside_agent' ? [{ accessKey: [] }] : who.kind === 'own' || who.people ? [{ session: [] }] : [{ session: [] }, { accessKey: [] }],
       ...(who.kind === 'roles' ? { 'x-roles': who.roles } : who.kind === 'any_role' ? { 'x-roles': ['*'] } : {}),
       ...(route.feature === undefined ? {} : { 'x-feature': route.feature }),
     }

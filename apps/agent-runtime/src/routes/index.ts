@@ -4,9 +4,11 @@ import { accessKeyRoutes } from './access-keys.ts'
 import { actionRoutes } from './actions.ts'
 import { agentRoutes } from './agents.ts'
 import { apiFileRoute } from './api-file.ts'
+import { areaSettingRoutes } from './area-settings.ts'
 import { boxRoutes } from './box.ts'
 import { channelRoutes } from './channels.ts'
 import { connectionRoutes } from './connections.ts'
+import { conversationRoutes } from './conversations.ts'
 import { decisionRoutes } from './decision.ts'
 import { doorRoutes } from './door.ts'
 import { fileRoutes } from './files.ts'
@@ -55,9 +57,11 @@ export const ROUTES: readonly Route[] = [
   ...pageRoutes,
   ...memoryRoutes,
   ...boxRoutes,
+  ...areaSettingRoutes,
   ...toolRoutes,
   ...startRoutes,
   ...fileRoutes,
+  ...conversationRoutes,
   ...runRoutes,
   ...findRunRoutes,
   ...actionRoutes,

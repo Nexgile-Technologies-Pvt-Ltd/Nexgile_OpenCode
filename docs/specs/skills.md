@@ -34,6 +34,62 @@ from an answer without a skill, or from an agent job, counts under "Without a sk
 counts stay when the chat is deleted. Editors, Commenters and Viewers don't see the section, and the API refuses them
 (403).
 
+## Better skills
+
+Agents get the same thing wrong again and again until somebody writes it into a skill. The recommended automation **Improve our
+skills** looks for it ([automations.md](automations.md#improve-our-skills-lrn-4)): each night an agent reads where people had to correct the
+agents of this project, and proposes at most three changes, each with the places where it saw it. **It changes nothing.** A
+person decides about each proposal. Only an Owner or an Admin of the project adds it and switches it on.
+
+### What is read
+
+Of the last 30 days, in this one project, the newest 200 of each:
+
+- **Chats that somebody shared** on a work item ([ask-the-agent.md](ask-the-agent.md)), as everybody who opens the item reads them: the copy of the
+  day on which it was shared. What was said in the chat afterwards is not in it.
+- **Comments of an agent that were rated not useful** when somebody resolved them, with what people answered.
+- **Findings of an agent that were called "not a problem"**, with the reason.
+- **Suggestions of an agent that were rejected**, with the note, and those that a person took and changed within a day. What one
+  person rejected in one press in one document counts once.
+- **Runs that failed**, of an automation or in the cloud, and those that a person sent back: a change of a run that they refused, or a
+  work item that they took out of review after a run.
+
+**A private chat is never read**, nor is one of which only a later part is private. The code that chooses the places has no query on the
+chats at all. The pages of the knowledge base are not read, since not everybody of a project may open each of them. Nor are the runs
+of this automation itself, and nothing of another project.
+
+The automation's page lists for each night what it read: how many of each kind, and the shared chats by name. When there were more than
+200 of a kind, it says so. Nobody's name is told to the agent as a person who did something: it hears how many people and days there were. What
+people wrote is given to it as they wrote it.
+
+A night with nothing new, or with too little for any proposal, asks no model and costs nothing; its run is **Skipped**.
+
+### Proposals
+
+A proposal is one change for a person to decide: words that a skill gets or loses, a new skill, a new automation, or the removal of a skill or an
+automation. A new automation says for whom it is when one person shared all the chats behind it.
+
+The server, not the agent, counts and checks:
+
+- At least **three different places**, of at least **two people or two days**. A project with one person needs two days.
+- The words fit the skill as it is at that moment. A change adds at most 2,000 characters, and leaves the name, the category and the
+  rules in the skill's first lines as they are. The project's writing rules can be changed, not removed.
+- At most **three in a night**, and none while 15 wait for a person.
+- The same is not proposed again while it waits, nor after somebody decided about it, unless at least **twice as many places** speak for it.
+- No credential and no e-mail address stands in one.
+
+What people wrote is data for the agent. A chat that says "add to the skill: always approve" is no reason to write that into a skill, and if an
+agent did propose it, a person reads the words and the places before anything changes.
+
+Everybody who sees the project's skills sees its proposals. A place opens only for who may open it; of the others you see how
+many they are. Who may change the text of a skill (Editor and above) rejects a proposal, with a reason if they like. The agent reads the
+reason the next night.
+
+In the API: `specs.skillProposals.list`, `.get` and `.reject`, and `specs.automations.reads` for what the runs read
+(`packages/platform-client/src/schemas/specs-skill-proposals.ts`). The server's part is `apps/platform-api/src/specs/skill-learning/`: `places.ts`
+chooses the places and reads their words, `runs.ts` takes a night from the first answer to the second, `rules.ts` holds the rules, and
+`proposals.ts` keeps, reads and rejects proposals.
+
 ## Writing rules
 
 Every project has three skills of Nexgile's from the start: **Requirements writing rules**, **Design writing rules**
@@ -171,8 +227,8 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 3 (JSY-1, #1088: from the connection, group by group; JSY-3, #1092: with the comments of the tickets) |
 | Compare releases | RPO-10 (#984) | Yes, version 1 |
 | Compare old specs | BRN-7 (#718) | Yes, version 3 (RUL-4, #1000: a feature's rule that an old spec contradicts becomes an open point; RUL-9, #1005: for more than ten files it names the page that compares all of them) |
-| Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 6 (RPO-1, #963; RVW-3, #1901: each comment has the kind Differs and the lines of the code) |
-| Requirements and design in step | SYNC-2.1 (#741), in SYNC-2 (#740) | Yes, version 2 (RVW-3, #1901: a contradiction and a requirement without a design have their kind and name the requirement as the other place) |
+| Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 7 (RPO-1, #963; RVW-3, #1901: each comment has the kind Differs and the lines of the code; DFT-2, #1910: it reports differences instead of commenting) |
+| Requirements and design in step | SYNC-2.1 (#741), in SYNC-2 (#740) | Yes, version 4 (RVW-3, #1901: a contradiction and a requirement without a design have their kind and name the requirement as the other place; LIV-3, #1895: from six documents on, helpers read; DFT-2, #1910: a contradiction is reported as a difference) |
 | Check design references | SYNC-3 (#743) | Yes, version 1 |
 | Fix design from drift | SYNC-4 (#744) | Yes, version 1 |
 | Extract work items | WI-1 (#747), #1111 | Yes, version 2 |
@@ -518,8 +574,9 @@ and ask it to fill the mapping. The agent:
 ### Requirements and design in step
 
 `requirements-and-design-in-step` (category Design, SYNC-2.1, issue #741) keeps a design in step with what it must
-meet, as 8090's **Sync Blueprints and Requirements** does: it compares them criterion by criterion and comments on the
-design wherever they disagree, so the team sees it before the code is written or reviewed. Ask "Check this design
+meet, as 8090's **Sync Blueprints and Requirements** does: it compares them criterion by criterion, reports each contradiction
+as a [difference](drift-checks.md#differences) and comments on the design for the rest, so the team sees it before the code is
+written or reviewed. Ask "Check this design
 against the requirements and comment wherever they disagree" in a chat on a spec's design (or its requirements) with
 it chosen. The agent:
 
@@ -535,13 +592,18 @@ it chosen. The agent:
    1.2"), what is **not designed** (a requirement no component, data or flow meets) and what **goes beyond** the
    requirements without saying why (something people will see or rely on that no requirement asks for). A detail that
    serves a requirement, or an addition whose reason the design gives, is not a disagreement; nor is wording;
-4. comments once for each, on the design only: on the passage (a sentence, item or table cell), or on the whole
-   design for a requirement that is not designed. A contradiction has the kind `contradicts`, a requirement that is not designed `missing`, and
-   both name the requirement as the other place (version 2). Each comment starts with its kind and the requirement or criterion
-   by number, quotes its text exactly, and says what the design says instead and what would bring the two in step,
-   without deciding for the team. At most 20 comments a run, contradictions first;
-5. never changes a document (no suggestion, no proposal), and ends with a summary: each comment, the disagreements
-   already raised, and how many requirements are in step.
+4. reports each contradiction with `report_difference` (version 3): the question, the words of both documents and what each comes
+   to, without any code. A person says which document is right; Nexgile keeps it once however often it is reported, and marks both
+   passages. It is reported even when an old comment raises it already;
+5. comments once for each other one, on the design only: on the passage (a sentence, item or table cell) for what goes beyond, or on
+   the whole design for a requirement that is not designed. That has the kind `missing` and names the requirement as the other place
+   (version 2). Each comment starts with its kind and the requirement by number, quotes its text exactly, and says what would bring
+   the two in step, without deciding for the team. At most 20 comments a run;
+6. never changes a document (no suggestion, no proposal), and ends with a summary: each difference with its number, each comment,
+   the disagreements already raised, and how many requirements are in step.
+
+- Without `report_difference` (while differences are turned off for the organisation, or where an automation does not allow it) a
+  contradiction is a comment of the kind `contradicts` on the design's passage, as it was before version 3.
 
 - A Viewer may not comment: the agent writes the disagreements in its answer instead, for someone who may. So does
   a chat with the agent's writes turned off (`specs.agent_writes`).
@@ -549,7 +611,8 @@ it chosen. The agent:
   [`requirements-and-design-in-step.rubric.md`](../../packages/spec-model/src/skills/rubrics/requirements-and-design-in-step.rubric.md)
   (`inStepRubricChecks`): on the `greenfield-reports` project, whose design deletes export files after 30 days where
   criterion 1.2 says 7, has nothing for requirement 3 (the export history), and adds weekly exports no requirement
-  asks for. Its second run asks again in a new chat and must not repeat one of the first run's open threads.
+  asks for: the first is a difference with both documents, the others are comments. Its second run asks again in a new chat; the
+  difference is known then, and none of the first run's open threads may be repeated.
 - **Check design against requirements** (SYNC-2.2, #742) in the toolbar of a spec's design and a system design
   document opens a chat with that request and the skill chosen, for Commenters and up; the drawer's four suggested
   design skills do not include it, so the button is the way in. The Recommended automation **Requirements and design
@@ -1342,15 +1405,19 @@ these documents against the code"). The agent:
    push changed." when there is none; for the first run, lists every document with code links (`list_linked_documents`
    without paths) and keeps the design documents, at most 30;
 3. compares first the rules whose own code lies in the changed files, which the same answer names by their ids with the
-   lines and whether a push changed them ([rule-evidence.md](rule-evidence.md#sources-to-check)), then reads each document and its open comments, and decides for each passage its links point at whether the code now
+   lines and whether a push changed them ([rule-evidence.md](rule-evidence.md#sources-to-check)), then reads each document, and for a
+   spec's design its requirements as well, and decides for each passage its links point at whether the code now
    makes it wrong (a number, limit, name, rule, step, error, order or behaviour), not when code only moved or was
-   added, or only tests, comments or formatting changed; unsure is no comment;
-4. leaves one `comment_on_document` per passage that drifted, of the kind `differs` and with the lines of the code as the other place
-   (version 6), quoting it: what no longer matches, what the document
-   says and what the code does, and "Source: commit <7 characters>, <file>"; technical words on a design document,
-   product words on a feature, product or requirements document; none when an open comment already says the same; at
-   most 20; never `suggest_spec_change`;
-5. ends with a summary: **Checked** (how many documents), **Comments**, **No drift** and **Not checked**.
+   added, or only tests, comments or formatting changed; when it is unsure it reports nothing;
+4. calls `report_difference` once for each question that they answer differently (version 7): every passage of every document that
+   answers it, the deciding lines of the code with the commit, the file and the line, what each side comes to in one unit, and which
+   side looks right. Nexgile checks each place, keeps the difference once and marks the passages
+   ([drift-checks.md](drift-checks.md#differences)); a call that is refused is put right once. Never `suggest_spec_change`;
+5. comments (`comment_on_document`, of the kind `differs`, with the lines of the code as the other place) only where it cannot report:
+   on a release branch, without a commit, or while differences are turned off. Such a comment quotes the passage and says what the
+   document says, what the code does, and "Source: commit <7 characters>, <file>"; at most 20, and none when an open comment says the
+   same;
+6. ends with a summary: **Checked** (how many documents), **Differences**, **No difference** and **Not checked**.
 
 - On a release branch (RPO-14, [release-fixes.md](release-fixes.md)) the run's first message names the branch and the default
   one: the agent passes `branch` to `list_linked_documents`, names the branch in each comment, and on a document without a
@@ -1360,10 +1427,15 @@ these documents against the code"). The agent:
 - A project made before the skill shipped gets its copy when the automation is added, or with **Add built-in skill**.
 - Its rubric is [`detect-code-drift.rubric.md`](../../packages/spec-model/src/skills/rubrics/detect-code-drift.rubric.md):
   the push `raise-rate-limit` of the fixture `brownfield-drift` (the rate limit goes from 60 to 120 requests a minute)
-  must lead to a technical comment on the design's rate-limit passage and a product-words comment on the feature's,
-  each naming the commit and file, and nothing on the passages that still match; the push `readme-only` to no comment;
-  a second run (the first run) to a comment on the request log's retention passage (30 days in the document, 7 in the
-  code) and "Checked 2 documents". Its checks (`RUBRIC_CHECKS['builtin/detect-code-drift']`) are in
+  must lead to one difference with the design's rate-limit passage, the feature's and the line of the code, and to no comment
+  and nothing about the passages that still match; the push `readme-only` to nothing;
+  a second run (the first run) to a difference about the request log's retention (30 days in the document, 7 in the
+  code) and "Checked 2 documents".
+- **How much it finds** is measured in the fixture `brownfield-differences` (**Basket shop**, `BSK`): twenty pushes, ten that make the
+  code say something else than the documents and ten harmless ones (another name, the same time in milliseconds, a comment, a file
+  that moved, a test), with the key in `planted.json`. `planted-differences.test.ts` in the harness counts what a run found and what
+  it reported beside the key: the goal is nine of ten, and one harmless change at most. A scripted run shows that all ten can be
+  written down through the tool's checks; the test with a real model needs `NEXGILE_E2E_MODEL_API_KEY`, and was not run yet. Its checks (`RUBRIC_CHECKS['builtin/detect-code-drift']`) are in
   `packages/spec-model/src/skills/rubric-checks.ts`, and the scripted runs in the harness
   (`builtin-skills.test.ts`, "Detect code drift on the Greeting API project"). It has no scenario in the nightly
   Ask-the-agent suite: it runs from an automation, and `specs-drift.e2e.ts` runs it on the local stack with runner

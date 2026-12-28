@@ -405,6 +405,10 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   whatChanged: 'specs',
   // RUL-9: all old specs of a folder or a source, compared with today's documents.
   oldSpecs: 'specs',
+  // OLD-1: an old system in seven steps, from its code to rules that experts trust.
+  oldSystem: 'specs',
+  // OLD-2: what each piece of code is about, business or technical.
+  codeSort: 'specs',
   // RUL-6: the rules of a second look at the code beside those of a feature.
   secondLook: 'specs',
   // RPO-12: who owns the code, and who that is here (a recovery run, the project's settings, asking for a review).

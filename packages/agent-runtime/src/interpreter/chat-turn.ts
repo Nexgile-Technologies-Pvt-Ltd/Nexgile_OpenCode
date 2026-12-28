@@ -1,0 +1,60 @@
+/**
+ * A turn of a conversation (CHT-1): the run that answers one message of a person. It is a run like every other, of the workflow that
+ * `withChats` makes for the agent. Only where the words come from is different: they stand in the conversation, encrypted, and neither in the
+ * run nor in its steps.
+ */
+import { chatAgentOf } from '@nexgile/agent-spec/chats'
+import type { ChatAnswer, ChatMessage, InputFile } from '../agent-step/index.ts'
+import type { Json, JsonObject, RunScope } from '../contracts/index.ts'
+import type { HeldBudget, RunStart } from './services.ts'
+
+/** The input of such a run. */
+export interface ChatTurn {
+  conversation: string
+  /** The number of the message among those of the person: 1, 2, 3 … */
+  turn: number
+  /** The run of the first message, which holds the budget of the conversation. */
+  first: string
+  /** SHA-256 of the encrypted message. So the record says which message it was, and nothing of it. */
+  said: string
+}
+
+/** What the agent hears of before the message, chosen once at the beginning of the answer. */
+export type ChatBefore = {
+  /** The messages before this one of which it reads the words, and how each of them ended. */
+  turns: Array<{ number: number; end: 'answered' | 'waits' | 'none' }>
+  /** Earlier messages have no room. */
+  isCut: boolean
+  /** What the answers among them rest on, and so what the next answer and its actions rest on too. */
+  observationIds: string[]
+}
+
+export interface ChatTurns {
+  /**
+   * What was said before this message, as it stands now.
+   *
+   * - Repeat: another answer when something has changed, so the caller keeps the first one as a durable step.
+   * - Restart: nothing is kept here.
+   * - Cancel: it reads, and there is nothing to end.
+   */
+  before(scope: RunScope, turn: ChatTurn): Promise<ChatBefore>
+  /** The words themselves. The same for the same `before`, because no message ever changes. Null: they were deleted. */
+  words(scope: RunScope, turn: ChatTurn, before: ChatBefore): Promise<{ message: ChatMessage; files: InputFile[] } | null>
+  /**
+   * Writes the answer into the conversation, with what the models have used. Gives what stands in the run in its place. Null for an answer
+   * that did not come about.
+   *
+   * - Repeat: the first answer of a run counts, and the same comes back.
+   * - Restart: the answer is there, or it is not.
+   * - Cancel: a conversation that was deleted takes no answer.
+   */
+  answer(scope: RunScope, turn: ChatTurn, given: { answer: ChatAnswer | null; tokens: number }): Promise<Json>
+}
+
+/** Null: the run belongs to a workflow of the package. */
+export const chatTurnOf = ({ workflow, input }: Pick<RunStart, 'workflow' | 'input'>): ChatTurn | null => (chatAgentOf(workflow) === null ? null : (input as unknown as ChatTurn))
+
+export const inputOfTurn = (turn: ChatTurn): JsonObject => ({ ...turn })
+
+/** All answers of a conversation take from one budget. Whoever lets a failed answer go again does not give it another one. */
+export const budgetOfChat = ({ first }: ChatTurn, workflow: string): HeldBudget => ({ runId: first, workflow, key: 'conversation' })

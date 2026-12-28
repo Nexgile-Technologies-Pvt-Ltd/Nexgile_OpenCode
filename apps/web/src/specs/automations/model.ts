@@ -292,6 +292,8 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   propose_contract: 'specs.automations.tool.proposeContract',
   propose_test_cases: 'specs.automations.tool.proposeTestCases',
   note_for_next_run: 'specs.automations.tool.noteForNextRun',
+  note_learning_patterns: 'specs.automations.tool.noteLearningPatterns',
+  propose_improvement: 'specs.automations.tool.proposeImprovement',
 }
 
 /** A tool in words ("Comment on documents"); a tool the app does not know by its name. */
@@ -376,6 +378,8 @@ export const SKIP_REASON_KEYS: Readonly<Record<AutomationSkipReason, string>> = 
   no_linked_documents: 'specs.automations.errors.noLinkedDocuments',
   no_workspace: 'specs.automations.errors.noWorkspace',
   month_limit: 'specs.automations.errors.monthLimit',
+  nothing_to_learn: 'specs.automations.errors.nothingToLearn',
+  proposals_waiting: 'specs.automations.errors.proposalsWaiting',
 }
 
 /** Why a run failed or was canceled, for the codes SAG-04 writes itself (SAG-01's and HND-02's own read "the code"). */
@@ -1479,6 +1483,7 @@ export const PERMISSION_MODES = AUTOMATION_PERMISSION_MODES
 export function automationProblem(error: unknown): SpecsProblem & { draftField?: FieldKey } {
   const code = codeOf(error)
   if (code === 'forbidden' && reasonOf(error) === 'risky_setting') return { key: 'specs.automations.errors.riskySetting' }
+  if (code === 'forbidden' && reasonOf(error) === 'admins_only') return { key: 'specs.automations.errors.adminsOnlyLearning' }
   if (code === 'forbidden' && reasonOf(error) === 'not_requested') return { key: 'specs.automations.errors.notRequested' }
   if (code === 'conflict' && reasonOf(error) === 'run_as_no_access') return { key: 'specs.automations.errors.takeOverFirst' }
   // RPO-13: Turn on while Pause all holds: the check would not run

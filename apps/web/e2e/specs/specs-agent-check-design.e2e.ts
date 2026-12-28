@@ -274,7 +274,7 @@ test('SYNC-2.2: the Recommended automation Requirements and design in step: list
     enabled: false,
     runAs: { userId: team.people[EDITOR]!.userId },
     trigger: { type: 'document_edited', kinds: ['requirements', 'bugfix', 'design', 'feature'], quietMinutes: 10 },
-    action: { type: 'agent_prompt', skill: ENTRY, tools: { comment_on_document: 'allow', suggest_spec_change: 'deny', add_comment: 'deny' } },
+    action: { type: 'agent_prompt', skill: ENTRY, tools: { report_difference: 'allow', comment_on_document: 'allow', suggest_spec_change: 'deny', add_comment: 'deny' } },
   })
   // its page: the four kinds chosen, Feature document among them; tasks not
   await editor.goto(`${path}/${listed[0]!.id}`)

@@ -47,7 +47,8 @@ const nothing: readonly never[] = []
 const none = () => nothing
 
 export function usePageList<T extends { id: string }>(list: PageList<T> | null): readonly T[] {
-  return useSyncExternalStore(list?.subscribe ?? never, list?.list ?? none, none)
+  const read = list?.list ?? none
+  return useSyncExternalStore(list?.subscribe ?? never, read, read)
 }
 
 /** `owner` is a name that nothing else on the page has. */

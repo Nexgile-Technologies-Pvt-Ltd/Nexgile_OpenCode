@@ -85,6 +85,8 @@ const AS_OWNER: Record<string, string> = {
   knowledge_files_there: 'which of these ids still are files',
   // searches: they leave out what the person of the transaction does not see
   hidden_knowledge_files_of: 'files that searches leave out',
+  hidden_knowledge_documents: 'the documents of these files, by id, for the policy `limited_people` of the documents, which only takes away',
+  hidden_pages_in: 'how many of these pages are right in a folder (KNW-2): a number, for who reads the folder',
   knowledge_search: 'an older form of the search, called by no code',
   knowledge_search_languages: 'asks `hidden_knowledge_files()`',
   knowledge_search_meaning: 'asks `hidden_knowledge_files()`',

@@ -39,6 +39,7 @@ import {
   ATTACHMENT_TARGET_TYPES,
   AUTOMATION_ACTION_TYPES,
   AUTOMATION_EDIT_FIELDS,
+  SKILL_PROPOSAL_KINDS,
   AUTOMATION_FINAL_RUN_STATUSES,
   AUTOMATION_LIMITS,
   AUTOMATION_PAUSED_REASONS,
@@ -5368,7 +5369,7 @@ export const AUDIT_ACTIONS = {
   'specs.knowledge.folder_created': {
     targetType: 'knowledge_folder',
     details: z.strictObject({ project_id: Uuid.nullable(), parent_id: Uuid.nullable() }),
-    description: "KB-2: a knowledge folder was made in a project (or in the organisation's own knowledge when `project_id` is null), under `parent_id` or at the top. Its name is not recorded.",
+    description: "KB-2: a knowledge folder was made in a project (or in the organisation's own knowledge when `project_id` is null), under `parent_id` or at the top, by itself or for a page that got its first page below (KNW-2). Its name is not recorded.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', parent_id: null },
   },
   'specs.knowledge.folder_renamed': {
@@ -5380,7 +5381,7 @@ export const AUDIT_ACTIONS = {
   'specs.knowledge.folder_moved': {
     targetType: 'knowledge_folder',
     details: z.strictObject({ project_id: Uuid.nullable(), from_parent_id: Uuid.nullable(), to_parent_id: Uuid.nullable() }),
-    description: 'KB-2: a knowledge folder was moved under another folder of the same place, or to the top (null), with what it holds.',
+    description: 'KB-2: a knowledge folder, or a page with others below it (KNW-2), was moved under another folder of the same place, or to the top (null), with what it holds. The same folder twice: it was put elsewhere in the order there.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from_parent_id: null, to_parent_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
   },
   'specs.knowledge.folder_deleted': {
@@ -5392,7 +5393,7 @@ export const AUDIT_ACTIONS = {
   'specs.knowledge.file_filed': {
     targetType: 'knowledge_file',
     details: z.strictObject({ project_id: Uuid.nullable(), from_folder_id: Uuid.nullable(), to_folder_id: Uuid.nullable() }),
-    description: 'KB-2: a knowledge file or note was moved into a folder of its place, or out of every folder (null).',
+    description: 'KB-2: a knowledge file or note was moved into a folder of its place, or out of every folder (null). The same folder twice: it was put elsewhere in the order there (KNW-2).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from_folder_id: null, to_folder_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
   },
   // SRC-1: sources of knowledge files (ids, kinds and counts, never a source's name, an original's id or its address).
@@ -6126,6 +6127,26 @@ export const AUDIT_ACTIONS = {
     description:
       "An automation's notes changed (LRN-3): a run that ended well left some for the next one (actor `system`, `run_id`), or a person changed them, took a version back or turned them on or off (`keeps`). How many notes came and went and how many found no room, never their words.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 4, added: 1, removed: 0, run_id: '01a2273d-97a2-7000-9e62-918f72541c94' },
+  },
+  'specs.skill_proposal.made': {
+    targetType: 'skill_proposal',
+    details: z.strictObject({
+      project_id: Uuid,
+      kind: z.enum(SKILL_PROPOSAL_KINDS),
+      places: z.number().int().min(1),
+      people: z.number().int().min(0),
+      days: z.number().int().min(1),
+      automation_id: Uuid,
+      run_id: Uuid,
+    }),
+    description: 'A nightly run of **Improve our skills** proposed a change for a person to decide (LRN-4; actor `system`): its kind and how many places, people and days speak for it, never its words. No skill changed.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'change_skill', places: 8, people: 4, days: 6, automation_id: '01a2273d-97a2-7000-9e62-918f72541c92', run_id: '01a2273d-97a2-7000-9e62-918f72541c94' },
+  },
+  'specs.skill_proposal.rejected': {
+    targetType: 'skill_proposal',
+    details: z.strictObject({ project_id: Uuid, kind: z.enum(SKILL_PROPOSAL_KINDS), with_reason: z.boolean() }),
+    description: 'A person rejected a proposal of **Improve our skills** (LRN-4), and whether they gave a reason, never its words.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'change_skill', with_reason: true },
   },
   'automations.updated': {
     targetType: 'automation',

@@ -4,8 +4,8 @@ A company that replaces an old system has to know first what the old one does: w
 written down right, and who has said so. That takes months, and every week somebody asks where it stands. This page answers
 that: one line of seven steps, from the code to rules that experts trust (OLD-1).
 
-> The page is being built ([#1946](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1946)). Until then its numbers are there
-> for the web app only, under `…/spec-projects/:projectId/old-system`. What each step does can be used today, on the pages linked below.
+It is the entry **What the old system does** in a project's menu, at `/o/<organisation>/specs/<KEY>/old-system`, with the new screens of Specs (the
+switch `specs.new_screens`). Without them the same address shows [the recovery runs](recovery-runs.md).
 
 ## The seven steps
 
@@ -24,11 +24,24 @@ Each step says where it stands:
 - **Not begun**.
 - **Going on**: agents work, or it goes on by itself, such as on the next day when a limit of the day is reached.
 - **Needs you**: nothing goes on until somebody does something, and the step says what. For example, pieces wait for a decision, documents wait to be
-  created, or the budget is spent.
+  created or their text to be accepted, or the budget is spent.
 - **Done**.
 - Its numbers cannot be read just now. The other steps keep theirs.
 
 The numbers are the ones that the page of each step shows. Nothing is counted in another way.
+
+## What the page shows
+
+- **Seven cards in a row**, each with its one number, and one that says **Next**: what to do now, what it will cost, and one button.
+- **The work of the step you open**, below the cards. "Sort", "Write" and "Compare" can be started, stopped and paid for right there. "Check" and
+  "Experts" show what they found, and lead to the documents and the questions.
+- **Questions one after the other.** Where the agents do not agree whether a piece of code is about the business, a person sees the code and what
+  each agent said, and answers with one press. The next piece follows. "Later" puts it at the end.
+- **New documents hold the agent's text as suggestions**, and a rule counts once somebody accepts it. "Write" says how many documents wait for that.
+  **Read and accept** opens the first one; the bar above its text leads on to the next.
+- **What was sorted**, filtered by what it is. Everybody who may edit can say otherwise at any time.
+
+A second tab, a reload and a link show the same step: it stands in the address. The page follows the work by itself while agents are at it.
 
 ## A system is a group of repositories
 
@@ -53,8 +66,8 @@ such as Java there are no programs in that sense, only files and lines.
 When one step ends, the page offers the next one, with what it will cost. **No step that costs money starts by itself**, unless somebody
 who manages the project says **Go on by yourself up to $…** Then:
 
-- The steps start one after the other: the sorting, the recovery run and, once people have created the proposed documents, the comparison with the
-  handbook.
+- The steps start one after the other: the sorting, the recovery run and, once people have created the proposed documents and accepted or declined
+  their text, the comparison with the handbook.
 - Together they never cost more than that amount, counted from that moment. Each gets what is left. A recovery run gets less by what one
   more area may cost, because it may finish the area it is at when its budget is spent.
 - They work as the person who allowed it, and only while that person still manages the project.

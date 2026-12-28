@@ -90,6 +90,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   endedCalls: 'as listAskedFor',
   lookAfterCalls: 'one round looks after the calls of all areas',
   listDueSignals: 'as lookAfterCalls',
+  listSettingNumbers: 'each copy of the Runtime looks every two seconds whether something was changed in any area: only the number of the newest change',
   areasWithUnanswered: 'as areasWithStarts',
   deleteOldWorkerRows: 'cleaning up',
 }
@@ -116,7 +117,8 @@ const ACCESS = { connection: 'service-desk', personId: PERSON }
 const SEALED = { ciphertext: new Uint8Array([3]), keyId: 'k1' }
 const THERE = { kind: 'teams', place: 'dm', channelPersonId: 'sam-there' }
 const OLD_KEY = { keys: ['k1'], limit: 10 }
-/** The same with another key. */
+const SETTING: store.SettingRow = { number: 1, name: 'content', value: {}, replaces: null, backTo: null, by: PERSON, approvedBy: null, at, reason: 'r', keyId: 'k1', seal: new Uint8Array([3]) }
+/** As SEALED, with another key. */
 const OTHER = { ciphertext: new Uint8Array([4]), keyId: 'k2' }
 const WAITS_AFTER_RESTORE: store.RecoveryQuestion = { questionId: 'question', recoveryId: 'recovery', saw: 'not_there', action: 'book-refund' }
 const TROUBLE: store.NewTrouble = { code: 'model.gone', about: { connection: 'main', model: 'm' }, message: 'x', at }
@@ -138,6 +140,8 @@ const MOST: store.OfferLimits = { workers: 10, offers: 10, since: at }
 const callOf = (runId: string, id: string): store.NewCall => ({ ...TAX, id, runId, question: id, step: id, connection: 'prices', input: SEALED, outputSchema: null, endsWithRun: true, at })
 const NOBODY: store.CallError = { code: 'no_worker', message: 'x', again: true, nothingHappened: true }
 const TIMES = { repeatKey: 'k', timeoutMs: 60_000, beginBy: null }
+const TALK = { id: 'talk-of-sales', personId: PERSON, package: 'refunds', agent: 'refund-agent', title: null, beginKey: 'begun', keepMs: 1000, at }
+const TURN = { conversationId: 'talk-of-sales', body: 'digest', said: new Uint8Array([1]), at, isNewer: false }
 const NEW_EVENT = { at, type: 'run.started', v: 1, actor: { kind: 'system' }, releaseDigest: 'x', digest: 'a'.repeat(64) } as const
 
 /**
@@ -148,6 +152,51 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   getArea: { call: (tx) => store.getArea(tx).then((area) => area?.id), answer: 'finance' },
   // asked.ts
   listAsked: { call: (tx, ids) => store.listAsked(tx, ids.runId), answer: [] },
+  // area-settings.ts
+  holdSettings: { call: (tx) => store.holdSettings(tx), answer: { next: 1 } },
+  addSetting: { call: (tx) => store.addSetting(tx, { ...SETTING, number: 1 }), answer: undefined },
+  listNewestSettings: { call: (tx) => store.listNewestSettings(tx), answer: [] },
+  listOlderSettings: { call: (tx) => store.listOlderSettings(tx, 'content', 9), answer: [] },
+  getSetting: { call: (tx) => store.getSetting(tx, 1), answer: null },
+  getNewestSetting: { call: (tx) => store.getNewestSetting(tx, 'content'), answer: null },
+  listSettingChanges: { call: (tx) => store.listSettingChanges(tx, {}), answer: [] },
+  getSettingsNumberOfRun: { call: (tx, ids) => store.getSettingsNumberOfRun(tx, ids.runId), answer: null },
+  addSettingProposal: { call: (tx) => store.addSettingProposal(tx, { ...SETTING, id: 'mine' }), answer: true },
+  listSettingProposals: { call: (tx) => store.listSettingProposals(tx), answer: [] },
+  getSettingProposal: { call: async (tx) => [await store.getSettingProposal(tx, { id: 'proposal-of-sales' }), await store.getSettingProposal(tx, { waitsFor: 'content' })], answer: [null, null] },
+  endSettingProposal: { call: (tx) => store.endSettingProposal(tx, 'proposal-of-sales', { state: 'refused', by: 'p', at, reason: 'x', number: null }), answer: false },
+  takeSealedSettings: { call: (tx) => store.takeSealedSettings(tx, { ...OLD_KEY, after: 0 }), answer: [] },
+  putSettingSeal: { call: (tx) => store.putSettingSeal(tx, { number: 1, keyId: 'k2', seal: new Uint8Array([4]) }), answer: undefined },
+  // code.ts
+  getCodeSwitch: { call: (tx) => store.getCodeSwitch(tx), answer: null },
+  setCodeSwitch: { call: (tx) => store.setCodeSwitch(tx, { isOn: false, reason: 'x', by: PERSON, at }), answer: false },
+  brokenOffToday: { call: (tx) => store.brokenOffToday(tx, at), answer: [] },
+  // conversations.ts
+  putChatAgents: { call: (tx) => store.putChatAgents(tx, 'refunds', []), answer: undefined },
+  listChatAgents: { call: (tx) => store.listChatAgents(tx), answer: [] },
+  addConversation: { call: (tx, ids) => store.addConversation(tx, { ...TALK, id: 'mine', caseId: ids.caseId, firstRunId: ids.runId, releaseId: ids.releaseId }), answer: 'refused' },
+  getConversation: { call: (tx) => store.getConversation(tx, TALK.id), answer: null },
+  holdConversation: { call: (tx) => store.holdConversation(tx, TALK.id), answer: null },
+  findConversationOfRun: { call: (tx, ids) => store.findConversationOfRun(tx, ids.runId), answer: null },
+  findBegun: { call: (tx) => store.findBegun(tx, PERSON, ['begun']), answer: null },
+  listConversations: { call: (tx) => store.listConversations(tx, { personId: PERSON }), answer: [] },
+  renameConversation: { call: (tx) => store.renameConversation(tx, TALK.id, new Uint8Array([2])), answer: undefined },
+  endConversation: { call: (tx) => store.endConversation(tx, TALK.id, at), answer: false },
+  listOpenRunsOfCase: { call: (tx, ids) => store.listOpenRunsOfCase(tx, ids.caseId), answer: [] },
+  emptyConversation: { call: (tx) => store.emptyConversation(tx, TALK.id), answer: undefined },
+  holdConversationOfCase: { call: (tx, ids) => store.holdConversationOfCase(tx, ids.caseId), answer: undefined },
+  forgetTurns: { call: (tx, ids) => store.forgetTurns(tx, [ids.runId]), answer: undefined },
+  getTurnOfRun: { call: (tx, ids) => store.getTurnOfRun(tx, ids.runId), answer: null },
+  listConversationsToDelete: { call: (tx) => store.listConversationsToDelete(tx, new Date('2030-01-01')), answer: [] },
+  addTurn: { call: (tx, ids) => store.addTurn(tx, { ...TURN, number: 2, runId: ids.runId, key: 'second' }), answer: 'refused' },
+  answerTurn: { call: (tx, ids) => store.answerTurn(tx, { runId: ids.runId, answered: new Uint8Array([2]), tokens: 1, at }), answer: null },
+  listTurns: { call: (tx) => store.listTurns(tx, TALK.id, {}), answer: [] },
+  getTurn: { call: (tx) => store.getTurn(tx, TALK.id, { number: 1 }), answer: null },
+  isAnswering: { call: (tx) => store.isAnswering(tx, TALK.id), answer: false },
+  letTurnsIn: { call: (tx) => store.letTurnsIn(tx, { most: 10, now: at }), answer: { letIn: [], waiting: 0 } },
+  listTurnTools: { call: (tx, ids) => store.listTurnTools(tx, [ids.runId]), answer: [] },
+  listTurnApprovals: { call: (tx, ids) => store.listTurnApprovals(tx, [ids.runId]), answer: [] },
+  listCaseKeys: { call: (tx, ids) => store.listCaseKeys(tx, [ids.caseId]).then((keys) => keys.size), answer: 0 },
   // held.ts
   listRunsByCase: { call: (tx, ids) => store.listRunsByCase(tx, { caseId: ids.caseId }), answer: [] },
   countRuns: { call: (tx) => store.countRuns(tx), answer: 0 },
@@ -269,6 +318,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listRunEvents: { call: (tx, ids) => store.listRunEvents(tx, ids.runId), answer: [] },
   placesOfReceipts: { call: (tx, ids) => store.placesOfReceipts(tx, ids.runId, ['RECEIPT']), answer: [] },
   failedRequests: { call: (tx, ids) => store.failedRequests(tx, ids.runId), answer: [] },
+  readRequests: { call: (tx, ids) => store.readRequests(tx, ids.runId), answer: new Set() },
   askedAfter: { call: (tx, ids) => store.askedAfter(tx, ids.runId, ['seen']), answer: { first: null, questions: new Set() } },
   restingOn: { call: (tx, ids) => store.restingOn(tx, ids.runId, { own: ['seen'], reads: ['seen'], person: 'mia' }), answer: { steps: new Set(), before: null } },
   rulesWithout: { call: (tx, ids) => store.rulesWithout(tx, ids.runId, []), answer: new Set() },
@@ -763,6 +813,7 @@ beforeAll(async () => {
     return (await store.addTrouble(tx, TROUBLE)).id
   })
   await owner`insert into recoveries (area_id, id, why, began_at) values ('sales', 'recovery', 'older', ${at})`
+  const waits = await addTestRun(t.store, 'sales', { releaseId, at })
   const caseId = await t.store.inArea('sales', async (tx) => {
     await store.startStep(tx, { runId, key: 'read', step: 'read', kind: 'agent', at })
     await store.activateRelease(tx, { releaseId, instead: null, by: 'p', reason: 'the first one', at })
@@ -817,6 +868,12 @@ beforeAll(async () => {
     await store.putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at })
     await store.keepTriggerEvent(tx, { id: 'event-of-sales', triggerId: 'form', key: 'k', digest: null, at })
     await store.addStart(tx, { runId, triggerId: 'form', forPerson: null, accessKey: 'key-of-sales', content: null, at, waits: true })
+    await store.putChatAgents(tx, 'refunds', [{ agent: 'refund-agent', title: 'Refunds', description: null, openTo: ['operator'] }])
+    await store.addConversation(tx, { ...TALK, caseId: theirCase, firstRunId: runId, releaseId })
+    await store.addTurn(tx, { ...TURN, number: 1, runId, key: 'first' })
+    // the second message waits for the answer to the first one
+    await store.addStart(tx, { runId: waits, triggerId: null, forPerson: null, accessKey: null, content: null, at, waits: true })
+    await store.addTurn(tx, { ...TURN, number: 2, runId: waits, key: 'later' })
     await store.giveRole(tx, { personId: PERSON, role: 'operator', by: 'p', at })
     await store.addApproval(tx, approvalIn(runId, 'approval'))
     await store.addApproval(tx, approvalIn(runId, 'given'))
@@ -863,6 +920,9 @@ beforeAll(async () => {
     await store.endCall(tx, { id: 'ended-call', ticket: 'ticket' }, WORKER_KEY, { at, seal: () => SEALED })
     await store.changeRunTags(tx, runId, { add: ['tag-of-sales'], remove: [], by: PERSON, at })
     await store.addRunView(tx, VIEW)
+    await store.addSetting(tx, SETTING)
+    await store.addSettingProposal(tx, { ...SETTING, id: 'proposal-of-sales' })
+    await store.setCodeSwitch(tx, { isOn: true, reason: 'r', by: PERSON, at })
     return (await store.getRun(tx, runId))!.caseId
   })
   // one whose record is gone, and what is left of it still has to go
@@ -909,8 +969,8 @@ describe('no function reaches a row of another area', () => {
       // and once more so that what it writes stays: the rows of the other area are the same
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
-      await owner`update areas set event_count = 0, event_digest = null where id = 'finance'`
-      for (const table of ['files', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      await owner`update areas set event_count = 0, event_digest = null, settings_number = 0 where id = 'finance'`
+      for (const table of ['area_setting_proposals', 'area_settings', 'files', 'chat_agents', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -994,26 +1054,32 @@ describe('no function reaches a row of another area', () => {
       expect(await store.listAttempts(tx, { list: 'loud' })).toHaveLength(1)
       expect(await store.listAttempts(tx, { list: 'run', runId: ids.runId })).toHaveLength(1)
       expect((await store.getCounter(tx, 'counter of sales'))?.reserved).toBe('5')
-      const lists = [store.listRunEvents(tx, ids.runId), store.listConnections(tx), store.listObservations(tx, ids.runId), store.readForOthers(tx, ids.runId, null), store.listEntryStates(tx, 'refunds'), store.listSourceLooks(tx), store.listEntryFacts(tx, ERP, [INVOICE]), store.listFindings(tx), store.listApprovedPages(tx), store.listSourceAnswers(tx), store.listReleasesInUse(tx), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx).then((keys) => keys.filter(({ role }) => role !== 'worker')), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS), store.listRecoveries(tx), store.listWaitingActions(tx)]
+      const lists = [store.listRunEvents(tx, ids.runId), store.listConnections(tx), store.listObservations(tx, ids.runId), store.readForOthers(tx, ids.runId, null), store.listEntryStates(tx, 'refunds'), store.listSourceLooks(tx), store.listEntryFacts(tx, ERP, [INVOICE]), store.listFindings(tx), store.listApprovedPages(tx), store.listSourceAnswers(tx), store.listReleasesInUse(tx), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx).then((keys) => keys.filter(({ role }) => role !== 'worker')), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS), store.listRecoveries(tx), store.listWaitingActions(tx), store.listNewestSettings(tx), store.listSettingChanges(tx, {}), store.listSettingProposals(tx), store.takeSealedSettings(tx, { ...OLD_KEY, after: 0 })]
       expect((await Promise.all(lists)).map((list) => list.length)).toEqual(lists.map(() => 1))
       expect([await store.listRunsOfList(tx, 1), await store.listLostRuns(tx)].map((list) => list.length)).toEqual([2, 1])
       expect(await store.listAreaEvents(tx)).toHaveLength(3)
       expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(4)
       expect(await store.listEventCounts(tx)).toEqual([COUNT])
       expect((await store.listRunsByCase(tx, { caseId: ids.caseId })).map(({ runId }) => runId)).toEqual([ids.runId])
-      expect([await store.countRuns(tx), new Set((await store.listHeldValues(tx, ids.runId)).map((one) => one.in)), (await store.listHeldEvents(tx)).length, (await store.listHeldNotes(tx)).length]).toEqual([2, new Set(['action', 'answer', 'approval', 'file', 'question', 'read', 'run', 'step', 'tag', 'wait']), 1, 1])
+      expect([await store.countRuns(tx), new Set((await store.listHeldValues(tx, ids.runId)).map((one) => one.in)), (await store.listHeldEvents(tx)).length, (await store.listHeldNotes(tx)).length]).toEqual([3, new Set(['action', 'answer', 'approval', 'file', 'question', 'read', 'run', 'step', 'tag', 'wait']), 1, 1])
+      const talk = { id: TALK.id, personId: PERSON, turns: 2 }
+      expect([await store.listChatAgents(tx), await store.listConversations(tx, { personId: PERSON }), [await store.getConversation(tx, TALK.id)], [await store.holdConversation(tx, TALK.id)]]).toMatchObject([[{ agent: 'refund-agent', releaseId: ids.releaseId }], [{ ...talk, isAtWork: true }], [talk], [talk]])
+      expect([(await store.findConversationOfRun(tx, ids.runId))?.id, await store.findBegun(tx, PERSON, ['begun']), await store.findBegun(tx, 'p', ['begun'])]).toEqual([TALK.id, TALK.id, null])
+      expect([(await store.listTurns(tx, TALK.id, {})).map(({ number }) => number), (await store.getTurn(tx, TALK.id, { number: 1 }))?.runId, await store.listOpenRunsOfCase(tx, ids.caseId)]).toEqual([[1, 2], ids.runId, [{ runId: ids.runId, parentRunId: null }]])
+      // the first one waits for a person, so it holds up nothing; the second one has not begun
+      expect([await store.listTurnTools(tx, [ids.runId]), await store.listTurnApprovals(tx, [ids.runId])].map((list) => list.length)).toEqual([2, 3])
       expect([(await store.listHiddenValues(tx, 'case-of-sales')).length, (await store.listFilesOfCase(tx, ids.caseId)).length]).toEqual([1, 1])
       expect(await store.readAreaStanding(tx, new Date(at.getTime() + 60_000))).toEqual({
-        runs: { running: 1 }, approvals: { waiting: 1, oldest: 60 }, questions: { waiting: 1, oldest: 60 }, unknownActions: { open: 0, oldest: null }, troubles: { 'model.gone': 1 }, scheduleLate: 60, sinceWatch: 60,
+        runs: { running: 2 }, approvals: { waiting: 1, oldest: 60 }, questions: { waiting: 1, oldest: 60 }, unknownActions: { open: 0, oldest: null }, troubles: { 'model.gone': 1 }, scheduleLate: 60, sinceWatch: 60,
       })
       expect(await store.findReleasesOf(tx, [store.sha256('refunds 1.0.0'), store.sha256('refunds 2.0.0'), 'x'])).toHaveLength(2)
-      expect(await store.countOpenWork(tx)).toEqual({ runs: 1, waiting: 0, onTheirWay: 1, unknown: 0 })
+      expect(await store.countOpenWork(tx)).toEqual({ runs: 2, waiting: 0, onTheirWay: 1, unknown: 0 })
       const ofChannels = [store.listChannels(tx), store.listLinksOfGone(tx), store.listWhoIsWho(tx, { kinds: ['teams'], personId: GONE }), store.takeChannelTexts(tx, { ...OLD_KEY, after: { what: 'channel_message', id: '' } })]
       expect((await Promise.all(ofChannels)).map((list) => list.length)).toEqual([1, 1, 1, 1])
       expect([(await store.getChannelOffer(tx, { tokenHash: 'offer of sales' }, at))?.id, (await store.getChannelTalk(tx, THERE))?.conversation, (await store.findHeldEvent(tx, THERE))?.id]).toEqual(['offer', 'talk', 'held-event'])
       expect(await store.listNamedObjects(tx, { after: '', limit: 10 })).toHaveLength(4 + 3)
-      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 2 }, { keyId: 'k1', use: 'channel_text', count: 3 }, { keyId: 'k1', use: 'file', count: 4 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'secret', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
-      expect(await store.readStudioArea(tx)).toEqual({ open: 1, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
+      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 2 }, { keyId: 'k1', use: 'channel_text', count: 3 }, { keyId: 'k1', use: 'file', count: 4 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'secret', count: 1 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
+      expect(await store.readStudioArea(tx)).toEqual({ open: 2, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       // nobody but a person can look at this server, so its age says nothing
       await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { sign_in: { person: { client_id: 'x' } } }, secret: 'desk-key', by: 'p', at })
       expect((await store.readAreaStanding(tx, at)).sinceWatch).toBeNull()
@@ -1064,7 +1130,7 @@ describe('no function reaches a row of another area', () => {
     expect(await count(null)).toEqual({ runs: 0, areas: 0 })
     expect(await count('')).toEqual({ runs: 0, areas: 0 })
     expect(await count('finance')).toEqual({ runs: 0, areas: 1 })
-    expect(await count('sales')).toEqual({ runs: 2, areas: 1 })
+    expect(await count('sales')).toEqual({ runs: 3, areas: 1 })
     // writing into another area
     const insert = owner.begin(async (tx) => {
       await tx`select set_config('role', ${store.PROGRAM_ROLE}, true), set_config('agent_runtime.area_id', 'finance', true)`

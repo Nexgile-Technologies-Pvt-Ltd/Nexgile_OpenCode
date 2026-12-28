@@ -1,0 +1,6 @@
+models:
+  main:
+    description: Talks with people, and looks up what they ask for.
+    reserve: reserve
+  reserve:
+    description: Used when the main model cannot be reached.

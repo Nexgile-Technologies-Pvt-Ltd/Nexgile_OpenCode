@@ -4,14 +4,14 @@
  */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { DEV_LEDGERLY, startFakeBusiness, type FakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call as callProgram, type TestCaller } from './callers.ts'
 import { installedRelease } from './installed-release.ts'
+import { killAll, killProcess, startProcess, type OwnProcess } from './own-process.ts'
 import { SOUND } from './sound-settings.ts'
-import { createInstallation, type LogLine, type TestInstallation } from './test-program.ts'
+import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
 setDefaultTimeout(90_000)
@@ -30,8 +30,6 @@ let auditor: TestCaller
 const releases: string[] = []
 /** What reached the model and Ledgerly, in its order. */
 const reached: string[] = []
-/** Every program that was started, so that none outlives the tests. */
-const children: Bun.Subprocess[] = []
 
 /** The model looks for the invoice that the letter names, and fills in the form. */
 function modelSays(messages: Array<{ role: string }>): object {
@@ -97,34 +95,15 @@ beforeAll(async () => {
   await kill(first)
 })
 afterAll(async () => {
-  for (const child of children) child.kill('SIGKILL')
+  killAll()
   await t?.drop()
   await outside?.stop(true)
   await business?.stop()
 })
 
-/** `nexgile-agents run`, as an administrator starts it. */
-async function start() {
-  const path = join(t.folder, 'runtime.yaml')
-  await writeFile(path, `${settings}releases:\n  keys:\n    - { name: Test, publicKey: { file: ./release-key.pem } }\n`)
-  const child = Bun.spawn([process.execPath, resolve(import.meta.dir, '../main.ts'), 'run', '--settings', path], { env: { ...process.env, ...t.env }, stdout: 'pipe', stderr: 'inherit' })
-  children.push(child)
-  const lines: LogLine[] = []
-  void (async () => {
-    let rest = ''
-    for await (const chunk of child.stdout) {
-      const parts = (rest + new TextDecoder().decode(chunk)).split('\n')
-      rest = parts.pop()!
-      lines.push(...parts.map((line) => JSON.parse(line) as LogLine))
-    }
-  })()
-  const listening = () => lines.find(({ event }) => event === 'listening')
-  await until('the program listens', () => child.exitCode !== null || listening() !== undefined, 30_000)
-  if (!listening()) throw new Error(`It ended: ${JSON.stringify(lines.slice(-3))}`)
-  return { child, url: `http://127.0.0.1:${listening()!.port}` }
-}
-
-type Running = Awaited<ReturnType<typeof start>>
+const start = () => startProcess(t, settings)
+const kill = (program: OwnProcess) => killProcess(program)
+type Running = OwnProcess
 const AREA = '/api/v1/areas/finance'
 const call = ({ url }: Pick<Running, 'url'>, person: TestCaller, method: string, path: string, body?: unknown) => callProgram({ url } as Program, person, method, path, body)
 async function activate(program: Running, releaseId: string): Promise<void> {
@@ -151,11 +130,6 @@ async function reachedBy(deed: () => Promise<unknown>): Promise<string[]> {
   const from = reached.length
   await deed()
   return reached.slice(from)
-}
-const kill = async ({ child }: Running) => {
-  child.kill('SIGKILL')
-  await child.exited
-  expect(child.signalCode).toBe('SIGKILL')
 }
 
 test('killed while a run waits for a person: it goes on with the version of its beginning, no finished step runs again, and all of it can be read later', async () => {

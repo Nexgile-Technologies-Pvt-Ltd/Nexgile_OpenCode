@@ -11,3 +11,10 @@ permit (
   action in [Action::"book-refund", Action::"book-large-refund"],
   resource
 );
+
+// In a conversation it works for the person who talks with it, so that person needs the same rights.
+permit (
+  principal in Role::"employee",
+  action in [Action::"get-invoice", Action::"find-rules", Action::"book-refund", Action::"book-large-refund"],
+  resource
+);

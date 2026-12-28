@@ -14,7 +14,7 @@
  * answers: 503 `mcp_disabled`, 403 `legal_not_accepted`, 429 with `Retry-After`, 401), `answerAll` (every POST's HTTP
  * answer until it is null again), `extraKey` (each answer
  * carries a key HND-01's schema does not have), `activeRuns` (items with another person's cloud run), `cloudOff` (no item
- * can be handed to the cloud). What it reads:
+ * can be handed to the cloud), `coworkOff` (its projects say that they are not in Cowork). What it reads:
  * `initializes`, `calls` (tool name and arguments), `comments`, `pullRequests`, `httpAnswers` (statuses answered).
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -147,6 +147,8 @@ export class FakeSpecsCloud {
   readonly httpQueue: FakeHttpAnswer[] = []
   /** Every POST to /mcp answers this (after the queue), until it is null again. */
   answerAll: FakeHttpAnswer | null = null
+  /** CWK-1: the organisation switched the specs in Cowork off. */
+  coworkOff = false
   /** Every answer carries a key HND-01's schema does not have, as the answers of a newer cloud do. */
   extraKey = false
   /** Every answer lacks this key. */
@@ -434,7 +436,7 @@ export class FakeSpecsCloud {
         return ok({ user: { id: ME.id, email: ME_EMAIL, name: ME.name }, organisations: [FAKE_ORG], client: { name: 'Nexgile Code desktop app' } })
       case 'list_projects': {
         if (args.organisation !== undefined && args.organisation !== FAKE_ORG.slug) return ok({ projects: [] })
-        return ok({ projects: PROJECTS.map(p => ({ organisation: FAKE_ORG.slug, id: p.id, key: p.key, name: p.name, myRole: 'editor' })) })
+        return ok({ projects: PROJECTS.map(p => ({ organisation: FAKE_ORG.slug, id: p.id, key: p.key, name: p.name, myRole: 'editor', ...(args.repositories === true ? { repositories: [p.repository], ...(this.coworkOff ? { inCowork: false } : {}) } : {}) })) })
       }
       case 'list_work_items': {
         const input = args as SpecsMcpToolInput<'list_work_items'>

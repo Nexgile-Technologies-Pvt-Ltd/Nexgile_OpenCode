@@ -211,14 +211,15 @@ disagree on SPC-15's corpus, so the decision can be made with the cases in front
 
 The checks above read the form of each document; none of them reads whether a design still says what its requirements
 ask. That is the agent's (SYNC-2, the built-in skill [Requirements and design in step](skills.md#requirements-and-design-in-step)):
-it compares a design with the requirements criterion by criterion and comments on the design wherever the two
-disagree, so the team sees it before the code is written or reviewed. It never edits either document.
+it compares a design with the requirements criterion by criterion, so the team sees where the two disagree before the code is
+written or reviewed. What contradicts becomes a [difference](drift-checks.md#differences) that waits for a person, with a mark in
+both documents; the rest are comments on the design. It never edits either document.
 
-| Disagreement | The comment starts | Where |
+| Disagreement | What the team gets | Where |
 |---|---|---|
-| The design **contradicts** a criterion: another number, limit, duration, role, order or result | `**Contradicts criterion 1.2:**` and the criterion quoted | On the design's passage |
-| A requirement is **not designed**: nothing in the design meets it | `**Not designed: requirement 3**` and its user story or criteria quoted | On the whole design, one for each requirement |
-| The design **goes beyond** the requirements without saying why | `**Goes beyond requirement 1:**` and that requirement quoted | On the design's passage |
+| The design **contradicts** a criterion: another number, limit, duration, role, order or result | A difference: the question, and what each document says. While differences are turned off, a comment that starts `**Contradicts criterion 1.2:**` with the criterion quoted | A mark on the passage of the requirements and on the design's |
+| A requirement is **not designed**: nothing in the design meets it | A comment that starts `**Not designed: requirement 3**`, with its user story or criteria quoted | On the whole design, one for each requirement |
+| The design **goes beyond** the requirements without saying why | A comment that starts `**Goes beyond requirement 1:**`, with that requirement quoted | On the design's passage |
 
 Each comment then says what the design says instead and what would bring the two in step (change the design, or the
 requirement if the design is what the team wants). A spec's sides are its requirements (or bug report) and its

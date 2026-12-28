@@ -1,0 +1,8 @@
+# People talk with this agent, and no workflow is around it: what holds it stands at its tools. It works with Ledgerly, the made-up finance
+# system of a developer's machine (docs/agents/local-stack.md#a-help-desk-to-talk-with).
+format: nexgile.agents/v1
+name: helpdesk
+version: "1.0.0"
+title: Help desk for refunds
+description: Employees ask about invoices and about the rules for returns. The agent looks it up, says where it stands, and books a refund when somebody says yes.
+owner: role:finance-head

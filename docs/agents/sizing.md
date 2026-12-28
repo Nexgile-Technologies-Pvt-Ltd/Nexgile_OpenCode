@@ -73,6 +73,12 @@ What the functions of [action workers](workers.md) give comes in by the same rul
 
 No run failed, and the system never had to end the program. So such runs do not need more memory. They need time: one such list takes five to nine seconds of a processor, and everything else is slower meanwhile. A read that asks the system only for the rows and fields that the case needs helps more than a larger machine.
 
+## Sealed boxes
+
+Programs run beside the Runtime, on machines of their own or on the same one ([sealed-box.md](sealed-box.md)). A box may take one processor, and 804 MB of memory with the usual limits: 512 MB for the program, 100 MB for its folder, and 192 MB for the box itself. So ten boxes at the same time (`most: 10`, as it comes) need at most 8 GB. A box that waits or adds up a small table takes far less.
+
+Fifty programs that used all four processors of a machine at once did not hold up a Runtime on the same machine: each request was answered within 10 ms.
+
 ## What takes the time
 
 - **The model.** The Runtime waits for it without using a processor. That is why one processor can have hundreds of cases at work at once.

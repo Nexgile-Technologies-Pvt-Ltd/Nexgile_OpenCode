@@ -11,7 +11,8 @@ import { resolve } from 'node:path'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const API = 'apps/platform-api/src'
-const USE = /\b(?:files:\s*|readFilesAs\(\s*)'platform'/
+/** `everyFile` (knowledge/files.ts) sees also what is for named people alone. */
+const USE = /\b(?:(?:files:\s*|readFilesAs\(\s*)'platform'|everyFile\()/
 
 const SEES_EVERY_FILE: Record<string, string> = {
   // jobs: nobody waits for their answer
@@ -73,6 +74,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'knowledge/shared/rule.ts': 'whether a file that something here rests on is not shared with the project any more (SRC-8), by id: the place says that it is not, and nothing of the file',
   'knowledge/sources.ts': 'the size of a source for its Admins, a free name for a new file, and letting a source go',
   'knowledge/sync-withdrawal.ts': 'answers whether deleted originals are deleted here too; the question has a number',
+  'knowledge/tree/store.ts': 'which folders of a place hold something and what stands in one, to see where a page fits (KNW-2); a level is read as the person',
   'knowledge/version-texts.ts': 'keeps the text of a version before it is replaced, for the job of the changes',
   'specs/agent-chat/proposals.ts': 'whether the name of a proposed note is taken',
   'specs/publishing/store.ts': 'how many sources of a spec not everybody reads, before it is published: the same number for everyone',

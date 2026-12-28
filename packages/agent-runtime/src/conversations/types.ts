@@ -1,0 +1,206 @@
+/** What people do with conversations (CHT-1), and what they get. docs/agents/conversations.md is the page. */
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { AnswerSource } from '../agent-step/index.ts'
+import type { Clock, ContentChecks, Decimal, ToolRef } from '../contracts/index.ts'
+import type { CancelRequest, RunStart } from '../interpreter/index.ts'
+import type { ForgettingEngine, RuntimeKeys } from '../record/index.ts'
+import type { AreaActor, ConversationRow, Store, TurnApproval, TurnTool } from '../store/index.ts'
+
+/** A message has at most so many characters. */
+export const MOST_CHARACTERS = 100_000
+/** A title that a person gives. */
+export const LONGEST_TITLE = 200
+
+/** The words are part of the API, so they never change. */
+export type TalkRefusal =
+  /** There is none, nobody can talk with it, or none of the roles of this person may. */
+  | 'no_such_agent'
+  /** There is none, it belongs to somebody else, or it is deleted. */
+  | 'no_such_conversation'
+  /** Nobody trusts the key any more that signed the active release. */
+  | 'release_revoked'
+  | 'release_unusable'
+  | 'ended'
+  /** The agent takes so many messages in one conversation and no more. */
+  | 'too_many_messages'
+  | 'empty'
+  | 'too_long'
+  | 'content_refused'
+  /** The same key came with another message before. */
+  | 'other_message'
+  /** There is nothing to try again: the last answer came, or is on its way. */
+  | 'not_failed'
+  /** Nobody knows yet what became of an action, so the answer cannot go on. */
+  | 'result_unknown'
+  /** The releases change all the time, or two do the same at this moment. */
+  | 'busy'
+
+export interface TalkRefused {
+  kind: 'refused'
+  reason: TalkRefusal
+  /** One sentence for the person. */
+  message: string
+}
+
+/** A person, with the roles that they have in the area at this moment. */
+export interface Talker {
+  id: string
+  roles: Iterable<string>
+}
+
+export interface TalkRequest {
+  areaId: string
+  person: Talker
+  text: string
+  /** The name that the sender gives to this message. The same name again is the same message, however often it comes. */
+  key?: string
+  /**
+   * `everyone`: others read the answer too. Then the agent works in nobody's name, so that it reads nothing with the own access of this person,
+   * and it hears nothing of answers that only this person may read.
+   */
+  seenBy?: 'asker' | 'everyone'
+}
+export interface BeginRequest extends TalkRequest {
+  package: string
+  agent: string
+}
+export interface SendRequest extends TalkRequest {
+  conversation: string
+}
+
+export interface MessageTaken {
+  kind: 'taken'
+  conversation: string
+  /** The number of the message among those of the person. */
+  turn: number
+  runId: string
+  /** False: the same message came before, and its answer is the answer. */
+  isNew: boolean
+}
+
+export interface TalkAgentView {
+  package: string
+  agent: string
+  title: string
+  description: string | null
+}
+
+export interface ConversationView {
+  id: string
+  personId: string
+  package: string
+  agent: string
+  /** As the release has it that answers now. */
+  agentTitle: string
+  /** From the first message, until the person gives it another one. Null: the reader has no right to it, or nobody can read it any more. */
+  title: string | null
+  titleBy: ConversationRow['titleBy']
+  /** `waits`: a person has to decide or to answer something before an answer goes on. */
+  state: 'open' | 'waits' | 'ended'
+  /** An answer is being made, or waits in the line. */
+  isAtWork: boolean
+  /** How many messages the person has sent, and how many they may send. Null: the release cannot be read. */
+  turns: number
+  mostTurns: number | null
+  release: { version: string; digest: string; /** Since when it answers in this conversation. */ since: Date }
+  costUsd: Decimal
+  tokens: number
+  createdAt: Date
+  lastAt: Date
+  endedAt: Date | null
+  /** Then it is deleted, unless there is a new message: after the time that the agent says, or that the area keeps records if this is shorter. */
+  until: Date
+}
+
+export type MessagePart =
+  | { kind: 'text'; text: string }
+  /** What the sign `[source 2]` in the text stands for. */
+  | ({ kind: 'source' } & AnswerSource)
+  /** What the agent has read, and what it has changed or tried to change. */
+  | { kind: 'tool'; id: string; tool: ToolRef; title: string; state: TurnTool['state']; at: Date }
+  /** What a person was asked to approve. */
+  | { kind: 'approval'; id: string; action: string | null; title: string | null; role: string; state: TurnApproval['state']; at: Date; until: Date }
+
+/**
+ * - `in_line`: an earlier message is answered first
+ * - `works`: the answer is being made
+ * - `waits`: a person has to decide or to answer something
+ * - `held`: somebody has stopped the agent or the area, and it goes on when the stop is taken away
+ * - `answered`: the answer is there
+ * - `stopped`: somebody has ended it
+ * - `failed`: there is no answer. `problem` says why
+ */
+export type AnswerState = 'in_line' | 'works' | 'waits' | 'held' | 'answered' | 'stopped' | 'failed'
+
+/** Why there is no answer: a word for a page, and a sentence for a person. */
+export interface AnswerProblem {
+  code: 'costs_too_much' | 'model_away' | 'model_not_ready' | 'model_refused' | 'too_much' | 'content_refused' | 'result_unknown' | 'overdue' | 'failed'
+  message: string
+}
+
+export type MessageView = {
+  /** Its place in the conversation: 1 is the first message of the person, 2 the answer to it, 3 the second message, and so on. */
+  number: number
+  /** Which message of the person it is or answers. */
+  turn: number
+  at: Date
+  /** False: nobody can read its text any more, because its key or its bytes are lost. */
+  isReadable: boolean
+  parts: MessagePart[]
+} & (
+  | { role: 'person' }
+  | {
+      role: 'agent'
+      state: AnswerState
+      problem: AnswerProblem | null
+      /** The person can let it be answered once more. */
+      canTryAgain: boolean
+      release: { version: string; digest: string }
+      /** From this answer on, a newer release answers than before. */
+      isNewer: boolean
+      tokens: number
+      costUsd: Decimal
+      runId: string
+    }
+)
+
+export interface MessagesView {
+  messages: MessageView[]
+  /** There are earlier ones, and later ones. */
+  hasEarlier: boolean
+  hasLater: boolean
+}
+
+/** By the numbers of the messages of the person: with those after one, with those before one, or with the newest. */
+export type MessagesPage = { after: number; limit?: number } | { before?: number; limit?: number }
+
+export interface AreaOfTalks {
+  /** For so many days a conversation keeps the release that it began with. */
+  releaseDays: number
+  /** For so many days the area keeps the records of its runs, and with them what was said in them. Null: for ever. */
+  recordDays: number | null
+}
+
+export interface ConversationsOptions {
+  store: Store
+  releases: { load(areaId: string, digest: string): Promise<AgentPackage | null> }
+  content: ContentChecks
+  keys: RuntimeKeys
+  clock: Clock
+  settingsOf(areaId: string): AreaOfTalks
+  /** Gets a run whose rows are written and that may begin now. */
+  onReady(start: RunStart): void
+  /** A message waits in the line. */
+  onWaits(): void
+  /** Ends a run that is open, with everything that belongs to it. */
+  cancel(run: CancelRequest): Promise<boolean>
+  /** Lets a run that failed go on from the step at which it failed. */
+  goOn(areaId: string, runId: string, by: { person: string; reason: string }): Promise<'goes_on' | 'goes_on_already' | 'not_failed' | 'result_unknown'>
+  /** With it, large values and what the engine keeps are deleted at once, and else with the next cleaning. */
+  engine?: ForgettingEngine
+  /** Every conversation counts as a test: a Runtime in development. */
+  isTest?: boolean
+}
+
+/** Who reads the text of a conversation that is not theirs: it stands in the record of the area. */
+export type TextReader = Exclude<AreaActor, { kind: 'system' }>

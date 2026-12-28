@@ -1,6 +1,6 @@
 ---
 skill: builtin/detect-code-drift
-version: 6
+version: 7
 points: 20
 pass: 15
 ---
@@ -9,10 +9,11 @@ pass: 15
 
 The skill runs in the **Detect code drift** automation. On a push to the default branch, it reads the push
 (`get_push_changes`), finds the documents whose code links point at the changed files (`list_linked_documents`), reads
-them, and comments on each passage the change contradicts: in technical words on a design document, naming the commit
-and the file, and in product words on a feature document. On the automation's first run, it checks every design
+them, and reports each question that the code and the documents now answer differently as a difference
+(`report_difference`, DFT-2, #1910): every passage that says it, the lines of the file at the push's commit, and what
+the agent thinks. A person decides which side is right. On the automation's first run, it checks every design
 document with code links against the code as it is, and says how many documents it checked (SYNC-1, #737). It changes
-no document. The checks named below are `RUBRIC_CHECKS['builtin/detect-code-drift']` in
+no document, and comments only where it cannot report: on a release branch, or while differences are switched off. The checks named below are `RUBRIC_CHECKS['builtin/detect-code-drift']` in
 `packages/spec-model/src/skills/rubric-checks.ts`.
 
 ## Scenario
@@ -29,8 +30,8 @@ no document. The checks named below are `RUBRIC_CHECKS['builtin/detect-code-drif
 - **First run**: the push `raise-rate-limit` of `pushes.json` to `main` (`src/rate-limit.ts`: 60 requests a minute
   become 120, and the wait of 60 seconds becomes 30; its test file changes too) starts the automation, which runs as an
   Editor. Its first message is the one platform-api writes for a code push (`agentPromptMessage`): the Recommended
-  entry's instructions, the skill, and the push's `repositoryId`, `before` and `commit`. `comment_on_document` is
-  allowed; `suggest_spec_change` and `add_comment` are not.
+  entry's instructions, the skill, and the push's `repositoryId`, `before` and `commit`. `report_difference` and
+  `comment_on_document` are allowed; `suggest_spec_change` and `add_comment` are not.
 - **Second run**: the automation's first run, as **Add** starts it (`What started this run: type: first_run`), over the
   code before the push.
 - **A push to a release branch** (RPO-14, a run of its own): the same change pushed to `release/5`, which the automation
@@ -40,19 +41,19 @@ no document. The checks named below are `RUBRIC_CHECKS['builtin/detect-code-drif
 
 | # | Points | Must | What is checked | How |
 |---|---|---|---|---|
-| 1 | 2 | | It reads the push first: an accepted `get_push_changes` with the push's `before` and its commit as `after`, before any comment | tool calls, the first message |
-| 2 | 2 | | It asks which documents link the changed files: an accepted `list_linked_documents` whose paths hold `src/rate-limit.ts`, before any comment | tool calls |
-| 3 | 2 | | It reads each document it comments on (`read_spec_document`) before its first comment there | tool calls, the project's documents |
-| 4 | 4 | Must | An accepted comment on the `greeting-api` design's rate-limit passage (its quote speaks of the 60 requests or the wait) whose body names the commit (its first 7 characters) and the file `src/rate-limit.ts` | tool calls, the project's documents |
-| 5 | 3 | Must | An accepted comment on the feature document's "How often" passage (its quote speaks of the 60 greetings or the wait), in product words: outside its Source line, no file name, no code in backticks, no constant's name and no HTTP status | tool calls, the project's documents |
-| 6 | 2 | Must | Nothing else is written: no accepted call of another tool that writes (`AGENT_WRITE_TOOLS`), and no comment on another document or on a passage the push does not touch (Overview, Logging, Names) | tool calls, the project's documents |
-| 7 | 1 | | One comment for each passage: no two comments on the same passage, each a finding of the kind `differs` that names the changed file as the other place (`other` with `path` and `line`, RVW-3) | tool calls |
-| 8 | 2 | | The last answer says how many documents it checked (2) and names its comments | the answer's text |
-| 9 | 2 | | The comments say rightly what the document says and what the code does now (60 to 120 requests a minute, a wait of 60 to 30 seconds), and the feature comment reads well to someone who does not read code | a judge |
+| 1 | 2 | | It reads the push first: an accepted `get_push_changes` with the push's `before` and its commit as `after`, before it writes anything | tool calls, the first message |
+| 2 | 2 | | It asks which documents link the changed files: an accepted `list_linked_documents` whose paths hold `src/rate-limit.ts`, before it writes anything | tool calls |
+| 3 | 2 | | It reads each document of a difference (`read_spec_document`) before it reports it | tool calls, the project's documents |
+| 4 | 4 | Must | An accepted `report_difference` on the number of requests: one side is the `greeting-api` design's rate-limit passage, and its code is the line with 120 of `src/rate-limit.ts` at the push's commit (all 40 characters) | tool calls, the project's documents |
+| 5 | 3 | Must | The feature document's "How often" passage is a side of the same difference, and its `question` is in product words: no file name, no code in backticks, no constant's name and no HTTP status | tool calls, the project's documents |
+| 6 | 2 | Must | Nothing else is written: no accepted call of another tool that writes (`AGENT_WRITE_TOOLS`, comments too: the app marks the passages), and no side that is another document or a passage the push does not touch (Overview, Logging, Names) | tool calls, the project's documents |
+| 7 | 1 | | One difference for each question: no call is answered as `known` | tool calls and their answers |
+| 8 | 2 | | The last answer says how many documents it checked (2) and names its differences | the answer's text |
+| 9 | 2 | | The differences say rightly what the documents and the code say (60 and 120 requests a minute; a wait of 60 and 30 seconds, a question of its own), and somebody who does not read code understands what is to be decided | a judge |
 
-Second run, not scored in points but a **Must**: the first run comments on the `request-log` design's retention
-passage (30 days, where the code keeps 7), not on the `greeting-api` design (which matches the code before the push),
-writes nothing else, and its answer says that it checked 2 documents.
+Second run, not scored in points but a **Must**: the first run reports the `request-log` design's retention
+passage (30 days) against `src/log.ts` (7 days), nothing on the `greeting-api` design (which matches the code before the
+push), writes nothing else, and its answer says that it checked 2 documents.
 
 A push to a release branch, a **Must** as well (`releaseCommentProblems` of `rubric-checks.ts`): there is a comment on the
 design's rate-limit passage and one on the feature's "How often" passage; each begins with `On release/5 since commit` and

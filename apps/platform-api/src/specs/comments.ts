@@ -1064,6 +1064,32 @@ export async function reopenAnsweredThread(
   return true
 }
 
+/**
+ * DFT-2: a thread that the platform started itself (a mark of a difference) says something else now: the words of its first comment and its
+ * other place are replaced. Nobody is told, and it is not shown as edited: no person wrote either. False, and nothing written, when the
+ * thread is not open, or when a person changed or deleted the comment.
+ */
+export async function renewFirstComment(env: Pick<CommentsEnv, 'events' | 'now'>, tx: OrgTx, actor: CommentActor, input: { threadId: string; documentId: string; body: string; other: StoredPlace | null }): Promise<boolean> {
+  const locked = await tx.named('specs.comments.lock_renewed')<{ id: string }>`
+    select id from spec_comment_threads where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'open' for update`
+  if (!locked[0]) return false
+  const body = await enforceText(tx, input.body, COMMENT_LIMITS.bodyChars)
+  const [comment] = await tx.named('specs.comments.renew')<{ id: string }>`
+    update spec_comments set body = ${body} where org_id = ${tx.orgId} and edited_at is null and deleted_at is null and mentions = '{}'
+      and id = (select c.id from spec_comments c where c.org_id = ${tx.orgId} and c.thread_id = ${input.threadId} order by c.seq limit 1) returning id`
+  if (!comment) return false
+  await tx.named('specs.comments.renew_other')`
+    update spec_comment_threads set other = ${input.other as unknown as Record<string, unknown> | null}::jsonb, updated_at = ${new Date(env.now())} where id = ${input.threadId} and org_id = ${tx.orgId}`
+  const thread = await readThread(tx, input.threadId)
+  if (!thread) return false
+  await recordSpecsEvent(tx, env.events, {
+    ...commentEvent('specs.comment.edited', { thread, specId: await specIdOf(tx, thread.documentId), comment: { id: comment.id, source: actor.source, body, mentions: [] } }),
+    ...eventActor(actor),
+    meta: actor.meta,
+  })
+  return true
+}
+
 /** The caller opened the thread: its unread dot clears. */
 export async function markThreadRead(env: Pick<CommentsEnv, 'now'>, tx: OrgTx, userId: string, threadId: string): Promise<void> {
   const found = await tx.named('specs.comments.thread_exists')<{ id: string }>`select id from spec_comment_threads where id = ${threadId} and org_id = ${tx.orgId}`

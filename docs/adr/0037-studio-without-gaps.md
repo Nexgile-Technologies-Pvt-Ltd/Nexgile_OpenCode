@@ -55,7 +55,7 @@ Accepted on 2026-12-28 as the plan proposes it.
 
 **What the settings of an area become**
 
-- The file and a page of the Console can both set something. What stands in the file wins, and the page shows it as fixed. Each change on a page has a version and can be taken back.
+- The file and a page of the Console can both set something. The file comes first, and the newest change from the Console lies on top of it. For each setting it is fixed whether a page may change it, only make it stricter than the file, or not touch it, and the file can lock a name: then what stands there wins, and the page shows it as fixed. Each change on a page has a number and can be taken back. [Settings that change in the Console](../agents/area-settings.md) has the list (#1981).
 - A secret is typed once, encrypted, never shown again, and renewed with an overlap.
 
 **What stays as it is**

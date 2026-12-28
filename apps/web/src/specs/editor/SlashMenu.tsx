@@ -134,7 +134,6 @@ export function SlashMenu({ ctx, area, enabled }: { ctx: SpecDocumentContext; ar
       {isOpen && (
         <ul ref={list} role="listbox" id={`${id}-list`} aria-label={t('specs.frame.slash.label')} className="slash-menu" style={place} data-slash-menu="">
           {found.map((action, index) => (
-            // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- the keys are those of the text, which keeps the focus
             <li
               key={action.id}
               role="option"

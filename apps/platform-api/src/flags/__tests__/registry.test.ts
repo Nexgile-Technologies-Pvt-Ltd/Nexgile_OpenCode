@@ -111,6 +111,9 @@ describe('the registry', () => {
       'specs.knowledge.project.folders.create': 'specs.knowledge_folders',
       'specs.knowledge.folders.update': 'specs.knowledge_folders',
       'specs.knowledge.folders.delete': 'specs.knowledge_folders',
+      'specs.knowledge.tree.createPage': 'specs.knowledge_folders',
+      'specs.knowledge.tree.write': 'specs.knowledge_folders',
+      'specs.knowledge.tree.move': 'specs.knowledge_folders',
       // IMP-3: the rules of a feature and what a spec's criteria do to them
       'specs.featureRules.list': 'specs.rule_states',
       // RUL-2: a person says that a rule is right

@@ -32,6 +32,8 @@ export interface ModelTool {
 
 export interface ModelRequest {
   areaId: string
+  /** The run that asks: it keeps the models that it began with. Missing: a question outside of a run, which gets the models of now. */
+  runId?: string
   /** The release that asks. The reserve model is only taken when this release has passed its tests with it. */
   releaseDigest: string
   /** The name of the role in `models.yaml`: `main`, `reserve`, `judge`. The settings of the area say which model it is. */

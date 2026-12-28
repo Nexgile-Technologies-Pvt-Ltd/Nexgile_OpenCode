@@ -7,6 +7,7 @@ import type { Json } from '../contracts/json.ts'
 import type { Actor, ToolRef } from '../contracts/scope.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { runsThatRead } from './observations.ts'
+import { runFamily } from './run-family.ts'
 import { fromColumns, toColumns, type Kept } from './values.ts'
 
 /** The place of the next event: its number, and the digest of the one before it (null for the first). */
@@ -189,13 +190,7 @@ export interface FailedRequest {
 /** The requests of this run and of those that belong together with it which brought no answer, in their order. */
 export async function failedRequests(tx: AreaTx, runId: string): Promise<FailedRequest[]> {
   const rows = await sqlOf(tx)<Omit<FailedRequest, 'tool'> & { kind: ToolRef['kind']; id: string }>`
-    with recursive up as (
-      select id, parent_run_id from runs where area_id = ${tx.area} and id = ${runId}
-      union all select r.id, r.parent_run_id from runs r join up on r.id = up.parent_run_id where r.area_id = ${tx.area}
-    ), family as (
-      select id from up where parent_run_id is null
-      union all select r.id from runs r join family f on r.parent_run_id = f.id where r.area_id = ${tx.area}
-    )
+    with recursive ${runFamily(tx, runId)}
     select run_id as "runId", number, asked_at as asked, request_key as "requestKey", asked->>'step' as step, asked->'tool'->>'kind' as kind, asked->'tool'->>'id' as id, asked->>'forPerson' as "forPerson", asked->>'agentId' is not null as "isOfAgent"
     from (
       select e.run_id, e.number, e.type, e.details->>'requestKey' as request_key,
@@ -207,6 +202,13 @@ export async function failedRequests(tx: AreaTx, runId: string): Promise<FailedR
     where type <> 'action.asked' and asked is not null
     order by run_id, number`
   return rows.map(({ kind, id, ...row }) => ({ ...row, tool: { kind, id } }))
+}
+
+/** The keys of what this run has asked systems without changing anything there. */
+export async function readRequests(tx: AreaTx, runId: string): Promise<Set<string>> {
+  const rows = await sqlOf(tx)<{ key: string }>`
+    select details->>'requestKey' as key from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'action.asked' and details->'tool'->>'kind' = 'read'`
+  return new Set(rows.map(({ key }) => key))
 }
 
 /**
@@ -435,11 +437,16 @@ export async function followAreaEvents(tx: AreaTx, page: { after: number; limit?
   return rows.map(toAreaEvent)
 }
 
-/** Whether a check of the content noted for this run that its next change waits for a person (`content.checked` with `raisesApproval`). */
+/**
+ * Whether a check of the content noted for this run that its next change waits for a person (`content.checked` with `raisesApproval`). In a
+ * conversation, a text that was found for an earlier message still stands before the model, so it counts for all later ones.
+ */
 export async function isRunMarked(tx: AreaTx, runId: string): Promise<boolean> {
   // details that are too large for a row lie in the object store. They are not read here: the careful answer is yes
   const rows = await sqlOf(tx)`
-    select 1 from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'content.checked' and (details is null or details -> 'raisesApproval' = 'true'::jsonb) limit 1`
+    select 1 from run_events where area_id = ${tx.area} and run_id = any(array(
+      select ${runId}::text union select r.id from runs one join runs r on r.area_id = one.area_id and r.case_id = one.case_id where one.area_id = ${tx.area} and one.id = ${runId} and one.workflow like 'chat:%'
+    )) and type = 'content.checked' and (details is null or details -> 'raisesApproval' = 'true'::jsonb) limit 1`
   return rows.length > 0
 }
 

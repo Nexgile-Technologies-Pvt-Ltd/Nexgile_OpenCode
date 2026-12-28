@@ -256,6 +256,13 @@ export class Prose {
     for (const { start, end, paragraph } of this.paragraphs(from, to)) paragraphs[end - 1] = change(paragraph, start)
     this.piece = { ...this.piece, paragraphs }
   }
+  /** "The nesting level of each paragraph will be determined by counting leading tabs", and "these leading tabs are removed" */
+  bullets(from: number, to: number, list: string): void {
+    const tabs = (start: number) => /^\t*/.exec(this.signs.slice(start, start + 9))![0].length
+    const here = this.paragraphs(from, to)
+    this.each(from, to, ({ style }, start) => ({ style, bullet: { list, level: Math.min(8, tabs(start)) } }))
+    this.rewrite(here.flatMap(({ start }) => (tabs(start) === 0 ? [] : [{ from: start, to: start + tabs(start), ...NOTHING }])))
+  }
   private tableAt(start: number, row: number, column: number) {
     const table = this.tables().find(one => one.start === start)
     if (!table) throw new ProseError(`The provided table start location is invalid: there is no table at ${start}.`)

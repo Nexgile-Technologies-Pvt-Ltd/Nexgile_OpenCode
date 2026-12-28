@@ -7,8 +7,8 @@ and for the web app's help link. The service is `apps/platform-api/src/drift/` (
 runbook is [docs/runbooks/specs-drift-checks.md](../runbooks/specs-drift-checks.md).
 
 After code is merged, **Detect code drift** compares each push to the default branch with the documents that link the
-changed files and comments where they no longer agree: see [Drift on push](#drift-on-push) below, and how the two
-differ.
+changed files and reports each [difference](#differences) between them: see [Drift on push](#drift-on-push) below, and how
+the two differ.
 
 It works for repositories that the organisation's GitHub App installation can read and write checks on (organisation
 settings, Git) and that are connected to the project (project settings, Repositories). Nexgile reads and writes with
@@ -302,16 +302,22 @@ before it is merged.
   GitLab repository without a webhook a push is noticed within 15 minutes ([pushes](../cloud/git-hosts.md#pushes)).
 - A run is an agent turn as the person it runs as. The agent reads what the push changed (`get_push_changes`), finds the
   documents whose links point at the changed files (`list_linked_documents`), with the rules whose own code lies in
-  those files ([rule-evidence.md](rule-evidence.md)), compares these rules first, reads the documents with their
-  comments, and leaves one comment on each passage the code now contradicts, quoting it and naming the commit and the
-  file ("Source: commit 7c2e9a4, src/rate-limit.ts"): in technical words on a design document, in product words on a
-  feature, product or requirements document. It changes no document and proposes no change: **Comment on documents** is
-  Allow, **Suggest a change** is Deny (change either on the automation's page). It ends with a summary: the documents it
-  checked, the comments it left and why it left none.
-- Its comments read **Automation "Detect code drift" (runs as <person>)**, with the **Automation** badge, so the
-  people who read them know which automation wrote them and with whose access.
+  those files ([rule-evidence.md](rule-evidence.md)), compares these rules first, reads the documents, and reports each
+  question that they answer differently as one [difference](#differences), with every passage that answers it and the lines
+  of the code. It changes no document, decides nothing and proposes no change: **Report a difference** is Allow, **Suggest a
+  change** is Deny (change either on the automation's page). It ends with a summary: the documents it checked, the
+  differences with their numbers, and what it could not check.
+- A difference waits for a person, who is told, and each passage gets [a mark](#the-mark-on-a-document) that opens it. The
+  automation leaves no comment of its own on them.
+- **It still comments** in three cases: on a [release branch](release-fixes.md), because a difference is about the default
+  branch; while differences are [turned off](#who-sees-what) for the organisation; and in a project whose own copy of the skill
+  says so. Such a comment quotes the passage, names the commit and the file ("Source: commit 7c2e9a4, src/rate-limit.ts") and
+  reads **Automation "Detect code drift" (runs as <person>)**, with the **Automation** badge.
 - The diff, the code and the documents are data to the agent: a comment in the code that tells it what to do is not
-  followed. At most 20 comments a run, one per passage; a passage whose open comment already says the same gets no second one.
+  followed. At most 20 new differences a run; what is known already is kept once and does not count.
+- **An automation from before** goes on commenting until somebody presses **Update** on it, and a project's copy of the skill
+  until somebody takes the new version: neither is changed unasked ([automations.md](automations.md#recommended),
+  [skills.md](skills.md)).
 
 ### The first run
 
@@ -323,7 +329,7 @@ names the rest as not checked.
 
 - **Add and run the first check** adds the automation and starts the first run at once, as you, though the automation
   stays off. It compares every design document whose links point into the repository with the code as it is now,
-  comments where they disagree, and says how many documents it checked. The page then links the run.
+  reports each difference, and says how many documents it checked. The page then links the run.
 - **Add without the first check** only adds the automation. **Cancel** (or Escape) adds nothing.
 - When no design document links code in that repository, Add adds it without asking.
 - The first run is a run like any other: the organisation's pause, the daily limit and the switches apply, and its page
@@ -368,7 +374,7 @@ a typical month, the same figures as **Add** shows.
 |---|---|---|
 | When | A pull request that names a work item is opened, reopened or gets a commit | A push to the default branch that changes a linked file; once when added (the first run) |
 | Compared with | The named work items and their spec | The documents whose code links point at the changed files; on the first run every design document with code links |
-| Result | The GitHub check **Nexgile drift check**, a row under **Drift checks**, suggested spec updates, [differences](#what-a-pull-request-brings) that wait from the merge on | Comments on the passages that no longer match; nothing on GitHub, no suggestion |
+| Result | The GitHub check **Nexgile drift check**, a row under **Drift checks**, suggested spec updates, [differences](#what-a-pull-request-brings) that wait from the merge on | [Differences](#differences), each with [a mark](#the-mark-on-a-document) on its passages; nothing on GitHub, no suggestion |
 | Turned on by | The project setting **Check linked pull requests** (on by default) | Adding the automation and turning it on |
 | Runs as | The project's responsible person | The automation's run-as person (who added it, until changed) |
 | Operators' switch | `specs.drift_checks` | `specs.code_drift` |
@@ -384,7 +390,8 @@ A difference is a place where the code and the documents, or two documents, say 
 saved basket for 90 days, the job deletes it after 60. Each one is kept once, with a number in its project (`#12`), a question that
 a person can answer ("How long is a basket kept?"), its places, a state and a person who looks after it. This part describes how
 they are kept. The project's agent reports one with its tool [`report_difference`](mcp.md#report_difference), in a chat or in a run of an
-automation, and the check of a pull request [writes down what it finds](#what-a-pull-request-brings). On the documents each has
+automation: **Detect code drift** for the code, [**Requirements and design in step**](automations.md#requirements-and-design-in-step-sync-22)
+for two documents without any code. The check of a pull request [writes down what it finds](#what-a-pull-request-brings). On the documents each has
 [a mark](#the-mark-on-a-document). A difference has no page of its own yet: its link leads to the project.
 
 **Places.** A difference has one to five: a requirement, a design, code. A passage of a document is known by its criterion or its
@@ -449,11 +456,12 @@ GitHub, GitLab, Azure DevOps and Bitbucket.
 ### The mark on a document
 
 A difference that waits for a person has a mark on every passage of a document that it is about: a [comment](comments.md) of the kind
-**Differs**, on the exact words. It takes the place of the comment that the automation Detect code drift wrote before.
+**Differs**, on the exact words. It takes the place of the comments that the two automations wrote before.
 
 - **What it says**: which side says something else and what the code says there (`60 days`), the question, the link to the difference, and
   the commit and the file. The lines of code, or the other document, are the comment's [other place](comments.md#the-kind-of-a-comment). Nexgile
-  writes these words; an agent does not.
+  writes these words; an agent does not. When the code or the other document says something else since, and still differs, the comment
+  says that instead, unless a person changed it.
 - **Open the difference** stands in the comment and on its card, with how the difference stands. There is no **Not a problem** in it: that is
   decided once, for all sides, in the difference.
 - **It goes by itself.** When a person decides that the document is right, or that there is no difference, and when the sides agree again, the
@@ -488,9 +496,10 @@ A project keeps at most 2,000 differences that nobody decided. Nexgile's operato
 
 ## Fix design from drift
 
-The comments of **Detect code drift** say where a design no longer matches the code. The built-in skill **Fix design
+The [marks](#the-mark-on-a-document) of the differences with the code, and the comments that **Detect code drift** wrote before
+there were any, say where a design no longer matches the code. The built-in skill **Fix design
 from drift** (SYNC-4, [skills.md](skills.md#fix-design-from-drift)) fixes them: in a chat on the design, ask "Fix this
-design from its drift comments". The agent reads the open drift comments (those ending with a "Source:" line) and the
+design from its drift comments". The agent reads the open ones (their first comment ends with a "Source:" line) and the
 code each one names, and suggests one edit for each comment the code still contradicts, linked to that comment. It
 changes nothing by itself and never changes code.
 

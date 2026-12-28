@@ -585,6 +585,35 @@ in a folder says so on its row ("In Interviews / 2026"), and so do search result
   files in them still show, and a file can still be taken out of its folder, but no folder is made, renamed, moved or
   deleted, and nothing goes into a folder, until it is back on.
 
+## Pages inside pages
+
+A note is a page, and a page can have others below it (KNW-2): "Research" with twelve interviews below it, "Prices" with its
+exceptions. Folders and pages are one tree. **A folder is a page without text**, and a page with others below it is a folder that has
+text.
+
+- **What becomes what.** Writing something in a folder gives it a page, which has the folder's name. A page that gets its first page
+  below it gets a folder in its place, called as the page is. Neither changes an address: the page, the folder and everything in it
+  keep their ids, so every link leads where it led. Renaming the page renames its folder, and the other way round.
+- **Five levels**, of folders and pages together. A page on the fifth level has nothing below it, and what is there says so. A folder
+  without text on the fifth level still takes files, as it always did.
+- **Moving.** A page moves with everything below it, under another page or folder of its place, or to the top. It cannot go below
+  itself. It is all or nothing, and two people who move at the same time do it one after the other.
+- **The order.** What nobody has put in an order stands by name: what holds others first, and "Interview 2" before "Interview 10".
+  As soon as somebody puts one behind another, what people put in an order comes first, as they put it, and the rest follows by name.
+- **Connected folders.** A folder that a [source keeps](#files-a-source-keeps) has the pages it has there: no page of your own goes in
+  it, nobody writes in it, and nothing in it is moved here.
+- **Who reads what.** Whoever may read a page may read what is below it, unless a page below is stricter. A page for
+  [named people](#files-for-named-people) is there for them alone, with everything below it: its folder, its files, its text in the
+  editor, its comments and its versions. The others are told how many pages there are that they cannot open, and nothing else: "1 page you
+  cannot open". Moving a page below such a page closes it for the others at once, also where one of them has it open; moving it out
+  opens it again. In a [private area](private-area.md) the tree is its person's alone.
+- **Deleting one page** leaves its folder behind, as a folder without text, with what was below.
+- **Over the API** ([rest-api.md](../cloud/rest-api.md)): `GET /api/v1/orgs/:orgId/knowledge-places/:placeId/tree` reads one level, up to
+  200 at a time, where the place is a project, a private area or `org`; `POST …/tree/pages` makes a page below another, `PUT
+  …/tree/folders/:folderId/page` gives a folder its page, and `POST …/tree/moves` moves something. What is refused says why in
+  `details.reason`: `cycle`, `too_deep`, `connected`, `not_a_page`, `neighbour_moved` or `too_many`. The routes for files, notes and
+  folders go on as before.
+
 ## Previews
 
 **Preview** on a Ready file's row shows the file under the row, without a download (KB-1.3). Everyone who can see
@@ -705,7 +734,8 @@ then checks the designs of every project against its rules.
 A [list of demands for named people](demands.md#lists-for-named-people) (SCP-2), such as one of a contract, keeps the files it was
 read from to the same people, with every version of them and the files taken out of them. For everybody else, whatever their role,
 such a file is not there: not in the list or its folder, not in the search, not by its address, not for the agent or a coding
-agent, and a document that quotes it does not name it. The
+agent, and a document that quotes it does not name it. A note is closed with its text in the editor, its comments and its versions, and
+with [the pages below it](#pages-inside-pages). The
 [sources file](sources.md) in a repository leaves it out for everybody, since more people read the repository.
 
 What was indexed, quoted or copied into a document before stays where it is. The files are open again when the list is opened

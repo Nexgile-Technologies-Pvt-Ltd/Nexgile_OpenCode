@@ -19,6 +19,7 @@ import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { browserStorageText, en } from '../support/session-checks.ts'
+import { approvedNotice, chooseMode } from './support/document-actions.ts'
 import { chosenPlace, ownPlace, sharePointFolder, type Place } from './support/own-place.ts'
 import { caretAtEndOf, editorSpec, seedDocument, SPEC_NAME, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, openSpec, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -62,8 +63,8 @@ async function setUp(team: SpecsTeam, roles: Parameters<typeof editorSpec>[1] = 
 
 /** A sentence more at the end of the open document, once it can be written again. */
 async function write(page: Page, team: SpecsTeam, target: EditorSpec, text: string): Promise<void> {
-  await expect(page.locator('[data-approved-banner]')).toHaveCount(0)
-  await page.locator('[data-mode-picker] [data-mode="editing"]').click()
+  await expect(approvedNotice(page)).toHaveCount(0)
+  await chooseMode(page, 'editing')
   await expect(page.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'editing')
   await caretAtEndOf(page, 'ask for the card number.')
   await page.keyboard.type(` ${text}`)

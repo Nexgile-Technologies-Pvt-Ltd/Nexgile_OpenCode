@@ -28,6 +28,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { actionWords, addRecommendedProblem, AUTOMATIONS_REFRESH_MS, entryNeedsKnowledgeFile, loadKnowledgeFileOptions, rightsOf, timeIsPast, triggersOf, triggersText, type KnowledgeFileOption } from './model'
+import { onThePageOfBefore } from './learning-model'
 import { AutomationsHome } from './AutomationsHome'
 import { LINK_BUTTON, PauseBanner, RunReason, RunStatusBadge, StateBadge } from './parts'
 import { RecommendedSection, UpdateBadge, type AddProblem, type RecommendedListState, type RecommendedSectionProps } from './RecommendedParts'
@@ -145,6 +146,7 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
     void load()
   }, [load])
   const recommended = useRecommended(client, org.orgId, project.id, load)
+  const catalogue = recommended.parts.state
   // what a colleague made, turned off or a trigger ran; a list that is shown stays when it cannot be read again
   usePeriodicRefresh(() => {
     void client.call('specs.automations.list', { params: { orgId: org.orgId, projectId: project.id } }).then(
@@ -181,6 +183,7 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
             automations={state.items}
             repositories={connected}
             {...recommended.parts}
+            state={catalogue.status === 'ready' ? { ...catalogue, items: onThePageOfBefore(catalogue.items) } : catalogue}
           />
         </div>
       )}

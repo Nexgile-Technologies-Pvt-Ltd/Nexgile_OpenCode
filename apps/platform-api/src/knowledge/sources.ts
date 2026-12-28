@@ -57,6 +57,7 @@ import {
   deleteFile,
   fileJson,
   insertVersion,
+  everyFile,
   lockKnowledge,
   nextVersion,
   placeIs,
@@ -545,7 +546,7 @@ export async function ensureFolderPath(tx: OrgTx, ctx: KnowledgeContext, actor: 
  * file that is numbered already keeps its number while the plain name is taken, so runs do not swap names. SRC-6: a name is
  * taken whoever may read the file that has it.
  */
-export const freeName = (tx: OrgTx, projectId: string | null, wanted: string, file: { id: string; name: string } | null): Promise<string> => tx.readFilesAs('platform', () => nameFor(tx, projectId, wanted, file))
+export const freeName = (tx: OrgTx, projectId: string | null, wanted: string, file: { id: string; name: string } | null): Promise<string> => everyFile(tx, () => nameFor(tx, projectId, wanted, file))
 
 async function nameFor(tx: OrgTx, projectId: string | null, wanted: string, file: { id: string; name: string } | null): Promise<string> {
   if (file?.name === wanted) return wanted

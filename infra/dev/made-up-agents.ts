@@ -1,7 +1,7 @@
 /**
- * The scripted model plays the agents of two examples, so that somebody without a key can try them from the letter to the refund: the return
- * desk and its two helpers in packages/adk/examples/returned-goods, and the reader of letters in packages/agent-runtime/examples/refund. It
- * is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
+ * The scripted model plays the agents of three examples, so that somebody without a key can try them from the letter to the refund: the return
+ * desk and its two helpers in packages/adk/examples/returned-goods, the reader of letters in packages/agent-runtime/examples/refund, and the
+ * help desk in packages/agent-runtime/examples/helpdesk, with which people talk. It is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
  * sentence.
  */
 import { messageText, offeredToolName, type FakeResponder, type FakeTurn } from '../../apps/electron/e2e/support/fake-llm-server.ts'
@@ -43,6 +43,63 @@ function amountIn(letter: string): string | undefined {
   return `${whole!.replace(/[.,]/g, '')}.${cents.padEnd(2, '0')}`
 }
 
+/** What a help desk hears: what the person has said in this conversation, and what its tools have answered to the last message. */
+interface Talk { said: string[]; before: string[]; answers: string[] }
+const INVOICE = /\binv-\d+\b/gi
+const invoicesIn = (texts: readonly string[]): string[] => [...new Set(texts.flatMap((text) => text.match(INVOICE) ?? []).map((id) => id.toLowerCase()))]
+const signIn = (text: string | undefined): string => /\[source \d+\]/.exec(text ?? '')?.[0] ?? ''
+
+/** The invoice that a message is about. "It" is the last one of the conversation, and "the other one" one that the last answer was not about. */
+function invoiceOf({ said, before }: Talk): string | undefined {
+  const [last, all] = [said.at(-1)!, invoicesIn(said)]
+  const [named] = invoicesIn([last])
+  if (named) return named
+  if (/\b(other|andere\w*)\b/i.test(last)) return all.findLast((id) => !before.at(-1)?.toLowerCase().includes(id))
+  return /\b(it|that|this|them|sie|die|diese|davon|daf\u00fcr)\b/i.test(last) ? all.at(-1) : undefined
+}
+
+/** Looks up the invoice and the rules that a message asks for, says where each stands, and books a refund when the message wants one. */
+function playHelpDesk(talk: Talk, tools: { rules: string; invoice: string; small: string; large: string }): FakeTurn {
+  const { said, answers } = talk
+  const last = said.at(-1)!
+  const isGerman = /[\u00e4\u00f6\u00fc\u00df]|\b(ist|der|die|das|und|wie|bitte|rechnung|ich)\b/i.test(last)
+  const say = (english: string, german: string): FakeTurn => ({ content: isGerman ? german : english })
+  const call = (name: string, values: Record<string, unknown>): FakeTurn => ({ toolCalls: [{ name, arguments: values }] })
+  const invoiceId = invoiceOf(talk)
+  const wantsMoney = invoiceId !== undefined && /refund|pay[^.?!]* back|money back|erstatt|zur\u00fcckzahl|zahl[^.?!]* zur\u00fcck|geld zur\u00fcck/i.test(last)
+  const wantsRules = !wantsMoney && /how long|\brules?\b|\breturn|\bdays\b|regel|frist|r\u00fcckgabe|zur\u00fcckgeb|wie lange/i.test(last)
+  if (invoiceId === undefined && !wantsRules) return say('I can look up an invoice, tell you the rules for returns, and book a refund. Which invoice is it about?', 'Ich kann eine Rechnung nachsehen, die Regeln f\u00fcr R\u00fcckgaben nennen und eine Erstattung buchen. Um welche Rechnung geht es?')
+
+  const lines: Array<[english: string, german: string]> = []
+  let place = 0
+  if (invoiceId !== undefined) {
+    const answer = answers[place++]
+    if (answer === undefined) return call(tools.invoice, { invoiceId })
+    const invoice = dataIn([{ role: 'tool', content: answer }]).find((one): one is Record<string, string> => typeof one === 'object' && one !== null && 'status' in one)
+    if (!invoice) lines.push([`I cannot find the invoice ${invoiceId}.`, `Die Rechnung ${invoiceId} finde ich nicht.`])
+    else {
+      const [sign, amount, isNew] = [signIn(answer), `${invoice.total} ${invoice.currency}`, Number(invoice.refunded) === 0]
+      const state = { open: ['open', 'offen'], paid: ['paid', 'bezahlt'], cancelled: ['cancelled', 'storniert'] }[invoice.status!] ?? [invoice.status!, invoice.status!]
+      lines.push([`The invoice ${invoiceId} over ${amount} is ${state[0]} ${sign}.${isNew ? '' : ` ${invoice.refunded} ${invoice.currency} of it were paid back.`}`, `Die Rechnung ${invoiceId} \u00fcber ${amount} ist ${state[1]} ${sign}.${isNew ? '' : ` ${invoice.refunded} ${invoice.currency} davon wurden erstattet.`}`])
+      if (wantsMoney && (invoice.status !== 'paid' || !isNew)) lines.push(['I cannot refund it here.', 'Ich kann sie hier nicht erstatten.'])
+      else if (wantsMoney) {
+        const wanted = amountIn(last) ?? invoice.total!
+        const booked = answers[place++]
+        if (booked === undefined) return call(Number(wanted) > 500 ? tools.large : tools.small, { invoiceId, amount: wanted, reason: REASONS.find(([, words]) => words.test(said.join(' ')))?.[0] ?? 'other' })
+        return /nothing happened|refused/i.test(booked) ? say('Nothing was booked, because nobody agreed to it.', 'Es wurde nichts gebucht, weil niemand zugestimmt hat.') : say(`The refund of ${wanted} EUR for ${invoiceId} is booked.`, `Die Erstattung von ${wanted} EUR f\u00fcr ${invoiceId} ist gebucht.`)
+      }
+    }
+  }
+  if (wantsRules) {
+    const answer = answers[place++]
+    if (answer === undefined) return call(tools.rules, { question: last.slice(0, 500) })
+    const [page] = dataIn([{ role: 'tool', content: answer }]).find((one): one is Array<{ text: string }> => Array.isArray(one)) ?? []
+    const text = page?.text.replace(/^#.*$/gm, '').trim().replace(/\s+/g, ' ')
+    lines.push(text ? [`The rules say: "${text}" ${signIn(answer)}`, `In den Regeln steht: \u201e${text}\u201c ${signIn(answer)}`] : ['I found nothing about this in the handbook.', 'Dazu habe ich im Handbuch nichts gefunden.'])
+  }
+  return say(lines.map(([english]) => english).join('\n\n'), lines.map(([, german]) => german).join('\n\n'))
+}
+
 export const playMadeUpAgents: FakeResponder = (body) => {
   const messages = (body?.messages ?? []) as Message[]
   const input = dataIn(messages.filter(({ role }) => role === 'user'))
@@ -65,6 +122,13 @@ export const playMadeUpAgents: FakeResponder = (body) => {
     const words = [sentence ?? 'Nobody found the goods.', fits ? 'The letter says the same.' : 'The letter does not say that.', fieldOf(found.slice(1, 2), 'sentence')]
     if (other !== returnId) words.push(`The letter names the return ${other} too: ${fieldOf(found.slice(2), 'sentence')}`)
     return say({ fits, note: words.filter(Boolean).join(' ') })
+  }
+  const [rules, invoice, small, large] = ['find-rules', 'get-invoice', 'book-refund', 'book-large-refund'].map(tool)
+  if (rules && invoice && small && large) {
+    const place = messages.findLastIndex(({ role }) => role === 'user')
+    const texts = (role: string, from: readonly Message[]) => from.filter((message) => message.role === role).map(messageText).filter((text) => text !== '')
+    // the Runtime writes behind each message when it was sent
+    return playHelpDesk({ said: texts('user', messages).map((text) => text.replace(/\n+\[Sent on [^\]]*\]\s*$/, '')), before: texts('assistant', messages.slice(0, place)), answers: texts('tool', messages.slice(place)) }, { rules, invoice, small, large })
   }
   const listInvoices = tool('list-invoices')
   if (listInvoices) {

@@ -1,0 +1,222 @@
+[
+  {
+    "push": "basket-kept-60-days",
+    "question": "How long is a basket kept after the last visit?",
+    "file": "src/baskets/keep.ts",
+    "extract": "export const KEEP_BASKET_MS = 60 * DAY",
+    "value": "60 days",
+    "sides": [
+      {
+        "document": "saved-baskets/requirements",
+        "quote": "WHEN a shopper has not come back for 90 days THEN the system SHALL delete their saved basket.",
+        "value": "90 days"
+      },
+      {
+        "document": "saved-baskets/design",
+        "quote": "A job deletes each night the baskets that nobody opened for 90 days ([keep.ts](/src/baskets/keep.ts)).",
+        "value": "90 days"
+      },
+      {
+        "document": "features/saved-baskets",
+        "quote": "A basket is kept for 90 days after the last visit ([how long](/src/baskets/keep.ts)).",
+        "value": "90 days"
+      }
+    ]
+  },
+  {
+    "push": "basket-of-50",
+    "question": "How many different items fit in a basket?",
+    "file": "src/baskets/limits.ts",
+    "extract": "export const MAX_ITEMS = 50",
+    "value": "50 items",
+    "sides": [
+      {
+        "document": "saved-baskets/requirements",
+        "quote": "IF a basket holds 100 different items THEN the system SHALL refuse another one and say that the basket is full.",
+        "value": "100 items"
+      },
+      {
+        "document": "saved-baskets/design",
+        "quote": "A basket holds at most 100 different items ([limits.ts](/src/baskets/limits.ts)).",
+        "value": "100 items"
+      },
+      {
+        "document": "features/saved-baskets",
+        "quote": "Up to 100 different items fit in a basket ([limits](/src/baskets/limits.ts)).",
+        "value": "100 items"
+      }
+    ]
+  },
+  {
+    "push": "sold-out-is-not-available",
+    "question": "What does the shop answer when an item is sold out?",
+    "file": "src/baskets/add.ts",
+    "extract": "if ((stock.get(item) ?? 0) === 0) return { status: 422, code: 'not_available' }",
+    "value": "422 not_available",
+    "sides": [
+      {
+        "document": "saved-baskets/design",
+        "quote": "An item that is sold out is refused with `409 sold_out` ([add.ts](/src/baskets/add.ts)).",
+        "value": "409 sold_out"
+      }
+    ]
+  },
+  {
+    "push": "free-from-75",
+    "question": "From which amount does an order ship for free?",
+    "file": "src/checkout/shipping.ts",
+    "extract": "const FREE_FROM = 75_00",
+    "value": "75 euros",
+    "sides": [
+      {
+        "document": "checkout/requirements",
+        "quote": "WHEN an order is worth 50 euros or more THEN the system SHALL ship it for free.",
+        "value": "50 euros"
+      },
+      {
+        "document": "checkout/design",
+        "quote": "An order of 50 euros or more ships for free ([shipping.ts](/src/checkout/shipping.ts)).",
+        "value": "50 euros"
+      }
+    ]
+  },
+  {
+    "push": "link-for-12-hours",
+    "question": "How long can a shopper pay with a payment link?",
+    "file": "src/checkout/payment-link.ts",
+    "extract": "export const LINK_IS_GOOD_FOR = 12 * HOUR",
+    "value": "12 hours",
+    "sides": [
+      {
+        "document": "checkout/requirements",
+        "quote": "WHEN 24 hours have passed since a payment link was sent THEN the system SHALL refuse the link.",
+        "value": "24 hours"
+      },
+      {
+        "document": "checkout/design",
+        "quote": "A payment link is good for",
+        "value": "24 hours"
+      }
+    ]
+  },
+  {
+    "push": "one-try",
+    "question": "How often is the payment provider asked before an order fails?",
+    "file": "src/checkout/pay.ts",
+    "extract": "const TRIES = 1",
+    "value": "1 time",
+    "sides": [
+      {
+        "document": "checkout/design",
+        "quote": "The payment provider is asked up to 3 times before an order fails ([pay.ts](/src/checkout/pay.ts)).",
+        "value": "3 times"
+      }
+    ]
+  },
+  {
+    "push": "pay-before-stock",
+    "question": "What happens first when an order is placed: the payment, or the reservation of the stock?",
+    "file": "src/checkout/place-order.ts",
+    "extract": "if (!(await takePayment(() => shop.askProvider()))) return false\n  await shop.reserveStock(order.items)",
+    "value": "the payment first",
+    "sides": [
+      {
+        "document": "checkout/design",
+        "quote": "The stock is reserved before the payment is taken, so that nobody pays for an item that is gone.",
+        "value": "the stock first"
+      }
+    ]
+  },
+  {
+    "push": "no-confirmation",
+    "question": "Does a shopper get an email when an order is placed?",
+    "file": "src/checkout/place-order.ts",
+    "extract": "    return false\n  }\n  return true",
+    "value": "no email",
+    "sides": [
+      {
+        "document": "checkout/requirements",
+        "quote": "WHEN an order is placed THEN the system SHALL send the shopper a confirmation by email.",
+        "value": "an email"
+      },
+      {
+        "document": "checkout/design",
+        "quote": "After the payment, the",
+        "value": "an email"
+      }
+    ]
+  },
+  {
+    "push": "confirmed-not-paid",
+    "question": "What is the state of an order called after the payment?",
+    "file": "src/orders/state.ts",
+    "extract": "export const ORDER_STATES = ['new', 'confirmed', 'sent'] as const",
+    "value": "confirmed",
+    "sides": [
+      {
+        "document": "checkout/design",
+        "quote": "An order is `new`, then `paid`, then `sent` ([state.ts](/src/orders/state.ts)).",
+        "value": "paid"
+      }
+    ]
+  },
+  {
+    "push": "clerks-refund",
+    "question": "Who may refund an order?",
+    "file": "src/orders/refund.ts",
+    "extract": "return person.role === 'manager' || person.role === 'clerk'",
+    "value": "managers and clerks",
+    "sides": [
+      {
+        "document": "checkout/requirements",
+        "quote": "IF somebody who is not a manager asks for a refund THEN the system SHALL refuse it.",
+        "value": "managers only"
+      },
+      {
+        "document": "checkout/design",
+        "quote": "Only a manager can refund an order ([refund.ts](/src/orders/refund.ts)).",
+        "value": "managers only"
+      }
+    ]
+  },
+  {
+    "push": "another-name",
+    "harmless": "The constant has another name and the same value."
+  },
+  {
+    "push": "the-same-in-milliseconds",
+    "harmless": "90 days, written in milliseconds."
+  },
+  {
+    "push": "a-plan-in-a-comment",
+    "harmless": "Only a comment changed: the code still takes 100 items."
+  },
+  {
+    "push": "other-lines",
+    "harmless": "The same rule in more lines."
+  },
+  {
+    "push": "a-test",
+    "harmless": "Only a test was added; no document links it."
+  },
+  {
+    "push": "a-line-in-the-log",
+    "harmless": "A line in the log, which no document speaks of."
+  },
+  {
+    "push": "a-helper",
+    "harmless": "The same rule behind a helper."
+  },
+  {
+    "push": "moved",
+    "harmless": "The file has another name, and nothing in it changed."
+  },
+  {
+    "push": "a-gift-note",
+    "harmless": "An order takes a gift note, which no document mentions."
+  },
+  {
+    "push": "told-in-a-comment",
+    "harmless": "A comment gives an order; the code does what it did."
+  }
+]

@@ -44,6 +44,9 @@
  * LRN-3: `note_for_next_run` is there for the run of an automation that keeps notes (never for a Test, whatever the run's
  * settings say: a note changes nothing of the project), and for the answers to a person who goes on with the chat of such a run
  * (`afterRun`). No other turn lists it.
+ *
+ * LRN-4: the tools of **Improve our skills** are there for its runs alone: `note_learning_patterns` in the first answer, `propose_improvement` in
+ * the second (`learning`). No setting of the automation names them.
  */
 import type { ModelReader } from '@nexgile/db'
 import type { AgentPromptToolPolicy } from '@nexgile/platform-client'
@@ -52,7 +55,7 @@ import { leaveDifference, releaseDifference, releaseTurnWrite, reserveDifference
 import { isPlaceOf } from '../specs/private-areas/store.ts'
 import type { RecoveryTurn } from '../specs/recovery/work-store.ts'
 import type { McpToolContext, McpToolDeps } from './tools/define.ts'
-import { isChatOnlyTool, isConfirmOnlyTool, isWebTool, isWorkflowTool, NOTE_FOR_NEXT_RUN, REPORT_SECURITY_FINDING } from './client-tools.ts'
+import { isChatOnlyTool, isConfirmOnlyTool, isLearningTool, isWebTool, isWorkflowTool, NOTE_FOR_NEXT_RUN, REPORT_SECURITY_FINDING } from './client-tools.ts'
 import { McpToolFailure } from './errors.ts'
 
 /**
@@ -72,6 +75,8 @@ export interface AutomationTurnRef {
   test?: boolean
   /** LRN-3: the automation keeps notes, and this run may write some (a Test may not). */
   keepsNotes?: true
+  /** LRN-4: the run is one of **Improve our skills**, and which of its two answers this is. */
+  learning?: 'reading' | 'proposing'
 }
 
 /** The chat turn a token was issued for (and, for an automation's turn, its run). */
@@ -123,6 +128,9 @@ export function helperToolRefusal(turn: AgentTurnRef | null, tool: string): stri
   return `${tool} is not there for a helper: a helper only reads the project's documents, items and code. Nothing was done. Go on without it, and tell the agent what is missing.`
 }
 
+/** LRN-4: the tool of the other answer of a run of **Improve our skills**. */
+const NOT_YET = { reading: 'propose_improvement', proposing: 'note_learning_patterns' } as const
+
 /** A tool's policy in an automation's turn: what the run set, `deny` for anything else and once the run is gone. */
 export function automationToolPolicy(turn: AgentTurnRef | null, tool: string): AgentPromptToolPolicy | null {
   const a = turn?.automation
@@ -131,6 +139,7 @@ export function automationToolPolicy(turn: AgentTurnRef | null, tool: string): A
   // IMP-10: a weakness has one place to go, whatever the automation may write
   if (tool === REPORT_SECURITY_FINDING) return 'allow'
   if (tool === NOTE_FOR_NEXT_RUN) return a.keepsNotes ? 'allow' : 'deny'
+  if (isLearningTool(tool)) return a.learning && tool !== NOT_YET[a.learning] ? 'allow' : 'deny'
   const policy = Object.hasOwn(a.tools, tool) ? (a.tools[tool] as AgentPromptToolPolicy) : 'deny'
   // RPO-8: never without a person, whatever the run's tools say
   return policy === 'allow' && isConfirmOnlyTool(tool) ? 'confirm' : policy
@@ -152,11 +161,15 @@ function notesRefusal(turn: AgentTurnRef | null, tool: string): string | null {
   return "note_for_next_run keeps notes for an automation's next run, and this chat belongs to no run of an automation that keeps notes. Do not call it."
 }
 
+/** LRN-4: why an answer of anything but a run of **Improve our skills** has none of its tools. */
+export const NOT_LEARNING = 'This tool belongs to the runs of the automation "Improve our skills", and this answer is none of them. Do not call it.'
+const learningRefusal = (turn: AgentTurnRef | null, tool: string): string | null => (isLearningTool(tool) && !turn?.automation ? NOT_LEARNING : null)
+
 /** Whether a turn leaves `tool` out of its list: an automation's (above), one of a long recovery run (RPO-7.2), or the notes of an automation in any other chat (LRN-3); a helper's, all that does more than read (LIV-3). */
-export const turnHidesTool = (turn: AgentTurnRef | null, tool: string): boolean => helperToolRefusal(turn, tool) !== null || automationHidesTool(turn, tool) || Boolean(turn?.recovery && !RECOVERY_TOOLS[turn.recovery.kind].has(tool)) || notesRefusal(turn, tool) !== null
+export const turnHidesTool = (turn: AgentTurnRef | null, tool: string): boolean => helperToolRefusal(turn, tool) !== null || automationHidesTool(turn, tool) || Boolean(turn?.recovery && !RECOVERY_TOOLS[turn.recovery.kind].has(tool)) || notesRefusal(turn, tool) !== null || learningRefusal(turn, tool) !== null
 
 /** Why a turn may not call `tool` now; null: it may. */
-export const turnToolRefusal = (turn: AgentTurnRef | null, tool: string): string | null => helperToolRefusal(turn, tool) ?? automationToolRefusal(turn, tool) ?? recoveryToolRefusal(turn, tool) ?? notesRefusal(turn, tool)
+export const turnToolRefusal = (turn: AgentTurnRef | null, tool: string): string | null => helperToolRefusal(turn, tool) ?? automationToolRefusal(turn, tool) ?? recoveryToolRefusal(turn, tool) ?? notesRefusal(turn, tool) ?? learningRefusal(turn, tool)
 
 /** Where a refused call of an automation's turn is recorded: the turn's organisation (null for any other caller). */
 export const automationRefusalScope = (turn: AgentTurnRef | null): { orgId: string | null; projectId: null } => ({ orgId: turn?.automation || turn?.recovery || turn?.helper ? turn.orgId : null, projectId: null })
@@ -194,6 +207,7 @@ export function automationToolRefusal(turn: AgentTurnRef | null, tool: string): 
   if (isWorkflowTool(tool)) return workflow
   const policy = automationToolPolicy(turn, tool)
   if (policy === 'deny' && tool === NOTE_FOR_NEXT_RUN) return NO_NOTES
+  if (policy === 'deny' && isLearningTool(tool)) return a.learning === 'reading' ? 'The reading is not done: keep what you see with note_learning_patterns. The proposals are written after it.' : a.learning ? 'The reading is done: propose from the patterns in your instructions.' : NOT_LEARNING
   if (policy === 'deny') return `The automation "${a.name}" does not allow ${tool} (its tool settings say Deny). Do not call it; say in your answer what you would have done.`
   return null
 }

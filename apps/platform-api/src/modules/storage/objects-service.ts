@@ -106,6 +106,9 @@ export interface FinishServerUploadInput extends ServerUploadRef {
   workspaceId?: string
   /** SRC-6: whose knowledge files `onInsert` sees. */
   files?: FileReader
+  /** The person the row's transaction is for, and whether a service token acts: what `onInsert` sees is what they see (`OrgTxOptions`). */
+  userId?: string
+  isServiceToken?: boolean
   /**
    * Runs first in the row's transaction, before the quota, which locks the organisation's plan until the end. A lock that others
    * hold while they ask for storage goes here and not into `onInsert`: taken after the plan's, each could wait for the other.
@@ -302,7 +305,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
 
   /** The `ready` row of bytes the server stored (quota checked and counted, audited as `object.uploaded`). */
   const insertStored = async (
-    input: Omit<PutFromServerInput, 'body'> & { id: string; key: string; mediaType: string; personal: boolean; put: Omit<PutResult, 'sha256'> & { sha256: string | null } } & Pick<FinishServerUploadInput, 'files' | 'lock'>,
+    input: Omit<PutFromServerInput, 'body'> & { id: string; key: string; mediaType: string; personal: boolean; put: Omit<PutResult, 'sha256'> & { sha256: string | null } } & Pick<FinishServerUploadInput, 'files' | 'userId' | 'isServiceToken' | 'lock'>,
     onInsert?: (tx: OrgTx, row: ObjectRow) => Promise<void>,
   ): Promise<ObjectRow> => {
     const spec = specOf(input.class)
@@ -343,7 +346,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
         if (onInsert) await onInsert(tx, row)
         return row
       },
-      { name: 'storage.put_from_server', ...(input.files ? { files: input.files } : {}) },
+      { name: 'storage.put_from_server', ...(input.files ? { files: input.files } : {}), ...(input.userId ? { userId: input.userId } : {}), ...(input.isServiceToken ? { isServiceToken: true } : {}) },
     )
   }
 

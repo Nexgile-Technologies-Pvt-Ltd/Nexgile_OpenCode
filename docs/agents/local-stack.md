@@ -35,7 +35,7 @@ Everything listens on `127.0.0.1` only and holds made-up data only.
 
 At each start the command writes the Runtime's settings to `infra/.data/agents-runtime.yaml` and starts `apps/agent-runtime/src/main.ts run --settings` with it. To change a setting, change `runtimeSettings` in `scripts/agents-dev.ts`.
 
-- **The scripted model is the model of both areas**, for the roles `main` and `reserve` that the example package names in its `models.yaml` ([models.md](models.md)). It takes no key and has the price 0. It plays the agents of the examples `packages/adk/examples/returned-goods` and `packages/agent-runtime/examples/refund` with a few rules (`infra/dev/made-up-agents.ts`), so that these examples run from the letter to the refund, and answers every other question with one fixed sentence. A test that needs a model that calls tools brings its own script (`infra/dev/fake-llm.ts --scripted <file>`). The Runtime's own check asks both models. The settings read three values from the environment, which the command gives to the Runtime; for this check any value does, because it opens no database:
+- **The scripted model is the model of both areas**, for the roles `main` and `reserve` that the example package names in its `models.yaml` ([models.md](models.md)). It takes no key and has the price 0. It plays the agents of the examples `packages/adk/examples/returned-goods`, `packages/agent-runtime/examples/refund` and `packages/agent-runtime/examples/helpdesk` with a few rules (`infra/dev/made-up-agents.ts`), so that these examples run from the letter to the refund, and answers every other question with one fixed sentence. A test that needs a model that calls tools brings its own script (`infra/dev/fake-llm.ts --scripted <file>`). The Runtime's own check asks both models. The settings read three values from the environment, which the command gives to the Runtime; for this check any value does, because it opens no database:
 
   ```sh
   AGENTS_DATABASE_URL=postgres://nexgile@127.0.0.1:5443/agent_runtime AGENTS_DATABASE_OWNER_URL=postgres://nexgile@127.0.0.1:5443/agent_runtime AGENTS_CLIENT_SECRET=made-up \
@@ -60,10 +60,22 @@ At each start the command writes the Runtime's settings to `infra/.data/agents-r
 
 | Area | administrator | operator | builder | approver | auditor | Other roles |
 | --- | --- | --- | --- | --- | --- | --- |
-| `finance` | `owner@acme.test`, `admin@acme.test` | `admin@acme.test` | `editor@acme.test`, `member@acme.test` | `owner@acme.test`, `admin@acme.test` | `viewer@acme.test` | `finance-lead`: `owner@acme.test` |
+| `finance` | `owner@acme.test`, `admin@acme.test` | `admin@acme.test` | `editor@acme.test`, `member@acme.test` | `owner@acme.test`, `admin@acme.test` | `viewer@acme.test` | `finance-lead`: `owner@acme.test`. `finance-head`: `admin@acme.test`. `employee`: everybody except `admin@acme.test` |
 | `support` | `owner@globex.test` | `owner@globex.test` | `member@globex.test` | `owner@globex.test` | `viewer@globex.test` | none |
 
 To sign in, open the console at http://127.0.0.1:5182 and pick a person. The Runtime sends the browser to the sign-in page on port 4153 and takes the person back with the roles of the table. The console's address is the `address` of the Runtime's settings, so links in emails lead there, and a change that a page of another address sends is refused. A person of one area gets 404 for the other area. The settings name the client of the sign-in as that one prints it at its start, and its secret reaches the Runtime through the environment of its process, not through the file.
+
+## A help desk to talk with
+
+`packages/agent-runtime/examples/helpdesk` is an agent with which people [talk](conversations.md). It works with Ledgerly below and with a page of rules in its own package, and the scripted model plays it in English and German.
+
+```sh
+bun run agents:dev --detach --features=chat
+bun packages/adk/src/cli/main.ts sign packages/agent-runtime/examples/helpdesk --released-by person:mia@acme.test \
+  --key-file infra/.data/agents-releases.pem --out infra/.data/agents-releases/finance/helpdesk.tar.gz
+```
+
+Ten seconds later it is installed. Sign in to the Console as Adam Admin and activate it under **Agents** of the area Finance. Then ask as Mia Member: "Is inv-1001 paid, and how long can the lamp go back?", "And the other one, inv-1002?", "Please pay inv-1001 back, it came broken".
 
 ## The made-up business systems
 

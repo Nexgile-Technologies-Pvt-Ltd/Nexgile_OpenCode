@@ -5,6 +5,7 @@
  * document page, after SPC-04's Suggestions, so the tabs keep their order; in the browser only, and a hot reload
  * removes the registrations before the module runs again.
  */
+import { ListChecks, ListPlus } from 'lucide-react'
 import { createElement } from 'react'
 import type { Editor } from '@tiptap/core'
 import { registerSpecDocumentAction, registerSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
@@ -48,6 +49,7 @@ if (typeof window !== 'undefined') {
   })
   const removeToolbar = registerSpecDocumentAction({
     id: 'insert-ears',
+    icon: ListChecks,
     labelKey: 'specs.productDocs.insertEars.action',
     placement: 'toolbar',
     place: 'slash',
@@ -59,6 +61,7 @@ if (typeof window !== 'undefined') {
   })
   const removeRequirement = registerSpecDocumentAction({
     id: 'insert-requirement',
+    icon: ListPlus,
     labelKey: 'specs.productDocs.insertRequirement.action',
     placement: 'toolbar',
     place: 'slash',
@@ -73,6 +76,7 @@ if (typeof window !== 'undefined') {
   })
   const removeSelection = registerSpecDocumentAction({
     id: 'insert-ears-selection',
+    icon: ListChecks,
     labelKey: 'specs.productDocs.insertEars.action',
     placement: 'selection',
     place: 'selection',

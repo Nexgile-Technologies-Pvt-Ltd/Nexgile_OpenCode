@@ -907,13 +907,13 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_folders',
     description:
-      "Knowledge folders (KB-2): while off, making, renaming, moving and deleting a folder answer 403 feature_disabled, as do filing a file in a folder (an upload's, a note's or a move's folderId) and the agents' proposals to move knowledge (propose_move answers feature_disabled; applying one answers 403). The folders, the files in them and their folder paths keep showing, and a file can still be taken out of its folder.",
+      "Knowledge folders (KB-2): while off, making, renaming, moving and deleting a folder answer 403 feature_disabled, as do making a page below a page, writing in a folder and every move in the tree (KNW-2), filing a file in a folder (an upload's, a note's or a move's folderId) and the agents' proposals to move knowledge (propose_move answers feature_disabled; applying one answers 403). The folders, the files in them and their folder paths keep showing, and a file can still be taken out of its folder.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-19',
-    gates: { routes: ['specs.knowledge.org.folders.create', 'specs.knowledge.project.folders.create', 'specs.knowledge.folders.update', 'specs.knowledge.folders.delete'] },
-    enforcedIn: 'the route gate of the four folder changes, knowledge/routes.ts (a folderId of an upload, a note or a PATCH), mcp/tools/propose.ts (propose_move of a knowledge file or folder) and specs/agent-chat/proposals.ts (applying one), each per organisation and person',
+    gates: { routes: ['specs.knowledge.org.folders.create', 'specs.knowledge.project.folders.create', 'specs.knowledge.folders.update', 'specs.knowledge.folders.delete', 'specs.knowledge.tree.createPage', 'specs.knowledge.tree.write', 'specs.knowledge.tree.move'] },
+    enforcedIn: 'the route gate of the four folder changes and of pages inside pages (KNW-2), knowledge/routes.ts (a folderId of an upload, a note or a PATCH), mcp/tools/propose.ts (propose_move of a knowledge file or folder) and specs/agent-chat/proposals.ts (applying one), each per organisation and person',
   },
   {
     key: 'specs.knowledge_sources',
@@ -2128,6 +2128,16 @@ export const FLAGS = [
     created: '2026-12-19',
     enforcedIn:
       'mcp/tools/index.ts (tools/list), mcp/tools/feedback-writes.ts (each call), specs/agent-chat/service.ts (applying a feedback proposal), automations/recommended.ts (the list, Add and the update), automations/service.ts (startRun: a run of an automation added from the entry) automations/actions/run.ts (the first message of a run leaves the writes out) and feedback/verdict-work.ts (what a theme is)',
+  },
+  {
+    key: 'specs.skill_learning',
+    description:
+      'The nightly automation Improve our skills (LRN-4): while off it is not listed nor added under Recommended, and its runs are skipped (feature_disabled), so nothing is read and nothing is proposed. The proposals that are there stay readable, and people go on deciding about them.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    enforcedIn: 'automations/recommended.ts (the list, Add and the update), automations/service.ts (startRun: feature_disabled)',
   },
   {
     key: 'specs.skills_library',

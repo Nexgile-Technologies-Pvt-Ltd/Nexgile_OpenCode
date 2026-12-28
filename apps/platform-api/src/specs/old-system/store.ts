@@ -3,7 +3,7 @@
  * has a query for. Whoever changes a system, or starts one of its steps by itself, holds its row.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { OldSystemAutoError } from '@nexgile/platform-client'
+import type { OldSystemAutoError, OldSystemNumbers } from '@nexgile/platform-client'
 import { uuidArray } from '../work-items/rules.ts'
 
 export interface SystemRow {
@@ -208,6 +208,28 @@ export async function newestRunId(tx: OrgTx, projectId: string, repositoryIds: r
   const [row] = await tx.named('specs.old_system.newest_run')<{ id: string }>`
     select id from recovery_runs where org_id = ${tx.orgId} and project_id = ${projectId} and (repository_ids is null or repository_ids && ${uuidArray(repositoryIds)}::uuid[]) order by created_at desc, id desc limit 1`
   return row?.id ?? null
+}
+
+/** What a document of a run still holds as suggestions, of the answer that it was created from. */
+const NOT_ACCEPTED = (tx: OrgTx) => tx.fragment`
+  exists (select 1 from spec_suggestions s where s.org_id = d.org_id and s.document_id = d.document_id and s.status = 'pending' and s.source = 'agent' and s.source_ref->>'agentChatMessageId' = d.message_id::text)`
+
+/** The documents that people created of a run, and that still hold the agent's text as suggestions: how many, and the first. */
+export async function textsToAccept(tx: OrgTx, runId: string | null): Promise<Pick<OldSystemNumbers<'write'>, 'toAccept' | 'firstToAccept'>> {
+  const [row] = await tx.named('specs.old_system.to_accept')<{ kind: 'feature' | 'system_design'; name: string; documents: number }>`
+    select d.kind, own.name, count(*) over ()::int as documents
+    from recovery_documents d join spec_documents own on own.org_id = d.org_id and own.id = d.document_id and own.deleted_at is null and own.retired_at is null
+    where d.org_id = ${tx.orgId} and d.run_id = ${runId}::uuid and ${NOT_ACCEPTED(tx)}
+    order by d.created_at, d.id limit 1`
+  return { toAccept: row?.documents ?? 0, firstToAccept: row ? { kind: row.kind, name: row.name } : null }
+}
+
+/** Whether somebody still has to accept text in a document of a recovery run of the project. */
+export async function hasTextToAccept(tx: OrgTx, projectId: string): Promise<boolean> {
+  const rows = await tx.named('specs.old_system.has_to_accept')`
+    select 1 from recovery_documents d join recovery_runs r on r.org_id = d.org_id and r.id = d.run_id
+    where d.org_id = ${tx.orgId} and r.project_id = ${projectId} and d.document_id is not null and ${NOT_ACCEPTED(tx)} limit 1`
+  return rows.length > 0
 }
 
 /** The sortings that have these repositories. */

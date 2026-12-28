@@ -8,6 +8,7 @@ import { Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
 import {
   addApproval,
+  addConversation,
   addDecision,
   addMemoryEntry,
   addNotices,
@@ -16,6 +17,8 @@ import {
   addQuestionFile,
   addRun,
   addStart,
+  addTurn,
+  answerTurn,
   askWorkers,
   changeRunTags,
   deleteRunRecords,
@@ -45,11 +48,14 @@ import {
   takeFromBudget,
 } from '../../store/index.ts'
 import { CaseIsOpen, cleanUp, type DeletionOptions, deleteOldRecords, deletePersonalData, type ForgettingEngine, setRecordDays } from '../deletion.ts'
+import { TalkTexts } from '../../conversations/texts.ts'
+import { exportCase } from '../case-copy.ts'
 import { exportRecords } from '../export.ts'
 import { findCases, type FoundCase } from '../find.ts'
 import { keepRecords } from '../keeper.ts'
 import { RecordLists } from '../lists.ts'
 import { personText } from '../person-text.ts'
+import { readCaseKey } from '../run-record.ts'
 import { createRecordSigner, createRecordVerifier } from '../signing.ts'
 import { type CheckOptions, verifyArea, verifyRecord } from '../verify.ts'
 import { finished, type RecordWorld, recordWorld, step } from './db.ts'
@@ -114,6 +120,21 @@ async function handedIn(areaId: string, bytes: Uint8Array): Promise<string> {
   return (await files.whenLookedAt(areaId, received.file, 10_000)).id
 }
 
+/** The run answers the next message of the conversation of its case. The first one begins it. */
+async function talk(scope: RunScope, number: number, said: string, answered: string): Promise<void> {
+  const { store } = w.t
+  const { areaId, runId, caseId } = scope
+  const [at, texts] = [w.clock.now(), new TalkTexts(store.objects)]
+  await store.inArea(areaId, async (tx) => {
+    const key = (await readCaseKey(w.keys, tx, scope))!
+    const { releaseId } = (await getRun(tx, runId))!
+    const conversationId = `talk-${caseId}`
+    if (number === 1) await addConversation(tx, { id: conversationId, personId: 'sam', package: 'refunds', agent: 'reader', caseId, firstRunId: runId, releaseId, title: await texts.closeTitle(scope, key, said), beginKey: conversationId, keepMs: 1000 * DAY_MS, at })
+    await addTurn(tx, { conversationId, number, runId, key: `digest ${number}`, body: 'digest', said: await texts.closeSaid(scope, key, { text: said }), at, isNewer: false })
+    await answerTurn(tx, { runId, answered: await texts.closeAnswer(scope, key, { text: answered, sources: [{ number: 1, title: `Letter of ${ADA}`, tool: 'read:get-letter', receipt: 'seen-1' }] }), tokens: 7, at })
+  })
+}
+
 /** A run that is over, with something in every table that holds what a run did. */
 async function fullRun(): Promise<RunScope> {
   const { store } = w.t
@@ -171,6 +192,7 @@ async function fullRun(): Promise<RunScope> {
     await addMemoryEntry(tx, memory!.id, { text: `${ADA} wants letters on paper`, by: { runId, requestKey: 'remember/1' }, at, until: new Date(at.getTime() + 1000 * DAY_MS) }, null)
     await changeRunTags(tx, runId, { add: [`call ${ADA}`], remove: [], by: 'sam', at })
   })
+  await talk(scope, 1, `${ADA} asks`, `${ADA} was told`)
   await end(scope)
   return scope
 }
@@ -197,6 +219,8 @@ const TABLES: Record<string, string> = {
   questions: 'x.run_id = $run',
   trigger_events: 'x.run_id = $run',
   starts: 'x.run_id = $run',
+  conversations: 'x.case_id = $case',
+  conversation_turns: 'x.run_id = $run',
   record_list_runs: 'x.run_id = $run',
   question_files: 'x.question_id in (select id from questions where run_id = $run)',
   files: 'x.run_id = $run',
@@ -343,6 +367,7 @@ describe('the personal data of a case', () => {
     expect(rows.worker_calls).toEqual([])
     expect(rows.agent_memory_entries).toEqual([])
     expect(rows.run_tags).toEqual([])
+    expect([rows.conversations, rows.conversation_turns]).toEqual([[], []])
     const files = await filesWith('Ada')
     expect(files.filter((file) => file.includes(scope.runId))).toEqual([])
     expect(await readdir(join(w.t.folder, 'finance', 'runs'))).toEqual([other.runId])
@@ -380,7 +405,7 @@ describe('the personal data of a case', () => {
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'worker_calls', 'agent_memory_entries', 'run_tags'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'worker_calls', 'agent_memory_entries', 'run_tags', 'conversations', 'conversation_turns'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>
@@ -417,6 +442,33 @@ describe('the personal data of a case', () => {
         return rows[table]!.some((row) => JSON.stringify((JSON.parse(row) as Record<string, unknown>)[column] ?? null).includes('MARK'))
       })
       expect(left).toEqual([])
+    }
+  })
+
+  test('is found where somebody said it in a conversation, and the copy of the case has every word', async () => {
+    // another one, in which nobody of them is
+    await fullRun()
+    const run = await w.newRun()
+    await w.record.append(finished(run, 'read', null))
+    await talk(run, 1, 'My neighbour Bo Lamont asks', 'Cy Lamont knows')
+    await end(run)
+    const found: FoundCase[] = []
+    const look = (...words: string[]) => findCases(options, 'finance', words.map(personText), { found: (one) => void found.push(one), notRead: () => {} })
+    await look('Bo Lamont')
+    await look('Cy Lamont')
+    const row = { in: 'row', runId: run.runId } as const
+    expect(found.map(({ caseId, places }) => [caseId, places])).toEqual([[run.caseId, [{ ...row, what: 'title', name: `talk-${run.caseId}` }, { ...row, what: 'message', name: '1' }]], [run.caseId, [{ ...row, what: 'reply', name: '1' }]]])
+
+    const lines: string[] = []
+    await exportCase(options, run, (line) => void lines.push(line))
+    expect(lines.map((line) => JSON.parse(line) as { kind: string }).filter(({ kind }) => kind === 'message')).toMatchObject([
+      { by: 'person', person: 'sam', number: 1, text: 'My neighbour Bo Lamont asks', title: 'My neighbour Bo Lamont asks', sources: [], conversation: `talk-${run.caseId}` }, { by: 'agent', text: 'Cy Lamont knows', sources: [{ title: `Letter of ${ADA}` }] },
+    ])
+    // whoever has no keys, or may not read everything, gets none of it
+    for (const more of [{}, { keys: w.keys, leftOut: () => Promise.resolve(() => false) }]) {
+      const others: string[] = []
+      await exportRecords({ store: w.t.store, ...more }, { areaId: 'finance' }, (line) => void others.push(line))
+      expect(others.filter((line) => line.includes('"kind":"message"') || line.includes('Lamont'))).toEqual([])
     }
   })
 
@@ -592,6 +644,31 @@ describe('the time that records stay', () => {
     expect((await keep()).deletedRuns).toBe(1)
     expect((await w.record.read({ ...second, after: 0, limit: 1 }))[0]!.event).toMatchObject({ output: ADA })
     expect((await verifyArea(check, 'finance')).problems).toEqual([])
+  })
+
+  test('what was said goes with the record of the run that answered it, and the conversation with the last of them', async () => {
+    await setDays(30)
+    const first = await fullRun()
+    const releaseId = (await w.t.store.inArea('finance', (tx) => getRun(tx, first.runId)))!.releaseId
+    const second = { ...first, runId: 'second' }
+    w.clock.at = Date.now() - 20 * DAY_MS
+    await w.t.store.inArea('finance', (tx) => addRun(tx, { id: 'second', caseId: first.caseId, releaseId, package: 'refunds', workflow: 'refund', state: 'running', startedBy: { kind: 'person', id: 'sam' }, input: { inline: 1 }, at: w.clock.now() }))
+    await w.record.append(finished(second, 'read', null))
+    await talk(second, 2, 'And the other one?', 'Yes.')
+    await end(second)
+    const left = async () => [(await w.sql`select title is null as untitled from conversations`).map((row: { untitled: boolean }) => row.untitled), (await w.sql`select number from conversation_turns`).map((row: { number: number }) => row.number)]
+    expect(await left()).toEqual([[false], [1, 2]])
+    w.clock.at = Date.now()
+    expect((await keep()).deletedRuns).toBe(1)
+    // its title was the first message
+    expect(await left()).toEqual([[true], [2]])
+    await w.sql`update runs set ended_at = ended_at - interval '15 days'`
+    await setDays(10)
+    // a shorter time holds after a week
+    await w.sql`update area_events set at = at - interval '8 days'`
+    await w.sql`update area_events set stored_at = stored_at - interval '8 days'`
+    expect((await keep()).deletedRuns).toBe(1)
+    expect(await left()).toEqual([[], []])
   })
 
   /** One transaction with the rights of the program, not those of the owner. */

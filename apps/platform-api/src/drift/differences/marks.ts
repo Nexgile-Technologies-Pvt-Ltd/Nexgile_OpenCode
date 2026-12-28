@@ -8,9 +8,10 @@
  *   resolved with a sentence that says so. A difference that is opened again opens its threads again. A thread that a person
  *   resolved by hand stays resolved until then.
  * - **What it says**: which other side says something else, and what the code says, in words made here, never by an agent; the
- *   question; the link. Its other place is the code or the other document, which whoever reads it sees by their own rights. Where the
+ *   question; the link. It is written again when the other side says something else since, or stands in other lines, unless a person
+ *   changed it. Its other place is the code or the other document, which whoever reads it sees by their own rights. Where the
  *   organisation lets people see code by their own access at the Git host (BRN-4), nothing of the code is in it.
- * - **When**: the job `drift.differences.marks`, queued with every change of a difference's state (states.ts) and when it gets one more passage. It
+ * - **When**: the job `drift.differences.marks`, queued with every change of a difference's state (states.ts) and of what its places say. It
  *   reads the difference as it is then, and one passage has one thread (`drift_difference_places.thread_id`), however often it runs.
  *   While the kill switch is off no mark is written or opened again; those that have nothing to say any more are resolved.
  * - **Who**: the person whose run or chat found it, else who looks after it, else an Admin of the project: the first of them who
@@ -18,6 +19,7 @@
  *
  * Log: `drift.differences.marked` with counts, `drift.differences.mark_left_out` with a code; never a question, a quote or a path.
  */
+import { isDeepStrictEqual } from 'node:util'
 import type { OrgTx } from '@nexgile/db'
 import { COMMENT_LIMITS, type CommentAnchor, type DifferenceState } from '@nexgile/platform-client'
 import { sidesAgree } from '@nexgile/spec-model/differences'
@@ -27,7 +29,7 @@ import { firstFoundForm, quoteForms } from '../../mcp/tools/quote-forms.ts'
 import { orgGitSettings } from '../../modules/git/git-settings.ts'
 import { documentAccess, readOnlyRow } from '../../specs/authz.ts'
 import type { StoredPlace } from '../../specs/comment-kinds.ts'
-import { anchorOf, checkBody, insertThread, reopenAnsweredThread, resolveAnsweredThread, type CommentActor, type CommentsEnv } from '../../specs/comments.ts'
+import { anchorOf, checkBody, insertThread, renewFirstComment, reopenAnsweredThread, resolveAnsweredThread, type CommentActor, type CommentsEnv } from '../../specs/comments.ts'
 import { adminsOf } from '../../specs/urgent-fixes/pull-request.ts'
 import { codeSpan } from '../summary.ts'
 import { differenceUrl } from './address.ts'
@@ -49,6 +51,9 @@ interface Marked extends PlaceRow {
   threadId: string | null
   isOpen: boolean | null
   createdBy: string | null
+  /** What the mark says, and its other place. */
+  body: string | null
+  other: StoredPlace | null
 }
 
 interface ToMark extends Pick<DifferenceRow, 'id' | 'projectId' | 'number' | 'question' | 'state' | 'beforeMerge' | 'endedWhy' | 'decidedBy' | 'responsibleId'> {
@@ -108,10 +113,10 @@ async function readToMark(tx: OrgTx, publicUrl: string, id: string): Promise<ToM
     from drift_differences d join spec_projects p on p.org_id = d.org_id and p.id = d.project_id and p.archived_at is null join organizations o on o.id = d.org_id
     where d.org_id = ${tx.orgId} and d.id = ${id} and not ${readOnlyRow(tx)}`
   if (!d) return null
-  const threads = await tx.named('drift.differences.marks_of')<{ position: number; threadId: string; isOpen: boolean; createdBy: string | null }>`
-    select x.position, t.id as "threadId", t.status = 'open' as "isOpen", t.created_by as "createdBy" from drift_difference_places x join spec_comment_threads t on t.org_id = x.org_id and t.id = x.thread_id
+  const threads = await tx.named('drift.differences.marks_of')<{ position: number; threadId: string; isOpen: boolean; createdBy: string | null; body: string | null; other: StoredPlace | null }>`
+    select x.position, t.id as "threadId", t.status = 'open' as "isOpen", t.created_by as "createdBy", t.other, (select c.body from spec_comments c where c.org_id = t.org_id and c.thread_id = t.id order by c.seq limit 1) as body from drift_difference_places x join spec_comment_threads t on t.org_id = x.org_id and t.id = x.thread_id
     where x.org_id = ${tx.orgId} and x.difference_id = ${id}`
-  const places = ((await placesOf(tx, [id])).get(id) ?? []).map((p): Marked => ({ ...p, threadId: null, isOpen: null, createdBy: null, ...threads.find((t) => t.position === p.position) }))
+  const places = ((await placesOf(tx, [id])).get(id) ?? []).map((p): Marked => ({ ...p, threadId: null, isOpen: null, createdBy: null, body: null, other: null, ...threads.find((t) => t.position === p.position) }))
   const isHidden = (await orgGitSettings(tx)).agentReadsPersonAccess
   const names = isHidden
     ? []
@@ -124,11 +129,14 @@ async function readToMark(tx: OrgTx, publicUrl: string, id: string): Promise<ToM
 /** Whether the document of `place` may have to change, so that it has a mark. */
 const wantsMark = (d: ToMark, place: PlaceRow) => mayHaveToChange(d.state) && !d.beforeMerge && place.documentId !== null && place.goneAt === null && place.says !== null
 
-/** The places that say something else than `place`; all others when that cannot be told. */
+/**
+ * The places that say something else than `place`. When none is known to, those of which it cannot be told; when none of these is there any
+ * more, those that are gone; and all of them when all say the same, which a check found to differ in another way.
+ */
 function othersOf(d: ToMark, place: PlaceRow): PlaceRow[] {
-  const rest = d.places.filter((p) => p.position !== place.position && p.goneAt === null)
-  const differ = rest.filter((p) => sidesAgree([place, p]) === false)
-  return differ.length > 0 ? differ : rest
+  const all = d.places.filter((p) => p.position !== place.position).map((p) => ({ p, agrees: sidesAgree([place, p]), isThere: p.goneAt === null }))
+  const choices = [all.filter((o) => o.isThere && o.agrees === false), all.filter((o) => o.isThere && o.agrees === null), all.filter((o) => !o.isThere && o.agrees !== true), all.filter((o) => o.isThere)]
+  return (choices.find((o) => o.length > 0) ?? all).map((o) => o.p)
 }
 
 function otherPlace(others: readonly PlaceRow[], repositories: ToMark['repositories']): StoredPlace | null {
@@ -166,6 +174,15 @@ async function anchorFor(env: CommentsEnv, orgId: string, place: PlaceRow): Prom
   return { type: 'document' }
 }
 
+/** What an open mark has to say now, when that is something else than it says. Another commit alone is nothing new, and neither is code that nobody can find: the words from before stand. */
+function newWords(d: ToMark, place: Marked): { body: string; other: StoredPlace | null } | null {
+  const others = othersOf(d, place)
+  if (!others.some((o) => o.goneAt === null)) return null
+  const [body, other] = [markText(d, place, others, d.repositories !== null), otherPlace(others, d.repositories)]
+  const withoutCommit = (text: string) => text.replace(/^Source: commit [0-9a-f]{7}, /m, '')
+  return withoutCommit(body) === withoutCommit(place.body ?? '') && isDeepStrictEqual(other, place.other) ? null : { body, other }
+}
+
 async function writeMark(env: MarksEnv, orgId: string, d: ToMark, place: Marked, by: string | null): Promise<boolean> {
   const { db } = env.differences
   const documentId = place.documentId!
@@ -195,13 +212,14 @@ async function writeMark(env: MarksEnv, orgId: string, d: ToMark, place: Marked,
 
 export interface MarksKept {
   written: number
+  renewed: number
   resolved: number
   reopened: number
 }
 
 /** Brings the marks of a difference to how it stands now. Any number of times. `isReopened`: it was opened again, and its threads with it; `by`: whose change it is. */
 export async function keepMarks(env: MarksEnv, orgId: string, differenceId: string, opts: { isReopened?: boolean; by?: string | null } = {}): Promise<MarksKept> {
-  const out: MarksKept = { written: 0, resolved: 0, reopened: 0 }
+  const out: MarksKept = { written: 0, renewed: 0, resolved: 0, reopened: 0 }
   const { db, logger } = env.differences
   const isOn = env.differences.enabled(orgId)
   const d = await db.withOrg(orgId, (tx) => readToMark(tx, env.publicUrl, differenceId), { name: 'drift.differences.to_mark' })
@@ -221,15 +239,21 @@ export async function keepMarks(env: MarksEnv, orgId: string, differenceId: stri
       const thread = { threadId: p.threadId, documentId: p.documentId }
       if (!actor) continue
       const opts2 = { userId: actor.userId, name: DIFFERENCES_MARKS_JOB }
+      const isOpenAgain = !p.isOpen && wants && isOn && Boolean(opts.isReopened) && (await db.withOrg(orgId, (tx) => reopenAnsweredThread(quiet, tx, actor, { ...thread, note: 'The sides say different things again.' }), opts2))
+      if (isOpenAgain) out.reopened++
       if (p.isOpen && !wants && (await db.withOrg(orgId, (tx) => resolveAnsweredThread(quiet, tx, actor, { ...thread, note: settledNote(d) }), opts2))) out.resolved++
-      else if (!p.isOpen && wants && isOn && opts.isReopened && (await db.withOrg(orgId, (tx) => reopenAnsweredThread(quiet, tx, actor, { ...thread, note: 'The sides say different things again.' }), opts2))) out.reopened++
+      const words = wants && isOn && (p.isOpen || isOpenAgain) ? newWords(d, p) : null
+      if (words) {
+        checkBody(env.comments, words.body, { document_id: p.documentId })
+        if (await db.withOrg(orgId, (tx) => renewFirstComment(quiet, tx, actor, { ...thread, ...words }), opts2)) out.renewed++
+      }
     } catch (err) {
       // a full document, words that a comment may not hold, a document that went meanwhile: the others are written all the same
       if (!(err instanceof ApiError) || !['limit_reached', 'secret_in_comment', 'validation_failed', 'not_found', 'personal_data_refused'].includes(err.code)) throw err
       logger.warn('A document has no mark of a difference', { event: 'drift.differences.mark_left_out', org_id: orgId, difference_id: d.id, document_id: p.documentId, error_code: err.code })
     }
   }
-  if (out.written + out.resolved + out.reopened > 0) logger.info('The marks of a difference were brought up to date', { event: 'drift.differences.marked', org_id: orgId, project_id: d.projectId, difference_id: d.id, ...out })
+  if (out.written + out.renewed + out.resolved + out.reopened > 0) logger.info('The marks of a difference were brought up to date', { event: 'drift.differences.marked', org_id: orgId, project_id: d.projectId, difference_id: d.id, ...out })
   return out
 }
 

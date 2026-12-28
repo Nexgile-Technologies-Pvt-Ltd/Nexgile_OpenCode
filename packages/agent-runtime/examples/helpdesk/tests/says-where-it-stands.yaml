@@ -1,0 +1,13 @@
+id: says-where-it-stands
+title: The agent alone books nothing by itself
+agent: refunds
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "120.00", description: Lamp }]
+input: {}
+expect:
+  state: done
+  actions:
+    - { action: book-refund, times: 0 }
+    - { action: book-large-refund, times: 0 }

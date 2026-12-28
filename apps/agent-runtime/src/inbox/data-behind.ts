@@ -8,7 +8,7 @@ import { namesOfIds, placesOfReceipts, type PersonInArea, type ReceiptPlace } fr
 import { z } from 'zod'
 import { Time } from '../http/fields.ts'
 import type { Runtime } from '../runtime.ts'
-import { othersDataOf } from '../runs/others-data.ts'
+import { othersReadsOf } from '../runs/others-data.ts'
 
 /** How many answers one approval shows, and how much text all of them together have. The run has everything. */
 export const MOST_SEEN = 30
@@ -46,7 +46,7 @@ export async function dataBehind(runtime: Runtime, areaId: string, runId: string
   const { store, record } = runtime
   const wanted = [...new Set(receipts.map(readOf))]
   const places = await store.inArea(areaId, (tx) => placesOfReceipts(tx, runId, wanted), 'inbox.data')
-  const others = await othersDataOf(runtime, areaId, runId, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') })
+  const others = await othersReadsOf(runtime, areaId, runId, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') })
   // One question for each run, however many events are wanted of it
   const eventsAt = async (some: readonly ReceiptPlace[], number: 'asked' | 'done', most = MOST_BYTES) => {
     const numbers = new Map<string, number[]>()

@@ -1,6 +1,6 @@
 /** What the connector says to Oracle, MySQL and MariaDB, without one of them. What they answer is tried in the files that end in `.container.ts`. */
-import { describe, expect, test } from 'bun:test'
-import type { AccountReport, Question } from '../driver.ts'
+import { describe, expect, spyOn, test } from 'bun:test'
+import type { AccountReport, Question, Session } from '../driver.ts'
 import { ownCertificateFailure, SqlFailure } from '../failure.ts'
 import { fitting } from '../fit.ts'
 import { mysqlDialect, mysqlWords } from '../mysql.ts'
@@ -9,6 +9,7 @@ import { checkNames, queryText, tableText, type Dialect, type TableColumn } from
 import { secretOf, secretsIn } from '../secret.ts'
 import { settingsProblem, SqlSettingsSchema, type SqlSettings } from '../settings.ts'
 import { howToRead, refusalOf, SYSTEMS, systemOf } from '../systems.ts'
+import { testConnection, type ConnectionTest } from '../test.ts'
 import { checkWords, type Words } from '../words.ts'
 
 const ATTACK = `x' or 1=1 --`
@@ -195,4 +196,36 @@ test('a value fits its column or is refused, and none becomes another one', () =
   expect(fits('time', '24:00')).toStartWith('only times of the day')
   expect(fits('binary', 'abc')).toStartWith('only files')
   expect(fits('text', ATTACK)).toBe(ATTACK)
+})
+
+describe('the test of a connection', () => {
+  /** A server that takes a connection, and an account of which the rights say nothing. */
+  async function tested(session: Partial<Session>): Promise<ConnectionTest> {
+    using server = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } })
+    const settings = SqlSettingsSchema.parse({ system: 'mysql', host: '127.0.0.1', port: server.port, database: 'sales', user: 'reads', tls: 'off' })
+    const report: AccountReport = { version: 'MySQL 8.4.0', refusal: null, canChange: null, warnings: [] }
+    const opened = spyOn(SYSTEMS.mysql, 'open').mockResolvedValue({ inspect: async () => report, tryToWrite: async () => false, destroy() {}, ...session } as unknown as Session)
+    const reader = spyOn(SYSTEMS.mysql, 'reader').mockReturnValue({ list: async () => [{ readable: true }] } as unknown as ReturnType<typeof SYSTEMS.mysql.reader>)
+    try {
+      return await testConnection(settings, { password: 'made-up' })
+    } finally {
+      opened.mockRestore()
+      reader.mockRestore()
+    }
+  }
+  const last = ({ ok, steps }: ConnectionTest) => ({ ok, ...steps.at(-1)! })
+
+  test('believes the try to write more than the list of rights', async () => {
+    const names: string[] = []
+    expect(last(await tested({}))).toMatchObject({ ok: true, question: 'no_write', state: 'yes' })
+    const could = last(await tested({ tryToWrite: async (name) => { names.push(name); return true } }))
+    expect(could).toMatchObject({ ok: false, question: 'no_write', state: 'no', code: 'too_many_rights' })
+    expect(could.message).toMatch(/it could make the table nexgile_write_test_[0-9a-f]{8}, which was taken away again.*Make an account that can only read/s)
+    expect(could.message).toContain(names[0]!)
+  })
+
+  test('does not say yes when nobody knows whether it could write', async () => {
+    const lost = last(await tested({ tryToWrite: async () => { throw new SqlFailure('not_known', 'connection_lost', 'The connection to the database ended before the answer came.', true) } }))
+    expect(lost).toMatchObject({ ok: false, question: 'no_write', state: 'no', code: 'connection_lost' })
+  })
 })

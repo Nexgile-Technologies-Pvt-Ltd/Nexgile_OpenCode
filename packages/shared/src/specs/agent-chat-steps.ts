@@ -78,6 +78,7 @@ export const SPEC_AGENT_STEP_TOOLS: Readonly<Record<string, StepTool>> = {
   list_done_work_items: look('the finished work items'),
   get_work_item: read('a work item'),
   read_shared_chats: tool('read', 'Reading the chats shared on', 'Read the chats shared on', 'a work item'),
+  read_learning_places: tool('read', 'Reading', 'Read', 'where people corrected the agents'),
   list_knowledge_folders: look('the knowledge folders'),
   read_knowledge_outline: tool('read', 'Reading the outline of', 'Read the outline of', 'a knowledge file'),
   read_knowledge_file: read('a knowledge file'),
@@ -187,6 +188,8 @@ export const SPEC_AGENT_STEP_TOOLS: Readonly<Record<string, StepTool>> = {
   create_knowledge_note: tool('write', 'Writing', 'Wrote', 'a knowledge note'),
   create_feedback_theme: tool('write', 'Creating', 'Created', 'a feedback theme'),
   note_for_next_run: tool('write', 'Writing', 'Wrote', 'a note for the next run'),
+  note_learning_patterns: tool('write', 'Noting', 'Noted', 'what people corrected again and again'),
+  propose_improvement: tool('write', 'Proposing', 'Proposed', 'a better skill'),
   get_workflow_state: tool('other', 'Looking up', 'Looked up', 'how far the work is'),
   set_workflow_state: tool('other', 'Saving', 'Saved', 'how far the work is'),
   // the person

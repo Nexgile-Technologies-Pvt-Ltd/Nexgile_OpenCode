@@ -56,7 +56,7 @@ import { TableMenu } from './tables/TableMenu'
 import { DocumentOpenFailed, EditorBoundary } from './EditorBoundary'
 import { markSyncedPaint, measureInputToPaint, specEditorPerf } from './editor-perf'
 import { specPageExtensions } from './extensions'
-import { MODE_LABEL_KEYS, ModePicker } from './ModePicker'
+import { MODE_LABEL_KEYS, ModePicker, shortcutText } from './ModePicker'
 import { availableModes, defaultMode, editingWithheldBecause, modeOfShortcut, nextMode, rememberedMode, rememberMode, usableModes, type ModeFacts } from './modes'
 import { Outline } from './Outline'
 import { PresenceBar } from './PresenceBar'
@@ -496,9 +496,11 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     <div className="flex min-w-0 flex-col gap-3" data-spec-editor={documentInfo.kind} data-editor-mode={mode}>
       {bar && (
         <InFrame part="bar">
-          <BarWithPeople bar={{ ...bar, fact: [bar.fact, mode === 'editing' ? null : t(MODE_LABEL_KEYS[mode])].filter(Boolean).join(', ') }} ctx={ctx} provider={collab.provider} generation={collab.generation} user={user} />
+          <BarWithPeople bar={bar} ctx={ctx} provider={collab.provider} generation={collab.generation} user={user} />
         </InFrame>
       )}
+      {/* Editing is what everybody expects of a text; that it is something else has to be seen before somebody types */}
+      <InFrame part="phases">{mode !== 'editing' && <span className="frame-mode" title={t('specs.editor.mode.shortcut', { shortcut: shortcutText(mode, mac) })} data-frame-mode={mode}>{t(MODE_LABEL_KEYS[mode])}</span>}</InFrame>
       <TextMenu
         ctx={ctx}
         options={options}

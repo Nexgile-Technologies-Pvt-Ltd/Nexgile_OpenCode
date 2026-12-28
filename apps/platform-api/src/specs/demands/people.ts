@@ -15,6 +15,7 @@ import { ApiError } from '../../http/errors.ts'
 import { knowledgeActionsIn, knowledgeFileScope } from '../../knowledge/authz.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { projectPeople } from '../approvals.ts'
+import { notifyRightsChanged } from '../collab/rights.ts'
 import { findOrgKnowledgeProject } from '../org-knowledge-project.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { DemandsRefused } from './source.ts'
@@ -63,6 +64,8 @@ async function limit(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, list
   }
   const before = await peopleOf(tx, lists.filter((l) => l.isLimited).map((l) => l.id))
   await tx.named('specs.demands.limit')`select limit_demand_lists(${uuids(lists.map((l) => l.id))}::uuid[], ${people === null ? null : uuids(people)}::uuid[], ${actor.userId}::uuid, ${at}::timestamptz)`
+  // the notes a list is read from may be open in the editor, and so may the pages below them (KNW-2)
+  for (const projectId of new Set(lists.map((l) => l.projectId))) await notifyRightsChanged(tx, projectId)
   for (const { id, projectId, isNew } of lists) {
     if (isNew) continue
     const were = (before.get(id) ?? []).map((p) => p.userId)

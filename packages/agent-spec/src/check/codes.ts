@@ -318,6 +318,11 @@ export const CODES = codes({
     says: 'People can talk with an agent, and it or a helper of it can use an action that has neither a limit nor an approval.',
     why: 'In a workflow the steps decide when an action comes. In a conversation only the words of a person and of a model do, so nothing would hold a mistake up, or somebody who talks the agent into it.',
   },
+  CHAT_WITHOUT_RIGHT: {
+    group: 'chats', severity: 'warning',
+    says: 'People can talk with an agent, and no policy allows them one of its tools.',
+    why: 'In a conversation the agent works for the person, so it never does more than the person may. The policies are asked about both, and the Runtime refuses the tool when they allow it only to the agent.',
+  },
   CHAT_WITHOUT_INPUT: {
     group: 'chats', severity: 'error',
     says: 'People can talk with an agent whose memory, or that of a helper, is about a field of its input.',

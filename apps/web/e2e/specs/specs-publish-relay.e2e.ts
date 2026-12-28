@@ -16,6 +16,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { gotoReady } from '../support/load.ts'
 import { en } from '../support/session-checks.ts'
 import { Plant, turnRelaysOn, type Started } from './support/company-plant.ts'
+import { approvedNotice, chooseMode } from './support/document-actions.ts'
 import { caretAtEndOf, editorSpec, seedDocument, SPEC_NAME, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openSpec, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -143,8 +144,8 @@ test('an Owner adds a space that only the relay reaches; approved requirements b
       await plant.ask({ do: 'away', is: true })
       const client = clientOf(team)
       await client.call('specs.phases.reopen', { params: { orgId: team.orgId, specId: target.spec.id, phase: 'requirements' }, body: { reason: 'The limit changes' } })
-      await expect(page.locator('[data-approved-banner]')).toHaveCount(0)
-      await page.locator('[data-mode-picker] [data-mode="editing"]').click()
+      await expect(approvedNotice(page)).toHaveCount(0)
+      await chooseMode(page, 'editing')
       await expect(page.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'editing')
       await caretAtEndOf(page, 'ask for the card number.')
       await page.keyboard.type(' Cards of all banks.')

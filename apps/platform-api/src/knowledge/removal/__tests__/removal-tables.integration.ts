@@ -93,7 +93,7 @@ const HOLDS_NONE: Record<string, string> = {
   'settings and names that people choose': `knowledge_labels knowledge_label_settings spec_project_variants approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
     org_slugs org_word_templates old_spec_plans code_sorts old_systems organizations plans platform_settings design_standard_settings feedback_forms feedback_senders repository_templates spec_project_phases spec_work_item_statuses work_item_labels spec_saved_views parity_records
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links plan_tickets plan_ticket_runs code_imports demand_lists workspaces spec_document_files
-    spec_folders spec_folder_items project_places feature_place_states project_topic_checks knowledge_connection_tools publish_targets publish_projects spec_publications spec_code_owner_people`,
+    spec_folders spec_folder_items spec_put_offs project_places feature_place_states project_topic_checks knowledge_connection_tools publish_targets publish_projects spec_publications spec_code_owner_people`,
   'keys and secrets, encrypted': `connected_system_people connected_system_sign_ins tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
   'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events abuse_signals subprocessor_notices`,
   'what happened, by ids and codes': `activity_events spec_agent_chat_steps audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events
@@ -427,6 +427,9 @@ describe('what the report reads', () => {
     automation_note_changes: 'state',
     spec_projects: 'key visibility settings drift_checks drift_conclusion_on_difference kind release_policy standards_kinds places_word scope_settings',
     spec_design_categories: '',
+    // ids, times and numbers alone in `seen`, `evidence`, `places` and `counts`
+    skill_proposals: 'kind state seen evidence',
+    skill_learning_runs: 'stage places counts',
     repository_creations: 'template_name full_name host_group_id state',
     handover_things: 'kind object_id state from_name',
     library_skills: 'state target',

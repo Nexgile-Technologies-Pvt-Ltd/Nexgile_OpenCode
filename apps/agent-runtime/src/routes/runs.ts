@@ -19,7 +19,7 @@ import type { Runtime } from '../runtime.ts'
 import { asksMore, FINDER, finderOf, STARTS, STATES } from '../runs/finder.ts'
 import { goingOn } from '../runs/go-on.ts'
 import { maySeeValues, readerOf, runsOf, seesAllRuns } from '../runs/may-see.ts'
-import { othersDataOf, ownDataOf } from '../runs/others-data.ts'
+import { othersDataOf, ownDataOf, talkerOf } from '../runs/others-data.ts'
 import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
 import { packageOf } from '../runs/packages.ts'
 import { EVENTS_PAGE, Told, toldOf, WHOLE_EVENT } from '../runs/told.ts'
@@ -100,6 +100,14 @@ async function described(tx: AreaTx, runs: readonly RunSummary[], seesValues: bo
     const name = startedBy.kind === 'person' ? names.people[startedBy.id] : startedBy.kind === 'api' ? names.keys[startedBy.id] : undefined
     return { id, ...runNames(run), package: pack, workflow, state, startedBy: { ...startedBy, name: name ?? null }, isTest, createdAt, endedAt, deadlineAt, costUsd, waitsFor: (byRun.get(id) ?? []).flatMap((wait) => whom(wait, names.people, seesValues)), door: doors.get(id) ?? null }
   })
+}
+
+async function valuesFor(runtime: Runtime, area: string, runId: string, caller: Caller): Promise<'shown' | 'conversation' | 'own' | 'own_conversation' | 'hidden'> {
+  const { person } = readerOf(caller, area)
+  const talker = await talkerOf(runtime, area, runId)
+  if (maySeeValues(caller, area)) return talker === null || talker === person ? 'shown' : 'conversation'
+  if (!(await ownDataOf(runtime, area, runId, person))) return 'hidden'
+  return talker === person ? 'own_conversation' : 'own'
 }
 
 /** The stand-in is asked beside the role, not in its place. */
@@ -226,8 +234,11 @@ export const runRoutes = [
       /** How many were written, also when the record is deleted. */
       events: z.int(),
       lastEventAt: Time.nullable(),
-      /** `own`: the run works in the name of the caller, who reads what they have started it with, what was read with their own access, and how it ended. */
-      values: z.enum(['shown', 'own', 'hidden', 'deleted']),
+      /**
+       * `conversation`: it belongs to the conversation of another person with an agent, who alone reads what was said. `own_conversation`: to one of
+       * the caller, who reads the same as with `own`. `own`: the run works in the name of the caller, who reads what they have started it with, what was read with their own access, and how it ended.
+       */
+      values: z.enum(['shown', 'own', 'own_conversation', 'hidden', 'conversation', 'deleted']),
       /** The time for which the area keeps its records is over: the events are gone. */
       recordDeleted: z.boolean(),
       /** It decided about a person, is over, and the caller may read its decision record. */
@@ -259,7 +270,7 @@ export const runRoutes = [
         ...(await goingOn(runtime, area, run)),
         events: facts.events,
         lastEventAt: facts.lastEventAt,
-        values: facts.valuesDeleted ? ('deleted' as const) : maySeeValues(caller, area) ? ('shown' as const) : (await ownDataOf(runtime, area, run.id, readerOf(caller, area).person)) ? ('own' as const) : ('hidden' as const),
+        values: facts.valuesDeleted ? ('deleted' as const) : await valuesFor(runtime, area, run.id, caller),
         recordDeleted: facts.recordDeleted,
         hasDecisionRecord: await hasDecisionRecord(runtime, pack, run, facts, caller, area),
         names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,

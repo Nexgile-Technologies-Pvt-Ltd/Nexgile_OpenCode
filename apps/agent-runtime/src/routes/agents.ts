@@ -200,7 +200,7 @@ export const agentRoutes = [
       const { agent, pkg, askedBy } = one
       const since = new Date(runtime.clock.now().getTime() - ACTIONS_OF_DAYS * DAY_MS)
       const actions = await runtime.store.inArea(area, (tx) => listAgentActions(tx, { package: params.package, id: agent.id }, { since, limit: MOST_ACTIONS }), 'agents.actions')
-      const model = runtime.settings.models.areas[area]?.[agent.model]
+      const model = runtime.areaSettings.of(area, 'models')[agent.model]
       return {
         day: overview.day, timeZone: overview.timeZone, openRuns: overview.openRuns,
         agent: {

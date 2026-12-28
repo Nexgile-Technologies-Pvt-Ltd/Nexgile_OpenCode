@@ -12,7 +12,8 @@ import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import { StoredJournal } from '@nexgile/agent-runtime/runs'
 import { listAreas, type Store } from '@nexgile/agent-runtime/store'
-import { DOOR_REQUESTS_PER_MINUTE, DoorLimit } from './door-limit.ts'
+import type { AreaSettingsNow } from './area-settings/kinds.ts'
+import { DoorLimit } from './door-limit.ts'
 import { HttpError } from './http/errors.ts'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
@@ -22,7 +23,8 @@ import { VERSION } from './version.ts'
 const LOOK_EVERY_MS = 60_000
 
 export interface DoorBase {
-  settings: Pick<Settings, 'areas' | 'encryptionKeys'>
+  settings: Pick<Settings, 'encryptionKeys'>
+  areaSettings: AreaSettingsNow
   store: Store
   record: StoredRunRecord
   gateway: ActionGateway
@@ -39,16 +41,15 @@ export interface DoorInProgram {
   part: Part
 }
 
-export function createDoor({ settings, store, record, gateway, approvals, releases, hidesInName, clock, log }: DoorBase): DoorInProgram {
+export function createDoor({ settings, areaSettings, store, record, gateway, approvals, releases, hidesInName, clock, log }: DoorBase): DoorInProgram {
   const journal = new StoredJournal({ store, record, clock })
   const stored = createStoredDoor({ store, gateway, approvals, journal, releases, keys: settings.encryptionKeys, hidesInName, clock })
   // the words of an error can hold what a request said: the log gets its name and its words as every other error of the program
   const handler = createDoorHandler(stored.door, { version: VERSION, onError: (err) => log.warn('door_error', errorWords(err)) })
   const limit = new DoorLimit(clock)
-  const mostOf = new Map(settings.areas.map((area) => [area.id, area.doorRequestsPerMinute]))
   const door: DoorHandler = {
     async fetch(request, agent) {
-      const most = mostOf.get(agent.areaId) ?? DOOR_REQUESTS_PER_MINUTE
+      const most = areaSettings.of(agent.areaId, 'doorRequestsPerMinute')
       // before anything is read or written: a request that is sent back makes no case, no run and no line in a record
       const full = limit.take(agent.keyId, most)
       if (!full) return handler.fetch(request, agent)

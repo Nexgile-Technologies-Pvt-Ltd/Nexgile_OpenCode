@@ -3,7 +3,7 @@
  * name on it. Only on the page of the approval or the question, only for the people who decide there, and only the kinds that the area shows
  * to people (`shownToPeople`). The rows, the record, the lists and the emails keep the signs.
  */
-import { DEFAULT_CONTENT_POLICY, signsIn } from '@nexgile/agent-runtime/content-checks'
+import { signsIn } from '@nexgile/agent-runtime/content-checks'
 import { CONTENT_SHAPES, type ContentShape } from '@nexgile/agent-runtime/contracts'
 import { CannotDecrypt } from '@nexgile/agent-runtime/record'
 import { getApproval, listDecisions, type PersonInArea } from '@nexgile/agent-runtime/store'
@@ -34,7 +34,7 @@ export function holdsSigns(view: unknown): boolean {
 
 /** `view` with the true values in the place of the signs, for a person who decides. */
 export async function withTrueValues<T>(runtime: Runtime, { area, caseId }: { area: string; caseId: string }, view: T): Promise<{ view: T; trueValues: ContentShape[] }> {
-  const kinds: readonly string[] = (runtime.settings.areas.find(({ id }) => id === area)?.content ?? DEFAULT_CONTENT_POLICY).shownToPeople
+  const kinds: readonly string[] = runtime.areaSettings.of(area, 'content').shownToPeople
   const signs = new Map<string, string>()
   inTexts(view, (text) => {
     for (const { sign, kind } of signsIn(text)) if (kinds.includes(kind)) signs.set(sign, sign)

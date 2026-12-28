@@ -151,6 +151,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.timeZone` | yes | Limits "per day" and schedules follow it |
 | `areas.<id>.recordDays` | no | How many days after the end of a run its record is deleted. Without it, records stay for ever. A shorter time than before holds [a week later](record.md#how-long-it-stays) |
 | `areas.<id>.observationDays` | no | How many days the Runtime keeps [what agents have read](observations.md), to compare it before something is changed. 90 without it |
+| `areas.<id>.conversations` | no | For [conversations with agents](conversations.md): `textsFor` names the roles that may read what other people say in theirs (`administrator`, `builder`, `operator`, `approver`, `auditor`), and each look stands in the record. Without it, nobody. `releaseDays` (1 to 365, 30 without it) says for how long a conversation keeps the version of the agent with which it began |
 | `areas.<id>.content` | no | What happens with card numbers, email addresses, keys and hidden orders in texts ([content-checks.md](content-checks.md#what-an-area-chooses)), and with names, addresses and the numbers of a person ([personal-data.md](personal-data.md#switch-it-on)). Without it, the careful values hold |
 | `areas.<id>.connections.<name>` | no | A business system that agents and workflows of this area may call. A package names it in its `connections.yaml` with the same name, at most 63 small letters, digits and `-`. No other area reaches it. With `sign_in: { person: … }` each person uses [their own account](person-access.md) there |
 | `….kind` | yes | `http` ([http.md](http.md)), `mcp` ([mcp.md](mcp.md)), `servicenow` ([servicenow.md](servicenow.md)), `sharepoint` ([sharepoint.md](sharepoint.md)), `sql` ([databases.md](databases.md)) or `worker`, for [your own functions](workers.md#let-it-in) |
@@ -163,6 +164,8 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.documentsFolder` | no | Where the texts of the documents lie that rules quote ([map-watch.md](map-watch.md#the-folder-for-documents)). Without it, nobody notices when a quoted sentence is not there any more, and the owners hear of that after three days |
 | `areas.<id>.pageOwners` | no | The roles that may say which documents agents may decide with, such as `[support-lead]` ([knowledge.md](knowledge.md#who-approves-a-page)). Without it, nobody may |
 | `areas.<id>.confirmWithinDays` | no | For so many days an entry of the business map stays in use while its owner is asked whether it is still right: 1 to 365, 14 without it ([map-watch.md](map-watch.md#what-a-change-means)) |
+| `areas.<id>.locked` | no | Settings of the area that no page of the Console changes, such as `[content, models.main]` ([area-settings.md](area-settings.md)) |
+| `areas.<id>.twoPeople` | no | Settings for which a change in the Console always needs a second administrator, with the same names |
 | `areas.<id>.doorRequestsPerMinute` | no | So many requests may one access key of an [agent of another kit](open-door.md#too-many-requests) send through the open door in a minute: 1 to 100000, 300 without it. Each process of the Runtime counts for itself |
 | `areas.<id>.forTests` | no | `true`: an area for trying things out. It also takes a release without a test report, and [drafts from Studio](try-a-draft.md) when `studio.orders` has them. Agents there use its connections [without an identity](identities.md#where-nothing-is-real). Give it no connection to a system with real work |
 | `areas.<id>.connections.<name>.test` | no | `true`: the system behind it is there for tests. Only then does a [draft that somebody tries](try-a-draft.md) reach it, and only in an area with `forTests` |
@@ -205,7 +208,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | --- | --- |
 | `a2a` | Agents of other companies |
 | `channels` | [People talk with agents](channels.md) in the chat program that they use anyway |
-| `chat` | Conversations with agents |
+| `chat` | [Conversations with agents](conversations.md) |
 | `connections` | Connections to more business systems, set up in the Console |
 | `files` | [Runs that begin with a file](files.md), and files that agents write |
 | `flows` | Schedules and addresses for events on a page |
@@ -216,6 +219,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `quality` | Judging the answers of agents |
 | `runs` | Finding and comparing runs by everything in them. Runs from before the update are counted beside the other work, the newest first; the log says `old_runs_counted` when it is done |
 | `sealed_box` | [Code in a sealed box](sealed-box.md) |
+| `settings` | [Settings of the area that administrators change in the Console](area-settings.md), with every change in a list and a way back |
 | `signs` | [Agents are asked whether they answer](connect-studio.md#whether-an-agent-answers), with the question that their package has for it |
 
 A name turns a part on when it is there. The names of parts that are still being built change nothing. The page **Overview** of the area shows in the Console what is on. How a new part is built behind its switch: [new parts](new-parts.md#the-switches-of-an-area).
@@ -434,6 +438,8 @@ The part `recovery` compares the database with the object store every ten second
 ## What it deletes by itself
 
 Once a day: sessions 30 days after their end, the names that senders gave to their events and requests after 30 days, roles that the settings gave to people who were not here for 90 days (they come back with the next sign-in), problems 90 days after an operator took note of them, and [what agents have read](observations.md) after the `observationDays` of its area. The records of runs have rules of their own.
+
+Once an hour: [conversations](conversations.md#how-long-it-is-kept) after the time that the file of their agent says (`conversations_deleted` in the log).
 
 ## One time for all Runtimes
 

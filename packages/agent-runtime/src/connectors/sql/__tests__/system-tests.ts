@@ -7,12 +7,13 @@ import { databaseEvidence, type DatabaseNeed } from '@nexgile/agent-ontology/evi
 import type { JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
 import { startDatabase, type TestDatabase, type TestSystem } from '../../../testing/databases.ts'
 import { connectorTests } from '../../../testing/index.ts'
-import { createSqlConnector, type DatabaseLook } from '../index.ts'
+import { startProxy } from '../../../testing/proxy.ts'
+import { createSqlConnector, SqlSettingsSchema, type DatabaseLook } from '../index.ts'
+import { systemOf } from '../systems.ts'
 import { ATTACKS } from './attacks.ts'
 import { encryptionTests } from './encrypted.ts'
 import { expectFortyReads } from './forty-reads.ts'
 import { expectFoundAgain, type TableOfAType } from './found-again.ts'
-import { startProxy } from './proxy.ts'
 import { expectReadsLikeAList, madeRows } from './random-reads.ts'
 import { openSystemShop, type SystemShop } from './systems-world.ts'
 import { expectSameTables, expectToldBefore } from './told-before.ts'
@@ -431,6 +432,9 @@ export function systemTests({ system, version, longest, marks, slow, working, ki
       test('a query with a word that changes something is refused, and so is a second statement', async () => {
         // what does not begin like a query is no read for the package either
         for (const text of changing(shop)) expect({ text, code: await read(query(text), {}, NATURAL).then(codeOf, (error: Error) => error.name) }).toEqual({ text, code: expect.stringMatching(/^(refused (read_only|bad_query|no_access|no_column)|TypeError)$/) as unknown as string })
+        // our own look at the words says no, before the account or the transaction can
+        const said = await read(query(`select 1 as id${shop.dual} for update`), {}, NATURAL)
+        expect({ code: codeOf(said), message: said.kind === 'refused' && said.message }).toMatchObject({ code: 'refused read_only', message: expect.stringContaining('The query has the word "update"') })
         await expect(read(query(`select 1 as id${shop.dual}; select 2 as id${shop.dual}`))).rejects.toThrow()
         expect(await read(query(`select ${c('delete')} as id from (select 'update' as ${c('delete')}${shop.dual}) a -- insert`))).toMatchObject({ kind: 'done', output: [{ id: 'update' }] })
         expect(Number(Object.values((await shop.run(`select count(*) as n from ${shop.t('shop.log')}`))[0]!)[0])).toBe(0)
@@ -475,6 +479,25 @@ export function systemTests({ system, version, longest, marks, slow, working, ki
         if (isOracle) expect(await of({ user })).toEqual({ ok: false, steps: 'yes not_tested yes no not_tested', code: 'no_access' })
         const left = await shop.run(isOracle ? `select count(*) as n from all_tables where table_name like 'NEXGILE\\_WRITE%' escape '\\'` : `select count(*) as n from information_schema.tables where table_name like 'nexgile\\_write%'`)
         expect(Number(Object.values(left[0]!)[0])).toBe(0)
+      }, 30_000)
+
+      test('without the look at the words and at the rights, the transaction refuses a write, and the test of a connection finds that one is possible', async () => {
+        await shop.run(`create table ${shop.t('shop.kept')} (${c('id')} int primary key)`)
+        const { user, password } = server
+        const settings = SqlSettingsSchema.parse({ ...shop.settings, user })
+        const signal = AbortSignal.timeout(20_000)
+        const session = await systemOf(settings).open(settings, { password }, signal)
+        try {
+          const refused = await session.catalog(`insert into ${shop.t('shop.kept')} values (1)`, [], signal).then(() => null, (error: unknown) => (error as { code: unknown }).code)
+          expect(String(refused)).toBe(isOracle ? 'ORA-01456' : '1792')
+          expect(await shop.run(`select ${c('id')} from ${shop.t('shop.kept')}`)).toEqual([])
+          const name = 'nexgile_write_test_0001'
+          expect(await session.tryToWrite(name, signal)).toBe(true)
+          // it is gone again: else a second one of this name could not be made
+          expect(await session.tryToWrite(name, signal)).toBe(true)
+        } finally {
+          session.destroy()
+        }
       }, 30_000)
 
       test('a write is refused without a word to the database', async () => {

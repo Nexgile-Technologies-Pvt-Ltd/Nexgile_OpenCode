@@ -311,6 +311,7 @@ describe('in the database', () => {
   /** Tables that name a file and have no check of their own, with who hides what of it is not for everyone. */
   const WITHOUT: Record<string, string> = {
     knowledge_fingerprints: 'numbers made of the text, from which none of it can be read; knowledge_similar() asks for itself',
+    knowledge_folders: 'the folder of a page that was written here, which has no readers at a source; the folders of a page that is closed to somebody are left out (hiddenFolders)',
     knowledge_chunk_vectors: 'numbers made of a passage; only knowledge_search_meaning() reads them, and it asks for itself',
     requirement_sources: 'the requirement is for everyone; specs/requirement-sources.ts leaves out the name and the words',
     design_standards: 'only a file that everyone reads can be one (409 file_restricted), and a rule is read with its file',

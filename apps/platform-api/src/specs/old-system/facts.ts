@@ -19,7 +19,7 @@ import { askedAbout } from '../rule-checks/read.ts'
 import { RULE_CHECKS_FLAG } from '../rule-checks/service.ts'
 import { SECOND_LOOK_FLAG } from '../second-look/store.ts'
 import { checkStep, compareStep, expertsStep, nextOf, publishStep, readStep, sortStep, unavailable, writeStep, type Next, type Steps } from './steps.ts'
-import { comparedWith, countRulesOf, featuresOf, filesByLanguage, freeRepositories, listSystems, newestRunId, repositoriesOf, secondLooks, sortsWith, spentOn, type SystemRepository, type SystemRow } from './store.ts'
+import { comparedWith, countRulesOf, featuresOf, filesByLanguage, freeRepositories, listSystems, newestRunId, repositoriesOf, secondLooks, sortsWith, spentOn, textsToAccept, type SystemRepository, type SystemRow } from './store.ts'
 
 export interface FactsEnv {
   now: () => number
@@ -119,6 +119,7 @@ export async function factsOf(env: FactsEnv, tx: OrgTx, system: SystemRow): Prom
       rules,
       features: withRules.length,
       run: run && { id: run.id, state: run.state, pause: run.pause, areas: { all: areas!.waiting + areas!.running + areas!.done + areas!.failed, done: areas!.done, failed: areas!.failed }, toReview: (await sumDocuments(tx, run.id, isOver)).toReview.documents },
+      toAccept: await textsToAccept(tx, run?.id ?? null),
     })
   })
   let looksUsd = 0

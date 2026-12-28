@@ -90,6 +90,11 @@ describe('splitMessages', () => {
     expect(studioTextsNobodyNames(messages, ["t('studio.a')", "'studio.did.' + what", "t('studio.who.title')"])).toEqual([])
   })
 
+  test('a text that only platform-api writes, as DYNAMIC_KEYS says, is nothing that a page misses', () => {
+    const messages = { 'studio.registry.csv.name': 'Name', 'studio.registry.nobody': 'Nobody', 'studio.registry.nobodyElse': 'Nobody else' }
+    expect(studioTextsNobodyNames(messages, [])).toEqual(['studio.registry.nobodyElse'])
+  })
+
   test('code that only looks like a key (a property path, a sentence) names nothing', () => {
     const { shell } = splitMessages(MESSAGES, ['props.current.view; const note = "See the docs."; a.b.c()'])
     expect(Object.keys(shell)).toEqual([])

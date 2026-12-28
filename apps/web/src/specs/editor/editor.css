@@ -347,9 +347,9 @@
  */
 .spec-editor :is([data-finding-worst="contradicts"], [data-finding-kind="contradicts"]) { --finding: var(--destructive-text); --finding-tint: var(--destructive-tint); }
 .spec-editor :is([data-finding-worst="missing"], [data-finding-kind="missing"]) { --finding: var(--info-text); --finding-tint: var(--info-tint); }
-.spec-editor :is([data-finding-worst="unclear"], [data-finding-kind="unclear"]) { --finding: var(--kind-unclear); --finding-tint: var(--kind-unclear-tint); }
+.spec-editor :is([data-finding-worst="unclear"], [data-finding-kind="unclear"]) { --finding: var(--kind-unclear-text); --finding-tint: var(--kind-unclear-tint); }
 .spec-editor :is([data-finding-worst="twice"], [data-finding-kind="twice"]) { --finding: var(--text-secondary); --finding-tint: color-mix(in srgb, var(--foreground) 8%, transparent); }
-.spec-editor :is([data-finding-worst="differs"], [data-finding-kind="differs"]) { --finding: var(--kind-differs); --finding-tint: var(--kind-differs-tint); }
+.spec-editor :is([data-finding-worst="differs"], [data-finding-kind="differs"]) { --finding: var(--kind-differs-text); --finding-tint: var(--kind-differs-tint); }
 .spec-editor :is(.spec-finding-block, .spec-finding-lines) { --finding-line: color-mix(in srgb, var(--finding-tint) 60%, transparent); background: var(--finding-line); }
 .spec-editor .spec-finding-block {
   display: flow-root;

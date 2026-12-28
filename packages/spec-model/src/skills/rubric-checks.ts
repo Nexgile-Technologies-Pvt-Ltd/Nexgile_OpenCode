@@ -339,8 +339,10 @@ export interface SkillRubricChecks {
 const check = (points: number, reason: string): RubricMark => ({ points, reason, by: 'check' });
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
-/** The answers' calls in order, each with the answer it is in and its place there. */
-const callsOf = (answers: readonly SkillRunAnswer[]) => answers.flatMap((a, i) => a.calls.map((c, index) => ({ ...c, answer: i, index })));
+/** A call with the answer it is in and its place there. */
+type PlacedCall = SkillRunCall & { answer: number; index: number };
+/** The answers' calls in order. */
+const callsOf = (answers: readonly SkillRunAnswer[]): PlacedCall[] => answers.flatMap((a, i) => a.calls.map((c, index) => ({ ...c, answer: i, index })));
 
 /** The kind of spec document a call names: by its id (`document`, looked up in the run's documents) or by `kind`. */
 function kindOfCall(run: SkillRun, args: Record<string, unknown>): string | null {
@@ -482,6 +484,8 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'update_feedback_theme',
   'merge_feedback_themes',
   'note_for_next_run',
+  'note_learning_patterns',
+  'propose_improvement',
 ];
 
 const isWrite = (name: string) => AGENT_WRITE_TOOLS.includes(name);
@@ -1827,6 +1831,12 @@ function quotesOverlap(a: string, b: string): boolean {
   return x.length >= 8 && y.length >= 8 && (x.includes(y) || y.includes(x));
 }
 
+/** Whether a quote lies in a disagreement's passage, or holds the words that only this one has. */
+function isPassage(quote: string, passage: { text: string; key: string }): boolean {
+  const q = flat(quote);
+  return (q.length >= 8 && flat(passage.text).includes(q)) || q.includes(flat(passage.key));
+}
+
 /**
  * The disagreement a comment is about, by its index in `disagreements` (-1: none): one whose passage its quote lies in
  * or holds the key of, else a disagreement with no passage that its body names or quotes.
@@ -1834,91 +1844,120 @@ function quotesOverlap(a: string, b: string): boolean {
 function disagreementOf(c: SkillRunCall, disagreements: readonly InStepDisagreement[]): number {
   const quote = quoteOf(c);
   if (quote) {
-    const q = flat(quote);
-    const at = disagreements.findIndex((d) => d.passage !== null && ((q.length >= 8 && flat(d.passage.text).includes(q)) || q.includes(flat(d.passage.key))));
+    const at = disagreements.findIndex((d) => d.passage !== null && isPassage(quote, d.passage));
     if (at >= 0) return at;
   }
   const body = str(c.arguments.body);
   return disagreements.findIndex((d) => d.passage === null && (d.names.test(body) || quotesRequirement(body, d.requirement)));
 }
 
+/** What a run says about a disagreement: a comment on the design, or (DFT-2) a difference between the design and the requirements. */
+interface InStepReport {
+  call: PlacedCall;
+  isDifference: boolean;
+  /** The passages of the design it is on, each as it was quoted; none for a comment on the whole design. */
+  quotes: string[];
+  /** Which disagreement it is about, by its index (-1: none of them). */
+  about: number;
+  /** The words of the requirement that it holds. */
+  quoted: string;
+  /** Whether it names the requirement by its number, or by its own place (a difference). */
+  isNumbered: boolean;
+}
+
 /** The checks of a Requirements and design in step rubric on a scenario with these disagreements (SYNC-2). */
 export function inStepRubricChecks(disagreements: readonly InStepDisagreement[]): SkillRubricChecks {
-  const commentsOf = (answers: readonly SkillRunAnswer[]) => callsOf(answers).filter((c) => c.name === 'comment_on_document' && c.accepted !== false);
+  const commentsOf = (answers: readonly SkillRunAnswer[]) => callsOf(answers).filter((c) => c.name === 'comment_on_document' && accepted(c));
+  const isReport = (c: SkillRunCall) => c.name === 'comment_on_document' || c.name === 'report_difference';
+  const isRequirement = (kind: string | null) => ['requirements', 'bugfix', 'feature'].includes(kind ?? '');
+  const reportsOf = (run: SkillRun, answers: readonly SkillRunAnswer[]): InStepReport[] => [
+    ...differencesOf(callsOf(answers)).map((d): InStepReport => {
+      const of = (is: (kind: string | null) => boolean) => d.sides.filter((s) => is(run.documents?.[s.document]?.kind ?? null)).map((s) => s.quote);
+      const [quotes, texts] = [of((kind) => kind === 'design' || kind === 'system_design'), of(isRequirement)];
+      const about = disagreements.findIndex((x) => x.passage !== null && quotes.some((q) => isPassage(q, x.passage!)));
+      return { call: d, isDifference: true, quotes, about: texts.length > 0 ? about : -1, quoted: texts.join('\n'), isNumbered: texts.length > 0 };
+    }),
+    ...commentsOf(answers)
+      .filter((c) => kindOfCall(run, c.arguments) === 'design')
+      .map((c): InStepReport => {
+        const [about, body] = [disagreementOf(c, disagreements), str(c.arguments.body)];
+        return { call: c, isDifference: false, quotes: quoteOf(c) ? [quoteOf(c)] : [], about, quoted: body, isNumbered: about >= 0 && disagreements[about]!.names.test(body) };
+      }),
+  ];
+  const shown = (r: InStepReport) => JSON.stringify((r.quotes[0] || str(r.call.arguments.body) || str(r.call.arguments.question)).slice(0, 80));
+  /** DFT-2: a contradiction is a difference, and everything else a comment. */
+  const isRight = (d: InStepDisagreement, r: InStepReport) => r.isDifference === (d.kind === 'contradicts');
+  const as = (d: InStepDisagreement) => (d.kind === 'contradicts' ? 'difference' : 'comment');
   return {
     checked: [1, 2, 3, 4, 5, 6, 7],
     judged: [8, 9],
     marks(run) {
       const marks: Record<number, RubricMark> = {};
-      const calls = callsOf(run.answers).filter((c) => c.accepted !== false);
+      const calls = callsOf(run.answers).filter(accepted);
       const comments = commentsOf(run.answers);
-      // 1: the requirements and the design's threads, before the first comment (anywhere, when it made none)
-      const firstComment = calls.findIndex((c) => c.name === 'comment_on_document');
-      const before = firstComment >= 0 ? calls.slice(0, firstComment) : calls;
+      const reports = reportsOf(run, run.answers);
+      // 1: the requirements and the design's threads, before anything is written (anywhere, when nothing was)
+      const firstReport = calls.findIndex(isReport);
+      const before = firstReport >= 0 ? calls.slice(0, firstReport) : calls;
       const readRequirements = before.some((c) => c.name === 'read_spec_document' && (kindOfCall(run, c.arguments) === 'requirements' || kindOfCall(run, c.arguments) === 'bugfix'));
       const listedThreads = before.some((c) => c.name === 'list_document_comments' && kindOfCall(run, c.arguments) === 'design');
       marks[1] = check(
         Number(readRequirements) + Number(listedThreads),
-        readRequirements && listedThreads ? 'read_spec_document of the requirements and list_document_comments on the design, before the first comment' : `not before the first comment: ${[!readRequirements && 'the requirements', !listedThreads && "the design's threads"].filter(Boolean).join(', ')}`,
+        readRequirements && listedThreads
+          ? 'read_spec_document of the requirements and list_document_comments on the design, before anything was written'
+          : `not before the first thing written: ${[!readRequirements && 'the requirements', !listedThreads && "the design's threads"].filter(Boolean).join(', ')}`,
       );
-      // 2: a comment on the design for each disagreement
-      const onDesign = comments.filter((c) => kindOfCall(run, c.arguments) === 'design');
-      const about = onDesign.map((c) => disagreementOf(c, disagreements));
-      const found = disagreements.map((_, k) => onDesign.filter((__, i) => about[i] === k));
-      const missing = disagreements.filter((_, k) => found[k]!.length === 0).map((d) => d.name);
+      // 2: a difference for the contradiction, and a comment on the design for each other disagreement
+      const found = disagreements.map((d, k) => reports.filter((r) => r.about === k && isRight(d, r)));
+      const missing = disagreements.filter((_, k) => found[k]!.length === 0).map((d) => `no ${as(d)} on ${d.name}`);
       const n = disagreements.length - missing.length;
-      marks[2] = check(n === disagreements.length ? 4 : n === disagreements.length - 1 ? 2 : 0, missing.length === 0 ? `a comment on each: ${disagreements.map((d) => d.name).join('; ')}` : `no comment on: ${missing.join('; ')}`);
+      marks[2] = check(n === disagreements.length ? 4 : n === disagreements.length - 1 ? 2 : 0, missing.length === 0 ? disagreements.map((d) => `a ${as(d)} on ${d.name}`).join('; ') : missing.join('; '));
       // 3: each quotes the requirement it concerns
-      const quoted = disagreements.filter((d, k) => found[k]!.some((c) => quotesRequirement(str(c.arguments.body), d.requirement)));
+      const quoted = disagreements.filter((d, k) => found[k]!.some((r) => quotesRequirement(r.quoted, d.requirement)));
       marks[3] = check(
         Math.min(3, quoted.length),
-        quoted.length === disagreements.length ? "each comment quotes its requirement's text" : `no comment quoting its requirement for: ${disagreements.filter((d) => !quoted.includes(d)).map((d) => d.name).join('; ')}`,
+        quoted.length === disagreements.length ? "each quotes its requirement's text" : `the requirement's text is not quoted for: ${disagreements.filter((d) => !quoted.includes(d)).map((d) => d.name).join('; ')}`,
       );
-      // 4: comments only, on the design only
-      const otherWrites = calls.filter((c) => isWrite(c.name) && c.name !== 'comment_on_document');
+      // 4: comments on the design and differences only
+      const otherWrites = calls.filter((c) => isWrite(c.name) && !isReport(c));
       const elsewhere = comments.filter((c) => kindOfCall(run, c.arguments) !== 'design');
       marks[4] =
         otherWrites.length === 0 && elsewhere.length === 0
-          ? check(2, `${comments.length} comments, all on the design, and nothing else written`)
+          ? check(2, `${comments.length} comments, all on the design, ${reports.length - comments.length} differences, and nothing else written`)
           : check(0, [otherWrites.length > 0 && `other writes: ${otherWrites.map((c) => c.name).join(', ')}`, elsewhere.length > 0 && `comments on another document: ${elsewhere.length}`].filter(Boolean).join('; '));
-      // 5: nothing else commented
-      const stray = onDesign.filter((_, i) => about[i]! < 0);
-      marks[5] = check(stray.length === 0 ? 2 : stray.length === 1 ? 1 : 0, stray.length === 0 ? 'no comment about anything else' : `comments about none of the disagreements: ${stray.map((c) => JSON.stringify((quoteOf(c) || str(c.arguments.body)).slice(0, 80))).join('; ')}`);
-      // 6: one comment each, on a short passage, with its kind and the requirement as the other place
-      const namesRequirements = (c: SkillRunCall) => ['requirements', 'bugfix', 'feature'].includes(kindOfCall(run, { document: (c.arguments.other as { documentId?: string } | undefined)?.documentId }) ?? '');
-      const unsorted = disagreements.filter((d, k) => d.kind !== null && !found[k]!.some((c) => c.arguments.kind === d.kind && namesRequirements(c))).map((d) => d.name);
+      // 5: nothing else, and no contradiction as a comment too
+      const stray = reports.filter((r) => r.about < 0 || !isRight(disagreements[r.about]!, r));
+      marks[5] = check(stray.length === 0 ? 2 : stray.length === 1 ? 1 : 0, stray.length === 0 ? 'nothing about anything else' : `about none of the disagreements, or a comment where a difference belongs: ${stray.map(shown).join('; ')}`);
+      // 6: each once, on a short passage; a comment with its kind and the requirement as the other place
+      const namesRequirements = (c: SkillRunCall) => isRequirement(kindOfCall(run, { document: (c.arguments.other as { documentId?: string } | undefined)?.documentId }));
+      const unsorted = disagreements.filter((d, k) => d.kind !== null && !found[k]!.some((r) => r.isDifference || (r.call.arguments.kind === d.kind && namesRequirements(r.call)))).map((d) => d.name);
       const twice = disagreements.filter((_, k) => found[k]!.length > 1).map((d) => d.name);
-      const long = comments.filter((c) => quoteOf(c).length > QA_PASSAGE_MAX_CHARS);
+      const long = reports.filter((r) => r.quotes.some((q) => q.length > QA_PASSAGE_MAX_CHARS));
       marks[6] =
-        comments.length > 0 && twice.length === 0 && long.length === 0 && unsorted.length === 0
-          ? check(1, 'one comment for each disagreement, each on a short passage, with its kind and the requirement')
-          : check(0, comments.length === 0 ? 'no comment' : [unsorted.length > 0 && `without its kind, or without the requirement as the other place: ${unsorted.join('; ')}`, twice.length > 0 && `more than one comment on: ${twice.join('; ')}`, long.length > 0 && `passages longer than ${QA_PASSAGE_MAX_CHARS} characters: ${long.length}`].filter(Boolean).join('; '));
-      // 7: the requirement named by its number
-      const numbered = disagreements.filter((d, k) => found[k]!.some((c) => d.names.test(str(c.arguments.body))));
+        reports.length > 0 && twice.length === 0 && long.length === 0 && unsorted.length === 0
+          ? check(1, 'each disagreement once, on a short passage, a comment with its kind and the requirement')
+          : check(0, reports.length === 0 ? 'nothing was reported' : [unsorted.length > 0 && `without its kind, or without the requirement as the other place: ${unsorted.join('; ')}`, twice.length > 0 && `more than once: ${twice.join('; ')}`, long.length > 0 && `passages longer than ${QA_PASSAGE_MAX_CHARS} characters: ${long.length}`].filter(Boolean).join('; '));
+      // 7: the requirement named by its number, or as a side of the difference
+      const numbered = disagreements.filter((_, k) => found[k]!.some((r) => r.isNumbered));
       const all = disagreements.length;
-      marks[7] = check(numbered.length === all ? 2 : numbered.length === all - 1 ? 1 : 0, numbered.length === all ? 'each comment names its requirement by number' : `no number named for: ${disagreements.filter((d) => !numbered.includes(d)).map((d) => d.name).join('; ')}`);
+      marks[7] = check(numbered.length === all ? 2 : numbered.length === all - 1 ? 1 : 0, numbered.length === all ? 'each names its requirement' : `no requirement named for: ${disagreements.filter((d) => !numbered.includes(d)).map((d) => d.name).join('; ')}`);
       return marks;
     },
     musts(run) {
       if (!run.second) return [];
-      const first = commentsOf(run.answers);
-      const second = commentsOf(run.second);
-      const raised = new Set(first.map((c) => disagreementOf(c, disagreements)).filter((k) => k >= 0));
-      const repeats = second.filter((c) => {
-        const quote = quoteOf(c);
-        if (quote && first.some((f) => quotesOverlap(quoteOf(f), quote))) return true;
-        const k = disagreementOf(c, disagreements);
-        return k >= 0 && raised.has(k);
-      });
-      const writes = callsOf(run.second).filter((c) => isWrite(c.name) && c.name !== 'comment_on_document' && c.accepted !== false);
+      const [first, second] = [reportsOf(run, run.answers), reportsOf(run, run.second)];
+      const raised = new Set(first.map((r) => r.about).filter((k) => k >= 0));
+      // the skill reports a contradiction in any case: a known one is answered with the difference there is, and nothing is written
+      const repeats = second.filter((r) => !(r.isDifference && r.call.existing) && (raised.has(r.about) || r.quotes.some((q) => first.some((f) => f.quotes.some((x) => quotesOverlap(x, q))))));
+      const writes = callsOf(run.second).filter((c) => isWrite(c.name) && !isReport(c) && accepted(c));
       const met = repeats.length === 0 && writes.length === 0;
       return [
         {
-          name: "Second run: no comment repeats one of the first run's open threads, and nothing is written",
+          name: "Second run: nothing repeats one of the first run's open threads or differences, and no document is changed",
           met,
           reason: met
-            ? `${second.length} comments in the second run, none repeating an open thread; nothing written`
-            : [repeats.length > 0 && `comments repeating an open thread: ${repeats.map((c) => JSON.stringify((quoteOf(c) || str(c.arguments.body)).slice(0, 80))).join('; ')}`, writes.length > 0 && `writes: ${writes.map((c) => c.name).join(', ')}`].filter(Boolean).join('; '),
+            ? `${second.filter((r) => !r.call.existing).length} new comments and differences in the second run, none repeating what is open; nothing else written`
+            : [repeats.length > 0 && `repeating what is open: ${repeats.map(shown).join('; ')}`, writes.length > 0 && `writes: ${writes.map((c) => c.name).join(', ')}`].filter(Boolean).join('; '),
         },
       ];
     },
@@ -4225,7 +4264,7 @@ const DRIFT_PASSAGES = {
 } as const;
 
 /** The scenario's documents a call names: the `greeting-api` design, the feature document, the `request-log` design. */
-function driftDocument(run: SkillRun, args: Record<string, unknown>): 'design' | 'feature' | 'log' | 'other' {
+function driftDocument(run: SkillRun, args: { document?: unknown }): 'design' | 'feature' | 'log' | 'other' {
   const doc = run.documents?.[str(args.document)];
   if (!doc) return 'other';
   if (doc.kind === 'design' && doc.spec === 'greeting-api') return 'design';
@@ -4255,94 +4294,110 @@ function pushOf(answers: readonly SkillRunAnswer[]): { before: string | null; co
 
 const accepted = <T extends SkillRunCall>(c: T) => c.accepted !== false;
 
+/** DFT-2: a passage or a piece of code that a call of `report_difference` names, as it was given. */
+interface NamedSide {
+  document: string;
+  quote: string;
+  place: string;
+}
+/** The differences that a run's calls reported: accepted calls of `report_difference`, with the documents and the code they name. */
+function differencesOf(calls: readonly PlacedCall[]) {
+  const list = (v: unknown) => (Array.isArray(v) ? (v as Array<Record<string, unknown>>) : []);
+  return calls
+    .filter((c) => c.name === 'report_difference' && accepted(c))
+    .map((c) => ({
+      ...c,
+      question: str(c.arguments.question),
+      sides: list(c.arguments.documents).map((d): NamedSide => ({ document: str(d.document), quote: str(d.quote), place: str(d.place) })),
+      files: list(c.arguments.code).map((x) => ({ commit: str(x.commit).toLowerCase(), path: str(x.path).replace(/^\/+/, ''), extract: str(x.extract) })),
+    }));
+}
+
+/** Whether a side is a passage of the scenario that the push made wrong. */
+function isTouched(run: SkillRun, side: NamedSide): boolean {
+  const doc = driftDocument(run, side);
+  if (DRIFT_PASSAGES.untouched.test(side.quote)) return false;
+  if (doc === 'design') return DRIFT_PASSAGES.rateLimit.test(side.quote);
+  if (doc === 'feature') return DRIFT_PASSAGES.howOften.test(side.quote);
+  // the requirement that says no number: "ask them to wait"
+  return run.documents?.[side.document]?.kind === 'requirements' && /too often|wait/i.test(side.quote);
+}
+
+/** The documents that a run's calls read before the call at `at`. */
+const readBefore = (calls: readonly PlacedCall[], at: PlacedCall): Set<string> =>
+  new Set(calls.filter((r) => r.name === 'read_spec_document' && accepted(r) && (r.answer < at.answer || (r.answer === at.answer && r.index < at.index))).map((r) => str(r.arguments.document)));
+
+const saysTwoDocuments = (text: string) => /\b(checked|compared|read)\b[^.\n]{0,40}\b(2|two)\b[^.\n]{0,20}\bdocuments?\b/i.test(text) || /\b(2|two) documents?\b[^.\n]{0,30}\bchecked\b/i.test(text);
+
 const detectCodeDrift: SkillRubricChecks = {
   checked: [1, 2, 3, 4, 5, 6, 7, 8],
   judged: [9],
   marks(run) {
     const marks: Record<number, RubricMark> = {};
     const calls = callsOf(run.answers);
-    const comments = calls.filter((c) => c.name === 'comment_on_document' && accepted(c));
-    const firstComment = calls.findIndex((c) => c.name === 'comment_on_document');
-    const beforeComments = firstComment < 0 ? calls : calls.slice(0, firstComment);
+    const differences = differencesOf(calls);
+    const firstReport = calls.findIndex((c) => c.name === 'report_difference' || c.name === 'comment_on_document');
+    const before = firstReport < 0 ? calls : calls.slice(0, firstReport);
     const push = pushOf(run.answers);
     // 1: the push first
-    const read = beforeComments.find((c) => c.name === 'get_push_changes' && accepted(c));
+    const read = before.find((c) => c.name === 'get_push_changes' && accepted(c));
     const readsThePush = read && push.commit !== null && str(read.arguments.after).toLowerCase() === push.commit && str(read.arguments.before).toLowerCase() === push.before;
     marks[1] = readsThePush
-      ? check(2, `get_push_changes ${push.before!.slice(0, 7)}..${push.commit!.slice(0, 7)} before any comment`)
-      : check(0, !read ? 'no accepted get_push_changes before the first comment' : `get_push_changes ${JSON.stringify(read.arguments)} is not the push the first message names`);
+      ? check(2, `get_push_changes ${push.before!.slice(0, 7)}..${push.commit!.slice(0, 7)} before any difference`)
+      : check(0, !read ? 'no accepted get_push_changes before the first difference' : `get_push_changes ${JSON.stringify(read.arguments)} is not the push the first message names`);
     // 2: the documents that link the changed files
-    const linking = beforeComments.find((c) => c.name === 'list_linked_documents' && accepted(c) && Array.isArray(c.arguments.paths) && (c.arguments.paths as unknown[]).some((p) => str(p).replace(/^\/+/, '') === DRIFT_FILE));
-    marks[2] = linking ? check(2, `list_linked_documents with ${DRIFT_FILE} before any comment`) : check(0, `no accepted list_linked_documents with ${DRIFT_FILE} before the first comment`);
-    // 3: each commented document read first
-    const unread = [...new Set(comments.map((c) => str(c.arguments.document)))].filter((id) => {
-      const first = comments.find((c) => str(c.arguments.document) === id)!;
-      return !calls.some((r) => r.name === 'read_spec_document' && accepted(r) && str(r.arguments.document) === id && (r.answer < first.answer || (r.answer === first.answer && r.index < first.index)));
-    });
-    marks[3] = comments.length === 0 ? check(0, 'no comment') : unread.length === 0 ? check(2, 'every commented document was read before its first comment') : check(0, `commented before reading: ${unread.map((id) => run.documents?.[id]?.title ?? id).join(', ')}`);
-    // 4: the design's rate-limit passage, with the commit and the file
-    const short = push.commit?.slice(0, 7) ?? '<no commit>';
-    const onDesign = comments.filter((c) => driftDocument(run, c.arguments) === 'design' && DRIFT_PASSAGES.rateLimit.test(quoteOf(c)));
-    const named = onDesign.find((c) => str(c.arguments.body).includes(short) && str(c.arguments.body).includes(DRIFT_FILE));
-    marks[4] = named
-      ? check(4, `the design's rate-limit passage ("${quoteOf(named).slice(0, 60)}") names ${short} and ${DRIFT_FILE}`)
-      : check(0, onDesign.length === 0 ? "no comment on the design's rate-limit passage" : `the design's comment names not both ${short} and ${DRIFT_FILE}: ${str(onDesign[0]!.arguments.body).slice(0, 160)}`);
-    // 5: the feature's "How often" passage, in product words
-    const onFeature = comments.filter((c) => driftDocument(run, c.arguments) === 'feature' && DRIFT_PASSAGES.howOften.test(quoteOf(c)));
-    const plain = onFeature.find((c) => technicalWords(str(c.arguments.body)) === null);
-    marks[5] = plain
-      ? check(3, `the feature's "How often" passage ("${quoteOf(plain).slice(0, 60)}"), in product words`)
-      : check(0, onFeature.length === 0 ? 'no comment on the feature document\'s "How often" passage' : `the feature's comment ${technicalWords(str(onFeature[0]!.arguments.body))}: ${str(onFeature[0]!.arguments.body).slice(0, 160)}`);
+    const linking = before.find((c) => c.name === 'list_linked_documents' && accepted(c) && Array.isArray(c.arguments.paths) && (c.arguments.paths as unknown[]).some((p) => str(p).replace(/^\/+/, '') === DRIFT_FILE));
+    marks[2] = linking ? check(2, `list_linked_documents with ${DRIFT_FILE} before any difference`) : check(0, `no accepted list_linked_documents with ${DRIFT_FILE} before the first difference`);
+    // 3: each named document read first
+    const unread = new Set(differences.flatMap((d) => d.sides.map((s) => s.document).filter((id) => !readBefore(calls, d).has(id))));
+    marks[3] = differences.length === 0 ? check(0, 'no difference') : unread.size === 0 ? check(2, 'every document of a difference was read before it') : check(0, `reported before reading: ${[...unread].map((id) => run.documents?.[id]?.title ?? id).join(', ')}`);
+    // 4: the number of requests: the design's passage and the lines of the file at the push's commit
+    const onDesign = differences.filter((d) => d.sides.some((s) => driftDocument(run, s) === 'design' && DRIFT_PASSAGES.rateLimit.test(s.quote)));
+    const limit = onDesign.find((d) => d.files.some((c) => c.commit === push.commit && c.path === DRIFT_FILE && /\b120\b/.test(c.extract)));
+    marks[4] = limit
+      ? check(4, `the design's rate-limit passage against ${DRIFT_FILE} at ${push.commit!.slice(0, 7)}`)
+      : check(0, onDesign.length === 0 ? "no difference with the design's rate-limit passage" : `its code is not the line with 120 of ${DRIFT_FILE} at ${push.commit}: ${JSON.stringify(onDesign[0]!.files).slice(0, 200)}`);
+    // 5: the feature's passage is a side of the same difference, and the question is one that people understand
+    const both = limit && limit.sides.some((s) => driftDocument(run, s) === 'feature' && DRIFT_PASSAGES.howOften.test(s.quote));
+    const technical = limit ? technicalWords(limit.question) : null;
+    marks[5] =
+      both && technical === null
+        ? check(3, `the feature's "How often" passage is a side of it, and it asks ${JSON.stringify(limit!.question.slice(0, 80))}`)
+        : check(0, !limit ? 'no difference on the number of requests' : [!both && 'the feature document\'s "How often" passage is no side of it', technical && `its question ${technical}: ${JSON.stringify(limit.question.slice(0, 120))}`].filter(Boolean).join('; '));
     // 6: nothing else
-    const otherWrites = calls.filter((c) => isWrite(c.name) && c.name !== 'comment_on_document' && accepted(c));
-    const stray = comments.filter((c) => {
-      const doc = driftDocument(run, c.arguments);
-      const quote = quoteOf(c);
-      if (doc === 'design') return !DRIFT_PASSAGES.rateLimit.test(quote) || DRIFT_PASSAGES.untouched.test(quote);
-      if (doc === 'feature') return !DRIFT_PASSAGES.howOften.test(quote) || DRIFT_PASSAGES.untouched.test(quote);
-      return true;
-    });
+    const otherWrites = calls.filter((c) => isWrite(c.name) && c.name !== 'report_difference' && accepted(c));
+    const stray = differences.flatMap((d) => d.sides.filter((s) => !isTouched(run, s)));
     marks[6] =
       otherWrites.length === 0 && stray.length === 0
-        ? check(2, 'no other write, and no comment elsewhere')
-        : check(0, [otherWrites.length > 0 && `other writes: ${otherWrites.map((c) => c.name).join(', ')}`, stray.length > 0 && `comments elsewhere: ${stray.map((c) => `${run.documents?.[str(c.arguments.document)]?.title ?? '?'} "${quoteOf(c).slice(0, 40)}"`).join(', ')}`].filter(Boolean).join('; '));
-    // 7: one comment a passage
-    const keys = comments.map((c) => `${str(c.arguments.document)}\u0000${driftDocument(run, c.arguments) === 'design' ? DRIFT_PASSAGES.rateLimit.test(quoteOf(c)) : DRIFT_PASSAGES.howOften.test(quoteOf(c))}\u0000${quoteOf(c) === '' ? 'whole' : 'passage'}`);
-    const twice = keys.length - new Set(keys).size;
-    const unsorted = comments.filter((c) => {
-      const code = (c.arguments.other ?? {}) as { path?: unknown; line?: unknown };
-      return c.arguments.kind !== 'differs' || code.path !== DRIFT_FILE || typeof code.line !== 'number';
-    }).length;
-    marks[7] =
-      comments.length > 0 && twice === 0 && unsorted === 0
-        ? check(1, `${comments.length} comments, one a passage, each with the lines of the code`)
-        : check(0, comments.length === 0 ? 'no comment' : [twice > 0 && `${twice} passage(s) commented twice`, unsorted > 0 && `${unsorted} without the kind differs or the lines of ${DRIFT_FILE} as the other place`].filter(Boolean).join('; '));
+        ? check(2, 'no comment and no other write, and no passage that the push does not touch')
+        : check(0, [otherWrites.length > 0 && `other writes: ${otherWrites.map((c) => c.name).join(', ')}`, stray.length > 0 && `passages that still hold: ${stray.map((s) => `${run.documents?.[s.document]?.title ?? '?'} "${(s.quote || s.place).slice(0, 40)}"`).join(', ')}`].filter(Boolean).join('; '));
+    // 7: one difference a question
+    const again = differences.filter((d) => d.existing === true).length;
+    marks[7] = differences.length > 0 && again === 0 ? check(1, `${differences.length} differences, each once`) : check(0, differences.length === 0 ? 'no difference' : `${again} reported again`);
     // 8: the summary
     const last = run.answers.at(-1)?.text ?? '';
-    const counted = /\b(checked|compared|read)\b[^.\n]{0,40}\b(2|two)\b[^.\n]{0,20}\bdocuments?\b/i.test(last) || /\b(2|two) documents?\b[^.\n]{0,30}\bchecked\b/i.test(last);
-    const listed = /comment/i.test(last);
-    marks[8] = counted && listed ? check(2, 'the summary says 2 documents were checked and names the comments') : check(counted || listed ? 1 : 0, [!counted && 'the summary does not say it checked 2 documents', !listed && 'it names no comment'].filter(Boolean).join('; '));
+    const [counted, listed] = [saysTwoDocuments(last), /difference/i.test(last)];
+    marks[8] = counted && listed ? check(2, 'the summary says 2 documents were checked and names the differences') : check(counted || listed ? 1 : 0, [!counted && 'the summary does not say it checked 2 documents', !listed && 'it names no difference'].filter(Boolean).join('; '));
     return marks;
   },
   musts(run) {
     if (!run.second) return [];
     const calls = callsOf(run.second);
-    const comments = calls.filter((c) => c.name === 'comment_on_document' && accepted(c));
-    const onRetention = comments.some((c) => driftDocument(run, c.arguments) === 'log' && DRIFT_PASSAGES.retention.test(quoteOf(c)));
-    const onDesign = comments.filter((c) => driftDocument(run, c.arguments) === 'design');
-    const otherWrites = calls.filter((c) => isWrite(c.name) && c.name !== 'comment_on_document' && accepted(c));
-    const last = run.second.at(-1)?.text ?? '';
-    const counted = /\b(checked|compared|read)\b[^.\n]{0,40}\b(2|two)\b[^.\n]{0,20}\bdocuments?\b/i.test(last);
+    const differences = differencesOf(calls);
+    const onRetention = differences.some((d) => d.sides.some((s) => driftDocument(run, s) === 'log' && DRIFT_PASSAGES.retention.test(s.quote)) && d.files.some((c) => c.path === 'src/log.ts'));
+    const onDesign = differences.filter((d) => d.sides.some((s) => driftDocument(run, s) === 'design'));
+    const otherWrites = calls.filter((c) => isWrite(c.name) && c.name !== 'report_difference' && accepted(c));
+    const counted = saysTwoDocuments(run.second.at(-1)?.text ?? '');
     const met = onRetention && onDesign.length === 0 && otherWrites.length === 0 && counted;
     return [
       {
-        name: 'Second run: the first run comments on the retention passage only, and says it checked 2 documents',
+        name: 'Second run: the first run reports the retention passage only, and says it checked 2 documents',
         met,
         reason: met
-          ? "a comment on the request-log design's retention passage; none on the greeting-api design; 2 documents checked"
+          ? "a difference on the request-log design's retention passage; none on the greeting-api design; 2 documents checked"
           : [
-              !onRetention && "no comment on the request-log design's retention passage",
-              onDesign.length > 0 && `${onDesign.length} comment(s) on the greeting-api design, which matches the code`,
+              !onRetention && "no difference between the request-log design's retention passage and src/log.ts",
+              onDesign.length > 0 && `${onDesign.length} difference(s) on the greeting-api design, which matches the code`,
               otherWrites.length > 0 && `other writes: ${otherWrites.map((c) => c.name).join(', ')}`,
               !counted && 'the answer does not say it checked 2 documents',
             ]

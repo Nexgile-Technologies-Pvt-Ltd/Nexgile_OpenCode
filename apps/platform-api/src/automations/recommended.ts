@@ -32,7 +32,7 @@ import { documentsWithCodeLinksByRepository } from '../specs/design-docs/linking
 import { isProgramme } from '../specs/programmes/store.ts'
 import { projectSkillBody } from './actions/run.ts'
 import { entryCreateBody, entryUpdateBody, listedOf, type RecommendedCatalogue } from './recommended-catalogue.ts'
-import { audit, checkKnowledgeFile, createAutomation, lockedAutomation, personActor, refuseWhileDisabled, startRun, updateAutomation, type AutomationsEnv } from './service.ts'
+import { audit, checkKnowledgeFile, createAutomation, lockedAutomation, personActor, refuseUnlessAdmin, refuseWhileDisabled, startRun, updateAutomation, type AutomationsEnv } from './service.ts'
 import { countForCreate, listRecommendedAutomations, repositoryOfProject, saveAutomation, type AutomationRow, type RunRow } from './store.ts'
 
 const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
@@ -159,6 +159,8 @@ export async function addRecommended(
     })
   }
   const row = await createAutomation(tx, env, callerId, projectId, entryCreateBody(entry, repositoryId, knowledgeFileId, body?.maxCostUsdPerMonth ?? null), { entryId: entry.id, version: entry.version })
+  // the settings of an entry may be risky, which createAutomation refuses; this one is for Owners and Admins whatever they are
+  await refuseUnlessAdmin(tx, callerId, row)
   if (entry.skill) await addSkillCopy(tx, env, callerId, projectId, entry.skill)
   if (!body?.firstRun) return { row, firstRun: null }
   // an entry added for a repository checks the documents whose links point into it

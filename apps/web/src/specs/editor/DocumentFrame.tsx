@@ -356,6 +356,7 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
           className="frame-panel"
           hidden={!isPanelShown}
           data-place={fit.panel.place}
+          data-tab={tab}
           data-frame-part="panel"
           onKeyDown={(event) => fit.panel.place === 'over' && closesWithEscape(event, foldPanel)}
         >

@@ -27,6 +27,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
+import { approvedNotice, modesOffered } from './support/document-actions.ts'
 import { addProjectMember, expect, test } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, documentText, dropOnEditor, editorContent, editorSpec, lockDocument, openDocument, pasteHtml, seedDocument, storedMarkdown, untilStored, writeFromOutside } from './support/spec-editor.ts'
 
@@ -34,7 +35,6 @@ const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
 const VIEWER = 'viewer@acme.test'
 
-const modes = (page: Page) => page.locator('[data-mode-picker] [data-mode]').evaluateAll(els => els.map(e => `${e.getAttribute('data-mode')}${e.hasAttribute('data-mode-disabled') ? ' (disabled)' : ''}`))
 const mode = (page: Page) => page.locator('[data-editor-mode]').getAttribute('data-editor-mode')
 
 const TASKS = [
@@ -57,7 +57,7 @@ test('AC5: a Viewer changes nothing by typing, pasting, dropping or an update fr
   const viewer = team.people[VIEWER]!.page
   await openDocument(viewer, team, target, 'requirements')
 
-  expect(await modes(viewer)).toEqual(['viewing'])
+  expect(await modesOffered(viewer)).toEqual(['viewing'])
   expect(await mode(viewer)).toBe('viewing')
   await expect(viewer.locator('[data-editor-editable="false"]')).toBeVisible()
   await expect(editorContent(viewer)).toHaveAttribute('contenteditable', 'false')
@@ -87,7 +87,7 @@ test('AC5: a Commenter is offered Suggesting and Viewing only; on an approved do
   const commenter = team.people[COMMENTER]!.page
   await openDocument(commenter, team, target, 'requirements')
   // a Commenter opens in Suggesting (SPC-04): what they type becomes a suggestion
-  expect(await modes(commenter)).toEqual(['suggesting', 'viewing'])
+  expect(await modesOffered(commenter)).toEqual(['suggesting', 'viewing'])
   await expect(commenter.locator('[data-mode="suggesting"]')).not.toContainText(en('specs.editor.mode.comingSoon'))
   expect(await mode(commenter)).toBe('suggesting')
   await expect(editorContent(commenter)).toHaveAttribute('contenteditable', 'true')
@@ -97,14 +97,14 @@ test('AC5: a Commenter is offered Suggesting and Viewing only; on an approved do
   const editor = team.people[EDITOR]!.page
   await openDocument(editor, team, target, 'design')
   // no Editing; Suggesting (an approved document takes suggestions; deciding them is SPC-07's)
-  expect(await modes(editor)).toEqual(['suggesting', 'viewing'])
+  expect(await modesOffered(editor)).toEqual(['suggesting', 'viewing'])
   expect(await mode(editor)).toBe('suggesting')
-  await expect(editor.locator('[data-approved-banner]')).toContainText(en('specs.editor.approvedBannerNoDate'))
+  await expect(approvedNotice(editor)).toContainText(en('specs.editor.approvedBannerNoDate'))
   await expect(editor.locator('[data-read-only-reason="locked"]')).toHaveText(en('specs.editor.readOnly.locked'))
   await expect(collabStatus(editor)).toHaveAttribute('data-collab-status', 'read-only')
   // the requirements document of the same spec is not locked
   await openDocument(editor, team, target, 'requirements')
-  expect(await modes(editor)).toEqual(['editing', 'suggesting', 'viewing'])
+  expect(await modesOffered(editor)).toEqual(['editing', 'suggesting', 'viewing'])
   expect(await mode(editor)).toBe('editing')
 })
 
@@ -143,7 +143,7 @@ test('AC7: an Editor demoted to Viewer while typing is read-only within 2 s with
   // the reason: "your role changed" at once, then (the page read the project again) a Viewer's "your role lets you read"
   const reasons = [en('specs.editor.readOnly.rightsChanged'), en('specs.editor.readOnly.role')]
   expect(reasons).toContain(await editor.locator('[data-read-only-reason]').textContent())
-  await expect.poll(() => modes(editor), { timeout: 5_000 }).toEqual(['viewing'])
+  await expect.poll(() => modesOffered(editor), { timeout: 5_000 }).toEqual(['viewing'])
   await expect(editor.locator('[data-read-only-reason]')).toHaveText(en('specs.editor.readOnly.role'))
   await expect(editorContent(editor)).toHaveAttribute('contenteditable', 'false')
 
@@ -176,7 +176,7 @@ test('AC15: with specs.coediting off for the organisation the page is read-only 
       await expect(page.locator('[data-collab-status]')).toHaveText(en('specs.editor.status.off'), { timeout: 5_000 })
     }).toPass({ timeout: 60_000 })
     // no Editing; Suggesting stays (SPC-04 suggests through its API while the live document is read-only)
-    expect(await modes(page)).toEqual(['suggesting', 'viewing'])
+    expect(await modesOffered(page)).toEqual(['suggesting', 'viewing'])
     expect(await mode(page)).toBe('suggesting')
     await expect(editorContent(page)).toHaveAttribute('contenteditable', 'true')
     await expect(page.locator('[data-read-only-reason]')).toHaveCount(0)
@@ -186,7 +186,7 @@ test('AC15: with specs.coediting off for the organisation the page is read-only 
   await expect(async () => {
     await page.reload()
     await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-    expect(await modes(page)).toContain('editing')
+    expect(await modesOffered(page)).toContain('editing')
   }).toPass({ timeout: 60_000 })
   expect(await mode(page)).toBe('editing')
   await expect(editorContent(page)).toHaveAttribute('contenteditable', 'true')
@@ -211,11 +211,11 @@ test('OPS-16 AC3: with specs.coediting off, a second editor opening a document t
       await openDocument(second, team, target, 'requirements')
       await expect(second.locator('[data-collab-status]')).toHaveText(en('specs.editor.status.off'), { timeout: 5_000 })
     }).toPass({ timeout: 60_000 })
-    expect(await modes(second)).toEqual(['suggesting', 'viewing'])
+    expect(await modesOffered(second)).toEqual(['suggesting', 'viewing'])
     await expect(second.locator('[data-read-only-reason]')).toHaveCount(0)
     // the first editor's open connection turns read-only as well: rooms read the flag every 10 s
     await expect(page.locator('[data-collab-status]')).toHaveText(en('specs.editor.status.off'), { timeout: 30_000 })
-    expect(await modes(page)).toEqual(['suggesting', 'viewing'])
+    expect(await modesOffered(page)).toEqual(['suggesting', 'viewing'])
     // nothing either editor sends to the live document is stored while it is off
     const before = await storedMarkdown(team, documentId)
     expect(await writeFromOutside(team, target, 'requirements', EDITOR, 'second editor wrote this while off')).toMatchObject({ sent: true, stored: false })
@@ -229,7 +229,7 @@ test('OPS-16 AC3: with specs.coediting off, a second editor opening a document t
     await expect(async () => {
       await editor.reload()
       await expect(editor.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-      expect(await modes(editor)).toContain('editing')
+      expect(await modesOffered(editor)).toContain('editing')
     }).toPass({ timeout: 60_000 })
   }
 })

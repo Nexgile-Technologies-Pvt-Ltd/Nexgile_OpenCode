@@ -104,6 +104,7 @@
  *   '<KEY>/switch-over'                  the plans for a switch-over, their rehearsals and their run, `?plan=…&run=…` (RPL-5)
  *   '<KEY>/merge'                        the products that become this one, `?merge=…&view=target&show=…&q=…` (RPL-8)
  *   '<KEY>/recovery'                     the long recovery runs, `?run=…&show=…&repository=…` (RPO-7.3)
+ *   '<KEY>/old-system'                   what the old system does, in seven steps, `?system=…&step=…` (OLD-1; a page of the new screens)
  *   '<KEY>/places'                       where each feature is live: the matrix of features and places (RPL-7)
  *   '<KEY>/upgrades'                     what the project has on SAP and Salesforce, and the vendors' upgrades (IMP-9)
  *   '<KEY>/upgrades/<upgradeId>'         one of them: what the vendor's notes touch
@@ -306,6 +307,8 @@ export type SpecsRoute =
   /** RPL-8: the products that become this one. */
   | { page: 'merge'; key: string }
   | { page: 'recovery'; key: string }
+  /** OLD-1: an old system in seven steps. */
+  | { page: 'oldSystem'; key: string }
   /** RPL-7: where each feature is live. */
   | { page: 'places'; key: string }
   /** RUL-7: the features whose code changed since their rules were last right. */
@@ -529,6 +532,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'switch-over') return third === undefined ? { page: 'cutover', key } : NOT_FOUND
   if (second === 'merge') return third === undefined ? { page: 'merge', key } : NOT_FOUND
   if (second === 'recovery') return third === undefined ? { page: 'recovery', key } : NOT_FOUND
+  if (second === 'old-system') return third === undefined ? { page: 'oldSystem', key } : NOT_FOUND
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
   if (second === 'progress') {
     const stage = PROJECT_STAGE_LISTS.find((s) => s === third)
@@ -1133,6 +1137,11 @@ export function recoveryPath(orgSlug: string, key: string, runId?: string): stri
   return `${projectPath(orgSlug, key)}/recovery${runId ? `?run=${enc(runId)}` : ''}`
 }
 
+/** What the old system does, in seven steps (OLD-1). */
+export function oldSystemPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/old-system`
+}
+
 /** Where each feature of the project is live (RPL-7). */
 export function placesPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/places`
@@ -1348,6 +1357,12 @@ export function epicsPath(orgSlug: string, key: string): string {
 
 export function workItemPath(orgSlug: string, key: string, itemKey: string): string {
   return `${projectPath(orgSlug, key)}/items/${enc(itemKey)}`
+}
+
+/** One of the chats that people shared on a work item, open (LRN-4: a place that an automation read). */
+export const sharedChatAnchor = (shareId: string): string => `chat-${shareId}`
+export function sharedChatPath(orgSlug: string, key: string, itemKey: string, shareId: string): string {
+  return `${workItemPath(orgSlug, key, itemKey)}#${sharedChatAnchor(shareId)}`
 }
 
 /** The project's test cases (TST-1), with the list's filters when given (`?status=active`, `tests/model.ts`). */

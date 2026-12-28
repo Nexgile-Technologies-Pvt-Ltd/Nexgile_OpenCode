@@ -65,6 +65,8 @@ export async function keyCaller(runtime: Runtime, header: string | null): Promis
   return { kind: 'access_key', id: found.id, name: found.name, area: found.area, role: found.role, worker: found.worker, agent: found.agent, madeBy: found.createdBy }
 }
 
+export const noSuchArea = (): HttpError => new HttpError('not_found', 'There is no such area, or you have no role in it.')
+
 /** Throws unless the caller may call the route in this area. */
 export function authorize({ who }: Route, caller: Caller, area: string): void {
   if (who.kind === 'anyone') return
@@ -82,12 +84,13 @@ export function authorize({ who }: Route, caller: Caller, area: string): void {
   }
   if (isAgent) throw new HttpError('forbidden', 'This access key belongs to an agent of another kit. It can use its tools at the open door and do nothing else.')
   const peopleOnly = () => {
-    if (who.people && caller.kind !== 'person') throw new HttpError('forbidden', 'Only a person who is signed in may do this, and no access key.')
+    if ((who.kind === 'own' || who.people) && caller.kind !== 'person') throw new HttpError('forbidden', 'Only a person who is signed in may do this, and no access key.')
   }
-  if (who.kind === 'signed_in') return peopleOnly()
+  if (who.kind === 'own' && caller.kind === 'access_key' && caller.area !== area) throw noSuchArea()
+  if (who.kind === 'signed_in' || who.kind === 'own') return peopleOnly()
   const roles: ReadonlySet<string> = caller.kind === 'person' ? (caller.areas.get(area) ?? new Set<string>()) : new Set(caller.area === area ? [caller.role] : [])
   // whoever has nothing to do with an area is not told that it exists
-  if (roles.size === 0) throw new HttpError('not_found', 'There is no such area, or you have no role in it.')
+  if (roles.size === 0) throw noSuchArea()
   peopleOnly()
   if (who.kind === 'roles' && !who.roles.some((role) => roles.has(role))) throw new HttpError('forbidden', `This needs the role ${who.roles.join(' or ')} in this area.`)
 }

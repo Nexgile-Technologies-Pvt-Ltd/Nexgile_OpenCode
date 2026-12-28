@@ -2593,6 +2593,25 @@ function noteFixture(make: (a: Awaited<ReturnType<typeof anAutomation>>, ctx: Tw
   }
 }
 
+/** LRN-4: a proposal of **Improve our skills** in A's project, with the run of A's automation that made it. */
+function proposalFixture(make: (a: Awaited<ReturnType<typeof anAutomation>> & { proposalId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const a = await anAutomation(ctx)
+      const proposalId = Bun.randomUUIDv7()
+      const at = new Date(ctx.world.clock.now)
+      await ctx.world.t.admin`
+        insert into skill_learning_runs (org_id, run_id, project_id, stage, read_from, read_to, counts)
+        values (${ctx.orgA.id}, ${a.runId}, ${a.projectId}, 'proposing', ${at}, ${at}, '{}'::jsonb)`
+      await ctx.world.t.admin`
+        insert into skill_proposals (id, org_id, project_id, kind, run_id, name, saw, seen, change, evidence, places, people, days, created_at)
+        values (${proposalId}, ${ctx.orgA.id}, ${a.projectId}, 'new_skill', ${a.runId}, 'A secret skill', 'A secret sentence.', '{}'::jsonb, '{"name":"secret","title":"A secret skill","markdown":"# A secret skill"}'::jsonb, '[]'::jsonb, 3, 2, 2, ${at})`
+      const input = make({ ...a, proposalId }, ctx)
+      return { input, ids: [...a.ids, proposalId, 'A secret skill', 'A secret sentence.'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** AUTO-1.2: a fixture of a route that names a pending call of A's run (kept with arguments of A's). */
 function pendingCallFixture(make: (a: Awaited<ReturnType<typeof anAutomation>> & { callId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -3210,7 +3229,7 @@ async function anOrgKnowledgeFolder(ctx: TwoOrgContext): Promise<string[]> {
 }
 
 /** A fixture of a route that names A's knowledge folder (or its project) in its path. */
-function knowledgeFolderFixture(make: (f: { projectId: string; folderId: string }, orgId: string) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+function knowledgeFolderFixture(make: (f: { projectId: string; folderId: string; fileId: string }, orgId: string) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
       const f = await aKnowledgeFolder(ctx)
@@ -5792,6 +5811,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.project.folders.create': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId }, body: { name: 'Made by B', parentId: f.folderId } })),
   'specs.knowledge.folders.update': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, folderId: f.folderId }, body: { name: 'Renamed by B' } })),
   'specs.knowledge.folders.delete': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, folderId: f.folderId } })),
+  // KNW-2: the tree of A's knowledge; `mixed` names A's place, folder and file under B's organisation
+  'specs.knowledge.tree.level': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, placeId: f.projectId }, query: { in: f.folderId } })),
+  'specs.knowledge.tree.createPage': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, placeId: f.projectId }, body: { name: 'Made by B', markdown: '# By B', under: { folderId: f.folderId } } })),
+  'specs.knowledge.tree.write': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, placeId: f.projectId, folderId: f.folderId }, body: { markdown: '# By B' } })),
+  'specs.knowledge.tree.move': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, placeId: f.projectId }, body: { item: { fileId: f.fileId }, under: null } })),
   // SRC-1: sources of A's project and of A's own files; B's owner (and B's tokens) get 404 and change nothing
   'specs.knowledge.completeUpload': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, fileId: s.fileId, version: '1' } })),
   'specs.knowledge.org.sources.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aKnowledgeSource(ctx, true)).ids }) },
@@ -6102,6 +6126,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.automations.changeNotes': noteFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId }, body: { changes: [{ op: 'add', part: 'decided', text: 'B was here' }], keeps: false } })),
   'specs.automations.noteVersions': noteFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId }, query: { limit: '20' } })),
   'specs.automations.restoreNotes': noteFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId }, body: { version: 0, seen: 1 } })),
+  // LRN-4: the proposals of A's project and what the runs of A's automation read; B's owner gets 404, and nothing is decided
+  'specs.skillProposals.list': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId }, query: { limit: '20' } })),
+  'specs.skillProposals.get': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, proposalId: a.proposalId } })),
+  'specs.skillProposals.reject': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, proposalId: a.proposalId }, body: { reason: 'B was here' } })),
+  'specs.automations.reads': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId }, query: { limit: '20' } })),
   // AUTO-2.1: A's project's Recommended list, Add and the update of A's automation; B's owner gets 404 and nothing is made
   'specs.automations.recommended': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId } })),
   'specs.automations.addRecommended': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, entryId: 'fixture-entry' }, body: {} })),

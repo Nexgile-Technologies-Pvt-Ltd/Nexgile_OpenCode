@@ -274,7 +274,7 @@ export async function openCase(keys: RuntimeKeys, tx: AreaTx, scope: Pick<RunSco
  * it, and all else goes on: the record is read, and an open case can be ended. The key of the case stays as it is, for the day on which the other one
  * turns up again. Whoever has to say that something cannot be read gives `unwrapCaseKey` in its place.
  */
-function unwrapUnlessLost(keys: RuntimeKeys, scope: Pick<RunScope, 'areaId' | 'caseId'>, wrapped: Uint8Array): Uint8Array | null {
+export function unwrapUnlessLost(keys: RuntimeKeys, scope: Pick<RunScope, 'areaId' | 'caseId'>, wrapped: Uint8Array): Uint8Array | null {
   try {
     return unwrapCaseKey(keys, scope, wrapped)
   } catch (err) {

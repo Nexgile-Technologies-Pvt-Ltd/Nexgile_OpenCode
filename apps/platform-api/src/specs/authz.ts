@@ -704,6 +704,12 @@ export async function mayEditDocument(tx: OrgTx, actor: Pick<SpecsActor, 'userId
   return (await documentAccess(tx, actor, documentId)) === 'write'
 }
 
+/** SCP-2, KNW-2: whether the note, or a page above it, is for named people and this person is not one of them; the transaction may be anybody's. */
+async function isNoteClosedTo(tx: OrgTx, documentId: string, userId: string): Promise<boolean> {
+  return (await tx.named('specs.authz.closed_note')`
+    select 1 from knowledge_files f where f.org_id = ${tx.orgId} and f.document_id = ${documentId} and f.id = any((select hidden_knowledge_files_of(${userId}::uuid))::uuid[])`).length > 0
+}
+
 /**
  * A person's access to a live document now (SPC-02 step 10, the rights check of open connections): `write` with
  * `specs.document.edit`, `read` with `specs.document.read` only, `none` without either (no role on its project, an
@@ -715,6 +721,7 @@ export async function documentAccess(tx: OrgTx, actor: Pick<SpecsActor, 'userId'
   if (!UUID.test(documentId)) return 'none'
   const principal = { kind: 'user', userId: actor.userId, sessionId: '' } as Principal
   const target = await findDocumentTarget(tx, documentId)
+  if (target?.kind === 'knowledge' && (await isNoteClosedTo(tx, documentId, actor.userId))) return 'none'
   const actions = await resolveActions(areasOn(tx.orgId, actor.userId) ? { ...tx, areasOf: actor.userId } : tx, principal, target && opts.shares ? { ...target, sharedDocumentId: documentId } : target)
   if (!actions?.has(specsAction('document.read'))) return 'none'
   return actions.has(specsAction('document.edit')) ? 'write' : 'read'

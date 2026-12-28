@@ -28,6 +28,7 @@ import {
   SecondLook,
   type CodeSortKind,
   type CreateOldSystemBody,
+  type DecideSuggestionsBody,
   type OldSystem,
   type OldSystemNumbers,
   type OldSystemStepName,
@@ -43,6 +44,7 @@ import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { registerSpecsActivityJobs, specsActivityJobKind } from '../../activity.ts'
+import { suggestSections } from '../../agent-chat/proposals.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { saysSorted } from '../../code-sorts/__tests__/known.ts'
 import { said as sortSaid } from '../../code-sorts/events.ts'
@@ -54,6 +56,7 @@ import { insertAreas, readActiveRun, readAreas, readRun, writeArea, writePlanned
 import { claimDocument, recoveryDocumentCreated } from '../../recovery/work-store.ts'
 import { projectRuleCounts, wordingKey } from '../../rule-certainty.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { startSuggestions, suggestionsEnv } from '../../suggestions.ts'
 import { oldSystemEnv } from '../env.ts'
 import { OLD_SYSTEM_STEPS_SUBSCRIBER } from '../go-on.ts'
 import { registerOldSystemJobs, watchOldSystems } from '../index.ts'
@@ -125,7 +128,8 @@ beforeAll(async () => {
     flags: w.deps.flags,
   })
   registerOldSystemJobs(registry, deps)
-  stop = watchOldSystems(deps)
+  const [unwatch, stopSuggestions] = [watchOldSystems(deps), startSuggestions(suggestionsEnv(deps))]
+  stop = () => (unwatch(), stopSuggestions())
   registerSpecsActivityJobs(registry)
 }, 120_000)
 
@@ -246,6 +250,22 @@ async function runEnds(s: Scene, id: string, o: { spentUsd: number; failed?: num
 /** A person created what the run proposed. */
 const created = (runId: string, documentId: string, proposalId: string) => inOrg((tx) => recoveryDocumentCreated(tx, { messageId: runId, proposalId, documentId }))
 
+/** A person created a document of what the run proposed: the agent's words stand in it as suggestions, one for each section. */
+async function createdAsSuggested(s: Scene, runId: string, name: string, rules: string[]): Promise<string> {
+  const documentId = await feature(s, name, [])
+  await applyServerChange(A, documentId, { kind: 'api', actorUserId: P.editor.userId }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, '# Premiums\n\n## Overview\n\nWhat a policy costs.\n', kind, 'api'))
+  await created(runId, documentId, name)
+  const agent = { userId: P.editor.userId, source: 'agent' as const, sourceRef: `agent-chat:${runId}`, sourceDetails: { agentChatId: runId, agentChatMessageId: runId } }
+  const { ids } = await suggestSections(suggestionsEnv(deps), agent, A, documentId, `## Requirements\n\n${rules.map((r) => `- ${r}`).join('\n')}\n\n## Out of scope\n\nNothing.\n`, () => {})
+  expect(ids).toHaveLength(2)
+  return documentId
+}
+const decide = async (documentId: string, body: DecideSuggestionsBody): Promise<void> => {
+  const res = await app.call(P.editor, 'POST', `${org()}/documents/${documentId}/suggestions/decide`, body)
+  expect([res.status, res.body.skipped]).toEqual([200, []])
+}
+const waitingIn = async (documentId: string) => ((await w.t.admin`select id from spec_suggestions where document_id = ${documentId} and status = 'pending' order by created_at, id`) as Array<{ id: string }>).map((r) => r.id)
+
 const FEATURE = (...rules: string[]) => `# Premiums\n\n## Overview\n\nWhat a policy costs.\n\n## Requirements\n\n${rules.map((r) => `- ${r}`).join('\n')}\n`
 const rule = (area: string, i: number) => `REQ-${area}-${String(i).padStart(3, '0')}: The ${SECRET} pays ${i} euros.`
 async function feature(s: Scene, name: string, rules: string[], repo?: string): Promise<string> {
@@ -356,6 +376,10 @@ async function settle(): Promise<number> {
   return looks
 }
 const sortOf = (id: string) => inOrg((tx) => readSort(tx, id))
+/** The text of a document is kept, and its suggestions looked at, a moment after a change. */
+async function until(is: () => Promise<boolean>): Promise<void> {
+  for (const end = Date.now() + 10_000; !(await is()); await Bun.sleep(25)) if (Date.now() > end) throw new Error('it did not come in time')
+}
 const runOf = (id: string) => inOrg((tx) => readRun(tx, id))
 const planOf = (id: string) => inOrg((tx) => readPlan(tx, id))
 
@@ -417,7 +441,7 @@ describe('one page with the seven steps', () => {
     const run = RecoveryRun.parse((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/recovery-runs/${runId}`)).body)
     const counts = await inOrg((tx) => projectRuleCounts(tx, s.projectId))
     const lists = await Promise.all(docs.map(async (id) => FeatureRuleList.parse((await app.call(P.viewer, 'GET', `${org()}/documents/${id}/rules`)).body).items.filter((r) => !r.retired).length))
-    expect(numbers(now, 'write')).toEqual({ rules: lists.reduce((a, b) => a + b, 0), features: counts.features, runId, areas: { all: 40, done: run.areas.done, failed: run.areas.failed }, toReview: run.toReview.documents })
+    expect(numbers(now, 'write')).toEqual({ rules: lists.reduce((a, b) => a + b, 0), features: counts.features, runId, areas: { all: 40, done: run.areas.done, failed: run.areas.failed }, toReview: run.toReview.documents, toAccept: 0, firstToAccept: null })
     expect(numbers(now, 'write')).toMatchObject({ rules: 5, features: 2, areas: { done: 37, failed: 3 }, toReview: 2 })
 
     const looks = await Promise.all(docs.map(async (id) => SecondLook.parse((await app.call(P.editor, 'GET', `${org()}/documents/${id}/second-look`)).body).result?.pairs ?? null))
@@ -464,6 +488,58 @@ describe('one page with the seven steps', () => {
     expect((await remove(s, one.id)).status).toBe(204)
     await change(s, two.id, { repositoryIds: [s.repositories.alpha!, s.repositories.beta!] })
     expect(numbers((await get(s)).system, 'write')).toMatchObject({ rules: 4, features: 3 })
+  })
+
+  test('a created document counts once its text is accepted: until then the page says that it waits, and which is the first', async () => {
+    const s = await scene('alpha')
+    const system = await create(s)
+    const { runId } = numbers(system, 'write')
+    await plannedRun(s, 'alpha', ['src/a', 'src/b'])
+    await runEnds(s, runId!, { spentUsd: 1, documents: ['one', 'two', 'three'] })
+    const stands = async () => {
+      const now = (await get(s, system.id, P.viewer)).system
+      const { rules, toReview, toAccept, firstToAccept } = numbers(now, 'write')
+      return [says(now).write, rules, toReview, toAccept, firstToAccept?.name ?? null]
+    }
+    const two = await createdAsSuggested(s, runId!, 'two', [rule('TWO', 1), rule('TWO', 2)])
+    // what nobody created yet comes first
+    expect(await stands()).toEqual(['needs_you: documents_to_review', 0, 2, 1, 'two'])
+    const one = await createdAsSuggested(s, runId!, 'one', [rule('ONE', 1)])
+    await created(runId!, await feature(s, 'three', [rule('THREE', 1)]), 'three')
+    // in the order in which the run proposed them
+    expect(await stands()).toEqual(['needs_you: texts_to_accept', 1, 0, 2, 'one'])
+
+    await decide(one, { decision: 'accept' })
+    await until(async () => (await stands())[1] === 2)
+    expect(await stands()).toEqual(['needs_you: texts_to_accept', 2, 0, 1, 'two'])
+    // one section of two: the other one still waits
+    const [first, second] = await waitingIn(two)
+    await decide(two, { decision: 'accept', ids: [first!] })
+    await until(async () => (await stands())[1] === 4)
+    expect(await stands()).toEqual(['needs_you: texts_to_accept', 4, 0, 1, 'two'])
+    // what somebody does not want waits no more
+    await decide(two, { decision: 'reject', ids: [second!] })
+    expect(await stands()).toEqual(['done', 4, 0, 0, null])
+
+    // a later suggestion, of a person or of another answer of the agent, is no text of the run that waits
+    const later = { userId: P.editor.userId, source: 'agent' as const, sourceRef: 'agent-chat:x', sourceDetails: { agentChatId: runId!, agentChatMessageId: crypto.randomUUID() } }
+    expect((await suggestSections(suggestionsEnv(deps), later, A, one, '## Notes\n\nMore.\n', () => {})).ids).toHaveLength(1)
+    expect(await stands()).toEqual(['done', 4, 0, 0, null])
+  })
+
+  test('a document that is deleted before its text is accepted waits for nobody', async () => {
+    const s = await scene('alpha')
+    const system = await create(s)
+    const { runId } = numbers(system, 'write')
+    await plannedRun(s, 'alpha', ['src/a'])
+    await runEnds(s, runId!, { spentUsd: 1, documents: ['one', 'two'] })
+    const [one, two] = [await createdAsSuggested(s, runId!, 'one', [rule('ONE', 1)]), await createdAsSuggested(s, runId!, 'two', [rule('TWO', 1)])]
+    const waits = async () => numbers((await get(s, system.id)).system, 'write')
+    expect(await waits()).toMatchObject({ toAccept: 2, firstToAccept: { kind: 'feature', name: 'one' } })
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${one}`
+    expect(await waits()).toMatchObject({ toAccept: 1, firstToAccept: { kind: 'feature', name: 'two' } })
+    await w.t.admin`update spec_documents set retired_at = now() where id = ${two}`
+    expect(await waits()).toMatchObject({ toAccept: 0, firstToAccept: null })
   })
 
   test('a document that rests on the code of two systems counts in both; a deleted or retired one in none', async () => {
@@ -777,6 +853,44 @@ describe('"go on by yourself up to $…"', () => {
     await settle()
     expect(await sortOf(sortId)).toMatchObject({ state: 'running', budgetUsd: 15.9, startedBy: P.owner.userId })
     expect((await now()).auto).toMatchObject({ budgetUsd: 5, spentUsd: 0, error: null, by: { id: P.owner.userId } })
+  })
+
+  test('the comparison waits until the text of every created document is accepted, or was declined, taken back or written over', async () => {
+    const { s, id, sortId, runId, planId, now } = await ready({ budgetUsd: 50 })
+    await sortAll(sortId)
+    await sortIs(sortId, { state: 'done', spentUsd: 1 }, 'done')
+    await settle()
+    await runEnds(s, runId, { spentUsd: 2, documents: ['one', 'two', 'three', 'four'] })
+    const docs: string[] = []
+    for (const name of ['one', 'two', 'three', 'four']) docs.push(await createdAsSuggested(s, runId, name, [rule(name.toUpperCase(), 1)]))
+    await settle()
+    expect([(await planOf(planId))!.state, says(await now()).write, (await now()).next]).toEqual(['draft', 'needs_you: texts_to_accept', null])
+
+    await decide(docs[0]!, { decision: 'accept' })
+    await decide(docs[1]!, { decision: 'reject' })
+    for (const suggestion of await waitingIn(docs[2]!)) expect((await app.call(P.editor, 'POST', `${org()}/suggestions/${suggestion}/withdraw`)).status).toBe(200)
+    const [last, over] = await waitingIn(docs[3]!)
+    expect((await app.call(P.editor, 'POST', `${org()}/suggestions/${last}/accept`)).status).toBe(200)
+    // nobody looks as long as one waits
+    expect([await settle(), (await planOf(planId))!.state]).toEqual([0, 'draft'])
+
+    // somebody takes the last one out of the text: it is outdated, which nobody decided
+    await applyServerChange(A, docs[3]!, { kind: 'api', actorUserId: P.editor.userId }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, FEATURE(rule('FOUR', 1)), kind, 'api'))
+    await until(async () => (await waitingIn(docs[3]!)).length === 0)
+    expect((await w.t.admin`select status from spec_suggestions where id = ${over}`)[0]).toEqual({ status: 'outdated' })
+    // the text of a document is kept a moment after the change
+    const [job] = (await w.t.admin`select run_at as at from jobs where kind = ${OLD_SYSTEM_GO_ON_JOB} and status = 'queued'`) as Array<{ at: Date }>
+    expect(job!.at.getTime() - Date.now()).toBeWithin(AFTER_DOCUMENT_MS - 10_000, AFTER_DOCUMENT_MS + 1_000)
+    await settle()
+    expect(await planOf(planId)).toMatchObject({ state: 'running', startedBy: P.admin.userId })
+
+    // without it, a decision has nothing looked at
+    await change(s, id, { auto: null })
+    const more = await suggestSections(suggestionsEnv(deps), { userId: P.editor.userId, source: 'agent', sourceRef: 'x', sourceDetails: { agentChatId: runId, agentChatMessageId: runId } }, A, docs[0]!, '## Notes\n\nMore.\n', () => {})
+    expect(more.ids).toHaveLength(1)
+    await w.t.admin`delete from jobs where status = 'queued'`
+    await decide(docs[0]!, { decision: 'accept' })
+    expect(await w.t.admin`select kind from jobs where kind = ${OLD_SYSTEM_GO_ON_JOB} and status = 'queued'`).toHaveLength(0)
   })
 
   test('without it, no step starts by itself; switched off again, none does any more', async () => {

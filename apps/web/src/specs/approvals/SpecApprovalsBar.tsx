@@ -62,7 +62,7 @@ function useSpecItems(client: SpecsClient, at: { orgId: string; projectId: strin
   return wanted ? items : null
 }
 
-export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey, specId, userId, hrefOf, impactHref, contractHref, buildHref, plan, details, plain, without, sourcesHref, shown, refreshKey = 0, onChanged, subscribe = subscribeProjectEvents }: {
+export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey, specId, userId, hrefOf, impactHref, contractPageHref, contractHref, buildHref, plan, details, plain, without, sourcesHref, shown, refreshKey = 0, onChanged, subscribe = subscribeProjectEvents }: {
   client: SpecsClient
   orgId: string
   orgSlug: string
@@ -73,6 +73,8 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
   hrefOf(phase: SpecPhase): string
   /** IMP-1: the page that says what the spec touches. */
   impactHref: string
+  /** DSI-1: the page of an API contract (`WorkflowBar`). */
+  contractPageHref?(documentId: string): string
   /** IMP-4: the page with the changes of an API contract. */
   contractHref(documentId: string): string
   /** The spec's work items (`WorkflowBar`). */
@@ -209,6 +211,7 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
         approvals={approvals}
         userId={userId}
         hrefOf={hrefOf}
+        contractHref={contractPageHref}
         buildHref={buildHref}
         plan={plan}
         details={details}

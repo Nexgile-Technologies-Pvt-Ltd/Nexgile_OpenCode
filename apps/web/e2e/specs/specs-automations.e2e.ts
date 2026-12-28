@@ -312,7 +312,8 @@ test.describe('automations with runner containers', () => {
     const automationId = page.url().split('/').at(-1)!
     const client = clientOf(team)
     const saved = await client.call('specs.automations.get', { params: { orgId: team.orgId, automationId } })
-    expect(saved.automation.action).toEqual({ type: 'agent_prompt', instructions: 'Review the design that was edited. Comment on what is missing, and suggest the change it needs.', tools: { comment_on_document: 'allow' }, skill: 'review-design' })
+    // DFT-2: the form showed Confirm for a difference, which without a word of its own would follow the comments
+    expect(saved.automation.action).toEqual({ type: 'agent_prompt', instructions: 'Review the design that was edited. Comment on what is missing, and suggest the change it needs.', tools: { comment_on_document: 'allow', report_difference: 'confirm' }, skill: 'review-design' })
 
     // an edit of the design fires it once nobody edited it for 5 minutes
     const edited = await writeFromOutside(team, target, 'design', team.owner.email, 'Locked accounts unlock after an hour.')

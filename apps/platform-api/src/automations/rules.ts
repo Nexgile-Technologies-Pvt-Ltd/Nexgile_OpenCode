@@ -202,6 +202,12 @@ export function isTimezone(name: string): boolean {
 
 export type ScheduleProblem = { path: 'cron' | 'timezone' | 'runAt'; message: string }
 
+/** The shortest time between two of a schedule's next starts, in milliseconds (null: it starts once at most). For a schedule without a problem. */
+export function shortestPause(trigger: Extract<AutomationTrigger, { type: 'schedule' }>): number | null {
+  const at = new Cron(trigger.cron, { timezone: trigger.timezone, paused: true }).nextRuns(100).map((d) => d.getTime())
+  return at.length < 2 ? null : Math.min(...at.slice(1).map((t, i) => t - at[i]!))
+}
+
 /** A schedule trigger's problem (an unknown timezone, not 5 fields, a cron croner refuses or that never fires), or null. Pure. */
 export function scheduleProblem(trigger: Extract<AutomationTrigger, { type: 'schedule' }>): ScheduleProblem | null {
   if (!isTimezone(trigger.timezone)) return { path: 'timezone', message: 'is not a timezone name (IANA, such as Asia/Kolkata or UTC)' }

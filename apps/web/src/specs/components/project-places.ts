@@ -21,7 +21,7 @@ import type { FlagKey, SpecProjectDetail } from '@nexgile/platform-client'
 import { GUEST_TABS, PART_TABS } from '../areas/places'
 import {
   askPath, automationsPath, changesPath, demandsPath, designPath, featuresPath, feedbackPath, knowledgePath, openPointsPath, parityPath, productPath, programmePath, projectHistoryPath, projectPath,
-  projectSettingsPath, questionSetsPath, recoveryPath, releasesPath, requirementsPath, scopePath, securityFindingsPath, skillsPath, sourcesToCheckPath, testsPath, toolsPath, topicsPath, workItemsPath,
+  projectSettingsPath, questionSetsPath, oldSystemPath, releasesPath, requirementsPath, scopePath, securityFindingsPath, skillsPath, sourcesToCheckPath, testsPath, toolsPath, topicsPath, workItemsPath,
 } from '../paths'
 import { projectAllows, seesLess, visibleSettingsTabs } from '../permissions'
 import { PROGRAMMES_FLAG } from '../programmes/model'
@@ -139,7 +139,7 @@ export const PLACES: readonly Place[] = [
     id: 'differences', name: 'specs.menu.tool.differences', says: 'specs.menu.tool.differencesSays', also: 'specs.menu.tool.differencesAlso', icon: GitCompareArrows, path: (org, { key }) => projectSettingsPath(org, key, 'drift-checks'),
     shownWhen: ({ project, isOn }) => isOn('specs.drift_checks') && projectAllows(project, 'project.view'),
   },
-  { id: 'recovery', name: 'specs.menu.tool.recovery', says: 'specs.menu.tool.recoverySays', also: 'specs.menu.tool.recoveryAlso', icon: ScanSearch, path: (org, { key }) => recoveryPath(org, key), shownWhen: on('specs.recovery_runs') },
+  { id: 'recovery', name: 'specs.menu.tool.recovery', says: 'specs.menu.tool.recoverySays', also: 'specs.menu.tool.recoveryAlso', icon: ScanSearch, path: (org, { key }) => oldSystemPath(org, key), shownWhen: ({ isOn }) => isOn('specs.recovery_runs') || isOn('specs.code_sorts') },
   { id: 'parity', name: 'specs.menu.tool.parity', says: 'specs.menu.tool.paritySays', also: 'specs.menu.tool.parityAlso', icon: BadgeCheck, path: (org, { key }) => parityPath(org, key), shownWhen: on('specs.parity') },
 ]
 

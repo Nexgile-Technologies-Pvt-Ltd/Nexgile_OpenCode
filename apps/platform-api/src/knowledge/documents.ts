@@ -152,7 +152,7 @@ export interface OpenNoteActor {
  */
 export async function openNoteDocument(db: Pick<Db, 'withOrg'>, objects: Pick<ObjectsService, 'read'>, audit: AuditSink | undefined, actor: OpenNoteActor, input: { orgId: string; fileId: string; now: () => Date }): Promise<{ documentId: string; created: boolean }> {
   for (let attempt = 0; attempt < 3; attempt++) {
-    const plan = await db.withOrg(input.orgId, (tx) => openPlan(tx, input.fileId, false), { name: 'knowledge.documents.open_plan', files: { userId: actor.userId } })
+    const plan = await db.withOrg(input.orgId, (tx) => openPlan(tx, input.fileId, false), { name: 'knowledge.documents.open_plan', userId: actor.userId, files: { userId: actor.userId } })
     if (!plan) throw new ApiError('not_found')
     if (plan.kind !== 'note') throw new ApiError('conflict', 'Only a note opens in the editor: download the file instead.', { details: { reason: 'not_a_note' } })
     if (plan.documentId) return { documentId: plan.documentId, created: false }
@@ -186,7 +186,7 @@ export async function openNoteDocument(db: Pick<Db, 'withOrg'>, objects: Pick<Ob
         })
         return { documentId: doc.documentId, created: true }
       },
-      { name: 'knowledge.documents.open', files: { userId: actor.userId } },
+      { name: 'knowledge.documents.open', userId: actor.userId, files: { userId: actor.userId } },
     )
     if (made) return made
   }

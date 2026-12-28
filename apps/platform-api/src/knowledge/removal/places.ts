@@ -388,7 +388,7 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'project',
-    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code', 'release_fixes', 'recovery_areas', 'programme_releases', 'programme_release_projects', 'programme_weeks', 'project_topics', 'vendor_risks'],
+    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code', 'release_fixes', 'recovery_areas', 'programme_releases', 'programme_release_projects', 'programme_weeks', 'project_topics', 'vendor_risks', 'skill_proposals', 'skill_learning_runs'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.projects')<ScanRow>`
       select p.id::text as id, p.id::text as object, p.id as "projectId", null::uuid as "documentId", jsonb_build_array(p.name, p.description,
@@ -402,7 +402,9 @@ export const SCANS: readonly Scan[] = [
           from programme_releases e where e.org_id = p.org_id and e.programme_id = p.id),
         (select jsonb_agg(k.markdown) from programme_weeks k where k.org_id = p.org_id and k.programme_id = p.id),
         (select jsonb_agg(jsonb_build_array(t.note, t.places, t.excluded_reason)) from project_topics t where t.org_id = p.org_id and t.project_id = p.id),
-        (select jsonb_agg(v.reason) from vendor_risks v where v.org_id = p.org_id and v.project_id = p.id)) as text
+        (select jsonb_agg(v.reason) from vendor_risks v where v.org_id = p.org_id and v.project_id = p.id),
+        (select jsonb_agg(jsonb_build_array(s.name, s.saw, s.change, s.reason)) from skill_proposals s where s.org_id = p.org_id and s.project_id = p.id),
+        (select jsonb_agg(l.patterns) from skill_learning_runs l where l.org_id = p.org_id and l.project_id = p.id)) as text
       from spec_projects p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
   },
   {

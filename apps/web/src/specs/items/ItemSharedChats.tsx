@@ -8,6 +8,7 @@
  *   it goes from the item for everyone. A chat already unshared elsewhere leaves the list.
  * - Nothing here changes the chats themselves, and nothing is shared from here: a chat is shared from its own Share
  *   dialog by its owner.
+ * - An address that names one (`#chat-<id>`, `sharedChatPath`) opens it and goes to it.
  * - Read again with the item (`reload`), and when the drawer beside the page shares or unshares a chat on this item.
  */
 import { LoadingStatus } from '../../shell/LoadingState'
@@ -22,6 +23,7 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
 import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
 import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
+import { sharedChatAnchor } from '../paths'
 import { SHARED_CHATS_CHANGED, sharedChatsProblem, type ShareProblem } from '../agent/chat/share'
 
 export interface ItemSharedChatsProps {
@@ -83,7 +85,20 @@ export function SharedMessage({ message, place }: { message: SharedAgentChatMess
 function SharedChatRow({ share, props, onUnshare }: { share: SharedAgentChatSummary; props: ItemSharedChatsProps; onUnshare(share: SharedAgentChatSummary): void }) {
   const { t } = useTranslation()
   const id = useId()
+  const anchor = sharedChatAnchor(share.id)
   const [open, setOpen] = useState(false)
+  const row = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    const goThere = () => {
+      if (window.location.hash !== `#${anchor}`) return
+      setOpen(true)
+      row.current?.scrollIntoView({ block: 'start' })
+      row.current?.focus({ preventScroll: true })
+    }
+    goThere()
+    window.addEventListener('hashchange', goThere)
+    return () => window.removeEventListener('hashchange', goThere)
+  }, [anchor])
   const [copy, setCopy] = useState<CopyState | null>(null)
   const [attempt, setAttempt] = useState(0)
   const { client, orgId, itemKey } = props
@@ -103,7 +118,7 @@ function SharedChatRow({ share, props, onUnshare }: { share: SharedAgentChatSumm
   const title = share.title.trim() || t('specs.workItems.sharedChats.untitled')
   const who = share.sharedByName ?? t('specs.workItems.formerMember')
   return (
-    <li className="flex flex-col gap-2 rounded-md border border-border p-3" data-shared-chat={share.id}>
+    <li ref={row} id={anchor} tabIndex={-1} className="flex scroll-mt-20 flex-col gap-2 rounded-md border border-border p-3 outline-none focus-visible:ring-2 focus-visible:ring-accent" data-shared-chat={share.id}>
       <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="min-w-0 break-words text-label font-medium" data-shared-chat-title="">

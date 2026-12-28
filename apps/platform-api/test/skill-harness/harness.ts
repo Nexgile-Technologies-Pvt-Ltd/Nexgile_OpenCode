@@ -46,6 +46,8 @@
  *   decision log, with `suggest_spec_change` `at: 'end'`), and a proposed note's links to proposed work items are
  *   checked as propose.ts does (`agentChatProposalLinkProblem`). `report_security_finding` (IMP-10) keeps a report on
  *   the store (`findings`), one that says what another said once (`sameFinding`), and answers each the same.
+ *   `report_difference` (DFT-2) keeps a difference on the store too (`differences`), its words and its lines found as the
+ *   platform finds them (differences.ts), and the same one once.
  *   `list_tracker_items` (JSY-1.2) reads the tickets of the fixture's `jira/` under the mapping of the store, with the
  *   platform's own rules (copied-tickets.ts), and a second work item for one of them is refused. `read_tracker_item` (JSY-3)
  *   gives one with its comments, `read_ticket_file` makes a knowledge note of an attached file, and the words of a comment
@@ -206,6 +208,7 @@ import type { PointRow } from '../../src/specs/parity/closing/store.ts'
 import { checkSaid, mergePage, type CheckedSaying, type ComparedRow, type SaidOfRow } from '../../src/specs/product-merges/compare.ts'
 import { agentTransition } from '../../src/specs/parity/transition/agent.ts'
 import { countsIn, type AgentRule } from '../../src/specs/places/agent.ts'
+import { reportDifference, type NamedDifference, type SkillDifference } from './differences.ts'
 import type { ParityShop } from './parity-shop.ts'
 import { checkUpgrade, type SkillPlatformUpgrade } from './platform-upgrade.ts'
 import { compareTexts, releaseCode, type FixtureRelease } from './releases.ts'
@@ -304,6 +307,8 @@ export interface SkillChatSwitches {
   feedback: boolean
   /** IMP-10: `specs.security_findings`, `report_security_finding` (absent: on). */
   security?: boolean
+  /** DFT-2: `specs.drift_differences`, `report_difference` (absent: on). */
+  differences?: boolean
   /** JSY-1.2: `specs.agent_tracker_items`, `list_tracker_items` (absent: on). */
   trackerItems?: boolean
   /** JSY-3: `specs.tracker_comments`, `read_tracker_item` and `read_ticket_file` (absent: on). */
@@ -358,6 +363,8 @@ export interface SkillProjectStore {
   proposals: SkillStoreProposal[]
   /** IMP-10: the security findings the agent reported, each once. */
   findings: SkillSecurityFinding[]
+  /** DFT-2: the differences the agent wrote down, each once. */
+  differences: SkillDifference[]
   /** RUL-2: how far the rules of the feature documents people created can be relied on, by document. */
   rules: Map<string, RuleCertaintyCounts>
   /** RPO-13: the repositories whose pushes Detect code drift checks, by full name (none until a person turns it on). */
@@ -580,7 +587,7 @@ export interface SkillStoreThread {
 }
 
 export function newSkillProjectStore(): SkillProjectStore {
-  return { workflows: new Map(), documents: [], approved: new Set(), threads: [], notes: [], proposals: [], findings: [], rules: new Map(), demands: null, topics: null, mapping: null, points: [], ticketFiles: new Map() }
+  return { workflows: new Map(), documents: [], approved: new Set(), threads: [], notes: [], proposals: [], findings: [], differences: [], rules: new Map(), demands: null, topics: null, mapping: null, points: [], ticketFiles: new Map() }
 }
 
 /** RVW-1: how many open findings of each kind there are, as the platform counts them. */
@@ -807,6 +814,8 @@ export interface SkillTurn {
   wireframes: SkillWireframe[]
   /** IMP-10: the reports it made with `report_security_finding`, in order (a repeated one too). */
   findings: SkillSecurityFinding[]
+  /** DFT-2: the differences it wrote down with `report_difference`, in order (not the known ones). */
+  differences: SkillDifference[]
   /** DSI-4: the terms it proposed for the project's list (`propose_terms`), those a list already has left out. */
   terms: Record<string, unknown>[]
   /** The skills it held as read: carried whole in the prompt, then read with `read_skill` (names, in order). */
@@ -918,6 +927,8 @@ export function skillRunAnswers(turns: readonly SkillTurn[]): SkillRunAnswer[] {
       // RUL-2: the numbers of the rules, as the tool's text says them
       ...(c.name === 'get_code_coverage' && (c.result as { rules?: unknown } | null)?.rules ? { rules: ruleCountsText((c.result as { rules: { counts: RuleCertaintyCounts } }).rules.counts) } : {}),
       ...(c.name === 'comment_on_document' && (c.result as { existing?: boolean } | null)?.existing === true ? { existing: true } : {}),
+      // DFT-2: a difference that is known
+      ...(c.name === 'report_difference' && (c.result as { is?: string } | null)?.is === 'known' ? { existing: true } : {}),
       // REG-1.2: a point that was there already
       ...(c.name === 'propose_open_point' && (c.result as { result?: string } | null)?.result === 'exists' ? { existing: true } : {}),
       // UX-1: the version a wireframe proposal stored
@@ -1300,6 +1311,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       itemComments: [],
       wireframes: [],
       findings: [],
+      differences: [],
       terms: [],
       reads: contextRules.filter((k) => included.has(k.id)).map((k) => k.name),
       endedBy: 'steps',
@@ -2947,6 +2959,18 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         turn.findings.push(report)
         return { reported: true }
       }
+      case 'report_difference': {
+        project(str('project'))
+        if (!may('document.comment')) throw new Refusal('forbidden', 'Your role in this project does not allow comments.')
+        const answer = reportDifference({ fixture, documents: docs(), known: store.differences, inAnswer: turn.differences.length, indexed: FIXTURE_COMMIT }, input as unknown as NamedDifference)
+        if (answer.is === 'refused') throw new Refusal(answer.code, answer.says)
+        const { difference, is } = answer
+        if (is === 'new') {
+          store.differences.push(difference)
+          turn.differences.push(difference)
+        }
+        return { difference: { number: difference.number, url: `https://app.test/specs/${fixture.key}/differences/${difference.number}`, state: 'open' }, is }
+      }
       case 'list_parity': {
         // RPL-3 (mcp/tools/list-parity.ts): the transition steps of the plan, as specs/parity/transition/agent.ts tells them
         if (!store.parity) throw new Refusal('not_found', 'The project has no such parity plan.')
@@ -3720,6 +3744,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.skills || !SKILL_TOOLS.includes(t)) &&
       (switches.testCases || t !== 'propose_test_cases') &&
       (switches.itemChanges || t !== 'propose_work_item_changes') &&
+      (switches.differences !== false || t !== 'report_difference') &&
       (switches.wireframes !== false || t !== 'propose_wireframe') &&
       (switches.contracts !== false || t !== 'propose_contract') &&
       (switches.terms !== false || (t !== 'list_terms' && t !== 'propose_terms')) &&
@@ -3732,6 +3757,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       t !== 'propose_difference_reasons' &&
       // LRN-3: nor runs of an automation
       t !== 'note_for_next_run' &&
+      !['read_learning_places', 'note_learning_patterns', 'propose_improvement'].includes(t) &&
       // RPL-5: the harness's project has no plan for a switch-over
       t !== 'propose_cutover' &&
       (switches.closing === true || t !== 'propose_closing') &&

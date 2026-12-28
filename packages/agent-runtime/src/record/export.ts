@@ -10,6 +10,7 @@ import type { RuntimeKeys } from './case-keys.ts'
 import { asWritten } from './event-schemas.ts'
 import { listFile } from './lists.ts'
 import { openCase, type OpenedCase, openRow } from './run-record.ts'
+import { spokenIn } from './talk.ts'
 
 export type IsLeftOut = (event: RunEvent, number: number) => boolean
 
@@ -37,7 +38,7 @@ const EVENTS_AT_ONCE = 100
 
 /**
  * Writes the signed lists, the record of the area and the record of every run, or only that of one run or of one case. Each line has a
- * `kind`: `list`, `area-event`, `run`, `run-event` or `record-deleted`. The line of a run whose record was deleted says so. When it is deleted while
+ * `kind`: `list`, `area-event`, `run`, `run-event`, `message` or `record-deleted`. The line of a run whose record was deleted says so. When it is deleted while
  * its events are written, `record-deleted` comes after those that were still there. It waits for `write`, so a slow reader is not flooded.
  */
 export async function exportRecords(options: ExportOptions, scope: { areaId: string; runId?: string; caseId?: string }, write: (line: string) => Promise<void> | void): Promise<ExportCount> {
@@ -114,6 +115,14 @@ async function exportRun({ store, keys, leftOut }: ExportOptions, run: Omit<RunS
       after = row.number
       count.events++
     }
+  }
+  // for whoever may read everything: what was said in a conversation has rules of its own, and no run gives it out
+  const spoken = keys && !leftOut ? await spokenIn(store, run, opened?.caseKey ?? null) : null
+  if (!spoken) return
+  const { conversationId, personId, number, messages, title } = spoken
+  for (const { by, at, text, sources } of messages) {
+    const line = { kind: 'message', areaId: run.areaId, runId: run.runId, conversation: conversationId, person: personId, number, by, at: at.toISOString(), text, sources: sources as unknown as Json }
+    await writeLine({ ...line, ...(title !== null && by === 'person' ? { title } : {}), ...(text === null ? { lost: true } : {}) })
   }
 }
 

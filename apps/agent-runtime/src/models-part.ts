@@ -6,6 +6,7 @@ import { NetworkProblem, openNetwork, type Network } from '@nexgile/agent-runtim
 import { createModelClient, localSecrets, SecretMissing, tellOperators, type KeyPlace, type SecretSource } from '@nexgile/agent-runtime/models'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
+import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { Log } from './log.ts'
 import { SettingsError, type Settings } from './settings.ts'
 
@@ -46,12 +47,12 @@ async function warnOfMissing(settings: Settings, secrets: SecretSource, log: Log
   }
 }
 
-export async function createModels(base: { settings: Settings; env: Environment; network: Network; store: Store; stops: Stops; releases: Pick<StoredReleases, 'reserveTested'>; clock: Clock; /** For the signatures that a vendor checks. */ machineClock: Clock; log: Log }): Promise<ModelClient> {
-  const { settings, env, network, store, stops, releases, clock, machineClock, log } = base
+export async function createModels(base: { settings: Settings; areaSettings: AreaSettingsNow; env: Environment; network: Network; store: Store; stops: Stops; releases: Pick<StoredReleases, 'reserveTested'>; clock: Clock; /** For the signatures that a vendor checks. */ machineClock: Clock; log: Log }): Promise<ModelClient> {
+  const { settings, areaSettings, env, network, store, stops, releases, clock, machineClock, log } = base
   const secrets = localSecrets(env, settings.folder)
   await warnOfMissing(settings, secrets, log)
   return createModelClient({
-    settings: () => settings.models,
+    settings: async ({ areaId, runId }) => ({ ...settings.models, areas: { [areaId]: await areaSettings.ofRun(areaId, runId, 'models') } }),
     secrets,
     network,
     reserveTested: (question) => releases.reserveTested(question),

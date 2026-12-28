@@ -244,6 +244,18 @@ export function headerPhaseWords(spec: Pick<Spec, 'workflow'>, approvals: { stat
   return reading && phase !== 'noGates' && phase !== 'allApproved' ? null : phaseWords(spec)
 }
 
+/**
+ * The one short word that the bar over a document says about it (PGE-2). What it waits for in detail stands in the panel.
+ * Without a step (a Quick spec, a document outside of the flow) nobody approves it, and there is nothing to say.
+ */
+export function documentStateWords(step: Pick<StepView, 'state' | 'count' | 'outdatedNames' | 'changedSources'> | undefined): { key: string; tone: 'good' | 'wait' | 'neutral' } | null {
+  if (!step) return null
+  // approved for an earlier text, or what it rests on changed since
+  if (step.outdatedNames.length > 0 || (step.state === 'approved' && step.changedSources > 0)) return { key: 'specs.frame.state.newLook', tone: 'wait' }
+  if (step.state === 'approved') return { key: 'specs.frame.state.approved', tone: 'good' }
+  return step.state === 'inReview' || step.count > 0 ? { key: 'specs.frame.state.inReview', tone: 'wait' } : { key: 'specs.frame.state.draft', tone: 'neutral' }
+}
+
 /** A spec's work items, canceled ones left out. */
 export interface SpecItems {
   done: number

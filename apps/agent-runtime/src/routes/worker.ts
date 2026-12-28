@@ -3,7 +3,7 @@
  * Everything in that page holds for programs in other languages: a change here is a change there, and only adds.
  */
 import { ObjectDataSchema } from '@nexgile/agent-spec/schema'
-import { type JsonObject } from '@nexgile/agent-runtime/contracts'
+import { isNoDeeperThan, type JsonObject } from '@nexgile/agent-runtime/contracts'
 import { listWaitingFor, type OfferedFunction } from '@nexgile/agent-runtime/store'
 import { type GivesBack, type SaidEnd, type WorkerExchange, type WorkerKey, WorkerRefused } from '@nexgile/agent-runtime/workers'
 import { z } from 'zod'
@@ -93,21 +93,11 @@ const keyOf = (caller: Caller): KeyCaller => caller as KeyCaller
 /** Without the sign 0 and half characters, which the database does not take. */
 const words = (text: string): string => text.replaceAll('\0', '\uFFFD').toWellFormed()
 
-/** Whether a value is no deeper than this, without calling itself: the value comes from outside. */
-function isFlat(value: unknown): boolean {
-  let level: unknown[] = [value]
-  for (let depth = 0; level.length > 0; depth++) {
-    if (depth > MOST_LEVELS) return false
-    level = level.flatMap((one) => (typeof one === 'object' && one !== null ? Object.values(one) : []))
-  }
-  return true
-}
-
 function endOf({ output, error, givenBack }: z.output<typeof Result>): SaidEnd | GivesBack {
   if (givenBack) return { givenBack }
   if (error) return { error: { code: error.code, message: words(error.message), again: error.again ?? true, nothingHappened: error.nothingHappened ?? false } }
   // that it happened is not lost with an answer that nobody can use
-  return { output: isFlat(output) ? (output as JsonObject) : null }
+  return { output: isNoDeeperThan(output, MOST_LEVELS) ? (output as JsonObject) : null }
 }
 
 /** The worker cannot go on with this key, or not now. */

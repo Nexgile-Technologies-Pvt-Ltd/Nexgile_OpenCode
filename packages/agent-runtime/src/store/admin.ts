@@ -33,6 +33,12 @@ export async function listAreas(tx: AdminTx): Promise<AreaRow[]> {
     select id, name, time_zone as "timeZone", settings::text as settings, created_at as "createdAt", closed_at as "closedAt" from areas order by id`).map(toArea)
 }
 
+/** The number of the newest change of each area that is open. */
+export async function listSettingNumbers(tx: AdminTx): Promise<Map<string, number>> {
+  const rows = await sqlOf(tx)<{ area: string; number: number }>`select id as area, settings_number as number from areas where closed_at is null`
+  return new Map(rows.map(({ area, number }) => [area, number]))
+}
+
 /** How many runs are not over, in each area that has some. */
 export async function openRunsByArea(tx: AdminTx): Promise<Map<string, number>> {
   const rows = await sqlOf(tx)<{ area: string; count: number }>`select area_id as area, count(*)::int as count from runs where ended_at is null group by area_id`

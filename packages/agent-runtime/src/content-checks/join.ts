@@ -1,0 +1,103 @@
+/**
+ * Two sets of content rules for the same texts (BAS-2, #1981): what the settings file of the installation says, and what somebody has written on
+ * top of it. The stricter one wins for each kind in each place, for each mark, word and subject. So nothing that is added makes a text freer.
+ */
+import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentPlace, type ContentRule, type ContentShape, ORDER_MARKS } from '../contracts/index.ts'
+import type { Json } from '../contracts/json.ts'
+import type { OwnRule } from './own-rules.ts'
+import { type ContentPolicy, type MarkRule, type Topic, TOPIC_RULES } from './policy.ts'
+import { READABLE_KINDS } from './readable.ts'
+
+/** Each list goes from what lets the most through to what lets the least. */
+const MARK_RULES = ['note', 'approval'] as const satisfies readonly MarkRule[]
+const FAILS = ['note', 'approval', 'refuse'] as const satisfies ReadonlyArray<ContentPolicy['outsideCheckFails']>
+const TOPIC_ORDER = ['note', 'approval', 'refuse'] as const satisfies ReadonlyArray<(typeof TOPIC_RULES)[number]>
+const MOST_NAME = 80
+
+const stricter = <Rule>(order: readonly Rule[], a: Rule, b: Rule): Rule => (order.indexOf(a) >= order.indexOf(b) ? a : b)
+const isLooser = <Rule>(order: readonly Rule[], from: Rule, to: Rule): boolean => order.indexOf(to) < order.indexOf(from)
+const eachPlace = (rule: (place: ContentPlace) => ContentRule) => Object.fromEntries(CONTENT_PLACES.map((place) => [place, rule(place)])) as Record<ContentPlace, ContentRule>
+
+/** Whether these rules do more with texts of one of these kinds than `rule`, somewhere. */
+const doesMore = ({ places }: ContentPolicy, kinds: readonly ContentShape[], rule: ContentRule): boolean => CONTENT_PLACES.some((place) => kinds.some((kind) => isLooser(CONTENT_RULES, places[place][kind], rule)))
+/** Where nothing is done with names, addresses and mailboxes, everybody reads all of them, and one more in the list of those that stay changes nothing. */
+const mayStay = (policy: ContentPolicy) => {
+  const isOpen = !doesMore(policy, READABLE_KINDS, 'let_through')
+  return (entry: string): boolean => isOpen || policy.readable.includes(entry)
+}
+/** Where nothing of a kind is hidden, whoever decides reads its true values anyway. */
+const maySee = (policy: ContentPolicy) => (kind: ContentShape): boolean => policy.shownToPeople.includes(kind) || !doesMore(policy, [kind], 'note')
+
+/** Of two rules with one name, the second gets another one: each finds what it finds, and the record names both. */
+function named<Rule extends { name: string }>(rules: readonly Rule[]): Rule[] {
+  const taken = new Set<string>()
+  return rules.map((rule) => {
+    let name = rule.name
+    for (let number = 2; taken.has(name); number++) name = `${rule.name.slice(0, MOST_NAME - 5)} (${number})`
+    taken.add(name)
+    return name === rule.name ? rule : { ...rule, name }
+  })
+}
+
+/** Every rule of both, without those that another one does the work of. */
+function both<Rule extends { name: string }>(one: readonly Rule[], other: readonly Rule[], isIn: (rule: Rule, larger: Rule) => boolean): Rule[] {
+  const kept = one.filter((rule) => !other.some((larger) => isIn(rule, larger)))
+  return named([...kept, ...other.filter((rule) => !kept.some((larger) => isIn(rule, larger)))])
+}
+
+/** `other` is written on top of `one`: what stays readable and what people see is its list, as far as `one` allows it. */
+export function joinPolicies(one: ContentPolicy, other: ContentPolicy): ContentPolicy {
+  return {
+    places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, Object.fromEntries(CONTENT_SHAPES.map((kind) => [kind, stricter(CONTENT_RULES, one.places[place][kind], other.places[place][kind])]))])) as ContentPolicy['places'],
+    marks: Object.fromEntries(ORDER_MARKS.map((mark) => [mark, stricter(MARK_RULES, one.marks[mark], other.marks[mark])])) as ContentPolicy['marks'],
+    own: both(one.own, other.own, findsAsMuch),
+    topics: both(one.topics, other.topics, keepsAsMuch),
+    readable: other.readable.filter(mayStay(one)),
+    shownToPeople: other.shownToPeople.filter(maySee(one)),
+    outsideCheckFails: stricter(FAILS, one.outsideCheckFails, other.outsideCheckFails),
+  }
+}
+
+export interface LooserPlace {
+  path: Array<string | number>
+  message: string
+}
+
+/** Where `to` lets something through that `from` does not. Empty: `to` is as strict, or stricter. */
+export function looserPlaces(from: ContentPolicy, to: ContentPolicy): LooserPlace[] {
+  const places: LooserPlace[] = []
+  const say = (path: Array<string | number>, message: string) => void places.push({ path, message })
+  for (const place of CONTENT_PLACES) {
+    for (const kind of CONTENT_SHAPES) {
+      const [was, is] = [from.places[place][kind], to.places[place][kind]]
+      if (isLooser(CONTENT_RULES, was, is)) say(['places', place, kind], `is "${is}", which lets more through than "${was}"`)
+    }
+  }
+  for (const mark of ORDER_MARKS) if (isLooser(MARK_RULES, from.marks[mark], to.marks[mark])) say(['marks', mark], `is "${to.marks[mark]}", and "${from.marks[mark]}" asks for more`)
+  if (isLooser(FAILS, from.outsideCheckFails, to.outsideCheckFails)) say(['outsideCheckFails'], `is "${to.outsideCheckFails}", and "${from.outsideCheckFails}" asks for more`)
+  for (const rule of from.own) if (!to.own.some((one) => findsAsMuch(rule, one))) say(['own', rule.name], 'is missing, or finds less than before')
+  for (const topic of from.topics) if (!to.topics.some((one) => keepsAsMuch(topic, one))) say(['topics', topic.name], 'is missing, or keeps out less than before')
+  const [stayed, seen] = [mayStay(from), maySee(from)]
+  for (const [index, entry] of to.readable.entries()) if (!stayed(entry)) say(['readable', index], 'would stay readable, and before it did not')
+  for (const kind of to.shownToPeople) if (!seen(kind)) say(['shownToPeople', kind], 'would be shown to people, and before it was not')
+  return places
+}
+
+const findsAsMuch = (was: OwnRule, is: OwnRule): boolean =>
+  (was.pattern === null || was.pattern === is.pattern) && was.words.every((word) => is.words.includes(word)) && CONTENT_PLACES.every((place) => !isLooser(CONTENT_RULES, was.places[place], is.places[place]))
+
+// nobody can say of two sentences which one means more, so another one counts as another subject
+const keepsAsMuch = (was: Topic, is: Topic): boolean => was.about === is.about && was.places.every((place) => is.places.includes(place)) && !isLooser(TOPIC_ORDER, was.then, is.then)
+
+/** As the settings file writes it: `parseContentPolicy` gives the same again. */
+export function writeContentPolicy({ places, marks, own, topics, readable, shownToPeople, outsideCheckFails }: ContentPolicy): { [name: string]: Json } {
+  return {
+    places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, { ...places[place] }])),
+    marks: { ...marks },
+    ...(own.length === 0 ? {} : { own: own.map((rule) => ({ name: rule.name, ...(rule.words.length === 0 ? {} : { words: [...rule.words] }), ...(rule.pattern === null ? {} : { pattern: rule.pattern }), places: eachPlace((place) => rule.places[place]) })) }),
+    ...(topics.length === 0 ? {} : { topics: topics.map((topic) => ({ name: topic.name, about: topic.about, places: [...topic.places], then: topic.then })) }),
+    ...(readable.length === 0 ? {} : { readable: [...readable] }),
+    shownToPeople: [...shownToPeople],
+    outsideCheckFails,
+  }
+}

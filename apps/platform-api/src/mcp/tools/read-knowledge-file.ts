@@ -17,7 +17,7 @@
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { knowledgeOriginLine, knowledgeStateLine, knowledgeTrustLabel } from '@nexgile/spec-model'
 import { replacementsOf } from '../../knowledge/copies/store.ts'
-import { folderPathOf } from '../../knowledge/folders.ts'
+import { fileFolderPaths } from '../../knowledge/folders.ts'
 import { ownerOfFile } from '../../knowledge/owners/store.ts'
 import { originFields } from '../../knowledge/origins.ts'
 import { noteRead } from '../../knowledge/outline/reads.ts'
@@ -55,11 +55,11 @@ export const readKnowledgeFileTool = defineSpecsTool('read_knowledge_file', asyn
     const file = await knowledgeFileText(tx, input.fileId, section)
     if (!file) return null
     if (typeof section === 'object' && section.reading !== file.reading) throw new McpToolFailure('invalid_input', SECTION_FROM_BEFORE)
-    const where = await tx.named('mcp.read_knowledge_file.project')<{ projectId: string | null; folderId: string | null; documentId: string | null }>`
-      select f.project_id as "projectId", f.folder_id as "folderId", d.id as "documentId"
+    const where = await tx.named('mcp.read_knowledge_file.project')<{ projectId: string | null; documentId: string | null }>`
+      select f.project_id as "projectId", d.id as "documentId"
       from knowledge_files f left join spec_documents d on d.id = f.document_id and d.org_id = f.org_id and d.deleted_at is null
       where f.id = ${input.fileId} and f.org_id = ${tx.orgId}`
-    return { ...file, projectId: where[0]?.projectId ?? undefined, folderPath: await folderPathOf(tx, where[0]?.folderId ?? null), documentId: where[0]?.documentId ?? null, replacedBy: (await replacementsOf(tx, [input.fileId])).get(input.fileId), owner: await ownerOfFile(tx, input.fileId) }
+    return { ...file, projectId: where[0]?.projectId ?? undefined, folderPath: (await fileFolderPaths(tx, [file.fileId])).get(file.fileId) ?? [], documentId: where[0]?.documentId ?? null, replacedBy: (await replacementsOf(tx, [input.fileId])).get(input.fileId), owner: await ownerOfFile(tx, input.fileId) }
   })
   const file = found.hit
   const page = pageOf(file.markdown, Number(input.cursor ?? 0), SPECS_MCP_LIMITS.knowledgePageChars)

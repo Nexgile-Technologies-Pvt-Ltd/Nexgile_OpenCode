@@ -15,6 +15,7 @@ import type { Locator, Page } from '@playwright/test'
 import { DEFAULT_APPROVAL_POLICY, type ApprovalStep, type NotificationItem, type SpecApprovals } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { approvedNotice } from './support/document-actions.ts'
 import { clientOf, createSpec, expect, guardOf, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
 
@@ -240,12 +241,12 @@ test('SGN-1.2: Legal, Security and Business set up with the keyboard; each appro
   await settingsDialog(admin, 'approve-phase').locator('[data-approve-confirm]').click()
   await expect(settingsDialog(admin, 'approve-phase')).toBeHidden()
   await expect.poll(async () => (await notices(team, null, 'specs.phase.step_opened')).length, { timeout: 15_000 }).toBe(1)
-  await expect(editor.locator('[data-approved-banner]')).toHaveCount(0)
+  await expect(approvedNotice(editor)).toHaveCount(0)
   await expect(phase(owner, 'requirements').locator('[data-step-action="approve"]')).toBeVisible({ timeout: 10_000 })
   await phase(owner, 'requirements').locator('[data-step-action="approve"]').click()
   await settingsDialog(owner, 'approve-phase').locator('[data-approve-confirm]').click()
   await expect(phase(owner, 'requirements')).toHaveAttribute('data-state', 'approved')
-  await expect(editor.locator('[data-approved-banner]')).toBeVisible({ timeout: 5_000 })
+  await expect(approvedNotice(editor)).toBeVisible({ timeout: 5_000 })
   // who was writing goes on in the text, now with suggestions
   await expect(editor.locator('[data-spec-editor]')).toHaveAttribute('data-editor-mode', 'suggesting')
   await expect(editorContent(editor)).toBeFocused()

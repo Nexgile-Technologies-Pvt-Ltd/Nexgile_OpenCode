@@ -26,6 +26,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import type { Plugin } from 'vite'
 import { KEY_CONTEXTS } from '@nexgile/shared/i18n/contexts'
+import { DYNAMIC_KEYS } from '@nexgile/shared/i18n/prefixes'
 
 /** What `src/app-strings.ts` imports: the strings the shell's chunk leaves out. */
 export const APP_STRINGS_IMPORT = 'virtual:nexgile-locale-en-app'
@@ -159,11 +160,15 @@ export function splitMessages(messages: Readonly<Record<string, string>>, shellC
 /**
  * The texts of Studio that no module of it names, although it is their only user. They would be in the shared app's chunk, so a page of Studio
  * would show the key until that chunk is there. In the development server everything is there, so only the build can say it.
+ * What platform-api writes itself (the headings of a file for a spreadsheet) no page shows: `DYNAMIC_KEYS` says who names it.
  */
 export function studioTextsNobodyNames(messages: Readonly<Record<string, string>>, codes: Iterable<string>): string[] {
   const isNamed = keysNamed(messages)(codes)
-  return Object.keys(messages).filter((key) => key.startsWith('studio.') && !isNamed(key))
+  return Object.keys(messages).filter((key) => key.startsWith('studio.') && !isNamed(key) && !isWrittenByServer(key))
 }
+
+const SERVER_KEYS = Object.entries(DYNAMIC_KEYS).filter(([, file]) => file.startsWith('apps/platform-api/')).map(([key]) => key)
+const isWrittenByServer = (key: string) => SERVER_KEYS.some((name) => (name.endsWith('*') ? key.startsWith(name.slice(0, -1)) : key === name))
 
 /** The JavaScript for a chunk's placeholder: `JSON.parse` of a string literal, which engines read faster than an object. */
 const asModuleValue = (messages: Record<string, string>) => JSON.stringify(JSON.stringify(messages))

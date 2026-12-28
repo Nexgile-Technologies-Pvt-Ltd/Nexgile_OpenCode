@@ -32,7 +32,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { KNOWLEDGE_CONNECTION_ROUTES, KNOWLEDGE_LABEL_ROUTES, KNOWLEDGE_PRIVATE_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, KNOWLEDGE_SHARED_ROUTES, SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
+import { KNOWLEDGE_CONNECTION_ROUTES, KNOWLEDGE_LABEL_ROUTES, KNOWLEDGE_PRIVATE_ROUTES, KNOWLEDGE_TREE_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, KNOWLEDGE_SHARED_ROUTES, SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { z } from 'zod'
 import { BASE, type Person, type WorldApp } from '../../../test/helpers/two-orgs.ts'
@@ -120,6 +120,8 @@ const BEFORE_FILES = 'a source has no file before it was started: its numbers ar
 const COUNTED = 'the numbers of the documents at the source, by type and by reason, for who manages connections'
 const NO_FILE = 'a connection has no files: its sources do'
 
+const ofTree = (path = '') => `${org()}/knowledge-places/${project}/tree${path}`
+
 const ROUTES: Record<string, Entry<Call>> = {
   'specs.knowledge.org.list': { shows: () => ['GET', `${org()}/knowledge`] },
   'specs.knowledge.project.list': { shows: () => ['GET', inProject('/knowledge')] },
@@ -167,6 +169,10 @@ const ROUTES: Record<string, Entry<Call>> = {
   'specs.knowledge.project.folders.create': { none: 'names no file: knowledge-readers.integration.ts has the folder that is hidden and made again' },
   'specs.knowledge.folders.update': { about: 'folder', ask: (t) => ['PATCH', `${org()}/knowledge-folders/${t.id}`, { name: 'Falkensee folder' }], reader: 200, names: true },
   'specs.knowledge.folders.delete': { about: 'folder', ask: (t) => ['DELETE', `${org()}/knowledge-folders/${t.id}`], reader: 409 },
+  'specs.knowledge.tree.level': { shows: () => ['GET', ofTree()] },
+  'specs.knowledge.tree.createPage': { about: 'plan', ask: (t) => ['POST', ofTree('/pages'), { name: 'Below it', under: { fileId: t.id } }], reader: 409 },
+  'specs.knowledge.tree.write': { about: 'folder', ask: (t) => ['PUT', ofTree(`/folders/${t.id}/page`), {}], reader: 409 },
+  'specs.knowledge.tree.move': { about: 'plan', ask: (t) => ['POST', ofTree('/moves'), { item: { fileId: t.id }, under: null }], reader: 409 },
   'specs.knowledge.completeUpload': { about: 'plan', ask: (t) => ['POST', ofFile(t, '/versions/1/complete')], reader: 200 },
   'specs.knowledge.org.sources.list': { shows: () => ['GET', `${org()}/knowledge-sources`] },
   'specs.knowledge.org.sources.create': { none: "a script's source, which has no file yet" },
@@ -293,6 +299,9 @@ const TOOLS: Record<string, Entry<Args>> = {
   write_programme_week: { none: 'writes the page about a week of a programme' },
   propose_difference_reasons: { none: 'reasons for differences between two runs' },
   note_for_next_run: { none: "a run's own words for the next run of its automation" },
+  read_learning_places: { none: 'where people corrected the agents: chats they shared, comments, suggestions and runs of the project; nothing of a knowledge page' },
+  note_learning_patterns: { none: "a run's own words for its second answer" },
+  propose_improvement: { none: 'a proposal for a skill of the project' },
   read_code_file_as_rules: { none: 'a file of a repository' },
   read_config_tables: { none: 'rows of a table that a person imported into the project; they are no knowledge files' },
   read_frames: { none: 'the frames in Figma that requirements rest on; they are no knowledge files' },
@@ -700,8 +709,8 @@ const named = <A>(table: Record<string, Entry<A>>, has: string) => Object.entrie
 // ── the tables hold everything ───────────────────────────────────────────────
 
 describe('the tables', () => {
-  test('name every route of the knowledge files, of their connections, labels and removal, and of sharing them, of a private area, and no other', () => {
-    expect(Object.keys(ROUTES).sort()).toEqual([...Object.keys(SPECS_KNOWLEDGE_ROUTES), ...Object.keys(KNOWLEDGE_CONNECTION_ROUTES), ...Object.keys(KNOWLEDGE_SHARED_ROUTES), ...Object.keys(KNOWLEDGE_REMOVAL_ROUTES), ...Object.keys(KNOWLEDGE_LABEL_ROUTES), ...Object.keys(KNOWLEDGE_PRIVATE_ROUTES)].sort())
+  test('name every route of the knowledge files, of their connections, labels and removal, and of sharing them, of a private area, of the tree, and no other', () => {
+    expect(Object.keys(ROUTES).sort()).toEqual([...Object.keys(SPECS_KNOWLEDGE_ROUTES), ...Object.keys(KNOWLEDGE_CONNECTION_ROUTES), ...Object.keys(KNOWLEDGE_SHARED_ROUTES), ...Object.keys(KNOWLEDGE_REMOVAL_ROUTES), ...Object.keys(KNOWLEDGE_LABEL_ROUTES), ...Object.keys(KNOWLEDGE_PRIVATE_ROUTES), ...Object.keys(KNOWLEDGE_TREE_ROUTES)].sort())
   })
 
   test('name every tool of the MCP server, and no other', () => {

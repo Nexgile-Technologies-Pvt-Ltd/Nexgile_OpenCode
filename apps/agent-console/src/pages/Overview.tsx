@@ -28,6 +28,7 @@ const NEW_PARTS: Record<Feature, { name: TextKey; does: TextKey }> = {
   quality: { name: 'part.quality', does: 'part.quality.does' },
   runs: { name: 'part.runs', does: 'part.runs.does' },
   sealed_box: { name: 'part.sealedBox', does: 'part.sealedBox.does' },
+  settings: { name: 'part.settings', does: 'part.settings.does' },
   signs: { name: 'part.signs', does: 'part.signs.does' },
 }
 

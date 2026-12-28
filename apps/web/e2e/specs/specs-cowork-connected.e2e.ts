@@ -114,7 +114,9 @@ test('a new workspace and the words "build SHOP-2": the agent reads the item, it
     if (askedBy(body) !== 'chat' || !hasTools(body)) return undefined
     const step = stepOf(body)
     const results = toolResultTexts(body)
-    if (lastUserText(body).includes('build SHOP-2')) {
+    // After the workspace slept, the first message carries what was said before it
+    const awake = lastUserText(body).includes('this morning')
+    if (lastUserText(body).includes('build SHOP-2') && !awake) {
       const read = offeredToolName(body, /^mcp__nexgile-specs__read_spec_document$/)
       if (step === 0) return call('tool_search', { query: 'get work item, read spec document', limit: 20 })
       if (step === 1) return call('mcp__nexgile-specs__get_work_item', { item: 'SHOP-2' })
@@ -125,7 +127,7 @@ test('a new workspace and the words "build SHOP-2": the agent reads the item, it
       if (step === 4) return call('bash', { command: LOOK_AROUND })
       return { content: `I read SHOP-2. ${/older than \d+ days/.exec(results.join('\n'))?.[0]}; ${/runs every night at \w+/.exec(results.join('\n'))?.[0]}.` }
     }
-    if (step === 0) return call('mcp__nexgile-specs__search_specs', { query: 'old baskets', project: 'SHOP' })
+    if (step === 0) return awake ? call('tool_search', { query: 'read spec document', limit: 20 }) : call('mcp__nexgile-specs__search_specs', { query: 'old baskets', project: 'SHOP' })
     if (step === 1) return call('mcp__nexgile-specs__read_spec_document', { spec: 'baskets', kind: 'requirements', project: 'SHOP' })
     return { content: `The requirement says: ${/WHEN a basket[^"\\]*?empty it/.exec(results.at(-1) ?? '')?.[0]}.` }
   }, { reply: 'NONE' })
@@ -149,8 +151,22 @@ test('a new workspace and the words "build SHOP-2": the agent reads the item, it
     expect(await inRunner(workspace.id, `grep -rlE '${ACCESS}' /data /tmp /run 2>/dev/null | wc -l`)).toMatch(/^\s*0\s*$/)
     expect(sentTo(model)).not.toMatch(new RegExp(ACCESS))
 
+    const requirement = page.getByText('The requirement says: WHEN a basket is older than 45 days THE SYSTEM SHALL empty it.')
     await say(page, 'What does the requirement say about old baskets?')
-    await expect(page.getByText('The requirement says: WHEN a basket is older than 45 days THE SYSTEM SHALL empty it.')).toBeVisible({ timeout: 60_000 })
+    await expect(requirement).toBeVisible({ timeout: 60_000 })
+
+    // The workspace sleeps and wakes up: the same chat goes on, and the runner, which kept no access, gets a new one
+    const chat = page.url()
+    await page.goto('about:blank')
+    const client = clientOf(team)
+    const at = { params: { orgId: team.orgId, workspaceId: workspace.id } }
+    await client.call('workspaces.stop', at)
+    await expect.poll(async () => (await client.call('workspaces.get', at)).workspace.state, { timeout: 120_000, intervals: [1_000] }).toBe('stopped')
+    await page.goto(chat)
+    await expect(requirement).toBeVisible({ timeout: 120_000 })
+    await expect(line(page)).toHaveAttribute('data-cowork-specs', 'on', { timeout: 60_000 })
+    await say(page, 'And what does the requirement say about them this morning?')
+    await expect(requirement).toHaveCount(2, { timeout: 60_000 })
   } finally {
     await page.close()
     await deleteWorkspaces(team.org)

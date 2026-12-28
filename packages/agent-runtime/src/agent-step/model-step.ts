@@ -17,6 +17,10 @@ import { modelOptions, RECORD_OPTIONS } from './steps.ts'
  * already; these are the longer ones, in which the run waits in the engine.
  */
 const RETRY_AFTER_MS = [10_000, 60_000, 300_000]
+/** While somebody looks at the page and waits for the answer. Then they hear that there is none, and can ask for it again. */
+const WATCHED_RETRY_AFTER_MS = [3_000, 10_000]
+/** A provider that wants a longer pause than this gives no answer to somebody who waits. */
+const LONGEST_WATCHED_MS = 20_000
 /** A provider that asks for a longer wait gets this one: the deadline of the workflow decides about the rest. */
 const LONGEST_WAIT_MS = 3_600_000
 /** Waiting times before a budget is asked again in which the calls of other agents hold what is left. The last one counts for all after it. */
@@ -80,6 +84,8 @@ export interface ModelStepInput {
   waitsForModel: boolean
   /** It waits in the same way for whoever repairs one of these. */
   waitsForRepair: readonly ToRepair[]
+  /** A person waits for the answer at this moment. */
+  isWatched: boolean
   /** Is changed by the call: what it used is added. */
   use: StepUse
   /** The messages whose tokens the provider has counted already. */
@@ -153,7 +159,8 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
     const what = waitsFor(answer.code)
     if (what === null && !RETRIED.has(answer.code)) return { kind: 'failed', answer, triedOften: false }
     if (what === null) waiting.for = null
-    const wait = what === null ? RETRY_AFTER_MS[retries++] : pauseFor(what)
+    const isTooLong = input.isWatched && (answer.retryAfterMs ?? 0) > LONGEST_WATCHED_MS
+    const wait = what !== null ? pauseFor(what) : isTooLong ? undefined : (input.isWatched ? WATCHED_RETRY_AFTER_MS : RETRY_AFTER_MS)[retries++]
     if (wait === undefined) return { kind: 'failed', answer, triedOften: true }
     await ctx.sleepUntil(latest(later(ctx.now(), retryWait(wait, answer.retryAfterMs))))
   }

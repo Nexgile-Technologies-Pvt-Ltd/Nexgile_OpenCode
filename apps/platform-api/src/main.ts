@@ -186,6 +186,7 @@ import { registerFeedbackDeletionStep, registerFeedbackExportParts, registerFeed
 import { startAutomationAccessPauses } from './automations/access.ts'
 import { registerHandoverJobs, startHandover } from './handover/index.ts'
 import { registerAutomationDeletionStep, registerAutomationExportParts } from './automations/privacy.ts'
+import { registerSkillProposalsExportPart } from './specs/skill-learning/privacy.ts'
 import { automationsEnvOf } from './automations/routes.ts'
 import { registerAutomationJobs, startAutomationTriggers } from './automations/triggers/index.ts'
 import { automationActionsOf } from './automations/actions/env.ts'
@@ -1098,6 +1099,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // JSY-5: the approvals in an old file
     registerReadPastVersionsKind()
     registerAutomationExportParts()
+    registerSkillProposalsExportPart()
     registerAutomationDeletionStep()
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)

@@ -73,6 +73,8 @@ function wanted({ who, keys, status, onlyFor, saysNo }: RouteFixture, { signedIn
   if (!signedIn) return 401
   if (isWorker || who === 'worker') return isWorker && who === 'worker' ? status : 403
   if (isAgent || who === 'outside_agent') return isAgent && who === 'outside_agent' ? status : 403
+  if (who === 'own' && isKey) return roles.length === 0 ? 404 : 403
+  if (who === 'own') return onlyFor && !onlyFor.some((role) => roles.includes(role)) ? 403 : status
   if (who === 'signed_in') return isKey && keys === false ? 403 : status
   if (roles.length === 0) return 404
   if (isKey && keys === false) return 403

@@ -20,7 +20,7 @@ export interface CaseCopy extends ExportCount {
 }
 
 /**
- * Writes one line for the case, one for each hidden value (`hidden-value`), then what `exportRecords` writes for its runs, and one for each file
+ * Writes one line for the case, one for each hidden value (`hidden-value`), then what `exportRecords` writes for its runs, with what was said in a conversation, and one for each file
  * (`file`). `saveFile` gets the bytes of each and answers the name under which it keeps them; without it, the lines alone say that there are files.
  * A key or a password is named and never given out. Null: there is no such case.
  */

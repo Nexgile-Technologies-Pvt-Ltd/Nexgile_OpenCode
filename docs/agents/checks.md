@@ -1168,6 +1168,21 @@ People can talk with an agent, and it or a helper of it can use an action that h
 - **The check says:** People can talk with the agent "lead", and its helper "clerk" can use the action "write-note", which has no limit and needs no approval. Nothing would hold it up in a conversation.
 - **Repair:** Write a limit into ontology/actions/write-note.yaml: { count_of: actions, max: 5, per: day, for: person }. Or an approval: { when: always, by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }. Or take "chat" out of agents/lead.yaml.
 
+### CHAT_WITHOUT_RIGHT
+
+**A warning.** People can talk with an agent, and no policy allows them one of its tools. In a conversation the agent works for the person, so it never does more than the person may. The policies are asked about both, and the Runtime refuses the tool when they allow it only to the agent.
+
+`policies/finance.cedar`, where `-` is wrong and `+` is right:
+
+```diff
+ // Each helper reads what it is there for, and the agent that asks it needs the same right.
++permit (principal in Role::"employee", action in [Action::"find-orders"], resource);
+ permit (principal == Agent::"payments", action == Action::"find-payments", resource);
+```
+
+- **The check says:** People with the role "employee" can talk with the agent "orders", and no policy allows them the tool "find-orders". In a conversation the agent works for the person, so the Runtime refuses it there.
+- **Repair:** Write into policies/finance.cedar: permit (principal in Role::"employee", action == Action::"find-orders", resource); or take it out of the tools in agents/orders.yaml.
+
 ### CHAT_WITHOUT_INPUT
 
 People can talk with an agent whose memory, or that of a helper, is about a field of its input. Nobody gives an input in a conversation, so nobody could say whose memory it is. The agent could not answer one message.

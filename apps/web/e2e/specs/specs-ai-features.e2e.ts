@@ -14,7 +14,7 @@ import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
+import { chooseMode, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, untilStored } from './support/spec-editor.ts'
 import { clientOf, expect, guardOf, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -271,7 +271,7 @@ test('a German document gets the section in German, as a suggestion too; a faile
 
   await test.step('the section is suggested, and waits', async () => {
     await openDocument(eddie, team, target, 'requirements')
-    await eddie.locator('[data-mode="suggesting"]').click()
+    await chooseMode(eddie, 'suggesting')
     await runDocumentAction(eddie, ACTION)
     await expect(eddie.locator('[data-ai-add-section]')).toHaveText(en('specs.ai.suggestSection'))
     await eddie.locator('[data-ai-add-section]').click()

@@ -355,6 +355,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.automations.editor.readOnlyNew': 'team',
   'specs.automations.editor.webhookAdminOnly': 'team',
   'specs.automations.errors.riskySetting': 'team',
+  'specs.automations.errors.adminsOnlyLearning': 'team',
   'specs.automations.lines.adminsOnly': 'team',
   'specs.automations.lines.adminsOnlyNobody': 'team',
   'specs.automations.lines.askNobody': 'team',

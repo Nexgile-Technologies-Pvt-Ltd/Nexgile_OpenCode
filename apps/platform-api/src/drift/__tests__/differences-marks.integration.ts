@@ -214,8 +214,6 @@ describe('it goes with the difference', () => {
     const s = await withMarks()
     await type(s.design, (md) => md.replace(/\nThe job clear-baskets runs every night\.[^\n]*\n/, '\n').replace('## Clean-up of baskets\n', ''))
     expect((await one(s)).places.map((p) => p.gone)).toEqual([false, true, false])
-    // the next thing that happens to the difference
-    expect((await decide(s, P.admin, { answer: 'text_wrong' })).status).toBe(200)
     await marked()
     expect((await threads(s, 'requirements')).map((t) => t.status)).toEqual(['open'])
     expect((await threads(s, 'design')).map((t) => [t.status, says(t)[1]])).toEqual([['resolved', 'This passage is no longer there.']])
@@ -232,6 +230,70 @@ describe('it goes with the difference', () => {
     expect((await reopen(s, P.admin)).status).toBe(200)
     await marked()
     expect((await threads(s, 'requirements')).map((t) => t.status)).toEqual(['open'])
+  })
+
+  test('the code changes again and still differs: the same comment says what it says now, where it stands now, and nobody is told', async () => {
+    const s = await withMarks()
+    const before = await both(s)
+    const after = await push(s, { [s.file]: CODE(45, 3) })
+    await marked()
+    const now = await both(s)
+    expect(now.map((t) => t.id)).toEqual(before.map((t) => t.id))
+    for (const t of now) {
+      expect(t).toMatchObject({ status: 'open', other: { type: 'code', code: { path: s.file, line: 9, endLine: 9 } } })
+      expect(t.comments).toMatchObject([{ body: `The code says something else: \`45 days\`.\n\n[Difference 1](${url(s)}): How long is a basket kept?\n\nSource: commit ${after.slice(0, 7)}, ${s.file}`, editedAt: null }])
+    }
+    expect(await w.t.admin`select type from notifications where org_id = ${A} and type like 'specs.comment.%'`).toHaveLength(0)
+    // other lines alone: only its place; another file of the push, or only another commit: nothing at all
+    await push(s, { [s.file]: CODE(45, 5) })
+    await marked()
+    expect((await threads(s, 'design'))[0]).toMatchObject({ comments: [{ body: now[1]!.comments[0]!.body.replace(after.slice(0, 7), headOf(s.host)!.slice(0, 7)) }], other: { code: { line: 11 } } })
+    await push(s, { [`${s.dir}/other.ts`]: 'export {}\n' })
+    const id = ((await w.t.admin`select id from drift_differences where project_id = ${s.projectId}`) as Array<{ id: string }>)[0]!.id
+    expect(await keepMarks(marks, A, id)).toEqual({ written: 0, renewed: 0, resolved: 0, reopened: 0 })
+  })
+
+  test('gone, and back with another number: opened again, with what the code says now', async () => {
+    const s = await withMarks()
+    await push(s, { [s.file]: CODE(90) })
+    await marked()
+    await push(s, { [s.file]: CODE(30) })
+    await marked()
+    for (const t of await both(s)) expect([t.status, says(t)[0]!.split('\n')[0], t.comments.length]).toEqual(['open', 'The code says something else: `30 days`.', 3])
+  })
+
+  test('one document is changed to what the code says, the other is not: each mark names who says something else now', async () => {
+    const s = await withMarks()
+    await type(s.requirements, (md) => md.replace('keep a saved basket for 90 days', 'keep a saved basket for 60 days'))
+    expect((await one(s)).state).toBe('open')
+    await marked()
+    expect(says((await threads(s, 'requirements'))[0]!)[0]).toBe(`The design says something else.\n\n[Difference 1](${url(s)}): How long is a basket kept?`)
+    expect((await threads(s, 'requirements'))[0]!.other).toMatchObject({ type: 'document', document: { id: s.design } })
+    expect(says((await threads(s, 'design'))[0]!)[0]).toStartWith('The code and the requirement say something else (the code: `60 days`).')
+  })
+
+  test('the code cannot be found any more: the words from before stand; found by nobody before the mark was written, it says so without its lines', async () => {
+    const s = await withMarks()
+    const before = (await both(s)).map((t) => says(t))
+    await push(s, { [s.file]: "import { db } from '../db'\n\nexport const nothing = db\n" })
+    expect((await one(s)).places.map((p) => p.gone)).toEqual([false, false, true])
+    await marked()
+    expect((await both(s)).map((t) => [t.status, says(t)])).toEqual(before.map((words) => ['open', words]))
+    const late = await live()
+    await record(late, byAutomation(late), basket(late))
+    await push(late, { [late.file]: "import { db } from '../db'\n\nexport const nothing = db\n" })
+    await marked()
+    for (const t of await both(late)) expect(says(t)[0]).toStartWith('The code says something else: `60 days`.')
+  })
+
+  test('a mark that a person wrote anew or deleted is left as it is', async () => {
+    const s = await withMarks()
+    const [onRequirement, onDesign] = [(await threads(s, 'requirements'))[0]!, (await threads(s, 'design'))[0]!]
+    expect((await app.call(P.owner, 'PATCH', `${org()}/comments/${onRequirement.comments[0]!.id}`, { body: 'Ask Kim first.' })).status).toBe(200)
+    expect((await app.call(P.owner, 'DELETE', `${org()}/comments/${onDesign.comments[0]!.id}`)).status).toBeLessThan(300)
+    await push(s, { [s.file]: CODE(45) })
+    await marked()
+    expect((await both(s)).map((t) => [t.status, says(t)])).toEqual([['open', ['Ask Kim first.']], ['open', ['']]])
   })
 
   test('two differences on one sentence have a mark each; one that turns out to be the other gives its own up', async () => {
@@ -254,7 +316,7 @@ describe('what it never does', () => {
     const id = 'id' in d! ? d.id : ''
     const out = await Promise.all([1, 2, 3].map(() => keepMarks(marks, A, id)))
     expect(out.reduce((n, o) => n + o.written, 0)).toBe(2)
-    expect(await keepMarks(marks, A, id)).toEqual({ written: 0, resolved: 0, reopened: 0 })
+    expect(await keepMarks(marks, A, id)).toEqual({ written: 0, renewed: 0, resolved: 0, reopened: 0 })
     await marked()
     expect(await both(s)).toHaveLength(2)
   })
@@ -328,14 +390,14 @@ describe('what it never does', () => {
     await type(before.requirements, (md) => md.replace('keep a saved basket for 90 days', 'keep a saved basket for 60 days'))
     await type(before.design, (md) => md.replace('90 days', '60 days'))
     const idOf = async (of: Scene) => ((await w.t.admin`select id from drift_differences where project_id = ${of.projectId}`) as Array<{ id: string }>)[0]!.id
-    expect(await keepMarks(marks, A, await idOf(s))).toEqual({ written: 0, resolved: 0, reopened: 0 })
+    expect(await keepMarks(marks, A, await idOf(s))).toEqual({ written: 0, renewed: 0, resolved: 0, reopened: 0 })
     expect(await both(s)).toEqual([])
-    expect(await keepMarks(marks, A, await idOf(before))).toEqual({ written: 0, resolved: 2, reopened: 0 })
+    expect(await keepMarks(marks, A, await idOf(before))).toEqual({ written: 0, renewed: 0, resolved: 2, reopened: 0 })
     expect((await both(before)).map((t) => t.status)).toEqual(['resolved', 'resolved'])
     on.differences = true
     await w.t.admin`update spec_projects set archived_at = now() where id = ${s.projectId}`
-    expect(await keepMarks(marks, A, await idOf(s))).toEqual({ written: 0, resolved: 0, reopened: 0 })
-    expect(await keepMarks(marks, A, Bun.randomUUIDv7())).toEqual({ written: 0, resolved: 0, reopened: 0 })
+    expect(await keepMarks(marks, A, await idOf(s))).toEqual({ written: 0, renewed: 0, resolved: 0, reopened: 0 })
+    expect(await keepMarks(marks, A, Bun.randomUUIDv7())).toEqual({ written: 0, renewed: 0, resolved: 0, reopened: 0 })
   })
 })
 

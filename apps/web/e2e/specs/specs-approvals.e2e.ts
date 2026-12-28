@@ -15,6 +15,7 @@ import type { Page } from '@playwright/test'
 import type { NotificationItem, SpecApprovals } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { approvedNotice, chooseMode, modesOffered } from './support/document-actions.ts'
 import { clientOf, expect, openInbox, openSpec, showThisPage, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { collabStatus, editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
 
@@ -42,7 +43,6 @@ const REQUIREMENTS = [
 
 const step = (page: Page, phase: string) => page.locator(`[data-workflow-phase="${phase}"]`)
 const stepWords = (page: Page, phase: string) => step(page, phase).locator('[data-step-words]')
-const modes = (page: Page) => page.locator('[data-mode-picker] [data-mode]').evaluateAll(els => els.map(e => e.getAttribute('data-mode')))
 
 /** The owner's notifications of this type in the test's organisation. */
 async function notices(team: SpecsTeam, type: string): Promise<NotificationItem[]> {
@@ -129,7 +129,7 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   const today = new Date().toLocaleDateString('en', { dateStyle: 'medium' })
   // both pages at once: a browser that takes a second to draw the owner's page does not count against the editor's
   const [lockedAfter] = await Promise.all([
-    editor.locator('[data-approved-banner]').waitFor({ timeout: 15_000 }).then(() => Date.now() - approvedAt),
+    approvedNotice(editor).waitFor({ timeout: 15_000 }).then(() => Date.now() - approvedAt),
     (async () => {
       await expect(step(owner, 'requirements')).toHaveAttribute('data-state', 'approved')
       await expect(step(owner, 'design')).toHaveAttribute('data-state', 'current')
@@ -142,16 +142,16 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   // in a narrow column only the step's name has a box of its own
   await expect(isInFrame ? owner.locator('[data-document-tab="design"]') : step(owner, 'design')).toBeInViewport()
   await owner.setViewportSize(size)
-  await expect(editor.locator('[data-approved-banner]')).toHaveText(en('specs.editor.approvedByBanner', { names: ownerName, date: today }))
+  await expect(approvedNotice(editor)).toHaveText(en('specs.editor.approvedByBanner', { names: ownerName, date: today }))
   await expect(collabStatus(editor)).toHaveAttribute('data-collab-status', 'read-only')
-  expect(await modes(editor)).not.toContain('editing')
+  expect(await modesOffered(editor)).not.toContain('editing')
   await expect(step(editor, 'requirements')).toHaveAttribute('data-state', 'approved')
   // the document that waits now is the design, but the Editor stays with what they read
   await expect(reads).toHaveAttribute('aria-current', 'page')
 
   // E8: an Admin opens the approved document and reopens it with a reason
   await openDocument(admin, team, target, 'requirements')
-  expect(await modes(admin)).not.toContain('editing')
+  expect(await modesOffered(admin)).not.toContain('editing')
   await step(admin, 'requirements').locator('[data-step-action="reopen"]').click()
   const reopen = admin.locator('[data-settings-dialog="reopen-phase"]')
   await expect(reopen).toBeVisible()
@@ -166,12 +166,12 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   await expect(step(admin, 'requirements')).toHaveAttribute('data-state', 'current')
   // both can type again: the Editor who had it open, and the Admin who opened it while approved
   for (const page of [editor, admin]) {
-    await expect(page.locator('[data-approved-banner]')).toHaveCount(0, { timeout: 5_000 })
-    await expect.poll(() => modes(page), { timeout: 5_000 }).toContain('editing')
+    await expect(approvedNotice(page)).toHaveCount(0, { timeout: 5_000 })
+    await expect.poll(() => modesOffered(page), { timeout: 5_000 }).toContain('editing')
   }
-  await editor.locator('[data-mode-picker] [data-mode="editing"]').click()
+  await chooseMode(editor, 'editing')
   await typeAtEnd(editor, ' and log it')
-  await admin.locator('[data-mode-picker] [data-mode="editing"]').click()
+  await chooseMode(admin, 'editing')
   await expect(admin.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'editing')
   await untilStored(team, target.documents.requirements!, md => md.includes('SHALL refuse it and log it'), 'the Editor typed after the reopen')
   // the reason is in the Approvals tab; the owner, who had approved, is told
@@ -210,8 +210,8 @@ test('AC3: with 2 approvals needed the first is "1 of 2" and does not lock; the 
   await expect(stepWords(admin, 'requirements')).toHaveText(en('specs.approvals.step.counted', { done: 1, required: 2 }))
   await expect(step(admin, 'requirements').locator('[data-step-action="withdraw"]')).toBeVisible()
   await expect(stepWords(owner, 'requirements')).toHaveText(en('specs.approvals.step.counted', { done: 1, required: 2 }), { timeout: 10_000 })
-  await expect(owner.locator('[data-approved-banner]')).toHaveCount(0)
-  expect(await modes(owner)).toContain('editing')
+  await expect(approvedNotice(owner)).toHaveCount(0)
+  expect(await modesOffered(owner)).toContain('editing')
 
   // the owner's approval locks it
   await step(owner, 'requirements').locator('[data-step-action="approve"]').click()
@@ -220,7 +220,7 @@ test('AC3: with 2 approvals needed the first is "1 of 2" and does not lock; the 
   const view = await approvalsOf(team, target)
   const names = view.phases[0]!.approvals.map(a => a.displayName).join(', ')
   await expect(stepWords(owner, 'requirements')).toContainText(names)
-  await expect(admin.locator('[data-approved-banner]')).toContainText(names, { timeout: 5_000 })
+  await expect(approvedNotice(admin)).toContainText(names, { timeout: 5_000 })
 })
 
 test('AC6: on an approved document, rejecting a suggestion keeps the approval; accepting one asks first, then reopens the phase', async ({ browser, specsTeam }) => {
@@ -237,7 +237,7 @@ test('AC6: on an approved document, rejecting a suggestion keeps the approval; a
   })
 
   await openDocument(owner, team, target, 'requirements')
-  await expect(owner.locator('[data-approved-banner]')).toBeVisible()
+  await expect(approvedNotice(owner)).toBeVisible()
   await owner.locator('[data-side-panel-tab="suggestions"]').click()
   // refusing one asks nothing and leaves the approval (#1301)
   const refused = await clientOf(team, team.people[EDITOR]!).call('specs.suggestions.create', {
@@ -248,7 +248,7 @@ test('AC6: on an approved document, rejecting a suggestion keeps the approval; a
   await expect(owner.locator(`[data-suggestion-id="${refused.id}"] [data-suggestion-reject]`)).toHaveCount(0)
   expect((await clientOf(team).call('specs.suggestions.get', { params: { orgId: team.orgId, suggestionId: refused.id } })).status).toBe('rejected')
   expect((await approvalsOf(team, target)).phases[0]!.state).toBe('approved')
-  await expect(owner.locator('[data-approved-banner]')).toBeVisible()
+  await expect(approvedNotice(owner)).toBeVisible()
 
   await owner.locator('[data-suggestion-accept]').first().click()
   const ask = owner.locator('[data-suggestions-reopen="accept"]')
@@ -258,7 +258,7 @@ test('AC6: on an approved document, rejecting a suggestion keeps the approval; a
   expect((await approvalsOf(team, target)).phases[0]!.state).toBe('approved')
   await ask.locator('[data-suggestions-reopen-yes]').click()
   await expect(step(owner, 'requirements')).toHaveAttribute('data-state', 'current', { timeout: 10_000 })
-  await expect(owner.locator('[data-approved-banner]')).toHaveCount(0, { timeout: 5_000 })
+  await expect(approvedNotice(owner)).toHaveCount(0, { timeout: 5_000 })
   const decided = await clientOf(team).call('specs.suggestions.get', { params: { orgId: team.orgId, suggestionId: suggestion.id } })
   expect(decided.status).toBe('accepted')
   await untilStored(team, documentId, md => md.includes('older than 30 minutes'), 'the accepted suggestion')
