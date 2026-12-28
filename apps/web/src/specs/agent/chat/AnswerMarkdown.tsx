@@ -1,6 +1,7 @@
 /**
  * An Ask the agent answer, drawn (answer.ts reads it): Markdown as elements, never HTML; images as their alt text,
- * never loaded; links with their full address, opened in a new tab only on a click; citations as chips.
+ * never loaded; links with their full address, opened in a new tab only on a click, and those to a page of the app in
+ * the same tab; citations as chips.
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,7 +10,7 @@ import type { AgentChatCitation } from '@nexgile/platform-client'
 import { ShellLink } from '../../components/parts'
 import { ListItem } from '../../comments/markdown'
 import { CodeText, Diagram, type DiagramProps } from '../../design-docs/Diagram'
-import { answerBlocks, citationHref, citationLabel, type AnswerInline, type AnswerList, type ChatPlace } from './answer'
+import { answerBlocks, appPageOf, citationHref, citationLabel, type AnswerInline, type AnswerList, type ChatPlace } from './answer'
 
 export interface AnswerMarkdownProps {
   text: string
@@ -89,8 +90,17 @@ function Inline({ parts, citations, place, onCiteHere }: { parts: AnswerInline[]
             {p.text}
           </code>
         )
-      case 'link':
-        // the full address shows, so nobody follows a link without seeing where it goes
+      case 'link': {
+        const page = p.href ? appPageOf(p.href) : null
+        // a page of the app: the shell navigates, and the chat stays open beside it
+        if (page) {
+          return (
+            <ShellLink key={i} href={page} className="text-accent underline underline-offset-2" data-answer-page="">
+              {p.text}
+            </ShellLink>
+          )
+        }
+        // any other: the full address shows, so nobody follows a link without seeing where it goes
         return p.href ? (
           <span key={i} data-answer-link="">
             <a href={p.href} target="_blank" rel="noopener noreferrer" className="text-accent underline underline-offset-2">
@@ -103,6 +113,7 @@ function Inline({ parts, citations, place, onCiteHere }: { parts: AnswerInline[]
             {p.text}
           </span>
         )
+      }
       case 'image':
         // never an <img>: only the alt text
         return p.alt ? (

@@ -371,7 +371,8 @@ The agent cites what each claim rests on. Every citation becomes a chip in the a
   to the project or of a path with `..`.
 - Answers are shown as plain Markdown (headings, lists, bold, code), never as HTML. **Images are never loaded**: an
   image in an answer shows as its description only, so a document that tricks the agent into writing an image link
-  cannot send data from your browser. Links show their full address and open in a new tab only when you click them.
+  cannot send data from your browser. Links show their full address and open in a new tab only when you click them; one that
+  leads to a page of the app shows its words only and opens in the same tab, with the chat still beside it.
 - A link to a file that the agent wrote with the path on its own machine (`/data/workspace/…`) becomes a citation of that file,
   and one to a guide of its own the guide's name.
 - **Code that the answer quotes is compared with the file.** When a code block stands beside the link of its file and the
@@ -631,7 +632,7 @@ the project's Agent page (EDT-1):
 - **Accept all** and **Reject all** decide the chat's pending suggestions in every listed document, and **Accept** and
   **Reject** on a document in that one. Each first asks, naming the number of suggestions and documents ("Accept 6
   suggestions in 3 documents?"). Each document is decided on its own, all or nothing there, as the panel's **Accept
-  all** would: a suggestion someone typed in after the agent proposed it stays pending. Below the list the box says
+  all** would: a suggestion someone else typed in after the agent proposed it stays pending. Below the list the box says
   what was decided and, document by document, what was not and why: changed after it was proposed, your role cannot
   accept (or reject) suggestions there, the document is approved, it was deleted, or its change could not be stored
   (nothing changed there; try again). The focus goes to that line.

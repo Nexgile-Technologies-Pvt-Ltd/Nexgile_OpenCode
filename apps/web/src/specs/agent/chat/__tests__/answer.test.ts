@@ -11,7 +11,7 @@ import type { AgentChatCitation } from '@nexgile/platform-client'
 import { render } from '../../../__tests__/fixtures'
 import { AnswerMarkdown } from '../AnswerMarkdown'
 import { AnswerWaiting } from '../AnswerWaiting'
-import { answerBlocks, citationHref, citationLabel, sentencesOf, visibleAnswerText, type AnswerList } from '../answer'
+import { answerBlocks, appPageOf, citationHref, citationLabel, sentencesOf, visibleAnswerText, type AnswerList } from '../answer'
 import { LIST_MAX_DEPTH } from '../../../comments/line-blocks'
 
 const DOC = '01a2273d-97a2-7000-9e62-0000000000d1'
@@ -58,6 +58,30 @@ describe('the Markdown of an answer', () => {
     expect(html).toContain('(https://docs.example/a)')
     expect(html).not.toContain('javascript:')
     expect(html).toContain('data-answer-unsafe-link="">this</span>')
+  })
+
+  test('a link to a page of the app shows its words only and stays in the tab; any other address of the same site, and the same path elsewhere, do not', () => {
+    const app = 'https://app.nexgile.test'
+    const page = '/o/lamps/specs/RL/open-points/OP-2'
+    expect(appPageOf(`${app}${page}?from=chat#why`, app)).toBe(`${page}?from=chat#why`)
+    expect(appPageOf(page, app)).toBe(page)
+    for (const other of [`https://evil.example${page}`, `//evil.example${page}`, `/\\evil.example${page}`, `${app}.evil.example${page}`, `https://${new URL(app).host}@evil.example${page}`, `${app}/o/../api/v1/logout`, `${app}/api/v1/orgs`, `${app}/`, 'open-points/OP-2', 'mailto:a@b.test', 'https://']) {
+      expect(appPageOf(other, app), other).toBeNull()
+    }
+    expect(appPageOf(`${app}${page}`)).toBeNull()
+
+    const had = Object.getOwnPropertyDescriptor(globalThis, 'window')
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { origin: app } } })
+    try {
+      const html = render(createElement(AnswerMarkdown, { text: `I assume something until you decide: [OP-2](${app}${page}), as [they do](https://docs.example/a).`, citations: [], place }))
+      expect(html).toContain(`href="${page}"`)
+      expect(html).toContain('data-answer-page="">OP-2</a><span>, as </span>')
+      expect(html).not.toContain(app)
+      expect(html.match(/target="_blank"/g)?.length).toBe(1)
+    } finally {
+      if (had) Object.defineProperty(globalThis, 'window', had)
+      else Reflect.deleteProperty(globalThis, 'window')
+    }
   })
 
   test('a table is drawn with its header, its bold, code and escaped bars; a short row is filled up; it scrolls and takes the focus', () => {
