@@ -6,7 +6,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExtern
 import { useTranslation } from 'react-i18next'
 import { GitBranch, Store } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import type { StudioAccessEntry, StudioAccessWho, StudioProjectAccess, StudioProjectAccessKind, StudioProjectRight } from '@nexgile/platform-client'
+import { roleAllows, type StudioAccessEntry, type StudioAccessWho, type StudioProjectAccess, type StudioProjectAccessKind, type StudioProjectRight } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -30,6 +30,7 @@ import { FIELD, useStep } from '../release/parts'
 import { studioProblem, untilGone } from '../studio-errors'
 import { aboutWho, ACCESS_FLAG, accessProblem, MAY, MEANS, nameOfWho, RIGHT, RIGHTS, ROLE, sinceWords } from './access-words'
 import { AccessStore } from './access-store'
+import { LetIn } from './LetIn'
 import { Avatar, Refused } from './parts'
 import { WhoPicker } from './WhoPicker'
 
@@ -104,8 +105,8 @@ function Meanings() {
   )
 }
 
-/** What waits for a yes: to show the project to everybody, or to give up the own right on it. */
-type Asks = { what: 'open' } | { what: 'self'; entry: StudioAccessEntry; may: StudioProjectRight | null }
+/** What waits for a yes: to show the project to everybody, to give up the own right on it, or, for an Owner or Admin, to take a further one. */
+type Asks = { what: 'open' } | { what: 'more' } | { what: 'self'; entry: StudioAccessEntry; may: StudioProjectRight | null }
 
 export default function MembersView({ project, files, onReload, client = platform }: Pick<ProjectViewProps, 'project' | 'files' | 'onReload'> & { client?: StudioClient }) {
   const { t } = useTranslation()
@@ -221,12 +222,19 @@ export default function MembersView({ project, files, onReload, client = platfor
               </>
             )}
           </section>
-          <p className="rounded-xl border border-border bg-sunken px-4 py-3 text-label-sm text-secondary sm:px-5" data-access-owners="">
-            <strong className="font-semibold text-foreground">{t('studio.access.owners.who')}</strong> {t('studio.access.owners.text')}
-          </p>
+          <div className="flex min-w-0 flex-col items-start gap-3 rounded-xl border border-border bg-sunken px-4 py-3 text-label-sm text-secondary sm:px-5" data-access-owners="">
+            <p><strong className="font-semibold text-foreground">{t('studio.access.owners.who')}</strong> {t('studio.access.owners.text')}</p>
+            {value && isShut && !value.mayManage && roleAllows(org.role, 'studio.people.manage') && <SecondaryButton onClick={() => setAsks({ what: 'more' })} data-let-in-more="">{t('studio.access.letIn.more')}</SecondaryButton>}
+          </div>
         </div>
         <LockCards client={client} params={params} files={files} onReload={onReload} />
       </div>
+      {asks?.what === 'more' && (
+        <LetIn
+          client={client} orgId={org.orgId} project={project} has={project.may ?? 'look'} onClose={() => setAsks(null)} onRefused={() => void store.read()}
+          onDone={() => { setAsks(null); setSaid(t('studio.access.said.more')); void store.read(); void onReload() }}
+        />
+      )}
       {asks?.what === 'open' && (
         <ConfirmDialog
           name="studio-access-open" title={t('studio.access.opening.title')} description={t('studio.access.opening.text')} confirmLabel={t('studio.access.opening.button')} busyLabel={t('studio.access.saving')}
