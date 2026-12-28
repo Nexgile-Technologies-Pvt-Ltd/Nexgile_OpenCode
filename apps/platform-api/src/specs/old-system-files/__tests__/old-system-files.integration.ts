@@ -309,7 +309,13 @@ describe('what is in the files', () => {
     expect(differs.rules.map((r) => r.ref)).not.toContain(refOf('cancel'))
 
     const one = await published(s, { areas: [claims], forms: ['json'] })
+    // no difference is about it; what only the handbook says is of no area
     expect((await dataOf(one.id)).rules.map((r) => r.ref)).toEqual(['REQ-CLA-001'])
+    expect((await dataOf(one.id)).differences).toEqual([])
+    const all = await dataOf((await published(s, { forms: ['json'] })).id)
+    const booking = await dataOf((await published(s, { areas: [s.feature], forms: ['json'] })).id)
+    expect(all.differences.some((x) => x.area === null)).toBe(true)
+    expect(booking.differences.map((x) => x.title)).toEqual(all.differences.flatMap((x) => (x.area === null ? [] : x.title)))
     expect(one.areas).toEqual({ count: 1, names: ['Claims'] })
     expect(await now(s, { areas: [claims], rules: 'confirmed' })).toMatchObject({ rules: 0, all: names.length + 1 })
     expect((await view(s)).areas).toEqual([
