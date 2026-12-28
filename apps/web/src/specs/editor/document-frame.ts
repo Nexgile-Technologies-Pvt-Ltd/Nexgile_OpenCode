@@ -15,6 +15,8 @@ import { SIDE_TABS, type SideTab } from './side-panel-places'
 export const TREE_WIDTH = { min: 180, max: 400, initial: 206 } as const
 export const PANEL_WIDTH = { min: 280, max: 640, initial: 360 } as const
 export const TEXT_MIN_PX = 480
+/** What has something to say on a page where nothing is open yet, such as the map of the designs. */
+export const TABS_WITHOUT_DOCUMENT: readonly SideTab[] = ['agent', 'connections']
 /** From this width of the text's part on a comment stands beside its line: a column of 45rem, its margins, and a card. */
 export const MARGIN_FROM_REM = 69
 /** What is left of a folded panel. */

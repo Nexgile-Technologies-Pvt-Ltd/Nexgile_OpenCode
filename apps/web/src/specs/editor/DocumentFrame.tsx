@@ -126,10 +126,12 @@ export interface DocumentFrameProps {
   isWide?: boolean
   /** Nothing is open yet, so people come for the tree (KNW-1): where the page is small it stays and the panel folds, and a phone begins with it. */
   isTreeFirst?: boolean
+  /** Nothing is open yet, so not every tab has something to say. The panel is folded where the tab of before has nothing here, and only these have a button beside the page. */
+  tabsWithWords?: readonly SideTab[]
   children: ReactNode
 }
 
-export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = false, isTreeFirst = false, children }: DocumentFrameProps) {
+export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = false, isTreeFirst = false, tabsWithWords, children }: DocumentFrameProps) {
   const { t } = useTranslation()
   const treeWords = TREE_WORDS[treeOf]
   const id = useId()
@@ -145,6 +147,9 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   const [over, setOver] = useState<FramePart | null>(null)
   /** The address asked for something in this tab, such as a comment. No choice of the person: it goes with this page. */
   const [askedTab, setAskedTab] = useState<QuietTab | null>(null)
+  /** The person opened a tab on this page: it stays, also one that has nothing here. */
+  const [isTabChosen, setTabChosen] = useState(false)
+  useBeforePaint(() => setTabChosen(false), [tabsWithWords])
 
   useBeforePaint(() => {
     if (!frame.current) return
@@ -165,7 +170,8 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   const hasAgent = drawer.project !== null
   const isAgentOpen = hasAgent && drawer.open && !drawer.folded
   const keeps: FramePart = isTreeFirst ? 'tree' : 'panel'
-  const fit = fitFrame(page, { ...choice, panel: { ...choice.panel, isOpen: choice.panel.isOpen || isAgentOpen || askedTab !== null } }, over, keeps)
+  const hasWords = isTabChosen || (tabsWithWords?.includes(choice.tab) ?? true)
+  const fit = fitFrame(page, { ...choice, panel: { ...choice.panel, isOpen: (choice.panel.isOpen && hasWords) || isAgentOpen || askedTab !== null } }, over, keeps)
   const { isPhone } = fit
   const text = useRef<HTMLDivElement>(null)
   const isMeasured = measured !== null
@@ -231,6 +237,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
       return
     }
     chooseInFrame(who, { tab: which })
+    setTabChosen(true)
     if (isChatOpen) {
       isSwitching.current = true
       closeAgentDrawer({ restoreFocus: false })
@@ -398,7 +405,10 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     const hint = one !== 'agent' ? words : isBusy ? t('specs.agent.chat.helpers.worksHint', { hint: agentHint }) : agentHint
     return { id: one, words, hint: nameWithMark(hint, mark), Icon: isBusy ? AgentAtWork : TAB_LOOK[one].Icon, mark }
   })
+  /** The buttons beside the page: one that leads to nothing costs a look on every visit. */
+  const buttons = tabsWithWords ? tabs.filter(({ id: which, mark }) => tabsWithWords.includes(which) || mark !== undefined) : tabs
   /** On a phone one button stands for all of them. */
+  const phoneTab = (buttons.find((one) => one.id === tab) ?? buttons[0])?.id
   const phoneMark = tabs.find((one) => one.mark?.isUnsent || one.mark?.isNew)?.mark
   const phoneHint = works ? t('specs.agent.chat.helpers.worksHint', { hint: t('specs.frame.openPanel') }) : t('specs.frame.openPanel')
   const phoneWords = nameWithMark(phoneHint, phoneMark)
@@ -473,7 +483,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
           <div className="frame-bar">
             {!isTreeShown && <FrameButton icon={PanelLeftOpen} words={t(treeWords.open)} onClick={openTree} data={{ 'data-frame-open-tree': '' }} />}
             <div ref={slotRefs.bar} className="frame-bar-slot" />
-            {isPhone && <FrameButton icon={works ? WorkingPanelIcon : PanelRightOpen} words={phoneWords} mark={phoneMark} onClick={(from) => openPanel(tab, from)} data={{ 'data-frame-open': tab, 'data-agent-drawer-toggle': '' }} />}
+            {isPhone && phoneTab && <FrameButton icon={works ? WorkingPanelIcon : PanelRightOpen} words={phoneWords} mark={phoneMark} onClick={(from) => openPanel(phoneTab, from)} data={{ 'data-frame-open': phoneTab, 'data-agent-drawer-toggle': '' }} />}
           </div>
           {!isPhone && <div ref={slotRefs.phases} className="frame-phases" />}
           <div className="frame-beside">
@@ -482,9 +492,9 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
               <div ref={slotRefs.margin} className="frame-margin" />
             </div>
             {/* Beside the text, not above it: the first button stands on the line of the title */}
-            {!isPhone && fit.panel.place !== 'beside' && (
+            {!isPhone && fit.panel.place !== 'beside' && buttons.length > 0 && (
               <aside aria-label={t('specs.frame.panel')} className="frame-edge" {...inertIf(fit.panel.place === 'over')} data-frame-part="panel" data-frame-edge="">
-                {tabs.map(({ id: which, hint, Icon, mark }) => (
+                {buttons.map(({ id: which, hint, Icon, mark }) => (
                   <FrameButton key={which} icon={Icon} words={hint} mark={mark} onClick={(from) => openPanel(which, from)} data={{ 'data-frame-open': which, ...(which === 'agent' ? { 'data-agent-drawer-toggle': '' } : {}) }} />
                 ))}
               </aside>

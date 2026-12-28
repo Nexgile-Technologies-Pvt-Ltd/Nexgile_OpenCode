@@ -42,7 +42,9 @@ const pagePlaces: Record<ProjectPage, PlaceId | null> = {
 const isViewer = (page: SpecsRoute['page'], newScreens: boolean) => page === 'documentFile' || (page === 'knowledgeFile' && !newScreens)
 
 /** PGE-1: the pages that are a `DocumentFrame` on the new screens. */
-const DOCUMENT_PAGES: ReadonlySet<SpecsRoute['page']> = new Set(['spec', 'contract', 'specImpact', 'specPlan', 'knowledge', 'knowledgeFile', 'drawings', 'drawing'])
+const DOCUMENT_PAGES: ReadonlySet<SpecsRoute['page']> = new Set([
+  'spec', 'contract', 'specImpact', 'specPlan', 'feature', 'projectDoc', 'designDoc', 'designComponent', 'skill', 'knowledge', 'knowledgeFile', 'drawings', 'drawing',
+])
 
 /** KNW-1, KNW-5: the files and drawings of a project open beside their tree, which stays. */
 const KNOWLEDGE_PAGES: ReadonlySet<SpecsRoute['page']> = new Set(['knowledgeFile', 'drawings', 'drawing'])
@@ -67,6 +69,9 @@ export function placeOf(route: SpecsRoute): PlaceId | null {
       return 'recovery'
     case 'requirementsWithoutSource':
       return 'specs'
+    // the tree beside the design of a spec is that of the designs
+    case 'spec':
+      return route.documentKind === 'design' ? 'design' : 'specs'
     case 'knowledgeFile':
       return 'knowledge'
     case 'stageList':

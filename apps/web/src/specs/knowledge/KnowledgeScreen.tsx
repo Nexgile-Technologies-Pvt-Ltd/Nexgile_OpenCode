@@ -28,6 +28,7 @@ import { DrawingsList } from '../drawings/DrawingsList'
 import { drawingViewOf, searchOfView } from '../drawings/model'
 import { useDrawings } from '../drawings/use-drawing'
 import { DocumentFrame, InFrame } from '../editor/DocumentFrame'
+import { TABS_WITHOUT_DOCUMENT } from '../editor/document-frame'
 import { uncoverText } from '../editor/document-frame'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -606,7 +607,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     <>
       <ProjectFrame orgSlug={orgSlug} project={project} current="knowledge" whole word={isStart ? 'knowledge' : undefined} {...(name === null ? {} : { title: name })}>
         <div className="contents" data-knowledge-dropping={isDropping ? '' : undefined} {...dropping}>
-          <DocumentFrame label={name ?? t('specs.project.tabs.knowledge')} tree={tree} treeOf="files" isTreeFirst={isStart}>
+          <DocumentFrame label={name ?? t('specs.project.tabs.knowledge')} tree={tree} treeOf="files" isTreeFirst={isStart} tabsWithWords={fileId === null && !drawingId ? TABS_WITHOUT_DOCUMENT : undefined}>
             {isDropping && <p className="knowledge-drop" data-knowledge-drop="">{t(here === null ? 'specs.knowledge.drop.top' : 'specs.knowledge.drop.folder', { folder: data.folders.find((f) => f.id === here)?.name })}</p>}
             <p role="status" className="sr-only" data-knowledge-said="">{announcement}</p>
             {fileId === null && !drawingId && (

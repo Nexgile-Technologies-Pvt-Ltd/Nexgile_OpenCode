@@ -30,12 +30,14 @@ or its side panel's tab. The shortcut and the button put the focus in the questi
   link in it, so that you see where the link leads. Drag its left edge, or use the arrow keys on it (Home for the
   widest, End for the narrowest), to make it 320 to 720 px wide. Whether it is open and its width are kept in this
   browser.
+- **Beside a document on the new screens** it is the tab **Agent** of the [panel](editing.md#the-four-tabs-beside-the-text). There the
+  question box stands at the lower end of the panel from the first question on, with the suggested skills of a new chat as small buttons
+  over it: it is in sight whatever the chat holds.
 - **Open from the start** (DOC-7): on screens 1,440 px and wider the drawer stands open beside the **Specs** tab for somebody who
   never opened or closed it in this browser. It takes no focus, and it goes when you leave the tab. Close it once, and it stays closed.
 - **Four starts for the specification** (DOC-7): a new chat on the Specs, Product and Design pages, and in their documents, offers
   **A new product**, **What the existing code does**, **Put the specs in order** and **A change or an addition**
   ([spec-folders.md](spec-folders.md#the-agent-writes-in-an-organised-way)). One fills the question box and sends nothing.
-  Beside a page on the new screens the question box comes first, and they stand below it.
 - It is not on the project's **Agent** page, which shows the same chats in full. The page and the drawer share them: a
   chat opened on the Agent page is the one the drawer shows on the project's other pages, so you can start a chat
   there and go on with it beside a work item or a document. Both read the list again each time they open, so a chat

@@ -41,7 +41,8 @@ export const PANEL_PLACES: Readonly<Record<string, PanelPlace>> = {
   'front-matter': { tab: 'connections' },
   'feature-rules': { tab: 'connections' },
   'spec-rule-changes': { tab: 'connections' },
-  'feature-connected': { tab: 'connections' },
+  // the first list of the tab has these too; this one has them with their states, and as a graph
+  'feature-connected': { tab: 'connections', titleKey: 'specs.frame.allOfFeature', isFolded: true },
   sources: { tab: 'connections', hasOwnHeading: true },
   demands: { tab: 'connections', hasOwnHeading: true },
   'design-docs.feature': { tab: 'connections' },
