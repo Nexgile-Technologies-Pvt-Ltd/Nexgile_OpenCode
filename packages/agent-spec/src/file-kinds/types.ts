@@ -75,6 +75,11 @@ export function wordOfType(type: string): KindWord {
   return plain.startsWith('text/') ? 'text' : 'other'
 }
 
+export const KIND_WORDS = ['pdf', 'picture', 'word', 'excel', 'powerpoint', 'text', 'csv', 'web', 'zip', 'email', 'sound', 'film', 'program', 'other'] as const satisfies readonly KindWord[]
+const ALL_OF: Partial<Record<KindWord, string>> = { picture: 'image/*', sound: 'audio/*', film: 'video/*' }
+/** The media types that this word stands for, as `takesType` reads them. */
+export const typesOfWord = (word: KindWord): string[] => [...Object.keys(WORDS).filter((type) => WORDS[type] === word), ...(ALL_OF[word] === undefined ? [] : [ALL_OF[word]])]
+
 /** The words for what a field takes, each once and in the order of the field. A kind that has no word of its own stands there as the field has it. */
 export function wordsOfTypes(types: readonly string[]): Array<KindWord | { type: string }> {
   const words = types.map((type): KindWord | { type: string } => (wordOfType(type) === 'other' ? { type } : wordOfType(type)))

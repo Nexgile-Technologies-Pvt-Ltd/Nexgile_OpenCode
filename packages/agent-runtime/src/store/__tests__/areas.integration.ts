@@ -18,7 +18,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['aboutFrom', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone']
+const NO_QUERY = ['cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
@@ -798,8 +798,13 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listBasesToFinish: { call: (tx) => store.listBasesToFinish(tx), answer: [] },
   finishChange: { call: (tx) => store.finishChange(tx, BASE, at), answer: null },
   listUnreadable: { call: (tx) => store.listUnreadable(tx, 'rules'), answer: [] },
-  listBaseDocuments: { call: (tx) => store.listBaseDocuments(tx, BASE_SHELF, { edition: 1 }), answer: [] },
   getBaseDocument: { call: (tx) => store.getBaseDocument(tx, BASE_SHELF, { name: 'rule', edition: 1 }), answer: null },
+  beginChange: { call: (tx) => store.beginChange(tx, 'rules', BY_PERSON, at), answer: null },
+  // knowledge-lists.ts
+  listBaseDocuments: { call: (tx) => store.listBaseDocuments(tx, BASE_SHELF, { edition: 1 }), answer: [] },
+  countBaseDocuments: { call: (tx) => store.countBaseDocuments(tx, BASE_SHELF, { edition: 1 }), answer: 0 },
+  addRemovalOf: { call: (tx) => store.addRemovalOf(tx, BASE, BY_PERSON, { edition: 1 }, at), answer: null },
+  compareEditions: { call: (tx) => store.compareEditions(tx, BASE_SHELF, { from: 0, to: 1 }), answer: { added: 0, changed: 0, removed: 0, documents: [] } },
   addVersion: { call: (tx) => store.addVersion(tx, BASE, { what: 'change', backTo: null, madeBy: BY_PERSON, at }, { closed: [], opened: [] }), answer: 'refused' },
   // knowledge-settings.ts
   setFirstSettings: { call: (tx) => store.setFirstSettings(tx, 'rules', SHORT, at), answer: undefined },
@@ -939,6 +944,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   // people.ts
   rolesOf: { call: (tx) => store.rolesOf(tx, PERSON), answer: [] },
   listAreaPeople: { call: (tx) => store.listAreaPeople(tx), answer: [] },
+  countRoles: { call: (tx) => store.countRoles(tx), answer: [] },
   giveRole: { call: (tx) => store.giveRole(tx, { personId: PERSON, role: 'operator', by: 'p', at }), answer: true },
   takeRole: { call: (tx) => store.takeRole(tx, { personId: PERSON, role: 'operator' }), answer: 'not_there' },
   takeEveryRole: { call: (tx) => store.takeEveryRole(tx, PERSON), answer: 'last' },
@@ -1796,8 +1802,8 @@ describe('no query is made from a text', () => {
   })
 
   test('every function takes the transaction of its area first', () => {
-    // `own-connections.ts` asks for no row: it runs before there is an area. `ear.ts` and `bell.ts` only listen, and `vector-indexes.ts` belongs to the migration
-    for (const file of files.filter((name) => !['index.ts', 'open.ts', 'own-connections.ts', 'vector-indexes.ts', 'ear.ts', 'bell.ts', 'internal.ts', 'errors.ts', 'objects.ts', 'buckets.ts', 'values.ts', 'saveable.ts'].includes(name))) {
+    // `own-connections.ts` asks for no row: it runs before there is an area. `ear.ts` and `bell.ts` only listen, and `vector-indexes.ts` belongs to the migration. `knowledge-rows.ts` has parts of queries and no whole one
+    for (const file of files.filter((name) => !['index.ts', 'open.ts', 'own-connections.ts', 'vector-indexes.ts', 'ear.ts', 'bell.ts', 'internal.ts', 'errors.ts', 'objects.ts', 'buckets.ts', 'values.ts', 'saveable.ts', 'knowledge-rows.ts'].includes(name))) {
       const text = readFileSync(join(FOLDER, file), 'utf8')
       const heads = [...text.matchAll(/^export (?:async )?function (\w+)(?:<[^(]*>)?\(\s*([^),]*)/gm)]
       expect([file, heads.length > 0]).toEqual([file, true])

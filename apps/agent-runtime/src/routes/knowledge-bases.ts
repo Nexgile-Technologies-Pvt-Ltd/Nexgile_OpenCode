@@ -3,10 +3,11 @@
  * to do with one hears that it is not there. docs/agents/knowledge-bases.md is the page.
  */
 import { MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
-import { type Asker, BASE_ID, type BaseRefusal, BaseRefused, type BaseView, EVERY_AGENT, type FoundInBase, type GivenDocument, giverOf, type HowItSearches, mayMake, MOST_IN_A_CHANGE, whyNotRead } from '@nexgile/agent-runtime/knowledge-bases'
+import { type Asker, BASE_ID, type BaseRefusal, BaseRefused, type BaseView, EVERY_AGENT, type FoundInBase, type GivenDocument, giverOf, type HowItSearches, type Looked as LookedFor, mayMake, MOST_IN_A_CHANGE, whyNotRead } from '@nexgile/agent-runtime/knowledge-bases'
 import { baseCondition, changedSettings } from '@nexgile/agent-runtime/search'
 import type { BaseDocumentRow, ChangeRow, FileRow, MadeBy, SearchSettings, VersionRow } from '@nexgile/agent-runtime/store'
 import { valuesOf } from '@nexgile/agent-spec/documents'
+import { KIND_WORDS, typesOfWord } from '@nexgile/agent-spec/file-kinds'
 import { DocumentFieldsSchema, SEARCH_WAYS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
@@ -217,8 +218,12 @@ const Document = z.object({
   bytes: z.int(),
   parts: z.int(),
   words: z.int(),
-  /** Signs of what the reading left out, such as a picture without a text. */
+  /** What the reading noticed, in sentences for the agent, such as a picture without a text. */
   notes: z.array(z.string()),
+  /** The same in codes, for people in their own language. Null: nobody wrote them down for this one. */
+  noticed: z.array(z.object({ code: z.string(), count: z.int() })).nullable(),
+  /** Something of the file is not in its text. */
+  isInPart: z.boolean(),
   /** `role:hr`, `person:<id>`. Null: whoever may search in the base. Not there for whoever does not change documents. */
   readers: z.array(z.string()).nullable().optional(),
   /** What is known about it beside its text, such as its country: what the head of its file says, and what somebody has said of it. A read can take only documents of which these fit. */
@@ -276,7 +281,7 @@ async function versionsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, 
   }))
 }
 const documentOf = ({ name, title, about, parts, words, readers }: BaseDocumentRow, seesReaders: boolean): z.input<typeof Document> => ({
-  name, title, address: about.address, changedOn: about.changedAt, version: Number(about.version), type: about.type, bytes: about.bytes, parts, words, notes: about.notes, fields: about.fields, said: Object.keys(about.set), ...(seesReaders && { readers }),
+  name, title, address: about.address, changedOn: about.changedAt, version: Number(about.version), type: about.type, bytes: about.bytes, parts, words, notes: about.notes, noticed: about.noticed, isInPart: about.isInPart, fields: about.fields, said: Object.keys(about.set), ...(seesReaders && { readers }),
 })
 const foundOf = ({ document: { name, title, address, version }, ...part }: FoundInBase): z.input<typeof Found> => ({ document: { name, title, address, version: Number(version) }, ...part })
 /** What is left out stays as it is, and so does what was sent without a value. */
@@ -286,6 +291,18 @@ async function howOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, { reb
   return { ...how, rebuild: rebuild && { settings: rebuild.settings, by: maker(rebuild.madeBy), at: rebuild.madeAt, documents: rebuild.documents, read: rebuild.read, waiting: rebuild.waiting } }
 }
 const seesReaders = async (ctx: Context) => (await asked(ctx.runtime.bases.get(...at(ctx)))).may.change
+
+const timeZoneOf = ({ settings }: Runtime, area: string): string => settings.areas.find(({ id }) => id === area)!.timeZone
+/** What somebody looks for among the documents of a version. */
+const Looked = {
+  /** A part of the title or of the name. */
+  search: Search.transform((text) => text.normalize('NFC')).optional(),
+  /** What its file is: `pdf`, `word`, `text`. */
+  kind: z.enum(KIND_WORDS).optional(),
+  /** `in_part`: something of the file is not in the text. `own_readers`: not everybody who searches in the base may read them. */
+  only: z.enum(['in_part', 'own_readers']).optional(),
+}
+const lookedFor = ({ search, kind, only }: { search?: string | undefined; kind?: (typeof KIND_WORDS)[number] | undefined; only?: 'in_part' | 'own_readers' | undefined }): LookedFor => ({ words: search ?? null, types: kind === undefined ? null : typesOfWord(kind), only: only ?? null })
 
 const ofDocument = z.object({ name: DocumentName, version: VersionNumber.optional() })
 
@@ -299,11 +316,11 @@ export const knowledgeBaseRoutes = [
     feature,
     summary: 'The knowledge bases that the caller may see: all of them for a builder, an operator, an auditor and an administrator, and for others those in which a role of theirs is named.',
     params: z.object({ area: z.string() }),
-    answer: z.object({ bases: z.array(Base), mayMake: z.boolean() }),
+    answer: z.object({ /** Of the area: times are shown in it. */ timeZone: z.string(), bases: z.array(Base), mayMake: z.boolean() }),
     async handle(ctx) {
       const { runtime, area, caller } = ctx
       const asker = askerOf(caller, area)
-      return { bases: await viewsOf(ctx, await asked(runtime.bases.list(area, asker))), mayMake: mayMake(asker) }
+      return { timeZone: timeZoneOf(runtime, area), bases: await viewsOf(ctx, await asked(runtime.bases.list(area, asker))), mayMake: mayMake(asker) }
     },
   }),
   route({
@@ -328,8 +345,23 @@ export const knowledgeBaseRoutes = [
     feature,
     summary: 'One knowledge base: who may do what with it, how much is in it, and which agents and workflows search in it.',
     params: BasePath,
-    answer: Base,
-    handle: async (ctx) => viewOf(ctx, await asked(ctx.runtime.bases.get(...at(ctx)))),
+    answer: Base.extend({ /** Of the area: times are shown in it. */ timeZone: z.string() }),
+    handle: async (ctx) => ({ ...(await viewOf(ctx, await asked(ctx.runtime.bases.get(...at(ctx))))), timeZone: timeZoneOf(ctx.runtime, ctx.area) }),
+  }),
+  route({
+    id: 'knowledge_bases.choices',
+    method: 'GET',
+    path: '/api/v1/areas/:area/knowledge-base-choices',
+    who,
+    feature,
+    summary: 'What somebody chooses from when they make a knowledge base or say who may do what with it: the roles of the area, with the number of people who have each, and the packages. For an administrator, a builder, and the owner of a base.',
+    params: z.object({ area: z.string() }),
+    answer: z.object({ /** `people` 0: a base names the role, and nobody has it now. */ roles: z.array(z.object({ role: z.string(), people: z.int() })), packages: z.array(z.object({ name: z.string(), title: z.string() })) }),
+    async handle({ runtime, area, caller }) {
+      const roles = await asked(runtime.bases.choices(area, askerOf(caller, area)))
+      const packages = new Map((await runtime.releases.inUse(area)).map(({ manifest: { name, title } }) => [name, title]))
+      return { roles, packages: [...packages].map(([name, title]) => ({ name, title })).toSorted((a, b) => (a.name < b.name ? -1 : 1)) }
+    },
   }),
   route({
     id: 'knowledge_bases.set',
@@ -365,14 +397,14 @@ export const knowledgeBaseRoutes = [
     feature,
     summary: 'The documents of a version by their names: all of them for whoever changes documents, and for others those that they may read.',
     params: BasePath,
-    query: z.object({ /** The one that answers, when it is left out. */ version: VersionNumber.optional(), /** A part of the title or of the name. */ search: Search.transform((text) => text.normalize('NFC')).optional(), /** `next` of the page before. */ after: z.string().min(1).max(500).optional(), limit: limit(50, 200) }),
-    answer: z.object({ version: z.int(), documents: z.array(Document), next: z.string().nullable() }),
+    query: z.object({ /** The one that answers, when it is left out. */ version: VersionNumber.optional(), ...Looked, /** `next` of the page before. */ after: z.string().min(1).max(500).optional(), limit: limit(50, 200) }),
+    answer: z.object({ version: z.int(), /** So many fit, on this page and on all others. */ count: z.int(), documents: z.array(Document), next: z.string().nullable() }),
     errors: ['conflict'],
     async handle(ctx) {
-      const { version, search, after, limit: most } = ctx.query
+      const { version, after, limit: most, ...looked } = ctx.query
       const sees = await seesReaders(ctx)
-      const { version: of, documents } = await asked(ctx.runtime.bases.documents(...at(ctx), { ...(version !== undefined && { version }), words: search ?? null, after: after ?? null, limit: most }))
-      return { version: of, documents: documents.map((one) => documentOf(one, sees)), next: documents.length < most ? null : documents.at(-1)!.name }
+      const { version: of, count, documents } = await asked(ctx.runtime.bases.documents(...at(ctx), { ...(version !== undefined && { version }), ...lookedFor(looked), after: after ?? null, limit: most }))
+      return { version: of, count, documents: documents.map((one) => documentOf(one, sees)), next: documents.length < most ? null : documents.at(-1)!.name }
     },
   }),
   route({
@@ -532,6 +564,23 @@ export const knowledgeBaseRoutes = [
     },
   }),
   route({
+    id: 'knowledge_bases.drop_file',
+    method: 'DELETE',
+    path: `${ONE}/files/:file`,
+    who,
+    feature,
+    summary: 'Deletes a file that the caller has handed in for a change and that no change names yet. One that nobody deletes goes by itself after a day.',
+    params: BasePath.extend({ file: Id }),
+    answer: null,
+    errors: ['conflict'],
+    async handle(ctx) {
+      const [area, asker, base] = at(ctx)
+      await asked(ctx.runtime.bases.mayChange(area, asker, base))
+      const dropped = await ctx.runtime.files.drop(area, ctx.params.file, giverOf(asker))
+      if (dropped.kind === 'refused') throw refusedFile(dropped)
+    },
+  }),
+  route({
     id: 'knowledge_bases.change',
     method: 'POST',
     path: `${ONE}/changes`,
@@ -551,15 +600,20 @@ export const knowledgeBaseRoutes = [
           )
           .default([]),
         remove: z.array(DocumentName).default([]),
+        /** In place of names: every document of the newest version that this finds goes, however many there are. `{}` takes out all of them. */
+        removeAll: z.strictObject(Looked).optional(),
+        /** The version that the caller has looked at. When one of these documents is another one by now, nothing is changed. */
+        seen: z.int().min(1).max(2_147_483_647).optional(),
       })
-      .refine(({ put, remove }) => put.length + remove.length > 0, 'names no document')
+      .refine(({ put, remove, removeAll }) => put.length + remove.length > 0 || removeAll !== undefined, 'names no document')
+      .refine(({ put, remove, removeAll }) => put.length + remove.length === 0 || removeAll === undefined, 'has "removeAll" beside "put" or "remove". Send two changes')
       .refine(({ put, remove }) => put.length + remove.length <= MOST_IN_A_CHANGE, `names more than ${MOST_IN_A_CHANGE} documents. Send several changes`),
     answer: Change,
     status: 201,
-    errors: ['too_many'],
+    errors: ['too_many', 'conflict'],
     async handle(ctx) {
-      const { put, remove } = ctx.body
-      const change = await asked(ctx.runtime.bases.change(...at(ctx), { put: put.map(({ name, ...document }): GivenDocument => ({ key: name, ...document })), remove }))
+      const { put, remove, removeAll, seen } = ctx.body
+      const change = await asked(ctx.runtime.bases.change(...at(ctx), { put: put.map(({ name, ...document }): GivenDocument => ({ key: name, ...document })), remove, ...(removeAll && { removeAll: lookedFor(removeAll) }), ...(seen !== undefined && { seen }) }))
       return afterReading(ctx, change, ctx.query.wait)
     },
   }),
@@ -613,6 +667,27 @@ export const knowledgeBaseRoutes = [
     async handle(ctx) {
       const { inUse } = await asked(ctx.runtime.bases.get(...at(ctx)))
       return { inUse, versions: await versionsOf(ctx, await asked(ctx.runtime.bases.versions(...at(ctx), { after: ctx.query.after ?? null, limit: ctx.query.limit })), inUse) }
+    },
+  }),
+  route({
+    id: 'knowledge_bases.compare',
+    method: 'GET',
+    path: `${ONE}/compare`,
+    who,
+    feature,
+    summary: 'Which documents one version has other than another one: those that came, those that were changed, and those that went. A document that was only cut into other parts is the same. For whoever changes documents.',
+    params: BasePath,
+    query: z.object({ from: VersionNumber.or(z.literal('0').transform(() => 0)), to: VersionNumber, /** `next` of the page before. */ after: z.string().min(1).max(500).optional(), limit: limit(50, 200) }),
+    answer: z.object({
+      added: z.int(), changed: z.int(), removed: z.int(),
+      documents: z.array(NamedDocument.extend({ /** What stands in it is another text. False: only its title, its address or what is known about it is different. */ isOtherText: z.boolean() })),
+      next: z.string().nullable(),
+    }),
+    errors: ['conflict'],
+    async handle(ctx) {
+      const { from, to, after, limit: most } = ctx.query
+      const found = await asked(ctx.runtime.bases.compare(...at(ctx), { from, to, after: after ?? null, limit: most }))
+      return { ...found, next: found.documents.length < most ? null : found.documents.at(-1)!.name }
     },
   }),
   route({

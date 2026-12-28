@@ -2,7 +2,7 @@
 export { formOf, type Form } from './convert.ts'
 export { addHtml } from './html.ts'
 export { createDocumentReader, type DocumentReader } from './reader.ts'
-export { cannotRead, FORM_BY_TYPE, type NamedFile, readAny } from './whole/any.ts'
+export { type AnyFile, cannotRead, FORM_BY_TYPE, isInPart, type NamedFile, readAny } from './whole/any.ts'
 export { readerTypeOf, type WholeType } from './whole/kinds.ts'
 export { type InsideOf, nameOfPage, type Paper, paperOf } from './whole/papers.ts'
 export type { AboutFile, WholeFile } from './whole/read-whole.ts'

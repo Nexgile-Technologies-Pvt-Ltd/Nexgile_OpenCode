@@ -10,7 +10,7 @@ import type { Clock } from '../contracts/index.ts'
 import type { Cutting, Part } from '../documents/index.ts'
 import { putDocument } from '../search/index.ts'
 import {
-  type BaseRow, cutName, cutOf, getBase, getRebuild, holdReread, letGoRereads, listRebuilds, openRebuilt, planRereads, readDocumentParts, rebuildProgress, rereadDone, type RereadRow, type SearchSettings, type Store, takeReread,
+  type AboutBaseDocument, type BaseRow, cutName, cutOf, getBase, getRebuild, holdReread, letGoRereads, listRebuilds, openRebuilt, planRereads, readDocumentParts, rebuildProgress, rereadDone, type RereadRow, type SearchSettings, type Store, takeReread,
 } from '../store/index.ts'
 import { settingsAnswer } from './settings-version.ts'
 
@@ -22,8 +22,11 @@ const NOT_AGAIN = 'It could not be read again when the length of its parts was c
 
 export const cuttingOf = (settings: SearchSettings | null): Cutting => (settings ? { length: settings.length, shared: settings.shared } : { length: 1_600, shared: 0 })
 
+/** What an agent does not get of a file, as it stands beside the document. */
+export type LeftOut = Pick<AboutBaseDocument, 'notes' | 'noticed' | 'isInPart'>
+const leftOut = ({ notes, noticed, isInPart }: LeftOut): LeftOut => ({ notes, noticed, isInPart })
 /** What a document is after its file was read once more. */
-export type ReadAgain = { kind: 'text'; fields: Record<string, string[]>; parts: Part[]; notes: string[] } | { kind: 'unreadable' } | { kind: 'later' }
+export type ReadAgain = { kind: 'text'; fields: Record<string, string[]>; parts: Part[]; left: LeftOut } | { kind: 'unreadable' } | { kind: 'later' }
 
 export interface RebuildsParts {
   store: Store
@@ -90,9 +93,9 @@ export class Rebuilds {
       }
       const base = (await getBase(tx, one.base))!
       // a document must not go because its file cannot be read any more
-      const { parts, notes, fields } = found.kind === 'text' ? found : { parts: await readDocumentParts(tx, one.of), notes: [...one.about.notes.filter((note) => note !== NOT_AGAIN), NOT_AGAIN], fields: one.about.fields }
+      const { parts, left, fields } = found.kind === 'text' ? found : { parts: await readDocumentParts(tx, one.of), left: { ...leftOut(one.about), notes: [...one.about.notes.filter((note) => note !== NOT_AGAIN), NOT_AGAIN] }, fields: one.about.fields }
       const all = found.kind === 'text' ? { ...fields, ...one.about.set } : fields
-      const id = await putDocument(tx, base.shelf, { name: one.name, title: one.title, about: { ...one.about, notes, fields: all }, parts }, clock.now(), { fromEdition: null, fields: all, cut: cutName(cutting), isLast: true })
+      const id = await putDocument(tx, base.shelf, { name: one.name, title: one.title, about: { ...one.about, ...left, fields: all }, parts }, clock.now(), { fromEdition: null, fields: all, cut: cutName(cutting), isLast: true })
       await rereadDone(tx, one.of, id)
       return found.kind === 'text' ? 'read' : 'as_before'
     }, 'rebuild.read')

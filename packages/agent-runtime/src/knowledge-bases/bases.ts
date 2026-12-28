@@ -11,14 +11,14 @@ import { dayAfter, dayOf } from '../ledger/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { USUAL_SETTINGS } from '../search/index.ts'
 import {
-  addBase, addChange, type AreaTx, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, deleteBase, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument, getChange, getFile, getVersion, letAnswer, listBaseDocuments,
-  lastOf, listBases, listChanges, listUnreadable, listVersions, type MadeBy, makeVersionLike, type NewItem, readDocumentParts, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, withdrawApproval,
+  addBase, addChange, addRemovalOf, type AreaTx, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, compareEditions, countBaseDocuments, countRoles, deleteBase, type Differences, type DocumentFilter, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument,
+  getChange, getFile, getVersion, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, type MadeBy, makeVersionLike, type NewItem, readDocumentParts, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, withdrawApproval,
 } from '../store/index.ts'
 import { splitHead } from './head.ts'
 import { baseFor, BaseRefused, editionFor, versionFor } from './allowed.ts'
 import { actorOf, madeByOf, ofVersion } from './of-version.ts'
 import { tellBaseOwners } from './owners.ts'
-import { type Asker, type BaseRights, mayMake, readerOf, rightsOf } from './rights.ts'
+import { type Asker, type BaseRights, mayMake, NO_RIGHTS, readerOf, rightsOf } from './rights.ts'
 import type { BaseUser } from './users.ts'
 
 /** So many documents come or go with one change. */
@@ -75,7 +75,16 @@ export interface BasesParts {
   ring(): void
 }
 
-type Change = { put?: readonly GivenDocument[]; remove?: readonly string[] }
+interface Change {
+  put?: readonly GivenDocument[]
+  remove?: readonly string[]
+  /** Every document that this finds in the newest version goes, however many there are. */
+  removeAll?: Looked
+  /** The version that somebody has looked at. When one of the documents is another one by now, nothing is changed: they would take away what they have not read. */
+  seen?: number
+}
+/** What somebody looks for among the documents of a version. */
+export type Looked = Pick<DocumentFilter, 'words' | 'types' | 'only'>
 interface Page<T> {
   limit?: number
   after?: T | null
@@ -102,6 +111,18 @@ export class KnowledgeBases {
       const { may } = await baseFor(tx, asker, id, 'see')
       return viewOf((await listBases(tx, [id]))[0]!, may, users)
     }, 'bases.get')
+  }
+
+  /** Of whom a base can be, and who can search in it: the roles of the area with the number of their people. For whoever makes bases, or has one. */
+  choices(areaId: string, asker: Asker): Promise<Array<{ role: string; people: number }>> {
+    return this.parts.store.inArea(areaId, async (tx) => {
+      const bases = await listBases(tx)
+      if (!mayMake(asker) && !bases.some((base) => rightsOf(base, asker).set)) throw new BaseRefused('not_allowed', 'This is for whoever makes knowledge bases or looks after one.')
+      const known = new Map((await countRoles(tx)).map(({ role, people }) => [role, people]))
+      // a role that a base names can be one that nobody has now
+      for (const { owner, editors, searchers } of bases) for (const role of [owner, ...editors, ...searchers]) known.set(role, known.get(role) ?? 0)
+      return [...known].map(([role, people]) => ({ role, people })).toSorted((a, b) => (a.role < b.role ? -1 : 1))
+    }, 'bases.choices')
   }
 
   async make(areaId: string, asker: Asker, { id, ...settings }: BaseSettings & { id: string }): Promise<BaseView> {
@@ -154,7 +175,8 @@ export class KnowledgeBases {
   // --- Documents ----------------------------------------------------------------------------------------------------------------------------
 
   /** Brings documents and takes others out. They are read in the background, and all of them answer from the next version on. */
-  async change(areaId: string, asker: Asker, id: string, { put = [], remove = [] }: Change): Promise<ChangeRow> {
+  async change(areaId: string, asker: Asker, id: string, { put = [], remove = [], removeAll, seen }: Change): Promise<ChangeRow> {
+    if (removeAll !== undefined) return this.removeAll(areaId, asker, id, removeAll, seen)
     const { store, clock, files } = this.parts
     const by = giverOf(asker)
     const names = [...put.map(({ key }) => key), ...remove]
@@ -173,6 +195,7 @@ export class KnowledgeBases {
       const change = await store.inArea(areaId, async (tx) => {
         const { base } = await baseFor(tx, asker, id, 'change', { holds: true })
         for (const { key, file } of put) if (file !== undefined) await this.isUsable(tx, by, key, file)
+        if (seen !== undefined) await this.isAsSeen(tx, base, seen, { names })
         const last = await lastOf(tx, base, comes.map(({ key }) => key))
         const known = new Set<string>()
         const items = comes.map(({ key, text, title, changedOn, readers = null, file: given, address, fields }): NewItem => {
@@ -198,6 +221,27 @@ export class KnowledgeBases {
       for (const file of own) await files.drop(areaId, file, by).catch(() => {})
       throw err
     }
+  }
+
+  private async removeAll(areaId: string, asker: Asker, id: string, looked: Looked, seen: number | undefined): Promise<ChangeRow> {
+    const { store, clock } = this.parts
+    const change = await store.inArea(areaId, async (tx) => {
+      const { base } = await baseFor(tx, asker, id, 'change', { holds: true })
+      if (seen !== undefined) await this.isAsSeen(tx, base, seen, looked)
+      const number = base.latest === base.startsAfter ? null : await addRemovalOf(tx, base, madeByOf(asker), { ...looked, edition: base.latest }, clock.now())
+      if (number === null) throw new BaseRefused('no_difference', 'The newest version has no such document.')
+      return (await getChange(tx, base.id, number))!
+    }, 'bases.remove_all')
+    this.parts.ring()
+    return change
+  }
+
+  /** Whether these documents are still what somebody has seen in this version. What others have brought or changed since then, nobody takes away without having read it. */
+  private async isAsSeen(tx: AreaTx, base: BaseRow, seen: number, which: Looked & { names?: readonly string[] }): Promise<void> {
+    if (seen === base.latest) return
+    await versionFor(tx, base, { ...NO_RIGHTS, change: true }, seen)
+    const { added, changed } = await compareEditions(tx, base.shelf, { from: seen, to: base.latest, limit: 1, among: { ...which, edition: base.latest } })
+    if (added + changed > 0) throw new BaseRefused('changed', `${added + changed === 1 ? 'One of these documents is' : `${added + changed} of these documents are`} not what they were in version ${seen}: version ${base.latest} is there now. Look at it, and then send your change again.`)
   }
 
   /** One document whose bytes come in one after the other, such as a file that somebody sends with `curl`. */
@@ -293,12 +337,13 @@ export class KnowledgeBases {
   }
 
   /** The documents of a version, by their names: for whoever changes them all of them, and for others those that they may read. */
-  documents(areaId: string, asker: Asker, id: string, { version, words = null, after = null, limit }: Page<string> & { version?: number; words?: string | null } = {}): Promise<{ version: number; documents: BaseDocumentRow[] }> {
+  documents(areaId: string, asker: Asker, id: string, { version, after = null, limit, ...looked }: Page<string> & Looked & { version?: number } = {}): Promise<{ version: number; documents: BaseDocumentRow[]; /** So many documents fit, on this page and on all others. */ count: number }> {
     return this.parts.store.inArea(areaId, async (tx) => {
       const { base, may } = await baseFor(tx, asker, id, 'search', { orElse: 'change' })
       const edition = await editionFor(tx, base, may, version)
-      const documents = edition === 0 ? [] : await listBaseDocuments(tx, base.shelf, { edition, reader: may.change ? null : readerOf(asker), words, after, ...(limit !== undefined && { limit }) })
-      return { version: edition, documents }
+      if (edition === 0) return { version: 0, documents: [], count: 0 }
+      const filter = { ...looked, edition, reader: may.change ? null : readerOf(asker) }
+      return { version: edition, documents: await listBaseDocuments(tx, base.shelf, { ...filter, after, ...(limit !== undefined && { limit }) }), count: await countBaseDocuments(tx, base.shelf, filter) }
     }, 'bases.documents')
   }
 
@@ -358,6 +403,16 @@ export class KnowledgeBases {
       // the names of documents are for those who may see every document
       return may.change ? rows : rows.map((row) => ({ ...row, named: [] }))
     }, 'bases.versions')
+  }
+
+  /** Which documents the version `to` has other than the version `from`: for whoever may see every document. */
+  compare(areaId: string, asker: Asker, id: string, { from, to, after = null, limit }: Page<string> & { from: number; to: number }): Promise<Differences> {
+    return this.parts.store.inArea(areaId, async (tx) => {
+      const { base, may } = await baseFor(tx, asker, id, 'change')
+      // before the first version there was nothing
+      for (const number of [from, to]) if (number !== base.startsAfter) await versionFor(tx, base, may, number)
+      return compareEditions(tx, base.shelf, { from, to, after, ...(limit !== undefined && { limit }) })
+    }, 'bases.compare')
   }
 
   /**

@@ -206,12 +206,12 @@ export class Files {
     return new Map([...files].filter(([, file]) => isOf(file, by)))
   }
 
-  /** Deletes a file that no run has begun with. */
+  /** Deletes a file that no run has begun with, and that no knowledge base has. */
   async drop(areaId: string, id: string, by: FileGiver): Promise<{ kind: 'dropped' } | FileRefused> {
     const file = await this.get(areaId, id, by)
     if (file === null) return UNKNOWN
     const { store } = this.options
-    if (!(await store.inArea(areaId, (tx) => dropFile(tx, id), 'files.drop'))) return refused('file_used', 'A run has begun with this file, so it belongs to its case now.')
+    if (!(await store.inArea(areaId, (tx) => dropFile(tx, id), 'files.drop'))) return refused('file_used', 'This file is in use by now: a run has begun with it, or a knowledge base has it. It goes with those.')
     await forgetOne(store, areaId, id)
     return { kind: 'dropped' }
   }

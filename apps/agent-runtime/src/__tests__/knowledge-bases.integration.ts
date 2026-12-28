@@ -290,6 +290,65 @@ describe('with the switch on', () => {
     expect(await good(as('eddie', 'GET', `${BASES}/${base}/unreadable`))).toMatchObject({ documents: [{ name: 'broken', message: expect.stringMatching(/\.$/) }, { name: 'x', why: 'changed', message: expect.stringMatching(/\.$/) }] })
   })
 
+  test('whoever makes a base chooses from the roles and the packages of the area, and nobody else reads which there are (KBS-3)', async () => {
+    const base = await newBase()
+    const choices = `${AREA}/knowledge-base-choices`
+    const { roles, packages } = await good(as('ada', 'GET', choices))
+    expect(roles).toContainEqual({ role: 'editors', people: 1 })
+    // named by a base, and nobody has it
+    await good(as('ada', 'PATCH', `${BASES}/${base}`, { searchers: ['clerk', 'night-watch'] }))
+    expect((await good(as('olga', 'GET', choices))).roles).toContainEqual({ role: 'night-watch', people: 0 })
+    expect(packages).toEqual(packages.toSorted((a: any, b: any) => (a.name < b.name ? -1 : 1)))
+    for (const who of ['eddie', 'sven'] as const) expect((await as(who, 'GET', choices)).status).toBe(403)
+    expect((await as('nora', 'GET', choices)).status).toBe(404)
+    // times are those of the area
+    expect([(await good(as('sven', 'GET', BASES))).timeZone, (await good(as('sven', 'GET', `${BASES}/${base}`))).timeZone]).toEqual(['Europe/Berlin', 'Europe/Berlin'])
+  })
+
+  test('a list says how many fit, by the kind of the file too, and all of them go in one change. Whoever looked at an older version is stopped (KBS-3)', async () => {
+    const base = await newBase()
+    const documents = `${BASES}/${base}/documents`
+    await good(as('eddie', 'POST', `${BASES}/${base}/changes`, { put: ['north', 'south', 'west'].map((name) => ({ name: `houses/${name}`, text: `The house in the ${name}.` })) }), 201)
+    await good(as('eddie', 'PUT', `${documents}?name=table&file=table.csv`, bytes('a,b\n1,2')))
+    expect(await good(as('sven', 'GET', `${documents}?search=houses&limit=2`))).toMatchObject({ version: 2, count: 3, documents: [{ name: 'houses/north' }, { name: 'houses/south' }], next: 'houses/south' })
+    expect((await as('sven', 'GET', `${documents}?kind=spreadsheets`)).status).toBe(400)
+    const { count, documents: tables } = await good(as('sven', 'GET', `${documents}?kind=csv`))
+    expect([count, tables.map(({ name }: any) => name)]).toEqual([1, ['table']])
+    const change = (body: object, who: keyof typeof people = 'eddie') => as(who, 'POST', `${BASES}/${base}/changes`, body)
+    // the table came after the version that they saw. The houses are as they were
+    const late = await change({ removeAll: {}, seen: 1 })
+    expect(late).toMatchObject({ status: 409, body: { error: { reason: 'changed', message: expect.stringMatching(/\.$/) } } })
+    expect((await change({ removeAll: {} }, 'sven')).status).toBe(403)
+    expect((await change({ removeAll: {}, remove: ['table'] })).status).toBe(400)
+    expect((await change({ removeAll: { name: 'x' } })).status).toBe(400)
+    expect(await good(change({ removeAll: { search: 'houses' }, seen: 1 }), 201)).toMatchObject({ version: 3, removed: 3 })
+    expect(await good(as('sven', 'GET', documents))).toMatchObject({ count: 1, documents: [{ name: 'table', isInPart: false }], next: null })
+
+    const compare = `${BASES}/${base}/compare`
+    expect(await good(as('eddie', 'GET', `${compare}?from=1&to=3&limit=2`))).toEqual({
+      added: 1, changed: 0, removed: 3, next: 'houses/south', documents: ['north', 'south'].map((name) => ({ name: `houses/${name}`, title: `houses/${name}`, what: 'removed', isOtherText: true })),
+    })
+    expect(await good(as('eddie', 'GET', `${compare}?from=0&to=1`))).toMatchObject({ added: 3, changed: 0, removed: 0, next: null })
+    expect((await as('sven', 'GET', `${compare}?from=1&to=3`)).status).toBe(403)
+    for (const query of ['from=1', 'from=x&to=2', 'from=-1&to=2', 'from=1&to=2&limit=0']) expect((await as('eddie', 'GET', `${compare}?${query}`)).status).toBe(400)
+    expect((await as('eddie', 'GET', `${compare}?from=1&to=9`)).status).toBe(404)
+  })
+
+  test('a file that was handed in and is not wanted any more is deleted, by whoever gave it (KBS-3)', async () => {
+    const base = await newBase()
+    const files = `${BASES}/${base}/files`
+    const { id } = await good(as('eddie', 'POST', `${files}?name=long.txt`, bytes('The refund is 80 euros.')), 201)
+    expect((await as('olga', 'DELETE', `${files}/${id}`)).status).toBe(404)
+    expect((await as('sven', 'DELETE', `${files}/${id}`)).status).toBe(403)
+    expect((await as('eddie', 'DELETE', `${files}/${id}`)).status).toBe(204)
+    expect((await as('eddie', 'POST', `${BASES}/${base}/changes`, { put: [{ name: 'long', file: id }] })).status).toBe(400)
+    // one that a document stands for is not deleted by its address
+    const kept = await good(as('eddie', 'POST', `${files}?name=long.txt`, bytes('The refund is 80 euros.')), 201)
+    await good(as('eddie', 'POST', `${BASES}/${base}/changes`, { put: [{ name: 'long', file: kept.id }] }), 201)
+    expect(await as('eddie', 'DELETE', `${files}/${kept.id}`)).toMatchObject({ status: 409, body: { error: { reason: 'file_used', message: expect.stringContaining('knowledge base') } } })
+    expect((await as('eddie', 'GET', `${BASES}/${base}/document/file?name=long`)).body).toBe('The refund is 80 euros.')
+  })
+
   test('a name with an umlaut is one document, whichever machine wrote it, and so is its text for the search', async () => {
     const base = await newBase()
     // as macOS writes the name of a file, and some programs the text of a PDF: the letter, and then its two points

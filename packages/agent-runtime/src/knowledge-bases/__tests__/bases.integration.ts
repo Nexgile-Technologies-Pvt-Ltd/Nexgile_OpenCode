@@ -57,7 +57,7 @@ describe('A knowledge base', () => {
     expect((await w.record()).at(-1)).toEqual({ type: 'base.made', by: 'britta', details: { base, owner: 'finance-head', editors: ['editors'], searchers: ['clerk'], agents: ['*'], needsApproval: false, forTests: false, keepDays: 365 } })
     // an empty one answers with nothing
     expect(await w.searching.search(AREA, SVEN, base, { question: 'refund', by: 'both' })).toEqual({ version: 0, parts: [], more: false, under: [], underCount: 0, alike: [], without: null, sortedBy: null, notSorted: null, draft: null, notDrafted: null, ms: 0 })
-    expect(await w.bases.documents(AREA, SVEN, base)).toEqual({ version: 0, documents: [] })
+    expect(await w.bases.documents(AREA, SVEN, base)).toEqual({ version: 0, documents: [], count: 0 })
     expect(await w.bases.versions(AREA, OLGA, base)).toEqual([])
   })
 

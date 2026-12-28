@@ -7,7 +7,8 @@
  */
 import type { Decimal } from '../contracts/index.ts'
 import { all, one, sqlOf, type AreaTx } from './internal.ts'
-import { type AboutBaseDocument, aboutFrom, addVersion, type BaseRow, cutOf, type MadeBy, type Moved, type SearchSettings, type VersionRow } from './knowledge-bases.ts'
+import { type AboutBaseDocument, addVersion, type BaseRow, cutOf, type MadeBy, type Moved, type SearchSettings, type VersionRow } from './knowledge-bases.ts'
+import { aboutFrom } from './knowledge-rows.ts'
 import { saveableJson } from './saveable.ts'
 import { deleteDocuments } from './search.ts'
 

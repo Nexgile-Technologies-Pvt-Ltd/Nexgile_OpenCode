@@ -3971,6 +3971,7 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: {
+      timeZone: string
       bases: Array<{
         id: string
         title: string
@@ -4117,6 +4118,7 @@ export interface ApiRoutes {
       }
       madeAt: string
       changedAt: string
+      timeZone: string
     }
   }
   /** Changes the name, the roles, the packages or the rules of a knowledge base. For its owner and an administrator; only an administrator gives it another owner. The record of the area has what was before and after. */
@@ -4187,6 +4189,24 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
+  /** What somebody chooses from when they make a knowledge base or say who may do what with it: the roles of the area, with the number of people who have each, and the packages. For an administrator, a builder, and the owner of a base. */
+  'knowledge_bases.choices': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      roles: Array<{
+        role: string
+        people: number
+      }>
+      packages: Array<{
+        name: string
+        title: string
+      }>
+    }
+  }
   /** The documents of a version by their names: all of them for whoever changes documents, and for others those that they may read. */
   'knowledge_bases.documents': {
     params: {
@@ -4196,12 +4216,15 @@ export interface ApiRoutes {
     query: {
       version?: number
       search?: string
+      kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
+      only?: "in_part" | "own_readers"
       after?: string
       limit?: number
     }
     body: undefined
     answer: {
       version: number
+      count: number
       documents: Array<{
         name: string
         title: string
@@ -4213,6 +4236,11 @@ export interface ApiRoutes {
         parts: number
         words: number
         notes: Array<string>
+        noticed: Array<{
+          code: string
+          count: number
+        }> | null
+        isInPart: boolean
         readers?: Array<string> | null
         fields: Record<string, Array<string>>
         said: Array<string>
@@ -4279,6 +4307,11 @@ export interface ApiRoutes {
       parts: number
       words: number
       notes: Array<string>
+      noticed: Array<{
+        code: string
+        count: number
+      }> | null
+      isInPart: boolean
       readers?: Array<string> | null
       fields: Record<string, Array<string>>
       said: Array<string>
@@ -4431,6 +4464,17 @@ export interface ApiRoutes {
       hasPictures: boolean
     }
   }
+  /** Deletes a file that the caller has handed in for a change and that no change names yet. One that nobody deletes goes by itself after a day. */
+  'knowledge_bases.drop_file': {
+    params: {
+      area: string
+      base: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
   /** Brings documents and takes others out, up to 200 of them. All of it answers in one step, as the next version, when everything is read. What nobody can read is named under `knowledge_bases.unreadable`, and all the others come. For the owner, the editors and an administrator. */
   'knowledge_bases.change': {
     params: {
@@ -4452,6 +4496,12 @@ export interface ApiRoutes {
         fields?: Record<string, string | number | boolean | Array<string | number | boolean>>
       }>
       remove?: Array<string>
+      removeAll?: {
+        search?: string
+        kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
+        only?: "in_part" | "own_readers"
+      }
+      seen?: number
     }
     answer: {
       number: number
@@ -4614,6 +4664,32 @@ export interface ApiRoutes {
           shared: number
         } | null
       }>
+    }
+  }
+  /** Which documents one version has other than another one: those that came, those that were changed, and those that went. A document that was only cut into other parts is the same. For whoever changes documents. */
+  'knowledge_bases.compare': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      from: number | "0"
+      to: number
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      added: number
+      changed: number
+      removed: number
+      documents: Array<{
+        name: string
+        title: string
+        what: "added" | "changed" | "removed"
+        isOtherText: boolean
+      }>
+      next: string | null
     }
   }
   /** From now on this version answers, and agents may decide by it until the last day. For the owner of the base, who has read what is new in it. */
@@ -11256,6 +11332,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'knowledge_bases.get': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}', roles: ['*'] },
   'knowledge_bases.set': { method: 'PATCH', path: '/api/v1/areas/{area}/knowledge-bases/{base}', roles: ['*'] },
   'knowledge_bases.delete': { method: 'DELETE', path: '/api/v1/areas/{area}/knowledge-bases/{base}', roles: ['*'] },
+  'knowledge_bases.choices': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-base-choices', roles: ['*'] },
   'knowledge_bases.documents': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/documents', roles: ['*'] },
   'knowledge_bases.put_document': { method: 'PUT', path: '/api/v1/areas/{area}/knowledge-bases/{base}/documents', roles: ['*'], file: 'application/octet-stream' },
   'knowledge_bases.document': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/document', roles: ['*'] },
@@ -11264,11 +11341,13 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'knowledge_bases.set_readers': { method: 'PUT', path: '/api/v1/areas/{area}/knowledge-bases/{base}/document/readers', roles: ['*'] },
   'knowledge_bases.begin_file': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/files', roles: ['*'], file: 'application/octet-stream' },
   'knowledge_bases.go_on_with_file': { method: 'PATCH', path: '/api/v1/areas/{area}/knowledge-bases/{base}/files/{file}', roles: ['*'], file: 'application/octet-stream' },
+  'knowledge_bases.drop_file': { method: 'DELETE', path: '/api/v1/areas/{area}/knowledge-bases/{base}/files/{file}', roles: ['*'] },
   'knowledge_bases.change': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/changes', roles: ['*'] },
   'knowledge_bases.changes': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/changes', roles: ['*'] },
   'knowledge_bases.get_change': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/changes/{change}', roles: ['*'] },
   'knowledge_bases.unreadable': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/unreadable', roles: ['*'] },
   'knowledge_bases.versions': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/versions', roles: ['*'] },
+  'knowledge_bases.compare': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/compare', roles: ['*'] },
   'knowledge_bases.approve': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/approve', roles: ['*'] },
   'knowledge_bases.refuse': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/refuse', roles: ['*'] },
   'knowledge_bases.withdraw': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/withdraw', roles: ['*'] },
