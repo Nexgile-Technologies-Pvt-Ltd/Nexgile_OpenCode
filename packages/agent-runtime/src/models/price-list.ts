@@ -53,15 +53,17 @@ async function modelsOf(connection: WritingConnection): Promise<ReadonlyArray<Mo
 
 /** Many vendors have an API like OpenAI's or like Anthropic's, and some have both: the address says which vendor it is. */
 async function modelsAt(address: string, api: Api): Promise<Array<Model<Api>>> {
-  const list = await import('@earendil-works/pi-ai/providers/all')
-  const host = hostOf(address)
-  const models = list
-    .getBuiltinProviders()
-    .flatMap(provider => list.getBuiltinModels(provider) as ReadonlyArray<Model<Api>>)
-    .filter(model => hostOf(model.baseUrl) === host)
+  const models = (await (byHost ??= modelsByHost())).get(hostOf(address)) ?? []
   const own = models.filter(model => model.api === api)
   // The price and the sizes are the same for all APIs of a vendor; what the API is like is not
   return [...own, ...models.filter(model => model.api !== api).map(model => ({ ...model, compat: undefined, thinkingLevelMap: undefined }))]
+}
+
+/** The list comes with the program and never changes. An area can have a thousand roles, and each of them asks. */
+let byHost: Promise<ReadonlyMap<string | null, ReadonlyArray<Model<Api>>>> | undefined
+async function modelsByHost(): Promise<ReadonlyMap<string | null, ReadonlyArray<Model<Api>>>> {
+  const list = await import('@earendil-works/pi-ai/providers/all')
+  return Map.groupBy(list.getBuiltinProviders().flatMap(provider => list.getBuiltinModels(provider) as ReadonlyArray<Model<Api>>), model => hostOf(model.baseUrl))
 }
 
 function hostOf(address: string): string | null {
