@@ -22,7 +22,7 @@ import type { Settings } from './settings.ts'
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 
-export function watchPart({ settings, identities, accessKeys, certificates, pages, personAccess, readyConnections, tools, sources, signs, modelTests, clock, log }: { settings: Settings; identities: Identities; accessKeys: { round(area: string): Promise<void> }; certificates: { round(area: string): Promise<void> }; pages: Pick<StoredPages, 'round'>; personAccess: PersonAccess; readyConnections: Pick<ReadyConnections, 'round'>; tools: ToolWatch; sources: SourceWatch; signs: Pick<SignsOfLife, 'round'>; modelTests: Pick<ModelTests, 'round'>; clock: Clock; log: Log }): Part {
+export function watchPart({ settings, identities, accessKeys, secretEnds, pages, personAccess, readyConnections, tools, sources, signs, modelTests, clock, log }: { settings: Settings; identities: Identities; accessKeys: { round(area: string): Promise<void> }; secretEnds: { round(area: string): Promise<void> }; pages: Pick<StoredPages, 'round'>; personAccess: PersonAccess; readyConnections: Pick<ReadyConnections, 'round'>; tools: ToolWatch; sources: SourceWatch; signs: Pick<SignsOfLife, 'round'>; modelTests: Pick<ModelTests, 'round'>; clock: Clock; log: Log }): Part {
   const stopped = new AbortController()
   let loops: Promise<unknown> = Promise.resolve()
 
@@ -32,7 +32,7 @@ export function watchPart({ settings, identities, accessKeys, certificates, page
     await Promise.all([
       identities.round(area).catch((err: unknown) => log.warn('identities_not_looked_at', { area, ...errorWords(err) })),
       accessKeys.round(area).catch((err: unknown) => log.warn('access_keys_not_looked_at', { area, ...errorWords(err) })),
-      certificates.round(area).catch((err: unknown) => log.warn('certificates_not_looked_at', { area, ...errorWords(err) })),
+      secretEnds.round(area).catch((err: unknown) => log.warn('ends_of_secrets_not_looked_at', { area, ...errorWords(err) })),
       pages.round(area).catch((err: unknown) => log.warn('pages_not_looked_at', { area, ...errorWords(err) })),
       personAccess.round(area).catch((err: unknown) => log.warn('person_access_not_looked_at', { area, ...errorWords(err) })),
       readyConnections.round(area, signal).catch((err: unknown) => signal.aborted || log.warn('ready_connections_not_looked_at', { area, ...errorWords(err) })),

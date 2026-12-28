@@ -9,9 +9,11 @@ import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import type { OpenedDatabase } from '../../sql-reader/index.ts'
 import type { JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { LARGE_BYTES, roomForLarge } from '../../engine/large.ts'
+import type { OldSecret } from '../../secrets/index.ts'
 import { withoutSecrets } from '../../secrets/without.ts'
 import { whyNoSettings } from '../failure.ts'
 import { outputSchemaOf } from '../output.ts'
+import { ifUsable, WhichFirst } from '../which-first.ts'
 import { askOver } from './asking.ts'
 import { MAX_READ_MS, type AccountReport, type RawAnswer, type Session } from './driver.ts'
 import { SqlFailure } from './failure.ts'
@@ -29,6 +31,8 @@ export interface SqlConnection {
   settings: JsonObject
   /** The password, or JSON with the parts of a sign-in by certificate (secret.ts). */
   password: string
+  /** The one before, which an administrator lets go on for a while. It is tried when the database refuses the new one. */
+  old?: OldSecret | null
 }
 
 export interface SqlConnectorOptions {
@@ -90,10 +94,11 @@ class OverError extends Error {
 
 export function createSqlConnector({ connectionOf, addressOf, now = () => new Date() }: SqlConnectorOptions): SqlConnector {
   const pools = new Map<string, { digest: string; pool: SessionPool }>()
+  const whichFirst = new WhichFirst(now)
   /** Who asks while a test runs gets its answer too: an account with a wrong password is locked after a few tries. */
   const tests = new Map<string, Promise<ConnectionTest>>()
 
-  async function settingsOf(areaId: string, name: string): Promise<{ settings: SqlSettings; secret: DatabaseSecret; secrets: string[] }> {
+  async function settingsOf(areaId: string, name: string): Promise<{ settings: SqlSettings; secret: DatabaseSecret; secrets: string[]; old: { secret: DatabaseSecret; from: OldSecret; key: string } | null }> {
     let connection: SqlConnection | null
     try {
       connection = await connectionOf(areaId, name)
@@ -107,16 +112,29 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     if (problem !== null) throw new SqlFailure('not_sent', 'bad_connection', `The settings of the connection "${name}" are not right. ${problem}`)
     const settings = SqlSettingsSchema.parse(connection.settings)
     const secret = secretOf(settings, connection.password)
-    return { settings, secret, secrets: secretsIn(connection.password, secret) }
+    const { old: from } = connection
+    const before = from ? ifUsable(() => secretOf(settings, from.value)) : null
+    const old = from && before ? { secret: before, from, key: WhichFirst.keyOf(name, connection.password, from) } : null
+    return { settings, secret, secrets: [...secretsIn(connection.password, secret), ...(old ? secretsIn(old.from.value, old.secret) : [])], old }
   }
 
   async function poolOf(areaId: string, name: string): Promise<{ pool: SessionPool; settings: SqlSettings; secrets: string[] }> {
-    const { settings, secret, secrets } = await settingsOf(areaId, name)
+    const { settings, secret, secrets, old } = await settingsOf(areaId, name)
     const key = JSON.stringify([areaId, name])
-    const digest = createHash('sha256').update(JSON.stringify([settings, secret])).digest('hex')
+    const digest = createHash('sha256').update(JSON.stringify([settings, secret, old?.secret ?? null])).digest('hex')
     const before = pools.get(key)
     if (before?.digest === digest) return { pool: before.pool, settings, secrets }
-    const pool = new SessionPool(settings.at_once ?? DEFAULT_AT_ONCE, (signal) => openChecked(settings, secret, signal))
+    const pool = new SessionPool(settings.at_once ?? DEFAULT_AT_ONCE, async (signal) => {
+      if (!old) return openChecked(settings, secret, signal)
+      const isOldFirst = whichFirst.isOld(old.key)
+      try {
+        return await openChecked(settings, isOldFirst ? old.secret : secret, signal)
+      } catch (error) {
+        if (!(error instanceof SqlFailure) || error.code !== 'no_login') throw error
+        whichFirst.refused(old.key, isOldFirst ? 'old' : 'new', old.from)
+        return openChecked(settings, isOldFirst ? secret : old.secret, signal)
+      }
+    })
     pools.set(key, { digest, pool })
     before?.pool.close()
     return { pool, settings, secrets }

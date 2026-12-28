@@ -478,6 +478,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listSecrets: { call: (tx) => store.listSecrets(tx), answer: [] },
   deleteStoredSecret: { call: (tx) => store.deleteStoredSecret(tx, 'free-key'), answer: false },
   deleteSecret: { call: (tx) => store.deleteSecret(tx, 'free-key'), answer: false },
+  setSecretEnds: { call: (tx) => store.setSecretEnds(tx, 'desk-key', { endsAt: at, oldUntil: null }), answer: false },
+  deleteOldSecrets: { call: (tx) => store.deleteOldSecrets(tx, { until: at }), answer: [] },
   // observations.ts
   addObservation: {
     call: (tx, ids) => store.addObservation(tx, { id: 'new', runId: ids.runId, tool: { kind: 'read', id: 'get-invoice' }, input: {}, forPerson: null, at, version: null, digest: 'd', kept: { digest: 'd', size: 1, keyId: null, until: at } }),
@@ -654,8 +656,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   putCaseKeys: { call: (tx, ids) => store.putCaseKeys(tx, [{ caseId: ids.caseId, key: new Uint8Array([9]) }]), answer: undefined },
   takeHiddenValues: { call: (tx) => store.takeHiddenValues(tx, { ...OLD_KEY, after: null }), answer: [] },
   putHiddenValues: { call: (tx) => store.putHiddenValues(tx, [{ caseId: 'case-of-sales', kind: 'card', number: 1, digest: 'mine', ...OTHER }]), answer: undefined },
-  takeStoredSecrets: { call: (tx) => store.takeStoredSecrets(tx, { ...OLD_KEY, after: '' }), answer: [] },
-  putStoredSecret: { call: (tx) => store.putStoredSecret(tx, { name: 'desk-key', ...OTHER }), answer: undefined },
+  takeStoredSecrets: { call: (tx) => store.takeStoredSecrets(tx, { ...OLD_KEY, after: null }), answer: [] },
+  putStoredSecret: { call: (tx) => store.putStoredSecret(tx, { name: 'desk-key', isOld: false, ...OTHER }), answer: undefined },
   takeAreaAccounts: { call: (tx) => store.takeAreaAccounts(tx, { ...OLD_KEY, after: '' }), answer: [] },
   putAreaAccount: { call: (tx) => store.putAreaAccount(tx, { connection: ACCESS.connection, ciphertext: new Uint8Array([9]), keyId: 'k2' }), answer: undefined },
   takeAccounts: { call: (tx) => store.takeAccounts(tx, { ...OLD_KEY, after: null }), answer: [] },

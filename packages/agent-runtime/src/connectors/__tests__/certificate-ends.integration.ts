@@ -3,8 +3,9 @@ import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { yardlyKeys } from '../../../../../infra/dev/fake-business.ts'
 import type { JsonObject } from '../../contracts/index.ts'
-import { type AreaTx, deleteConnection, listTroubles, noteTrouble, putConnection } from '../../store/index.ts'
+import { type AreaTx, deleteConnection, listTroubles, noteTrouble, putConnection, putSecret } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
+import { workerSecretName } from '../../workers/settings.ts'
 import { tellCertificateEnds } from '../index.ts'
 
 const DAY = 86_400_000
@@ -123,4 +124,45 @@ test('where the secret cannot be read, what was said stays, and nothing new is s
   await connect('yard', 'http', { url: HTTP.url, sign_in: 'none' }, null)
   await round()
   expect(await names()).toEqual(['other ends'])
+})
+
+test('the end that an administrator has written for a secret is told in the same way, and never beside the one of its certificate', async () => {
+  const at = () => new Date(clock.at)
+  const inDays = (days: number) => new Date(START + days * DAY)
+  const keep = (name: string, endsAt: Date | null) => inArea((tx) => putSecret(tx, { name, source: 'stored', ciphertext: new Uint8Array([1]), keyId: 'k', by: 'olivia', at: at(), endsAt }))
+  const toldOf = async () => (await inArea((tx) => listTroubles(tx, { limit: 100 }))).filter(({ code }) => code === 'connection.secret_ends').map(({ about, message }) => ({ about, message })).sort((a, b) => (String(a.about.connection) < String(b.about.connection) ? -1 : 1))
+  const BEARER = { url: HTTP.url, sign_in: 'bearer' }
+  await connect('crm', 'http', BEARER, 'a-token-MARKER')
+  await keep('crm', inDays(40))
+  await connect('open', 'http', BEARER, 'x')
+  await keep('open', null)
+  // an administrator wrote an earlier end than the certificate has, and a later one
+  await connect('yard', 'http', HTTP, made('sooner', 300))
+  await keep('yard', inDays(40))
+  await connect('line', 'http', HTTP, made('nexgile-agents', 40))
+  await keep('line', inDays(40))
+  await connect('functions', 'worker', { functions: { computeTax: { secrets: ['tax-key'] } } }, null)
+  await keep(workerSecretName('functions', 'tax-key'), inDays(40))
+  await round()
+  expect(await toldOf()).toEqual([])
+
+  await after(30)
+  const all = await toldOf()
+  const until = inDays(40).toISOString()
+  expect(all.map(({ about }) => about)).toEqual([
+    { connection: 'crm', state: 'ends', until }, { connection: 'functions', secret: 'tax-key', state: 'ends', until }, { connection: 'yard', state: 'ends', until },
+  ])
+  expect(await names()).toEqual(['line ends'])
+  expect(all[0]!.message).toBe('The secret of the connection "crm" ends on 2027-04-10 at 11:00 (Europe/Berlin), as an administrator has said. From then on its system may refuse the calls. An administrator of the area makes another one there and gives it on the page of the connection.')
+  expect(all[1]!.message).toStartWith('The secret "tax-key" of the connection "functions" ends on')
+  expect(JSON.stringify(all)).not.toContain('MARKER')
+  // a new one, and one whose end was moved: nobody hears of them any more
+  await keep('crm', inDays(400))
+  await round()
+  expect((await toldOf()).map(({ about }) => about.connection)).toEqual(['functions', 'yard'])
+  await after(11)
+  expect((await toldOf()).map(({ about }) => `${about.connection} ${about.state}`)).toEqual(['functions ended', 'yard ended'])
+  await inArea((tx) => deleteConnection(tx, 'functions'))
+  await round()
+  expect((await toldOf()).map(({ about }) => about.connection)).toEqual(['yard'])
 })

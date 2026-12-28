@@ -10,7 +10,7 @@ import { watchPart } from '../watch-part.ts'
 
 test('tools are looked at once an hour and sources once a minute, a failure is written down, and the end stops a look on its way', async () => {
   const clock = new ManualClock()
-  const seen = { identities: 0, keys: 0, certificates: 0, pages: 0, access: 0, ready: 0, tools: [] as boolean[], sources: 0, models: 0 }
+  const seen = { identities: 0, keys: 0, secretEnds: 0, pages: 0, access: 0, ready: 0, tools: [] as boolean[], sources: 0, models: 0 }
   const warned: Array<[string, unknown]> = []
   let fails = true
   let isAborted = false
@@ -22,7 +22,7 @@ test('tools are looked at once an hour and sources once a minute, a failure is w
     } },
     identities: { round: async () => void seen.identities++ } as unknown as Identities,
     accessKeys: { round: async () => void seen.keys++ },
-    certificates: { round: async () => void seen.certificates++ },
+    secretEnds: { round: async () => void seen.secretEnds++ },
     pages: { round: async () => void seen.pages++ },
     personAccess: { round: async () => void seen.access++ } as unknown as PersonAccess,
     readyConnections: { round: async () => void seen.ready++ },
@@ -40,7 +40,7 @@ test('tools are looked at once an hour and sources once a minute, a failure is w
   })
   await part.start()
   await clock.advance(3 * 3_600_000)
-  expect(seen).toEqual({ identities: 4, keys: 4, certificates: 4, pages: 4, access: 4, ready: 4, tools: [true, false, false, false], sources: 181, models: 181 })
+  expect(seen).toEqual({ identities: 4, keys: 4, secretEnds: 4, pages: 4, access: 4, ready: 4, tools: [true, false, false, false], sources: 181, models: 181 })
   expect(warned.map(([event]) => event).filter((event) => event === 'models_not_tested')).toHaveLength(90)
   expect(warned).toHaveLength(181 + 90)
   expect(warned[0]).toEqual(['sources_not_looked_at', expect.objectContaining({ area: 'finance' })])
@@ -65,7 +65,7 @@ test('agents are asked once a minute whether they answer, in the areas that have
     return {
       clock, asked, warned,
       part: watchPart({
-        settings: { areas, studio } as unknown as Settings, identities: none as unknown as Identities, accessKeys: none as never, certificates: none as never, pages: none as never, personAccess: none as unknown as PersonAccess, readyConnections: { round: async () => {} }, tools: none as unknown as ToolWatch, sources: none as unknown as SourceWatch, modelTests: { round: async () => {} },
+        settings: { areas, studio } as unknown as Settings, identities: none as unknown as Identities, accessKeys: none as never, secretEnds: none as never, pages: none as never, personAccess: none as unknown as PersonAccess, readyConnections: { round: async () => {} }, tools: none as unknown as ToolWatch, sources: none as unknown as SourceWatch, modelTests: { round: async () => {} },
         signs: {
           round: async (area) => {
             asked.push(area)

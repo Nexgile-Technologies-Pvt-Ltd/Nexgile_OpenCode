@@ -127,6 +127,37 @@ describe('the way back from the page', () => {
   })
 })
 
+describe('a new secret of the client while the one before goes on', () => {
+  const goesOn = (value: string = DEV_TODOIST.clientSecret) => {
+    let uses = 0
+    w.before['to-dos'] = { value, used: () => void uses++ }
+    return () => uses
+  }
+
+  test('the service does not know the new one yet: an administrator agrees and the access is renewed, with one code and one renewal', async () => {
+    w.secrets['to-dos'] = 'a secret of tomorrow'
+    const uses = goesOn()
+    expect([await w.agree('nora'), await w.tasks()]).toEqual(['connected', startOf('nora')])
+    expect([w.asked, uses()]).toEqual([['authorization_code', 'authorization_code'], 1])
+    w.clock.forward(LASTS - 60_000)
+    expect(await w.tasks()).toEqual(startOf('nora'))
+    // the one before is tried first again after some minutes only
+    expect(w.asked.slice(2)).toEqual(['refresh_token', 'refresh_token'])
+    expect((await rowOf())).toMatchObject({ state: 'ready' })
+  })
+
+  test('the service knows the new one, or none of the two', async () => {
+    const uses = goesOn('a secret of last year')
+    expect([await w.agree('nora'), uses(), w.asked]).toEqual(['connected', 0, ['authorization_code']])
+    w.secrets['to-dos'] = 'a secret of tomorrow'
+    expect([await w.agree('nora'), await w.tasks()]).toEqual(['wrong', startOf('nora')])
+    // a code that is over is no matter of the client: the other secret does not help
+    w.asked.length = 0
+    w.instead = () => Response.json({ error: 'invalid_grant' }, { status: 400 })
+    expect([await w.agree('nora'), w.asked]).toEqual(['ended', ['authorization_code']])
+  })
+})
+
 describe('the access is renewed', () => {
   test('before it ends and after the system has refused it, once for all who wait', async () => {
     await w.agree('nora')

@@ -42,6 +42,7 @@ export async function countKeyUses(tx: AreaTx): Promise<KeyUseRow[]> {
         select convert_from(substring(data_key from 1 for position('\\x00'::bytea in data_key) - 1), 'UTF8') as key_id, 'case' as use from cases where area_id = ${tx.area} and data_key is not null
         union all select key_id, 'hidden_value' from hidden_values where area_id = ${tx.area}
         union all select key_id, 'secret' from secrets where area_id = ${tx.area} and key_id is not null
+        union all select old_key_id, 'secret' from secrets where area_id = ${tx.area} and old_key_id is not null
         union all select key_id, 'secret' from webhook_secrets where area_id = ${tx.area} and key_id is not null
         union all select key_id, 'secret' from channel_secrets where area_id = ${tx.area}
         union all select key_id, 'account' from person_access where area_id = ${tx.area} and key_id is not null
@@ -110,15 +111,24 @@ export async function putHiddenValues(tx: AreaTx, values: ReadonlyArray<Encrypte
     where h.area_id = ${tx.area} and h.case_id = n."caseId" and h.kind = n.kind and h.number = n.number`
 }
 
-export async function takeStoredSecrets(tx: AreaTx, { keys, limit, after }: TakeOptions & { after: string }): Promise<Array<Encrypted & { name: string }>> {
-  return bytesOf(await sqlOf(tx)<Encrypted & { name: string }>`
-    select name, ciphertext, key_id as "keyId" from secrets where area_id = ${tx.area} and name > ${after} and key_id in (select jsonb_array_elements_text(${listOf(keys)}::text::jsonb))
-    order by name limit ${limit} for update skip locked`)
+/** `isOld`: the one before, which still holds for a while beside it. */
+export interface EncryptedSecret extends Encrypted {
+  name: string
+  isOld: boolean
+}
+
+export async function takeStoredSecrets(tx: AreaTx, { keys, limit, after }: TakeOptions & { after: Pick<EncryptedSecret, 'name' | 'isOld'> | null }): Promise<EncryptedSecret[]> {
+  return bytesOf(await sqlOf(tx)<EncryptedSecret>`
+    select s.name, v."isOld", v.ciphertext, v."keyId" from secrets s
+    cross join lateral (values (false, s.ciphertext, s.key_id), (true, s.old_ciphertext, s.old_key_id)) v ("isOld", ciphertext, "keyId")
+    where s.area_id = ${tx.area} and (s.name, v."isOld") > (${after?.name ?? ''}, ${after?.isOld ?? false}) and v."keyId" in (select jsonb_array_elements_text(${listOf(keys)}::text::jsonb))
+    order by s.name, v."isOld" limit ${limit} for update of s skip locked`)
 }
 
 /** The value is the same, so its version and who gave it stay. */
-export async function putStoredSecret(tx: AreaTx, { name, ciphertext, keyId }: Encrypted & { name: string }): Promise<void> {
-  await sqlOf(tx)`update secrets set ciphertext = ${ciphertext}, key_id = ${keyId} where area_id = ${tx.area} and name = ${name} and source = 'stored'`
+export async function putStoredSecret(tx: AreaTx, { name, isOld, ciphertext, keyId }: EncryptedSecret): Promise<void> {
+  if (isOld) await sqlOf(tx)`update secrets set old_ciphertext = ${ciphertext}, old_key_id = ${keyId} where area_id = ${tx.area} and name = ${name} and old_until is not null`
+  else await sqlOf(tx)`update secrets set ciphertext = ${ciphertext}, key_id = ${keyId} where area_id = ${tx.area} and name = ${name} and source = 'stored'`
 }
 
 export interface EncryptedAccount extends Encrypted {

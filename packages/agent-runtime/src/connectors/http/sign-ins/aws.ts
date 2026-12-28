@@ -1,10 +1,11 @@
 /** The signature of AWS on each request of a connection, with an access key, with the identity of the machine, or with a role that one of the two may take. */
 import { childrenOf, readXml, type XmlElement } from '@nexgile/agent-spec/xml'
+import type { Json } from '../../../contracts/index.ts'
 import { encodedQuery, signedForAws, type AwsCredentials } from '../../../http/aws.ts'
 import type { Fetch } from '../../../http/index.ts'
 import { awsMachine } from '../../../secrets/index.ts'
 import { SecretUnreadable } from '../../../secrets/unreadable.ts'
-import { CallFailure, clockWords, networkFailure } from '../../failure.ts'
+import { CallFailure, clockWords, networkFailure, SIGN_IN_NEEDED } from '../../failure.ts'
 import { textOf } from '../../json.ts'
 import type { HttpRequest } from '../request.ts'
 import { digestOf, Kept } from '../tokens.ts'
@@ -16,11 +17,25 @@ const ROLE_SECONDS = 3_600
 const BEFORE_END_MS = 5 * 60_000
 const ASK_WITHIN_MS = 15_000
 const MOST_BYTES = 200_000
+/**
+ * What AWS calls a key that it does not know or that has ended, and a signature with the wrong one. It says so with 403, and some of its services with 400.
+ * https://docs.aws.amazon.com/eks/latest/APIReference/CommonErrors.html, https://docs.aws.amazon.com/STS/latest/APIReference/CommonErrors.html and
+ * https://docs.aws.amazon.com/AmazonS3/latest/API/ErrorResponses.html (read on 28 December 2026)
+ */
+const NO_TO_THE_KEY = /^(UnrecognizedClient|InvalidClientTokenId|InvalidAccessKeyId|InvalidSignature|SignatureDoesNotMatch|ExpiredToken)(Exception)?$/
 /** By this name the owner of the role finds the Runtime in the record of AWS. */
 const SESSION = 'nexgile-agents'
 
 interface Role extends AwsCredentials {
   renewAt: number
+}
+
+/** Whether an answer refuses the key and not the call. Its word for that stands in a header, in "__type" of JSON or in "Code" of XML, and an address can stand around it. */
+export function isNoToAwsKey({ status, headers }: Pick<Response, 'status' | 'headers'>, json: Json | undefined, root: XmlElement | null): boolean {
+  if (status !== 403 && status !== 400) return false
+  const inJson = typeof json === 'object' && json !== null && !Array.isArray(json) ? json.__type : undefined
+  const inXml = root && [root, ...childrenOf(root, 'Error')].flatMap((element) => childrenOf(element, 'Code'))[0]?.text
+  return [headers.get('x-amzn-errortype'), inJson, inXml].some((word) => typeof word === 'string' && NO_TO_THE_KEY.test(word.trim().split(':')[0]!.split('#').at(-1)!))
 }
 
 export class AwsIdentities {
@@ -62,22 +77,23 @@ export class AwsIdentities {
     const body = new URLSearchParams({ Action: 'AssumeRole', Version: '2011-06-15', RoleArn: role, RoleSessionName: SESSION, DurationSeconds: String(ROLE_SECONDS), ...(externalId !== undefined && { ExternalId: externalId }) }).toString()
     const at = this.now()
     const { host: _, ...headers } = signedForAws({ method: 'POST', host, path: pathname, headers: { 'content-type': 'application/x-www-form-urlencoded; charset=utf-8' }, body }, own, { service: 'sts', region, now: at })
-    let status: number
+    let response: Response
     let clock: string
     let text = ''
     try {
-      const response = await this.fetch(address, { method: 'POST', headers: { ...headers, accept: 'application/xml' }, body, redirect: 'manual', signal: AbortSignal.timeout(ASK_WITHIN_MS) })
-      ;({ status } = response)
+      response = await this.fetch(address, { method: 'POST', headers: { ...headers, accept: 'application/xml' }, body, redirect: 'manual', signal: AbortSignal.timeout(ASK_WITHIN_MS) })
       clock = clockWords(response.headers, at)
       for await (const part of textOf(response.body, { maxBytes: MOST_BYTES, system: service })) text += part
     } catch (error) {
       const failure = error instanceof CallFailure ? error : networkFailure(error, service)
       throw failure.kind === 'not_sent' ? failure : failed(failure.message, failure.mayPass)
     }
+    const { status } = response
     const read = readXml(text)
     const said = (...names: string[]) => names.reduce<XmlElement | undefined>((element, name) => element && childrenOf(element, name)[0], read.ok ? read.root : undefined)?.text.trim() ?? ''
     if (status !== 200) {
       const code = /^\w{1,60}$/.exec(said('Error', 'Code'))?.[0]
+      if (isNoToAwsKey(response, undefined, read.ok ? read.root : null)) throw new CallFailure('not_sent', SIGN_IN_NEEDED, `${service} does not accept the access key of the connection (HTTP ${status}, ${code}).${clock}`)
       throw failed(`${service} does not give "${role}" (HTTP ${status}${code === undefined ? '' : `, ${code}`}). The role has to trust the account that signs in, and "external_id" has to be the one of its owner.${clock}`, status >= 500 || status === 429)
     }
     const given = (name: string) => said('AssumeRoleResult', 'Credentials', name)

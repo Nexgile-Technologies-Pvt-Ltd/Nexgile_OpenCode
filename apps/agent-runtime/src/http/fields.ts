@@ -15,6 +15,8 @@ const hasPlainYear = (at: Date): boolean => at.getUTCFullYear() >= 1 && at.getUT
 export const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { error: 'is not a day such as 2027-12-31', abort: true }).refine((text) => hasPlainYear(new Date(text)) && new Date(text).toISOString().startsWith(text), 'is no day of the calendar')
 /** A time in UTC, `2026-12-25T08:00:00.000Z`. */
 export const Time = z.date().transform((at) => at.toISOString()).pipe(z.iso.datetime())
+/** One that a request brings. */
+export const GivenTime = z.iso.datetime({ offset: true, error: 'is not a time such as 2027-01-31T08:00:00Z' }).transform((text) => new Date(text))
 /** `2026-12-25T08:00:00.000Z~<id>`: the last entry of a page, from which the next one goes on. It says nothing that the page does not. */
 export const Cursor = z.string().max(300).transform((text, ctx) => {
   const [time = '', id = ''] = text.split('~')

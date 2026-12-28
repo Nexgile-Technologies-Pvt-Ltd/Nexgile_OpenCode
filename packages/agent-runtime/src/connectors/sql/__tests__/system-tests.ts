@@ -624,6 +624,31 @@ export function systemTests({ system, version, longest, marks, slow, working, ki
         }
       })
 
+      test('a new password that the server does not know yet: the one before goes on beside it, and both are never shown', async () => {
+        const { user } = await shop.login('two')
+        await shop.run(`grant select on ${shop.t('shop.countries')} to ${isOracle ? user : `'${user}'@'%'`}`)
+        const connection = { settings: { ...shop.settings, user } as JsonObject, password: 'Another1', old: { value: shop.secret, uses: 0, used() { this.uses++ } } }
+        const connector = createSqlConnector({ connectionOf: () => Promise.resolve({ ...connection }) })
+        const now = async () => codeOf(await connector.read(callOf({ table: 'shop.countries', columns: { id: 'code' }, limit: 5 })))
+        try {
+          expect([await now(), connection.old.uses]).toEqual(['done', 1])
+          // MySQL lets both hold, until the administrator takes the old one away
+          if (system === 'mysql') {
+            await shop.run(`alter user '${user}'@'%' identified by 'Another1' retain current password`)
+            connection.old = { ...connection.old, uses: 0 }
+            for (const [password, old] of [['Another1', 'wrong'], ['wrong', shop.secret]] as const) {
+              Object.assign(connection, { password, old: { ...connection.old, value: old } })
+              expect([password, await now()]).toEqual([password, 'done'])
+            }
+            await shop.run(`alter user '${user}'@'%' discard old password`)
+            Object.assign(connection, { password: 'wrong 2', old: { ...connection.old, value: shop.secret } })
+            expect(await now()).toBe('refused no_login')
+          }
+        } finally {
+          connector.close()
+        }
+      })
+
       test('a connection that the server closed is not used again', async () => {
         expect(codeOf(await read(BY_ID, { id: 'r-1' }))).toBe('done')
         await kill(shop)

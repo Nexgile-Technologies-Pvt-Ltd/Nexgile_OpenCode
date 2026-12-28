@@ -118,7 +118,7 @@ export class World {
     this.switches = new StopSwitches({ store, clock })
     const releases = (this.releases = new StoredReleases({ store, clock, keys: [KEY.trust], models: () => ({ main: 'made-up' }), isForTests: () => false }))
     const secrets = new AreaSecrets({ store, clock, keys: KEYS, env: { LEDGER: LEDGER_SECRET, NOTES: NOTES_SECRET, DESK: DESK_SECRET }, services: {}, log })
-    const secretOf = (area: string, name: string) => secrets.read(area, name)
+    const secretOf = (area: string, name: string) => secrets.toTry(area, name)
     const personAccess = (this.personAccess = new PersonAccess({ store, questions, keys: KEYS, secretOf, fetch, clock, redirectUri: 'http://127.0.0.1/connect/callback', linkTo: (area, connection) => `http://127.0.0.1/connect?area=${area}&connection=${connection}` }))
     this.connectors = connectorsOf({ store, secretOf, people: personAccess })
     this.ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store), keys: KEYS })

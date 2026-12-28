@@ -354,7 +354,7 @@ function consentIn({ settings, store, network, secrets, clock }: Pick<Base, 'set
   return {
     store,
     keys: settings.encryptionKeys,
-    secretOf: (areaId, name) => secrets.read(areaId, name),
+    secretOf: (areaId, name) => secrets.toTry(areaId, name),
     fetch: network.fetch,
     clock,
     sign: programSigner(settings.encryptionKeys, () => clock.now()),
@@ -369,7 +369,7 @@ export const createAreaAccess = (base: Parameters<typeof consentIn>[0]): AreaAcc
 export const createAppEvents = ({ store, secrets, eventSecretsOf, readyConnections, clock }: Pick<Base, 'store' | 'clock'> & { secrets: AreaSecrets; readyConnections: Pick<ReadyConnections, 'accountId'> } & Pick<AppEventsDeps, 'eventSecretsOf'>): AppEvents =>
   new AppEvents({
     connectionsIn: async (areaId) => (await store.inArea(areaId, (tx) => listConnections(tx), 'app_events.connections')).filter(({ kind }) => kind === 'app'),
-    secretOf: (areaId, name) => secrets.read(areaId, name),
+    secretOf: (areaId, name) => secrets.toTry(areaId, name),
     eventSecretsOf,
     accountIdOf: (areaId, connection) => readyConnections.accountId(areaId, connection, AbortSignal.timeout(ACCOUNT_MS)),
     now: () => clock.now(),
@@ -399,7 +399,7 @@ export async function createConnectors({ now, settings, store, network, secrets,
       }
     }
   }
-  return connectorsOf({ store, people, accounts, toolChanged, basesOf, ...byFeatures({ settings, clock }), fetch: network.fetch, documentsFetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.read(areaId, name), others: { worker } })
+  return connectorsOf({ store, people, accounts, toolChanged, basesOf, ...byFeatures({ settings, clock }), fetch: network.fetch, documentsFetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), others: { worker } })
 }
 
 /** What depends on the features of an area in every place that calls a system: the new parts of MCP (CNX-11, #2019), and which files are read (FIL-3, #2024). */
@@ -410,5 +410,5 @@ const byFeatures = ({ settings, clock }: Pick<ConnectorsBase, 'settings' | 'cloc
  * account of the area is one that this place gives (`accounts`), and a worker is none that anybody could make once more.
  */
 export const connectorsInWorld = ({ settings, store, network, secrets, toolChanged, clock }: Pick<ConnectorsBase, 'settings' | 'store' | 'network' | 'secrets' | 'toolChanged' | 'clock'>, { urlOf, accounts }: WaysIntoWorld): Connectors =>
-  connectorsOf({ store, toolChanged, ...byFeatures({ settings, clock }), fetch: network.fetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.read(areaId, name), urlOf, accounts })
+  connectorsOf({ store, toolChanged, ...byFeatures({ settings, clock }), fetch: network.fetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), urlOf, accounts })
 export type WaysIntoWorld = { urlOf: NonNullable<ConnectorsParts['urlOf']>; accounts: NonNullable<ConnectorsParts['accounts']> }

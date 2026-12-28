@@ -13,14 +13,16 @@ import { Turns } from '../../clock/index.ts'
 import { type FoundDocument, isHeaderValue, type Json, type JsonObject, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { roomFor } from '../../engine/large.ts'
 import type { Fetch } from '../../http/index.ts'
+import type { OldSecret } from '../../secrets/index.ts'
 import { cleanedValue, secretCleaner, withoutSecrets } from '../../secrets/without.ts'
 import { checkWay, cleaned, readable } from '../access.ts'
 import { Deadline } from '../deadline.ts'
-import { CallFailure, mayWriteAgain, outcomeOf } from '../failure.ts'
+import { CallFailure, mayWriteAgain, outcomeOf, SIGN_IN_NEEDED } from '../failure.ts'
 import { numbersFor } from '../numbers.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { Tokens } from '../http/tokens.ts'
 import type { Signer } from '../token-service.ts'
+import { WhichFirst } from '../which-first.ts'
 import { type CallOptions, McpClient, type ServerAbout } from './client.ts'
 import { AsksBack, SignInNeeded } from './failures.ts'
 import { valueOf } from './result.ts'
@@ -35,6 +37,8 @@ export interface McpConnection {
   secret: string | null
   /** For a person: another token, after the server did not accept this one. */
   renew?(): Promise<string>
+  /** The one before `secret`, which an administrator lets go on for a while. It is tried when the server refuses the new one. */
+  old?: OldSecret | null
 }
 
 export interface McpConnectorOptions {
@@ -115,6 +119,8 @@ interface Server {
   /** What it signs in with, and what must not stand in an answer. */
   secrets: string[]
   renew: (() => Promise<string>) | null
+  /** Where two secrets may hold: from now on the other one goes first. */
+  turn: (() => void) | null
   system: string
   usedAt: number
   /** The approved tools that the last looks have found, and when. */
@@ -132,6 +138,7 @@ function withoutSecretIn<T extends SeenTool>(tools: T[], secrets: readonly strin
 export function createMcpConnector({ connectionOf, confirmed, changed, isNew: isNewIn = () => false, sign, fetch = globalThis.fetch, now = () => new Date() }: McpConnectorOptions): McpConnector {
   const servers = new Map<string, Server>()
   const tokens = new Tokens(fetch, now, sign)
+  const whichFirst = new WhichFirst(now)
 
   /** What the server gets, and how it gets another one. A program that signs in for itself has a token for its secret. */
   async function signedIn(settings: McpSettings, { secret, renew }: Pick<McpConnection, 'secret' | 'renew'>, system: string): Promise<Pick<Server, 'secrets' | 'renew'> & { secret: string | null; endsAt: number | null }> {
@@ -139,6 +146,23 @@ export function createMcpConnector({ connectionOf, confirmed, changed, isNew: is
     const client = { settings: settings.sign_in.oauth, secret, system }
     const { access: token, endsAt } = await tokens.of(client)
     return { endsAt, secret: token, renew: async () => (await tokens.of(client, token)).access, secrets: secret === null ? [token] : [token, secret] }
+  }
+
+  /** The same where two secrets may hold. `turn`: the server did not take this one, so the other one goes first. */
+  async function signedInWithOne(settings: McpSettings, connection: McpConnection, name: string, system: string): Promise<Awaited<ReturnType<typeof signedIn>> & Pick<Server, 'turn'>> {
+    const { old } = connection
+    if (!old) return { ...(await signedIn(settings, connection, system)), turn: null }
+    const key = WhichFirst.keyOf(name, connection.secret, old)
+    const withOne = async (isOld: boolean) => ({ ...(await signedIn(settings, isOld ? { secret: old.value } : connection, system)), turn: () => whichFirst.refused(key, isOld ? 'old' : 'new', old) })
+    const isOldFirst = whichFirst.isOld(key)
+    try {
+      return await withOne(isOldFirst)
+    } catch (error) {
+      // the service that gives the tokens refuses a secret before the server is asked
+      if (!(error instanceof CallFailure) || error.code !== SIGN_IN_NEEDED) throw error
+      whichFirst.refused(key, isOldFirst ? 'old' : 'new', old)
+      return withOne(!isOldFirst)
+    }
   }
 
   async function serverOf(areaId: string, name: string, forPerson: string | null): Promise<Server> {
@@ -153,16 +177,17 @@ export function createMcpConnector({ connectionOf, confirmed, changed, isNew: is
     // Two persons never share a session. With another secret or address it is another server, and the one before ends when it is idle: a
     // call that is on its way there must not lose its session.
     const system = `the server "${name}"`
-    const { secret, renew, secrets } = await signedIn(settings, connection, system)
+    const { secret, renew, secrets, turn } = await signedInWithOne(settings, connection, name, system)
     const mayAsk = isNewIn(areaId)
     const key = createHash('sha256').update(JSON.stringify([areaId, name, forPerson, settings, secret, mayAsk])).digest('hex')
     const known = servers.get(key)
     if (known) {
       known.usedAt = at
       known.renew = renew
+      known.turn = turn
       return known
     }
-    const server: Server = { client: new McpClient({ fetch, settings, secret, system, mayAsk }), settings, secrets, renew, system, usedAt: at, seen: new Map(), prompts: new Map() }
+    const server: Server = { client: new McpClient({ fetch, settings, secret, system, mayAsk }), settings, secrets, renew, turn, system, usedAt: at, seen: new Map(), prompts: new Map() }
     servers.set(key, server)
     return server
   }
@@ -246,6 +271,7 @@ export function createMcpConnector({ connectionOf, confirmed, changed, isNew: is
       return found
     }
     let isRenewed = false
+    let isOther = false
     const clean = (outcome: ToolOutcome): Promise<ToolOutcome> => cleaned(outcome, secrets)
     try {
       signal.throwIfAborted()
@@ -262,10 +288,18 @@ export function createMcpConnector({ connectionOf, confirmed, changed, isNew: is
         } catch (error) {
           // what goes wrong before the tool is called says only that it was not called
           const failure = error instanceof CallFailure && !hasLeft && error.kind !== 'refused' ? new CallFailure('not_sent', error.code, error.message, error.mayPass, error.waitMs) : error
-          if (server.renew && !isRenewed && failure instanceof CallFailure && failure.code === 'sign_in_needed') {
+          if (server.renew && !isRenewed && failure instanceof CallFailure && failure.code === SIGN_IN_NEEDED) {
             // the server took nothing: a token that ended comes back as a new one, once
             isRenewed = true
             await deadline.within(readable(call.connection, server.renew()))
+            server = await opened()
+            hasLeft = false
+            continue
+          }
+          if (server.turn && !isOther && failure instanceof CallFailure && failure.code === SIGN_IN_NEEDED) {
+            isOther = true
+            isRenewed = false
+            server.turn()
             server = await opened()
             hasLeft = false
             continue
@@ -313,26 +347,37 @@ export function createMcpConnector({ connectionOf, confirmed, changed, isNew: is
       }
     })
 
+  async function lookAt(server: Server, prompts: Parameters<McpConnector['look']>[3] & {}, signal: AbortSignal) {
+    const at = now()
+    const tools: SeenTool[] = await server.client.list(signal).catch(async (error: unknown) => {
+      // a server of prompts alone does not know the question. One that says no for now has not lost its tools
+      if (prompts.length === 0 || !(error instanceof CallFailure) || error.code !== 'server_refused' || (await server.client.about(signal)).offers.tools) throw error
+      return []
+    })
+    const listed = prompts.length === 0 ? [] : await server.client.prompts(signal)
+    for (const ask of prompts) {
+      const prompt = listed.find(({ name }) => name === ask.name)
+      if (prompt) tools.push(besideTools(promptKey(ask), await pinnedPrompt(prompt, ask, await server.client.prompt(ask.name, askedWith(ask.fixed, ask.open), { signal }))))
+    }
+    return { ok: true as const, at: at.toISOString(), tools: withoutSecretIn(tools, server.secrets) }
+  }
+
   return {
     kind: 'mcp',
     read: (call, signal) => run('read', call, signal),
     write: (call, signal) => run('write', call, signal),
     look: (areaId, connection, outer, prompts = []) =>
       looking(`The server "${connection}"`, outer, async (signal, secrets, within) => {
-        const server = await within(serverOf(areaId, connection, null))
-        secrets.push(...server.secrets)
-        const at = now()
-        const tools: SeenTool[] = await server.client.list(signal).catch(async (error: unknown) => {
-          // a server of prompts alone does not know the question. One that says no for now has not lost its tools
-          if (prompts.length === 0 || !(error instanceof CallFailure) || error.code !== 'server_refused' || (await server.client.about(signal)).offers.tools) throw error
-          return []
-        })
-        const listed = prompts.length === 0 ? [] : await server.client.prompts(signal)
-        for (const ask of prompts) {
-          const prompt = listed.find(({ name }) => name === ask.name)
-          if (prompt) tools.push(besideTools(promptKey(ask), await pinnedPrompt(prompt, ask, await server.client.prompt(ask.name, askedWith(ask.fixed, ask.open), { signal }))))
+        for (let isOther = false; ; isOther = true) {
+          const server = await within(serverOf(areaId, connection, null))
+          secrets.push(...server.secrets)
+          try {
+            return await lookAt(server, prompts, signal)
+          } catch (error) {
+            if (isOther || !server.turn || !(error instanceof CallFailure) || error.code !== SIGN_IN_NEEDED) throw error
+            server.turn()
+          }
         }
-        return { ok: true as const, at: at.toISOString(), tools: withoutSecretIn(tools, server.secrets) }
       }),
     survey: (connection, outer) =>
       once(connection, outer, async (client, signal, endsAt) => {

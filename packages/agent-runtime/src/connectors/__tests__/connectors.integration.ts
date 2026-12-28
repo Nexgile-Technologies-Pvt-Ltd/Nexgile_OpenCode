@@ -36,7 +36,7 @@ beforeAll(async () => {
   connectors = connectorsOf({
     store: runtime.store,
     // GTW-7 brings the real sources; here a secret of the kind "environment"
-    secretOf: (areaId, name) => (areaId === 'sales' && env[name.toUpperCase()] !== undefined ? Promise.resolve(env[name.toUpperCase()]!) : Promise.reject(new Error('no such secret'))),
+    secretOf: (areaId, name) => (areaId === 'sales' && env[name.toUpperCase()] !== undefined ? Promise.resolve({ value: env[name.toUpperCase()]!, old: null }) : Promise.reject(new Error('no such secret'))),
     toolChanged: async ({ areaId, connection, tool }) => void met.push(`${areaId} ${connection} ${tool}`),
     others: { worker: crm },
   })
