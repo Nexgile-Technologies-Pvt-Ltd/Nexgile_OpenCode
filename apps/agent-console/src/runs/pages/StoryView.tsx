@@ -81,7 +81,7 @@ function Line({ line, actionPath, eventsPath, filePath, runsAgain }: { line: Sto
       {line.receipt !== undefined && actionPath && (
         <p className="mt-1 ml-4 text-label">
           <Link to={actionPath(line.receipt)} className="underline underline-offset-2">
-            {t('undo.link')}
+            {t('runs.undo')}
           </Link>
         </p>
       )}

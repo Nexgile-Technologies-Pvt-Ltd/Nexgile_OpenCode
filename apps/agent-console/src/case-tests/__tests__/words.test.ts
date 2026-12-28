@@ -36,7 +36,7 @@ test('why Studio does not have it yet', () => {
 })
 
 test('a person without a name, the words of a text in pieces, and the addresses', () => {
-  expect(byName(en, { by: { name: null } })).toBe(en.t('undo.somebody'))
+  expect(byName(en, { by: { name: null } })).toBe(en.t('shell.somebody'))
   expect(plainOf([{ text: 'I am ' }, { text: 'Paula Beispiel', kind: 'name' }])).toBe('I am Paula Beispiel')
   expect([testPath('north pole'), testPath('finance', 'a')]).toEqual(['areas/north%20pole/quality/tests', 'areas/finance/quality/tests/a'])
 })

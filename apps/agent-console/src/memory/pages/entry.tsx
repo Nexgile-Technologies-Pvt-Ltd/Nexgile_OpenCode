@@ -183,7 +183,7 @@ function Correct({ number, now, reasonLabel, send, at, refresh }: CorrectProps) 
 function OneVersion({ area, timeZone, version: { version, text, at, run, case: key = null, by, reason = null }, isNow = false }: { area: string; timeZone: string; version: OneText; isNow?: boolean }) {
   const { t, language } = useTexts()
   const moment = momentIn(language, Date.parse(at), timeZone)
-  const who = by === null ? t('memory.byAgent', { at: moment }) : t('memory.byPerson', { who: by.name === null ? t('undo.somebody') : visible(by.name), at: moment })
+  const who = by === null ? t('memory.byAgent', { at: moment }) : t('memory.byPerson', { who: by.name === null ? t('shell.somebody') : visible(by.name), at: moment })
   return (
     <>
       <OutsideBox source={isNow ? who : `${version}: ${who}`}>

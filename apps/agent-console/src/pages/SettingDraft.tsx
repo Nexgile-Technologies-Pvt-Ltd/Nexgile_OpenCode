@@ -190,7 +190,7 @@ export function WaitingChange<Value>({ form, isHere, changes }: WaitingProps<Val
   return (
     <div className="mt-4">
       <Notice title={t('content.change.waits')}>
-        <p>{t('content.change.waits.by', { who: proposal.by.name === null ? t('undo.somebody') : visible(proposal.by.name), at: momentIn(language, Date.parse(proposal.at)) })}</p>
+        <p>{t('content.change.waits.by', { who: proposal.by.name === null ? t('shell.somebody') : visible(proposal.by.name), at: momentIn(language, Date.parse(proposal.at)) })}</p>
         <blockquote className="my-2 border-s-2 border-control ps-3 break-words whitespace-pre-line">
           <bdi>{visible(proposal.reason)}</bdi>
         </blockquote>

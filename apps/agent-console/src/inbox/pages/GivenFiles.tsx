@@ -36,7 +36,7 @@ export type DoneWith = Pick<Approval, 'input' | 'inputFields'>
 const MADE = { path: 'files/made', load: async () => (await withLateTexts(import('../../files/MadeFile.tsx'), 'made')).MadeLook }
 
 /** What a step or an agent has written: its pages, its versions, and what is different between them. */
-const WRITTEN = { path: 'inbox/written-file', load: async () => (await withLateTexts(import('../../files/WrittenLook.tsx'), 'written', 'made', 'paper')).WrittenLook }
+const WRITTEN = { path: 'inbox/written-file', load: async () => (await withLateTexts(import('../../files/WrittenLook.tsx'), 'made', 'paper', 'written')).WrittenLook }
 
 /** The files with which a run began, for whoever decides about an action of it. Without `action`, nobody looks at pages here. */
 export function FilesBehind({ area, files, agents, action }: { area: string; files: Approval['files']; /** Their titles, where the page knows them. */ agents?: Approval['names']['agents']; action?: DoneWith }) {

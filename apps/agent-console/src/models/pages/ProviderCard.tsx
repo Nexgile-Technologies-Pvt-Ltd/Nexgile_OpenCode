@@ -114,10 +114,10 @@ export function ProviderCard({ area, me, connection, tests, roles, canAdd, timeZ
           {connection.from === 'file' ? (
             <p className="text-label text-secondary">{t('models.provider.fromFile')}</p>
           ) : (
-            change && <p className="text-label text-secondary wrap-anywhere">{t('models.provider.changed', { who: visible(change.by.name ?? t('undo.somebody')), at: momentIn(language, Date.parse(change.at), timeZone), reason: visible(change.reason) })}</p>
+            change && <p className="text-label text-secondary wrap-anywhere">{t('models.provider.changed', { who: visible(change.by.name ?? t('shell.somebody')), at: momentIn(language, Date.parse(change.at), timeZone), reason: visible(change.reason) })}</p>
           )}
           {waits && (
-            <Notice title={t('models.closed.waits', { who: visible(waits.by.name ?? t('undo.somebody')) })}>
+            <Notice title={t('models.closed.waits', { who: visible(waits.by.name ?? t('shell.somebody')) })}>
               <p className="wrap-anywhere">{t('changes.reason.is', { reason: visible(waits.reason) })}</p>
               {maySee({ needs: 'settings.proposals' }, area.roles) && (
                 <Link to={areaPath(area.id, 'changes')} className="font-medium underline underline-offset-2">
