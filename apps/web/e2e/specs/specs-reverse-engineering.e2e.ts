@@ -590,7 +590,7 @@ test.describe('BRN-1.3: Reverse engineering with runner containers', () => {
 
     // the scope: its four parts and the drawn diagram, then its card; the step saved too early was refused
     for (const heading of ['Areas', 'Already covered', 'Left out', 'Estimated cost']) await expect(answer(ana).getByRole('heading', { name: heading })).toBeVisible()
-    await expect(answer(ana).locator('[data-answer-diagram="drawn"] svg')).toContainText('To-do items (1 files)', { timeout: 15_000 })
+    await expect(answer(ana).locator('[data-diagram="drawn"] [data-diagram-drawing] svg')).toContainText('To-do items (1 files)', { timeout: 15_000 })
     await expect(card(ana)).toContainText('Is this the scope to analyse?')
     expect(run.results.set_workflow_state?.[0], 'the platform refused the steering step before the scope and the tree were confirmed').toMatch(/confirm/i)
     expect(await savedRun(built.projectId)).toMatchObject({ step: 'scope', mode: 'cooperative', scope: { confirmed: false } })

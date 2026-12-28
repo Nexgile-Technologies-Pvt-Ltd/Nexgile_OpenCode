@@ -465,17 +465,17 @@ test.describe('BRN-1.2: what Reverse engineering answers with (a diagram, featur
     await expect(answer(page)).toContainText('flowchart LR', { timeout: 15_000 })
     await streamAnswer(chat.chat.id, `## Scope\n\n\`\`\`mermaid\n${SCOPE}\n\`\`\`\n\nThree areas`)
     await expect(answer(page)).toContainText('Three areas', { timeout: 15_000 })
-    await expect(answer(page).locator('[data-answer-diagram]')).toHaveCount(0)
+    await expect(answer(page).locator('[data-diagram]')).toHaveCount(0)
     await expect(answer(page).locator('pre')).toContainText('catalog["Catalogue (2 files)"]')
 
     // done: drawn, the labels in the picture, the source a click (or Enter) away
     const text = `## Scope\n\n\`\`\`mermaid\n${SCOPE}\n\`\`\`\n\nThree areas; tests and scripts are left out.\n\n\`\`\`mermaid\nnotADiagram\n  x --> y\n\`\`\`\n\n\`\`\`js\nconsole.log(1)\n\`\`\``
     await finishAnswer(chat.chat.id, text)
-    const drawn = answer(page).locator('[data-answer-diagram="drawn"]')
+    const drawn = answer(page).locator('[data-diagram="drawn"]')
     await expect(drawn).toHaveCount(1, { timeout: 15_000 })
-    await expect(drawn.locator('svg')).toBeVisible()
-    await expect(drawn.locator('svg')).toHaveAttribute('aria-hidden', 'true')
-    await expect(drawn.locator('svg')).toContainText('Catalogue (2 files)')
+    await expect(drawn.locator('[data-diagram-drawing] svg')).toBeVisible()
+    await expect(drawn.locator('[data-diagram-drawing] svg')).toHaveAttribute('aria-hidden', 'true')
+    await expect(drawn.locator('[data-diagram-drawing] svg')).toContainText('Catalogue (2 files)')
     await expect(drawn.locator('svg script, svg foreignObject')).toHaveCount(0)
     const source = drawn.locator('details')
     await expect(source.locator('summary')).toHaveText(en('specs.agent.chat.diagramSource'))
@@ -492,7 +492,7 @@ test.describe('BRN-1.2: what Reverse engineering answers with (a diagram, featur
     // sideways scroll
     await page.reload()
     await item(chatPage(page).locator('[data-chat-list]'), chat.chat.id).click()
-    await expect(answer(page).locator('[data-answer-diagram="drawn"] svg')).toBeVisible({ timeout: 15_000 })
+    await expect(answer(page).locator('[data-diagram="drawn"] [data-diagram-drawing] svg')).toBeVisible({ timeout: 15_000 })
     await page.setViewportSize({ width: 320, height: 800 })
     await noSidewaysScroll(page)
 
@@ -503,7 +503,7 @@ test.describe('BRN-1.2: what Reverse engineering answers with (a diagram, featur
     await viewer.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/ask`)
     await expect(item(chatPage(viewer).locator('[data-chat-list]'), chat.chat.id)).toHaveCount(0)
     await item(chatPage(viewer).locator('[data-chat-list]'), own.chat.id).click()
-    await expect(answer(viewer).locator('[data-answer-diagram="drawn"] svg')).toBeVisible({ timeout: 15_000 })
+    await expect(answer(viewer).locator('[data-diagram="drawn"] [data-diagram-drawing] svg')).toBeVisible({ timeout: 15_000 })
   })
 
   test('feature document proposals: Create makes each under the parent it names once the parent exists; one created first starts at the top and moves under its parent when that is created (BRN-1.3); a double click makes one; Open it leads to the feature; a Viewer cannot create', async ({ browser, specsTeam, scriptedModel }) => {

@@ -347,8 +347,9 @@ The agent cites what each claim rests on. Every citation becomes a chip in the a
   feature tree Organise features proposes (GRN-5.1), up to 8 levels deep.
 - **A Mermaid diagram** (a code block marked ```` ```mermaid ````) is drawn once the answer is complete, by the same
   preview as design documents, with its text under **Diagram source** (BRN-1.2: Reverse engineering's scope). While
-  the answer is still arriving, and when the diagram cannot be drawn, it shows as code. The drawing is cleaned as a
-  design document's preview is: no script and no HTML inside it.
+  the answer is still arriving, it shows as code; when the diagram cannot be drawn, it stays code and a line says why. A
+  press opens it large, to copy its text or save it as a picture. The drawing is cleaned as a design document's preview is:
+  no script and no HTML inside it.
 
 ## Searching the web
 

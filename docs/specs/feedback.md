@@ -53,7 +53,8 @@ another project's item.
 
 An item's page shows who sent it and when, its text, its status and theme (with the controls for Editors and above),
 the item it duplicates, its metadata (names and values an integration sent along, such as an app version), its files,
-and its links to specs and work items.
+and its links to specs and work items. With the [new screens](screen-pieces.md#the-switch), a ```` ```mermaid ```` block in the
+text is also drawn, under the text, which stays as it was sent.
 
 If someone changed the item while you had it open, your change is not saved: the page shows the item as it is now and
 says so. Make your change again if it still applies.

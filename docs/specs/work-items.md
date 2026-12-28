@@ -220,6 +220,22 @@ that has no links (below). If someone else changed the item since you opened it,
 **Reload and apply my change again**. A text of the description stays in its form until it is stored, and what somebody else wrote
 in it meanwhile stands above it.
 
+**Diagrams in an item.** With the [new screens](screen-pieces.md#the-switch), a ```` ```mermaid ```` block in Purpose, Out of scope or
+a comment is drawn, as in a [design document](design-documents.md) and with the same limits. A press opens it large, to
+make it larger, copy its text or save it as a picture; its text stands folded under it. A block that cannot be drawn shows its
+text and the reason. While you write, `/` on an empty line offers three examples: a flow, a sequence and states. This block
+is the flow:
+
+````markdown
+```mermaid
+flowchart LR
+  A[Basket] --> B{Signed in?}
+  B -->|yes| C[Pay]
+  B -->|no| D[Sign in]
+  D --> C
+```
+````
+
 **Done while it still waits for something.** Setting an item to Done by hand, while an item it waits for is not Done or
 Canceled or a request to another project is open, asks first and says what is open: **Mark as Done anyway** saves it,
 **Cancel** leaves the status as it was. The table, My work, the board and a bulk edit ask the same. A merged pull request,

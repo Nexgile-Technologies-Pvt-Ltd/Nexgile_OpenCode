@@ -74,6 +74,18 @@ text, and works on an approved document too.
   target is a web or email address or a page of this app; anything else shows as text, and the address of a file
   (`../../src/a.ts`) beside its words. Images are not shown (their description is). HTML
   shows as the text it is.
+- With the [new screens](screen-pieces.md#the-switch), a ```` ```mermaid ```` block in a comment is drawn, and a press opens it large,
+  as in a [work item](work-items.md#the-work-items-tab). This comment asks with a drawing:
+
+  ````markdown
+  Is it meant like this?
+
+  ```mermaid
+  sequenceDiagram
+    Shop->>Payment: Take 20 EUR
+    Payment-->>Shop: Paid
+  ```
+  ````
 - Who wrote a comment shows with a badge for programs:
 
 | Badge | Written by |

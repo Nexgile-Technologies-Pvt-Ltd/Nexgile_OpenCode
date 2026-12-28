@@ -1,9 +1,9 @@
 /**
  * Every ```mermaid fence of every document kind in the editor (SPC-09 step 7): the source as editable text and its
- * preview beside it (under it on narrow screens), drawn 300 ms after the last keystroke as the chat draws diagrams
- * (`renderInlineMermaidSvg`: `beautiful-mermaid`, then DOMPurify with its SVG profiles, loaded the first time a
- * diagram shows). A syntax error keeps the last drawing and shows the error under it; a diagram type that
- * `beautiful-mermaid` does not draw shows "Shown on GitHub; no preview here"; a diagram over 50 KB is not previewed.
+ * preview beside it (under it on narrow screens), drawn 300 ms after the last keystroke as every diagram of the Specs
+ * pages (`diagram-drawer.ts`: `beautiful-mermaid` in a worker, then DOMPurify with its SVG profiles, loaded the first
+ * time a diagram shows). A syntax error keeps the last drawing and shows the error under it; a note stands in place of
+ * a drawing that `beautiful-mermaid` does not make, that is over 50 KB, or that takes too long.
  * When the code that draws does not arrive, the block says that it could not be drawn, and asks again at the next change.
  * **Show large** opens the drawing in its own size (`mermaid-large.ts`): beside the source a big one cannot be read.
  *
@@ -13,9 +13,10 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorView, NodeView, ViewMutationRecord } from '@tiptap/pm/view'
 import { createDesignBlockView, isDesignBlockFence } from './DesignBlockView'
+import { drawDiagram, type DrawDiagram } from './diagram-drawer'
+import { drawingOf, fitIntoText } from './drawing-svg'
 import { openLargeDiagram } from './mermaid-large'
-import { MERMAID_PREVIEW_DEBOUNCE_MS, nextShown, previewOf } from './mermaid-preview'
-import { loadDiagramRenderer, type RenderDiagram } from './mermaid-renderer'
+import { MERMAID_PREVIEW_DEBOUNCE_MS, previewMessage } from './mermaid-preview'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -29,11 +30,13 @@ export class MermaidBlockView implements NodeView {
   private readonly message: HTMLElement
   private readonly large: HTMLButtonElement
   private timer: ReturnType<typeof setTimeout> | null = null
-  private shown: { svg: string | null } = { svg: null }
+  /** What **Show large** opens: the drawing that stands there, and the text it was made of. */
+  private shown: { svg: string; source: string } | null = null
   private drawnText: string | null = null
-  private destroyed = false
+  /** Ends the wait for a drawing that a newer text or the end of the block has made needless. */
+  private asked = new AbortController()
 
-  constructor(private node: ProseMirrorNode, private readonly t: Translate, private readonly render: () => Promise<RenderDiagram> = loadDiagramRenderer) {
+  constructor(private node: ProseMirrorNode, private readonly t: Translate, private readonly drawer: DrawDiagram = drawDiagram) {
     this.dom = document.createElement('div')
     this.dom.className = 'spec-mermaid'
     this.dom.setAttribute('data-mermaid-block', '')
@@ -55,12 +58,11 @@ export class MermaidBlockView implements NodeView {
     this.message.setAttribute('aria-live', 'polite')
     this.large = document.createElement('button')
     this.large.type = 'button'
-    this.large.className = 'spec-mermaid-button'
+    this.large.className = 'spec-diagram-button'
     this.large.textContent = t('specs.designDocs.mermaid.showLarge')
     this.large.hidden = true
     this.large.addEventListener('click', () => {
-      const drawing = this.drawing.firstElementChild
-      if (drawing) openLargeDiagram(drawing, t)
+      if (this.shown) openLargeDiagram(this.shown, t)
     })
     this.preview.append(this.drawing, this.large, this.message)
     this.dom.append(pre, this.preview)
@@ -83,40 +85,32 @@ export class MermaidBlockView implements NodeView {
     }, ms)
   }
 
-  /**
-   * The drawing, cleaned by DOMPurify's SVG profiles in `renderInlineMermaidSvg` (no script, foreignObject, on* or
-   * javascript:). No Specs source writes markup into the page (`xss.test.tsx`): the cleaned text is parsed in a
-   * detached document, which runs nothing and loads nothing, and only its `<svg>` element is moved in.
-   */
-  private showDrawing(svg: string | null): void {
-    const root = svg === null ? null : new DOMParser().parseFromString(svg, 'text/html').body.firstElementChild
-    if (root && root.localName === 'svg') this.drawing.replaceChildren(document.importNode(root, true))
-    else this.drawing.replaceChildren()
-    this.large.hidden = !this.drawing.firstElementChild
-  }
-
   private async draw(): Promise<void> {
     const text = this.node.textContent
     if (text === this.drawnText) return
-    const render = await this.render().catch(() => null)
-    if (this.destroyed || text !== this.node.textContent) return
-    if (!render) {
+    this.asked.abort()
+    const { signal } = (this.asked = new AbortController())
+    const started = performance.now()
+    const preview = await this.drawer(text, signal).catch(() => null)
+    if (signal.aborted || text !== this.node.textContent) return
+    if (!preview) {
       // The code that draws did not arrive: the last drawing stays, and the next change asks for the code again
       this.dom.setAttribute('data-mermaid-state', 'error')
       this.message.textContent = this.t('specs.designDocs.mermaid.errorUnknown')
       return
     }
     this.drawnText = text
-    const started = performance.now()
-    const next = nextShown(this.shown, previewOf(text, render))
     this.dom.setAttribute('data-mermaid-ms', String(Math.round(performance.now() - started)))
-    if (next.svg !== this.shown.svg) this.showDrawing(next.svg)
-    this.shown = { svg: next.svg }
-    this.dom.setAttribute('data-mermaid-state', next.error !== null ? 'error' : next.note ?? (next.svg ? 'drawn' : 'empty'))
-    if (next.error !== null) this.message.textContent = next.error ? this.t('specs.designDocs.mermaid.error', { message: next.error }) : this.t('specs.designDocs.mermaid.errorUnknown')
-    else if (next.note === 'notDrawn') this.message.textContent = this.t('specs.designDocs.mermaid.notDrawn')
-    else if (next.note === 'tooLarge') this.message.textContent = this.t('specs.designDocs.mermaid.tooLarge')
-    else this.message.textContent = ''
+    // While a mistake is typed the last drawing stays
+    if (preview.kind !== 'error') {
+      const drawing = preview.kind === 'svg' ? drawingOf(preview.svg) : null
+      if (drawing) fitIntoText(drawing)
+      this.drawing.replaceChildren(...(drawing ? [drawing] : []))
+      this.shown = drawing && preview.kind === 'svg' ? { svg: preview.svg, source: text } : null
+      this.large.hidden = !drawing
+    }
+    this.dom.setAttribute('data-mermaid-state', preview.kind === 'svg' ? 'drawn' : preview.kind)
+    this.message.textContent = previewMessage(preview, this.t)
   }
 
   /**
@@ -133,7 +127,7 @@ export class MermaidBlockView implements NodeView {
   }
 
   destroy(): void {
-    this.destroyed = true
+    this.asked.abort()
     if (this.timer) clearTimeout(this.timer)
   }
 }

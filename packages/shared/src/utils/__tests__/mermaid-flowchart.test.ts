@@ -1,7 +1,7 @@
 /** #1116: `A-->B` was one box named "A--", and what the renderer did not know was left out without a word. */
 import { describe, expect, test } from 'bun:test'
 import { renderMermaidSVG } from 'beautiful-mermaid'
-import { normalizeMermaidSource } from '../mermaid-source'
+import { normalizeMermaidSource, unreadMermaidStatement } from '../mermaid-source'
 
 const plain = (...lines: string[]) => normalizeMermaidSource(['graph TD', ...lines].join('\n')).split('\n').slice(1)
 /** The words the drawing shows. */
@@ -37,9 +37,26 @@ describe('a flowchart written as Mermaid allows it', () => {
   })
 
   test('links inside a label, and what is no link, stay as written', () => {
-    const lines = ['A["a --> b"] --> B(c -- d)', '%% A-->B', 'classDef big fill:#f9f,stroke-width:2px', 'class A,B big', 'linkStyle 0 stroke:#333', 'click A "https://example.com/a--b"', 'subgraph one [My-->group]', 'direction LR', 'end']
+    const lines = ['A["a --> b"] --> B(c -- d)', '%% A-->B', 'classDef big fill:#f9f,stroke-width:2px', 'class A,B big', 'linkStyle 0 stroke:#333', 'subgraph one [My-->group]', 'direction LR', 'end']
     expect(plain(...lines)).toEqual(lines)
     expect(plain('A --> B @ C')).toEqual(['A --> B @ C'])
+  })
+
+  test('what a press does and what a screen reader says are no boxes', () => {
+    expect(plain('accTitle: Basket', 'accDescr {', 'A --> B is', 'only told }', 'A-->B', 'click A "https://example.test/a--b"', 'click B call run()', 'accDescr: more')).toEqual(['A --> B'])
+    expect(drawn('graph LR\nA-->B\nclick A href "https://example.test" "Open"')).toEqual(['A', 'B'])
+    expect(plain('click --> href')).toEqual(['click --> href'])
+  })
+
+  test('the first statement that cannot be read to its end is told, and nothing that is drawn', () => {
+    const unread = (...lines: string[]) => unreadMermaidStatement(['graph TD', ...lines].join('\n'))
+    expect(unread('A-->B', '  C[Start --> D', 'what is this')).toBe('C[Start --> D')
+    expect(unread('A -->')).toBe('A -->')
+    expect(unread('A --> B; B & ')).toBe('B &')
+    expect(unread('A@{ shape: rect }')).toBe('A@{ shape: rect }')
+    expect(unread('subgraph one [My-->group]', 'direction LR', 'A:::big-->|yes|B & C', 'end', 'classDef big fill:#f9f', 'class A big', 'style B fill:#fff', 'linkStyle 0 stroke:#333', '%% C[', 'click A "x"', 'A ~~~ B', '', 'D(["round"])')).toBeNull()
+    expect(unreadMermaidStatement('---\ntitle: x\n---\n%% note\nflowchart LR\n A[')).toBe('A[')
+    expect(unreadMermaidStatement('sequenceDiagram\n nothing')).toBeNull()
   })
 
   test('an invisible link draws both nodes and no line; without a direction it goes from the top down', () => {

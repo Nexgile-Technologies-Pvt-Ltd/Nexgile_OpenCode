@@ -35,7 +35,7 @@ import { detailsOf, feedbackProblem, isFeedbackKey, mayTriage, quoteProblem, SET
 import { FeedbackFiles } from './FeedbackFiles'
 import { mayAddFiles } from './files'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, StatusBadge } from './parts'
-import { QuotedBody, QuoteForm, QuoteList, useBodySelection } from './quotes'
+import { BodyDiagrams, QuotedBody, QuoteForm, QuoteList, useBodySelection } from './quotes'
 import { useAppliedFeedback } from '../agent/chat/applied'
 import { useAgentContext } from '../agent/chat/drawer-state'
 import { serverNow } from '../../server-clock'
@@ -135,6 +135,7 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
         <div className="flex min-w-0 flex-col gap-4">
           {/* the text an outsider wrote: plain text, its line breaks kept, the quoted parts marked */}
           <QuotedBody body={item.body} quotes={item.quotes} {...(props.bodyRef ? { bodyRef: props.bodyRef } : {})} />
+          <BodyDiagrams body={item.body} />
 
           {(item.quotes.length > 0 || props.quoteForm) && (
             <Section title={t('specs.feedback.quotes.itemQuotes')} name="quotes" icon={Quote}>

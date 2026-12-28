@@ -21,7 +21,9 @@ const SHAPES: Array<[open: string, close: string[]]> = [
   ['{{', ['}}']], ['[', [']']], ['(', [')']], ['{', ['}']], ['>', [']']],
 ]
 /** Statements that name no nodes, or none this has to change. */
-const OTHER_STATEMENT = /^(?:%%|end$|(?:direction|classDef|linkStyle|click|accTitle|accDescr)\b)/
+const OTHER_STATEMENT = /^(?:%%|end$|(?:direction|classDef|linkStyle)\b)/
+/** What a press on a node does, and the words for a screen reader: neither is drawn, and the renderer takes them for boxes. */
+const NOT_DRAWN = /^(?:click\s+[^\s<=.-]|acc(?:Title|Descr)\s*[:{])/
 
 type Part = { node: string; shape: string; after: string } | { text: string } | { apart: true }
 
@@ -97,10 +99,40 @@ function readStatement(statement: string): Part[] {
   return parts
 }
 
+/** The lines without the statements that are not drawn. A description may go over several lines, between braces. */
+function drawnStatements(lines: string[]): string[] {
+  let isInside = false
+  return lines.filter(line => {
+    const statement = line.trim()
+    if (isInside) {
+      isInside = !statement.includes('}')
+      return false
+    }
+    if (!NOT_DRAWN.test(statement)) return true
+    isInside = /^accDescr\s*\{[^}]*$/.test(statement)
+    return false
+  })
+}
+
+/** What a line says about nodes, or null for a line that names none, or in another way. */
+const partsOf = (line: string): Part[] | null => (OTHER_STATEMENT.test(line.trim()) || /^\s*(?:subgraph|class|style)\s/.test(line) ? null : readStatement(line))
+
+/**
+ * The first statement of a flowchart that cannot be read to its end (`A[Basket --> B`, `A -->`), or null. The renderer leaves out what
+ * it does not know without a word, so the page has to say it.
+ */
+export function unreadStatement([, ...statements]: string[]): string | null {
+  return drawnStatements(statements).find(line => {
+    const last = partsOf(line)?.at(-1)
+    return last !== undefined && 'text' in last
+  })?.trim() ?? null
+}
+
 /** The statements of a flowchart (its first line included), one on each line, as the renderer reads them. */
 export function plainFlowchart(lines: string[]): string[] {
-  const [head = '', ...statements] = lines
-  const read = statements.map(line => (OTHER_STATEMENT.test(line.trim()) || /^\s*(?:subgraph|class|style)\s/.test(line) ? null : readStatement(line)))
+  const [head = '', ...rest] = lines
+  const statements = drawnStatements(rest)
+  const read = statements.map(partsOf)
 
   // Mermaid takes a node's label wherever it stands, the last one if there are several; the renderer only at the first use
   const shapes = new Map<string, string>()

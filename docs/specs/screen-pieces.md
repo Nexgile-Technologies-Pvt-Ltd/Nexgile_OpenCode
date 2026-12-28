@@ -2,8 +2,6 @@
 
 Every new screen of Specs is put together from the same few pieces, so that a person who knows one screen knows the others.
 Each piece is tested once, for contrast, keyboard, screen readers and phones. This page says when to use which one, and when not.
-A page asks `useNewScreens()` (`apps/web/src/specs/hooks/useNewScreens.ts`) whether it draws the new screens: the switch
-`specs.new_screens` ([kill switches](../runbooks/kill-switches.md)).
 
 `/dev/pieces` shows the small ones in all their states, in the light and the dark theme beside each other. The page is only in a
 development build (`bun run local:dev --detach --local-db`, then http://localhost:5180/dev/pieces).

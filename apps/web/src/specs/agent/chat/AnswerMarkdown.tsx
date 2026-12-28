@@ -2,13 +2,11 @@
  * An Ask the agent answer, drawn (answer.ts reads it): Markdown as elements, never HTML; images as their alt text,
  * never loaded; links with their full address, opened in a new tab only on a click; citations as chips.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
+import type { ReactNode } from 'react'
 import type { AgentChatCitation } from '@nexgile/platform-client'
 import { ShellLink } from '../../components/parts'
 import { ListItem } from '../../comments/markdown'
-import { previewOf } from '../../design-docs/mermaid-preview'
-import { loadDiagramRenderer, type RenderDiagram } from '../../design-docs/mermaid-renderer'
+import { CodeText, Diagram, type DiagramProps } from '../../design-docs/Diagram'
 import { answerBlocks, citationHref, citationLabel, type AnswerInline, type AnswerList, type ChatPlace } from './answer'
 
 export interface AnswerMarkdownProps {
@@ -18,72 +16,12 @@ export interface AnswerMarkdownProps {
   /** A doc chip of the document open in the editor: scroll there instead of leaving the page. */
   onCiteHere?(citation: Extract<AgentChatCitation, { kind: 'doc' }>): boolean
   /**
-   * BRN-1.2: draw each closed ```mermaid block with the Mermaid preview (a finished answer: a streaming one keeps its
-   * text), its source under the drawing; a block the preview cannot draw stays text.
+   * BRN-1.2: draw each closed ```mermaid block (a finished answer: a streaming one keeps its text), its source under the
+   * drawing; a block that cannot be drawn stays text.
    */
   diagrams?: boolean
-  /** The preview's renderer (tests give their own). */
-  renderDiagram?: () => Promise<RenderDiagram>
-}
-
-function CodeBlock({ text }: { text: string }) {
-  return (
-    <pre className="overflow-x-auto rounded bg-foreground/[0.06] p-1.5 font-mono text-[0.9em]">
-      <code>{text}</code>
-    </pre>
-  )
-}
-
-/**
- * A ```mermaid block of an answer, drawn as the design documents' preview draws one (`previewOf`; the renderer's SVG is
- * cleaned by DOMPurify and parsed in a detached document, and only its `<svg>` is moved in). Its source stays readable
- * under the drawing; until it is drawn, or when it cannot be, the block is its text.
- */
-function AnswerDiagram({ source, render }: { source: string; render: () => Promise<RenderDiagram> }) {
-  const { t } = useTranslation()
-  const [svg, setSvg] = useState<string | null>(null)
-  const holder = useRef<HTMLDivElement | null>(null)
-
-  useEffect(() => {
-    let gone = false
-    render().then(
-      (draw) => {
-        if (gone) return
-        const preview = previewOf(source, draw)
-        setSvg(preview.kind === 'svg' ? preview.svg : null)
-      },
-      () => {
-        if (!gone) setSvg(null)
-      },
-    )
-    return () => {
-      gone = true
-    }
-  }, [source, render])
-
-  useEffect(() => {
-    const el = holder.current
-    if (!el) return
-    const root = svg ? new DOMParser().parseFromString(svg, 'text/html').body.firstElementChild : null
-    if (root && root.localName === 'svg') {
-      const drawn = document.importNode(root, true) as SVGSVGElement
-      drawn.setAttribute('aria-hidden', 'true')
-      drawn.style.maxWidth = '100%'
-      drawn.style.height = 'auto'
-      el.replaceChildren(drawn)
-    } else el.replaceChildren()
-  }, [svg])
-
-  if (!svg) return <CodeBlock text={source} />
-  return (
-    <figure className="flex min-w-0 flex-col gap-1" data-answer-diagram="drawn">
-      <div ref={holder} className="overflow-x-auto rounded border border-border bg-background p-1.5" />
-      <details>
-        <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.diagramSource')}</summary>
-        <CodeBlock text={source} />
-      </details>
-    </figure>
-  )
+  /** What draws (tests give their own). */
+  draw?: DiagramProps['draw']
 }
 
 function Chip({ citation, place, onCiteHere }: { citation: AgentChatCitation; place: ChatPlace | null; onCiteHere?: AnswerMarkdownProps['onCiteHere'] }) {
@@ -192,7 +130,7 @@ function ListBlock({ list, depth, ...shared }: { list: AnswerList; depth: number
   )
 }
 
-export function AnswerMarkdown({ text, citations, place, onCiteHere, diagrams = false, renderDiagram = loadDiagramRenderer }: AnswerMarkdownProps) {
+export function AnswerMarkdown({ text, citations, place, onCiteHere, diagrams = false, draw }: AnswerMarkdownProps) {
   const shared = { citations, place, ...(onCiteHere ? { onCiteHere } : {}) }
   return (
     <div className="flex min-w-0 flex-col gap-1.5 break-words text-label-sm" data-answer-body="">
@@ -209,7 +147,7 @@ export function AnswerMarkdown({ text, citations, place, onCiteHere, diagrams = 
               <Inline parts={b.content} {...shared} />
             </p>
           )
-        if (b.type === 'code') return diagrams && b.lang === 'mermaid' && b.closed ? <AnswerDiagram key={i} source={b.text} render={renderDiagram} /> : <CodeBlock key={i} text={b.text} />
+        if (b.type === 'code') return diagrams && b.lang === 'mermaid' && b.closed ? <Diagram key={i} source={b.text} draw={draw} /> : <CodeText key={i} text={b.text} />
         if (b.type === 'table')
           return (
             // wider than the chat: the table scrolls, not the page, and with the keyboard too

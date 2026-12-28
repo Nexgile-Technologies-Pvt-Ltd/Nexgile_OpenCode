@@ -50,7 +50,7 @@ export function SharedMessage({ message, place }: { message: SharedAgentChatMess
         {agent && message.status !== 'done' && <span className="ml-2 font-normal text-destructive">{t(message.status === 'failed' ? 'specs.workItems.sharedChats.failed' : 'specs.workItems.sharedChats.canceled')}</span>}
       </p>
       {message.skills.length > 0 && <p className="text-foreground/70">{t('specs.workItems.sharedChats.skills', { names: message.skills.join(', ') })}</p>}
-      {message.text && (agent ? <AnswerMarkdown text={message.text} citations={message.citations} place={place} /> : <p className="whitespace-pre-wrap break-words">{message.text}</p>)}
+      {message.text && (agent ? <AnswerMarkdown text={message.text} citations={message.citations} place={place} diagrams /> : <p className="whitespace-pre-wrap break-words">{message.text}</p>)}
       {message.questions && message.questions.length > 0 && (
         <ul className="list-disc pl-5" data-shared-questions="">
           {message.questions.map((q, i) => (

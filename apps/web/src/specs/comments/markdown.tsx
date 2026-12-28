@@ -9,6 +9,8 @@
  */
 import type { ReactNode } from 'react'
 import { isSafeHref } from '@nexgile/spec-editor'
+import { CodeText, Diagram } from '../design-docs/Diagram'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { isListLine, listFrom, tableFrom, type ItemBox, type LineList, type LineTable } from './line-blocks'
 
 export type CommentInline =
@@ -22,7 +24,7 @@ export type CommentInline =
   | { type: 'mention'; name: string; userId: string }
   | { type: 'break' }
 
-export type CommentBlock = { type: 'paragraph'; content: CommentInline[] } | { type: 'heading'; level: number; content: CommentInline[] } | { type: 'quote'; blocks: CommentBlock[] } | LineList<CommentInline> | LineTable<CommentInline> | { type: 'code'; text: string }
+export type CommentBlock = { type: 'paragraph'; content: CommentInline[] } | { type: 'heading'; level: number; content: CommentInline[] } | { type: 'quote'; blocks: CommentBlock[] } | LineList<CommentInline> | LineTable<CommentInline> | { type: 'code'; text: string; isDiagram: boolean }
 
 // a link's target may hold one level of parentheses (`javascript:alert(1)` is read whole, then refused); bold may hold italics
 // (`**Section 5 (*Shops*)**`) and italics bold; a star with a space behind it is a star (`5 * 3 * 2`)
@@ -108,12 +110,13 @@ export function parseCommentMarkdown(body: string, quotes = 0): CommentBlock[] {
   }
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!
-    if (/^\s{0,3}```/.test(line)) {
+    const fence = /^\s{0,3}```\s*(\S*)/.exec(line)
+    if (fence) {
       flush()
       const code: string[] = []
       i++
       while (i < lines.length && !/^\s{0,3}```\s*$/.test(lines[i]!)) code.push(lines[i++]!)
-      blocks.push({ type: 'code', text: code.join('\n') })
+      blocks.push({ type: 'code', text: code.join('\n'), isDiagram: fence[1]!.toLowerCase() === 'mermaid' })
       continue
     }
     const heading = HEADING.exec(line)
@@ -223,6 +226,11 @@ export function ListItem({ box, ordered, words, children }: { box: ItemBox; orde
   )
 }
 
+/** WRK-5: a ```mermaid block is drawn with the new screens, and stays text without them. */
+function DiagramBlock({ text }: { text: string }) {
+  return useNewScreens() ? <Diagram source={text} /> : <CodeText text={text} />
+}
+
 type DrawnLinks = { mentionLabel: (name: string) => string; mayFollow?: (href: string) => boolean }
 
 /** A list, each item with the list nested under it, further in at each level. */
@@ -261,11 +269,7 @@ function Blocks({ blocks, ...links }: { blocks: CommentBlock[] } & DrawnLinks): 
           </blockquote>
         )
       case 'code':
-        return (
-          <pre key={i} className="overflow-x-auto rounded bg-foreground/[0.06] p-1.5 font-mono text-[0.9em]">
-            <code>{b.text}</code>
-          </pre>
-        )
+        return b.isDiagram ? <DiagramBlock key={i} text={b.text} /> : <CodeText key={i} text={b.text} />
       case 'list':
         return <List key={i} list={b} depth={1} {...links} />
       case 'table':

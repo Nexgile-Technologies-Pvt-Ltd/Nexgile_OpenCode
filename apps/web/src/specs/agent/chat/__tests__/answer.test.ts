@@ -324,12 +324,13 @@ describe('a streaming answer', () => {
 
 describe('BRN-1.2: a Mermaid block of an answer', () => {
   const answer = 'The areas:\n\n```mermaid\nflowchart LR\n  catalog --> checkout\n```\n\nIs this right?'
-  const never = () => new Promise<(code: string) => string>(() => {})
+  const draw = () => new Promise<never>(() => {})
 
   test('a finished answer draws it once the preview is loaded, and shows its source until then', () => {
-    const html = render(createElement(AnswerMarkdown, { text: answer, citations: [], place, diagrams: true, renderDiagram: never }))
+    const html = render(createElement(AnswerMarkdown, { text: answer, citations: [], place, diagrams: true, draw }))
     expect(html).toContain('catalog --&gt; checkout')
     expect(html).toContain('<pre')
+    expect(html).toContain('data-diagram="drawing"')
   })
 
   test('a streaming answer, an unclosed fence or another language is text', () => {
@@ -338,9 +339,9 @@ describe('BRN-1.2: a Mermaid block of an answer', () => {
       ['```mermaid\nflowchart LR\n  a --> b', true],
       ['```ts\nflowchart LR\n```', true],
     ] as const) {
-      const html = render(createElement(AnswerMarkdown, { text, citations: [], place, diagrams, renderDiagram: never }))
+      const html = render(createElement(AnswerMarkdown, { text, citations: [], place, diagrams, draw }))
       expect(html).toContain('<pre')
-      expect(html).not.toContain('data-answer-diagram')
+      expect(html).not.toContain('data-diagram')
     }
   })
 })

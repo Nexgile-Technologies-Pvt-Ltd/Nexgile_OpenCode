@@ -1,15 +1,17 @@
 /**
  * SPC-09 step 7 (AC7, AC15): what a ```mermaid fence's preview shows, without a DOM (`beautiful-mermaid`'s own output;
- * DOMPurify runs in the browser and the web e2e checks the inserted SVG): a flowchart draws; a syntax error keeps the
- * last drawing and shows the error; a gantt shows the no-preview note; over 50 KB is not previewed; the fence's text
- * is stored as typed. Non-functional: a 30-node flowchart draws in under 100 ms at the 95th percentile of 20 renders
- * (after 3 warm-up renders).
+ * DOMPurify runs in the browser and `diagram.browser.test.ts` checks the inserted SVG): a flowchart draws; a syntax error
+ * says what is wrong (that the last drawing stays: `mermaid-large.browser.test.ts`); what is left out of a drawing is said; a
+ * gantt shows the no-preview note; over 50 KB is not previewed; the fence's text is stored as typed. Non-functional: a
+ * 30-node flowchart draws in under 100 ms at the 95th percentile of 20 renders (after 3 warm-up renders).
  */
 import { describe, expect, test } from 'bun:test'
 import { cpus } from 'node:os'
 import { parseSpecMarkdown, serializeSpecDoc } from '@nexgile/spec-editor'
 import { renderRawInlineMermaidSvg } from '@nexgile/ui/markdown/mermaid-inline-svg'
-import { diagramType, MERMAID_PREVIEW_MAX_BYTES, nextShown, previewOf } from '../mermaid-preview'
+import { en } from '../../__tests__/fixtures'
+import { diagramType, MERMAID_PREVIEW_MAX_BYTES, previewMessage, previewOf } from '../mermaid-preview'
+import { ATTACKS } from './fixtures/attacks'
 
 const FLOW = 'flowchart LR\n  A[Start] --> B{Ready?}\n  B -->|yes| C[Ship]'
 
@@ -21,14 +23,26 @@ describe('the preview', () => {
     expect(diagramType('---\ntitle: x\n---\n%% a note\n\ngraph TD\n A-->B')).toBe('graph')
   })
 
-  test('a syntax error keeps the last drawing and shows the error under it', () => {
-    const first = nextShown({ svg: null }, previewOf(FLOW, renderRawInlineMermaidSvg))
-    expect(first.svg).not.toBeNull()
+  test('a syntax error is said in one line', () => {
     const broken = previewOf('flowchart LR\n  A[Start --> B', () => {
       throw new Error('Parse error on line 2:\n...A[Start --> B\n----^')
     })
     expect(broken).toEqual({ kind: 'error', message: 'Parse error on line 2:' })
-    expect(nextShown(first, broken)).toEqual({ svg: first.svg, error: 'Parse error on line 2:', note: null })
+    expect(previewMessage(broken, en)).toBe('This diagram has an error: Parse error on line 2:')
+    expect(previewMessage(previewOf('flowchart XX\n  A --> B', renderRawInlineMermaidSvg), en)).toStartWith('This diagram has an error: Invalid mermaid header: "flowchart XX"')
+  })
+
+  test('what the renderer leaves out without a word is said, and a text with nothing to draw is no empty box', () => {
+    const cut = previewOf('flowchart LR\n  A --> B\n  C[Start --> D', renderRawInlineMermaidSvg)
+    expect(cut).toMatchObject({ kind: 'svg', unread: 'C[Start --> D' })
+    expect(previewMessage(cut, en)).toBe('Not in the diagram, because it could not be read: C[Start --> D')
+    expect(previewMessage(previewOf(FLOW, renderRawInlineMermaidSvg), en)).toBe('')
+    for (const words of ['sequenceDiagram\n  this is no message', 'stateDiagram-v2\n  nothing here', 'flowchart LR']) {
+      const nothing = previewOf(words, renderRawInlineMermaidSvg)
+      expect(nothing).toEqual({ kind: 'nothing' })
+      expect(previewMessage(nothing, en)).toBe('There is nothing to draw in this text.')
+    }
+    expect(previewOf(' \n%% a note', renderRawInlineMermaidSvg)).toEqual({ kind: 'empty' })
   })
 
   test('a gantt (or any type beautiful-mermaid does not draw) shows the note; over 50 KB is not previewed', () => {
@@ -37,11 +51,10 @@ describe('the preview', () => {
       calls++
       return renderRawInlineMermaidSvg(code)
     }
-    expect(previewOf('gantt\n  title Plan\n  section A\n  Task :a1, 2026-01-01, 3d', counting)).toEqual({ kind: 'notDrawn', type: 'gantt' })
-    expect(previewOf('pie\n "a": 1', counting)).toEqual({ kind: 'notDrawn', type: 'pie' })
+    expect(previewOf('gantt\n  title Plan\n  section A\n  Task :a1, 2026-01-01, 3d', counting)).toEqual({ kind: 'notDrawn' })
+    expect(previewOf('pie\n "a": 1', counting)).toEqual({ kind: 'notDrawn' })
     expect(previewOf(`${FLOW}\n%% ${'x'.repeat(MERMAID_PREVIEW_MAX_BYTES)}`, counting)).toEqual({ kind: 'tooLarge' })
     expect(calls).toBe(0)
-    expect(nextShown({ svg: '<svg/>' }, { kind: 'notDrawn', type: 'gantt' })).toEqual({ svg: null, error: null, note: 'notDrawn' })
   })
 
   test('the stored Markdown of the fence is what was typed, in every case', () => {
@@ -65,13 +78,7 @@ function tagsOf(svg: string): Array<{ name: string; attrs: Array<[string, string
 
 describe('hostile fences (AC15): beautiful-mermaid escapes them before DOMPurify runs', () => {
   test('no script, event attribute, javascript: link or foreignObject in the drawing', () => {
-    const fences = [
-      'flowchart TD\n  A["<script>alert(1)</script>"] --> B',
-      'flowchart TD\n  A["<img src=x onclick=alert(1)>"] --> B',
-      'flowchart TD\n  A --> B\n  click A "javascript:alert(1)"',
-      'flowchart TD\n  A["<foreignObject><div>x</div></foreignObject>"] --> B',
-    ]
-    for (const fence of fences) {
+    for (const fence of ATTACKS) {
       const p = previewOf(fence, renderRawInlineMermaidSvg)
       const svg = p.kind === 'svg' ? p.svg : ''
       const tags = tagsOf(svg)

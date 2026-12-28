@@ -21,8 +21,8 @@ import { platform } from '../../shell/platform'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ShellLink } from '../components/parts'
-import { previewOf } from '../design-docs/mermaid-preview'
-import { loadDiagramRenderer, type RenderDiagram } from '../design-docs/mermaid-renderer'
+import { drawDiagram, type DrawDiagram } from '../design-docs/diagram-drawer'
+import { drawingOf, sizeOf } from '../design-docs/drawing-svg'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { statusLabel } from '../items/statuses'
@@ -218,7 +218,7 @@ type GraphState = { status: 'drawing' } | { status: 'drawn'; svg: string } | { s
  * profiles; it is parsed in a detached document (which runs and loads nothing) and only its `<svg>` element is moved
  * in, as in the Mermaid preview. Escape or Close gives the focus back to the button.
  */
-export function ConnectedGraph({ connected, render = loadDiagramRenderer }: { connected: FeatureConnected; render?: () => Promise<RenderDiagram> }) {
+export function ConnectedGraph({ connected, draw = drawDiagram }: { connected: FeatureConnected; draw?: DrawDiagram }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [shown, setShown] = useState<GraphState>({ status: 'drawing' })
@@ -227,36 +227,29 @@ export function ConnectedGraph({ connected, render = loadDiagramRenderer }: { co
 
   useEffect(() => {
     if (!open) return
-    let gone = false
-    setShown({ status: 'drawing' })
-    render().then(
-      (draw) => {
-        if (gone) return
-        const preview = previewOf(source, draw)
-        setShown(preview.kind === 'svg' ? { status: 'drawn', svg: preview.svg } : { status: 'failed' })
-      },
-      () => {
-        if (!gone) setShown({ status: 'failed' })
-      },
-    )
-    return () => {
-      gone = true
+    const asked = new AbortController()
+    const show = (next: GraphState) => {
+      if (!asked.signal.aborted) setShown(next)
     }
-  }, [open, source, render])
+    show({ status: 'drawing' })
+    draw(source, asked.signal).then(
+      (preview) => show(preview.kind === 'svg' ? { status: 'drawn', svg: preview.svg } : { status: 'failed' }),
+      () => show({ status: 'failed' }),
+    )
+    return () => asked.abort()
+  }, [open, source, draw])
 
   useEffect(() => {
     const el = holder.current
     if (!el) return
-    const root = shown.status === 'drawn' ? new DOMParser().parseFromString(shown.svg, 'text/html').body.firstElementChild : null
-    if (root && root.localName === 'svg') {
-      const svg = document.importNode(root, true) as SVGSVGElement
-      const natural = Number.parseFloat(svg.getAttribute('width') ?? '')
-      svg.setAttribute('aria-hidden', 'true')
+    const svg = shown.status === 'drawn' ? drawingOf(shown.svg) : null
+    if (svg) {
+      const { width: natural } = sizeOf(svg)
       svg.setAttribute('width', '100%')
       svg.removeAttribute('height')
       svg.style.height = 'auto'
       // never above its own size, never below four fifths of it (smaller text is not readable): a narrow window scrolls
-      if (Number.isFinite(natural) && natural > 0) {
+      if (natural > 0) {
         svg.style.maxWidth = `${natural}px`
         svg.style.minWidth = `${Math.round(natural * GRAPH_MIN_SCALE)}px`
         svg.setAttribute('data-natural-width', String(Math.round(natural)))

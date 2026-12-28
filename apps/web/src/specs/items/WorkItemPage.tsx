@@ -75,6 +75,7 @@ import { ItemRequests } from '../requests/ItemRequests'
 import { UrgentFixButton } from '../urgent/RecordUrgentFix'
 import { workItemProblem, type WorkItemProblem } from './errors'
 import { ItemAttachments } from './ItemAttachments'
+import { DiagramArea } from '../design-docs/DiagramArea'
 import { MentionedIn } from '../design-docs/MentionedIn'
 import { ItemContext } from './ItemContext'
 import { startAgentChat, useAgentContext } from '../agent/chat/drawer-state'
@@ -251,8 +252,12 @@ function Section({ id, title, value, version, rights, saving, onSave, lines = fa
             </div>
           )}
           <label htmlFor={`${id}-input`} className="sr-only">{title}</label>
-          <textarea id={`${id}-input`} className={`${SPECS_AREA} min-h-32 font-mono`} value={draft} onChange={event => setDraft(event.target.value)} />
-          {lines && <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.acceptanceHint')}</p>}
+          {lines ? (
+            <>
+              <textarea id={`${id}-input`} className={`${SPECS_AREA} min-h-32 font-mono`} value={draft} onChange={event => setDraft(event.target.value)} />
+              <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.acceptanceHint')}</p>
+            </>
+          ) : <DiagramArea id={`${id}-input`} className={`${SPECS_AREA} min-h-32 font-mono`} value={draft} onText={setDraft} />}
           <div className="flex gap-2">
             <PrimaryButton type="submit" disabled={saving}>{t('specs.workItems.page.save')}</PrimaryButton>
             <SecondaryButton onClick={() => setEditing(false)}>{t('specs.workItems.page.discard')}</SecondaryButton>

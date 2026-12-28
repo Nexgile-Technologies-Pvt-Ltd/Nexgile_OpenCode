@@ -1,4 +1,4 @@
-import { plainClassDiagram, plainEntityDiagram, plainFlowchart } from './mermaid-flowchart.ts'
+import { plainClassDiagram, plainEntityDiagram, plainFlowchart, unreadStatement } from './mermaid-flowchart.ts'
 
 const MERMAID_DIAGRAM_PREFIXES = [
   'graph ',
@@ -38,6 +38,11 @@ export function stripMermaidFrontmatter(code: string): string {
  * diagram-type detection for renderers that route by the first meaningful line.
  */
 export function normalizeMermaidSource(code: string): string {
+  return plainStatements(diagramLines(code)).join('\n').trimStart()
+}
+
+/** The lines from the one that names the kind of diagram on. */
+function diagramLines(code: string): string[] {
   const lines = stripMermaidFrontmatter(code).split(/\r?\n/)
   while (lines.length > 0) {
     const first = lines[0]?.trim() ?? ''
@@ -47,7 +52,13 @@ export function normalizeMermaidSource(code: string): string {
     }
     break
   }
-  return plainStatements(lines).join('\n').trimStart()
+  return lines
+}
+
+/** The first statement of a flowchart that the renderer would leave out or cut without a word, or null; null for any other kind. */
+export function unreadMermaidStatement(code: string): string | null {
+  const lines = diagramLines(code)
+  return /^\s*(?:graph|flowchart)\b/i.test(lines[0] ?? '') ? unreadStatement(flowchartStatements(lines)) : null
 }
 
 /** The lines with the links and names the renderer knows (`mermaid-flowchart.ts`). */

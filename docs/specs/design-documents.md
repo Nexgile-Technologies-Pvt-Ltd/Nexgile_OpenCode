@@ -517,8 +517,14 @@ drift** does and costs, then turns it on; **Not now** hides the line for the pro
 **Diagrams.** A ```` ```mermaid ```` fence is drawn beside its source as it is typed (300 ms after the last key),
 and under it on narrow screens. Flowcharts, sequence, class, state, entity-relationship and XY charts are drawn; any
 other type (a gantt, a pie) says it has no preview. While the text has an error, the last drawing stays and the error
-is shown under it. A fence over 50 KB is not drawn. The drawing is cleaned before it is shown (no script,
-`foreignObject`, event attribute or `javascript:` address), and the fence is stored exactly as typed.
+is shown under it. A line that could not be read is not in the drawing and is named under it. A fence over 50 KB is not
+drawn, and one that takes more than 5 seconds is given up: the page goes on meanwhile, because a thread of its own draws.
+The drawing is cleaned before it is shown (no script, `foreignObject`, event attribute, `javascript:` address or address
+outside), and the fence is stored exactly as typed.
+
+**Show large** opens the drawing over the page: **+** and **−** (also as keys, or Ctrl with the wheel) make it larger and
+smaller, **Fit to the window** (0) shows all of it, **Copy as text** copies the text of the fence, and **Save as picture**
+downloads it as a PNG on light paper. Escape closes it.
 
 **Links in the editor.** **Ctrl+Alt+K** (Cmd+Option+K on a Mac), or Link to code in the toolbar (under **Share**) or on a selection,
 opens the path picker: it searches the repository's files and folders as you type, and the one chosen becomes a
@@ -586,7 +592,7 @@ parts the code already builds with their files and proposes work items only for 
   `Retry-After`).
 - Code coverage: 50 repositories, 500 folders and 200 uncovered folders a repository, 40 rows of files not counted, and
   the first 200 files of a row.
-- A Mermaid fence over 50 KB is not drawn in the editor.
+- A Mermaid fence over 50 KB is not drawn, and a drawing has 5 seconds, wherever it stands.
 - A ```` ```component ````, ```` ```model ```` or ```` ```integration ```` block: 20,000 characters (a longer one is not read), a name of at most
   64 characters, a text of at most 2,000, 100 entries in a list and 200 fields in a model. The registry keeps the first
   200 blocks of each document and lists at most 5,000 blocks a project. A block names the first 20 components that use

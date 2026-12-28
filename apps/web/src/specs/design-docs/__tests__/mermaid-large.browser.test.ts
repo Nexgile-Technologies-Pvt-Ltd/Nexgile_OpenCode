@@ -17,7 +17,8 @@ const TEXTS = { 'common.close': 'Close', 'specs.designDocs.mermaid.errorUnknown'
 /** The node view with a drawing of 2,800 by 700 pixels; `window.show(text)` shows another source, `window.type(text)` changes it, and `window.missing` is how often the code does not arrive. */
 const ENTRY = `
 import { MermaidBlockView } from ${JSON.stringify(join(import.meta.dir, '../MermaidNodeView.ts'))}
-import { loadedOnce } from ${JSON.stringify(join(import.meta.dir, '../mermaid-renderer.ts'))}
+import { createDiagramDrawer } from ${JSON.stringify(join(import.meta.dir, '../diagram-drawer.ts'))}
+import { previewOf } from ${JSON.stringify(join(import.meta.dir, '../mermaid-preview.ts'))}
 const texts = ${JSON.stringify(TEXTS)}
 const type = {}
 const node = (text) => ({ type, attrs: { info: 'mermaid' }, textContent: text })
@@ -25,17 +26,19 @@ window.missing = 0
 window.asked = 0
 window.unhandled = []
 window.addEventListener('unhandledrejection', (event) => window.unhandled.push(String(event.reason)))
-const render = loadedOnce(async () => {
+const start = () => {
   window.asked++
-  if (window.missing-- > 0) throw new TypeError('Importing a module script failed.')
-  return draw
-})
+  const worker = { postMessage: ({ id, source }) => setTimeout(() => worker.onmessage?.({ data: { id, preview: previewOf(source, draw) } })), terminate() {} }
+  setTimeout(window.missing-- > 0 ? () => worker.onerror(new Event('error')) : () => worker.onmessage({ data: { isReady: true } }))
+  return worker
+}
+const drawer = createDiagramDrawer({ start, loadCleaning: async () => (svg) => svg })
 const draw = (code) => {
   if (code.includes('broken')) throw new Error('Parse error')
   return '<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="700" viewBox="0 0 ${WIDTH} 700"><text id="last" x="${WIDTH - 200}" y="600" font-size="16">OmsPortalOrder 下单</text></svg>'
 }
 window.show = (text) => {
-  const view = new MermaidBlockView(node(text), (key) => texts[key] ?? key, render)
+  const view = new MermaidBlockView(node(text), (key) => texts[key] ?? key, drawer)
   document.querySelector('.spec-editor').replaceChildren(view.dom)
   window.type = (changed) => view.update(node(changed))
 }
@@ -65,7 +68,7 @@ describe.skipIf(typeof browser === 'string')('a diagram wider than its place', (
       writeFileSync(join(dir, 'entry.ts'), ENTRY)
       const built = await Bun.build({ entrypoints: [join(dir, 'entry.ts')], target: 'browser', external: ['@nexgile/ui/*'] })
       const page = await (browser as Browser).newPage({ viewport: { width: 1_360, height: 800 } })
-      const css = readFileSync(join(import.meta.dir, '../../editor/editor.css'), 'utf8')
+      const css = ['../../editor/editor.css', '../diagram.css'].map((file) => readFileSync(join(import.meta.dir, file), 'utf8')).join('\n')
       await page.setContent(`<!doctype html><html><head><style>${css}</style></head><body><div class="spec-editor" style="width:710px"></div></body></html>`)
       await page.addScriptTag({ content: await built.outputs[0]!.text(), type: 'module' })
       await page.waitForFunction('typeof window.show === "function"')
@@ -90,8 +93,8 @@ describe.skipIf(typeof browser === 'string')('a diagram wider than its place', (
       expect(await width(page, 'dialog svg')).toBe(WIDTH)
       const box = (await dialog.boundingBox())!
       expect(box.width).toBeLessThanOrEqual(1_360)
-      await dialog.locator('text#last').scrollIntoViewIfNeeded()
-      const word = (await dialog.locator('text#last').boundingBox())!
+      await dialog.getByText('OmsPortalOrder').scrollIntoViewIfNeeded()
+      const word = (await dialog.getByText('OmsPortalOrder').boundingBox())!
       expect(word.x).toBeGreaterThanOrEqual(box.x)
       expect(word.x).toBeLessThan(box.x + box.width)
 
@@ -106,11 +109,21 @@ describe.skipIf(typeof browser === 'string')('a diagram wider than its place', (
     }
   }, 60_000)
 
-  test('without a drawing there is nothing to show large', async () => {
+  test('without a drawing there is nothing to show large; while a mistake is typed the last drawing stays', async () => {
     const page = await open()
     try {
       await page.evaluate('window.show("flowchart LR\\n broken")')
       await page.locator('[data-mermaid-state="error"]').waitFor()
+      expect(await page.getByRole('button', { name: 'Show large' }).count()).toBe(0)
+      await page.evaluate('window.type("flowchart LR\\n A --> B")')
+      await page.locator('[data-mermaid-state="drawn"]').waitFor()
+      await page.evaluate('window.type("flowchart LR\\n A --> broken")')
+      await page.locator('[data-mermaid-state="error"]').waitFor()
+      expect(await page.locator('.spec-mermaid-drawing svg').count()).toBe(1)
+      expect(await page.locator('figcaption').textContent()).toBe('specs.designDocs.mermaid.error')
+      await page.evaluate('window.type("gantt\\n title Plan")')
+      await page.locator('[data-mermaid-state="notDrawn"]').waitFor()
+      expect(await page.locator('.spec-mermaid-drawing svg').count()).toBe(0)
       expect(await page.getByRole('button', { name: 'Show large' }).count()).toBe(0)
     } finally {
       await page.close()

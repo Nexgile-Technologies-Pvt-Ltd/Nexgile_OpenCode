@@ -16,7 +16,10 @@ import { useTranslation } from 'react-i18next'
 import { checkQuoteFields, FEEDBACK_QUOTE_LIMITS, type FeedbackQuote, type Theme } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
+import { parseCommentMarkdown } from '../comments/markdown'
 import { SPECS_AREA, SPECS_CONTROL, SPECS_LIST, SPECS_PANEL } from '../components/specs-styles'
+import { Diagram } from '../design-docs/Diagram'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { feedbackItemPath, themePath } from '../paths'
 import { bodyParts, fieldProblem, quotePlace, type FeedbackProblem } from './model'
 import { FeedbackProblemNotice, LabelledSelect } from './parts'
@@ -37,6 +40,15 @@ export function QuotedBody({ body, quotes, bodyRef }: { body: string; quotes: re
       )}
     </p>
   )
+}
+
+/**
+ * The diagrams of an item's text (WRK-5), each drawn under it. The text itself stays as it was sent, because the quotes count its
+ * letters.
+ */
+export function BodyDiagrams({ body }: { body: string }) {
+  if (!useNewScreens()) return null
+  return parseCommentMarkdown(body).map((block, n) => (block.type === 'code' && block.isDiagram ? <Diagram key={n} source={block.text} withText={false} /> : null))
 }
 
 /** Where a DOM point is in `root`'s text, in UTF-16 code units (what `textContent` and the server count). */
