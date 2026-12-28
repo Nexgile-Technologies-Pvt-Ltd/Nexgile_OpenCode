@@ -1,0 +1,159 @@
+/**
+ * The pages for connections (CNX-1) in two places: the Runtime makes a form for each kind from the schema that checks its settings, and the Console shows any
+ * form that it gets. The real forms are taken here, so a kind, a field or a choice that comes into a schema without words on the page is seen. The kinds with
+ * tests of their own beside this one: http (`http-service-page`), sql (`database-page`), a2a (`other-agent-page`).
+ */
+import { describe, expect, test } from 'bun:test'
+import { APPS } from '../../packages/agent-connectors/src/all/index.ts'
+import { exampleSettings, waysOf as waysOfApp } from '../../packages/agent-connectors/src/settings/index.ts'
+import { draftForApp, formOfApp, wordsOfApp } from '../../apps/agent-console/src/connections/app-form.ts'
+import { kindMore, kindName } from '../../apps/agent-console/src/connections/kinds.ts'
+import { type Draft, draftOf, emptyDraft, ENTRA, fieldsOfPlace, fieldsOfWay, type Form, type FormField, formOf, type Kind, partsIn, placeOf, problemsOf, settingsOf, waysOf } from '../../apps/agent-console/src/http-services/form.ts'
+import { choiceWords, fieldWords, type FormWords, partWords, wayWords, wordsOfKind } from '../../apps/agent-console/src/http-services/words.ts'
+import { LOCALES } from '../../apps/agent-console/src/i18n/all.ts'
+import { appSettingsProblem } from '../../packages/agent-runtime/src/connectors/app/settings.ts'
+import { connectionForms } from '../../packages/agent-runtime/src/connectors/forms.ts'
+import { mcpSettingsProblem } from '../../packages/agent-runtime/src/connectors/mcp/settings.ts'
+import { serviceNowSettingsProblem } from '../../packages/agent-runtime/src/connectors/servicenow/settings.ts'
+import { sharePointSettingsProblem } from '../../packages/agent-runtime/src/connectors/sharepoint/settings.ts'
+import { WorkerSettingsSchema } from '../../packages/agent-runtime/src/workers/settings.ts'
+
+/** Over the line, as the page gets them. */
+const known = JSON.parse(JSON.stringify(connectionForms())) as Parameters<typeof formOf>[0]
+const of = (kind: Kind): Form => formOf(known, kind)!
+type Settings = ReturnType<typeof settingsOf>
+
+const CLIENT = { token_url: 'https://id.house.example/token', client_id: 'agents', scope: 'read', audience: 'house', client_in: 'body' }
+const PERSON = { ...CLIENT, authorize_url: 'https://id.house.example/authorize' }
+const READS = 'offline_access Sites.Read.All'
+const OF_SERVER = { issuer: 'https://id.house.example', resource: 'https://tools.house.example/mcp' }
+/** One of each way with every field that it has, and one with what is needed alone. */
+const FULL: Record<Exclude<Kind, 'app' | 'http' | 'sql'>, { problem(settings: unknown): string | null; settings: Settings[] }> = {
+  servicenow: {
+    problem: serviceNowSettingsProblem,
+    settings: [
+      { url: 'https://house.service-now.example', sign_in: { basic: { user: 'agents' } } },
+      ...[{ basic: { user: 'agents' } }, { oauth: CLIENT }, { person: PERSON }, { header: 'x-sn-apikey' }].map((sign_in) => ({ url: 'https://house.service-now.example', tls: 'verify', attempt_column: 'u_attempt', at_once: 4, per_second: 10, sign_in })),
+    ],
+  },
+  sharepoint: {
+    problem: sharePointSettingsProblem,
+    settings: [
+      { sites: ['https://house.sharepoint.example/sites/policies'], sign_in: { person: { token_url: PERSON.token_url, client_id: 'agents', scope: READS, authorize_url: PERSON.authorize_url } } },
+      { url: 'https://graph.house.example/v1.0', sites: ['https://house.sharepoint.example/sites/policies', 'https://house.sharepoint.example/sites/forms'], tls: 'verify', at_once: 4, per_second: 10, sign_in: { person: { ...PERSON, scope: READS } } },
+    ],
+  },
+  mcp: {
+    problem: mcpSettingsProblem,
+    settings: [
+      { url: OF_SERVER.resource, sign_in: 'none' },
+      ...['none', 'bearer', { header: 'X-Api-Key' }, { oauth: { ...CLIENT, ...OF_SERVER } }, { oauth: { ...CLIENT, ...OF_SERVER, client_in: 'signed' } }, { person: { ...PERSON, ...OF_SERVER, client_in: 'none', tells_issuer: true } }].map((sign_in) => ({
+        url: OF_SERVER.resource, protocol: '2025-11-25', tls: 'verify', pass_on: ['x-acme-tenant', 'x-acme-desk'], allow: { tools: ['find_order'], texts: ['crm://price-list', 'crm://invoices/{id}'], prompts: ['summary'] }, sign_in,
+      })),
+    ],
+  },
+  worker: { problem: (settings) => WorkerSettingsSchema.safeParse(settings).error?.message ?? null, settings: [{}, { functions: { 'tax-lookup': { secrets: ['tax-table', 'proxy'] }, 'send-letter': { secrets: ['printer'] } } }] },
+}
+const flat = (fields: readonly FormField[], place = ''): Array<{ place: string; field: FormField }> =>
+  fields.flatMap((field) => {
+    const here = place === '' ? field.name : `${place}.${field.name}`
+    return [{ place: here, field }, ...flat((field.fields ?? []) as FormField[], here)]
+  })
+/** Every word that the page needs for a form, which the languages lack. */
+function lacking(form: Form, words: FormWords, drafts: Draft[]): string[] {
+  const missing: string[] = []
+  const has = (what: string, key: string | null | undefined): void => {
+    if (!key || !Object.values(LOCALES).every((texts) => (texts as Record<string, string>)[key])) missing.push(`${form.kind}: ${what}`)
+  }
+  const both = (what: string, { label, hint, said }: ReturnType<FormWords['way']>): void => {
+    if (said) return
+    has(what, label)
+    if (hint !== null) has(`${what}, hint`, hint)
+  }
+  for (const way of waysOf(form)) both(way, words.way(way))
+  // what is always there needs no box to tick, and a person gives the name of an entry, such as a function, and of its secret
+  for (const { place, field } of [...flat(fieldsOfPlace(form)), ...waysOf(form).flatMap((way) => flat(fieldsOfWay(form, way), way))]) {
+    if (field.type !== 'group' || !field.isRequired) both(place, words.field(place))
+    for (const choice of field.choices ?? []) if (choiceWords(place, choice) !== null) has(`${place}: ${choice}`, choiceWords(place, choice))
+  }
+  if (form.signIn.length > 0) for (const part of drafts.flatMap((draft) => partsIn(form, draft))) both(part.name, words.part(part))
+  return missing
+}
+
+describe('each kind has its words and its form', () => {
+  test('the forms are those of the kinds that this page knows, and each has a name and says for whom it is', () => {
+    const kinds = [...new Set(known.forms.map(({ kind }) => kind))]
+    expect(kinds.toSorted()).toEqual(['app', 'http', 'mcp', 'servicenow', 'sharepoint', 'sql', 'worker'])
+    const t = ((key: string) => key) as unknown as Parameters<typeof kindName>[0]
+    for (const kind of [...kinds, 'a2a']) for (const key of [kindName(t, kind), kindMore(kind)]) expect([kind, Object.values(LOCALES).every((texts) => Boolean((texts as Record<string, string>)[key!]))]).toEqual([kind, true])
+    expect([kindName(t, 'later'), kindMore('later'), kindName(t, 'constructor'), kindMore('__proto__')]).toEqual(['later', null, 'constructor', null])
+  })
+  test('each way, field, choice and part of a secret has words in both languages', () => {
+    for (const [kind, { settings }] of Object.entries(FULL)) expect(lacking(of(kind as Kind), wordsOfKind(kind), settings.map((one) => draftOf(of(kind as Kind), one, false)))).toEqual([])
+  })
+  test('the tabs are the ways of the schema: Entra and a certificate stand only where the kind knows them', () => {
+    expect([waysOf(of('servicenow')), waysOf(of('sharepoint')), waysOf(of('mcp')), waysOf(of('worker'))]).toEqual([['basic', 'header', 'oauth', 'person'], ['person'], ['bearer', 'header', 'oauth', 'person', 'none'], []])
+    expect(waysOf(of('http'))).toContain(ENTRA)
+  })
+})
+
+describe('settings become a form, and the form becomes the same settings', () => {
+  for (const [kind, { problem, settings }] of Object.entries(FULL)) {
+    test(kind, () => {
+      const form = of(kind as Kind)
+      for (const given of settings) {
+        expect([given, problem(given)]).toEqual([given, null])
+        const shown = draftOf(form, given, false)
+        expect([...problemsOf(form, shown)]).toEqual([])
+        expect(settingsOf(form, shown)).toEqual(given)
+      }
+    })
+  }
+  test('a token of Entra stays OAuth where the kind can show no certificate', () => {
+    const settings = { url: OF_SERVER.resource, sign_in: { oauth: { token_url: known.entra.token_url.replace('{tenant}', 'house.example'), client_id: '7d1', scope: 'api://tools/.default' } } }
+    const shown = draftOf(of('mcp'), settings, false)
+    expect([shown.way, settingsOf(of('mcp'), shown)]).toEqual(['oauth', settings])
+  })
+})
+
+describe('the functions of a worker, and lists', () => {
+  const form = of('worker')
+  const typed = (...functions: Array<[name: string, secrets: string]>): Draft => ({ ...emptyDraft(form), entries: { functions: functions.map(([name, secrets]) => ({ name, values: { secrets } })) } })
+  test('an empty line counts for nothing, and a name and each secret lose the spaces at their ends', () => {
+    expect(settingsOf(form, typed([' tax-lookup ', ' tax-table \n\n proxy\n'], ['', ' ']))).toEqual({ functions: { 'tax-lookup': { secrets: ['tax-table', 'proxy'] } } })
+    expect([settingsOf(form, typed()), [...problemsOf(form, typed())]]).toEqual([{}, []])
+  })
+  test('one without a name, one without a secret, and the same name twice are said at the field', () => {
+    const problemOf = (draft: Draft) => problemsOf(form, draft).get('functions')?.kind
+    expect([problemOf(typed(['', 'tax-table'])), problemOf(typed(['a', 'x'], ['a ', 'y'])), problemOf(typed(['a', ' '])), problemOf(typed(['a', 'x']))]).toEqual(['noName', 'twice', 'onlyNames', undefined])
+  })
+  test('a list that has to be there and is empty is missing', () => {
+    const sharepoint = of('sharepoint')
+    expect(problemsOf(sharepoint, { ...emptyDraft(sharepoint), values: { sites: ' \n ' } }).get('sites')).toEqual({ kind: 'missing' })
+    // where the Runtime says something about one of them, the list shows it
+    expect([placeOf(sharepoint, 'person', 'settings.sites.1'), placeOf(form, 'none', 'settings.functions.tax-lookup.secrets.0'), placeOf(of('mcp'), 'none', 'settings.allow.tools.3')]).toEqual(['sites', 'functions', 'allow.tools'])
+  })
+})
+
+describe('a ready system', () => {
+  for (const app of Object.values(APPS)) {
+    test(app.id, () => {
+      const form = formOfApp(of('app'), app)
+      expect(waysOf(form)).toEqual([...waysOfApp(app)].toSorted((a, b) => waysOf(form).indexOf(a) - waysOf(form).indexOf(b)))
+      for (const language of ['en', 'de'] as const) expect(lacking(form, wordsOfApp(app, language), waysOf(form).map((way) => ({ ...emptyDraft(form), way })))).toEqual([])
+      for (const way of waysOfApp(app)) {
+        const settings = { ...exampleSettings(app, way) } as Settings
+        expect(appSettingsProblem(settings)).toBeNull()
+        const shown = draftOf(form, settings, false)
+        expect([shown.way, [...problemsOf(form, shown)], settingsOf(form, shown)]).toEqual([way, [], settings])
+        expect(partsIn(form, shown).length).toBeGreaterThan(0)
+      }
+      // a new one knows which system it is for before anybody has typed something
+      expect(settingsOf(form, draftForApp(form, app))).toMatchObject({ app: app.id })
+    })
+  }
+})
+
+test('what these words do not know has its own name there', () => {
+  expect([wayWords('later').label, fieldWords('allow.later').label, partWords({ name: 'later', isLong: false }).label]).toEqual([null, null, null])
+})

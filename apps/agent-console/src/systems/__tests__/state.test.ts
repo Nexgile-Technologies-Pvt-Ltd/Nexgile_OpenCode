@@ -5,7 +5,6 @@ import type { Group } from '@nexgile/agent-connectors/schema'
 import { textsOf } from '../../i18n/all.ts'
 import { cataloguePath, connectHref, isTab, systemPath } from '../address.ts'
 import { linesOf } from '../fields.ts'
-import { nameFor } from '../pages/SetUp.tsx'
 import { questionsOf } from '../pages/Tests.tsx'
 import { askedBefore, Catalogue, type Connected, connectedIn, isAllowed, type PackageUse, type Ready, stateOf, systemState } from '../state.ts'
 
@@ -135,14 +134,10 @@ test('the fields of an action in words', () => {
 })
 
 test('the addresses of the pages', () => {
-  expect(cataloguePath('finance')).toBe('areas/finance/connections')
-  expect(cataloguePath('finance', { find: 'a&b', group: null, system: '' })).toBe('areas/finance/connections?find=a%26b')
+  expect(cataloguePath('finance')).toBe('areas/finance/connections?list=ready')
+  expect(cataloguePath('finance', { find: 'a&b', group: null, system: '' })).toBe('areas/finance/connections?list=ready&find=a%26b')
   expect(systemPath('finance', 'todoist', { tab: 'accounts', connection: 'to-dos' })).toBe('areas/finance/connections/ready/todoist/accounts?connection=to-dos')
   expect([isTab(''), isTab('used-by'), isTab('nothing')]).toEqual([true, true, false])
   expect(connectHref('/agents/', { area: 'finance', connection: 'to-dos', whose: 'area', to: '/areas/finance/connections?a=1' })).toBe('/agents/connect?area=finance&connection=to-dos&for=area&to=%2Fareas%2Ffinance%2Fconnections%3Fa%3D1')
   expect(connectHref('/', { area: 'finance', connection: 'to-dos', whose: 'person', to: '/x' })).not.toContain('for=')
-})
-
-test('a name that the area does not have yet', () => {
-  expect([nameFor('todoist', []), nameFor('todoist', ['todoist']), nameFor('todoist', ['todoist', 'todoist-2'])]).toEqual(['todoist', 'todoist-2', 'todoist-3'])
 })

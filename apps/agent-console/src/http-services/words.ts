@@ -1,12 +1,18 @@
 /** The words for each way to sign in, each field and each part of a secret. A test holds them beside the schema of the settings (`scripts/__tests__/http-service-page.test.ts`). */
-import type { TextKey } from '../i18n/index.ts'
+import type { TextKey, Texts } from '../i18n/index.ts'
+import { visible } from '../ui/outside.ts'
 
 /** `text`: null where only the settings have a name for it, because the Runtime is newer than these words. */
 export interface Words {
   label: TextKey | null
   hint: TextKey | null
+  /** Where the words come with the description of a system, in the language of the person. They stand in the place of `label` and `hint`. */
+  said?: { label: string; hint: string | null }
 }
-const NONE: Words = { label: null, hint: null }
+/** The words themselves. `name`: how the settings call it, for whatever these words do not know. */
+export const labelIn = (t: Texts['t'], { label, said }: Words, name: string): string => said?.label ?? (label ? t(label) : visible(name))
+export const hintIn = (t: Texts['t'], { hint, said }: Words): string | undefined => (said ? said.hint ?? undefined : hint ? t(hint) : undefined)
+export const NO_WORDS: Words = { label: null, hint: null }
 const words = (label: TextKey, hint: TextKey | null = null): Words => ({ label, hint })
 
 const WAYS: Readonly<Record<string, Words>> = {
@@ -24,7 +30,7 @@ const WAYS: Readonly<Record<string, Words>> = {
   soap_header: words('connect.way.soap_header', 'connect.way.soap_header.more'),
   none: words('connect.way.none', 'connect.way.none.more'),
 }
-export const wayWords = (way: string): Words => WAYS[way] ?? NONE
+export const wayWords = (way: string): Words => WAYS[way] ?? NO_WORDS
 
 /** By the name of the field. Where it means something else in one way, by its place. */
 const FIELDS: Readonly<Record<string, Words>> = {
@@ -73,6 +79,21 @@ const FIELDS: Readonly<Record<string, Words>> = {
   headers: words('connect.field.headers', 'connect.field.headers.hint'),
   time_as: words('connect.field.time_as'),
   password_as: words('connect.field.password_as'),
+  attempt_column: words('connect.field.attempt_column', 'connect.field.attempt_column.hint'),
+  sites: words('connect.field.sites', 'connect.field.sites.hint'),
+  functions: words('connect.field.functions', 'connect.field.functions.hint'),
+  secrets: words('connect.field.functions.secrets', 'connect.field.functions.secrets.hint'),
+  made_up: words('connect.field.made_up', 'connect.field.made_up.hint'),
+  protocol: words('connect.field.protocol', 'connect.field.protocol.hint'),
+  pass_on: words('connect.field.pass_on', 'connect.field.pass_on.hint'),
+  allow: words('connect.field.allow', 'connect.field.allow.hint'),
+  'allow.tools': words('connect.field.allow.tools', 'connect.field.allow.tools.hint'),
+  'allow.texts': words('connect.field.allow.texts', 'connect.field.allow.texts.hint'),
+  'allow.prompts': words('connect.field.allow.prompts', 'connect.field.allow.tools.hint'),
+  'oauth.issuer': words('connect.field.issuer.oauth', 'connect.field.issuer.oauth.hint'),
+  'person.issuer': words('connect.field.issuer.oauth', 'connect.field.issuer.oauth.hint'),
+  resource: words('connect.field.resource', 'connect.field.resource.hint'),
+  tells_issuer: words('connect.field.tells_issuer'),
 }
 /** Of the connection itself, beside every way to sign in. The same name means something else inside a way. */
 const OF_CONNECTION: Readonly<Record<string, Words>> = {
@@ -84,13 +105,15 @@ const OF_CONNECTION: Readonly<Record<string, Words>> = {
   call_back: words('connect.field.call_back', 'connect.field.call_back.hint'),
 }
 const lastOf = (place: string): string => place.slice(place.lastIndexOf('.') + 1)
-export const fieldWords = (place: string): Words => OF_CONNECTION[place] ?? FIELDS[place] ?? FIELDS[lastOf(place)] ?? NONE
+export const fieldWords = (place: string): Words => OF_CONNECTION[place] ?? FIELDS[place] ?? FIELDS[lastOf(place)] ?? NO_WORDS
 
 /** `null`: it is called the same everywhere, such as RS256. */
 const CHOICES: Readonly<Record<string, Readonly<Record<string, TextKey | null>>>> = {
   tls: { verify: 'connect.choice.tls.verify', off: 'connect.choice.tls.off' },
   by: { secret: 'connect.choice.by.secret', certificate: 'connect.choice.by.certificate' },
-  client_in: { header: 'connect.choice.client_in.header', body: 'connect.choice.client_in.body', certificate: 'connect.choice.client_in.certificate' },
+  client_in: { header: 'connect.choice.client_in.header', body: 'connect.choice.client_in.body', certificate: 'connect.choice.client_in.certificate', none: 'connect.choice.client_in.none', signed: 'connect.choice.client_in.signed' },
+  protocol: { '2026-07-28': null, '2025-11-25': null },
+  header: { 'x-sn-apikey': null },
   algorithm: { RS256: null, ES256: null, PS256: null },
   certificate_as: { x5t: null, 'x5t#S256': null, x5c: null },
   as: { client: 'connect.choice.as.client', grant: 'connect.choice.as.grant' },
@@ -117,7 +140,7 @@ const PARTS: Readonly<Record<string, Words>> = {
   session_token: words('connect.part.session_token', 'connect.part.session_token.hint'),
 }
 const PRIVATE_KEY = words('connect.part.private_key', 'connect.part.private_key.hint')
-export const partWords = ({ name, isLong }: { name: string; isLong: boolean }): Words => (name === 'key' && isLong ? PRIVATE_KEY : (PARTS[name] ?? NONE))
+export const partWords = ({ name, isLong }: { name: string; isLong: boolean }): Words => (name === 'key' && isLong ? PRIVATE_KEY : (PARTS[name] ?? NO_WORDS))
 
 /** The words of one form. A page for something that is no service has its own for some of them. */
 export interface FormWords {
@@ -126,3 +149,6 @@ export interface FormWords {
   part(part: { name: string; isLong: boolean }): Words
 }
 export const OF_SERVICE: FormWords = { way: wayWords, field: fieldWords, part: partWords }
+/** SharePoint finds nothing without a right to read, and it must not ask for more. */
+const OF_SITES: FormWords = { ...OF_SERVICE, field: (place) => (place === 'person.scope' ? words('connect.field.scope', 'connect.field.scope.sites.hint') : fieldWords(place)) }
+export const wordsOfKind = (kind: string): FormWords => (kind === 'sharepoint' ? OF_SITES : OF_SERVICE)

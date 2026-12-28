@@ -1,10 +1,18 @@
-/** Who connected an account to a connection, took it back or gave another secret, as the record of the area says it. */
+/** Who added or changed a connection, connected its account, took it back or gave another secret, as the record of the area says it. */
 import { useState } from 'react'
+import type { Answer } from '../../api/client.ts'
+import type { Texts } from '../../i18n/index.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { momentIn } from '../../ui/time.ts'
+
+/** `Adam Admin gave a secret.` */
+export function changeWords(t: Texts['t'], { what, by }: Answer<'connections.changes'>['changes'][number]): string {
+  // nobody has done it: the Runtime itself, when its time was over
+  return what === 'old_secret_ended' && by === null ? t('connections.history.old_secret_over') : t(`connections.history.${what}`, { name: by?.name ? visible(by.name) : t('connections.history.somebody') })
+}
 
 /** `timeZone`: where the page shows other times in the one of the area. Without it, the one of the person. */
 export function History({ area, connection, timeZone }: { area: string; connection: string; timeZone?: string }) {
@@ -22,14 +30,11 @@ export function History({ area, connection, timeZone }: { area: string; connecti
           <p>{t('connections.history.none')}</p>
         ) : (
           <ol className="max-w-3xl divide-y divide-subtle rounded-lg border bg-paper">
-            {changes.map(({ number, what, by, at }) => (
-              <li key={number} className="flex flex-wrap justify-between gap-x-4 px-4 py-3 text-label">
-                <span className="min-w-0 break-words">
-                  {/* nobody has done it: the Runtime itself, when its time was over */}
-                  {what === 'old_secret_ended' && by === null ? t('connections.history.old_secret_over') : t(`connections.history.${what}`, { name: by?.name ? visible(by.name) : t('connections.history.somebody') })}
-                </span>
-                <time dateTime={at} className="text-secondary">
-                  {momentIn(language, Date.parse(at), timeZone)}
+            {changes.map((one) => (
+              <li key={one.number} className="flex flex-wrap justify-between gap-x-4 px-4 py-3 text-label">
+                <span className="min-w-0 break-words">{changeWords(t, one)}</span>
+                <time dateTime={one.at} className="text-secondary">
+                  {momentIn(language, Date.parse(one.at), timeZone)}
                 </time>
               </li>
             ))}

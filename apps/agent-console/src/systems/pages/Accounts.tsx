@@ -40,23 +40,21 @@ export function Accounts({ area, app, connections, known }: OfSystemProps) {
           <p className="text-label text-secondary">{t('connections.account.several')}</p>
         </>
       )}
-      <SetUp app={app} taken={connections.map(({ name }) => name)} />
+      <SetUp area={area} app={app} taken={connections.map(({ name }) => name)} />
     </div>
   )
 }
 
 interface AccountProps {
   area: string
-  app: OfSystemProps['app']
+  app: Pick<OfSystemProps['app'], 'name' | 'settings'>
   connection: Connected
   isAdministrator: boolean
   known: Shown<unknown>
 }
-function Account({ area, app, connection, isAdministrator, known }: AccountProps) {
-  const { t, language } = useTexts()
-  const { name, ready: { way, account, look, lacks, isMadeUp, fields } } = connection
-  const state = stateOf(connection)
-  const at = account?.connectedAt == null ? null : momentIn(language, Date.parse(account.connectedAt))
+function Account(props: AccountProps) {
+  const { language } = useTexts()
+  const { app, connection: { name, ready: { fields } } } = props
   const settings = Object.entries(fields)
   return (
     <section aria-labelledby={`account-${name}`} className="space-y-2 rounded-lg border bg-paper px-4 py-4">
@@ -64,15 +62,28 @@ function Account({ area, app, connection, isAdministrator, known }: AccountProps
         <h2 id={`account-${name}`} tabIndex={-1} className="min-w-0 text-label-lg font-semibold break-words">
           {name}
         </h2>
-        <StatePill state={state} />
+        <StatePill state={stateOf(props.connection)} />
       </div>
+      {settings.length > 0 && (
+        <p className="text-label break-words">{settings.map(([field, value]) => `${app.settings?.[field]?.title[language] ?? field}: ${visible(value)}`).join(' · ')}</p>
+      )}
+      <AccountState {...props} />
+    </section>
+  )
+}
+
+/** Whose account it is, whether somebody has agreed, what is missing, and the ways to connect it and to take it back. */
+export function AccountState({ area, app, connection, isAdministrator, known }: AccountProps) {
+  const { t, language } = useTexts()
+  const { name, ready: { way, account, look, lacks, isMadeUp } } = connection
+  const state = stateOf(connection)
+  const at = account?.connectedAt == null ? null : momentIn(language, Date.parse(account.connectedAt))
+  return (
+    <>
       <p className="text-label text-secondary">
         <Whose connection={connection} />
       </p>
       {isMadeUp && <p className="text-label">{t('connections.account.madeUp', { system: app.name })}</p>}
-      {settings.length > 0 && (
-        <p className="text-label break-words">{settings.map(([field, value]) => `${app.settings?.[field]?.title[language] ?? field}: ${visible(value)}`).join(' · ')}</p>
-      )}
       {look?.account && <p className="text-label break-words">{t('connections.account.name', { name: visible(look.account.name) })}</p>}
       {account?.state === 'ready' && at !== null && (
         <p className="text-label break-words">{account.agreedBy?.name ? t('connections.account.agreed', { name: visible(account.agreedBy.name), at }) : t('connections.account.agreed.unknown', { at })}</p>
@@ -82,7 +93,7 @@ function Account({ area, app, connection, isAdministrator, known }: AccountProps
       {way === 'area' && isAdministrator && <OfArea area={area} system={app.name} connection={connection} known={known} />}
       {way === 'person' && <Own area={area} system={app.name} connection={name} refreshList={known.refresh} />}
       {lacks && <Lacks app={app} connection={name} lacks={lacks} />}
-    </section>
+    </>
   )
 }
 
@@ -105,7 +116,7 @@ function OfArea({ area, system, connection: { name, ready: { account } }, known 
 }
 
 /** Each person sees only what is their own. */
-function Own({ area, system, connection, refreshList }: { area: string; system: string; connection: string; refreshList(): Promise<void> }) {
+export function Own({ area, system, connection, refreshList }: { area: string; system: string; connection: string; refreshList(): Promise<void> }) {
   const { t, language } = useTexts()
   const { client } = useConsole()
   const known = useAnswer('my_connections.list', { params: { area } })

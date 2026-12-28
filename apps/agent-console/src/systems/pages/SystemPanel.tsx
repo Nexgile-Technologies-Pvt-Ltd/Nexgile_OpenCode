@@ -1,6 +1,8 @@
 /** One system below the catalogue: its connections in this area, whose account each has, and what they may do. */
 import type { AppSummary } from '@nexgile/agent-connectors/catalogue'
 import type { ReactNode, RefObject } from 'react'
+import { addPath } from '../../connections/address.ts'
+import { mayConnect } from '../../http-services/address.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useNow, useTexts, type Shown } from '../../state/console.tsx'
 import { Link, LinkButton } from '../../ui/Link.tsx'
@@ -24,6 +26,7 @@ export function SystemPanel({ heading, area, app, connections, known }: SystemPa
   const { t, language } = useTexts()
   const columns = ['account', 'whose', 'allowed', 'last'] as const
   const isTester = mayTest(area.roles)
+  const mayAdd = mayConnect(area)
   return (
     <section aria-labelledby="system" className="mt-6 rounded-xl border bg-paper">
       <div className="flex flex-wrap items-center gap-3 px-4 pt-4">
@@ -34,19 +37,26 @@ export function SystemPanel({ heading, area, app, connections, known }: SystemPa
           </h2>
           <p className="text-label break-words text-secondary">{app.short[language]}</p>
         </div>
-        <LinkButton look={connections.length === 0 ? 'main' : 'usual'} to={systemPath(area.id, app.id)} aria-label={t('connections.open.of', { system: app.name })}>
+        {mayAdd && (
+          <LinkButton look={connections.length === 0 ? 'main' : 'usual'} to={addPath(area.id, { kind: 'app', app: app.id })} aria-label={t('connect.app.here.of', { system: app.name })}>
+            {t('connect.app.here')}
+          </LinkButton>
+        )}
+        <LinkButton look={connections.length === 0 && !mayAdd ? 'main' : 'usual'} to={systemPath(area.id, app.id)} aria-label={t('connections.open.of', { system: app.name })}>
           {t('connections.open')}
         </LinkButton>
       </div>
       {connections.length === 0 ? (
         <div className="space-y-1 px-4 py-4">
           <p>{t('connections.none', { system: app.name })}</p>
-          <p className="text-label text-secondary">
-            {t('connections.none.ask')}{' '}
-            <Link to={systemPath(area.id, app.id, { tab: 'accounts' })} className="underline underline-offset-2">
-              {t('connections.setUp')}
-            </Link>
-          </p>
+          {!mayAdd && (
+            <p className="text-label text-secondary">
+              {t('connections.none.ask')}{' '}
+              <Link to={systemPath(area.id, app.id, { tab: 'accounts' })} className="underline underline-offset-2">
+                {t('connections.setUp')}
+              </Link>
+            </p>
+          )}
         </div>
       ) : (
         <>

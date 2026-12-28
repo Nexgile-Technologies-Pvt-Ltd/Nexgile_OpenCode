@@ -2,6 +2,7 @@
 import { withSettings } from '../calls/fill.ts'
 import { referencesIn, USUAL_SETTING } from '../references.ts'
 import type { AppDescription } from '../schema/index.ts'
+import { partsFor, type SecretPart } from '../secrets/index.ts'
 
 export interface FieldProblem {
   field: string
@@ -28,6 +29,13 @@ export type SignInWay = 'key' | 'program' | 'area' | 'person'
 export const waysOf = ({ sign_in: { key, program, consent } }: Pick<AppDescription, 'sign_in'>): SignInWay[] => [
   ...(consent ? (['area', 'person'] as const) : []), ...(program ? (['program'] as const) : []), ...(key ? (['key'] as const) : []),
 ]
+
+/** What somebody has to give as its secret: a key, a password, or the secret of the program that is registered over there. */
+export function secretsOfWay({ sign_in: { key, program, consent } }: Pick<AppDescription, 'sign_in'>, way: SignInWay): SecretPart[] {
+  if (way === 'key') return partsFor({ sign_in: key?.as === 'user' ? 'key_as_user' : key?.as })
+  const { client_in } = (way === 'program' ? program : consent) ?? {}
+  return partsFor({ sign_in: way === 'program' ? { oauth: { client_in } } : { [way]: { client_in } } })
+}
 
 export interface ExampleSettings {
   app: string

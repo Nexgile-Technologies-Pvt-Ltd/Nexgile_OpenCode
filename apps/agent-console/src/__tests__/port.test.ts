@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { API_ROUTES } from '../api/routes.ts'
 import { OF_THE_RUNTIME } from '../port.ts'
 
-const isOfTheRuntime = (address: string) => OF_THE_RUNTIME.some((start) => address.startsWith(start))
+/** A page always has a question behind its address, such as `/connect?area=…`. */
+const isOfTheRuntime = (address: string) => OF_THE_RUNTIME.some((start) => `${address}?`.startsWith(start))
 
 test('the development server gives every source itself, and leaves every route to the Runtime', () => {
   const sources = [...new Bun.Glob('**/*.{ts,tsx,css,json}').scanSync(join(import.meta.dir, '..'))].map((file) => `/${file.replaceAll('\\', '/')}`)
