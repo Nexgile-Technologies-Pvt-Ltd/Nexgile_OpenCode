@@ -17,7 +17,16 @@ const named = (label: string, value: string | readonly string[] | null): [string
 const READERS: { [K in DesignBlock['kind']]: (block: Extract<DesignBlock, { kind: K }>, words: DocFileWords) => DesignRows } = {
   component: (b, w) => ({
     head: [w.component, b.name],
-    rows: [...named(w.responsibility, b.responsibility), ...named(w.interfaces, b.interfaces), ...named(w.dependsOn, b.dependsOn), ...named(w.owner, b.owner)],
+    rows: [
+      ...named(w.title, b.title ?? null),
+      ...named(w.part, b.part ? w.parts[b.part] : null),
+      ...named(w.partOf, b.partOf ?? null),
+      ...named(w.responsibility, b.responsibility),
+      ...named(w.interfaces, b.interfaces),
+      ...named(w.dependsOn, b.dependsOn.map((on) => [on, b.dependsFor?.find((d) => d.on === on)?.word].filter((v) => v !== undefined).join(': '))),
+      ...named(w.code, b.code ?? null),
+      ...named(w.owner, b.owner),
+    ],
   }),
   model: (b, w) => ({ head: [w.model, b.name], rows: b.fields.map((f) => [f.name, f.note ? `${f.type}\n${f.note}` : f.type]) }),
   integration: (b, { integration: w, integrationName }) => ({

@@ -879,6 +879,9 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.features.changes': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/changes`) },
   'specs.features.tree': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/features/tree`) },
   'specs.features.connected': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/connected`) },
+  // MAP-1: the map of the project's designs, and the parts that the code shows (the rest of its cases: specs/design-map/__tests__/design-map.integration.ts)
+  'specs.designMap.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-map`) },
+  'specs.designMap.fromCode': { action: 'document.suggest', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/design-map/from-code`) },
   // LNK-1: what is connected to the feature (the rest of its cases: connections.integration.ts)
   'specs.connections.get': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/connections?of=feature:${s.featureId}`) },
   'specs.features.move': { action: 'document.edit', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'PATCH', `${org()}/documents/${s.featureId}/position`, { parentId: null }) },

@@ -70,12 +70,14 @@ fields:
 
 A name starts with a letter and has only letters (of any script), digits, `_`, `.` and `-`, at most 64 characters,
 such as `BillingService` or `Größe_2.v1`. A component's keys are `name` (required), `responsibility`, `interfaces`,
-`depends_on` and `owner`; a model's are `name` and `fields`, each field with a `name`, a `type` and an optional `note`.
+`depends_on` and `owner`, and those that place it on [the map of the system](#the-map-of-the-system): `title`, `kind`,
+`part_of` and `code`; a model's are `name` and `fields`, each field with a `name`, a `type` and an optional `note`.
 A list may also be written on one line (`[a, b]`), and one value alone is a list of one. Any other key, a value of the
 wrong kind, a field without a type, a field name given twice, a YAML alias or a text over the limits is an error.
 
 **In the editor** each block shows as a card above its source: the kind, the name (a link to the component's page),
-what the block says (a component's responsibility, interfaces, dependencies and owner; a model's fields as a table),
+what the block says (a component's responsibility, interfaces, dependencies and owner, and its place on the map when it
+says one; a model's fields as a table),
 read again 150 ms after the last key. A block that does not read shows each error under the card, with its line in the
 block ("Line 5: Field 2: The field has no type."). The source stays below the card, always shown and editable, and the
 fence is stored exactly as typed, errors and all: the card only reads it.
@@ -101,6 +103,91 @@ components; `#` is the way to mention one.
 document, the line of its fence, what it says and the components that use it), warns when there are more than one, and lists under **Mentioned in**
 the documents that mention it. The **Design page** lists every name of the registry once, with its kind and the
 document that defines it.
+
+## The map of the system
+
+The design documents of a project say which parts its system has, what is in each and what depends on what. The map is
+that, as boxes and arrows (MAP-1, `apps/platform-api/src/specs/design-map/`). It is made from the documents each time
+somebody asks for it, so a name that is changed in a document is the name on the map, and there is nothing else to keep.
+
+**Three levels:**
+
+1. **The system**: the whole, and what stands around it. Its text is in the documents of the scope Overview.
+2. **A part that runs**: an application, a service, a job in the background, a data store, a system of others, or the
+   people who use it.
+3. **A piece**: a module or a component inside a part, or one that several parts share.
+
+| In the documents | On the map |
+| --- | --- |
+| a document of the scope Service | a part: a service, or the `kind` that its own component block says |
+| a document of the scope Module | a piece |
+| a `component` block with a `kind` | a part of that kind; with `part_of` too, or as `kind: piece`, a piece |
+| a `component` block without one | a piece of the document's part; in an overview, a service |
+| an `integration` sheet | a system of others |
+| a row of the Services table of an overview | a part |
+| a name in `depends_on` that nobody describes | a box that says "not written yet" |
+
+````markdown
+```component
+name: CheckoutService
+title: Checkout service
+kind: service
+responsibility: Baskets, prices and orders
+code: services/checkout
+depends_on:
+  - OrdersDb
+  - PaymentGateway: takes the money
+```
+````
+
+- **`title`** is the name that people use, with spaces, at most 80 characters. Two things with one name are one box,
+  whatever signs and capitals they are written with: `CheckoutService` in an overview is the document "Checkout service".
+- **`kind`** is one of `person`, `application`, `service`, `job`, `store`, `outside` and `piece`.
+- **`part_of`** names the part that a piece is in. Without it, a piece is in the part whose document its block stands in,
+  that its module document links or is linked from, whose folder holds its code, or that is the only one to use it. A
+  piece that several parts use belongs to none, and is shown once.
+- **`code`** is a folder or a file, or a list of them; in another repository of the project `owner/name//path`.
+- **An arrow** is an entry of `depends_on`, which may say in a word or two what for (`PaymentGateway: takes the money`, at
+  most 80 characters), or a link in the document's own section Depends on or Used by.
+
+**What each box knows of the code.** `matches`: every place in the code that its document links is there. `differs`: some
+are not. `not_checked`: nobody looked yet, or it links none. `not_written`: it has no document. A part counts what its
+pieces have.
+
+**What is beside it.** The decisions of the project's log, each at the parts that it links or that link to it; the designs
+of features, at the parts they link; and what must not be touched, at the parts whose code it is in: an
+[oddity](oddities.md) that is open or decided to stay or to be put right, with why.
+
+**The places are stable.** The service works out where each box stands: people at the top, what runs in the middle from
+the left to the right as the arrows go, stores and systems of others at the bottom. The same documents give the same
+places, and another name does not move a box.
+
+**Who sees it:** everybody who can read the project's documents. A project's designs are open to all its members, so there
+is no box that one of them may see and another may not. A guest of the project sees it too; somebody who was let in to
+single documents only does not.
+
+### Update from the code
+
+`POST …/design-map/from-code` reads what the connected repositories start and suggests what the map does not have. No
+model is asked: it goes by rules, and the same code gives the same parts.
+
+- **It reads** compose files, Kubernetes manifests (a Helm template is none yet), Procfiles, the manifests of packages
+  and modules, and environment files that are written to be copied (`.env.example`). At most 300 files a repository, the ones
+  nearest its root first, of at most 256 KB each. Never an environment file with real values, and no other file of the code.
+- **A part** is what starts: a service of a compose file or a manifest, or a folder with a framework for pages or a server.
+  Stores and systems of others come from images, libraries and the names of settings. A package that two parts or more
+  use is a piece. Tests, examples, migrations and tools for watching are left out: rather one part too few than one that is
+  wrong.
+- **Each part is a suggestion of its own**, in the overview's section for its kind, so that somebody takes one and leaves
+  another. Its note names the files that show it. A part that is described already gets the arrows, the folder and the
+  kind that its block or document does not say, and what people wrote in the block stays as it is. Nothing is on the map
+  before somebody accepts it, and nothing is removed.
+- **What was answered stays answered.** A suggestion that waits is not made twice, and a part that somebody rejected does
+  not come back.
+- **A repository that cannot be read** is named in the answer, with why, and the parts of the others are suggested.
+- A project without an overview gets an empty one from the template, if the person may create documents.
+- It takes the right to suggest (`document.suggest`). At most 40 suggestions a request, then `more` is true; 6 requests a
+  minute per person.
 
 ## Integrations
 
@@ -597,4 +684,5 @@ parts the code already builds with their files and proposes work items only for 
   64 characters, a text of at most 2,000, 100 entries in a list and 200 fields in a model. The registry keeps the first
   200 blocks of each document and lists at most 5,000 blocks a project. A block names the first 20 components that use
   it.
+- The map: 1,000 boxes and 5,000 arrows (then `truncated` is true), 500 decisions, marks and designs of features each.
 - 50 design categories a project; a name of at most 60 characters and a starting text of at most 20,000.

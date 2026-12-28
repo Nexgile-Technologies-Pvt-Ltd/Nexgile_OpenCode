@@ -1,0 +1,239 @@
+/**
+ * MAP-1: the map made from what designs say: the shop of the plan's picture, how each scope and block becomes a box, which part a
+ * piece is in, names that are one, circles, what is not written yet, states, decisions and marks, and one level of it.
+ */
+import { describe, expect, test } from 'bun:test'
+import { COMPONENT_PART_KINDS, DesignMap } from '@nexgile/platform-client'
+import { PART_KINDS } from '@nexgile/spec-model/design-blocks'
+import { buildMap, kindOfWords, levelOf, nameKey, placeOfText } from '../build.ts'
+import { documentId, inputOf, SHOP, type ShopDocument } from './shop.ts'
+
+const mapOf = (docs: readonly ShopDocument[], more?: Parameters<typeof inputOf>[1]) => buildMap(inputOf(docs, more))
+const system = (docs: readonly ShopDocument[], more?: Parameters<typeof inputOf>[1]) => DesignMap.parse(levelOf(mapOf(docs, more), 'system'))
+const doc = (title: string, scope: ShopDocument['scope'], ...text: string[]): ShopDocument => ({ title, name: title.toLowerCase().replace(/[^a-z0-9]+/g, '-'), scope, text: text.join('\n\n') })
+const block = (...lines: string[]) => ['```component', ...lines, '```'].join('\n')
+/** Boxes and arrows by name, as one reads the picture. */
+const read = (map: DesignMap) => {
+  const names = new Map(map.boxes.map((b) => [b.id, b.name]))
+  return {
+    boxes: map.boxes.map((b) => [b.name, b.kind, b.parent === null ? null : names.get(b.parent), b.line]),
+    arrows: map.arrows.map((a) => [names.get(a.from), names.get(a.to), a.word]).sort((a, b) => String(a).localeCompare(String(b))),
+  }
+}
+
+test('the API knows the kinds that a block can say', () => {
+  expect([...COMPONENT_PART_KINDS]).toEqual([...PART_KINDS])
+})
+
+test('a piece that the overview names, for several parts, says so; a service it stays where a document says it is one', () => {
+  const uses = (name: string) => doc(name, 'service', `${name} works.`, block(`name: ${name}`, 'depends_on: [Money]'))
+  const map = system([doc('System', 'overview', block('name: Money', 'kind: piece', 'responsibility: Counts in cents')), uses('Shop'), uses('Pay')])
+  expect(map.boxes.find((b) => b.name === 'Money')).toMatchObject({ kind: 'piece', level: 'piece', parent: null, usedBy: 2 })
+  expect(system([doc('Letters', 'service', 'Sends.', block('name: Letters', 'kind: piece'))]).boxes).toMatchObject([{ kind: 'service', level: 'part' }])
+})
+
+describe('the shop of the picture', () => {
+  const shop = system(SHOP)
+  test('has its boxes, each with its kind, line and part, and its arrows', () => {
+    const { boxes, arrows } = read(shop)
+    expect(boxes).toEqual([
+      ['Customer', 'person', null, 'Phone or laptop'],
+      ['Baskets and orders', 'store', null, 'PostgreSQL'],
+      ['CardProvider', 'outside', null, 'Outside our company'],
+      ['Web shop', 'application', null, 'Pages of the shop'],
+      ['Checkout service', 'service', null, 'Basket, prices and orders'],
+      ['Basket merge', 'piece', 'Checkout service', 'Joins two baskets at sign-in'],
+      ['Price check', 'piece', 'Checkout service', "Compares with today's price"],
+      ['Orders', 'piece', 'Checkout service', 'Makes the order once'],
+      ['Clearing job', 'job', 'Checkout service', 'Removes old baskets every night'],
+      ['Payment gateway', 'service', null, 'Takes the money'],
+    ])
+    expect(arrows).toEqual([
+      ['Checkout service', 'Baskets and orders', null],
+      ['Checkout service', 'CardProvider', null],
+      ['Checkout service', 'Payment gateway', 'takes the money'],
+      ['Customer', 'Web shop', null],
+      ['Payment gateway', 'CardProvider', null],
+      ['Web shop', 'Checkout service', null],
+    ])
+  })
+  test('stands as in the picture: the customer over the shop, the store under the checkout, the provider under the gateway', () => {
+    const at = Object.fromEntries(shop.boxes.filter((b) => b.parent === null).map((b) => [b.name, `${b.place.column} ${b.place.band} ${b.place.row}`]))
+    expect(at).toEqual({ Customer: '0 top 0', 'Web shop': '0 middle 0', 'Checkout service': '1 middle 0', 'Baskets and orders': '1 bottom 0', 'Payment gateway': '2 middle 0', CardProvider: '2 bottom 0' })
+  })
+  test('every box has a document, and the decision names its part', () => {
+    expect(shop.boxes.filter((b) => b.documents.length === 0)).toEqual([])
+    expect(shop.documents.map((d) => d.title)).toEqual(['Whole system'])
+    expect(shop.decisions).toMatchObject([{ document: { title: 'One basket per customer' }, status: 'Accepted', date: '2026-11-02', boxes: [documentId('checkout-service')] }])
+  })
+  test('a part shows its pieces with the arrows between them, and the parts it has to do with', () => {
+    const map = levelOf(mapOf(SHOP), documentId('checkout-service'))!
+    const { boxes, arrows } = read(DesignMap.parse(map))
+    expect(boxes.map(([name, , at]) => [name, at])).toEqual([
+      ['Baskets and orders', null],
+      ['CardProvider', null],
+      ['Web shop', null],
+      ['Checkout service', null],
+      ['Basket merge', 'Checkout service'],
+      ['Price check', 'Checkout service'],
+      ['Orders', 'Checkout service'],
+      ['Clearing job', 'Checkout service'],
+      ['Payment gateway', null],
+    ])
+    expect(arrows).toEqual([
+      ['Checkout service', 'Payment gateway', 'takes the money'],
+      ['Clearing job', 'Baskets and orders', null],
+      ['Orders', 'Baskets and orders', null],
+      ['Orders', 'CardProvider', null],
+      ['Web shop', 'Checkout service', null],
+    ])
+    expect(map.documents.map((d) => d.title)).toEqual(['Checkout service'])
+  })
+  test('a piece, and a name nobody has, are no level', () => {
+    expect(levelOf(mapOf(SHOP), documentId('clearing-job'))).toBeNull()
+    expect(levelOf(mapOf(SHOP), 'nothing')).toBeNull()
+  })
+  test('another title in the document is another name on the map, on the same box', () => {
+    const renamed = SHOP.map((d) => (d.name === 'payment-gateway' ? { ...d, title: 'Till' } : d))
+    const box = system(renamed).boxes.find((b) => b.id === documentId('payment-gateway'))!
+    expect(box.name).toBe('Till')
+    expect(read(system(renamed)).arrows).toContainEqual(['Checkout service', 'Till', 'takes the money'])
+  })
+})
+
+describe('what is written becomes a box', () => {
+  test('0 designs: nothing', () => {
+    expect(system([])).toEqual({ level: 'system', documents: [], boxes: [], arrows: [], decisions: [], marks: [], features: [], others: [], truncated: false })
+  })
+  test('names are compared by their letters: a block in the overview is the document of that name', () => {
+    expect(nameKey('Checkout-Service')).toBe(nameKey('CheckoutService'))
+    expect(nameKey('—')).toBe('—')
+    const map = system([doc('System', 'overview', block('name: CheckoutService', 'kind: service', 'responsibility: What the overview says', 'depends_on: [Ledger]')), doc('Checkout service', 'service', '_A hint._')])
+    expect(read(map).boxes).toEqual([
+      ['Checkout service', 'service', null, null],
+      ['Ledger', 'service', null, null],
+    ])
+    expect(map.boxes[0]!.documents.map((d) => d.title)).toEqual(['Checkout service', 'System'])
+  })
+  test('the text of the document is its line, and its own block says it better', () => {
+    expect(system([doc('A', 'service', 'The text.')]).boxes[0]!.line).toBe('The text')
+    expect(system([doc('A', 'service', 'The text.', block('name: A', 'responsibility: The block'))]).boxes[0]!.line).toBe('The block')
+  })
+  test('one block with a kind in a part document is the part, whatever its name; a store in it is a part of its own', () => {
+    expect(read(system([doc('Nightly clearing', 'service', 'Clears.', block('name: Clearing', 'kind: job'))])).boxes).toEqual([['Nightly clearing', 'job', null, 'Clears']])
+    expect(read(system([doc('Checkout', 'service', 'Sells.', block('name: OrdersDb', 'kind: store'))])).boxes).toEqual([
+      ['Checkout', 'service', null, 'Sells'],
+      ['OrdersDb', 'store', null, null],
+    ])
+  })
+  test("an overview's table names parts that are not written yet; a row with a link is the document", () => {
+    const map = system([doc('System', 'overview', '## Services', '| Service | Responsibility | Technology |\n|---|---|---|\n| Web portal | Pages. | React |\n| Billing | Bills. | Go |\n| [Till](design-checkout.md) | Sells. | |'), doc('Checkout', 'service', '')])
+    expect(map.boxes.map((b) => [b.name, b.kind, b.state, b.line])).toEqual([
+      ['Web portal', 'application', 'not_written', 'Pages'],
+      ['Billing', 'service', 'not_written', 'Bills'],
+      ['Checkout', 'service', 'not_checked', 'Sells'],
+    ])
+  })
+  test('a name in depends_on that nobody describes is a box that is not written yet; a sentence is none', () => {
+    const map = system([doc('A', 'service', block('name: A', 'depends_on:', '  - Ledger: writes it', '  - OrdersDb', `  - ${'a long sentence '.repeat(6)}`))])
+    expect(map.boxes.map((b) => [b.name, b.kind, b.state, b.documents.length])).toEqual([
+      ['A', 'service', 'not_checked', 1],
+      ['Ledger', 'service', 'not_written', 0],
+      ['OrdersDb', 'store', 'not_written', 0],
+    ])
+    expect(read(map).arrows).toEqual([
+      ['A', 'Ledger', 'writes it'],
+      ['A', 'OrdersDb', null],
+    ])
+  })
+  test('what a part is by its words', () => {
+    expect(['Orders database', 'OrdersDb', 'Redis', 'Mail queue', 'Nightly job', 'EmailWorker', 'Web shop', 'Customer portal', 'Checkout', 'Restore service'].map((w) => kindOfWords(w))).toEqual(['store', 'store', 'store', 'store', 'job', 'job', 'application', 'application', 'service', 'service'])
+  })
+  test('names in Arabic and Chinese, and one of 200 characters', () => {
+    const map = system([doc('خدمة الدفع', 'service', 'تأخذ المال.'), { ...doc('結帳', 'service', ''), name: 'b' }, { ...doc('x'.repeat(200), 'service', ''), name: 'c' }].map((d, i) => ({ ...d, name: `d${i}` })))
+    expect(map.boxes.map((b) => b.name)).toEqual(['خدمة الدفع', '結帳', 'x'.repeat(200)])
+  })
+})
+
+describe('the part a piece is in', () => {
+  const inPart = (docs: ShopDocument[], name: string) => {
+    const map = system(docs)
+    const box = map.boxes.find((b) => b.name === name)!
+    return box.parent === null ? null : map.boxes.find((b) => b.id === box.parent)!.name
+  }
+  test('is the one its block names, by its name or title, also through another piece', () => {
+    expect(inPart([doc('Till', 'service'), doc('Shop', 'service', block('name: Rounding', 'part_of: till'))], 'Rounding')).toBe('Till')
+    expect(inPart([doc('Till', 'service', block('name: Prices')), doc('Rounding', 'module', block('name: Rounding', 'part_of: Prices'))], 'Rounding')).toBe('Till')
+    expect(inPart([doc('Rounding', 'module', block('name: Rounding', 'part_of: Nobody'))], 'Rounding')).toBe('Nobody')
+  })
+  test('naming itself, or two that name each other, leaves them without one', () => {
+    expect(inPart([doc('Rounding', 'module', block('name: Rounding', 'part_of: Rounding'))], 'Rounding')).toBeNull()
+    expect(inPart([doc('A', 'module', block('name: A', 'part_of: B')), doc('B', 'module', block('name: B', 'part_of: A'))], 'A')).toBeNull()
+  })
+  test('is the only part that a link ties it to, then the one whose code it is in, then the only one that uses it', () => {
+    const module = doc('Rounding', 'module', '[code](services/till/src/rounding.ts)')
+    expect(inPart([doc('Till', 'service', 'See [rounding](design-rounding.md).'), module], 'Rounding')).toBe('Till')
+    expect(inPart([doc('Till', 'service', '[code](services/till/)'), doc('Web', 'service', '[code](apps/web/)'), module], 'Rounding')).toBe('Till')
+    expect(inPart([doc('Till', 'service', block('name: Till', 'depends_on: [Rounding]')), doc('Rounding', 'module')], 'Rounding')).toBe('Till')
+  })
+  test('is none for a piece that several use: it is shared, and says by how many', () => {
+    const parts = Array.from({ length: 12 }, (_, i) => doc(`Part ${i}`, 'service', block(`name: Part${i}`, 'depends_on: [Rounding]')))
+    const map = system([...parts, doc('Rounding', 'module')])
+    expect(map.boxes.find((b) => b.name === 'Rounding')).toMatchObject({ parent: null, usedBy: 12 })
+    expect(map.arrows).toHaveLength(12)
+  })
+  test('a piece of a piece comes home with it', () => {
+    expect(inPart([doc('Till', 'service', block('name: Till', 'depends_on: [Prices]')), doc('Prices', 'module', block('name: Prices', 'depends_on: [Rounding]')), doc('Rounding', 'module')], 'Rounding')).toBe('Till')
+  })
+})
+
+describe('circles, doubles and states', () => {
+  test('parts that call each other have both arrows, and each its place', () => {
+    const map = system([doc('A', 'service', block('name: A', 'depends_on: [B]')), doc('B', 'service', block('name: B', 'depends_on: [C]')), doc('C', 'service', block('name: C', 'depends_on: [A, C]'))])
+    expect(read(map).arrows).toEqual([
+      ['A', 'B', null],
+      ['B', 'C', null],
+      ['C', 'A', null],
+    ])
+    expect(new Set(map.boxes.map((b) => JSON.stringify(b.place))).size).toBe(3)
+  })
+  test('the same arrow twice is one, with the words of whoever wrote some', () => {
+    const map = system([doc('A', 'service', block('name: A', 'depends_on: [B]'), '## Depends on', '- [B](design-b.md): sends the bill'), doc('B', 'service')])
+    expect(read(map).arrows).toEqual([['A', 'B', 'sends the bill']])
+  })
+  test('"Used by" is an arrow the other way round', () => {
+    expect(read(system([doc('A', 'service', '## Used by', '- [B](design-b.md)'), doc('B', 'service')])).arrows).toEqual([['B', 'A', null]])
+  })
+  test('the state is what the last look at the code found, and a part has what its pieces have', () => {
+    const states = (code: Record<string, 'ok' | 'missing' | 'unchecked'>) => Object.fromEntries(system(SHOP, { code }).boxes.map((b) => [b.name, [b.state, b.differences]]))
+    expect(states({})).toMatchObject({ 'Web shop': ['matches', 0], 'Checkout service': ['matches', 0], 'Baskets and orders': ['not_checked', 0] })
+    expect(states({ 'services/checkout/src/clearing.ts': 'missing' })).toMatchObject({ 'Clearing job': ['differs', 1], 'Checkout service': ['differs', 1], 'Payment gateway': ['matches', 0] })
+    expect(states({ 'services/payments/': 'unchecked' })).toMatchObject({ 'Payment gateway': ['not_checked', 0] })
+  })
+})
+
+describe('"do not touch"', () => {
+  const at = (path: string, repository: string | null = null) => {
+    const point = { pointId: documentId('one-basket'), number: 7, title: 'Runs at 03:10, not at midnight', why: 'The price list is loaded at midnight.', verdict: 'keep' as const, by: 'Adam Admin', at: new Date(Date.UTC(2026, 10, 14)), places: [{ repository, path }] }
+    const map = system(SHOP, { points: [point] })
+    return map.marks[0]!.boxes.map((id) => map.boxes.find((b) => b.id === id)!.name)
+  }
+  test('stands at the piece whose code it is in, else at the part, else at none', () => {
+    expect(at('services/checkout/src/clearing.ts')).toEqual(['Clearing job'])
+    expect(at('services/checkout/src/orders.ts')).toEqual(['Checkout service'])
+    expect(at('services/checkout-old/x.ts')).toEqual([])
+    expect(at('services/checkout/src/clearing.ts', 'acme/another')).toEqual([])
+  })
+  test('a part shows only its own, the system every one', () => {
+    const point = { pointId: documentId('one-basket'), number: 7, title: 't', why: null, verdict: null, by: null, at: new Date(), places: [{ repository: null, path: 'apps/web/src/pages/a.tsx' }] }
+    const map = mapOf(SHOP, { points: [point] })
+    expect(levelOf(map, documentId('payment-gateway'))!.marks).toEqual([])
+    expect(levelOf(map, documentId('web-shop'))!.marks).toHaveLength(1)
+  })
+})
+
+test('a place in the code as a block writes it', () => {
+  expect(placeOfText('./services/checkout/', 'acme/shop')).toEqual({ repository: 'acme/shop', path: 'services/checkout' })
+  expect(placeOfText('acme/old//src/**', 'acme/shop')).toEqual({ repository: 'acme/old', path: 'src' })
+  expect(placeOfText('.', null)).toEqual({ repository: null, path: '' })
+})

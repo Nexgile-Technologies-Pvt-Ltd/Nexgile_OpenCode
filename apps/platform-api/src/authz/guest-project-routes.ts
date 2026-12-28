@@ -33,6 +33,7 @@ const MORE = [
   'specs.features.setForSpec',
   'specs.features.connected',
   'specs.connections.get',
+  'specs.designMap.get',
   'specs.features.move',
   'specs.featureRules.list',
   'specs.versions.timeline',

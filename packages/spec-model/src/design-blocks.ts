@@ -47,6 +47,23 @@
  * that holds something like a credential is not read where the caller can check for one (`options.secrets`), and the
  * contact is a role, not a person's address or number.
  *
+ * MAP-1: a component can also say what it is on the map of the system (docs/specs/design-documents.md#the-map-of-the-system):
+ *
+ * ```component
+ * name: CheckoutService
+ * title: Checkout service
+ * kind: service
+ * responsibility: Basket, prices and orders
+ * code: services/checkout
+ * depends_on:
+ *   - OrdersDb
+ *   - PaymentGateway: takes the money
+ * ```
+ *
+ * `title` is the name people use, with spaces; `kind` makes it a part that runs (`PART_KINDS`), without it the component is a
+ * piece (in the overview, a service: a piece that several parts share says `kind: piece` there); `part_of` names the part a piece belongs to; `code` the folders and files it is in; and an entry of `depends_on`
+ * may say in a word or two what for. All of them may be left out, and a block without them reads as before.
+ *
  * `parseDesignBlock` reads one block and says what is wrong with it, by code (the editor shows the error under the
  * card, as it does a Mermaid error) with the line of the block it is on. The fence's text is never changed: a block
  * with an error is stored exactly as typed. `designBlocksOfMarkdown` finds the blocks of a document (outside other
@@ -72,6 +89,10 @@ export const DESIGN_BLOCK_LIMITS = {
   listItems: 100,
   /** Fields of one model. */
   fields: 200,
+  /** Characters of a component's `title` and `part_of` (MAP-1). */
+  titleChars: 80,
+  /** Characters of the words that say what a component depends on another for (MAP-1). */
+  wordChars: 80,
   /** Characters of an integration's `sign_in`: the kind of sign-in, one short line. */
   signInChars: 200,
   /** Blocks of one document the registry indexes (the rest are still shown and checked in the editor). */
@@ -89,13 +110,29 @@ export function designBlockNameKey(name: string): string {
   return name.normalize('NFC').toLowerCase();
 }
 
+/** MAP-1: what a part of the system is: somebody who uses it, what runs by itself, keeps data, or belongs to others; or a piece of a part. */
+export const PART_KINDS = ['person', 'application', 'service', 'job', 'store', 'outside', 'piece'] as const;
+export type PartKind = (typeof PART_KINDS)[number];
+
 export interface ComponentBlock {
   kind: 'component';
   name: string;
   responsibility: string | null;
   interfaces: string[];
+  /** The names it depends on, also those that say what for (`dependsFor`). */
   dependsOn: string[];
   owner: string | null;
+  // MAP-1: only there when the block says them, so that a block without them is stored and read as it was
+  /** The name people use, with spaces. */
+  title?: string;
+  /** What it is as a part that runs; not there for a piece. */
+  part?: PartKind;
+  /** The part it belongs to, by name or title. */
+  partOf?: string;
+  /** The folders and files it is in: a path of the document's repository, or `owner/name//path`. */
+  code?: string[];
+  /** What it depends on some of `dependsOn` for. */
+  dependsFor?: Array<{ on: string; word: string }>;
 }
 
 export interface ModelField {
@@ -213,6 +250,8 @@ export const DESIGN_BLOCK_ERROR_CODES = [
   'fieldNotMapping',
   /** A model's field name given twice (`index`). */
   'fieldTwice',
+  /** MAP-1: a component's `kind` that is not one of `PART_KINDS`. */
+  'partKind',
   /** An alias (`*x`): not allowed. */
   'alias',
   /** A block over `DESIGN_BLOCK_LIMITS.sourceChars`: not read. */
@@ -239,6 +278,8 @@ export interface DesignBlockError {
   index?: number;
   /** The YAML parser's words (`yaml`), or what the text looks like (`secret`). */
   message?: string;
+  /** `tooLong`: how long it may be, where that is not `DESIGN_BLOCK_LIMITS.textChars`. */
+  max?: number;
 }
 
 export type DesignBlockParse =
@@ -253,7 +294,7 @@ export function designBlockKindOf(info: string | null | undefined): DesignBlockK
 }
 
 const KEYS: Record<DesignBlockKind, readonly string[]> = {
-  component: ['name', 'responsibility', 'interfaces', 'depends_on', 'owner'],
+  component: ['name', 'title', 'kind', 'part_of', 'responsibility', 'interfaces', 'depends_on', 'owner', 'code'],
   model: ['name', 'fields'],
   integration: ['name', ...INTEGRATION_QUESTIONS, 'found'],
 };
@@ -343,13 +384,14 @@ export function parseDesignBlock(kind: DesignBlockKind, source: string, options:
     }
     const trimmed = value.trim();
     if (trimmed.length > max) {
-      errors.push({ code: 'tooLong', line: lineOf(pair.value as YamlNode), field });
+      errors.push({ code: 'tooLong', line: lineOf(pair.value as YamlNode), field, ...(max === DESIGN_BLOCK_LIMITS.textChars ? {} : { max }) });
       return null;
     }
     return trimmed === '' ? null : trimmed;
   };
 
-  const list = (field: string): string[] => {
+  /** `words`: takes `- Name: what for` too, one name with a few words, and keeps the words there. */
+  const list = (field: string, words?: Array<{ on: string; word: string }>): string[] => {
     const pair = pairs.get(field);
     if (!pair || !noAlias(pair.value)) return [];
     if (isScalar(pair.value) && pair.value.value === null) return [];
@@ -369,16 +411,30 @@ export function parseDesignBlock(kind: DesignBlockKind, source: string, options:
     const out: string[] = [];
     for (const item of pair.value.items) {
       if (!noAlias(item)) continue;
-      const value = scalarText(item);
+      let value = scalarText(item);
+      let word: string | null = null;
+      if (words && isMap(item) && item.items.length === 1 && noAlias(item.items[0]!.value)) {
+        value = scalarText(item.items[0]!.key);
+        word = item.items[0]!.value === null ? '' : scalarText(item.items[0]!.value);
+        // `- Ledger:` with nothing after it is the name alone
+        if (word === null && isScalar(item.items[0]!.value) && item.items[0]!.value.value === null) word = '';
+        if (word === null) value = null;
+      }
       if (value === null) {
         errors.push({ code: 'notText', line: lineOf(item as YamlNode), field });
+        continue;
+      }
+      if (word !== null && word.trim().length > DESIGN_BLOCK_LIMITS.wordChars) {
+        errors.push({ code: 'tooLong', line: lineOf(item as YamlNode), field, max: DESIGN_BLOCK_LIMITS.wordChars });
         continue;
       }
       if (value.trim().length > DESIGN_BLOCK_LIMITS.textChars) {
         errors.push({ code: 'tooLong', line: lineOf(item as YamlNode), field });
         continue;
       }
-      if (value.trim()) out.push(value.trim());
+      if (!value.trim()) continue;
+      out.push(value.trim());
+      if (words && word?.trim()) words.push({ on: value.trim(), word: word.trim() });
     }
     return out;
   };
@@ -392,9 +448,28 @@ export function parseDesignBlock(kind: DesignBlockKind, source: string, options:
   if (kind === 'component') {
     const responsibility = text('responsibility');
     const interfaces = list('interfaces');
-    const dependsOn = list('depends_on');
+    const dependsFor: Array<{ on: string; word: string }> = [];
+    const dependsOn = list('depends_on', dependsFor);
     const owner = text('owner');
-    block = { kind, name: name ?? '', responsibility, interfaces, dependsOn, owner };
+    const title = text('title', false, DESIGN_BLOCK_LIMITS.titleChars);
+    const said = text('kind');
+    const part = PART_KINDS.find((k) => k === said?.toLowerCase());
+    if (said !== null && part === undefined) errors.push({ code: 'partKind', line: lineOf(pairs.get('kind')?.value as YamlNode), field: 'kind' });
+    const partOf = text('part_of', false, DESIGN_BLOCK_LIMITS.titleChars);
+    const code = list('code');
+    block = {
+      kind,
+      name: name ?? '',
+      responsibility,
+      interfaces,
+      dependsOn,
+      owner,
+      ...(title !== null ? { title } : {}),
+      ...(part ? { part } : {}),
+      ...(partOf !== null ? { partOf } : {}),
+      ...(code.length > 0 ? { code } : {}),
+      ...(dependsFor.length > 0 ? { dependsFor } : {}),
+    };
   } else if (kind === 'integration') {
     const contact = text('contact');
     if (contact !== null && PRIVATE_CONTACT.test(contact)) errors.push({ code: 'contactPrivate', line: lineOf(pairs.get('contact')?.value as YamlNode), field: 'contact' });

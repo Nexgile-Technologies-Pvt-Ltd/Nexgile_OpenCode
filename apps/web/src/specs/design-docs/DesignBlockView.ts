@@ -17,11 +17,11 @@
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorView, NodeView, ViewMutationRecord } from '@tiptap/pm/view'
-import { DESIGN_BLOCK_LIMITS, designBlockKindOf, designBlockNameKey, integrationMissing, parseDesignBlock, type DesignBlockError, type DesignBlockKind, type DesignBlockParse, type IntegrationQuestion } from '@nexgile/spec-model/design-blocks'
+import { DESIGN_BLOCK_LIMITS, PART_KINDS, designBlockKindOf, designBlockNameKey, integrationMissing, parseDesignBlock, type DesignBlockError, type DesignBlockKind, type DesignBlockParse, type IntegrationQuestion } from '@nexgile/spec-model/design-blocks'
 import { formatNumber } from '../../format'
 import { credentialsInSheet } from '@nexgile/shared/artifacts/secret-patterns'
 import { INTEGRATION_QUESTION_KEYS, integrationRows } from './integration-model'
-import { BLOCK_ERROR_KEYS, BLOCK_KIND_KEYS } from './links-model'
+import { BLOCK_ERROR_KEYS, BLOCK_KIND_KEYS, componentPlaceRows } from './links-model'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -103,10 +103,10 @@ export const isDesignBlockFence = (node: ProseMirrorNode): boolean => designBloc
 export function blockErrorText(error: DesignBlockError & { kind?: DesignBlockKind }, t: Translate): string {
   const max =
     error.code === 'tooLarge' ? DESIGN_BLOCK_LIMITS.sourceChars
-    : error.code === 'tooLong' ? (error.field === 'sign_in' ? DESIGN_BLOCK_LIMITS.signInChars : DESIGN_BLOCK_LIMITS.textChars)
+    : error.code === 'tooLong' ? (error.max ?? DESIGN_BLOCK_LIMITS.textChars)
     : error.code === 'tooMany' ? (error.field === 'fields' ? DESIGN_BLOCK_LIMITS.fields : DESIGN_BLOCK_LIMITS.listItems)
     : DESIGN_BLOCK_LIMITS.nameChars
-  const values = { field: error.field ?? '', message: (error.message ?? '').slice(0, 300), max: formatNumber(max) }
+  const values = { field: error.field ?? '', message: (error.message ?? '').slice(0, 300), max: formatNumber(max), kinds: PART_KINDS.join(', ') }
   let text = t(BLOCK_ERROR_KEYS[error.code], values)
   if (error.index) text = t(error.kind === 'integration' ? 'specs.designDocs.blocks.inEntry' : 'specs.designDocs.blocks.inField', { index: error.index, text })
   return error.line ? t('specs.designDocs.blocks.atLine', { line: error.line, text }) : text
@@ -231,7 +231,8 @@ export class DesignBlockView implements NodeView {
     this.title.replaceChildren(this.key && this.name ? this.nameLink(this.name, 'data-design-block-link') : document.createTextNode(this.name ?? this.t('specs.designDocs.blocks.noName')))
     for (const li of this.dependencies) {
       const name = li.dataset.designBlockDependsOn!
-      li.replaceChildren(this.names.count(designBlockNameKey(name)) > 0 ? this.nameLink(name, 'data-design-block-dependency') : document.createTextNode(name))
+      const word = li.dataset.designBlockDependsFor
+      li.replaceChildren(this.names.count(designBlockNameKey(name)) > 0 ? this.nameLink(name, 'data-design-block-dependency') : document.createTextNode(name), ...(word === undefined ? [] : [document.createTextNode(`: ${word}`)]))
     }
     const users = this.key === null ? [] : this.names.usersOf(this.key)
     this.usedBy.hidden = users.length === 0
@@ -275,11 +276,17 @@ export class DesignBlockView implements NodeView {
       return dd
     }
     if (block.kind === 'component') {
+      for (const row of componentPlaceRows(block, this.t)) item(row.labelKey, row.value)
       item('specs.designDocs.blocks.responsibility', block.responsibility ?? '')
       item('specs.designDocs.blocks.interfaces', block.interfaces)
       const dependsOn = item('specs.designDocs.blocks.dependsOn', block.dependsOn)
       this.dependencies = [...(dependsOn?.querySelectorAll('li') ?? [])]
-      this.dependencies.forEach((li, i) => (li.dataset.designBlockDependsOn = block.dependsOn[i]!))
+      this.dependencies.forEach((li, i) => {
+        li.dataset.designBlockDependsOn = block.dependsOn[i]!
+        const word = block.dependsFor?.find(d => d.on === block.dependsOn[i])?.word
+        if (word !== undefined) li.dataset.designBlockDependsFor = word
+      })
+      item('specs.designDocs.blocks.code', block.code ?? [])
       item('specs.designDocs.blocks.owner', block.owner ?? '')
       const dl = document.createElement('dl')
       dl.append(...rows)

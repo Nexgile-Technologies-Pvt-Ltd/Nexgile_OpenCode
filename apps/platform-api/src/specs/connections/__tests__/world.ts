@@ -46,8 +46,8 @@ export const CRITERIA = {
 export const requirements = (one: readonly string[] = [CRITERIA.a, CRITERIA.b], two: readonly string[] = [CRITERIA.c]) =>
   `# Requirements: Returns\n\n## Introduction\n\nWords.\n\n## Requirements\n\n### Requirement 1: Ask for a return\n\n**User Story:** As a buyer, I want to send something back.\n\n#### Acceptance Criteria\n\n${one.map((t, i) => `${i + 1}. ${t}`).join('\n')}\n\n### Requirement 2: Pay it back\n\n#### Acceptance Criteria\n\n${two.map((t, i) => `${i + 1}. ${t}`).join('\n')}\n`
 
-export async function connectionsWorld(name: string) {
-  const w: OrgsWorld = await orgsWorld()
+export async function connectionsWorld(name: string, options: Parameters<typeof orgsWorld>[0] = {}) {
+  const w: OrgsWorld = await orgsWorld(options)
   const c: TwoOrgContext = await twoOrgs(w, name)
   const A = c.orgA.id
   const P = { owner: c.members.A.owner, outsider: c.members.B.owner } as Record<Who, Person>

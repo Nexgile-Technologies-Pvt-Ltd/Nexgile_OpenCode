@@ -1,0 +1,93 @@
+/**
+ * MAP-1: the text of a ```component block, written by a program: a new one ("Update from the code", the forms of the map),
+ * and an existing one with something added. What people wrote in a block stays as they wrote it: only the lines that change
+ * are written again.
+ */
+import { isMap, isScalar, isSeq, parseDocument, Document, type YAMLSeq } from 'yaml';
+import { DESIGN_BLOCK_LIMITS, designBlockNameKey, parseDesignBlock, type PartKind } from './design-blocks.ts';
+
+/** What a component depends on, and what for. */
+export interface ComponentUse {
+  on: string;
+  word?: string | null;
+}
+
+export interface NewComponent {
+  name: string;
+  title?: string | null;
+  part?: PartKind | null;
+  partOf?: string | null;
+  responsibility?: string | null;
+  code?: readonly string[];
+  dependsOn?: readonly ComponentUse[];
+}
+
+const WRITE = { lineWidth: 0, flowCollectionPadding: false } as const;
+
+/**
+ * A component's name made from what people call it: `Payment gateway` is `PaymentGateway`. Null when no letter is left to
+ * begin with, as in a name of signs only.
+ */
+export function componentNameOf(title: string): string | null {
+  const words = title.normalize('NFC').split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w !== '');
+  // combining marks are no letters of a name (`DESIGN_BLOCK_NAME_PATTERN`)
+  const joined = words.map((w) => [...w][0]!.toUpperCase() + [...w].slice(1).join('')).join('').replace(/\p{M}/gu, '');
+  const name = [...joined.replace(/^[^\p{L}]+/u, '')].slice(0, DESIGN_BLOCK_LIMITS.nameChars).join('');
+  return name === '' ? null : name;
+}
+
+const useItem = (use: ComponentUse): string | Record<string, string> => (use.word ? { [use.on]: use.word } : use.on);
+
+/** The YAML of a new block. */
+export function componentSource(c: NewComponent): string {
+  const value: Record<string, unknown> = { name: c.name };
+  if (c.title && c.title !== c.name) value.title = c.title;
+  if (c.part) value.kind = c.part;
+  if (c.partOf) value.part_of = c.partOf;
+  if (c.responsibility) value.responsibility = c.responsibility;
+  if (c.code && c.code.length > 0) value.code = c.code.length === 1 ? c.code[0] : [...c.code];
+  if (c.dependsOn && c.dependsOn.length > 0) value.depends_on = c.dependsOn.map(useItem);
+  return new Document(value).toString(WRITE).trimEnd();
+}
+
+/**
+ * A block's YAML with more in it: what it depends on, the places of its code, and its kind where it says none. Null when the
+ * block does not read, or when all of it is there already.
+ */
+export function addToComponentSource(source: string, add: { part?: PartKind | null; code?: readonly string[]; dependsOn?: readonly ComponentUse[] }): string | null {
+  const read = parseDesignBlock('component', source);
+  if (!read.ok || read.block.kind !== 'component') return null;
+  const block = read.block;
+  const doc = parseDocument(source, { version: '1.2', schema: 'core' });
+  if (!isMap(doc.contents)) return null;
+  const has = new Set(block.dependsOn.map((d) => designBlockNameKey(d)));
+  const uses = (add.dependsOn ?? []).filter((u) => !has.has(designBlockNameKey(u.on)));
+  const code = (add.code ?? []).filter((p) => !(block.code ?? []).includes(p));
+  let changed = false;
+  /** The list at `key`, made from the one value or from nothing. */
+  const listAt = (key: string): YAMLSeq => {
+    const at = doc.get(key, true) as unknown;
+    if (isSeq(at)) return at;
+    const one = isScalar(at) && at.value !== null ? [at.value] : [];
+    doc.set(key, doc.createNode(one));
+    return doc.get(key, true) as unknown as YAMLSeq;
+  };
+  if (add.part && !block.part) {
+    doc.set('kind', add.part);
+    changed = true;
+  }
+  if (code.length > 0) {
+    const list = listAt('code');
+    for (const path of code) list.add(doc.createNode(path));
+    changed = true;
+  }
+  if (uses.length > 0) {
+    const list = listAt('depends_on');
+    for (const use of uses) list.add(doc.createNode(useItem(use)));
+    changed = true;
+  }
+  if (!changed) return null;
+  const out = doc.toString(WRITE).trimEnd();
+  // a block that would no longer read (a list over its limit) is left alone
+  return parseDesignBlock('component', out).ok ? out : null;
+}

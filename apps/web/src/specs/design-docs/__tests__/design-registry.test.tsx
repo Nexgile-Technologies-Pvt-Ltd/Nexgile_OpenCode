@@ -10,7 +10,7 @@ import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { parseSpecMarkdown, serializeSpecDoc, specSchema } from '@nexgile/spec-editor'
 import { parseItemMention } from '@nexgile/spec-editor/mentions'
-import { DESIGN_BLOCK_ERROR_CODES, integrationMissing, parseDesignBlock, type DesignBlockError, type IntegrationBlock } from '@nexgile/spec-model/design-blocks'
+import { DESIGN_BLOCK_ERROR_CODES, DESIGN_BLOCK_LIMITS, PART_KINDS, integrationMissing, parseDesignBlock, type DesignBlockError, type IntegrationBlock } from '@nexgile/spec-model/design-blocks'
 import { INTEGRATION_QUESTIONS, type DesignComponentDefinition, type DesignComponentEntry, type DesignDocumentSummary, type MentionTarget } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { matchSpecsRoute } from '../../paths'
@@ -19,7 +19,7 @@ import { categoryProblem, checkCategory } from '../DesignCategoriesSettings'
 import { DefinitionCard } from '../DesignComponentPage'
 import { categoryGroups, ComponentList, DecisionLog, IntegrationList } from '../DesignPage'
 import { INTEGRATION_LABEL_KEYS, INTEGRATION_QUESTION_KEYS, addressOf, integrationRows, usersByName } from '../integration-model'
-import { BLOCK_ERROR_KEYS } from '../links-model'
+import { BLOCK_ERROR_KEYS, PART_KIND_KEYS } from '../links-model'
 import { componentTriggerPlugin, insertMention, MentionPickerDialog, typedComponentName } from '../MentionPicker'
 import { chipOfTarget, chipText, mentionLink, mentionPath, startsComponentMention, statusKey } from '../mentions-model'
 import { checkNewDesignDoc, newDesignDocBody, refusedField, type NewDesignDocValues } from '../NewDesignDocDialog'
@@ -168,6 +168,17 @@ describe('the cards', () => {
     expect(parsed.ok).toBe(false)
     const texts = parsed.ok ? [] : parsed.errors.map(e => blockErrorText(e, en))
     expect(texts).toEqual(['Line 3: Field 1: The field has no type.', 'Line 6: Field 3: Another field of this model has the same name.'])
+  })
+
+  test('a part of the system: what its block says wrong, each with its own limit (MAP-1)', () => {
+    const say = (yaml: string) => {
+      const parsed = parseDesignBlock('component', yaml)
+      return parsed.ok ? [] : parsed.errors.map(e => blockErrorText(e, en))
+    }
+    expect(say('name: A\nkind: server\n')).toEqual(['Line 2: kind must be one of person, application, service, job, store, outside, piece.'])
+    expect(say(`name: A\ntitle: ${'x'.repeat(DESIGN_BLOCK_LIMITS.titleChars + 1)}\n`)).toEqual([`Line 2: title is longer than ${DESIGN_BLOCK_LIMITS.titleChars} characters.`])
+    expect(say(`name: A\ndepends_on:\n  - B: ${'x'.repeat(DESIGN_BLOCK_LIMITS.wordChars + 1)}\n`)).toEqual([`Line 3: depends_on is longer than ${DESIGN_BLOCK_LIMITS.wordChars} characters.`])
+    expect(say(`name: A\nowner: ${'x'.repeat(2_001)}\n`)).toEqual([`Line 2: owner is longer than ${(2_000).toLocaleString()} characters.`])
   })
 
   test('the names of one editor: a name defined twice, here or in another document, in any case', () => {
@@ -403,5 +414,16 @@ describe('the sheets of outside systems (DSI-3)', () => {
     expect(html.match(/data-component-dependency/g)).toHaveLength(1)
     expect(html).toContain('href="/o/acme/specs/NEX/design/components/CARDWAY"')
     expect(render(<DefinitionCard d={definition} orgSlug="acme" projectKey="NEX" />)).not.toContain('data-component-dependency')
+  })
+
+  test('what a component is on the map of the system, and what it needs the others for; nothing of it on one that says none (MAP-1)', () => {
+    const details = { kind: 'component', responsibility: 'Removes baskets', interfaces: [], dependsOn: ['Orders', 'Mail'], owner: null }
+    const page = (more: object) => render(<DefinitionCard d={{ ...entry({ name: 'ClearingJob', kind: 'component' }), details: { ...details, ...more } } as DesignComponentDefinition} orgSlug="acme" projectKey="NEX" defined={new Set(['mail'])} />).replace(/<[^>]+>/g, '|').replace(/\|+/g, '|')
+    expect(page({ title: 'Clearing job', part: 'job', partOf: 'Checkout service', code: ['services/checkout/src/clearing.ts'], dependsFor: [{ on: 'Mail', word: 'tells the customer' }] })).toContain(
+      '|Called|Clearing job|Kind|Job in the background|Part of|Checkout service|Responsibility|Removes baskets|Depends on|Orders|Mail|: tells the customer|Code|services/checkout/src/clearing.ts|',
+    )
+    const plain = page({})
+    for (const word of ['Called', 'Kind', 'Part of', 'Code']) expect(plain).not.toContain(`|${word}|`)
+    for (const kind of PART_KINDS) expect(en(PART_KIND_KEYS[kind])).not.toBe(PART_KIND_KEYS[kind])
   })
 })

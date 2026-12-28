@@ -892,9 +892,25 @@ export type DesignComponentList = z.infer<typeof DesignComponentList>
 
 const BlockText = z.string().max(2000)
 
+/** MAP-1: what a component is as a part of the system (`PART_KINDS` of `@nexgile/spec-model/design-blocks`; a test compares both). */
+export const COMPONENT_PART_KINDS = ['person', 'application', 'service', 'job', 'store', 'outside', 'piece'] as const
+export type ComponentPartKind = (typeof COMPONENT_PART_KINDS)[number]
+
 /** What a block says (`@nexgile/spec-model/design-blocks` `DesignBlock` without its name). */
 export const DesignBlockDetails = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('component'), responsibility: BlockText.nullable(), interfaces: z.array(BlockText).max(100), dependsOn: z.array(BlockText).max(100), owner: BlockText.nullable() }),
+  z.strictObject({
+    kind: z.literal('component'),
+    responsibility: BlockText.nullable(),
+    interfaces: z.array(BlockText).max(100),
+    dependsOn: z.array(BlockText).max(100),
+    owner: BlockText.nullable(),
+    // MAP-1: only there when the block says them
+    title: BlockText.optional(),
+    part: z.enum(COMPONENT_PART_KINDS).optional(),
+    partOf: BlockText.optional(),
+    code: z.array(BlockText).max(100).optional(),
+    dependsFor: z.array(z.strictObject({ on: BlockText, word: BlockText })).max(100).optional(),
+  }),
   z.strictObject({ kind: z.literal('model'), fields: z.array(z.strictObject({ name: BlockText, type: BlockText, note: BlockText.nullable() })).max(200) }),
   // DSI-3
   z.strictObject({

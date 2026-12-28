@@ -148,6 +148,17 @@ test('a design block shows what it says, in rows, and nothing for what it does n
   ])
 })
 
+test('a component shows its name, kind, place and code too, and what it needs the others for (MAP-1)', () => {
+  const words = fileWords(translator())
+  const component = { kind: 'component', name: 'ClearingJob', title: 'Clearing job', part: 'job', partOf: 'Checkout service', responsibility: 'Removes old baskets', interfaces: [], dependsOn: ['Orders', 'Mail'], dependsFor: [{ on: 'Mail', word: 'tells the customer' }], code: ['services/checkout', 'jobs/clearing.ts'], owner: null } as DesignBlock
+  expect(designRows(component, words)).toEqual({
+    head: [words.component, 'ClearingJob'],
+    rows: [[words.title, 'Clearing job'], [words.part, 'Job in the background'], [words.partOf, 'Checkout service'], [words.responsibility, 'Removes old baskets'], [words.dependsOn, 'Orders\nMail: tells the customer'], [words.code, 'services/checkout\njobs/clearing.ts']],
+  })
+  // a block without them has the rows it had
+  expect(designRows({ kind: 'component', name: 'Orders', responsibility: 'Keeps orders', interfaces: [], dependsOn: [], owner: null } as DesignBlock, words).rows).toEqual([[words.responsibility, 'Keeps orders']])
+})
+
 test('a diagram is drawn once; one that is too long, too slow or in letters no font has is not', async () => {
   const drawer = new DiagramDrawer()
   const slow = new DiagramDrawer({ timeMs: 1 })

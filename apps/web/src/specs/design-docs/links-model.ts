@@ -9,7 +9,7 @@
 import { buildDesignTemplate } from '@nexgile/spec-model/flows'
 import { isSafeHref, kindIsSource } from '@nexgile/spec-editor'
 import type { DesignScopeName, DocumentLink, DocumentLinkCounts, DocumentLinkKind, DocumentLinkList, DocumentRelease } from '@nexgile/platform-client'
-import type { DesignBlockErrorCode, DesignBlockKind } from '@nexgile/spec-model/design-blocks'
+import type { DesignBlockErrorCode, DesignBlockKind, PartKind } from '@nexgile/spec-model/design-blocks'
 import { hostNameKey } from '../../shell/git-host-name'
 import type { SpecDocumentContext } from '../editor/registries'
 
@@ -60,6 +60,7 @@ export const BLOCK_ERROR_KEYS: Record<DesignBlockErrorCode, string> = {
   fieldIncomplete: 'specs.designDocs.blocks.error.fieldIncomplete',
   fieldNotMapping: 'specs.designDocs.blocks.error.fieldNotMapping',
   fieldTwice: 'specs.designDocs.blocks.error.fieldTwice',
+  partKind: 'specs.designDocs.blocks.error.partKind',
   alias: 'specs.designDocs.blocks.error.alias',
   tooLarge: 'specs.designDocs.blocks.error.tooLarge',
   findingNotMapping: 'specs.designDocs.blocks.error.findingNotMapping',
@@ -68,6 +69,26 @@ export const BLOCK_ERROR_KEYS: Record<DesignBlockErrorCode, string> = {
   contactPrivate: 'specs.designDocs.blocks.error.contactPrivate',
   secret: 'specs.designDocs.blocks.error.secret',
 }
+
+/** MAP-1: what a component is as a part of the system (its card, the component page, the map). */
+export const PART_KIND_KEYS: Record<PartKind, string> = {
+  person: 'specs.designDocs.blocks.partKind.person',
+  application: 'specs.designDocs.blocks.partKind.application',
+  service: 'specs.designDocs.blocks.partKind.service',
+  job: 'specs.designDocs.blocks.partKind.job',
+  store: 'specs.designDocs.blocks.partKind.store',
+  outside: 'specs.designDocs.blocks.partKind.outside',
+  piece: 'specs.designDocs.blocks.partKind.piece',
+}
+/** What a component's block says of its place on the map: what people call it, its kind, and the part it is in. */
+export function componentPlaceRows(block: { title?: string; part?: PartKind; partOf?: string }, t: (key: string) => string): { labelKey: string; value: string }[] {
+  return [
+    { labelKey: 'specs.designDocs.blocks.title', value: block.title ?? '' },
+    { labelKey: 'specs.designDocs.blocks.partKind.label', value: block.part ? t(PART_KIND_KEYS[block.part]) : '' },
+    { labelKey: 'specs.designDocs.blocks.partOf', value: block.partOf ?? '' },
+  ].filter(row => row.value !== '')
+}
+
 /** What the Links tab says for a link that is not to code (a code link shows its status). */
 export const LINK_KIND_KEYS: Record<Exclude<DocumentLinkKind, 'code'>, string> = {
   document: 'specs.designDocs.kind.document',

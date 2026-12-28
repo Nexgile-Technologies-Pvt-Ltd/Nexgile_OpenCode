@@ -23,7 +23,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { designComponentPath, designPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { INTEGRATION_QUESTION_KEYS, integrationRows, type IntegrationDetails } from './integration-model'
-import { BLOCK_KIND_KEYS } from './links-model'
+import { BLOCK_KIND_KEYS, componentPlaceRows } from './links-model'
 import { LINKS_REBUILD_MS, useProjectEventsOf } from './links-store'
 import { MentionedIn, mentionerPath } from './MentionedIn'
 import { useDesignRegistry } from './registry-store'
@@ -85,6 +85,11 @@ export function DefinitionCard({ d, orgSlug, projectKey, defined }: { d: DesignC
   const path = definitionPath(d, orgSlug, projectKey)
   const where = d.specTitle ? t('specs.designDocs.backlinks.inSpec', { title: d.documentTitle, spec: d.specTitle }) : d.documentTitle
   const details = d.details
+  /** What it needs the other one for. */
+  const wordOf = (on: string) => {
+    const word = details.kind === 'component' ? details.dependsFor?.find(u => u.on === on)?.word : undefined
+    return word === undefined ? null : `: ${word}`
+  }
   return (
     <li className="flex flex-col gap-2 rounded-md border border-border p-3" data-component-definition={d.documentId}>
       <div className="flex flex-wrap items-baseline gap-2">
@@ -102,6 +107,12 @@ export function DefinitionCard({ d, orgSlug, projectKey, defined }: { d: DesignC
       </div>
       {details.kind === 'component' ? (
         <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 text-label-sm">
+          {componentPlaceRows(details, t).map(row => (
+            <div key={row.labelKey} className="contents">
+              <dt className="font-medium">{t(row.labelKey)}</dt>
+              <dd className="break-words">{row.value}</dd>
+            </div>
+          ))}
           {details.responsibility && (
             <>
               <dt className="font-medium">{t('specs.designDocs.blocks.responsibility')}</dt>
@@ -112,6 +123,7 @@ export function DefinitionCard({ d, orgSlug, projectKey, defined }: { d: DesignC
             [
               ['specs.designDocs.blocks.interfaces', details.interfaces, false],
               ['specs.designDocs.blocks.dependsOn', details.dependsOn, true],
+              ['specs.designDocs.blocks.code', details.code ?? [], false],
             ] as const
           ).map(([key, list, names]) =>
             list.length === 0 ? null : (
@@ -126,6 +138,7 @@ export function DefinitionCard({ d, orgSlug, projectKey, defined }: { d: DesignC
                         ) : (
                           v
                         )}
+                        {names && wordOf(v)}
                       </li>
                     ))}
                   </ul>

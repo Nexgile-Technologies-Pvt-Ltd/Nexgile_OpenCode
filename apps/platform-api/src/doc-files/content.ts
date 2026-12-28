@@ -5,6 +5,7 @@
  */
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import type { DocumentFileFormat as DocFileFormat } from '@nexgile/platform-client'
+import type { PartKind } from '@nexgile/spec-model/design-blocks'
 import type { JSONContent } from '@tiptap/core'
 
 /** The words the file adds to the documents' own, in the reader's language. */
@@ -26,6 +27,12 @@ export interface DocFileWords {
   interfaces: string
   dependsOn: string
   owner: string
+  /** MAP-1: what a component is on the map of the system. */
+  title: string
+  partOf: string
+  code: string
+  part: string
+  parts: Record<PartKind, string>
   integrationName: string
   integration: Record<
     'purpose' | 'owner' | 'contact' | 'contract' | 'signIn' | 'testSystem' | 'testData' | 'limits' | 'personalData' | 'whenSlow' | 'whenWrong' | 'whenDown' | 'costs' | 'contractEnd' | 'found',
