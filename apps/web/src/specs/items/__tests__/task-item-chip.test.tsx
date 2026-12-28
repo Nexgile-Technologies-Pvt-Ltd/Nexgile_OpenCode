@@ -31,14 +31,17 @@ describe('TaskItemChip', () => {
     expect(html).toContain('data-task-item-chip="NEX-3"')
     expect(html).toContain('data-item-status="in_progress"')
     expect(html).toContain('data-task-item-avatar="">DO</span>')
-    expect(html).toContain(`aria-label="${en('specs.workItems.chip.labelAssigned', { key: 'NEX-3', title: 'Create the User model', status: 'In progress', name: 'Dana Owner' })}"`)
+    // Its name is its text: a label beside a visible key and initials is another name than the one that is seen (axe, UIK-5)
+    expect(html).toContain(`<span class="sr-only">${en('specs.workItems.chip.labelAssigned', { key: 'NEX-3', title: 'Create the User model', status: 'In progress', name: 'Dana Owner' })}</span>`)
+    expect(html).not.toContain('aria-label')
+    expect(html).toContain('min-h-6')
     expect(textOf(html)).toContain('NEX-3')
   })
 
   test("a project's own status is said by its name, as on the board; the dot follows the category", () => {
     const html = render(<TaskItemChip item={workItem({ status: 'in_review', statusName: 'QA' })} href="/x" />)
     expect(html).toContain('data-item-status="in_review"')
-    expect(html).toContain('<span class="sr-only">QA</span>')
+    expect(html).toContain(`<span class="sr-only">${en('specs.workItems.chip.label', { key: 'NEX-3', title: 'Create the User model', status: 'QA' })}</span>`)
     expect(html).not.toContain('In review')
   })
 

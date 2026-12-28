@@ -22,8 +22,10 @@
  * closed, but for the rows that say otherwise. The browser is a new one for every page: it remembers no choice of the page
  * before. The numbers are Chromium's: other browsers draw the same letters a pixel higher or lower, and add nothing here.
  *
- * At the end the run prints a line for each page and size, and writes them to `test-results/screen-measures.json`. To read the
- * numbers of a page you work on: `bun run test:e2e:web -- specs-screen-measures.e2e.ts --project=chromium`.
+ * At the end the run prints a line for each page and size, and writes them to `test-results/screen-measures.json`. To measure
+ * only the pages you work on, in some 20 s, give their names:
+ *
+ *   NEXGILE_MEASURE_PAGES='spec, feature' bun run test:e2e:web -- specs-screen-measures.e2e.ts --project=chromium
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -33,7 +35,7 @@ import { loadUntilShown } from '../support/load.ts'
 import { controlsAbove, firstTextLine, openStill, overflow, pressesTo, rowsShown } from './support/measure.ts'
 import { expect, specsPaths, test } from './support/specs-fixtures.ts'
 import type { BigProject } from './support/big-project.ts'
-import { isNew, problemsOf, SIZES, TARGET, type Measured, type Row, type Size } from './support/screen-rows.ts'
+import { isNew, pagesOfRun, problemsOf, SIZES, TARGET, type Measured, type Row, type Size } from './support/screen-rows.ts'
 
 const DOCUMENT = '[data-spec-editor-content]'
 const spec = (tab: string) => (shop: BigProject) => `/s/${shop.specs[0]!.slug}/${tab}`
@@ -65,7 +67,7 @@ const PAGES: Record<string, Row> = {
   // The kinds of documents
   'spec': { path: spec('requirements'), content: DOCUMENT, today: { wide: [728, 75], laptop: [743, 74], phone: [1135, 45] }, live: '[data-presence="2"]' },
   // The panel brings its own controls: its tabs, a new chat, the older ones, close. On a phone it covers the page
-  'spec, agent open': { path: spec('requirements'), content: DOCUMENT, today: { wide: [825, 69], laptop: [880, 57] }, target: [160, 20], agent: true, live: '[data-presence="2"]' },
+  'spec beside the agent': { path: spec('requirements'), content: DOCUMENT, today: { wide: [825, 69], laptop: [880, 57] }, target: [160, 20], agent: true, live: '[data-presence="2"]' },
   'design of a spec': { path: spec('design'), content: DOCUMENT, today: { wide: [615, 63], laptop: [630, 62], phone: [956, 38] } },
   'tasks of a spec': { path: spec('tasks'), content: DOCUMENT, today: { wide: [615, 65], laptop: [630, 64], phone: [956, 37] } },
   'feature': { path: '/features/saved-basket', content: DOCUMENT, today: { wide: [538, 67], laptop: [570, 67], phone: [818, 36] } },
@@ -80,7 +82,7 @@ const PAGES: Record<string, Row> = {
   'test run': { path: shop => `/tests/runs/${shop.testRunId}`, content: '[data-run-table]', today: { wide: [652, 41], laptop: [652, 40], phone: [1112, 31] } },
   'themes': { path: '/feedback/themes', content: '[data-themes-list]', today: { wide: [443, 26], laptop: [443, 26], phone: [588, 16] } },
   'theme': { path: shop => `/feedback/themes/${shop.themes[0]}`, content: '[data-theme-item]', today: { wide: [991, 38], laptop: [1009, 37], phone: [1409, 25] } },
-  'feedback item': { path: shop => `/feedback/${shop.feedback[0]}`, content: '[data-feedback-body]', today: { wide: [353, 24], laptop: [353, 23], phone: [514, 14] } },
+  'feedback item': { path: shop => `/feedback/${shop.feedback[0]}`, content: '[data-feedback-body]', today: { wide: [353, 24], laptop: [353, 23], phone: [496, 14] } },
   'automation': { path: shop => `/automations/${shop.automationId}`, content: '[data-automation-form]', today: { wide: [593, 26], laptop: [611, 25], phone: [788, 16] } },
   'run of an automation': { path: shop => `/automations/runs/${shop.automationRunId}`, content: '[data-automation-run-page] dl', today: { wide: [287, 22], laptop: [317, 21], phone: [502, 12] } },
 }
@@ -93,31 +95,55 @@ const LANES = 4
 
 const pathOf = (row: Row, shop: BigProject) => specsPaths.project(shop.team.orgSlug, shop.project.key) + (typeof row.path === 'string' ? row.path : row.path(shop))
 
+/**
+ * For the pages it is tomorrow: what the test made a moment ago is from "yesterday", on a quick machine and on a slow one.
+ * With "now" and "2 minutes ago" a sentence was one line of a phone in one run and two in the next. The app goes by the clock
+ * of the server, which each answer names (`apps/web/src/server-clock.ts`), so that one is ahead too. Runs in the page.
+ */
+function tomorrow(): void {
+  const AHEAD_MS = 26 * 3_600_000
+  const now = Date.now.bind(Date)
+  window.Date = new Proxy(Date, {
+    construct: (target, given, as) => Reflect.construct(target, given.length === 0 ? [now() + AHEAD_MS] : given, as) as Date,
+    get: (target, name, receiver) => (name === 'now' ? () => now() + AHEAD_MS : Reflect.get(target, name, receiver)),
+  })
+  const get = Headers.prototype.get
+  Headers.prototype.get = function (name) {
+    const value = get.call(this, name)
+    return value !== null && name.toLowerCase() === 'date' ? new Date(Date.parse(value) + AHEAD_MS).toUTCString() : value
+  }
+}
+
+/** The browser forgets the page before, and has the agent's panel closed. Runs in the page. */
+function forget(): void {
+  for (const key of Object.keys(localStorage)) if (key.startsWith('nexgile.specs.')) localStorage.removeItem(key)
+  localStorage.setItem('nexgile.specs.agentDrawer', JSON.stringify({ open: false }))
+}
+
 /** Opens the pages of `names` at every size and measures them. */
 async function measureAll(browser: Browser, shop: BigProject, names: readonly string[]): Promise<Measured[]> {
   const storageState = { cookies: (await shop.team.owner.page.context().storageState()).cookies, origins: [] }
   const measured: Measured[] = []
-  // Those with the agent's panel last: the app reads the choice of the panel when it starts, so it starts again for them
+  // Those with the agent's panel last: no page after them has to close it again
   const left = [false, true].flatMap(agent => (Object.keys(SIZES) as Size[]).flatMap(size => names.filter(name => PAGES[name]!.today[size] && (PAGES[name]!.agent === true) === agent).map(name => ({ name, size }))))
   await Promise.all(Array.from({ length: LANES }, async () => {
     const context = await browser.newContext({ storageState })
+    await context.addInitScript(tomorrow)
+    await context.addInitScript(forget)
     try {
       const page = await context.newPage()
-      let agent: boolean | null = null
+      let isOpen = false
       for (let next = left.shift(); next !== undefined; next = left.shift()) {
         const { name, size } = next
         const row = PAGES[name]!
         await page.setViewportSize(SIZES[size])
-        // The browser forgets the page before
-        const forget = (open: boolean) => {
-          for (const key of Object.keys(localStorage)) if (key.startsWith('nexgile.specs.')) localStorage.removeItem(key)
-          localStorage.setItem('nexgile.specs.agentDrawer', JSON.stringify({ open }))
+        if (isOpen) await page.evaluate(forget)
+        await loadUntilShown(page, () => openStill(page, pathOf(row, shop), { inApp: isOpen }), page.locator(row.content).first())
+        isOpen = true
+        if (row.agent && !(await page.locator('[data-agent-drawer]').isVisible())) {
+          await page.keyboard.press('Alt+j')
+          await page.locator('[data-agent-drawer]').waitFor()
         }
-        const inApp = agent === (row.agent === true)
-        agent = row.agent === true
-        if (inApp) await page.evaluate(forget, agent)
-        else await page.addInitScript(forget, agent)
-        await loadUntilShown(page, () => openStill(page, pathOf(row, shop), { inApp }), page.locator(row.content).first())
         if (row.live) await page.locator(row.live).first().waitFor()
         const { top: first, text: line } = await firstTextLine(page, row.content)
         const isList = row.list && size === 'wide'
@@ -137,8 +163,10 @@ async function measureAll(browser: Browser, shop: BigProject, names: readonly st
 
 test('every page of a project keeps to its numbers', async ({ browser, page, browserName, bigProject }, testInfo) => {
   test.skip(browserName !== 'chromium', 'The numbers are those of Chromium: a letter stands a pixel higher or lower in another browser')
+  // About a minute here; a machine with two workers may need twice that
+  test.setTimeout(240_000)
+  const names = pagesOfRun(Object.keys(PAGES), process.env.NEXGILE_MEASURE_PAGES)
   const shop = await bigProject()
-  const names = Object.keys(PAGES)
   await page.setViewportSize(SIZES.wide)
   const presses: Record<string, number | null> = {}
   const readPresses = async () => {

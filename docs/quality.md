@@ -447,7 +447,8 @@ The functions are in `apps/web/e2e/specs/support/measure.ts`, for the test of a 
 `controlsAbove`, `overflow`, `pressesTo`, `rowsShown`, and `openStill`, which opens a page and waits until every answer is
 there. A message in the corner is closed before a page is measured; a notice that is part of the page is counted. The run
 prints a line for each page and size, and writes them with the names of the controls to
-`apps/web/e2e/test-results/screen-measures.json`. The project is `bigProject()` (`specs/support/big-project.ts`), which every
+`apps/web/e2e/test-results/screen-measures.json`. To measure only the page you work on, name it:
+`NEXGILE_MEASURE_PAGES='spec, feature' bun run test:e2e:web -- specs-screen-measures.e2e.ts --project=chromium`. The project is `bigProject()` (`specs/support/big-project.ts`), which every
 browser test can use.
 
 The numbers of 28 December 2026, as "start of the content, controls above it":
@@ -477,7 +478,7 @@ The numbers of 28 December 2026, as "start of the content, controls above it":
 | History | 441 px, 27 | 441 px, 27 | 711 px, 17 |
 | Settings | 342 px, 21 | 342 px, 21 | 528 px, 11 |
 | Spec | 728 px, 75 | 743 px, 74 | 1135 px, 45 |
-| Spec, agent open | 825 px, 69 | 880 px, 57 | not measured |
+| Spec beside the agent | 825 px, 69 | 880 px, 57 | not measured |
 | Design of a spec | 615 px, 63 | 630 px, 62 | 956 px, 38 |
 | Tasks of a spec | 615 px, 65 | 630 px, 64 | 956 px, 37 |
 | Feature | 538 px, 67 | 570 px, 67 | 818 px, 36 |
@@ -491,7 +492,7 @@ The numbers of 28 December 2026, as "start of the content, controls above it":
 | Test run | 652 px, 41 | 652 px, 40 | 1112 px, 31 |
 | Themes | 443 px, 26 | 443 px, 26 | 588 px, 16 |
 | Theme | 991 px, 38 | 1009 px, 37 | 1409 px, 25 |
-| Feedback item | 353 px, 24 | 353 px, 23 | 514 px, 14 |
+| Feedback item | 353 px, 24 | 353 px, 23 | 496 px, 14 |
 | Automation | 593 px, 26 | 611 px, 25 | 788 px, 16 |
 | Run of an automation | 287 px, 22 | 317 px, 21 | 502 px, 12 |
 

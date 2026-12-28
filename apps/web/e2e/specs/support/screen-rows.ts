@@ -54,6 +54,14 @@ const ROUNDING_PX = 1
 
 export const isNew = (row: Row) => (row.reached?.length ?? 0) > 0
 
+/** The pages of a run, in the order of the table: all, or those that `asked` names (`spec, feature`). */
+export function pagesOfRun(all: readonly string[], asked: string | undefined): string[] {
+  const names = (asked ?? '').split(',').map(name => name.trim()).filter(name => name !== '')
+  const unknown = names.filter(name => !all.includes(name))
+  if (unknown.length > 0) throw new Error(`No page is called ${unknown.join(' or ')}. There are: ${all.join(', ')}`)
+  return names.length === 0 ? [...all] : all.filter(name => names.includes(name))
+}
+
 /** What is wrong with a page, one sentence each; none when it keeps to its numbers. */
 export function problemsOf(row: Row, measured: Measured): string[] {
   const where = `${measured.page}, ${SIZES[measured.size].width}×${SIZES[measured.size].height}`

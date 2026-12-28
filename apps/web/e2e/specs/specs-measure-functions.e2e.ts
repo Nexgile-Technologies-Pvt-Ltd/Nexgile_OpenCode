@@ -64,6 +64,7 @@ test.describe('firstTextLine', () => {
     await show(page, `<style>#main{position:absolute;inset:60px 0 0;overflow:auto}</style>
       <div id="main"><button>Rename</button><div style="height:300px"></div><p id="text">Text</p><div style="height:2000px"></div></div>
       <script>const hold = setInterval(() => { main.scrollTop = 250 }, 50); addEventListener('wheel', () => clearInterval(hold), true)</script>`)
+    await page.waitForFunction(() => document.getElementById('main')!.scrollTop === 250)
     const { top } = await firstTextLine(page, '#text')
     expect(top).toBeGreaterThanOrEqual(380)
     expect(await controlsAbove(page, top)).toEqual(['button "Rename"'])

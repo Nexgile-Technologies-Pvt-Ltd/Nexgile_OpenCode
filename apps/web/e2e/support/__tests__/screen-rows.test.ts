@@ -1,6 +1,6 @@
 /** UIK-5: what `specs-screen-measures.e2e.ts` calls worse, and what it lets through. */
 import { describe, expect, test } from 'bun:test'
-import { isNew, problemsOf, TARGET, type Measured, type Row } from '../../specs/support/screen-rows.ts'
+import { isNew, pagesOfRun, problemsOf, TARGET, type Measured, type Row } from '../../specs/support/screen-rows.ts'
 
 const ROW: Row = {
   path: '/s/basket', content: '[data-text]', today: { wide: [591, 63], phone: [700, 40] },
@@ -72,4 +72,12 @@ describe('a rebuilt page', () => {
     expect(problemsOf(rowsOnly, measured({ rows: 20, shown: 60 }))).toEqual([])
     expect(problemsOf(rowsOnly, measured({ rows: 20, shown: 61 }))).toHaveLength(1)
   })
+})
+
+test('a run measures every page, or those it was asked for; a wrong name is an error', () => {
+  const all = ['specs', 'work items', 'spec']
+  expect(pagesOfRun(all, undefined)).toEqual(all)
+  expect(pagesOfRun(all, ' ')).toEqual(all)
+  expect(pagesOfRun(all, 'spec, specs')).toEqual(['specs', 'spec'])
+  expect(() => pagesOfRun(all, 'specs, wiki')).toThrow('No page is called wiki. There are: specs, work items, spec')
 })

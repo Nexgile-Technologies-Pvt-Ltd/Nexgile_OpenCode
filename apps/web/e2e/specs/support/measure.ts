@@ -36,10 +36,10 @@ export interface FirstLine {
 /** How long the content of a page may take to come. */
 const CONTENT_MS = 30_000
 /** How long a number has to stay the same to count. */
-const STILL_MS = 300
+const STILL_MS = 200
 
 /** Nothing was asked for or answered for this long: the page has all it wants. */
-const QUIET_MS = 400
+const QUIET_MS = 300
 /** A worker that the page ended leaves its modules unanswered for ever: after this long without anything new they do not count. */
 const ENDED_MS = 3_000
 /** The messages in the corner of the window (sonner). They go by themselves, so they are no part of a page. */
