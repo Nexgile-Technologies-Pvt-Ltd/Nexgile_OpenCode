@@ -84,7 +84,7 @@ export function checkStatements(given: readonly GivenStatement[], to: SummaryPla
     const n = (numbered.get(part) ?? 0) + 1
     numbered.set(part, n)
     const [at, text, stays] = [`${part} ${n}`, oneLine(words), kept[i]]
-    if (text === '') {
+    if (!/[\p{L}\p{N}]/u.test(text)) {
       problems.push(`${at}: has no words. Leave it out: a part without a statement says that nothing is decided yet.`)
       continue
     }

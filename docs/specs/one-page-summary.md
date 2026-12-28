@@ -40,7 +40,7 @@ with a card: press **Create**, and the page is there, beside what it is about. W
 ## Say that it is right
 
 The page is an ordinary product document: change what you like. The bar above it says **Draft**, from how many pages it was made and when it
-was last compared with them. Behind each statement stand small links to its sources, and **What this page was made from** in the panel beside
+was last compared with them. Behind each statement stand small links to its sources, which a press opens, and **What this page was made from** in the panel beside
 it lists them all, with a sign at those that are newer.
 
 **This is right** takes the draft away and names you and the day. It holds for the text that you saw: with the next change of the text the
