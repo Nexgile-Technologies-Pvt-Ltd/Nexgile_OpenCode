@@ -19,17 +19,20 @@ export function insertPageLink(editor: Editor, { name }: Pick<KnowledgeFile, 'na
 let openPage: { documentId: string; add(editor: Editor): void } | null = null
 
 // with the document page, as everything in its menus; it is offered in the text of the open page only
-registerSpecDocumentAction({
-  id: PAGE_BELOW_ACTION_ID,
-  labelKey: 'specs.knowledge.pages.slash',
-  icon: FilePlus2,
-  place: 'slash',
-  shared: true,
-  visible: (ctx) => openPage !== null && ctx.documentId === openPage.documentId && ctx.mode === 'editing' && ctx.editor !== null && !ctx.editor.isDestroyed && !ctx.locked,
-  run: ({ editor }) => {
-    if (editor) openPage?.add(editor)
-  },
-})
+if (typeof window !== 'undefined') {
+  const remove = registerSpecDocumentAction({
+    id: PAGE_BELOW_ACTION_ID,
+    labelKey: 'specs.knowledge.pages.slash',
+    icon: FilePlus2,
+    place: 'slash',
+    shared: true,
+    visible: (ctx) => openPage !== null && ctx.documentId === openPage.documentId && ctx.mode === 'editing' && ctx.editor !== null && !ctx.editor.isDestroyed && !ctx.locked,
+    run: ({ editor }) => {
+      if (editor) openPage?.add(editor)
+    },
+  })
+  if (import.meta.hot) import.meta.hot.dispose(remove)
+}
 
 export function usePageInText({ detail, orgSlug, projectKey, onNewBelow }: Pick<KnowledgeFileViewProps, 'detail' | 'orgSlug' | 'projectKey' | 'onNewBelow'>): void {
   const { documentId } = detail.file
