@@ -1,35 +1,51 @@
 /** Approvals and questions in the program, and the part that works for them by itself: reminders, stand-ins, last ends, emails. */
 import type { Clock, ContentChecks, DurableEngine } from '@nexgile/agent-runtime/contracts'
-import { fileMailer, InboxClockwork, PostgresApprovals, PostgresQuestions, smtpMailer, type Mailer, type PeopleDeps, type RecordInTx } from '@nexgile/agent-runtime/people'
+import { fileMailer, InboxClockwork, OutsideDesk, OutsideRules, PostgresApprovals, PostgresQuestions, smtpMailer, type Mailer, type OutsideParts, type PeopleDeps, type RecordInTx } from '@nexgile/agent-runtime/people'
 import type { Store } from '@nexgile/agent-runtime/store'
+import { hasFeature } from './features.ts'
 import type { FileDesk } from './files-part.ts'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { MailSettings, Settings } from './settings.ts'
 
+/** People outside the company who answer (FLW-9): their page, and what the areas allow. */
+export interface Outside {
+  parts: OutsideParts
+  desk: OutsideDesk
+  rules: OutsideRules
+}
+
 export interface Inbox {
   approvals: PostgresApprovals
   questions: PostgresQuestions
+  outside: Outside
   part: Part
 }
 
 const mailerOf = (mail: MailSettings): Mailer => (mail.kind === 'folder' ? fileMailer(mail.folder) : smtpMailer(mail))
 
-export function createInbox(base: { settings: Settings; store: Store; record: RecordInTx; engine: Pick<DurableEngine, 'signal'>; content: ContentChecks; files: FileDesk; log: Log; clock: Clock }): Inbox {
-  const { settings, store, record, engine, content, files, log, clock } = base
+/** `isInTests`: the tests of a package, in which nobody gets an email and every address may stand there. */
+export function createInbox(base: { settings: Settings; store: Store; record: RecordInTx; engine: Pick<DurableEngine, 'signal'>; content: ContentChecks; files: FileDesk; isInTests: boolean; log: Log; clock: Clock }): Inbox {
+  const { settings, store, record, engine, content, files, isInTests, log, clock } = base
   const looksIntoFiles: PeopleDeps['looksIntoFiles'] = (areaId) => (files.isOn(areaId) ? ({ person, ...file }) => files.lookAt(areaId, { ...file, by: { kind: 'person', id: person } }) : null)
-  const deps: PeopleDeps & { clock: Clock } = { store, record, engine, content, clock, log, looksIntoFiles }
-  return { approvals: new PostgresApprovals(deps), questions: new PostgresQuestions(deps), part: inboxPart(deps, settings, log) }
+  const parts: OutsideParts = { isOn: (areaId) => isInTests || hasFeature(settings, areaId, 'flows'), sends: settings.mail !== null, keys: settings.encryptionKeys, ...(isInTests && { isInTests }) }
+  const deps = { store, record, engine, content, clock, log, looksIntoFiles, outside: parts }
+  const [approvals, questions] = [new PostgresApprovals(deps), new PostgresQuestions(deps)]
+  // one for everything, so that a mail server sees one program
+  let mailer: Mailer | null = null
+  const open = (): Mailer | null => (mailer ??= settings.mail && mailerOf(settings.mail))
+  const desk = new OutsideDesk(deps, { questions, approvals, mailer: settings.mail && { send: (mail) => open()!.send(mail) } })
+  return { approvals, questions, outside: { parts, desk, rules: new OutsideRules({ store, clock }) }, part: inboxPart(deps, open, settings, log) }
 }
 
-function inboxPart(deps: PeopleDeps & { clock: Clock }, { mail, address }: Settings, log: Log): Part {
+function inboxPart(deps: PeopleDeps & { clock: Clock }, open: () => Mailer | null, { address }: Settings, log: Log): Part {
   const over = new AbortController()
   let mailer: Mailer | null = null
   let working: Promise<void> = Promise.resolve()
   return {
     name: 'inbox',
     async start() {
-      mailer = mail && mailerOf(mail)
+      mailer = open()
       if (mailer === null) log.warn('no_emails', { why: 'the setting "mail" is missing' })
       // Nobody waits for it, and nothing stops because of it: the emails go out when the server is there. But whoever starts the program
       // hears now that a setting is wrong, and not when the first approval waits. When it is right, what could not go out before goes out now.

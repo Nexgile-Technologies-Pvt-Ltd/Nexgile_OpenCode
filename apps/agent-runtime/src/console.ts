@@ -109,8 +109,8 @@ export function openConsole(folder: string, options: { basePath: string; version
       if (file) return send(request, file, { 'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' })
       // A page of an older version asks for its code: an answer with a document would look like broken code
       if (/^\/(?:api|health|assets)(?:\/|$)/.test(path)) return null
-      // `placeOf` in apps/agent-console/src/state/address.ts has the same three
-      if (/^\/?$|^\/areas\/|^\/signed-in$/.test(path)) return send(request, page, PAGE_HEADERS)
+      // `placeOf` in apps/agent-console/src/state/address.ts has the same four
+      if (/^\/?$|^\/areas\/|^\/answer\/|^\/signed-in$/.test(path)) return send(request, page, PAGE_HEADERS)
       // Somebody with a browser reads there that this page does not exist, and a program reads it as from every route
       return request.headers.get('accept')?.includes('text/html') ? send(request, page, PAGE_HEADERS, 404) : null
     },

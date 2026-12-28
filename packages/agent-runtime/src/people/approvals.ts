@@ -11,12 +11,13 @@ import { type ContentNote, noteEvent, saysSomething } from '../content-checks/no
 import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Json, type JsonObject } from '../contracts/index.ts'
 import { limitsLeft } from '../ledger/index.ts'
 import {
-  addApproval, addDecision, addQuestion, getApproval, getQuestion, giveApprovalBack, holdLiveInbox, holdQuestionsAbout, listDecisions, listQuestionsAbout,
-  lockApprovalsLike, lockInboxOfRun, moveApproval, noteNothingDone, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
+  addApproval, addDecision, addQuestion, getApproval, getOutside, getQuestion, giveApprovalBack, holdLiveInbox, holdQuestionsAbout, listDecisions, listQuestionsAbout,
+  lockApprovalsLike, lockInboxOfRun, moveApproval, noteNothingDone, outsideIdOf, outsidePerson, packageBehind, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
 } from '../store/index.ts'
 import { stopIn } from '../stops/index.ts'
-import { askedOf, askFirst, askStandIn, finishApproval, finishQuestion, peopleNamed, scopeOf, stepApproval, tellYes, toDecision, votesOf } from './change.ts'
-import { OPERATOR_ROLE, type PeopleDeps } from './deps.ts'
+import { askedOf, askFirst, askStandIn, finishApproval, finishQuestion, needsInside, peopleNamed, stepApproval, tellYes, toDecision, votesOf } from './change.ts'
+import { OPERATOR_ROLE, type PeopleDeps, scopeOf } from './deps.ts'
+import { addressesOf, answeredOutside, askOutside, closeOutside, lookedAt, noteLooked, tellNotAsked } from './outside/invite.ts'
 import { contentRefused, LONGEST_REASON, MAY_NOT, NOT_FOUND, refused, sentenceProblem, whyNotTaken, type Refused } from './refusals.ts'
 import { shownText, type AskedBack } from './shown.ts'
 import { tellRun } from './signals.ts'
@@ -40,19 +41,21 @@ type Answered = { kind: 'taken'; approval: Approval } | { kind: 'late'; approval
 export class PostgresApprovals implements Approvals {
   constructor(private readonly deps: PeopleDeps) {}
 
-  async ask(request: ApprovalRequest): Promise<Approval> {
-    const { areaId, runId } = request.scope
+  async ask(given: ApprovalRequest): Promise<Approval> {
+    const { areaId, runId } = given.scope
+    const { request, note } = await lookedAt(this.deps, given.scope, given)
+    const known = request.outside ? await addressesOf(this.deps, request.scope, request.outside.people) : []
     const kept = await this.deps.store.keep(areaId, `runs/${runId}`, request as unknown as Json)
     const found = await this.deps.store.inArea(areaId, async tx => {
       const now = this.deps.clock.now()
       const run = await lockInboxOfRun(tx, runId)
       // A person takes back what a run did: that is asked after its end too
       const isOver = run.isOver && !isUndoKey(request.requestKey)
-      const known = await lockApprovalsLike(tx, { runId, requestKey: request.requestKey, digest: request.digest })
-      const same = known.find(row => row.digest === request.digest && !isOfBefore(row, request) && answersFor(row, request.requestKey))
+      const before = await lockApprovalsLike(tx, { runId, requestKey: request.requestKey, digest: request.digest })
+      const same = before.find(row => row.digest === request.digest && !isOfBefore(row, request) && answersFor(row, request.requestKey))
       if (same) return await this.found(tx, same)
       // The same step asks for something else now: what was asked before can lead to nothing any more
-      for (const row of known) {
+      for (const row of before) {
         if (row.requestKey !== request.requestKey || (row.state !== 'open' && row.state !== 'given')) continue
         await finishApproval(this.deps, tx, row, 'withdrawn', REQUEST_CHANGED, now)
         if (row.state === 'given') await tellYes(tx, row, now)
@@ -83,7 +86,11 @@ export class PostgresApprovals implements Approvals {
           deadline: row.deadlineAt.toISOString(), askedBy: row.rule, peopleNeeded: row.peopleNeeded,
         },
       })
-      await askFirst(tx, 'approval', row, now)
+      await noteLooked(this.deps, tx, row, note)
+      if (note?.verdict === 'refuse' && given.outside && !run.isTry) await tellNotAsked(tx, await packageBehind(tx, runId), 'content', '', now)
+      const isOutside = !run.isTry && request.outside !== undefined && (await askOutside(this.deps, tx, row, request.outside, known, new Date(request.people.deadline), now))
+      // Somebody outside answers alone where one yes is enough. Half of the time later, people of the area hear of it too
+      if (!isOutside || needsInside(row)) await askFirst(tx, 'approval', row, now)
       return { row, votes: [] }
     }, 'approvals.ask')
     return await this.toApproval(areaId, found)
@@ -138,6 +145,54 @@ export class PostgresApprovals implements Approvals {
       if (answer === 'no') return { kind: 'taken', row: await finishApproval(this.deps, tx, row, 'refused', reason, now) }
       if (moreNeeded > 0) return { kind: 'taken', row }
       return { kind: 'taken', row: await finishApproval(this.deps, tx, row, 'given', null, now) }
+    })
+  }
+
+  /**
+   * Somebody outside the company decides, on the page that a code has opened. They say yes or no, and nothing else: they ask nothing back and want
+   * nothing instead. Their yes is never enough for what cannot be taken back, or for what needs two people.
+   */
+  async decideOutside(input: { areaId: string; approvalId: string; outsideId: string; answer: 'yes' | 'no'; reason: string | null; saw: string }): Promise<Answered> {
+    const { areaId, approvalId, outsideId, answer } = input
+    const reason = input.reason?.trim() || null
+    if (answer === 'no' && reason === null) return refused('reason_missing', 'A no needs a reason, so that the others can go on.')
+    const bad = reason === null ? null : sentenceProblem(reason)
+    if (bad) return bad
+    const found = await this.read(areaId, approvalId)
+    if (found === null) return NOT_FOUND
+    // What a stranger writes is looked at before anybody or anything reads it
+    const looked = reason === null ? null : await this.deps.content.check({ areaId, caseId: found.row.caseId, place: 'input', value: reason })
+    if (looked?.verdict === 'refuse') return refused('content_refused', 'The rules here do not take something that stands in this text, such as the number of a card. Write it in another way.')
+    const said = looked === null ? null : (looked.value as string)
+
+    return await this.change(input, async (tx, row, now, request) => {
+      const one = await getOutside(tx, outsideId, { hold: true })
+      if (one?.about !== 'approval' || one.aboutId !== row.id) return NOT_FOUND
+      if (row.state !== 'open' || one.state !== 'asked' || one.endsAt <= now) return { kind: 'late', row }
+      const stop = answer === 'yes' ? await stopIn(tx, { areaId, toolId: request.actionId, runId: row.runId }) : null
+      if (stop) return refused('stopped', 'This cannot be approved at the moment. Try it again later.')
+      const before = votesOf(await listDecisions(tx, row.id))
+      const person = outsidePerson(outsideId)
+      const isInside = before.some(d => outsideIdOf(d.person) === null)
+      const moreNeeded = answer === 'yes' ? Math.max(0, row.peopleNeeded - before.length - 1, needsInside(row) && !isInside ? 1 : 0) : 0
+      const { saw } = input
+      await addDecision(tx, {
+        id: Bun.randomUUIDv7(), approvalId: row.id, person, answer, reason: said, wanted: null, role: 'outside', ownReason: null, saw, seenDigest: sha256(saw), asStandIn: false, at: now,
+      })
+      await this.deps.record.appendIn(tx, {
+        scope: scopeOf(tx, row),
+        eventKey: `approval.said:${row.id}:${person}`,
+        actor: { kind: 'person', id: person },
+        event: { type: 'approval.said', v: 1, approvalId: row.id, requestKey: row.requestKey, person, answer, role: 'outside', moreNeeded, reason: said, saw },
+      })
+      if (looked) await noteLooked(this.deps, tx, row, looked, 'input')
+      await answeredOutside(this.deps, tx, row, one, request.outside!.people[one.place]!.email, saw, now)
+      if (answer === 'no') return { kind: 'taken', row: await finishApproval(this.deps, tx, row, 'refused', said, now) }
+      if (moreNeeded === 0) return { kind: 'taken', row: await finishApproval(this.deps, tx, row, 'given', null, now) }
+      // One yes from outside counts. What is missing now comes from people of the area
+      await closeOutside(this.deps, tx, row, 'not_needed', now)
+      await askFirst(tx, 'approval', row, now)
+      return { kind: 'taken', row }
     })
   }
 

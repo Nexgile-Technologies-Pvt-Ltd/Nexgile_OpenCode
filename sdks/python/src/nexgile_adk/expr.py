@@ -21,7 +21,7 @@ from typing import ClassVar, Final, Literal, NoReturn, TypeAlias
 from nexgile_adk.errors import WrongExpression
 
 __all__ = [
-    "DateUnit", "Expr", "Language", "Operand", "Reference", "RunReference", "Separator", "StepReference", "WrongExpression", "all_of", "any_of",
+    "DateUnit", "DeadlineReference", "Expr", "Language", "Operand", "Reference", "RunReference", "Separator", "StepReference", "WrongExpression", "all_of", "any_of",
     "base64_decode", "base64_encode", "chunk", "contains", "date_add", "days_between", "decimal", "ends_with", "first", "flatten", "format_date",
     "format_number", "group", "group_sum", "hash_of", "is_missing", "join", "keys", "length", "literal", "lower", "matches", "max_of", "merge",
     "min_of", "month_end", "month_start", "none_of", "number", "one_of", "parse_csv", "parse_date", "parse_json", "parse_number", "pick", "round_to",
@@ -244,6 +244,20 @@ class RunReference:
     @property
     def started_at(self) -> Reference:
         return Reference("run", "startedAt")
+
+
+class DeadlineReference:
+    """Until when an answer counts, in the words of an email."""
+
+    __slots__ = ()
+
+    @property
+    def day(self) -> Reference:
+        return Reference("deadline", "day")
+
+    @property
+    def time(self) -> Reference:
+        return Reference("deadline", "time")
 
 
 def _field_problem(name: str) -> str | None:

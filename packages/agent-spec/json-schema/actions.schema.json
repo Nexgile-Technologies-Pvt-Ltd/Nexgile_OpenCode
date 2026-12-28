@@ -1068,6 +1068,148 @@
               ],
               "additionalProperties": false,
               "description": "Several equal ones up to this amount may be decided together. Not possible without this field."
+            },
+            "mail": {
+              "type": "object",
+              "properties": {
+                "texts": {
+                  "type": "object",
+                  "properties": {
+                    "en": {
+                      "type": "object",
+                      "properties": {
+                        "subject": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "The subject of the email. It may hold values: \"Please look at our offer ${steps.offer.output.number} until ${deadline.day}\"."
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 10000,
+                          "description": "The text of the email, without a greeting and without a link: the Runtime writes both."
+                        },
+                        "page": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 10000,
+                          "description": "What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval."
+                        }
+                      },
+                      "required": [
+                        "subject",
+                        "text"
+                      ],
+                      "additionalProperties": false,
+                      "description": "In English."
+                    },
+                    "de": {
+                      "type": "object",
+                      "properties": {
+                        "subject": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "The subject of the email. It may hold values: \"Please look at our offer ${steps.offer.output.number} until ${deadline.day}\"."
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 10000,
+                          "description": "The text of the email, without a greeting and without a link: the Runtime writes both."
+                        },
+                        "page": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 10000,
+                          "description": "What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval."
+                        }
+                      },
+                      "required": [
+                        "subject",
+                        "text"
+                      ],
+                      "additionalProperties": false,
+                      "description": "In German."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "The subject and the text in each language. People of the area get the first one."
+                },
+                "allow": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "amount",
+                      "person",
+                      "text"
+                    ]
+                  },
+                  "description": "Kinds of values that may stand in this email: \"amount\", \"person\" for what is personal, \"text\" for any other text. The area has to allow them too. Days, whole numbers, choices and the number of a thing need no word."
+                }
+              },
+              "required": [
+                "texts"
+              ],
+              "additionalProperties": false,
+              "description": "The email that says it waits, in your own words. Without it, the email says only that something waits, and where."
+            },
+            "outside": {
+              "type": "object",
+              "properties": {
+                "people": {
+                  "minItems": 1,
+                  "maxItems": 5,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "email": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 10000,
+                        "description": "The address, from the case or fixed: \"${steps.offer.output.contact}\". The area says which domains are possible."
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 10000,
+                        "description": "For the greeting: \"${steps.offer.output.contact_name}\"."
+                      },
+                      "language": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 10000,
+                        "description": "\"en\" or \"de\", fixed or from the case. Without it, or when there is no text in it: the first language of the email."
+                      }
+                    },
+                    "required": [
+                      "email"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Who is asked. The answer of one of them is enough."
+                },
+                "files": {
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 10000
+                  },
+                  "description": "Files of the case that they may open on the page: [\"${input.offer}\"]. They see no others."
+                }
+              },
+              "required": [
+                "people"
+              ],
+              "additionalProperties": false,
+              "description": "People outside the company who may answer, without an account. They need \"mail\"."
             }
           },
           "required": [

@@ -6,7 +6,7 @@
  *
  * It needs `TEST_DATABASE_URL`, as every test with a database does, and the built Console.
  */
-import { cpSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BoxLimit, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
@@ -15,11 +15,12 @@ import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { readPublicKey } from '@nexgile/agent-spec/release'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
-import { activateRelease, addApproval, addTrouble, deleteConnection, getRun, giveRole, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
+import { activateRelease, addApproval, addTrouble, deleteConnection, getOutside, getRun, giveRole, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
 import { startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
 import { partsOf, type Program } from '../program.ts'
+import { allowDomain, askedOutside, invitedTo, JONAS } from './asked-outside.ts'
 import { approvedPage, document, documents, HANDBOOK, refusedTo, sourceAnswer } from './approved-page.ts'
 import { activeBookings, bookingFiles, startOutsideOfBookings } from './agent-things.ts'
 import { readStopsCommand, stopsCommand } from '../stops-command.ts'
@@ -84,6 +85,9 @@ BOOKING_AREAS.push('lagoon', 'atoll', 'geyser')
 // and those in which runs are found by everything (#2047): with many, with a few, with none yet, for people with fewer rights, and for the tests by hand
 const WITH_RUNS = ['vista', 'summit', 'plain', 'ridge', 'crest', 'knoll']
 BOOKING_AREAS.push(...WITH_RUNS)
+// and those in which people outside the company are asked (#2070): one for the page behind the link, one for the rules, one with none yet. The buttons are pressed in `echo`
+const WITH_OUTSIDE = ['envoy', 'embassy', 'consulate']
+BOOKING_AREAS.push(...WITH_OUTSIDE)
 const channels = madeUpChannels({ echo: [['chat', 'Made-up chat']], lagoon: [['teams', 'Microsoft Teams'], ['slack', 'Slack'], ['telegram', 'Telegram']], atoll: [['teams', 'Microsoft Teams']], geyser: [] })
 channels.talks.offered = [{ id: 'help.desk', title: 'Help desk' }, { id: 'refunds.agent', title: 'Refunds' }]
 // and those of the sealed boxes (#2072): where code is off, where it is allowed, and where it was broken off. The buttons are pressed in `echo`
@@ -97,7 +101,7 @@ const scanner = await testClamd()
 /** What the settings of an area say about its files. */
 const filesIn = (area: string): string => (FILE_AREAS.slice(0, -1).includes(area) ? `    files: { viruses: { clamd: '${scanner.address}' } }\n` : '')
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : [])]
+const partsIn = (area: string): string[] => [...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
@@ -196,6 +200,12 @@ const start = async (consoleFolder = CONSOLE_FOLDER) => {
 await start()
 
 const hasEnded = (area: string, runId: string) => until('the run is over', async () => (await program!.runtime.store.inArea(area, (tx) => getRun(tx, runId)))!.endedAt !== null)
+
+function mailsTo(to: string, words: string): string[] {
+  const folder = join(installation.folder, 'mail')
+  const names = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.txt')) : []
+  return names.toSorted().map((name) => readFileSync(join(folder, name), 'utf8')).filter((mail) => mail.startsWith(`To: ${to}\n`) && mail.includes(words))
+}
 
 const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** `{ area, otherRuns, notThere, unclear }`: the database came back from a backup, and so many actions of the area wait for an operator. */
@@ -304,6 +314,45 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     for (const { output, ...more } of reads) await readBefore(program!, id, output, more)
     return { run: id, id: await askQuestion(program!, { ...options, run: id }) }
   },
+  /**
+   * Somebody outside the company is asked, for an answer or for a yes: `{ area, about, person, files }`, and else as `ask` and `question` have it. The
+   * address of the page, as it stands in their email, and what the area sees of it.
+   */
+  async outsider({ area, about = 'question', person = {}, others = [], files = [], from = 'Offers', ...options }) {
+    await allowDomain(program!, area)
+    const outside = { ...askedOutside(...[person, ...others].map((one) => ({ ...JONAS, ...one }))), from, files }
+    const run = options.run ?? (await openRun(program!, { area }))
+    const id = await (about === 'question' ? askQuestion : askApproval)(program!, { ...options, area, run, outside })
+    const { id: invitation, link } = await invitedTo(program!, about, id, area)
+    return { run, id, invitation, page: `${address}/answer/${area}#${invitation}.${link.number}.${link.secret}` }
+  },
+  /** So many wrong codes were typed before. */
+  async wrongCodes({ invitation, times }) {
+    await installation.owner`update outside_people set tries = ${times} where id = ${invitation}`
+  },
+  /** The hour is over for which the page was open, and the next code can come at once. */
+  async pageEnds({ invitation }) {
+    await installation.owner`update outside_people set session_until = now() - interval '1 second', code_at = now() - interval '2 minutes' where id = ${invitation}`
+  },
+  async outsideIs({ area, invitation }) {
+    const one = (await program!.runtime.store.inArea(area, (tx) => getOutside(tx, invitation)))!
+    const files = one.about === 'question' ? await program!.runtime.store.inArea(area, (tx) => listQuestionFiles(tx, one.aboutId)) : []
+    return { state: one.state, link: one.linkNumber, openedAt: one.openedAt, files: files.length }
+  },
+  /** Nobody has decided yet what an email may say. */
+  async noKinds({ area }) {
+    await installation.owner`delete from outside_rules where area_id = ${area}`
+  },
+  /** The emails to an address with these words in them, whole, the newest one at the end. */
+  async mails({ to, words }) {
+    return { texts: mailsTo(to, words) }
+  },
+  /** The newest of them, as soon as there is one that is not `not`. */
+  async mail({ to, words, not = null }) {
+    const found = () => mailsTo(to, words).findLast((mail) => mail !== not)
+    await until(`an email to ${to} with "${words}"`, () => found() !== undefined)
+    return { text: found() }
+  },
   /** The object store has lost what belongs to a run. */
   async loseFiles({ run }) {
     return { count: await program!.runtime.store.objects.deleteUnder(`finance/runs/${run}/`) }
@@ -359,8 +408,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await program!.runtime.approvals.notDone({ areaId: 'finance', approvalId: approval, runId: run, requestKey: 'book', reason })
   },
   /** The run does not need it any more. */
-  async withdraw({ run }) {
-    await program!.runtime.approvals.withdraw('finance', run, 'The run ended.')
+  async withdraw({ run, area = 'finance' }) {
+    await program!.runtime.approvals.withdraw(area, run, 'The run ended.')
   },
   /** The time of an approval is over. */
   async approvalEnds({ id }) {

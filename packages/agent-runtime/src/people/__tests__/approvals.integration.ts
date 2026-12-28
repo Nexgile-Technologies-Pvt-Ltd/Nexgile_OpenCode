@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type Approval, type ApprovalRequest, undoKey } from '../../contracts/index.ts'
 import { addStop, type AreaTx, endStop, getApproval, getQuestion, lockInboxOfRun, putPerson } from '../../store/index.ts'
-import { scopeOf } from '../change.ts'
+import { scopeOf } from '../deps.ts'
 import { approvalDigest, SUBJECT_PARTS, type ApprovalSubject, type SubjectPart, TESTER_ROLE, TESTERS } from '../index.ts'
 import { digestOfText, HOUR, peopleWorld, reasonQuestion, refundRequest, type PeopleWorld } from './world.ts'
 

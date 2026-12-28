@@ -43,6 +43,17 @@ export const isNamed = (id: string): boolean => !id.startsWith(UNNAMED)
 /** Each one keeps its place in the list, because the place is what is asked for. */
 const stepsOf = (value: unknown): Step[] => listOf(value).map((step, index) => stepOf(fieldsOf(step), `${UNNAMED}${index}`))
 
+/** The email and the people outside, with the texts that are there. A question and an approval have the same. */
+export function askingOf({ mail, outside }: Fields): { mail: unknown; outside: unknown } {
+  const { people, files } = fieldsOf(outside)
+  const textsIn = (value: unknown) => Object.fromEntries(Object.entries(fieldsOf(value)).filter(([, text]) => typeof text === 'string'))
+  return {
+    mail: isFields(mail) ? { texts: Object.fromEntries(Object.entries(fieldsOf(mail.texts)).map(([language, words]) => [language, textsIn(words)])) } : undefined,
+    // each keeps its place, as a step does
+    outside: isFields(outside) ? { people: listOf(people).map(textsIn), files: listOf(files).map(textOf) } : undefined,
+  }
+}
+
 function stepOf(value: Fields, name: string): Step {
   const { id, kind, after, on_failure, with: input, output, ...rest } = value
   const step: Record<string, unknown> = { ...rest, id: textOf(id) || name, kind }
@@ -64,7 +75,7 @@ function stepOf(value: Fields, name: string): Step {
       if (isFields(output)) step.output = output
       break
     case 'ask':
-      Object.assign(step, { question: textOf(value.question), form: listOf(value.form).filter(isFields).map((field) => ({ ...field, id: textOf(field.id), options: listOf(field.options).filter(isFields) })) })
+      Object.assign(step, { question: textOf(value.question), form: listOf(value.form).filter(isFields).map((field) => ({ ...field, id: textOf(field.id), options: listOf(field.options).filter(isFields) })), ...askingOf(value) })
       break
     case 'code':
       step.output = dataOf(output) ?? objectOf(null)

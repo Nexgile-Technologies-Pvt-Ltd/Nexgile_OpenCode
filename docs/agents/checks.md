@@ -1369,6 +1369,95 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 
 <!-- end -->
 
+## Emails, and answers from outside
+
+An email [in your own words](outside-answers.md#an-email-in-your-own-words) can hold days, whole numbers, choices and the number of a thing. An amount,
+something about a person and a free text need a word of the package and one of the area, because many people can read a mailbox. Somebody
+[outside the company](outside-answers.md) can answer a question, and say yes to an action. What cannot be taken back they never approve alone.
+
+<!-- codes: mails -->
+
+### MAIL_VALUE
+
+The subject or the text of an email holds a value that can say too much, and the package does not name its kind. Whoever may read the mailbox reads an amount, a name or a letter. The page behind the link opens only with a code.
+
+`workflows/offer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   we want to deliver order ${steps.offer.output.number} in two parts: ${steps.offer.output.first_count} pumps on ${steps.offer.output.first_day}, ${steps.offer.output.second_count} pumps on ${steps.offer.output.second_day}.
+-  The price stays ${steps.offer.output.total}. Is that all right for you?
++  Is that all right for you?
+ page: |-
+```
+
+- **The check says:** ${steps.offer.output.total} is an amount. An email holds it only when the package names this kind and the area allows it, because many people can read a mailbox.
+- **Repair:** Take ${steps.offer.output.total} out in line 36 of workflows/offer.yaml, and write it into "page", which only a code opens. Or write "allow: [amount]" beside "texts", when the area allows it.
+
+### OUTSIDE_ALONE
+
+Somebody outside the company could approve an action alone that nobody can take back. Who has lost their mailbox to somebody else has given away the approval too. For such an action one yes always comes from inside.
+
+`ontology/actions/publish-report.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ by: role:finance-lead
++people: 2
+ deadline: 5d
+```
+
+- **The check says:** The action "publish-report" cannot be taken back, and one yes is enough for it. Somebody outside could approve it alone.
+- **Repair:** Write "people: 2" in line 41 of ontology/actions/publish-report.yaml, so that one of the two is ours. Or take "outside" out, and ask them in a step "ask" before.
+
+### OUTSIDE_ADDRESS
+
+The fixed address of somebody outside is no email address. Nobody would be asked, in no case.
+
+`ontology/actions/publish-report.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ people:
+-  - { email: Audit Office, name: Audit Office, language: de }
++  - { email: audit@auditor.test, name: Audit Office, language: de }
+ files: ["${input.report}"]
+```
+
+- **The check says:** "Audit Office" is not an email address, so nobody would be asked.
+- **Repair:** Write one address in line 44 of ontology/actions/publish-report.yaml, such as "audit@auditor.example", or take it from the case: "${input.contact}".
+
+### OUTSIDE_LANGUAGE
+
+Somebody outside reads a language in which the email has no text. They would get the text in the first language, without a word to anybody.
+
+`ontology/actions/publish-report.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ people:
+-  - { email: audit@auditor.test, name: Audit Office, language: de }
++  - { email: audit@auditor.test, name: Audit Office, language: en }
+ files: ["${input.report}"]
+```
+
+- **The check says:** The email has no text in "de", so this person would get the one in "en".
+- **Repair:** Write a subject and a text for "de" into "mail.texts", or write "en" in line 38 of ontology/actions/publish-report.yaml. Possible are "en" and "de".
+
+### OUTSIDE_NO_FILE
+
+What the page shows as a file is no file that a person gave. The page would show a file that nobody can open.
+
+`ontology/actions/publish-report.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+       - { email: audit@auditor.test, name: Audit Office, language: de }
+-    files: ["${input.month}"]
++    files: ["${input.report}"]
+ state: approved
+```
+
+- **The check says:** "${input.month}" is no file that a person gave, so nobody could open it.
+- **Repair:** Write one reference to a field with "format: file" in line 45 of ontology/actions/publish-report.yaml, such as "${input.report}", or take it out.
+
+<!-- end -->
+
 ## For developers
 
 ```ts

@@ -1,4 +1,5 @@
 /** Installed releases and what people do with them (RTM-6). docs/agents/releases.md is the page. */
+import type { MailKind } from '@nexgile/agent-spec/mails'
 import type { ReleaseRefusal, TrustedKey } from '@nexgile/agent-spec/release'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Clock } from '../contracts/index.ts'
@@ -34,6 +35,19 @@ export interface Missing {
   access: AccessNeed[]
   /** Parts of the Runtime that it uses and that are switched off in the area (`areas.<id>.features`), by their names in the settings. */
   features: string[]
+  /** What the area does not allow of the emails in the words of the package and of the people outside whom it asks. Null: nothing. Without it, people of the area are asked, by an email that only says that something waits. */
+  asks: AsksNeed | null
+}
+
+export interface AsksNeed {
+  /** The area does not have this part at all. */
+  isOff: boolean
+  /** Kinds of values that the package wants to write into emails: `amount`, `person`, `text`. */
+  kinds: MailKind[]
+  /** Domains of the addresses that stand in the package itself. Those from a case are known only when it asks. */
+  domains: string[]
+  /** It asks people outside, and the area allows no domain yet. */
+  hasNoDomain: boolean
 }
 
 export type InstallResult =
@@ -87,7 +101,7 @@ export interface ReleasesOptions {
   models(areaId: string): AreaModels
   /** What one unit of a currency is worth, by the settings. Without it, nobody looks for the currencies of the budgets. */
   dollarsFor?(currency: string): string | null
-  /** The parts that are switched on in the area. Without it, nobody looks for those that a package needs. */
+  /** The parts that are switched on in the area. Without it, nobody looks for those that a package needs, and no area has emails in own words (`flows`). */
   features?(areaId: string): readonly string[]
   /** Hears that a release was installed, activated, retired or deleted here. */
   onChange?(areaId: string): void

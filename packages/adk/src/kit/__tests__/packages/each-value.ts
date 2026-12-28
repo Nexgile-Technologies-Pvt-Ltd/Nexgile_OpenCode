@@ -135,7 +135,11 @@ export const store = workflow(
     w.action('put', putPart, with_, { onFailure: 'stop' })
     w.action('drop', dropPart, with_, { onFailure: 'continue' })
     w.action('note', notePart, with_)
-    w.ask('ask', { to: LEAD, question: 'Is the part there?', form: [{ id: 'there', label: 'There', kind: 'choice', options: [{ value: 'yes', label: 'Yes' }] }], deadline: '1d' })
+    w.ask('ask', {
+      to: LEAD, question: 'Is the part there?', form: [{ id: 'there', label: 'There', kind: 'choice', options: [{ value: 'yes', label: 'Yes' }] }], deadline: '1d',
+      mail: { texts: { en: { subject: 'Is the part there?', text: 'Please look.', fields: { there: { label: 'Is it there?', help: 'In your store.', options: { yes: 'Yes, it is' } } } } }, allow: ['amount', 'person', 'text'] },
+      outside: { people: [{ email: 'store@partner.test' }], files: ['${input.photo}'] },
+    })
     w.end('stored')
   },
 )

@@ -27,6 +27,7 @@ import type { StudioLink } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange } from '@nexgile/agent-runtime/workers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { FileDesk } from './files-part.ts'
+import type { Outside } from './inbox-part.ts'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
 import type { Part } from './parts.ts'
@@ -70,6 +71,8 @@ export interface Runtime {
   /** What a run asks people for, and what they decide and answer. */
   readonly approvals: PostgresApprovals
   readonly questions: PostgresQuestions
+  /** People outside the company who answer: their page, and what the areas allow. */
+  readonly outside: Outside
   /** Looks at every text before it goes on, with the rules of its area. */
   readonly content: ContentChecks
   readonly meanings: MeaningFinder

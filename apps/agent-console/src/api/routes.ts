@@ -1126,6 +1126,12 @@ export interface ApiRoutes {
         connections: Array<string>
       }>
       missingFeatures?: Array<string>
+      missingAsks: {
+        isOff: boolean
+        kinds: Array<"amount" | "person" | "text">
+        domains: Array<string>
+        hasNoDomain: boolean
+      } | null
     }
   }
   /** One release, with what the area does not have for it now, and what its tests say here. */
@@ -1178,6 +1184,12 @@ export interface ApiRoutes {
         connections: Array<string>
       }>
       missingFeatures?: Array<string>
+      missingAsks: {
+        isOff: boolean
+        kinds: Array<"amount" | "person" | "text">
+        domains: Array<string>
+        hasNoDomain: boolean
+      } | null
       canBeOpened: boolean
       tests: {
         result: "passed" | "failed" | "passed_with_exception" | null
@@ -1325,6 +1337,12 @@ export interface ApiRoutes {
         title: string
         connections: Array<string>
       }>
+      missingAsks: {
+        isOff: boolean
+        kinds: Array<"amount" | "person" | "text">
+        domains: Array<string>
+        hasNoDomain: boolean
+      } | null
       warnings: Array<{
         code: string
         message: string
@@ -1721,6 +1739,12 @@ export interface ApiRoutes {
         connections: Array<string>
       }>
       missingFeatures?: Array<string>
+      missingAsks: {
+        isOff: boolean
+        kinds: Array<"amount" | "person" | "text">
+        domains: Array<string>
+        hasNoDomain: boolean
+      } | null
     }
   }
   /** The entries of the business map whose source is not as it was: those of the caller first, then the newest, 500 at most. And the sources that could not be read at the last look. */
@@ -4255,6 +4279,32 @@ export interface ApiRoutes {
         at: string
         saw: string
       }>
+      outside: Array<{
+        id: string
+        name: string | null
+        address: string
+        language: "en" | "de"
+        state: "asked" | "answered" | "not_needed" | "taken_back" | "over" | "closed" | "not_delivered" | "not_allowed"
+        why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | null
+        askedAt: string
+        until: string
+        openedAt: string | null
+        endedAt: string | null
+        endedBy: string | null
+        link: number
+        mails: Array<{
+          kind: "asked" | "remind" | "again" | "taken_back"
+          createdAt: string
+          endedAt: string | null
+          result: "sent" | "not_needed" | "refused" | "given_up" | null
+        }>
+        subject: string
+        text: string
+        page: string
+        mayAct: boolean
+        mayRenew: boolean
+        mayTakeBack: boolean
+      }>
       run: {
         id: string
         caseKey: string
@@ -4473,6 +4523,32 @@ export interface ApiRoutes {
           at: string
           saw: string
         }>
+        outside: Array<{
+          id: string
+          name: string | null
+          address: string
+          language: "en" | "de"
+          state: "asked" | "answered" | "not_needed" | "taken_back" | "over" | "closed" | "not_delivered" | "not_allowed"
+          why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | null
+          askedAt: string
+          until: string
+          openedAt: string | null
+          endedAt: string | null
+          endedBy: string | null
+          link: number
+          mails: Array<{
+            kind: "asked" | "remind" | "again" | "taken_back"
+            createdAt: string
+            endedAt: string | null
+            result: "sent" | "not_needed" | "refused" | "given_up" | null
+          }>
+          subject: string
+          text: string
+          page: string
+          mayAct: boolean
+          mayRenew: boolean
+          mayTakeBack: boolean
+        }>
         run: {
           id: string
           caseKey: string
@@ -4666,6 +4742,32 @@ export interface ApiRoutes {
           at: string
           saw: string
         }>
+        outside: Array<{
+          id: string
+          name: string | null
+          address: string
+          language: "en" | "de"
+          state: "asked" | "answered" | "not_needed" | "taken_back" | "over" | "closed" | "not_delivered" | "not_allowed"
+          why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | null
+          askedAt: string
+          until: string
+          openedAt: string | null
+          endedAt: string | null
+          endedBy: string | null
+          link: number
+          mails: Array<{
+            kind: "asked" | "remind" | "again" | "taken_back"
+            createdAt: string
+            endedAt: string | null
+            result: "sent" | "not_needed" | "refused" | "given_up" | null
+          }>
+          subject: string
+          text: string
+          page: string
+          mayAct: boolean
+          mayRenew: boolean
+          mayTakeBack: boolean
+        }>
         run: {
           id: string
           caseKey: string
@@ -4857,6 +4959,32 @@ export interface ApiRoutes {
           at: string
           saw: string
         }>
+        outside: Array<{
+          id: string
+          name: string | null
+          address: string
+          language: "en" | "de"
+          state: "asked" | "answered" | "not_needed" | "taken_back" | "over" | "closed" | "not_delivered" | "not_allowed"
+          why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | null
+          askedAt: string
+          until: string
+          openedAt: string | null
+          endedAt: string | null
+          endedBy: string | null
+          link: number
+          mails: Array<{
+            kind: "asked" | "remind" | "again" | "taken_back"
+            createdAt: string
+            endedAt: string | null
+            result: "sent" | "not_needed" | "refused" | "given_up" | null
+          }>
+          subject: string
+          text: string
+          page: string
+          mayAct: boolean
+          mayRenew: boolean
+          mayTakeBack: boolean
+        }>
         run: {
           id: string
           caseKey: string
@@ -5026,6 +5154,32 @@ export interface ApiRoutes {
       standIn: string | null
       standInAskedAt: string | null
       to: Array<string>
+      outside: Array<{
+        id: string
+        name: string | null
+        address: string
+        language: "en" | "de"
+        state: "asked" | "answered" | "not_needed" | "taken_back" | "over" | "closed" | "not_delivered" | "not_allowed"
+        why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | null
+        askedAt: string
+        until: string
+        openedAt: string | null
+        endedAt: string | null
+        endedBy: string | null
+        link: number
+        mails: Array<{
+          kind: "asked" | "remind" | "again" | "taken_back"
+          createdAt: string
+          endedAt: string | null
+          result: "sent" | "not_needed" | "refused" | "given_up" | null
+        }>
+        subject: string
+        text: string
+        page: string
+        mayAct: boolean
+        mayRenew: boolean
+        mayTakeBack: boolean
+      }>
       about: {
         approval: string
         title: string
@@ -5108,6 +5262,32 @@ export interface ApiRoutes {
         standIn: string | null
         standInAskedAt: string | null
         to: Array<string>
+        outside: Array<{
+          id: string
+          name: string | null
+          address: string
+          language: "en" | "de"
+          state: "asked" | "answered" | "not_needed" | "taken_back" | "over" | "closed" | "not_delivered" | "not_allowed"
+          why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | null
+          askedAt: string
+          until: string
+          openedAt: string | null
+          endedAt: string | null
+          endedBy: string | null
+          link: number
+          mails: Array<{
+            kind: "asked" | "remind" | "again" | "taken_back"
+            createdAt: string
+            endedAt: string | null
+            result: "sent" | "not_needed" | "refused" | "given_up" | null
+          }>
+          subject: string
+          text: string
+          page: string
+          mayAct: boolean
+          mayRenew: boolean
+          mayTakeBack: boolean
+        }>
         about: {
           approval: string
           title: string
@@ -5480,6 +5660,388 @@ export interface ApiRoutes {
       }
     }
   }
+  /** What the page behind a link says before the code: whether it still waits for an answer, and at which mailbox the code arrives. It says nothing about the case, and uses nothing up. */
+  'outside_page.look': {
+    params: {
+      place: string
+      invitation: string
+    }
+    query: undefined
+    body: {
+      number: number
+      secret: string
+    }
+    answer: {
+      standing: "open" | "answered" | "not_needed" | "taken_back" | "over" | "replaced" | "closed"
+      language: "en" | "de"
+      area: {
+        name: string
+        timeZone: string
+      }
+      until: string | null
+      address: string | null
+      isOpen: boolean
+    }
+  }
+  /** Sends a code to the address that was asked. `sent`: it is good until `until`. `wait`: the next one can be sent at `until`. `not_sent`: the mail server did not take it. `ended`: the link opens nothing any more. */
+  'outside_page.code': {
+    params: {
+      place: string
+      invitation: string
+    }
+    query: undefined
+    body: {
+      number: number
+      secret: string
+    }
+    answer: {
+      outcome: "sent" | "wait" | "not_sent" | "ended"
+      until: string | null
+    }
+  }
+  /** Opens the page in this browser with the code, for an hour. A code opens it once. `wrong`: `left` says how many more tries the link has, and `until` when the next one is taken. `no_code`: the code is too old or used, so ask for another one. */
+  'outside_page.open': {
+    params: {
+      place: string
+      invitation: string
+    }
+    query: undefined
+    body: {
+      number: number
+      secret: string
+      code: string
+    }
+    answer: {
+      outcome: "opened" | "wrong" | "wait" | "no_code" | "ended"
+      left: number | null
+      until: string | null
+    }
+  }
+  /** The page itself, for the browser that has typed the code: what is asked, the form, the files, and afterwards what was answered. */
+  'outside_page.get': {
+    params: {
+      place: string
+      invitation: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      standing: "open" | "answered" | "not_needed" | "taken_back" | "over" | "replaced" | "closed"
+      language: "en" | "de"
+      area: {
+        name: string
+        timeZone: string
+      }
+      until: string | null
+      about: "approval" | "question"
+      name: string | null
+      from: string
+      text: string
+      form: {
+        form: Record<string, unknown>
+        details: Record<string, {
+          options?: Record<string, string>
+          min?: string
+          max?: string
+          types?: Array<string>
+          maxBytes?: number
+        }>
+        words: Record<string, {
+          label?: string
+          help?: string
+          options?: Record<string, string>
+        }>
+      } | null
+      files: Array<{
+        id: string
+        name: string
+        type: string
+        size: number
+      }>
+      given: Array<{
+        id: string
+        field: string
+        name: string
+        type: string
+        size: number
+        addedAt: string
+      }>
+      openUntil: string
+      answered: {
+        at: string
+        answer: "yes" | "no" | null
+        reason: string | null
+      } | null
+    }
+  }
+  /** Answers a question with its form, or an approval with yes, or no with a reason. It counts once. `late`: somebody was first, or it is over. */
+  'outside_page.answer': {
+    params: {
+      place: string
+      invitation: string
+    }
+    query: undefined
+    body: {
+      form: Record<string, unknown>
+    } | {
+      answer: "yes" | "no"
+      reason?: string | null
+    }
+    answer: {
+      outcome: "taken" | "late" | "refused"
+      problem: {
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        message: string
+        fields?: Array<{
+          field: string
+          code: string
+          message: string
+        }>
+      } | null
+      page: {
+        standing: "open" | "answered" | "not_needed" | "taken_back" | "over" | "replaced" | "closed"
+        language: "en" | "de"
+        area: {
+          name: string
+          timeZone: string
+        }
+        until: string | null
+        about: "approval" | "question"
+        name: string | null
+        from: string
+        text: string
+        form: {
+          form: Record<string, unknown>
+          details: Record<string, {
+            options?: Record<string, string>
+            min?: string
+            max?: string
+            types?: Array<string>
+            maxBytes?: number
+          }>
+          words: Record<string, {
+            label?: string
+            help?: string
+            options?: Record<string, string>
+          }>
+        } | null
+        files: Array<{
+          id: string
+          name: string
+          type: string
+          size: number
+        }>
+        given: Array<{
+          id: string
+          field: string
+          name: string
+          type: string
+          size: number
+          addedAt: string
+        }>
+        openUntil: string
+        answered: {
+          at: string
+          answer: "yes" | "no" | null
+          reason: string | null
+        } | null
+      }
+    }
+  }
+  /** Keeps a file for a field of the form. The body is the file itself. The answer names it by the id that comes back. */
+  'outside_page.add_file': {
+    params: {
+      place: string
+      invitation: string
+    }
+    query: {
+      field: string
+      name: string
+      type?: string
+    }
+    body: Blob
+    answer: {
+      outcome: "taken" | "late" | "refused"
+      problem: {
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        message: string
+        fields?: Array<{
+          field: string
+          code: string
+          message: string
+        }>
+      } | null
+      file: {
+        id: string
+        field: string
+        name: string
+        type: string
+        size: number
+        addedAt: string
+      } | null
+    }
+  }
+  /** A file that this person may open, or has given themselves. */
+  'outside_page.file': {
+    params: {
+      place: string
+      invitation: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: unknown
+  }
+  /** At which domains people outside the company may be asked, by which packages, and which values an email may say. At the beginning: none. */
+  'outside_rules.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      domains: Array<{
+        domain: string
+        packages: Array<string> | null
+        reason: string
+        addedBy: string
+        addedAt: string
+      }>
+      kinds: {
+        kinds: Array<"amount" | "person" | "text">
+        reason: string
+        setBy: string
+        setAt: string
+      } | null
+      packages: Array<string>
+      sends: boolean
+    }
+  }
+  /** Allows that people with an address at this domain are asked, by some packages or by all. A domain below it is another one. Who did it and why stands in the record of the area. */
+  'outside_rules.allow_domain': {
+    params: {
+      area: string
+      domain: string
+    }
+    query: undefined
+    body: {
+      packages: Array<string> | null
+      seen: string | null
+      reason: string
+    }
+    answer: {
+      outcome: "done" | "same" | "changed"
+      rules: {
+        domains: Array<{
+          domain: string
+          packages: Array<string> | null
+          reason: string
+          addedBy: string
+          addedAt: string
+        }>
+        kinds: {
+          kinds: Array<"amount" | "person" | "text">
+          reason: string
+          setBy: string
+          setAt: string
+        } | null
+        packages: Array<string>
+        sends: boolean
+      }
+    }
+  }
+  /** Nobody at this domain is asked any more, and whoever was asked and has not answered cannot answer now. People of the area are asked in their place. */
+  'outside_rules.forbid_domain': {
+    params: {
+      area: string
+      domain: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: {
+      outcome: "done" | "same" | "changed"
+      rules: {
+        domains: Array<{
+          domain: string
+          packages: Array<string> | null
+          reason: string
+          addedBy: string
+          addedAt: string
+        }>
+        kinds: {
+          kinds: Array<"amount" | "person" | "text">
+          reason: string
+          setBy: string
+          setAt: string
+        } | null
+        packages: Array<string>
+        sends: boolean
+      }
+    }
+  }
+  /** Which values of a case an email may say, when its package asks for it: amounts, what a person is called and how they are reached, other texts. It holds for the emails from now on. */
+  'outside_rules.allow_kinds': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      kinds: Array<"amount" | "person" | "text">
+      seen: string | null
+      reason: string
+    }
+    answer: {
+      outcome: "done" | "same" | "changed"
+      rules: {
+        domains: Array<{
+          domain: string
+          packages: Array<string> | null
+          reason: string
+          addedBy: string
+          addedAt: string
+        }>
+        kinds: {
+          kinds: Array<"amount" | "person" | "text">
+          reason: string
+          setBy: string
+          setAt: string
+        } | null
+        packages: Array<string>
+        sends: boolean
+      }
+    }
+  }
+  /** Sends a new link to somebody outside, and ends the one before. For who decides there, and for an operator. `late`: somebody was faster, or it is over. `not_asked`: `why` says what speaks against it now. */
+  'outside_people.renew': {
+    params: {
+      area: string
+      invitation: string
+    }
+    query: undefined
+    body: {
+      link: number
+    }
+    answer: {
+      outcome: "done" | "late" | "not_asked"
+      why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | null
+    }
+  }
+  /** Ends the link of somebody outside, who gets an email that no answer is needed. People of the area are asked in their place. For who decides there, and for an operator. */
+  'outside_people.take_back': {
+    params: {
+      area: string
+      invitation: string
+    }
+    query: undefined
+    body: {
+      link: number
+    }
+    answer: {
+      outcome: "done" | "late"
+    }
+  }
   /** Whether the traces of the area hold what goes in and out of its steps now, and until when. */
   'telemetry.content': {
     params: {
@@ -5771,6 +6333,19 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'unknown_results.get': { method: 'GET', path: '/api/v1/areas/{area}/unknown-results/{attempt}', roles: ['operator', 'auditor'] },
   'unknown_results.answer': { method: 'POST', path: '/api/v1/areas/{area}/unknown-results/{attempt}/answer', roles: ['operator'] },
   'unknown_results.note': { method: 'POST', path: '/api/v1/areas/{area}/unknown-results/{attempt}/note', roles: ['operator'] },
+  'outside_page.look': { method: 'POST', path: '/api/v1/outside/{place}/{invitation}/look', roles: null },
+  'outside_page.code': { method: 'POST', path: '/api/v1/outside/{place}/{invitation}/code', roles: null },
+  'outside_page.open': { method: 'POST', path: '/api/v1/outside/{place}/{invitation}/open', roles: null },
+  'outside_page.get': { method: 'GET', path: '/api/v1/outside/{place}/{invitation}', roles: null },
+  'outside_page.answer': { method: 'POST', path: '/api/v1/outside/{place}/{invitation}/answer', roles: null },
+  'outside_page.add_file': { method: 'POST', path: '/api/v1/outside/{place}/{invitation}/files', roles: null, file: 'application/octet-stream' },
+  'outside_page.file': { method: 'GET', path: '/api/v1/outside/{place}/{invitation}/files/{file}/content', roles: null },
+  'outside_rules.get': { method: 'GET', path: '/api/v1/areas/{area}/outside', roles: ['administrator', 'operator', 'builder', 'auditor'] },
+  'outside_rules.allow_domain': { method: 'PUT', path: '/api/v1/areas/{area}/outside/domains/{domain}', roles: ['administrator'] },
+  'outside_rules.forbid_domain': { method: 'POST', path: '/api/v1/areas/{area}/outside/domains/{domain}/forbid', roles: ['administrator'] },
+  'outside_rules.allow_kinds': { method: 'PUT', path: '/api/v1/areas/{area}/outside/kinds', roles: ['administrator'] },
+  'outside_people.renew': { method: 'POST', path: '/api/v1/areas/{area}/outside/people/{invitation}/renew', roles: ['*'] },
+  'outside_people.take_back': { method: 'POST', path: '/api/v1/areas/{area}/outside/people/{invitation}/take-back', roles: ['*'] },
   'telemetry.content': { method: 'GET', path: '/api/v1/areas/{area}/telemetry/content', roles: ['operator', 'auditor', 'administrator'] },
   'telemetry.show_content': { method: 'PUT', path: '/api/v1/areas/{area}/telemetry/content', roles: ['administrator'] },
   'telemetry.hide_content': { method: 'DELETE', path: '/api/v1/areas/{area}/telemetry/content', roles: ['administrator'] },

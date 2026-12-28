@@ -2,17 +2,16 @@
  * What changes an open approval or question: its end, and the steps of the clockwork. Both kinds go the same way through time; each function
  * works inside the transaction of its caller, which holds the row.
  */
-import type { ApprovalDecision, Json, JsonObject, RunScope } from '../contracts/index.ts'
+import type { ApprovalDecision, Json, JsonObject } from '../contracts/index.ts'
 import {
-  addNotices, endApproval, endQuestion, listDecisions, listPeopleFor, moveApproval, moveQuestion,
-  type ApprovalRow, type AreaTx, type DecisionRow, type InboxKind, type Kept, type NoticeKind, type OfRun, type PersonInArea, type QuestionRow,
+  addNotices, endApproval, endQuestion, listDecisions, listPeopleFor, moveApproval, moveQuestion, outsideIdOf,
+  type ApprovalRow, type AreaTx, type DecisionRow, type InboxKind, type Kept, type NoticeKind, type PersonInArea, type QuestionRow,
 } from '../store/index.ts'
-import { OPERATOR_ROLE, type PeopleDeps } from './deps.ts'
+import { OPERATOR_ROLE, type PeopleDeps, scopeOf } from './deps.ts'
+import { closeOutside, isOpenOutside } from './outside/invite.ts'
 import { TESTER_ROLE } from './testers.ts'
 import { stepDue } from './times.ts'
 import { mayDecide, type Asked } from './who.ts'
-
-export const scopeOf = (tx: AreaTx, row: OfRun & { runId: string }): RunScope => ({ areaId: tx.area, runId: row.runId, caseId: row.caseId, releaseDigest: row.releaseDigest })
 
 export const askedOf = (row: Pick<ApprovalRow, 'role' | 'standIn' | 'standInAskedAt' | 'notBy' | 'ownAllowed' | 'wantedBy'>): Asked => ({
   role: row.role,
@@ -48,6 +47,13 @@ async function canDecide(tx: AreaTx, row: ApprovalRow, names: ReadonlyArray<stri
   return (await peopleNamed(tx, names)).filter(p => !votes.has(p.id) && mayDecide(askedOf(row), p).may)
 }
 
+/** What cannot be taken back, or needs two people, never happens without somebody of the area. */
+export const needsInside = ({ effect, peopleNeeded }: { effect: ApprovalRow['effect'] | null; peopleNeeded: number }): boolean => effect === 'final' || peopleNeeded > 1
+
+/** So many people of the area have to answer yet. While somebody outside can, there is one less, and never none where `needsInside` says so. */
+export const insideNeeded = (row: { effect: ApprovalRow['effect'] | null; peopleNeeded: number; saidYes: readonly string[]; isOutsideOpen: boolean }): number =>
+  Math.max(row.peopleNeeded - row.saidYes.length - (row.isOutsideOpen ? 1 : 0), needsInside(row) && row.saidYes.every((person) => outsideIdOf(person) !== null) ? 1 : 0)
+
 /** The people hear that it waits. With fewer than are needed, waiting for the deadline changes nothing: the operators hear it at once. */
 export async function askFirst(tx: AreaTx, kind: InboxKind, row: ApprovalRow | QuestionRow, now: Date): Promise<void> {
   // whoever tries the draft looks at it, and no operator has to look for somebody
@@ -55,15 +61,18 @@ export async function askFirst(tx: AreaTx, kind: InboxKind, row: ApprovalRow | Q
   const on = { about: kind, id: row.id }
   const people = 'peopleNeeded' in row ? await canDecide(tx, row, [row.role]) : await answerers(tx, row, row.role === null ? [] : [row.role])
   await addNotices(tx, on, 'asked', people.map(p => p.id), now)
-  if (people.length < ('peopleNeeded' in row ? row.peopleNeeded : 1)) await tellOperators(tx, on, 'nobody', now)
+  if (people.length < (await stillNeeded(tx, row))) await tellOperators(tx, on, 'nobody', now)
 }
 
 async function answerers(tx: AreaTx, row: QuestionRow, names: ReadonlyArray<string>): Promise<PersonInArea[]> {
   return await peopleNamed(tx, [...names, ...(row.toPeople ?? []).map(id => `person:${id}`)])
 }
 
-/** So many people have to answer yet. */
-const stillNeeded = async (tx: AreaTx, row: ApprovalRow | QuestionRow): Promise<number> => ('peopleNeeded' in row ? row.peopleNeeded - votesOf(await listDecisions(tx, row.id)).length : 1)
+async function stillNeeded(tx: AreaTx, row: ApprovalRow | QuestionRow): Promise<number> {
+  const isOutsideOpen = await isOpenOutside(tx, row)
+  if (!('peopleNeeded' in row)) return insideNeeded({ effect: null, peopleNeeded: 1, saidYes: [], isOutsideOpen })
+  return insideNeeded({ ...row, saidYes: votesOf(await listDecisions(tx, row.id)).map(({ person }) => person), isOutsideOpen })
+}
 
 /** The stand-in is asked. When that brings nobody new (the same person, or nobody has the role), or fewer than are needed, the operators hear it. */
 export async function askStandIn(tx: AreaTx, kind: InboxKind, row: ApprovalRow | QuestionRow, now: Date): Promise<void> {
@@ -85,9 +94,13 @@ async function remind(tx: AreaTx, kind: InboxKind, row: ApprovalRow | QuestionRo
   if (row.role !== TESTER_ROLE && people.length < (await stillNeeded(tx, row))) await tellOperators(tx, on, 'nobody', now)
 }
 
+/** What becomes of those outside who have not answered yet. */
+const leftOf = (state: 'given' | 'refused' | 'answered' | 'over' | 'withdrawn') => (state === 'over' ? 'over' : state === 'withdrawn' ? 'taken_back' : 'not_needed')
+
 /** Ends an approval with its event. The run hears of it afterwards (`tellRun`), unless it took the approval back itself. */
 export async function finishApproval(deps: PeopleDeps, tx: AreaTx, row: ApprovalRow, state: 'given' | 'refused' | 'over' | 'withdrawn', reason: string | null, now: Date): Promise<ApprovalRow> {
   await endApproval(tx, row.id, { state, reason, at: now })
+  await closeOutside(deps, tx, row, leftOf(state), now)
   const votes = votesOf(await listDecisions(tx, row.id))
   const last = votes.at(-1)
   await deps.record.appendIn(tx, {
@@ -105,12 +118,13 @@ export async function finishApproval(deps: PeopleDeps, tx: AreaTx, row: Approval
 /** Whoever gave a yes hears that nothing was done with it. */
 export async function tellYes(tx: AreaTx, row: ApprovalRow, now: Date): Promise<void> {
   if (row.role === TESTER_ROLE) return
-  const people = votesOf(await listDecisions(tx, row.id)).filter(d => d.answer === 'yes').map(d => d.person)
+  const people = votesOf(await listDecisions(tx, row.id)).filter(d => d.answer === 'yes' && outsideIdOf(d.person) === null).map(d => d.person)
   await addNotices(tx, { about: 'approval', id: row.id }, 'not_done', people, now)
 }
 
-export async function finishQuestion(deps: PeopleDeps, tx: AreaTx, row: QuestionRow, end: { state: 'answered' | 'over' | 'withdrawn'; reason: string | null; answer?: Kept; value?: Json; person?: PersonInArea }, now: Date): Promise<QuestionRow> {
+export async function finishQuestion(deps: PeopleDeps, tx: AreaTx, row: QuestionRow, end: { state: 'answered' | 'over' | 'withdrawn'; reason: string | null; answer?: Kept; value?: Json; person?: Pick<PersonInArea, 'id' | 'name'> }, now: Date): Promise<QuestionRow> {
   await endQuestion(tx, row, { state: end.state, reason: end.reason, answer: end.answer, at: now })
+  if (row.about === null) await closeOutside(deps, tx, row, leftOf(end.state), now)
   // What an approver asked back is a part of the approval, and its event has the whole of it
   if (row.about === null) {
     await deps.record.appendIn(tx, {

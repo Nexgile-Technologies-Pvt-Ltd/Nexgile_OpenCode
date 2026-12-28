@@ -19,6 +19,7 @@ import { checkOrder } from './order.ts'
 import { documentProblems, fileProblems, readingOf, repairOf } from './reading.ts'
 import { checkPeople } from './people.ts'
 import { checkRights } from './rights.ts'
+import { checkMail, checkOutside } from './mails.ts'
 import { checkMemory } from './memory.ts'
 import { checkSecrets } from './secrets.ts'
 import { checkSigns } from './signs.ts'
@@ -93,6 +94,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
     unsent.see(place, check)
     unfilled.see(place)
     checkGivenFiles(known, place, check, add)
+    checkMail(known, place, check, add)
   })
   for (const problem of [...documentProblems(pkg), ...fileProblems(pkg)]) addUnplaced({ severity: 'error', ...problem, fix: repairOf(problem) }, problem.code)
   checkNames(known, add)
@@ -117,6 +119,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkTeams(known, add)
   checkMemory(known, add)
   checkChats(known, add)
+  checkOutside(known, add)
   checkDocuments(known, add)
   between()
   checkFacts(known, add)

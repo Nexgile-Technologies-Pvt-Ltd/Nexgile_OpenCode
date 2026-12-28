@@ -38,6 +38,10 @@ const problems = (steps: string, more = '') =>
 const look = (id: string, more = '') => `{ id: ${id}, title: Look, kind: read, read: get-invoice, with: { invoiceId: "\${input.invoiceId}" }${more} }`
 const say = (id: string, message: string, more = '') => `{ id: ${id}, title: Say, kind: ask, to: role:lead, question: '${message}', form: [{ id: ok, label: Ok, kind: text, required: true }], deadline: 1h, stand_in: role:head${more} }`
 
+/** Where a test writes a file, a case has its number, and nobody knows which. */
+const withoutFiles = (value: unknown): unknown =>
+  typeof value !== 'object' || value === null || Array.isArray(value) ? value : Object.fromEntries(Object.entries(value).map(([name, inner]) => [name, typeof inner === 'object' && inner !== null && 'text' in inner && 'name' in inner ? '' : inner]))
+
 describe('the example packages', () => {
   test('each of them is valid and has no error in an expression', () => {
     for (const name of fixtureNames) {
@@ -54,7 +58,7 @@ describe('the example packages', () => {
       const listed = new Set<string>()
       for (const place of placesOf(value)) {
         const found = at(value, place.file, place.path)
-        expect(found === undefined ? {} : found).toEqual(place.form === 'value' ? place.value : place.text)
+        expect(found === undefined ? {} : withoutFiles(found)).toEqual(place.form === 'value' ? place.value : place.text)
         listed.add(`${place.file} ${place.path.join('.')}`)
       }
       const missing: string[] = []

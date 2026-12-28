@@ -9,6 +9,7 @@ import type { Json } from '../contracts/json.ts'
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { FINAL_RUN_STATES, type RunState } from './runs.ts'
+import { OUTSIDE, outsideIdOf } from './outside.ts'
 import { fromColumns, toColumns, type Kept } from './values.ts'
 
 export type ClockStep = 'remind' | 'stand_in' | 'remind_stand_in' | 'end'
@@ -344,7 +345,7 @@ async function listQuestionsWhere(tx: AreaTx, by: { id?: string; approvalId?: st
     select q.id, q.run_id as "runId", r.case_id as "caseId", rel.digest as "releaseDigest", q.request_key as "requestKey", q.title,
       q.request::text as "requestJson", q.request_digest as "requestDigest", q.request_size as "requestSize", q.role, q.to_people as "toPeople", q.stand_in_role as "standIn",
       q.about_approval as "aboutApproval", q.asked_by as "askedBy", asker.name as "askedByName", q.state, q.answer::text as "answerJson", q.answer_digest as "answerDigest", q.is_looked_at as "isLookedAt",
-      q.answer_size as "answerSize", d.person_id as "answeredById", answerer.name as "answeredByName", q.created_at as "askedAt", q.remind_at as "remindAt",
+      q.answer_size as "answerSize", coalesce('outside:' || d.outside_id, d.person_id) as "answeredById", answerer.name as "answeredByName", q.created_at as "askedAt", q.remind_at as "remindAt",
       q.due_at as "deadlineAt", q.remind_stand_in_at as "remindStandInAt", q.ends_at as "endsAt", q.last_step as "lastStep", q.stand_in_asked_at as "standInAskedAt",
       q.ended_at as "endedAt", q.ended_reason as "endedReason", q.signal_due as "signalDue"
     from questions q
@@ -399,6 +400,7 @@ export async function endQuestion(tx: AreaTx, q: Pick<QuestionRow, 'id' | 'runId
 export interface QuestionFile {
   id: string
   questionId: string
+  /** A person, or `outside:<id>`. */
   personId: string
   field: string
   name: string
@@ -409,14 +411,15 @@ export interface QuestionFile {
 }
 
 export async function addQuestionFile(tx: AreaTx, f: QuestionFile): Promise<void> {
+  const outsideId = outsideIdOf(f.personId)
   await sqlOf(tx)`
-    insert into question_files (area_id, id, question_id, person_id, field, name, type, digest, size, added_at)
-    values (${tx.area}, ${f.id}, ${f.questionId}, ${f.personId}, ${f.field}, ${f.name}, ${f.type}, ${f.digest}, ${f.size}, ${f.addedAt})`
+    insert into question_files (area_id, id, question_id, person_id, outside_id, field, name, type, digest, size, added_at)
+    values (${tx.area}, ${f.id}, ${f.questionId}, ${outsideId === null ? f.personId : OUTSIDE}, ${outsideId}, ${f.field}, ${f.name}, ${f.type}, ${f.digest}, ${f.size}, ${f.addedAt})`
 }
 
 export async function listQuestionFiles(tx: AreaTx, questionId: string): Promise<QuestionFile[]> {
   const rows = await sqlOf(tx)<Omit<QuestionFile, 'size'> & { size: string | number }>`
-    select id, question_id as "questionId", person_id as "personId", field, name, type, digest, size, added_at as "addedAt"
+    select id, question_id as "questionId", coalesce('outside:' || outside_id, person_id) as "personId", field, name, type, digest, size, added_at as "addedAt"
     from question_files where area_id = ${tx.area} and question_id = ${questionId} order by added_at, id`
   return rows.map(row => ({ ...row, size: Number(row.size) }))
 }
@@ -424,7 +427,7 @@ export async function listQuestionFiles(tx: AreaTx, questionId: string): Promise
 /** One of them, with the run that asked for it. */
 export async function getQuestionFile(tx: AreaTx, id: string): Promise<(QuestionFile & { runId: string; caseId: string; givenBy: string | null }) | null> {
   return one(await sqlOf(tx)<QuestionFile & { runId: string; caseId: string; givenBy: string | null }>`
-    select f.id, f.question_id as "questionId", f.person_id as "personId", f.field, f.name, f.type, f.digest, f.size::float8 as size, f.added_at as "addedAt",
+    select f.id, f.question_id as "questionId", coalesce('outside:' || f.outside_id, f.person_id) as "personId", f.field, f.name, f.type, f.digest, f.size::float8 as size, f.added_at as "addedAt",
       q.run_id as "runId", r.case_id as "caseId", (select p.name from people p where p.id = f.person_id) as "givenBy"
     from question_files f join questions q on q.area_id = f.area_id and q.id = f.question_id join runs r on r.area_id = q.area_id and r.id = q.run_id
     where f.area_id = ${tx.area} and f.id = ${id}`)
@@ -451,6 +454,7 @@ export async function listNamingFile(tx: AreaTx, file: { id: string; caseId: str
 
 export interface DecisionRow {
   id: string
+  /** A person, or `outside:<id>`. */
   person: string
   personName: string
   answer: 'yes' | 'no' | 'ask_back' | 'answered'
@@ -471,16 +475,17 @@ export interface NewDecision extends Omit<DecisionRow, 'personName'> {
 }
 
 export async function addDecision(tx: AreaTx, d: NewDecision): Promise<void> {
+  const outsideId = outsideIdOf(d.person)
   await sqlOf(tx)`
-    insert into decisions (area_id, id, approval_id, question_id, person_id, answer, reason, wanted, role, own_reason, saw, seen_digest, as_stand_in, at)
-    values (${tx.area}, ${d.id}, ${d.approvalId ?? null}, ${d.questionId ?? null}, ${d.person}, ${d.answer}, ${d.reason}, ${d.wanted === null ? null : JSON.stringify(d.wanted)}::text::jsonb,
+    insert into decisions (area_id, id, approval_id, question_id, person_id, outside_id, answer, reason, wanted, role, own_reason, saw, seen_digest, as_stand_in, at)
+    values (${tx.area}, ${d.id}, ${d.approvalId ?? null}, ${d.questionId ?? null}, ${outsideId === null ? d.person : OUTSIDE}, ${outsideId}, ${d.answer}, ${d.reason}, ${d.wanted === null ? null : JSON.stringify(d.wanted)}::text::jsonb,
       ${d.role}, ${d.ownReason}, ${d.saw}, ${d.seenDigest}, ${d.asStandIn}, ${d.at})`
 }
 
 /** Everything that was said about an approval, in the order of time. */
 export async function listDecisions(tx: AreaTx, approvalId: string): Promise<DecisionRow[]> {
   return all(await sqlOf(tx)<DecisionRow>`
-    select d.id, d.person_id as person, p.name as "personName", d.answer, d.reason, d.wanted, d.role, d.own_reason as "ownReason", d.saw, d.at
+    select d.id, coalesce('outside:' || d.outside_id, d.person_id) as person, p.name as "personName", d.answer, d.reason, d.wanted, d.role, d.own_reason as "ownReason", d.saw, d.at
     from decisions d join people p on p.id = d.person_id where d.area_id = ${tx.area} and d.approval_id = ${approvalId} order by d.at, d.id`)
 }
 
@@ -500,7 +505,7 @@ export async function listDue(tx: AreaTx, now: Date, limit?: number): Promise<Ar
 /** When the clockwork has something to do here next, and whether a run has not yet heard what was decided. */
 export async function nextOfInbox(tx: AreaTx): Promise<{ at: Date | null; signalDue: boolean }> {
   const [row] = await sqlOf(tx)<{ at: Date | null; signalDue: boolean }>`
-    select least((select min(next_at) from approvals where area_id = ${tx.area}), (select min(next_at) from questions where area_id = ${tx.area})) as at,
+    select least((select min(next_at) from approvals where area_id = ${tx.area}), (select min(next_at) from questions where area_id = ${tx.area}), (select min(next_at) from outside_people where area_id = ${tx.area})) as at,
       exists (select 1 from approvals where area_id = ${tx.area} and signal_due) or exists (select 1 from questions where area_id = ${tx.area} and signal_due) as "signalDue"`
   return row!
 }

@@ -9,7 +9,7 @@ export interface Known<T> {
   data: T | undefined
   /** When `data` came, in the time of the browser. */
   at: number | null
-  /** The Runtime said no to the last question. `data` is gone then: perhaps the person may not see it any more. It stays the first one as long as the no is the same. */
+  /** The Runtime said no to the last question. `data` is gone then: perhaps the person may not see it any more. Only a session that is over leaves it. It stays the first one as long as the no is the same. */
   error: ApiError | null
   isLoading: boolean
 }
@@ -32,6 +32,8 @@ export class Answers {
   constructor(
     private readonly client: Client,
     private readonly now: () => number = Date.now,
+    /** Nobody asks to sign in again here, so a page hears that its session is over, and keeps its data for the time after the next one. */
+    private readonly saysItIsOver = false,
   ) {}
 
   static key(id: RouteId, input: unknown): string {
@@ -66,7 +68,7 @@ export class Answers {
       if (question !== entry.question) return
       // A session that ended says nothing about the data: the page stays behind the question to sign in again
       if (err instanceof ApiError && err.status !== 401) this.show(entry, { data: undefined, at: null, error: newsIn(entry.error, err), isLoading: false })
-      else this.show(entry, { isLoading: false })
+      else this.show(entry, { isLoading: false, ...(err instanceof ApiError && this.saysItIsOver && { error: newsIn(entry.error, err) }) })
     } finally {
       entry.open--
     }

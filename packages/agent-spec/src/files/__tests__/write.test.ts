@@ -279,6 +279,12 @@ describe('new files', () => {
 })
 
 describe('what is never written', () => {
+  test('a text without the sign for the byte order with which it begins', () => {
+    const model = { ...open(smallest()).model, policies: { first: '\uFEFFpermit (principal, action, resource);' } }
+    const result = writePackage(model)
+    expect(result.ok && open(result.files).model.policies).toEqual(model.policies)
+  })
+
   test('a field that this version does not know', () => {
     const before = open(smallest())
     const model = structuredClone(before.model)

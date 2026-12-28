@@ -5,6 +5,8 @@ export type Place =
   /** `page` is empty for the area alone; `rest` are the parts after the page, such as the id of an entry. */
   | { kind: 'area'; area: string; page: string; rest: string[] }
   | { kind: 'signed_in' }
+  /** The page of somebody outside the company. `link` is what stands behind the "#", which no server gets. */
+  | { kind: 'outside'; area: string; link: string }
   | { kind: 'unknown' }
 
 /**
@@ -14,8 +16,8 @@ export type Place =
 const ID_AND_MORE = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:[\s.,;:!'"“”„‘’«»()[\]{}>*_|\\]*|[?&#<].*)$/is
 const idIn = (part: string): string => ID_AND_MORE.exec(part)?.[1]!.toLowerCase() ?? part
 
-/** `path` as the browser has it, `base` the path of the Runtime with a slash at its end. */
-export function placeOf(path: string, base: string): Place {
+/** `path` as the browser has it, `base` the path of the Runtime with a slash at its end, `fragment` with its "#". */
+export function placeOf(path: string, base: string, fragment = ''): Place {
   // `/agents` without its slash is the start too
   const below = path === base.slice(0, -1) ? '' : path.startsWith(base) ? path.slice(base.length) : null
   if (below === null) return { kind: 'unknown' }
@@ -28,6 +30,7 @@ export function placeOf(path: string, base: string): Place {
   const [first, area, page = '', ...rest] = parts
   if (first === undefined) return { kind: 'start' }
   if (first === 'areas' && area !== undefined) return { kind: 'area', area, page, rest: rest.map(idIn) }
+  if (parts.length === 2 && first === 'answer') return { kind: 'outside', area: area!, link: fragment.slice(1) }
   if (parts.length === 1 && first === 'signed-in') return { kind: 'signed_in' }
   return { kind: 'unknown' }
 }
@@ -115,6 +118,7 @@ export class Address {
   }
 
   private read(): Place {
-    return placeOf(this.window.location.pathname, this.base)
+    const { pathname, hash } = this.window.location
+    return placeOf(pathname, this.base, hash)
   }
 }

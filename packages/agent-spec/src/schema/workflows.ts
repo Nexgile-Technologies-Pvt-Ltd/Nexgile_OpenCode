@@ -13,6 +13,7 @@
  *   nobody gave). Without it, the run stops as failed. PKG-4 asks for it at every action.
  */
 import { z } from 'zod'
+import { type AskMail, mailForOutside, type Outside, OutsideSchema, QuestionMailSchema } from './asks.ts'
 import { ObjectDataSchema, DataSchemaSchema, type DataSchema, type ObjectData } from './data.ts'
 import { FormSchema, type FormField } from './forms.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
@@ -68,6 +69,8 @@ export interface AskStep extends Failing {
   deadline: string
   stand_in?: string
   give_up?: string
+  mail?: AskMail
+  outside?: Outside
 }
 export interface Branch { id: string; title: string; when: string; steps: Step[] }
 export interface ChooseStep extends Failing { kind: 'choose'; branches: Branch[]; otherwise?: { title?: string; steps: Step[] } }
@@ -144,6 +147,18 @@ const giveUpAfterDeadline = (value: { deadline: string; give_up?: string }, ctx:
   if (deadline !== null && giveUp !== null && giveUp <= deadline) ctx.addIssue({ code: 'custom', message: `This has to be longer than the deadline (${value.deadline}).`, path: ['give_up'] })
 }
 
+/** The words of a form in another language name fields and choices that the form has. */
+const wordsOfTheForm = ({ form, mail }: { form: readonly FormField[]; mail?: AskMail }, ctx: z.core.$RefinementCtx<unknown>) => {
+  for (const [language, words] of Object.entries(mail?.texts ?? {})) {
+    for (const [id, { options }] of Object.entries(words?.fields ?? {})) {
+      const field = form.find((one) => one.id === id)
+      const at = ['mail', 'texts', language, 'fields', id]
+      if (!field) ctx.addIssue({ code: 'custom', message: `The form has no field "${id}".`, path: at })
+      else for (const value of Object.keys(options ?? {})) if (field.kind !== 'choice' || !field.options.some((one) => one.value === value)) ctx.addIssue({ code: 'custom', message: `The field "${id}" has no choice "${value}".`, path: [...at, 'options', value] })
+    }
+  }
+}
+
 const STEP_SCHEMAS = [
   z.strictObject({ ...head('agent'), agent: IdSchema.describe('A file in agents/.'), ...working }),
   z.strictObject({ ...head('read'), read: IdSchema.describe('A file in ontology/reads/.'), ...working }),
@@ -164,9 +179,15 @@ const STEP_SCHEMAS = [
       deadline: AnswerTimeSchema.describe('After this time the stand-in is asked too.'),
       stand_in: RoleSchema.describe('Who is asked when nobody answered before the deadline.').optional(),
       give_up: AnswerTimeSchema.describe('After this time the step fails. Twice the deadline when nothing is written.').optional(),
+      mail: QuestionMailSchema.optional(),
+      outside: OutsideSchema.optional(),
       on_failure,
     })
-    .superRefine(giveUpAfterDeadline),
+    .superRefine((value, ctx) => {
+      giveUpAfterDeadline(value, ctx)
+      mailForOutside(value, ctx)
+      wordsOfTheForm(value, ctx)
+    }),
   z.strictObject({
     ...head('choose'),
     branches: branchList(z.strictObject({ id: branchId, title: TitleSchema, when: ExpressionSchema.describe('True: this branch is taken.'), steps })).describe('The first branch whose "when" is true is taken.'),

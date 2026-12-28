@@ -5,6 +5,8 @@
  */
 export { agent, document, facts, policy, skill } from './agent.ts'
 export type { AgentEntry, AgentSpec, ConnectionSpec, Contents, ModelSpec, PackageDescription, PackageSpec, SkillEntry } from './agent.ts'
+export { deadline } from './asks.ts'
+export type { MailSpec, MailWords, OutsideSpec, QuestionMailWords } from './asks.ts'
 export { build } from './build.ts'
 export type { BuildProblem, BuildResult, Built } from './build.ts'
 export { boolean, date, dateTime, decimal, email, fields, file, integer, list, oneOf, optional, text, time, uri } from './data.ts'

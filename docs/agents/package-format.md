@@ -578,6 +578,31 @@ For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `rep
 | `deadline` | yes | text | After this time the stand-in is asked too. |
 | `stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
+| `mail` |  | fields | The email that says it waits, in your own words. Without it, the email says only that something waits, and where. |
+| `mail.texts` | yes | fields | The subject and the text in each language. People of the area get the first one. |
+| `mail.texts.en` |  | fields | In English. |
+| `mail.texts.en.subject` | yes | text | The subject of the email. It may hold values: "Please look at our offer ${steps.offer.output.number} until ${deadline.day}". |
+| `mail.texts.en.text` | yes | text | The text of the email, without a greeting and without a link: the Runtime writes both. |
+| `mail.texts.en.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
+| `mail.texts.en.fields` |  | by name: fields | The words of the form in this language, by the name of the field. What is not here stands as in the form. |
+| `mail.texts.en.fields.<name>.label` |  | text | What stands above the field, in this language. |
+| `mail.texts.en.fields.<name>.help` |  | text | The sentence below the field, in this language. |
+| `mail.texts.en.fields.<name>.options` |  | by name: text | What the person reads for each choice, by its value. |
+| `mail.texts.de` |  | fields | In German. |
+| `mail.texts.de.subject` | yes | text | The subject of the email. It may hold values: "Please look at our offer ${steps.offer.output.number} until ${deadline.day}". |
+| `mail.texts.de.text` | yes | text | The text of the email, without a greeting and without a link: the Runtime writes both. |
+| `mail.texts.de.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
+| `mail.texts.de.fields` |  | by name: fields | The words of the form in this language, by the name of the field. What is not here stands as in the form. |
+| `mail.texts.de.fields.<name>.label` |  | text | What stands above the field, in this language. |
+| `mail.texts.de.fields.<name>.help` |  | text | The sentence below the field, in this language. |
+| `mail.texts.de.fields.<name>.options` |  | by name: text | What the person reads for each choice, by its value. |
+| `mail.allow` |  | list: `amount`, `person`, `text` | Kinds of values that may stand in this email: "amount", "person" for what is personal, "text" for any other text. The area has to allow them too. Days, whole numbers, choices and the number of a thing need no word. |
+| `outside` |  | fields | People outside the company who may answer, without an account. They need "mail". |
+| `outside.people` | yes | list: fields | Who is asked. The answer of one of them is enough. |
+| `outside.people[].email` | yes | text | The address, from the case or fixed: "${steps.offer.output.contact}". The area says which domains are possible. |
+| `outside.people[].name` |  | text | For the greeting: "${steps.offer.output.contact_name}". |
+| `outside.people[].language` |  | text | "en" or "de", fixed or from the case. Without it, or when there is no text in it: the first language of the email. |
+| `outside.files` |  | list: text | Files of the case that they may open on the page: ["${input.offer}"]. They see no others. |
 
 **`kind: choose`**
 
@@ -1130,6 +1155,23 @@ reason: The rule decides, and the amount is below 500 euros.
 | `together.max_amount.amount` | yes | text | How much, in quotes: "0.10". |
 | `together.max_amount.currency` | yes | text | The currency, with three capital letters: EUR, USD. |
 | `together.reason` | yes | text | Why this was decided. A person reads it at the release. |
+| `mail` |  | fields | The email that says it waits, in your own words. Without it, the email says only that something waits, and where. |
+| `mail.texts` | yes | fields | The subject and the text in each language. People of the area get the first one. |
+| `mail.texts.en` |  | fields | In English. |
+| `mail.texts.en.subject` | yes | text | The subject of the email. It may hold values: "Please look at our offer ${steps.offer.output.number} until ${deadline.day}". |
+| `mail.texts.en.text` | yes | text | The text of the email, without a greeting and without a link: the Runtime writes both. |
+| `mail.texts.en.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
+| `mail.texts.de` |  | fields | In German. |
+| `mail.texts.de.subject` | yes | text | The subject of the email. It may hold values: "Please look at our offer ${steps.offer.output.number} until ${deadline.day}". |
+| `mail.texts.de.text` | yes | text | The text of the email, without a greeting and without a link: the Runtime writes both. |
+| `mail.texts.de.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
+| `mail.allow` |  | list: `amount`, `person`, `text` | Kinds of values that may stand in this email: "amount", "person" for what is personal, "text" for any other text. The area has to allow them too. Days, whole numbers, choices and the number of a thing need no word. |
+| `outside` |  | fields | People outside the company who may answer, without an account. They need "mail". |
+| `outside.people` | yes | list: fields | Who is asked. The answer of one of them is enough. |
+| `outside.people[].email` | yes | text | The address, from the case or fixed: "${steps.offer.output.contact}". The area says which domains are possible. |
+| `outside.people[].name` |  | text | For the greeting: "${steps.offer.output.contact_name}". |
+| `outside.people[].language` |  | text | "en" or "de", fixed or from the case. Without it, or when there is no text in it: the first language of the email. |
+| `outside.files` |  | list: text | Files of the case that they may open on the page: ["${input.offer}"]. They see no others. |
 
 <!-- end -->
 
@@ -1523,7 +1565,7 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `input` | yes | by name: any value | The input of what is tested. For a file that a person gave, its name and its text, as in an answer. |
 | `answers` |  | list: fields | What people answer. |
 | `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. |
-| `answers[].by` |  | text | In which role the person answers: the one that is asked, or the stand-in, who is asked when the deadline is over. |
+| `answers[].by` |  | text | In which role the person answers: the one that is asked, or the stand-in, who is asked when the deadline is over. "outside": one of the people outside the company whom the package asks. |
 | `answers[].answer` |  | `yes`, `no`, `none` | For an approval. "none", for a question too: nobody answers. |
 | `answers[].value` |  | by name: any value | For a question: the filled form. For a file, its name and its text: { name: letter.pdf, text: "..." }. |
 | `answers[].reason` |  | text | Why this was decided. A person reads it at the release. |

@@ -5,14 +5,16 @@
  * Whether an email is still needed is looked up when it is sent: nobody gets one about what is decided, or what they may not decide any
  * more. An email can come twice when the program stops right after the mail server took it. It has the same id then.
  */
+import type { ApprovalRequest } from '../../contracts/index.ts'
 import {
-  addTrouble, delayNotices, endNotices, getApproval, getArea, getPersonInArea, getQuestion, getStop, hurryNotices, listApprovedPages, listDecisions, listFindings, listSourceLooks, takeNotices,
-  type ApprovalRow, type AreaRow, type AreaTx, type NoticeRow, type PersonInArea, type QuestionRow,
+  addTrouble, delayNotices, endNotices, getApproval, getArea, getPersonInArea, getQuestion, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listSourceLooks, takeNotices,
+  type ApprovalRow, type AreaRow, type AreaTx, type Kept, type NoticeKind, type NoticeRow, type PersonInArea, type QuestionRow,
 } from '../../store/index.ts'
 import { needOf } from '../../knowledge/holds.ts'
 import { dayOf } from '../../ledger/index.ts'
 import { askedOf, askedOfQuestion, votesOf } from '../change.ts'
 import { OPERATOR_ROLE, type PeopleDeps } from '../deps.ts'
+import { allowsInMail } from '../outside/invite.ts'
 import { mayDecide, namesOf } from '../who.ts'
 import { MailRefused, type Mailer } from './mailer.ts'
 import { mailText, MOST_LINES, type Line } from './texts.ts'
@@ -21,12 +23,12 @@ const MINUTE = 60_000
 /** After an email, the next one to the same person waits as long. */
 export const COLLECT_MS = 10 * MINUTE
 /** Longer than any mail server takes. After it, another program may try. */
-const LEASE_MS = 5 * MINUTE
+export const LEASE_MS = 5 * MINUTE
 /** With the waits between them, about ten hours. */
 export const MOST_TRIES = 8
-const FIRST_WAIT_MS = 5 * MINUTE
+export const FIRST_WAIT_MS = 5 * MINUTE
 /** Of an email that failed for the first time, nobody hears: a mail server that starts again is there a moment later. */
-const TELL_AT = 2
+export const TELL_AT = 2
 
 export interface OutboxOptions {
   mailer: Mailer
@@ -45,7 +47,9 @@ export const pagesLink = (address: string, areaId: string): string => `${address
 /** Where the owner of an entry reads what has changed, and confirms it. */
 export const sourcesLink = (address: string, areaId: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/sources`
 
-type Taken = { person: PersonInArea; area: AreaRow; lines: Line[]; hasMore: boolean; notices: NoticeRow[] }
+/** `request`: what was asked, which has the words of the package. */
+type LineOf = Line & { request?: Kept }
+type Taken = { person: PersonInArea; area: AreaRow; lines: LineOf[]; hasMore: boolean; notices: NoticeRow[] }
 /** `dropped`: nobody needed this email. */
 export type SendResult = 'sent' | 'dropped' | 'failed' | 'nothing'
 
@@ -58,7 +62,7 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
     const person = (await getPersonInArea(tx, next.person))!
     const area = (await getArea(tx))!
     const needed: NoticeRow[] = []
-    const lines = new Map<string, Line>()
+    const lines = new Map<string, LineOf>()
     let hasMore = false
     for (const row of next.notices) {
       const notice = await asRead(tx, row)
@@ -89,7 +93,7 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
   if (typeof taken === 'string') return taken
 
   const ids = taken.notices.map(({ id }) => id)
-  const { subject, text } = mailText({ area: taken.area, lines: taken.lines, hasMore: taken.hasMore, inbox: inboxLink(options.address, areaId) })
+  const { subject, text } = mailText({ area: taken.area, lines: await withOwnWords(deps, areaId, taken.lines), hasMore: taken.hasMore, inbox: inboxLink(options.address, areaId) })
   try {
     await options.mailer.send({ id: ids[0]!, to: taken.person.email!, subject, text })
   } catch (error) {
@@ -113,8 +117,25 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
   return 'sent'
 }
 
+const WAITS: ReadonlySet<NoticeKind> = new Set(['asked', 'remind', 'stand_in'])
+
+/** The words of a package stand in an email only when the area allows every kind of value that they hold (docs/agents/outside-answers.md). */
+async function withOwnWords(deps: PeopleDeps, areaId: string, lines: readonly LineOf[]): Promise<Line[]> {
+  if (!deps.outside?.isOn(areaId)) return [...lines]
+  const mails = await Promise.all(lines.map(async ({ kind, request }) => (request && WAITS.has(kind) ? ((await deps.store.load(areaId, request)) as unknown as Pick<ApprovalRequest, 'mail'>).mail : undefined)))
+  if (mails.every((mail) => mail === undefined)) return [...lines]
+  return await deps.store.inArea(areaId, async (tx) => {
+    const own: Line[] = []
+    for (const [index, line] of lines.entries()) {
+      const mail = mails[index]
+      own.push(mail && (await allowsInMail(deps, tx, mail.kinds)) ? { ...line, own: { subject: mail.subject, text: mail.text } } : line)
+    }
+    return own
+  }, 'notices.words')
+}
+
 /** Nobody misses an email that they do not know of. So an operator hears that they do not go out, such as after the password of the mailbox was changed. */
-async function tellOperators(tx: AreaTx, code: string, tries: number, at: Date): Promise<void> {
+export async function tellOperators(tx: AreaTx, code: string, tries: number, at: Date): Promise<void> {
   const what = tries >= MOST_TRIES ? `An email was given up after ${MOST_TRIES} tries` : 'An email does not go out, and is tried again for about ten hours'
   const message = `${what}: the mail server says "${code}", or that is why nobody could ask it. Until this is repaired, people find only in the inbox what waits for them. The emails go out when the program starts with a mail server that takes them.`
   await addTrouble(tx, { code: 'mail.not_sent', about: { code }, message, at })
@@ -123,11 +144,14 @@ async function tellOperators(tx: AreaTx, code: string, tries: number, at: Date):
 /** Sends at once what the mail server did not take before: whoever calls this has asked it, and it takes emails. */
 export async function sendAgain(deps: Pick<PeopleDeps, 'store' | 'clock'>, areaId: string): Promise<number> {
   const now = deps.clock.now()
-  return deps.store.inArea(areaId, tx => hurryNotices(tx, now, new Date(now.getTime() + LEASE_MS)), 'notices.again')
+  return deps.store.inArea(areaId, async tx => {
+    const later = new Date(now.getTime() + LEASE_MS)
+    return (await hurryNotices(tx, now, later)) + (await hurryOutsideMails(tx, now, later))
+  }, 'notices.again')
 }
 
 /** Never the text of an error: an answer of a mail server can name a person. */
-const codeOf = (error: unknown): string => {
+export const codeOf = (error: unknown): string => {
   const code = (error as { code?: unknown } | null)?.code
   return typeof code === 'string' && /^\w{1,60}$/.test(code) ? code : error instanceof Error ? error.name : 'unknown'
 }
@@ -140,7 +164,7 @@ async function asRead(tx: AreaTx, notice: NoticeRow): Promise<NoticeRow> {
 }
 
 /** Until when the person can do something about it, or null when there is nothing left for them. */
-async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, now: Date): Promise<Pick<Line, 'until' | 'entries' | 'look' | 'pages'> | null> {
+async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, now: Date): Promise<Pick<LineOf, 'until' | 'entries' | 'look' | 'pages' | 'request'> | null> {
   if (!person.active) return null
   if (notice.about === 'map') {
     if (person.roles.length === 0) return null
@@ -170,7 +194,7 @@ async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, n
   const isForOperators = notice.kind === 'nobody' || notice.kind === 'nobody_else'
   const may = isForOperators ? person.roles.includes(OPERATOR_ROLE) : notice.about === 'approval' ? await canStillDecide(tx, row as ApprovalRow, person) : canStillAnswer(row as QuestionRow, person)
   if (!may) return null
-  return { until: isForOperators || row.standInAskedAt !== null ? row.endsAt : row.deadlineAt }
+  return { until: isForOperators || row.standInAskedAt !== null ? row.endsAt : row.deadlineAt, request: row.request }
 }
 
 async function canStillDecide(tx: AreaTx, row: ApprovalRow, person: PersonInArea): Promise<boolean> {

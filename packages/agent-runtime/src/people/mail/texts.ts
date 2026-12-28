@@ -1,6 +1,7 @@
 /**
  * All words of the emails. An email says that something waits, until when, and where. It never says what: no title, no amount, no name, and
- * no button that decides. Whoever reads a mailbox learns nothing about the case.
+ * no button that decides. Whoever reads a mailbox learns nothing about the case, unless a package has words of its own for the email and the
+ * area allows the kinds of values that stand in them (`own`).
  *
  * Only an email about the business map names what has changed: an entry, a column, a workflow. They are of the company's systems and of no case.
  */
@@ -13,6 +14,8 @@ export interface Line {
   /** When it is over, or when the stand-in is asked. Null: it does not end by itself. */
   until: Date | null
   link: string
+  /** The words of the package. */
+  own?: { subject: string; text: string }
   /** The entries whose source has changed. */
   entries?: ReadonlyArray<Pick<FindingRow, 'title' | 'entry' | 'state' | 'changes' | 'kind' | 'until' | 'usedBy'>>
   /** What each of the approved documents needs its owner for. */
@@ -86,13 +89,14 @@ export function mailText(input: { area: { name: string; timeZone: string }; line
     return dated === line.entries!.length ? LAST_DAY : `${CHANGED} Of others, the last day is near or over: those need a new version of the package that names a later day.`
   }
   const inFull = (line: Line) => [
+    ...(line.own ? [...(lines.length > 1 || hasMore ? [line.own.subject] : []), line.own.text, ''] : []),
     ...(line.pages ? pagesOf(line.pages) : [sentence(line)]),
     ...(line.look ? [`${upper(SOURCES[line.look.kind])} "${line.look.source}", not seen since ${when.format(line.look.unseenSince)}`] : []),
     ...entriesOf(line.entries ?? [], when),
   ]
   // the name of an area is one that an administrator wrote, and a subject is one line
   const name = area.name.replace(/\s+/g, ' ').trim()
-  const subject = hasMore ? `${name}: more than ${lines.length} things wait` : lines.length === 1 ? `${name}: ${(SUBJECTS[lines[0]!.kind] ?? (thing => `${thing} waits`))(THING[lines[0]!.about])}` : `${name}: ${lines.length} things wait`
+  const subject = hasMore ? `${name}: more than ${lines.length} things wait` : lines.length === 1 ? (lines[0]!.own?.subject ?? `${name}: ${(SUBJECTS[lines[0]!.kind] ?? (thing => `${thing} waits`))(THING[lines[0]!.about])}`) : `${name}: ${lines.length} things wait`
   const shown = lines.map(line => [...inFull(line), ...(line.until === null ? [] : [`Until ${when.format(line.until)}`]), line.link].join('\n'))
   if (hasMore) shown.push('More is in your inbox.')
   return { subject, text: `${shown.join('\n\n')}\n\nEverything that waits for you: ${inbox}\n\nThis email was sent by a program. Answers to it are not read.\n` }

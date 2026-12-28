@@ -8,6 +8,8 @@ import { agoIn, clockIn } from './time.ts'
 
 export interface PageProps {
   title: string
+  /** Whose page it is, in the title of the window. */
+  of?: string | undefined
   /** What the page shows, as `useAnswer` gives it. With several, the one that the others belong to. */
   known?: Pick<Known<unknown>, 'data' | 'at' | 'error'>
   /** Beside the heading. */
@@ -15,12 +17,12 @@ export interface PageProps {
   children?: ReactNode
 }
 
-export function Page({ title, known, actions, children }: PageProps) {
+export function Page({ title, of = PRODUCT, known, actions, children }: PageProps) {
   const { address } = useConsole()
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    document.title = title === PRODUCT ? title : `${title} · ${PRODUCT}`
-  }, [title])
+    document.title = title === of ? title : `${title} · ${of}`
+  }, [title, of])
   useEffect(() => {
     // Whoever goes through a list with the keyboard, such as that of the areas, stays in it
     if (!address.hasMoved || document.activeElement?.matches('select, input, textarea')) return

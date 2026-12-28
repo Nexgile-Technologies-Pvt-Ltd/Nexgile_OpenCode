@@ -36,6 +36,11 @@ export type RunEvent =
   | ApprovalDecided
   | QuestionAsked
   | QuestionAnswered
+  | OutsideAsked
+  | OutsideSent
+  | OutsideOpened
+  | OutsideAnswered
+  | OutsideEnded
   | ContentChecked
   | RunStopped
   | RunContinued
@@ -468,6 +473,72 @@ interface QuestionAnswered {
   person: string | null
 }
 
+/** Why somebody outside was not asked, although the package names them. `twice`: the address stands there twice. */
+export const NOT_ASKED = ['address', 'twice', 'domain', 'account', 'no_mail', 'content'] as const
+export type NotAsked = (typeof NOT_ASKED)[number]
+
+/** Somebody outside the company is asked (FLW-9), or gets a new link. `question.answered` and `approval.said` name them as `outside:<outsideId>`. */
+interface OutsideAsked {
+  type: 'outside.asked'
+  v: 1
+  outsideId: string
+  about: 'approval' | 'question'
+  /** Of the question or the approval. */
+  askedId: string
+  address: string
+  name: string | null
+  language: string
+  until: Time
+  /** The first link is 1. A new one ends the one of before. */
+  link: number
+  /** Who made the new link. Null: the package asks. */
+  by: string | null
+  /** Null: they are asked. */
+  refused: NotAsked | null
+}
+
+/** An email to them went out. The text is word for word what they got, without the link. */
+interface OutsideSent {
+  type: 'outside.sent'
+  v: 1
+  outsideId: string
+  kind: 'asked' | 'remind' | 'again' | 'taken_back'
+  link: number
+  address: string
+  subject: string
+  text: string
+}
+
+/** The code from the email was right, and the page opened. */
+interface OutsideOpened {
+  type: 'outside.opened'
+  v: 1
+  outsideId: string
+  codeSentAt: Time
+}
+
+/** They answered. What they said is in `question.answered` or in `approval.said`. */
+interface OutsideAnswered {
+  type: 'outside.answered'
+  v: 1
+  outsideId: string
+  address: string
+  /** When the code opened the page on which they answered. */
+  openedAt: Time
+  /** What stood on the page, word for word. */
+  saw: string
+}
+
+/** They can answer no more, and have not. */
+interface OutsideEnded {
+  type: 'outside.ended'
+  v: 1
+  outsideId: string
+  result: 'not_needed' | 'taken_back' | 'over' | 'closed' | 'not_delivered' | 'not_allowed'
+  /** Who took it back. Null: nobody did, or the run is over. */
+  by: string | null
+}
+
 /** A check of the content found something, or could not look at a part (SHP-3). Without either there is no event. */
 interface ContentChecked {
   type: 'content.checked'
@@ -549,6 +620,11 @@ export const RUN_EVENTS = {
   'approval.decided': [1, 2],
   'question.asked': [1],
   'question.answered': [1],
+  'outside.asked': [1],
+  'outside.sent': [1],
+  'outside.opened': [1],
+  'outside.answered': [1],
+  'outside.ended': [1],
   'content.checked': [1],
   'run.stopped': [1],
   'run.continued': [1],

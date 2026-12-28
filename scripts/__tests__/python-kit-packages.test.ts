@@ -55,6 +55,8 @@ test.skipIf(!uv).each([
   ['helpdesk', 'tests/packages/helpdesk.py'],
   // judges of every kind, and every check by a program
   ['judges', 'tests/packages/judges.py'],
+  // people outside the company who answer, and emails in the words of the package
+  ['offer', 'tests/packages/offer.py'],
 ])('the package %s in Python says the same as the one in YAML, with the bytes that TypeScript writes', async (name, source) => {
   const folder = mkdtempSync(join(tmpdir(), 'nexgile-python-'))
   try {
@@ -68,8 +70,8 @@ test.skipIf(!uv).each([
 
     // the connections and the models stand in the order of their names, whatever the order of the code
     const byName = <T>(group: Record<string, T>) => Object.fromEntries(Object.entries(group).sort(([a], [b]) => (a < b ? -1 : 1)))
-    const { connections, models, ...rest } = ours.package.model as Required<PackageModel>
-    const written = writePackage({ ...rest, connections: { connections: byName(connections.connections) }, models: { models: byName(models.models) } })
+    const { connections, models, ...rest } = ours.package.model as Required<Omit<PackageModel, 'models'>> & Pick<PackageModel, 'models'>
+    const written = writePackage({ ...rest, connections: { connections: byName(connections.connections) }, ...(models && { models: { models: byName(models.models) } }) })
     if (!written.ok) throw new Error(JSON.stringify(written.problems, null, 2))
     const texts = (files: Map<string, Uint8Array>) => Object.fromEntries([...files].map(([path, bytes]) => [path, new TextDecoder().decode(bytes)]))
     expect(texts(ours.files)).toEqual(texts(written.files))

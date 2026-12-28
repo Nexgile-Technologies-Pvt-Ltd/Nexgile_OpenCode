@@ -1,8 +1,8 @@
 /** Two databases that share an object store, as after a restore on another machine (SHP-2). */
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { SQL } from 'bun'
-import { addChannelMessage, addChannelOffer, getChannelOffer, keepChannelEvent, listRecoveries, type ObjectStore, seeChannelPerson, setChannels, type Store, takeChannelEvent, takeChannelMessage } from '../../store/index.ts'
-import { createTestStore, type TestStore } from '../../store/testing/index.ts'
+import { addChannelMessage, addChannelOffer, addOutside, addQuestion, getChannelOffer, keepChannelEvent, listOutside, listRecoveries, noteOutsideCode, type ObjectStore, openOutside, seeChannelPerson, setChannels, type Store, takeChannelEvent, takeChannelMessage } from '../../store/index.ts'
+import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { BOOK, TAX, WorkersWorld } from '../../workers/__tests__/world.ts'
 import { Installation, readMark, SILENT_AFTER_MS } from '../index.ts'
 
@@ -134,6 +134,27 @@ test('nothing that waited in a chat program is sent, because it may have been an
   expect(await sql`select (select result from channel_events) as asked, (select result from channel_messages) as answered, (select count(*)::int from channel_events where content is not null) as kept`).toEqual([{ asked: 'restored', answered: 'restored', kept: 0 }] as never)
   // the same event, sent a second time by the chat program, is still known
   expect(await t.store.inArea('sales', (tx) => keepChannelEvent(tx, { id: 'again', kind: 'chat', key: 'e1', place: 'dm', sealed, at: now }))).toBe(false)
+})
+
+test('what somebody outside had open is closed, and an old code is none: a link that was taken back since the backup would be good again', async () => {
+  const before = installation()
+  await beats(before, 2)
+  await addTestRelease(t.store, 'finance')
+  const runId = await addTestRun(t.store, 'finance')
+  const now = new Date(at)
+  await t.store.inArea('finance', async (tx) => {
+    await addQuestion(tx, { id: 'question', runId, requestKey: 'ask', title: 't', request: { inline: {} }, role: 'operator', toPeople: null, standIn: null, about: null, askedAt: now, deadlineAt: now, endsAt: now, remindAt: now, remindStandInAt: null, lastStep: null, standInAskedAt: null })
+    for (const [place, id] of ['jonas', 'eva'].entries()) {
+      await addOutside(tx, { id, about: 'question', aboutId: 'question', place, at: now, endsAt: now, is: { link: { ciphertext: new Uint8Array([1]), keyId: 'k' }, remindAt: now } })
+      await noteOutsideCode(tx, id, { hash: 'code', at: now, codes: 1, since: now })
+    }
+    await openOutside(tx, 'eva', { hash: 'session', until: now, at: now })
+  })
+  const restore = await backup()
+  await beats(before, 2)
+  await restore()
+  expect(await installation().beat()).toMatchObject({ began: { why: 'older' } })
+  expect(await t.store.inArea('finance', (tx) => listOutside(tx, 'question', 'question'))).toMatchObject(['jonas', 'eva'].map((id) => ({ id, state: 'asked', codeHash: null, sessionHash: null, sessionUntil: null })))
 })
 
 test('it leaves its own mark only when an area is opened, and not before it is known that the other one is silent', async () => {

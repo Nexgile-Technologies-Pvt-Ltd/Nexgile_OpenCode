@@ -12,6 +12,8 @@ export interface Mail {
   to: string
   subject: string
   text: string
+  /** The same once more with a button. Without it the mail has only its text. */
+  html?: string
 }
 
 export interface Mailer {
@@ -114,6 +116,7 @@ export function smtpMailer(options: SmtpOptions): Mailer {
           to: mail.to,
           subject: mail.subject,
           text: mail.text,
+          ...(mail.html !== undefined && { html: mail.html }),
           messageId: `<${mail.id}@${domain}>`,
           // no mail program answers it with "I am on holiday"
           headers: { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' },

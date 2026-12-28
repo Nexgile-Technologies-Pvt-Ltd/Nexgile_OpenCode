@@ -15,7 +15,7 @@ export { LEFT_OUT, type ApprovedVersion, type DocumentApproval, type DocumentPar
 export { busyPauseMs, type DocumentCall, type DocumentOutcome, type FoundWrite, LONGEST_BUSY_MS, NOBODY_ANSWERED, SYSTEM_AWAY, TOO_MANY_CALLS, type ToolCall, type ToolConnector, type ToolOutcome, type WorkerNeed } from './tools.ts'
 export { ATTEMPT_STATES, LedgerRefused, type Attempt, type AttemptState, type Claim, type ClaimResult, type Ledger, type LimitUse, type Settlement } from './ledger.ts'
 export type { PolicyAnswer, PolicyDecider, PolicyQuestion, Principal } from './policy.ts'
-export type { Approval, ApprovalDecision, ApprovalRequest, Approvals, ApprovalState, AskedPeople, Question, QuestionFieldDetails, QuestionRequest, Questions } from './approvals.ts'
+export type { Approval, ApprovalDecision, ApprovalRequest, Approvals, ApprovalState, AskedMail, AskedOutside, AskedPeople, OutsidePerson, Question, QuestionFieldDetails, QuestionRequest, Questions } from './approvals.ts'
 export { continueSignal, type Stop, type StopPlace, type StopQuestion, type Stops } from './stops.ts'
 export { MOST_OBSERVATIONS, type Change, type Comparison, type Counts, type Observation, type Observations } from './observations.ts'
 export {
@@ -45,5 +45,5 @@ export {
   type RevealedValue,
 } from './content.ts'
 export type { ModelAnswer, ModelClient, ModelFailure, ModelMessage, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage } from './model.ts'
-export { type CodeFile, neverEvent, PROBLEM_SAID_BY, type RecordedProblem, recordedProblem, RUN_EVENTS, type RunEvent, type RunEventType } from './events.ts'
+export { type CodeFile, neverEvent, NOT_ASKED, type NotAsked, PROBLEM_SAID_BY, type RecordedProblem, recordedProblem, RUN_EVENTS, type RunEvent, type RunEventType } from './events.ts'
 export type { KeptEvent, NewerEvent, RunRecord } from './record.ts'

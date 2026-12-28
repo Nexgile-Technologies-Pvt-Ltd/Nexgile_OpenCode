@@ -1,0 +1,84 @@
+/** The answer to an approval: yes, or no with a reason. It counts once, so it is chosen first and then sent. */
+import { useId, useRef, useState, type FormEvent } from 'react'
+import { Section, SendingNotice } from '../../inbox/pages/parts.tsx'
+import { isBlocked, useSend } from '../../inbox/use-send.ts'
+import { problemText } from '../../inbox/words.ts'
+import { useTexts } from '../../state/console.tsx'
+import { Button } from '../../ui/Button.tsx'
+import { FIELD } from '../../ui/field.ts'
+import { Notice } from '../../ui/Notice.tsx'
+
+export interface YesOrNoProps {
+  at: number | null
+  refresh(): Promise<void>
+  onTaken(): void
+  send(answer: 'yes' | 'no', reason: string | null): Promise<{ outcome: 'taken' | 'late' | 'refused'; problem: { code: string } | null }>
+}
+
+export function YesOrNo({ at, refresh, onTaken, send: ask }: YesOrNoProps) {
+  const texts = useTexts()
+  const { t } = texts
+  const { state, send } = useSend(refresh)
+  const id = useId()
+  const reason = useRef<HTMLTextAreaElement>(null)
+  const yes = useRef<HTMLInputElement>(null)
+  const [answer, setAnswer] = useState<'yes' | 'no' | null>(null)
+  const [missing, setMissing] = useState<'answer' | 'reason' | null>(null)
+  const [said, setSaid] = useState<string | null>(null)
+  const isOff = isBlocked(state, at)
+  const submit = async (event: FormEvent): Promise<void> => {
+    event.preventDefault()
+    const words = reason.current!.value.trim()
+    const what = answer === null ? 'answer' : answer === 'no' && words === '' ? 'reason' : null
+    setMissing(what)
+    setSaid(null)
+    if (what !== null) return (what === 'answer' ? yes : reason).current?.focus()
+    await send(
+      () => ask(answer!, words || null),
+      async ({ outcome, problem }) => {
+        if (outcome === 'taken') onTaken()
+        else setSaid(outcome === 'late' ? t('inbox.late') : problemText(texts, problem?.code ?? 'answer_refused'))
+        await refresh()
+      },
+    )
+  }
+  return (
+    <Section title={t('inbox.question.form')}>
+      <form onSubmit={(event) => void submit(event)} noValidate className="space-y-5 rounded-lg border bg-paper px-4 py-4">
+        <fieldset aria-describedby={missing === 'answer' ? `${id}-answer` : undefined} disabled={isOff}>
+          <legend className="sr-only">{t('inbox.question.form')}</legend>
+          {(['yes', 'no'] as const).map((one) => (
+            <label key={one} className="flex min-h-9 items-center gap-3 pointer-coarse:min-h-11">
+              <input ref={one === 'yes' ? yes : undefined} type="radio" name="answer" value={one} checked={answer === one} aria-invalid={missing === 'answer'} onChange={() => setAnswer(one)} className="size-5 shrink-0" />
+              {t(`answer.${one}`)}
+            </label>
+          ))}
+          {missing === 'answer' && (
+            <p id={`${id}-answer`} className="mt-1 text-label font-medium text-destructive">
+              {t('answer.choose')}
+            </p>
+          )}
+        </fieldset>
+        <div>
+          <label htmlFor={`${id}-reason`} className="mb-1 block text-label font-medium">
+            {t(answer === 'no' ? 'inbox.no.reason' : 'answer.words')}
+          </label>
+          <textarea ref={reason} id={`${id}-reason`} name="reason" rows={3} maxLength={2000} readOnly={isOff} aria-invalid={missing === 'reason'} aria-describedby={missing === 'reason' ? `${id}-missing` : undefined} className={`${FIELD} py-1`} />
+          {missing === 'reason' && (
+            <p id={`${id}-missing`} className="mt-1 text-label font-medium text-destructive">
+              {t('inbox.problem.reason_missing')}
+            </p>
+          )}
+        </div>
+        <p className="text-label">{t('answer.forGood')}</p>
+        <Button type="submit" look="main" disabled={isOff}>
+          {t('inbox.question.send')}
+        </Button>
+        <div role="alert" className="empty:hidden">
+          {said && <Notice kind="bad">{said}</Notice>}
+        </div>
+        <SendingNotice state={state} at={at} became="nothing" />
+      </form>
+    </Section>
+  )
+}

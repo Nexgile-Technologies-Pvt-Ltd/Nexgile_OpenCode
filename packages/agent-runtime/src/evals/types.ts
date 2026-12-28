@@ -102,7 +102,7 @@ export interface Room {
   /** Starts what the case tests. The answer is the id of the run. */
   start(test: PackageTest): Promise<string>
   look(runId: string): Promise<Look>
-  /** Somebody with this role answers. A file in `value` has its name and its text, as in the test. `refused`: the Runtime does not take the answer. */
+  /** Somebody with this role answers, or with `outside` one of the people outside the company whom the step asks. A file in `value` has its name and its text, as in the test. `refused`: the Runtime does not take the answer. */
   answer(ask: OpenAsk, by: { role: string; answer: 'yes' | 'no' | null; value: JsonObject | null; reason: string | null }): Promise<{ kind: 'taken' } | { kind: 'refused'; message: string }>
   /** Goes to this moment at once. Only when nothing is at work. */
   forwardTo(time: Date): Promise<void>

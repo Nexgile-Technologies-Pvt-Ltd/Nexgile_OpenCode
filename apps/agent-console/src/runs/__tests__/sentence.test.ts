@@ -1,6 +1,6 @@
 /** Every event has its sentence in every language, and the sentence never holds a value of the case. */
 import { describe, expect, test } from 'bun:test'
-import type { Actor, BoxLimit, CodeRefusal, ContentGapKind, ContentKind, ContentMarkKind, ContentPlace, LeftOut, Refusal, RunEvent, RunEventType } from '@nexgile/agent-runtime/contracts'
+import type { Actor, BoxLimit, CodeRefusal, ContentGapKind, ContentKind, ContentMarkKind, ContentPlace, LeftOut, NotAsked, Refusal, RunEvent, RunEventType } from '@nexgile/agent-runtime/contracts'
 import { LANGUAGES, LOCALES, makeTexts } from '../../i18n/all.ts'
 import { sentenceOf } from '../sentence.ts'
 import { NO_NAMES } from '../types.ts'
@@ -12,7 +12,7 @@ type EventName = { [T in RunEventType]: `${T} v${Extract<RunEvent, { type: T }>[
 const all = <K extends string>(names: Record<K, true>): K[] => Object.keys(names) as K[]
 const EVENT_NAMES = all<EventName>({
   'run.started v1': true, 'file.given v1': true, 'step.started v1': true, 'step.finished v1': true, 'step.finished v2': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'memory.used v1': true, 'code.asked v1': true, 'code.ended v1': true, 'sources.compared v1': true, 'model.called v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.refused v1': true, 'action.refused v2': true,
-  'action.failed v1': true, 'action.failed v2': true, 'action.unknown v1': true, 'action.unknown v2': true, 'action.looked_for v1': true, 'approval.asked v1': true, 'approval.asked v2': true, 'approval.asked v3': true, 'approval.said v1': true, 'approval.decided v1': true, 'approval.decided v2': true, 'question.asked v1': true, 'question.answered v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true, 'run.finished v2': true,
+  'action.failed v1': true, 'action.failed v2': true, 'action.unknown v1': true, 'action.unknown v2': true, 'action.looked_for v1': true, 'approval.asked v1': true, 'approval.asked v2': true, 'approval.asked v3': true, 'approval.said v1': true, 'approval.decided v1': true, 'approval.decided v2': true, 'question.asked v1': true, 'question.answered v1': true, 'outside.asked v1': true, 'outside.sent v1': true, 'outside.opened v1': true, 'outside.answered v1': true, 'outside.ended v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true, 'run.finished v2': true,
 })
 const REFUSALS = all<Refusal>({ stopped: true, cannot_undo: true, not_valid: true, not_named: true, no_access: true, not_approved: true, outdated: true, bad_input: true, content: true, not_allowed: true, not_the_writer: true, key_reused: true, approval_refused: true, data_changed: true, over_limit: true, unavailable: true })
 const LEFT_OUT = all<LeftOut>({ not_approved: true, other_version: true, other_case: true, not_now: true, draft: true, not_read: true, no_room: true })
@@ -22,6 +22,9 @@ const CONTENT_KINDS = all<ContentKind>({
 })
 const CONTENT_MARKS = all<ContentMarkKind>({ speaks_to_model: true, invisible_characters: true, unseen_text: true, coded_part: true, foreign_sign: true, topic: true })
 const CONTENT_GAPS = all<ContentGapKind>({ picture: true, outside_check_failed: true, own_check_failed: true, too_deep: true })
+const NOT_ASKED = all<NotAsked>({ address: true, twice: true, domain: true, account: true, no_mail: true, content: true })
+const OUTSIDE_MAILS = all<Extract<RunEvent, { type: 'outside.sent' }>['kind']>({ asked: true, remind: true, again: true, taken_back: true })
+const OUTSIDE_ENDS = all<Extract<RunEvent, { type: 'outside.ended' }>['result']>({ not_needed: true, taken_back: true, over: true, closed: true, not_delivered: true, not_allowed: true })
 const CONTENT_PLACES = all<ContentPlace>({ input: true, from_outside: true, to_model: true, to_system: true })
 
 const deadline = '2026-12-06T09:00:00.000Z'
@@ -120,6 +123,14 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'question.answered', v: 1, questionId: 'question-1', result: 'answered', answer: { address: 'Ada Example, 1 Example Street' }, person: 'person-3' },
   { type: 'question.answered', v: 1, questionId: 'question-1', result: 'over', answer: null, person: null },
   { type: 'question.answered', v: 1, questionId: 'question-1', result: 'withdrawn', answer: null, person: null },
+  { type: 'outside.asked', v: 1, outsideId: 'out-1', about: 'question', askedId: 'question-1', address: 'jonas@weber.test', name: 'Jonas Weber', language: 'de', until: '2026-12-06T09:00:00.000Z', link: 1, by: null, refused: null },
+  { type: 'outside.asked', v: 1, outsideId: 'out-1', about: 'question', askedId: 'question-1', address: 'jonas@weber.test', name: 'Jonas Weber', language: 'de', until: '2026-12-06T09:00:00.000Z', link: 2, by: 'person-3', refused: null },
+  ...NOT_ASKED.map((refused): RunEvent => ({ type: 'outside.asked', v: 1, outsideId: 'out-2', about: 'approval', askedId: 'approval-1', address: '', name: null, language: 'en', until: '2026-12-06T09:00:00.000Z', link: 1, by: null, refused })),
+  ...OUTSIDE_MAILS.map((kind): RunEvent => ({ type: 'outside.sent', v: 1, outsideId: 'out-1', kind, link: 1, address: 'jonas@weber.test', subject: 'Our offer 4711', text: 'Dear Jonas Weber' })),
+  { type: 'outside.opened', v: 1, outsideId: 'out-1', codeSentAt: '2026-12-04T09:30:00.000Z' },
+  { type: 'outside.answered', v: 1, outsideId: 'out-1', address: 'jonas@weber.test', openedAt: '2026-12-04T09:31:00.000Z', saw: 'Is our offer right for you?' },
+  { type: 'outside.ended', v: 1, outsideId: 'out-1', result: 'taken_back', by: 'person-3' },
+  ...OUTSIDE_ENDS.map((result): RunEvent => ({ type: 'outside.ended', v: 1, outsideId: 'out-1', result, by: null })),
   ...CONTENT_PLACES.map((place) => checked({ place, found: found('hide', ['iban']) })),
   checked({ found: found('hide') }),
   checked({ found: found('note') }),

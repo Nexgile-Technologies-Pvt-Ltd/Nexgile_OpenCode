@@ -3,7 +3,8 @@
  * one transaction of the area: they are there together or not at all.
  */
 import type { Actor, ContentChecks, DurableEngine, RunEvent, RunScope } from '../contracts/index.ts'
-import type { AreaTx, FileFound, Store } from '../store/index.ts'
+import type { RuntimeKeys } from '../record/index.ts'
+import type { AreaTx, FileFound, OfRun, Store } from '../store/index.ts'
 
 /** `StoredRunRecord` inside the transaction of the caller (RTM-8). When it rejects, nothing of the transaction holds. */
 export interface RecordInTx {
@@ -24,11 +25,27 @@ export interface PeopleDeps {
   engine: Pick<DurableEngine, 'signal'>
   clock: { now(): Date }
   /** What a person answers is looked at before it is kept. */
-  content: Pick<ContentChecks, 'check'>
+  content: Pick<ContentChecks, 'check'> & Partial<Pick<ContentChecks, 'reveal'>>
   log: PeopleLog
   /** Who looks into the files of an area before they are taken as an answer (FIL-1). Null: nobody does, and what the browser says about a file counts, as it did before. */
   looksIntoFiles?(areaId: string): FileLook | null
+  /** Without it, nobody outside the company is asked, and an email never has the words of a package. */
+  outside?: OutsideParts
 }
+
+/** What people outside the company need of the program (FLW-9). */
+export interface OutsideParts {
+  /** Whether the area has this part. */
+  isOn(areaId: string): boolean
+  /** Whether there is a mail server at all. */
+  sends: boolean
+  /** Encrypts the secret in a link. */
+  keys: RuntimeKeys
+  /** Only for the tests of packages: no email goes out, so every address may stand there. */
+  isInTests?: boolean
+}
+
+export const scopeOf = (tx: AreaTx, row: OfRun & { runId: string }): RunScope => ({ areaId: tx.area, runId: row.runId, caseId: row.caseId, releaseDigest: row.releaseDigest })
 
 /** The role of those who are told when nobody can decide. */
 export const OPERATOR_ROLE = 'operator'

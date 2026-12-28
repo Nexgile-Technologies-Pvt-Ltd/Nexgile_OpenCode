@@ -1,0 +1,49 @@
+id: publish-report
+title: Publish the report of a month
+object: report
+connection: sales
+call: { method: POST, path: "/reports/{month}/publication" }
+input:
+  type: object
+  properties:
+    month: { type: string, minLength: 7, maxLength: 7 }
+    approvals: { type: integer }
+    total: { type: string, format: decimal, currency: EUR }
+    report: { type: string, format: file, types: [application/pdf] }
+  required: [month, approvals, total, report]
+effect: final            # whoever has read it cannot forget it
+undo: null
+key: ["${input.month}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: get-report, with: { month: "${input.month}" }, expect: "${output.state} == 'published'" }
+limit: { count_of: actions, max: 2, per: day, for: area }
+# Nobody outside approves alone what cannot be taken back. So two people say yes, and one of them is ours.
+approval:
+  when: always
+  by: role:finance-lead
+  people: 2
+  deadline: 5d
+  stand_in: role:finance-head
+  mail:
+    texts:
+      en:
+        subject: The report of ${input.month} waits for you until ${deadline.day}
+        text: |-
+          the report of ${input.month} is ready, with ${input.approvals} approvals.
+          Please read it, and say whether it may be published.
+        page: This is the report of ${input.month}, with ${input.approvals} approvals and ${input.total}. With your yes and that of our finance lead it is published.
+      de:
+        subject: Der Bericht für ${input.month} wartet bis ${deadline.day} auf Sie
+        text: |-
+          der Bericht für ${input.month} ist fertig: ${input.approvals} Freigaben, zusammen ${input.total}.
+          Bitte lesen Sie ihn und sagen Sie, ob er veröffentlicht werden darf.
+        page: Das ist der Bericht für ${input.month}, mit ${input.approvals} Freigaben und ${input.total}. Mit Ihrem Ja und dem unserer Finanzleitung wird er veröffentlicht.
+    allow: [amount]      # the area has to allow it too
+  outside:
+    people:
+      - { email: audit@auditor.test, name: Audit Office, language: de }
+    files: ["${input.report}"]
+state: approved
+source: { kind: person, ref: "role:finance-lead", quote: The auditor and one of us look at every report. }
+owner: role:finance-lead
+valid: { from: 2026-01-01, until: null }
