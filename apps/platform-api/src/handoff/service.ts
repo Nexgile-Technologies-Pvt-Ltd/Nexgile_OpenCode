@@ -101,8 +101,8 @@ export interface HandoffEnv {
   now: () => number
   logger: Logger
   metrics: HandoffMetrics
-  /** OPS-16: `specs.run_in_cloud` (and DSI-1's `specs.contracts`, CWK-2's `specs.run_steps`) for the organisation (and the person). */
-  flagEnabled: (key: 'specs.run_in_cloud' | 'specs.contracts' | 'specs.run_steps', ctx: { orgId: string; userId?: string }) => boolean
+  /** OPS-16: `specs.run_in_cloud` (and DSI-1's `specs.contracts`, CWK-2's `specs.run_steps`, `specs.knowledge` for the meetings it reads) for the organisation (and the person). */
+  flagEnabled: (key: 'specs.run_in_cloud' | 'specs.contracts' | 'specs.run_steps' | 'specs.knowledge', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-15's runner calls. */
   runnerCalls: Pick<RunnerCallDeps, 'callRunner'>
 }

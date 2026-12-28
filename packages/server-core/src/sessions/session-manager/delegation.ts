@@ -68,9 +68,11 @@ import { hasTeamMail, hookDenied, installTeamMail, onTeamMail, holdTeamMail, run
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
 import type { DelegationTaskInput, DelegationToolResult, TeamPlanInput } from '@nexgile/session-tools-core'
 import { spawnedSessionOptions } from '../spawn-options'
+import type { SessionSubtask } from '../../handlers/session-manager-interface'
 import { isAttendedSession, type ManagedSession } from './managed-session'
 import { applyDelegatedModeSettings } from './mode-profiles'
 import { sessionLog } from './runtime'
+import { tokenUsageNow } from './turn-usage-count'
 import type { SessionManager } from '../SessionManager'
 import type { SessionCompletionEvent } from './turn-helpers'
 import { actsForOf, setWorksFor, worksForOf } from './turn-persons'
@@ -859,4 +861,43 @@ export async function delegateMessageTask(
     return { ok: false, error }
   }
   return { ok: true, text: formatSubtaskResult(childId, mode.slug, outcome) }
+}
+
+/** The sessions that `parentId`'s chat started as its sub-tasks, oldest first. */
+function subtaskSessions(manager: Pick<SessionManager, 'sessions'>, parentId: string): ManagedSession[] {
+  return [...manager.sessions.values()].filter(session => (childRecords.get(session.id)?.parentId ?? session.parentSessionId) === parentId)
+}
+
+/**
+ * CWK-2: a chat's sub-tasks and what each read, for the steps of a cloud run. How one ended is known only to the process that
+ * ran it: one from before a restart that no longer works counts as stopped.
+ */
+export function subtasksOf(this: SessionManager, sessionId: string): SessionSubtask[] {
+  return subtaskSessions(this, sessionId).map(session => {
+    const record = childRecords.get(session.id)
+    const read = session.messages.flatMap(message => {
+      if (message.role !== 'tool' || message.isError || message.toolStatus !== 'completed' || message.toolName?.toLowerCase() !== 'read') return []
+      const input = (message.toolInput ?? {}) as Record<string, unknown>
+      const path = input.file_path ?? input.path
+      return typeof path === 'string' && path.trim() ? [path.trim()] : []
+    })
+    return { id: session.id, mode: record?.modeSlug ?? session.modeSlug ?? '', status: record?.status ?? (session.isProcessing ? 'running' : 'stopped'), read: [...new Set(read)] }
+  })
+}
+
+/** CWK-2: what a chat and its sub-tasks, and theirs, have cost; undefined when the chat is not known or nothing was counted yet. */
+export function costWithSubtasks(this: SessionManager, sessionId: string): number | undefined {
+  const own = this.sessions.get(sessionId)
+  if (!own) return undefined
+  const costs: number[] = []
+  const seen = new Set<string>()
+  const add = (session: ManagedSession) => {
+    if (seen.has(session.id)) return
+    seen.add(session.id)
+    const cost = tokenUsageNow(session)?.costUsd
+    if (cost !== undefined) costs.push(cost)
+    for (const child of subtaskSessions(this, session.id)) add(child)
+  }
+  add(own)
+  return costs.length ? costs.reduce((sum, cost) => sum + cost, 0) : undefined
 }

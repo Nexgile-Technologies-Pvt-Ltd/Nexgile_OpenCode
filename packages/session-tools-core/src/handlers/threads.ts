@@ -18,6 +18,7 @@ import type {
   MessageThreadToolInput,
   PlanThreadsToolInput,
   ProposeThreadsToolInput,
+  ReportStepToolInput,
   ReportToProjectToolInput,
   RequestFolderToolInput,
   ResolveThreadToolInput,
@@ -104,6 +105,18 @@ export async function handleDoneWhenProgress(ctx: SessionToolContext, args: Done
     return successResponse(result.message);
   } catch (error) {
     return errorResponse(`done_when_progress refused: ${toError(error)}`);
+  }
+}
+
+/** CWK-2: `report_step`: a thread says that a step of its cloud run is over; the answer says what is missing when the app did not see it. */
+export async function handleReportStep(ctx: SessionToolContext, args: ReportStepToolInput): Promise<ToolResult> {
+  const step = ctx.threadReport?.step;
+  if (!step) return errorResponse('report_step is only available to a thread of a cloud run with steps.');
+  try {
+    const result = await step.call(ctx.threadReport, args);
+    return successResponse(result.message);
+  } catch (error) {
+    return errorResponse(`report_step refused: ${toError(error)}`);
   }
 }
 

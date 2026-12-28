@@ -35,6 +35,8 @@
  * Logs carry ids, keys, codes and durations: never the brief, the task or thread text.
  */
 import type { OrgTx } from '@nexgile/db'
+import { WorkItemThreadStepsData } from '@nexgile/platform-client/internal'
+import { threadRunStepsSchema, workItemThreadSteps } from '@nexgile/shared/threads/run-steps'
 import { workItemThreadChange, WORK_ITEM_THREAD_REFUSALS, type StartWorkItemThreadRequest, type StartWorkItemThreadResult } from '@nexgile/shared/threads/work-items'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
@@ -42,6 +44,7 @@ import { RunnerCallError, type RunnerCallTarget } from '../modules/runners/call-
 import { REPOSITORY_MOUNT_ROOT } from '../modules/runners/control.ts'
 import { workspaceRoleFor } from '../modules/runners/access.ts'
 import { runContracts } from './contracts.ts'
+import { runMeetings } from './meetings.ts'
 import { runProjectDocuments } from './project-documents.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
 import { buildBrief } from '../specs/work-items/brief.ts'
@@ -69,7 +72,7 @@ import {
   type FinishInput,
   type HandoffEnv,
 } from './service.ts'
-import { dropSteps } from './steps.ts'
+import { applyRunSteps, dropSteps, type RunStepsInput } from './steps.ts'
 import { isFinal, isUuid, itemIdsOf, itemKeyOf, readRun, readTaskPrompt, roundAskedAt, runActor, type RunRow } from './store.ts'
 import { roomJob, storyBriefOf, waitingJob } from './stories.ts'
 import { applyThreadChange, commentFinishedWithoutPr, type ThreadChangeInput } from './sync.ts'
@@ -162,6 +165,10 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
   const baseBranch = run.baseBranch ?? repository.defaultBranch
   const inBranch = spec ? await specInBranch(tx, run, spec.id, baseBranch) : 'none'
   const projectDocuments = await runProjectDocuments(tx, run, { specId: spec?.id ?? null, baseBranch, texts: [brief, ...(spec?.documents.map((d) => d.markdown) ?? [])] })
+  // CWK-2: read by the agents that make the plan of the first round
+  const meetings = run.steps.some((step) => step.step === 'plan') && env.flagEnabled('specs.knowledge', { orgId: tx.orgId, userId: run.requestedBy })
+    ? await runMeetings(tx, { projectId: run.projectId, requestedBy: run.requestedBy, itemIds: items.map((row) => row.id), specId: spec?.id ?? null })
+    : {}
   const base = env.publicUrl.replace(/\/+$/, '')
   const key = keyOf(item)
   const url = `${base}/o/${encodeURIComponent(org[0]?.slug ?? tx.orgId)}/specs/${encodeURIComponent(run.projectKey)}/items/${encodeURIComponent(key)}`
@@ -178,6 +185,7 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
       ...(spec && inBranch !== 'current' ? { specDocuments: spec.documents.map((d) => ({ kind: d.kind, markdown: d.markdown })) } : {}),
       ...(spec && inBranch === 'older' ? { specDocumentsNewer: true } : {}),
       ...projectDocuments,
+      ...meetings,
       repository: repository.fullName,
       ...(run.baseBranch ? { baseBranch: run.baseBranch } : {}),
       requestedBy,
@@ -412,6 +420,16 @@ function changeOfProject(project: unknown, threadId: string, at: Date): ThreadCh
   return workItemThreadChange(thread as Parameters<typeof workItemThreadChange>[0], at)
 }
 
+/** The steps of the run in what `threads:getProject` answered, or null: a thread without any, or steps that cannot be read. */
+function stepsOfProject(project: unknown, threadId: string, at: Date): RunStepsInput | null {
+  const threads = (project as { threads?: unknown } | null)?.threads
+  const thread = Array.isArray(threads) ? threads.find((t) => (t as { id?: unknown })?.id === threadId) : undefined
+  const { success, data: runSteps } = threadRunStepsSchema.safeParse((thread as { runSteps?: unknown } | undefined)?.runSteps)
+  if (!success) return null
+  const read = WorkItemThreadStepsData.safeParse(workItemThreadSteps({ ...(thread as { id: string; workItem?: { runId: string } }), runSteps }, at))
+  return read.success ? read.data : null
+}
+
 async function resync(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
   const env = handoffEnv()
   const runId = String(payload.runId ?? '')
@@ -449,6 +467,8 @@ async function resync(payload: Record<string, unknown>, ctx: JobContext): Promis
         const applied = await env.db.withOrg(orgId, (tx) => applyThreadChange(env, tx, run.workspaceId, change), { name: 'handoff.resync_apply' })
         env.metrics.syncEvents.inc({ result: applied.result === 'applied' ? 'resynced' : applied.result })
         if (applied.ended) observeFinished(env, applied.ended)
+        const steps = stepsOfProject(project, run.threadId, new Date(nowMs))
+        if (steps) await env.db.withOrg(orgId, (tx) => applyRunSteps(env, tx, run.workspaceId, steps), { name: 'handoff.resync_steps' })
         ctx.log.info('Cloud run read again', { event: 'handoff.resynced', run_id: run.id, org_id: orgId, result: applied.result })
       }
     } catch (err) {

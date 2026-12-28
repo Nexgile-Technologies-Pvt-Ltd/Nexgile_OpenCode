@@ -160,6 +160,7 @@ export function getToolDisplayName(name: string): string {
     'project_library_save': 'Save to Workstream Library',
     'report_to_project': 'Report to Workstream',
     'done_when_progress': 'Update Checklist',
+    'report_step': 'Report a Step',
     'ask_followup_question': 'Ask a Question',
     'script_sandbox': 'Run a Script',
     'memory_read': 'Read Memory',

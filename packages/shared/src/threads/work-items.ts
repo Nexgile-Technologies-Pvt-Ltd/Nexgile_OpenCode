@@ -61,6 +61,10 @@ export interface WorkItemThreadInput {
   projectDocumentsNewer?: boolean
   /** Titles of those that were too many or too long to send. */
   projectDocumentsLeftOut?: readonly string[]
+  /** CWK-2: what was said in the meetings that the item or its requirements come from, for the agents that read before a run builds. The task does not show them. */
+  meetings?: readonly { title: string; date?: string; markdown: string }[]
+  /** Names of those that were too many to send. */
+  meetingsLeftOut?: readonly string[]
   /**
    * DSI-1: the API contracts of the item's spec and those they refer to, which the runner puts in the thread's checkout
    * (`WORK_ITEM_CONTRACTS_FOLDER`); the task names them and says to follow them.
@@ -120,6 +124,9 @@ export const WORK_ITEM_SPEC_DOCUMENTS_MAX = 8
 /** At most this many of the project's own documents, of at most this many characters together, go in a task. */
 export const WORK_ITEM_PROJECT_DOCUMENTS_MAX = 12
 export const WORK_ITEM_PROJECT_DOCUMENTS_MAX_CHARS = 120_000
+/** Meetings a cloud run gets, and the characters of each (a file of `.nexgile/run/` holds a little more). */
+export const WORK_ITEM_MEETINGS_MAX = 5
+export const WORK_ITEM_MEETING_MAX = 55_000
 /** DSI-1: where a thread's API contracts are in its checkout; git ignores the folder there. */
 export const WORK_ITEM_CONTRACTS_FOLDER = '.nexgile/contracts'
 /** DSI-1: at most this many files of contracts, of at most this many bytes of UTF-8 together, go to a thread. */
@@ -583,7 +590,7 @@ export function threadCloudRunId(thread: Pick<ThreadRecord, 'workItem' | 'cloudT
 
 /** The event a cloud run's thread (a work item's or a cloud task's) gives now, or null for any other thread. */
 export function workItemThreadChange(
-  thread: Pick<ThreadRecord, 'id' | 'mode' | 'workItem' | 'cloudTask' | 'pr' | 'branch' | 'lastReport' | 'stopped' | 'budget' | 'resolvedAt' | 'needsYou' | 'running' | 'sessionId' | 'setup' | 'waitFailed' | 'folderRequest'>,
+  thread: Pick<ThreadRecord, 'id' | 'mode' | 'workItem' | 'cloudTask' | 'pr' | 'branch' | 'lastReport' | 'stopped' | 'budget' | 'resolvedAt' | 'needsYou' | 'running' | 'sessionId' | 'setup' | 'waitFailed' | 'folderRequest'> & Partial<Pick<ThreadRecord, 'runSteps'>>,
   at: Date,
 ): WorkItemThreadChange | null {
   const runId = threadCloudRunId(thread)
@@ -593,6 +600,7 @@ export function workItemThreadChange(
   return {
     runId,
     threadId: thread.id,
+    ...(thread.runSteps && thread.runSteps.round > 1 ? { round: thread.runSteps.round } : {}),
     state,
     ...(thread.pr ? { pr: { url: thread.pr.url, number: thread.pr.number, state: thread.pr.state } } : {}),
     // A run that only reads has a branch for its checkout alone: nothing is ever on it
@@ -608,5 +616,5 @@ export function workItemThreadChange(
 
 /** What makes two changes the same for the platform: a change of any of these is sent. */
 export function workItemThreadChangeKey(change: WorkItemThreadChange): string {
-  return [change.state, change.pr?.url ?? '', change.pr?.state ?? '', change.branch ?? '', change.stopReason ?? ''].join('|')
+  return [change.state, change.pr?.url ?? '', change.pr?.state ?? '', change.branch ?? '', change.stopReason ?? '', ...(change.round ? [change.round] : [])].join('|')
 }

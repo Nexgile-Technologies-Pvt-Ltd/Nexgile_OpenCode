@@ -111,6 +111,7 @@ import {
   workItemThreadTitle,
   type StartWorkItemThreadRequest,
   type StartWorkItemThreadResult,
+  type WorkItemThreadAsk,
   type WorkItemThreadRefusal,
 } from '@nexgile/shared/threads/work-items'
 import type { ISessionManager } from '../handlers/session-manager-interface'
@@ -128,7 +129,10 @@ import { ThreadPrWatcher, type PrWatcherTimers } from './pr-watcher'
 import { ThreadNotifier, type NotifierTimers, type ThreadNotification } from './notifier'
 import { StatusBoardKeeper } from './status-board'
 import { contractsProblem, dropRunContracts, keepRunContracts } from './contract-files'
-import { WorkItemThreadEvents, type WorkItemEventTimers, type WorkItemThreadChanged } from './work-item-events'
+import { dropRunFiles, keepRunFiles, runFilesOf } from './run-files'
+import { beginRunRound, RUN_STEP_LIMITS } from '@nexgile/shared/threads/run-steps'
+import { runRoundNote } from '@nexgile/shared/threads/run-steps-prompt'
+import { WorkItemThreadEvents, type WorkItemEventTimers, type WorkItemThreadChanged, type WorkItemThreadStepsChanged } from './work-item-events'
 import { RESUMABLE_STOPS, stoppedNoteText, RUNNING_ELSEWHERE_REFUSAL } from '@nexgile/shared/threads/lifecycle'
 import type { Message, MessageAuthor } from '@nexgile/core'
 import type { CheckpointRestoreOutcome, CheckpointRestorePreview } from '@nexgile/shared/protocol'
@@ -222,6 +226,8 @@ export interface ThreadsServiceHost {
    * The cloud runner sends it to the platform as `work_item_thread.changed`; absent (the desktop): nothing is read.
    */
   workItemChanged?: (change: WorkItemThreadChanged) => void
+  /** CWK-2: the steps of a cloud run's thread changed (at most every 2 s per thread): `work_item_thread.steps`. */
+  workItemStepsChanged?: (steps: WorkItemThreadStepsChanged) => void
   /** HND-02: the 2 s spacing's clock and timers (tests). */
   workItemEventTimers?: WorkItemEventTimers
   log?: { info(message: string): void; warn(message: string): void }
@@ -302,6 +308,8 @@ export class ThreadsService {
   private statusBoardInstance: StatusBoardKeeper | null = null
   private workItemEventsInstance: WorkItemThreadEvents | null = null
   /** HND-03: the desktop's own listeners of work item threads (its `desktop-` runs). */
+  /** CWK-2: changes of runs that are being given to their threads (`<threadId>:<round>`). */
+  private readonly runChanges = new Map<string, Promise<StartWorkItemThreadResult>>()
   private readonly workItemListeners = new Set<(change: WorkItemThreadChanged) => void>()
   private githubEventsInstance: GitHubEventWatcher | null = null
   private issuesInstance: IssueWatcher | null = null
@@ -1591,6 +1599,8 @@ export class ThreadsService {
     const readOnly = request.mode === 'chat'
     const noPullRequest = readOnly || request.openPullRequest === false
     const acceptance = (input?.acceptance ?? []).filter((line): line is string => typeof line === 'string')
+    // CWK-2: a run that builds an item goes through its steps; one that reads only, or has no item, has none
+    const steps = request.steps === true && !!workItem && !readOnly
 
     // The same run again (a retry after a lost answer): its first thread, wherever it is
     for (const project of loadWorkspaceProjects(root)) {
@@ -1602,10 +1612,13 @@ export class ThreadsService {
       }
       const same = threads.find(th => threadCloudRunId(th) === runId)
       if (same) {
+        if (request.change) return this.runChange(workspaceId, project, same, request.change)
         this.host.log?.info(`[threads] ${project.config.slug}: run ${runId} already has thread ${same.id}`)
-        return { ok: true, projectId: project.config.id, threadId: same.id, ...(same.branch && same.mode !== 'chat' ? { branch: same.branch } : {}) }
+        return { ok: true, projectId: project.config.id, threadId: same.id, ...(same.branch && same.mode !== 'chat' ? { branch: same.branch } : {}), ...(same.runSteps ? { round: same.runSteps.round } : {}) }
       }
     }
+    // CWK-2: what is asked now goes to the thread that did the work; a new one would know nothing of it
+    if (request.change) return refuse('thread_gone', 'The thread of this run is no longer in the workspace.')
 
     // The project: by id, else the one whose folder is the checkout, else a new one for it
     const realFolder = (raw: string): string => {
@@ -1653,12 +1666,14 @@ export class ThreadsService {
     let started: { threadId: string }
     try {
       if (input?.contracts?.length) keepRunContracts(root, config.slug, runId, input.contracts)
+      if (steps) keepRunFiles(root, config.slug, runId, runFilesOf(input!))
       const common = {
         ...(budget !== undefined ? { budgetUsd: budget } : {}),
         ...(readOnly ? { mode: 'chat' as const } : {}),
         ...(baseBranch ? { baseBranch } : {}),
         ...(noPullRequest ? { noPullRequest: true } : workItem && request.openPullRequest === true ? { opensPullRequest: true } : {}),
         ...(sources !== undefined ? { sources: [...new Set(sources.map(text))] } : {}),
+        ...(steps ? { runSteps: beginRunRound({ round: 1, at: new Date().toISOString(), opensPullRequest: !noPullRequest }) } : {}),
       }
       started = task
         ? this.coordinator.startWorkItemThread(workspaceId, project, {
@@ -1679,6 +1694,7 @@ export class ThreadsService {
         })
     } catch (error) {
       if (input?.contracts?.length) dropRunContracts(root, config.slug, runId)
+      if (steps) dropRunFiles(root, config.slug, runId)
       if (error instanceof ThreadStartRefusal) {
         // The Daily cap was reached meanwhile, or RUN-09's full volume
         return this.dailyCapRefusal() ? refuse('daily_cap', error.message) : refuse('disk_full', error.message)
@@ -1691,7 +1707,54 @@ export class ThreadsService {
     await Promise.race([this.runner.schedule(workspaceId, config.id), new Promise<void>(resolve => { timer = setTimeout(resolve, WORK_ITEM_BRANCH_WAIT_MS) })])
     clearTimeout(timer)
     const now = readThreadsIndex(root, config.slug).threads.find(th => th.id === started.threadId)
-    return { ok: true, projectId: config.id, threadId: started.threadId, ...(now?.branch && now.mode !== 'chat' ? { branch: now.branch } : {}) }
+    return { ok: true, projectId: config.id, threadId: started.threadId, ...(now?.branch && now.mode !== 'chat' ? { branch: now.branch } : {}), ...(now?.runSteps ? { round: now.runSteps.round } : {}) }
+  }
+
+  /**
+   * CWK-2: somebody asked for a change after the run ended: its thread gets the words, and the steps of the next round begin. The same round
+   * again (the platform did not hear the answer) changes nothing, but words that did not reach the chat are sent.
+   */
+  private async runChange(workspaceId: string, project: LoadedProject, thread: ThreadRecord, change: WorkItemThreadAsk): Promise<StartWorkItemThreadResult> {
+    const { config, workspaceRootPath: root } = project
+    const refuse = (code: WorkItemThreadRefusal, message: string): StartWorkItemThreadResult => {
+      this.host.log?.info(`[threads] ${config.slug}: a change for thread ${thread.id} refused: ${code}`)
+      return { ok: false, code, message }
+    }
+    const { round } = change
+    const words = typeof change.text === 'string' ? change.text.trim() : ''
+    const askedBy = typeof change.askedBy === 'string' ? change.askedBy : ''
+    if (!words || words.length > RUN_STEP_LIMITS.changeChars * 2) return refuse('invalid_input', 'A change needs words.')
+    if (!Number.isInteger(round) || round < 2 || round > RUN_STEP_LIMITS.rounds) return refuse('invalid_input', 'A change begins a round of the run after the first.')
+    if (!thread.runSteps || !thread.sessionId || thread.movedToFolderAt) return refuse('thread_gone', 'The thread of this run cannot take a change.')
+    if (config.archivedAt || readThreadsIndex(root, config.slug).paused) return refuse('paused', `"${config.name}" is paused.`)
+    const answer = (th: ThreadRecord): StartWorkItemThreadResult => ({ ok: true, projectId: config.id, threadId: th.id, ...(th.branch ? { branch: th.branch } : {}), round: th.runSteps?.round ?? round })
+    if (thread.runSteps.round > round || (thread.runSteps.round === round && thread.runSteps.asked)) return answer(thread)
+    const usage = await this.host.sessions?.getProjectUsage?.(workspaceId, config.id).catch(() => null)
+    if (usage?.reached) return refuse('cost_limit', `"${config.name}" has reached its cost limit.`)
+    // One at a time: a second call while the first is under way finds its round
+    const key = `${thread.id}:${round}`
+    const running = this.runChanges.get(key)
+    if (running) return running
+    const run = (async () => {
+      const { began, takeBack } = await this.runner.runSteps.begin(thread.id, round)
+      try {
+        await this.runner.sendFromPerson(workspaceId, config.id, thread.id, words, {
+          turnNote: runRoundNote({ round, askedBy, opensPullRequest: !thread.noPullRequest, hasPullRequest: !!thread.pr }),
+        })
+      } catch (error) {
+        if (began) takeBack()
+        throw error
+      }
+      updateThreads(root, config.slug, threads => {
+        const th = threads.find(t => t.id === thread.id)
+        if (th?.runSteps?.round === round) th.runSteps.asked = true
+      })
+      this.host.log?.info(`[threads] ${config.slug}: round ${round} of thread ${thread.id} began`)
+      this.changed(workspaceId, config.id)
+      return answer(readThreadsIndex(root, config.slug).threads.find(th => th.id === thread.id) ?? thread)
+    })().finally(() => { this.runChanges.delete(key) })
+    this.runChanges.set(key, run)
+    return run
   }
 
   /**
@@ -2023,6 +2086,7 @@ export class ThreadsService {
 
   changed(workspaceId: string, projectId: string): void {
     this.host.onChanged({ workspaceId, projectId })
+    this.runner.followRunSteps(workspaceId, projectId)
     this.notifier?.changed(workspaceId, projectId)
     this.statusBoards?.changed(workspaceId, projectId)
     this.workItemEvents?.changed(workspaceId, projectId)
@@ -2059,6 +2123,7 @@ export class ThreadsService {
           }
         }
       },
+      emitSteps: steps => this.host.workItemStepsChanged?.(steps),
       ...(this.host.log ? { log: this.host.log } : {}),
       ...(this.host.workItemEventTimers ? { timers: this.host.workItemEventTimers } : {}),
     })

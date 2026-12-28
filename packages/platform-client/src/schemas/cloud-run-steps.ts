@@ -30,6 +30,8 @@ export const CLOUD_RUN_STEP_REASONS = [
   'nothing_changed',
   /** No test ran. */
   'no_tests',
+  /** Tests ran; how many passed could not be read from what they wrote. */
+  'tests_unread',
   /** The last run of the tests had failures. */
   'tests_failed',
   /** Files were changed after the last run of the tests. */
@@ -66,7 +68,7 @@ export const CloudRunStepNumbers = z.strictObject({
   meetings: count,
   documents: count,
   filesRead: count,
-  /** Build: what the branch changes against its base, as the pull request shows it. */
+  /** Build: what the branch changes against its base, as the pull request shows it, in every round. */
   files: count,
   added: count,
   removed: count,

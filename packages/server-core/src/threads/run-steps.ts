@@ -1,0 +1,631 @@
+/**
+ * CWK-2: follows the thread of a cloud run through its steps (`@nexgile/shared/threads/run-steps`): plan, build, tests, pull request.
+ *
+ * What a step is comes from what this process sees of the thread's chat and checkout, never from the agent's word alone:
+ *
+ * - the agents that read before anything is changed are the thread's own sub-tasks in the Explore mode, which only reads (`subtasks`);
+ * - the first change in the checkout ends the plan and begins the build, also when a command or a sub-task made it;
+ * - a run of the tests is read from its output (`readTestOutput`), and what the checkout held then is kept as a Git tree, so a later
+ *   change of anything but documents makes it outdated;
+ * - the pull request is the thread's own (`ThreadRunner.refreshPr`), and the step is done once the Git host has the last commit.
+ *
+ * The agent says that a step is over with `report_step` (`report`), with a sentence for people. A step that it calls done and that is not
+ * is refused with what is missing. When the thread reports, its steps are looked at once more (`settle`), so a run whose agent never
+ * called the tool has true steps too.
+ *
+ * Everything that looks at the checkout runs one after another for a thread; events are only noted in the meantime.
+ */
+import { execFile } from 'node:child_process'
+import { closeSync, fstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { classifyModeTool, EXPLORE_MODE_SLUG } from '@nexgile/shared/modes'
+import { parseMcpToolName } from '@nexgile/shared/agent/tool-categories'
+import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import {
+  beginRunRound, beginRunStep, countTestRun, endRunStep, judgeRunStep, restRunSteps, resumeRunSteps, runStepAtWork, runStepOf, spendOnRunStep, testNumbers,
+  REPORTED_RUN_STEPS, RUN_PLAN_READERS, RUN_STEP_LIMITS,
+  type ReportedRunStep, type RunStepFacts, type RunStepNumbers, type RunTests, type ThreadRunSteps,
+} from '@nexgile/shared/threads/run-steps'
+import { countNewTests, isDocumentPath, isTestCommand, readTestOutput } from '@nexgile/shared/threads/test-output'
+import type { ThreadRecord } from '@nexgile/shared/threads/types'
+import { cutText } from '@nexgile/shared/threads'
+import type { SessionActivityEvent } from '../handlers/session-manager-interface'
+import { RUN_FILES_FOLDER } from './run-files'
+import { folderChanges } from './verify'
+
+/** A sub-task that a thread's chat started. */
+export interface SubtaskSeen {
+  id: string
+  /** The slug of its mode. */
+  mode: string
+  status: 'running' | 'completed' | 'stopped' | 'failed'
+  /** The files it read, as it named them. */
+  read: readonly string[]
+}
+
+export interface RunStepsHost {
+  /** The thread as it is now, or undefined when it (or its project) is gone. */
+  thread(threadId: string): ThreadRecord | undefined
+  /** Changes the thread's steps in its record; `change` says whether it did. Who follows the thread is told. */
+  change(threadId: string, change: (record: ThreadRunSteps) => boolean): void
+  /** The sub-tasks of a chat, oldest first. */
+  subtasks(sessionId: string): readonly SubtaskSeen[]
+  /** The checkout the thread works in and the branch it started from. */
+  checkout(thread: ThreadRecord): { folder: string; base: string } | undefined
+  /** What a checkout holds now, as a Git tree. */
+  stateTree(folder: string, key: string): Promise<string>
+  now(): Date
+  log?: { info(message: string): void; warn(message: string): void }
+}
+
+/** What `report_step` is given. */
+export interface RunStepReport {
+  step: string
+  state: string
+  summary: string
+  plan?: string
+}
+
+/** What this process remembers of a thread that has steps. */
+interface Followed {
+  /** Calls whose result is still to come, by id. */
+  calls: Map<string, { name: string; input: Record<string, unknown> }>
+  /** Commands that went on in the background, by the ids their output is asked for with. */
+  shells: Map<string, string>
+  /** How many edits were begun: one during a look at the checkout means that the look came too late. */
+  edits: number
+  /** The looks at the checkout, one after another. */
+  work: Promise<void>
+  /** A look waits already. */
+  looking: boolean
+}
+
+const NO_CHANGES = { files: 0, added: 0, removed: 0 }
+/** Output of tests is read from its end: that is where runners count. */
+const OUTPUT_TAIL_BYTES = 256 * 1024
+/** A chat that starts more calls than this without an end of any keeps the newest. */
+const CALLS_MAX = 200
+
+const PUSH_COMMAND = /\bgit\b[^\n|;&]*\bpush\b/
+const PUSH_REFUSED = /\[(?:remote )?rejected\]|error: failed to push some refs|fatal: (?:unable to access|Authentication failed|could not read (?:Username|Password|from remote repository)|repository .* not found)|remote: Permission to .+ denied|The requested URL returned error: 4\d\d/i
+
+/** The delegation tools: their results are the answers of sub-tasks. */
+const DELEGATED = new Set(['new_task', 'new_parallel_tasks', 'message_task'])
+/** Tools that give the output of a command that runs in the background. */
+const BACKGROUND_OUTPUT = new Set(['bashoutput', 'taskoutput'])
+
+const bareName = (tool: string): string => (parseMcpToolName(tool)?.tool ?? tool).replace(/^session__/, '').toLowerCase()
+const textOf = (value: unknown): string => (typeof value === 'string' ? value : '')
+
+/** `git` in `folder`: its output, or null when it failed. */
+function git(folder: string, args: readonly string[]): Promise<string | null> {
+  return new Promise(done => {
+    execFile('git', ['-c', 'core.quotePath=false', ...args], { cwd: folder, maxBuffer: 16 * 1024 * 1024, timeout: 30_000 }, (error, stdout) => done(error ? null : stdout))
+  })
+}
+
+/** What a branch changes against `base`, from Git's own count: with what is not committed yet, or as the pull request has it. */
+export async function branchChanges(folder: string, base: string, committed = false): Promise<{ files: number; added: number; removed: number } | undefined> {
+  const from = (await git(folder, ['merge-base', 'HEAD', base]))?.trim()
+  if (!from) return undefined
+  const listed = await git(folder, ['diff', '--numstat', from, ...(committed ? ['HEAD'] : []), '--'])
+  if (listed === null) return undefined
+  const all = { ...NO_CHANGES }
+  for (const line of listed.split('\n')) {
+    const [added, removed, path] = line.split('\t')
+    if (!path) continue
+    all.files++
+    all.added += Number(added) || 0
+    all.removed += Number(removed) || 0
+  }
+  if (!committed) {
+    for (const path of ((await git(folder, ['ls-files', '--others', '--exclude-standard', '-z'])) ?? '').split('\0').filter(Boolean)) {
+      all.files++
+      all.added += linesOf(resolve(folder, path))
+    }
+  }
+  return all
+}
+
+/** The lines of a new file as Git counts them once it is added; none of one that is no text or very large. */
+function linesOf(path: string): number {
+  try {
+    const fd = openSync(path, 'r')
+    try {
+      const stat = fstatSync(fd)
+      if (!stat.isFile() || stat.size > 4 * 1024 * 1024) return 0
+    } finally {
+      closeSync(fd)
+    }
+    const text = readFileSync(path)
+    if (text.length === 0 || text.includes(0)) return 0
+    let lines = 0
+    for (const byte of text) if (byte === 10) lines++
+    return text[text.length - 1] === 10 ? lines : lines + 1
+  } catch {
+    return 0
+  }
+}
+
+/** The end of a file a program wrote its output to, or null when it cannot be read. */
+function tailOf(path: string): string | null {
+  try {
+    const fd = openSync(path, 'r')
+    try {
+      const { size } = fstatSync(fd)
+      const length = Math.min(size, OUTPUT_TAIL_BYTES)
+      const buffer = Buffer.alloc(length)
+      readSync(fd, buffer, 0, length, size - length)
+      return buffer.toString('utf-8')
+    } finally {
+      closeSync(fd)
+    }
+  } catch {
+    return null
+  }
+}
+
+/** What a command wrote: an engine that shows only the beginning of a long output names the file that has all of it. */
+function outputOf(result: string): string {
+  const file = /(?:Full output saved to|Full output): (\/\S+)/.exec(result.slice(0, 4000) + result.slice(-1000))?.[1]?.replace(/[)\]>.,]+$/, '')
+  return (file && tailOf(file)) || result.slice(-OUTPUT_TAIL_BYTES)
+}
+
+/** A command as a short mark: the same command again is the same run of the tests, whatever spaces it has. */
+export function commandMark(command: string): string {
+  let hash = 5381
+  for (const char of command.replace(/\s+/g, ' ').trim()) hash = ((hash * 33) ^ char.codePointAt(0)!) >>> 0
+  return hash.toString(36)
+}
+
+/** What the files that the agents read are: the documents of the item, and files of the code. */
+export function readNumbers(files: readonly string[], checkout: string | undefined): RunStepNumbers {
+  const seen = new Set<string>()
+  const numbers = { requirements: 0, designs: 0, meetings: 0, documents: 0, filesRead: 0 }
+  let brief = false
+  for (const file of files) {
+    const path = checkout ? within(checkout, file) : null
+    if (path === null || seen.has(path)) continue
+    seen.add(path)
+    const name = path.slice(path.lastIndexOf('/') + 1)
+    if (!path.startsWith('.nexgile/')) numbers.filesRead++
+    else if (path === `${RUN_FILES_FOLDER}/item.md`) brief = true
+    else if (path.startsWith(`${RUN_FILES_FOLDER}/meetings/`)) numbers.meetings++
+    else if (/^(?:requirements|bugfix)\.md$/.test(name)) numbers.requirements++
+    else if (name === 'design.md') numbers.designs++
+    else numbers.documents++
+  }
+  // An item without a document of its own says what is required itself
+  if (brief && numbers.requirements === 0) numbers.requirements = 1
+  return Object.fromEntries(Object.entries(numbers).filter(([, n]) => n > 0))
+}
+
+/** `file` as a path in the checkout, with "/"; null outside it. */
+function within(checkout: string, file: string): string | null {
+  const real = (path: string) => {
+    try {
+      return realpathSync(path)
+    } catch {
+      return path
+    }
+  }
+  const path = relative(real(checkout), real(isAbsolute(file) ? file : resolve(checkout, file)))
+  return path && !path.startsWith('..') && !isAbsolute(path) ? path.split(sep).join('/') : null
+}
+
+/** What `report_step` answers when a step is not done yet, for the agent. */
+export function missingForStep(step: ReportedRunStep, facts: RunStepFacts): string {
+  switch (step) {
+    case 'plan':
+      return `Not recorded: a plan counts once ${RUN_PLAN_READERS} sub-tasks in mode "${EXPLORE_MODE_SLUG}" have read and answered, and the app saw ${facts.readers === 0 ? 'none' : `only ${facts.readers}`}. Send them with new_parallel_tasks, or, when that is not possible here, report the step again with state "not_possible" and why.`
+    case 'build':
+      return `Not recorded: ${facts.changes.files === 0 ? 'your branch changes no file yet' : 'nothing changed since this round began'}. Make the change first, or report the step with state "not_possible" and why.`
+    case 'tests': {
+      const { tests } = facts
+      if (!tests) return 'Not recorded: the app saw no run of the tests in this chat. Run them here, in the foreground, or report the step with state "not_possible" and why (for example: the repository has no tests, or they cannot start, with the reason).'
+      if (tests.total === undefined) return 'Not recorded: the app saw tests run but could not read how many passed. Run them again so that the command\'s output ends with the counts (no filter such as grep, head or tail on it), or report the step with state "not_possible" and why.'
+      if ((tests.failed ?? 0) > 0) return `Not recorded: ${tests.failed} of ${tests.total} tests failed when they last ran. Fix the cause and run them again. When they fail without your change too and you cannot fix them, report the step with state "not_possible" and say so.`
+      if (!tests.passed) return 'Not recorded: no test passed when they last ran. Run them again, or report the step with state "not_possible" and why.'
+      return 'Not recorded: files changed after the tests last ran. Run them again.'
+    }
+  }
+}
+
+/** The steps of the threads of one project service (`ThreadRunner`). */
+export class RunStepsKeeper {
+  private readonly followed = new Map<string, Followed>()
+  /** Threads whose clock this process has looked at: the time that the workspace was not there counts for no step. */
+  private readonly met = new Set<string>()
+
+  constructor(private readonly host: RunStepsHost) {}
+
+  /** Tests, and a thread that ends: waits until nothing looks at a checkout. */
+  async settled(threadId?: string): Promise<void> {
+    for (const [id, thread] of this.followed) if (threadId === undefined || id === threadId) await thread.work
+  }
+
+  /** A thread that is gone. */
+  forget(threadId: string): void {
+    this.followed.delete(threadId)
+    this.met.delete(threadId)
+  }
+
+  private of(threadId: string): Followed {
+    let thread = this.followed.get(threadId)
+    if (!thread) this.followed.set(threadId, thread = { calls: new Map(), shells: new Map(), edits: 0, work: Promise.resolve(), looking: false })
+    return thread
+  }
+
+  /** `look` after the looks before it; a failure is noted and stops nothing. */
+  private queue<T>(threadId: string, look: () => Promise<T>): Promise<T | undefined> {
+    const thread = this.of(threadId)
+    const run = thread.work.then(look).catch((error: unknown) => {
+      this.host.log?.warn(`[threads] the steps of ${threadId} were not looked at: ${error instanceof Error ? error.message : String(error)}`)
+      return undefined
+    })
+    thread.work = run.then(() => undefined)
+    return run
+  }
+
+  // ─── What the thread's chat does ──────────────────────────────────────────
+
+  /** An event of the thread's chat (`onSessionActivity`). Cheap: what costs is queued. */
+  heard(threadId: string, sessionId: string, event: SessionActivityEvent): void {
+    const { toolUseId } = event
+    if (event.parentToolUseId) return
+    const thread = this.of(threadId)
+    if (event.type === 'tool_start' && toolUseId && event.toolName) {
+      if (!thread.calls.has(toolUseId) && classifyModeTool(event.toolName) === 'edit') thread.edits++
+      thread.calls.set(toolUseId, { name: event.toolName, input: { ...thread.calls.get(toolUseId)?.input, ...event.input } })
+      if (thread.calls.size > CALLS_MAX) thread.calls.delete(thread.calls.keys().next().value!)
+      return
+    }
+    if (event.type === 'shell_backgrounded' && event.shellId) {
+      const command = event.command ?? textOf(toolUseId ? thread.calls.get(toolUseId)?.input.command : undefined)
+      if (command) thread.shells.set(event.shellId, command)
+      return
+    }
+    if (event.type === 'task_completed' && event.taskId) {
+      const command = thread.shells.get(event.taskId)
+      const output = command && event.outputFile ? tailOf(event.outputFile) : null
+      if (command && output !== null) this.ran(threadId, command, output, event.status === 'failed')
+      return
+    }
+    if (event.type !== 'tool_result') return
+    const call = toolUseId ? thread.calls.get(toolUseId) : undefined
+    if (toolUseId) thread.calls.delete(toolUseId)
+    const name = event.toolName ?? call?.name
+    if (!name) return
+    const input = { ...call?.input, ...event.input }
+    const bare = bareName(name)
+    if (DELEGATED.has(bare)) return this.answered(threadId, sessionId)
+    if (BACKGROUND_OUTPUT.has(bare)) {
+      const command = thread.shells.get(textOf(input.bash_id) || textOf(input.task_id) || textOf(input.shell_id))
+      if (command) this.ran(threadId, command, textOf(event.result), event.isError === true)
+      return
+    }
+    switch (classifyModeTool(name)) {
+      case 'edit':
+        if (!event.isError) this.look(threadId)
+        return
+      case 'command':
+        if (textOf(input.command)) this.ran(threadId, textOf(input.command), textOf(event.result), event.isError === true)
+        return
+      default:
+    }
+  }
+
+  /** Sub-tasks answered: those that read are the plan's readers, and one that worked may have changed files. */
+  private answered(threadId: string, sessionId: string): void {
+    void this.queue(threadId, async () => {
+      const thread = this.host.thread(threadId)
+      if (!thread?.runSteps || runStepOf(thread.runSteps, 'plan')?.state !== 'running') return
+      const numbers = this.readers(thread, sessionId).numbers
+      this.host.change(threadId, record => {
+        const plan = runStepOf(record, 'plan')
+        if (plan?.state !== 'running') return false
+        plan.numbers = { ...plan.numbers, ...numbers }
+        return true
+      })
+    })
+    this.look(threadId)
+  }
+
+  private readers(thread: ThreadRecord, sessionId: string): { count: number; numbers: RunStepNumbers } {
+    const readers = this.host.subtasks(sessionId).filter(task => task.mode === EXPLORE_MODE_SLUG && task.status === 'completed')
+    // Seen before the program started again: how a sub-task of then ended is known to nobody any more
+    const before = (thread.runSteps && runStepOf(thread.runSteps, 'plan')?.numbers) ?? {}
+    if ((before.readers ?? 0) > readers.length) return { count: before.readers!, numbers: before }
+    return { count: readers.length, numbers: { readers: readers.length, ...readNumbers(readers.flatMap(task => task.read), this.host.checkout(thread)?.folder) } }
+  }
+
+  /** The checkout may have changed: the build's numbers, and the end of a plan that was not reported. Several at once are one look. */
+  private look(threadId: string): void {
+    const followed = this.of(threadId)
+    if (followed.looking) return
+    followed.looking = true
+    void this.queue(threadId, async () => {
+      followed.looking = false
+      const thread = this.host.thread(threadId)
+      const place = thread?.runSteps && this.host.checkout(thread)
+      const changes = place && await branchChanges(place.folder, place.base)
+      if (!thread || !changes) return
+      const at = this.host.now().toISOString()
+      this.host.change(threadId, record => {
+        const build = runStepOf(record, 'build')
+        if (!build) return false
+        let changed = false
+        if (changes.files > 0 && runStepOf(record, 'plan')?.state === 'running') {
+          this.endPlan(record, thread, at)
+          beginRunStep(record, 'build', at)
+          changed = true
+        }
+        if (build.state === 'waits' || (build.numbers?.files === changes.files && build.numbers.added === changes.added && build.numbers.removed === changes.removed)) return changed
+        build.numbers = { ...build.numbers, ...changes }
+        return true
+      })
+    })
+  }
+
+  /** The plan ends as it stands: the agent went on to the work without a word on it. */
+  private endPlan(record: ThreadRunSteps, thread: ThreadRecord, at: string): void {
+    const read = thread.sessionId ? this.readers(thread, thread.sessionId) : { count: 0, numbers: {} }
+    endRunStep(record, 'plan', judgeRunStep('plan', { readers: read.count, read: read.numbers, changes: NO_CHANGES, changedSinceTests: false, newTests: 0, pr: false, pushed: false, pushRefused: false }), at)
+  }
+
+  /** A command ended: a run of the tests, a push, or something that may have changed files. */
+  private ran(threadId: string, command: string, result: string, failed: boolean): void {
+    const at = this.host.now().toISOString()
+    if (PUSH_COMMAND.test(command)) {
+      const refused = PUSH_REFUSED.test(result)
+      if (refused || !failed) {
+        void this.queue(threadId, async () => {
+          this.host.change(threadId, record => {
+            if ((record.pushRefused ?? false) === refused) return false
+            record.pushRefused = refused || undefined
+            return true
+          })
+        })
+      }
+    }
+    if (isTestCommand(command)) {
+      const seen = readTestOutput(outputOf(result))
+      const followed = this.of(threadId)
+      const { edits } = followed
+      void this.queue(threadId, async () => {
+        const thread = this.host.thread(threadId)
+        const place = thread?.runSteps && this.host.checkout(thread)
+        // Without its tree the run counts as one that was before a change
+        let tree: string | undefined
+        if (place) tree = await this.host.stateTree(place.folder, `tests-${threadId}`).catch(() => undefined)
+        const tests: RunTests = { at, command: commandMark(command), ...(seen ?? {}), ...(tree && followed.edits === edits ? { tree } : {}) }
+        this.host.change(threadId, record => {
+          record.tests = countTestRun(record.tests, tests)
+          const step = runStepOf(record, 'tests')
+          if (step) step.numbers = { ...step.numbers, ...testNumbers(record.tests) }
+          return true
+        })
+      })
+    }
+    this.look(threadId)
+  }
+
+  // ─── The clock and the money ──────────────────────────────────────────────
+
+  /**
+   * How the thread stands: a step's time runs only while it works. Called for each change of the project's threads. `spentUsd` is
+   * what the thread spent, its sub-tasks included.
+   */
+  follow(thread: ThreadRecord, spentUsd?: number): void {
+    const { runSteps } = thread
+    if (!runSteps) return
+    const works = !!thread.running && !thread.needsYou && !thread.budget?.ask && !thread.retry && !thread.resolvedAt
+    const atWork = runStepAtWork(runSteps)
+    const first = !this.met.has(thread.id)
+    this.met.add(thread.id)
+    // The program started again: the step was at work until the thread was last heard of, and is again from now on
+    const heardAt = thread.lastActivityAt
+    const lost = first && !!atWork?.activeSince && !!heardAt
+    const more = spentUsd !== undefined && spentUsd > runSteps.spentUsd + 0.00005
+    if (!lost && !more && (works ? !!atWork?.activeSince || (!atWork && !runSteps.ended) : !atWork?.activeSince)) return
+    const at = this.host.now().toISOString()
+    this.host.change(thread.id, record => {
+      let changed = lost && restRunSteps(record, heardAt)
+      if (spentUsd !== undefined) changed = spendOnRunStep(record, spentUsd) || changed
+      return (works ? resumeRunSteps(record, at) : restRunSteps(record, at)) || changed
+    })
+  }
+
+  // ─── What is true of a step ───────────────────────────────────────────────
+
+  private async facts(thread: ThreadRecord): Promise<RunStepFacts> {
+    const { runSteps } = thread
+    const place = this.host.checkout(thread)
+    const readers = thread.sessionId ? this.readers(thread, thread.sessionId) : { count: 0, numbers: {} }
+    const pr = !!thread.pr
+    const facts: RunStepFacts = {
+      readers: readers.count, read: readers.numbers, changes: NO_CHANGES, changedSinceTests: true, newTests: 0, pr, pushed: false, pushRefused: runSteps?.pushRefused === true, ...(runSteps?.tests ? { tests: runSteps.tests } : {}),
+    }
+    if (!place || !runSteps) return facts
+    const { folder, base } = place
+    const [now, diff, pushed] = await Promise.all([
+      this.host.stateTree(folder, `steps-${thread.id}`).catch(() => undefined),
+      folderChanges(folder, base),
+      pr ? this.pushed(thread, folder) : false,
+    ])
+    // What the pull request has is what counts once it is there
+    facts.changes = (await branchChanges(folder, base, pr)) ?? NO_CHANGES
+    facts.pushed = pushed
+    facts.newTests = countNewTests(diff?.diff ?? '')
+    if (runSteps.fromTree) facts.changedInRound = now === undefined || now !== runSteps.fromTree
+    const { tests } = runSteps
+    if (tests?.tree && now) facts.changedSinceTests = tests.tree !== now && await this.differs(folder, tests.tree, now)
+    return facts
+  }
+
+  /** Whether anything but documents differs between two states of the checkout. */
+  private async differs(folder: string, before: string, now: string): Promise<boolean> {
+    const names = await git(folder, ['diff-tree', '-r', '--name-only', '-z', before, now])
+    return names === null || names.split('\0').filter(Boolean).some(path => !isDocumentPath(path))
+  }
+
+  /** The Git host has the last commit, and nothing that the work needs is left uncommitted. */
+  private async pushed(thread: ThreadRecord, folder: string): Promise<boolean> {
+    // Merged: the branch may be gone there, and what it had is in the base
+    if (thread.pr?.state === 'merged') return true
+    const [status, head] = await Promise.all([git(folder, ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=all', '-z']), git(folder, ['rev-parse', 'HEAD'])])
+    if (status === null || !head) return false
+    if (status.split('\0').some(entry => entry.length > 3 && !isDocumentPath(entry.slice(3)))) return false
+    if ((await git(folder, ['branch', '--remotes', '--contains', 'HEAD', '--format=%(refname:short)']))?.trim()) return true
+    // A checkout that fetches one branch only has no record of the others: the host itself says it
+    const there = thread.branch ? await git(folder, ['ls-remote', 'origin', `refs/heads/${thread.branch}`]) : null
+    return there?.split(/\s/)[0] === head.trim()
+  }
+
+  // ─── Reports ──────────────────────────────────────────────────────────────
+
+  /** `report_step`: the agent says that a step is over. The answer is for the agent. */
+  async report(threadId: string, input: RunStepReport): Promise<{ message: string }> {
+    const answer = await this.queue(threadId, async () => {
+      const thread = this.host.thread(threadId)
+      if (!thread?.runSteps) return 'This thread has no steps to report.'
+      const step = REPORTED_RUN_STEPS.find(name => name === input.step)
+      if (!step) return `There is no step "${cutText(String(input.step), 40)}" to report. The steps are: ${REPORTED_RUN_STEPS.join(', ')}. The app finds the pull request itself.`
+      if (input.state !== 'done' && input.state !== 'not_possible') return 'A step is reported with state "done" or "not_possible".'
+      const summary = cutText(redactSecretsInText(textOf(input.summary).replace(/\s+/g, ' ').trim()), RUN_STEP_LIMITS.summaryChars)
+      if (!summary) return 'Not recorded: say in one or two sentences, for people who do not read code, what came of the step (summary).'
+      if (!runStepOf(thread.runSteps, step)) return 'This round has no plan of its own: the change is what is asked. Go on with the build.'
+      const plan = step === 'plan' && textOf(input.plan).trim() ? cutText(redactSecretsInText(textOf(input.plan).trim()), RUN_STEP_LIMITS.planChars) : undefined
+      if (step === 'plan' && input.state === 'done' && !plan) return 'Not recorded: give the plan itself too (plan): what you will change and where, and how you will check it. It is posted on the item.'
+      const facts = await this.facts(thread)
+      const verdict = judgeRunStep(step, facts)
+      const refused = input.state === 'done' && verdict.state !== 'done'
+      const at = this.host.now().toISOString()
+      let next: string | undefined
+      this.host.change(threadId, record => {
+        for (const before of record.steps) {
+          if (before.step === step) break
+          if (before.state === 'waits' || before.state === 'running') endRunStep(record, before.step, judgeRunStep(before.step, facts), at)
+        }
+        if (refused) {
+          beginRunStep(record, step, at)
+          const row = runStepOf(record, step)!
+          row.numbers = { ...row.numbers, ...verdict.numbers }
+          return true
+        }
+        if (plan) record.plan = plan
+        // Said again after its end: the words are new, and the time it took is not
+        endRunStep(record, step, { ...verdict, summary }, at)
+        const after = record.steps.slice(record.steps.findIndex(row => row.step === step) + 1).find(row => row.state === 'waits')
+        if (after && !runStepAtWork(record)) beginRunStep(record, after.step, at)
+        next = runStepAtWork(record)?.step
+        return true
+      })
+      if (refused) return missingForStep(step, facts)
+      this.host.log?.info(`[threads] thread ${threadId}: step ${step} is ${verdict.state}${verdict.reason ? ` (${verdict.reason})` : ''}`)
+      return `Recorded: ${step} is ${verdict.state === 'done' ? 'done' : 'not done, and your words say why'}. ${NEXT[next ?? ''] ?? 'Go on, and end with your report.'}`
+    })
+    return { message: answer ?? 'The step was not recorded: the app could not look at the checkout. Go on with your work, and report it again later.' }
+  }
+
+  /**
+   * The thread reported. A step still open is judged by what the app saw; the others are looked at again, because work may have gone on
+   * after them. One that waits for a person keeps its steps where they are.
+   */
+  settle(threadId: string, outcome: 'finished' | 'blocked' | 'failed' | 'stopped'): Promise<void> {
+    const at = this.host.now().toISOString()
+    return this.queue(threadId, async () => {
+      const thread = this.host.thread(threadId)
+      if (!thread?.runSteps) return
+      if (outcome === 'blocked') return this.host.change(threadId, record => restRunSteps(record, at))
+      const facts = outcome === 'finished' ? await this.facts(thread) : undefined
+      this.host.change(threadId, record => {
+        if (record.ended) return false
+        for (const row of record.steps) {
+          if (row.reason === 'not_wanted' || row.step === 'pull_request') continue
+          if (!facts) {
+            if (row.state === 'running') endRunStep(record, row.step, { state: outcome === 'failed' ? 'failed' : 'stopped' }, at)
+            continue
+          }
+          const open = row.state === 'waits' || row.state === 'running'
+          if (row.step === 'plan' && !open) continue
+          const verdict = judgeRunStep(row.step, facts)
+          // "Not possible, because …" in the agent's words stays, unless the app saw that it is done
+          if (!open && row.state === 'not_possible' && verdict.state === 'not_possible') continue
+          endRunStep(record, row.step, verdict, at)
+        }
+        const request = runStepOf(record, 'pull_request')
+        if (facts && request?.state === 'waits') beginRunStep(record, 'pull_request', at)
+        if (!facts && request?.state === 'running') endRunStep(record, 'pull_request', { state: outcome === 'failed' ? 'failed' : 'stopped' }, at)
+        record.ended = true
+        return true
+      })
+    }).then(() => undefined)
+  }
+
+  /**
+   * The thread's pull request was looked for after it reported (`final`: it is not there, and the app opens none), or one was found later.
+   * The step ends with what the Git host has.
+   */
+  lookedForPullRequest(threadId: string, final: boolean): Promise<void> {
+    return this.queue(threadId, async () => {
+      const thread = this.host.thread(threadId)
+      const row = thread?.runSteps?.ended ? runStepOf(thread.runSteps, 'pull_request') : undefined
+      if (!thread || !row || row.reason === 'not_wanted' || row.state === 'done' || row.state === 'stopped' || (!thread.pr && !final)) return
+      const facts = await this.facts(thread)
+      const verdict = judgeRunStep('pull_request', facts)
+      const at = this.host.now().toISOString()
+      this.host.change(threadId, record => {
+        endRunStep(record, 'pull_request', verdict.state === 'running' ? { state: 'failed', reason: 'no_pull_request' } : verdict, at)
+        const build = runStepOf(record, 'build')
+        if (thread.pr && build) build.numbers = { ...build.numbers, ...facts.changes }
+        return true
+      })
+    }).then(() => undefined)
+  }
+
+  /**
+   * A change that somebody asked for begins `round`. The same round again changes nothing (a retry after a lost answer). `takeBack`
+   * undoes it when the words did not reach the chat.
+   */
+  async begin(threadId: string, round: number): Promise<{ began: boolean; takeBack(): void }> {
+    let before: ThreadRunSteps | undefined
+    let began = false
+    await this.queue(threadId, async () => {
+      const thread = this.host.thread(threadId)
+      const { runSteps } = thread ?? {}
+      if (!thread || !runSteps || runSteps.round >= round) return
+      const place = this.host.checkout(thread)
+      const fromTree = place ? await this.host.stateTree(place.folder, `round-${threadId}`).catch(() => undefined) : undefined
+      const at = this.host.now().toISOString()
+      this.host.change(threadId, record => {
+        before = structuredClone(record)
+        const next = beginRunRound({ round, at, opensPullRequest: !thread.noPullRequest, spentUsd: record.spentUsd, ...(fromTree ? { fromTree } : {}) })
+        for (const key of Object.keys(record)) delete (record as Record<string, unknown>)[key]
+        Object.assign(record, next)
+        began = true
+        return true
+      })
+    })
+    return {
+      began,
+      takeBack: () => {
+        const kept = before
+        if (!kept) return
+        this.host.change(threadId, record => {
+          if (record.round !== round) return false
+          for (const key of Object.keys(record)) delete (record as Record<string, unknown>)[key]
+          Object.assign(record, kept)
+          return true
+        })
+      },
+    }
+  }
+}
+
+/** What comes after a step, in the answer of `report_step`. */
+const NEXT: Readonly<Record<string, string>> = {
+  build: 'Now build it, then report the step "build".',
+  tests: 'Now run the tests, all that your change can break, then report the step "tests".',
+  pull_request: 'Now commit what is left, push and open the pull request as your landing rules say, then end with your report.',
+}

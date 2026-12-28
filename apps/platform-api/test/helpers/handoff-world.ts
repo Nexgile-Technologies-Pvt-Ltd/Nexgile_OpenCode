@@ -47,11 +47,13 @@ export interface HandoffWorld {
   /** What the runner got to start and to go on with. */
   starts: StartWorkItemThreadRequest[]
   config: HandoffConfig
-  flags: Record<'specs.run_in_cloud' | 'specs.contracts' | 'specs.run_steps', boolean>
+  flags: Record<'specs.run_in_cloud' | 'specs.contracts' | 'specs.run_steps' | 'specs.knowledge', boolean>
   /** What the fake runner answers the start with instead of a thread. */
   answer: { start: ((req: StartWorkItemThreadRequest) => unknown) | null }
   app(): WorldApp
   newItem(o?: { title?: string; spec?: boolean; acceptance?: string[] }): Promise<{ key: string; id: string }>
+  /** Another project of the organisation, which only its owner is in. */
+  otherProject(): Promise<string>
   setStatus(id: string, status: 'ready' | 'in_progress' | 'in_review' | 'done' | 'canceled', who?: Person): Promise<void>
   create(who: Person | null, key: string, body?: Record<string, unknown>): Promise<Answer>
   /** Creates a run and has its thread working. */
@@ -147,7 +149,7 @@ export async function handoffWorld(tag: string): Promise<HandoffWorld> {
   runner.onCall('threads:stopThread', () => undefined)
 
   const config: HandoffConfig = { defaultBudgetUsd: 5, maxBudgetUsd: 50, personRunsPerHour: 1000, activePerOrg: 1000, orgDailyBudgetUsd: 1_000_000 }
-  const flags: HandoffWorld['flags'] = { 'specs.run_in_cloud': true, 'specs.contracts': true, 'specs.run_steps': true }
+  const flags: HandoffWorld['flags'] = { 'specs.run_in_cloud': true, 'specs.contracts': true, 'specs.run_steps': true, 'specs.knowledge': true }
   const env: HandoffEnv = { ...handoffEnvOf(w.deps), config, now: () => w.clock.now, startTimeoutSeconds: 120, flagEnabled: (key) => flags[key], runnerCalls: runner.deps }
   configureHandoff(env)
   const removers = [registerHandoffEventSink(), registerHandoffClaimCheck(), watchWaitingRuns()]
@@ -157,7 +159,7 @@ export async function handoffWorld(tag: string): Promise<HandoffWorld> {
 
   const inA = <T>(fn: Parameters<typeof w.t.db.withOrg<T>>[1], who = P.owner) => w.t.db.withOrg(A, fn, { userId: who.userId })
   let items = 0
-  let seq = 0
+  let told = 0
   let api = app()
 
   async function deliver(type: 'work_item_thread.changed' | 'work_item_thread.steps', data: { threadId: string; at: string }, workspaceId: string): Promise<void> {
@@ -169,7 +171,8 @@ export async function handoffWorld(tag: string): Promise<HandoffWorld> {
       for (const sink of sinks) await sink({ id: Bun.randomUUIDv7(), type, at: data.at, threadId: data.threadId, data: data as unknown as Record<string, unknown> }, { orgId: A, workspaceId, runnerInstanceId: 'runner-instance-1', tx })
     })
   }
-  const nextAt = () => new Date(w.clock.now + ++seq * 1000).toISOString()
+  // one after the other, and not ahead of the clock: what is read again later counts then
+  const nextAt = () => new Date((told = Math.max(told + 1, w.clock.now))).toISOString()
 
   const world: HandoffWorld = {
     w, c, A, P, projectId, projectKey, specId, repoId, repoName, WS, env, runner, starts, config, flags, answer, app,
@@ -177,6 +180,7 @@ export async function handoffWorld(tag: string): Promise<HandoffWorld> {
       const made = await inA((tx) => createWorkItem(tx, wctx, actor, projectId, { title: o.title ?? `Item ${++items}`, ...(o.spec ? { specId } : {}), description: { purpose: 'A customer sends something back.', ...(o.acceptance ? { acceptance: o.acceptance } : {}) } }))
       return { key: `${projectKey}-${made.number}`, id: made.id }
     },
+    otherProject: () => inA(async (tx) => (await createProject(tx, sctx, actor, { name: 'Other', key: `X${projectKey}`, description: '', visibility: 'private' })).id),
     async setStatus(id, status, who = P.owner) {
       await inA((tx) => updateWorkItem(tx, wctx, { userId: who.userId, source: 'person' }, id, { status }, { ignoreVersion: true }), who)
     },

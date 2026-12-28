@@ -63,7 +63,7 @@ import { handleProjectMemoryAppend, handleMemoryRead } from './handlers/project-
 import { handleProjectLibrarySave } from './handlers/project-library.ts';
 import { memoryPolicyAllowsTool, PROJECT_MEMORY_TYPES, type SessionMemoryPolicy } from './memory.ts';
 import { handleUpdateFolderInstructions } from './handlers/folder-instructions.ts';
-import { handleAddFolder, handleAskPerson, handleRecommendSetup, handleChangeInstructions, handleDoneWhenProgress, handleListThreads, handleMessageProject, handleMessageThread, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleRequestFolder, handleResolveThread, handleRunApp, handleScheduleTask, handleStartAttempts, handleStartThread, handleStopThread } from './handlers/threads.ts';
+import { handleAddFolder, handleAskPerson, handleRecommendSetup, handleChangeInstructions, handleDoneWhenProgress, handleReportStep, handleListThreads, handleMessageProject, handleMessageThread, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleRequestFolder, handleResolveThread, handleRunApp, handleScheduleTask, handleStartAttempts, handleStartThread, handleStopThread } from './handlers/threads.ts';
 import {
   handleListPages,
   handleGetPage,
@@ -845,6 +845,14 @@ export const DoneWhenProgressSchema = z.object({
   lines: z.array(z.string().min(1).max(300)).min(1).max(10).optional().describe('Your "Done when" lines in full, when what you are asked to do changed: each line that still holds as it is, a changed line as it now reads, a new line for new work. They replace your lines before working_on and met are read, which number these lines'),
 });
 
+// CWK-2: a thread of a cloud run says that one of the run's steps is over.
+export const ReportStepSchema = z.object({
+  step: z.enum(['plan', 'build', 'tests']).describe('The step that is over'),
+  state: z.enum(['done', 'not_possible']).describe('"done", or "not_possible" when it cannot be done here: say why in summary'),
+  summary: z.string().min(1).max(600).describe('One or two sentences for people who do not read code: what came of the step, or why it cannot be done. No names of files or functions'),
+  plan: z.string().max(12000).optional().describe('Only with step "plan": the plan itself as Markdown, at most 3,500 characters: what you change and where, what stays as it is, how you check it. It is posted on the work item'),
+});
+
 // THR-13: a thread asks the person for another folder its task needs.
 export const RequestFolderSchema = z.object({
   path: z.string().min(1).describe('The folder\'s full path, or its ~ form (for example ~/work/shared lib)'),
@@ -1587,6 +1595,7 @@ Lead with the result. Keep each field short and concrete; state only what you ch
   message_project: `Send a short message to the project's coordinator (to: "coordinator") or to a thread you wait for or that waits for you (to: its id). A thread that is working reads it at its next step; one that has finished runs again with it (at most 3 times an hour) or else finds it at its next turn. At most 10 messages an hour to each, and the same words are not sent twice within 5 minutes. Your report, not a message, is how your work ends. To ask the coordinator for a separate thread for work outside your task, set with_person_message so the person's own words go with yours.`,
 
   done_when_progress: `Show the person where you are in your "Done when" lines: the one you work on now (working_on, its number, 1 for the first) and those you have met so far (met). Your thread's checklist shows it as you go: a check for each met line, a ring on the one you are on, the others still open. Call it when you start on a line and when you meet one; it does not end your turn, and your report still says, for each line, whether it is met and how you checked. When the person asks for more or changes what they asked for, pass lines: your whole list as it now stands, so the checklist shows the work as it is.`,
+  report_step: `Say that a step of this run is over: "plan", "build" or "tests". People follow the run by its steps, and your summary is what they read. The app looks itself whether the step is done (two sub-tasks read and answered, files changed, the last run of the tests passed and nothing changed after it) and answers what is missing when it is not. Report a step again when its result changed, such as the tests after another change. It does not end your turn. The pull request is found by the app: there is nothing to report for it.`,
 
   request_folder: `Ask the person for another folder on this computer that your task needs and you were not given: a shared library, the API your client calls, another repository. The person answers on a card; you wait until they do: end your turn after asking, and you are told their answer.
 
@@ -1873,6 +1882,7 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'report_to_project', description: TOOL_DESCRIPTIONS.report_to_project, inputSchema: ReportToProjectSchema, executionMode: 'registry', safeMode: 'allow', handler: handleReportToProject },
   { name: 'message_project', description: TOOL_DESCRIPTIONS.message_project, inputSchema: MessageProjectSchema, executionMode: 'registry', safeMode: 'allow', handler: handleMessageProject },
   { name: 'done_when_progress', description: TOOL_DESCRIPTIONS.done_when_progress, inputSchema: DoneWhenProgressSchema, executionMode: 'registry', safeMode: 'allow', handler: handleDoneWhenProgress },
+  { name: 'report_step', description: TOOL_DESCRIPTIONS.report_step, inputSchema: ReportStepSchema, executionMode: 'registry', safeMode: 'allow', handler: handleReportStep },
   { name: 'request_folder', description: TOOL_DESCRIPTIONS.request_folder, inputSchema: RequestFolderSchema, executionMode: 'registry', safeMode: 'allow', handler: handleRequestFolder },
   { name: 'run_app', description: TOOL_DESCRIPTIONS.run_app, inputSchema: RunAppSchema, executionMode: 'registry', safeMode: 'block', handler: handleRunApp },
   { name: 'list_threads', description: TOOL_DESCRIPTIONS.list_threads, inputSchema: ListThreadsSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleListThreads },
@@ -2023,6 +2033,7 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   report_to_project: 'project',
   message_project: 'project',
   done_when_progress: 'project',
+  report_step: 'project',
   request_folder: 'project',
   run_app: 'project',
   project_library_save: 'project',
@@ -2053,7 +2064,7 @@ export const CODING_ONLY_TOOLS: ReadonlySet<string> = new Set(['pr_status', 'pr_
 export const OFFICE_TOOLS: ReadonlySet<string> = new Set(['office_list_documents', 'office_get_context', 'office_excel', 'office_powerpoint']);
 
 /** THR-04 / THR-10 / THR-13 / THR-14: tools offered only to a session that runs a project's thread (`includeThreadReport`). */
-export const THREAD_ONLY_TOOLS: ReadonlySet<string> = new Set(['report_to_project', 'message_project', 'done_when_progress', 'request_folder', 'run_app']);
+export const THREAD_ONLY_TOOLS: ReadonlySet<string> = new Set(['report_to_project', 'message_project', 'done_when_progress', 'report_step', 'request_folder', 'run_app']);
 
 /**
  * #346: tools that ask the person mid-turn, never offered to a thread (`forThread`): no
@@ -2105,6 +2116,8 @@ export interface SessionToolFilterOptions {
   includeComputerUse?: boolean;
   /** Include `report_to_project` (THR-04) and `message_project` (THR-10). Defaults to FALSE: offered only to a session that runs a project's thread. */
   includeThreadReport?: boolean;
+  /** Include `report_step` (CWK-2), with `includeThreadReport`. Defaults to FALSE: offered only to a thread whose cloud run has steps. */
+  includeRunSteps?: boolean;
   /**
    * #346: the session runs a project's thread, which no one watches: {@link NOT_FOR_THREADS_TOOLS}
    * (the tools that ask the person mid-turn) are dropped. Visibility only: classification
@@ -2223,6 +2236,9 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (!options?.includeThreadReport && THREAD_ONLY_TOOLS.has(def.name)) {
+      return false;
+    }
+    if (!options?.includeRunSteps && def.name === 'report_step') {
       return false;
     }
     if (options?.forThread && NOT_FOR_THREADS_TOOLS.has(def.name)) {

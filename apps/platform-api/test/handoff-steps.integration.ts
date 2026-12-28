@@ -12,7 +12,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { CloudRunStep, CloudRunStepName } from '@nexgile/platform-client'
 import { RunnerCallError } from '../src/modules/runners/call-runner.ts'
-import { DISPATCH_JOB, RESYNC_JOB, ROOM_JOB, WAITING_JOB, WATCHDOG_JOB } from '../src/handoff/service.ts'
+import { DISPATCH_JOB, RESYNC_EVERY_MS, RESYNC_JOB, ROOM_JOB, WAITING_JOB, WATCHDOG_JOB } from '../src/handoff/service.ts'
 import type { RunRow } from '../src/handoff/store.ts'
 import { WAITING_MAX_MS } from '../src/handoff/stories.ts'
 import { handoffWorld, type HandoffWorld, type StepsEvent } from './helpers/handoff-world.ts'
@@ -27,7 +27,7 @@ afterAll(async () => {
   await h?.close()
 }, 60_000)
 afterEach(async () => {
-  Object.assign(h.flags, { 'specs.run_in_cloud': true, 'specs.contracts': true, 'specs.run_steps': true })
+  Object.assign(h.flags, { 'specs.run_in_cloud': true, 'specs.contracts': true, 'specs.run_steps': true, 'specs.knowledge': true })
   Object.assign(h.config, { activePerOrg: 1000, orgDailyBudgetUsd: 1_000_000 })
   h.answer.start = null
   await h.w.t.admin`update work_item_runs set status = 'stopped', finished_at = now(), held_by = null where org_id = ${h.A} and status in ('queued', 'starting', 'running', 'needs_you')`
@@ -276,6 +276,135 @@ describe('a run that ends in the middle', () => {
     const build = of(await shown(run.id), 'build')
     expect(build).toMatchObject({ state: 'stopped', activeSince: null, seconds: 60 })
     expect(build.endedAt).not.toBeNull()
+  })
+})
+
+describe('a workspace that is quiet is asked again', () => {
+  const asked = (run: RunRow, runSteps: unknown) => h.runner.onCall('threads:getProject', () => ({
+    threads: [
+      { id: 'thread-of-another-run', runSteps: { round: 1, spentUsd: 9, steps: [{ step: 'plan', state: 'done', ms: 1, costUsd: 9 }] } },
+      { id: run.threadId, workItem: { id: run.workItemId, key: 'S-1', url: 'https://x.test', runId: run.id }, running: true, sessionId: 's1', budget: { spentUsd: 0.75 }, runSteps },
+    ],
+  }))
+  const quiet = async (run: RunRow) => {
+    h.w.clock.now += RESYNC_EVERY_MS + 1000
+    return h.jobs(RESYNC_JOB, run.id)
+  }
+
+  test('the steps that no report brought are there after that, once', async () => {
+    const { key } = await h.newItem()
+    const run = await h.running(h.P.dana, key)
+    await h.event(run, { state: 'working' })
+    asked(run, {
+      round: 1,
+      spentUsd: 0.75,
+      plan: 'A form on the order',
+      steps: [
+        { step: 'plan', state: 'done', startedAt: at0(0), endedAt: at0(240), ms: 240_000, costUsd: 0.4, summary: 'A form and a mail.', numbers: READ },
+        { step: 'build', state: 'running', startedAt: at0(240), activeSince: at0(240), ms: 0, costUsd: 0.35 },
+        { step: 'tests', state: 'waits', ms: 0, costUsd: 0 },
+        { step: 'pull_request', state: 'waits', ms: 0, costUsd: 0 },
+      ],
+    })
+    expect(await quiet(run)).toContain(null)
+    const steps = await shown(run.id)
+    expect(states(steps)).toMatchObject({ plan: 'done', build: 'running', tests: 'waits' })
+    expect(of(steps, 'plan')).toMatchObject({ summary: 'A form and a mail.', numbers: READ, seconds: 240, costUsd: 0.4 })
+    await quiet(run)
+    expect((await h.comments(key)).filter((x) => x.body.includes('A form on the order'))).toHaveLength(1)
+  })
+
+  test('steps that cannot be read, or none, change nothing, and the run itself is read', async () => {
+    const run = await h.running(h.P.dana, (await h.newItem()).key)
+    await h.event(run, { state: 'working' })
+    await tell(run, [DONE[0]!])
+    for (const runSteps of [undefined, { round: 'x' }, { round: 1, steps: [], spentUsd: 1 }, { round: 1, steps: [{ step: 'deploy', state: 'done', ms: 0, costUsd: 0 }], spentUsd: 1 }]) {
+      asked(run, runSteps)
+      expect((await quiet(run)).filter(Boolean)).toEqual([])
+      expect(states(await shown(run.id))).toMatchObject({ plan: 'done', build: 'waits' })
+    }
+    expect((await h.row(run.id)).spentUsd).toBe(0.75)
+  })
+})
+
+describe('what was said in the meetings goes to the agents that read first', () => {
+  const file = async (name: string, o: { recording?: 'written' | 'waits'; text?: string | null; project?: string | null; set?: string; status?: string } = {}) => {
+    const id = Bun.randomUUIDv7()
+    const project = o.project === undefined ? h.projectId : o.project
+    const day = new Date(Date.UTC(2026, 11, 3))
+    await h.w.t.admin`insert into knowledge_files (id, org_id, project_id, name, kind, current_version, status, created_by, created_at) values (${id}, ${h.A}, ${project}, ${name}, 'file', 1, ${o.status ?? 'ready'}, ${h.P.owner.userId}, ${day})`
+    const object = Bun.randomUUIDv7()
+    await h.w.t.admin`
+      insert into objects (id, org_id, class, bucket, key, owner_ref, file_name, content_type, size_bytes, state, created_by, ready_at)
+      values (${object}, ${h.A}, 'knowledge', 'objects', ${`${h.A}/knowledge/${object}`}, ${`knowledge_file:${id}`}, ${name}, 'text/vtt', 1, 'ready', ${h.P.owner.userId}, now())`
+    await h.w.t.admin`insert into knowledge_versions (org_id, file_id, version, object_id, content_type, size_bytes, sha256, uploaded_by) values (${h.A}, ${id}, 1, ${object}, 'text/vtt', 1, ${'0'.repeat(64)}, ${h.P.owner.userId})`
+    const text = o.text === undefined ? `What was said in ${name}` : (o.text ?? '')
+    for (let part = 0; part * 3000 < text.length; part++)
+      await h.w.t.admin`insert into knowledge_chunks (org_id, file_id, version, project_id, ordinal, heading_path, heading_text, text) values (${h.A}, ${id}, 1, ${project}, ${part}, '{}', '', ${text.slice(part * 3000, (part + 1) * 3000)})`
+    if (o.recording) await h.w.t.admin`insert into knowledge_recordings (org_id, file_id, version, content_type, size_bytes, finished_at) values (${h.A}, ${id}, 1, 'audio/mpeg', 1, ${o.recording === 'written' ? day : null})`
+    if (o.set) await h.w.t.admin.unsafe(`update knowledge_files set ${o.set} where id = '${id}'`)
+    return id
+  }
+  const link = (id: string, type: 'work_item' | 'document', target: string) => h.w.t.admin`insert into knowledge_links (id, org_id, file_id, target_type, target_id) values (${Bun.randomUUIDv7()}, ${h.A}, ${id}, ${type}, ${target})`
+  const document = async () => (await h.w.t.admin`select id from spec_documents where spec_id = ${h.specId} and kind = 'requirements'`)[0]!.id as string
+  const source = async (id: string, o: { waits?: boolean; removed?: boolean } = {}) => h.w.t.admin`
+    insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, file_id, file_version, source, created_at, activated_at, removed_at)
+    values (${Bun.randomUUIDv7()}, ${h.A}, ${h.projectId}, ${await document()}, '1.1', 'x', 'knowledge', ${id}, 1, 'person', now(), ${o.waits ? null : new Date()}, ${o.removed ? new Date() : null})`
+  const sent = async (key: string, who = h.P.dana, body: Record<string, unknown> = {}) => {
+    await h.running(who, key, body)
+    return h.starts.at(-1)!.input!
+  }
+
+  test('those the item and the spec’s requirements come from, in that order, as text; nothing that is no meeting', async () => {
+    const { key, id } = await h.newItem({ spec: true })
+    await link(await file('Kick-off.vtt', { text: 'Olivia: we keep it for a week.' }), 'work_item', id)
+    await link(await file('Notes.docx'), 'work_item', id)
+    await link(await file('Not written down.mp3', { recording: 'waits', text: null }), 'work_item', id)
+    await link(await file('Empty.srt', { text: null }), 'work_item', id)
+    await link(await file('Brand guide.mp3', { recording: 'written' }), 'document', await document())
+    await source(await file('Decision.mp3', { recording: 'written', text: 'Adam: two people approve it. password: hunter2hunter2' }))
+    await source(await file('Proposed.vtt'), { waits: true })
+    await source(await file('Taken away.vtt'), { removed: true })
+    const input = await sent(key)
+    expect(input.meetings!.map((m) => [m.title, m.date])).toEqual([['Kick-off.vtt', 'added 2026-12-03'], ['Decision.mp3', 'added 2026-12-03'], ['Brand guide.mp3', 'added 2026-12-03']])
+    expect(input.meetings![0]!.markdown).toContain('we keep it for a week')
+    expect(input.meetings![1]!.markdown).toContain('two people approve it')
+    expect(input.meetingsLeftOut).toBeUndefined()
+
+    // an item without the spec has none of the spec's; without the steps, or the knowledge switched off, nothing is read
+    expect((await sent((await h.newItem()).key)).meetings).toBeUndefined()
+    expect((await sent((await h.newItem({ spec: true })).key, h.P.dana, { mode: 'chat' })).meetings).toBeUndefined()
+    h.flags['specs.knowledge'] = false
+    expect((await sent((await h.newItem({ spec: true })).key)).meetings).toBeUndefined()
+  })
+
+  test('what others of the workspace may not read, what a model may not get and what does not count stays here', async () => {
+    const { key, id } = await h.newItem()
+    const label = Bun.randomUUIDv7()
+    await h.w.t.admin`insert into knowledge_labels (id, org_id, name, origin, rule, position, asks) values (${label}, ${h.A}, 'Confidential', 'own', 'search_only', 1, true)`
+    const other = await h.otherProject()
+    const good = await file('Good.vtt')
+    for (const file_ of [
+      await file('Of some people.vtt', { set: "access_state = 'unknown', access_reason = 'not_read_yet'" }),
+      await file('Confidential.vtt', { set: `label_id = '${label}'` }),
+      await file('Withdrawn.vtt', { set: "source_state = 'withdrawn', withdrawn_at = now(), withdrawn_reason = 'archived'" }),
+      await file('Replaced.vtt', { set: `superseded_by = '${good}', superseded_at = now()` }),
+      await file('Of another project.vtt', { project: other }),
+      await file('Being read.vtt', { status: 'processing' }),
+      good,
+      await file('Of the organisation.vtt', { project: null }),
+    ]) await link(file_, 'work_item', id)
+    expect((await sent(key)).meetings!.map((m) => m.title)).toEqual(['Good.vtt', 'Of the organisation.vtt'])
+  })
+
+  test('five go, the first ones; the others are named; a very long one is cut and says so', async () => {
+    const { key, id } = await h.newItem()
+    for (let n = 1; n <= 7; n++) await link(await file(`Meeting ${n}.vtt`, n === 1 ? { text: Array.from({ length: 12_000 }, (_, i) => `w${i} `).join('') } : {}), 'work_item', id)
+    const input = await sent(key)
+    expect(input.meetings!.map((m) => m.title)).toEqual([1, 2, 3, 4, 5].map((n) => `Meeting ${n}.vtt`))
+    expect(input.meetingsLeftOut).toEqual(['Meeting 6.vtt', 'Meeting 7.vtt'])
+    expect(input.meetings![0]!.markdown.length).toBeLessThan(55_100)
+    expect(input.meetings![0]!.markdown).toEndWith('more characters are not here]')
   })
 })
 

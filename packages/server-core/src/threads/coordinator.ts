@@ -1467,6 +1467,8 @@ export class ProjectCoordinator {
       opensPullRequest?: boolean
       /** The only sources its session may use. */
       sources?: readonly string[]
+      /** CWK-2: its run has steps, which begin with the thread. */
+      runSteps?: ThreadRecord['runSteps']
       /** The display name of the person who asked for the run. */
       requestedBy: string
     },
@@ -1511,6 +1513,7 @@ export class ProjectCoordinator {
       noPullRequest?: boolean
       opensPullRequest?: boolean
       sources?: readonly string[]
+      runSteps?: ThreadRecord['runSteps']
     },
     fromEntryId?: string,
   ): StartThreadToolResult {
@@ -1570,6 +1573,7 @@ export class ProjectCoordinator {
       ...(fields.noPullRequest ? { noPullRequest: true as const } : {}),
       ...(fields.opensPullRequest ? { opensPullRequest: true as const } : {}),
       ...(fields.sources ? { sources: [...fields.sources] } : {}),
+      ...(fields.runSteps ? { runSteps: fields.runSteps } : {}),
     }
     const refused = waitRefusal(record, waitsFor, readThreadsIndex(root, config.slug).threads)
     if (refused) throw new Error(refused)
