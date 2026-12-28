@@ -2,8 +2,8 @@
  * `propose_summary` (PGE-7, docs/specs/one-page-summary.md): the agent of a chat writes the one-page summary of the product, a folder or a
  * spec, or changes one.
  *
- * - The agent gives the statements of eight fixed parts, each with its sources; the page is put together here (`summaryMarkdown`). A part of
- *   which nothing is known says "Not decided yet".
+ * - The agent gives statements, each with its part and its sources; the page of eight fixed parts is put together here (`summaryMarkdown`). A
+ *   part of which nothing is known says "Not decided yet".
  * - Each source is looked up as the person who asked, and a number or a date of a statement that none of its sources has refuses the call
  *   (`unfoundFacts`), as a person who decides something and whom no source names does. So does a page of more than 350 words.
  * - A new one is a product document of the project, beside what it sums up, and a draft until a person says that it is right. There is one
@@ -25,7 +25,8 @@ import { ApiError } from '../../http/errors.ts'
 import { secretIn } from '../../knowledge/hide-secrets.ts'
 import { planSuggestions, placeHunk } from '../../specs/agent-jobs/block-diff.ts'
 import { SpecsForbidden } from '../../specs/authz.ts'
-import { designRoots, documentFilePath, rebuildDocumentLinks } from '../../specs/design-docs/store.ts'
+import { designRoots, documentFilePath } from '../../specs/design-docs/export-path.ts'
+import { rebuildDocumentLinks } from '../../specs/design-docs/store.ts'
 import { pathInProject, placeAtPath } from '../../specs/folders/for-agent.ts'
 import { readFolders, readItems } from '../../specs/folders/store.ts'
 import { NEW_SCREENS_FLAG } from '../../specs/home-stages.ts'
@@ -45,7 +46,7 @@ const FORBIDDEN = 'Only people who may add and edit documents of this project ma
 const NOTHING = 'Nothing was written.'
 
 type Input = SpecsMcpToolInput<'propose_summary'>
-type NamedSource = NonNullable<Input['parts']['what'][number]['sources']>[number]
+type Statement = Input['statements'][number]
 type Found = SourceNow & { place?: string | undefined }
 
 /** On while `specs.summaries` is, for who has the new screens: only they show that a page is a summary, and a draft. */
@@ -57,49 +58,65 @@ export function summariesToolOn(deps: McpToolDeps, ctx: McpToolContext, orgId?: 
 const wrong = (message: string, details?: Record<string, unknown>) => new McpToolFailure('invalid_input', `${message} ${NOTHING}`, details)
 const quoted = (words: readonly string[]) => words.map((w) => `"${w}"`).join(', ')
 
-/** What each part has to be, before anything is read. */
-export function checkParts(parts: Input['parts']): void {
+/** Where a statement stands in the call, for the agent that reads a refusal. */
+const placeOf = (s: Statement, i: number) => `statements[${i}] (${s.part})`
+
+/** What each statement has to be, before anything is read. */
+export function checkStatements(statements: Input['statements']): void {
   for (const part of SUMMARY_PART_NAMES) {
-    const statements = parts[part]
+    const count = statements.filter((s) => s.part === part).length
     const max = part === 'what' ? SUMMARY_LIMITS.what : part === 'risk' ? SUMMARY_LIMITS.risk : SUMMARY_LIMITS.statements
-    if (statements.length > max) throw wrong(`parts.${part}: has ${statements.length} statements, and at most ${max} fit.`)
-    for (const [i, s] of statements.entries()) {
-      const at = `parts.${part}[${i}]`
-      if (/[\r\n]/.test(s.text)) throw wrong(`${at}: is one line, without a list or a heading.`)
-      if (/\]\(|https?:\/\//.test(s.text)) throw wrong(`${at}: name where it comes from in sources, not as a link in the text.`)
-      if (s.decides !== undefined && part !== 'decisions') throw wrong(`${at}.decides: belongs to the part decisions.`)
-      if (!s.isOpen && (s.sources ?? []).length === 0) throw wrong(`${at}: names no source. Name the page that says it, or set isOpen and say what is missing.`)
-      for (const [j, source] of (s.sources ?? []).entries()) {
-        const { place, ...of } = source
-        if (Object.values(of).filter((v) => v !== undefined).length !== 1) throw wrong(`${at}.sources[${j}]: names one of document, item, theme, point, phase or release.`)
-        if (place !== undefined && source.document === undefined) throw wrong(`${at}.sources[${j}].place: is a heading in a document: name the document too.`)
-      }
-    }
+    if (count > max) throw wrong(`The part ${part} has ${count} statements, and at most ${max} fit.`)
+  }
+  for (const [i, s] of statements.entries()) {
+    const at = placeOf(s, i)
+    if (/[\r\n]/.test(s.text)) throw wrong(`${at}: is one line, without a list or a heading.`)
+    if (/\]\(|https?:\/\//.test(s.text)) throw wrong(`${at}: name where it comes from in sources, not as a link in the text.`)
+    if (s.decides !== undefined && s.part !== 'decisions') throw wrong(`${at}: decides belongs to the part decisions.`)
+    if (!s.isOpen && (s.sources ?? []).length === 0) throw wrong(`${at}: names no source. Name the page that says it, or set isOpen and say what is missing.`)
   }
 }
 
-const NAMED_KINDS = ['document', 'item', 'theme', 'point', 'phase', 'release'] as const
-type NamedKind = (typeof NAMED_KINDS)[number]
-const kindOf = (s: NamedSource): { kind: NamedKind; ref: string } => {
-  const kind = NAMED_KINDS.find((k) => s[k] !== undefined)!
-  return { kind, ref: s[kind]! }
+type NamedKind = 'document' | 'item' | 'theme' | 'point' | 'phase' | 'release'
+interface Named {
+  kind: NamedKind
+  ref: string
+  /** A heading in the document. */
+  place?: string
 }
-const nameOf = (kind: NamedKind, ref: string) => `${kind}:${kind === 'document' || kind === 'phase' || kind === 'release' ? ref.toLowerCase() : ref.toUpperCase()}`
+
+const DOCUMENT_SOURCE = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:#(.+))?$/is
+const NAMED_SOURCE = /^(phase|release):\s*(\S.*)$/is
+
+/** What a source names, null for words that name nothing. */
+export function namedSource(source: string, projectKey: string): Named | null {
+  const document = DOCUMENT_SOURCE.exec(source)
+  if (document) return { kind: 'document', ref: document[1]!, ...(document[2]?.trim() ? { place: document[2].trim() } : {}) }
+  const named = NAMED_SOURCE.exec(source)
+  if (named) return { kind: named[1]!.toLowerCase() as 'phase' | 'release', ref: named[2]! }
+  const key = source.toUpperCase()
+  // the items first: the key of a project can be the letters of a theme or of an open point
+  if (WORK_ITEM_KEY_PATTERN.test(key) && key.startsWith(`${projectKey}-`)) return { kind: 'item', ref: key }
+  if (THEME_KEY_PATTERN.test(key)) return { kind: 'theme', ref: key }
+  if (OPEN_POINT_KEY_PATTERN.test(key)) return { kind: 'point', ref: key }
+  return WORK_ITEM_KEY_PATTERN.test(key) ? { kind: 'item', ref: key } : null
+}
+const nameOf = (kind: NamedKind, ref: string) => `${kind}:${kind === 'document' || kind === 'phase' || kind === 'release' ? ref.toLowerCase() : ref}`
 
 /** The named sources as they are now, by `nameOf`: read as the person, in the chat's project alone. */
 async function lookUp(tx: OrgTx, projectId: string, projectKey: string, named: ReadonlyArray<{ kind: NamedKind; ref: string }>, seesFeedback: boolean): Promise<Map<string, SourceNow>> {
   const refs = (kind: NamedKind) => [...new Set(named.filter((n) => n.kind === kind).map((n) => nameOf(kind, n.ref).slice(kind.length + 1)))]
-  const numbers = (kind: NamedKind, pattern: RegExp, prefix: string) => refs(kind).flatMap((ref) => (pattern.test(ref) && ref.startsWith(`${prefix}-`) ? [Number(ref.slice(prefix.length + 1))] : []))
+  const numbers = (kind: NamedKind, prefix: string) => refs(kind).flatMap((ref) => (ref.startsWith(`${prefix}-`) ? [Number(ref.slice(prefix.length + 1))] : []))
   const list = (values: readonly (string | number)[]) => JSON.stringify(values)
   const rows = await tx.named('mcp.propose_summary.refs')<{ kind: NamedKind; ref: string; id: string }>`
     select 'item' as kind, ${projectKey} || '-' || number as ref, id from work_items where org_id = ${tx.orgId} and project_id = ${projectId}
-      and number in (select value::int from jsonb_array_elements_text(${list(numbers('item', WORK_ITEM_KEY_PATTERN, projectKey))}::text::jsonb))
+      and number in (select value::int from jsonb_array_elements_text(${list(numbers('item', projectKey))}::text::jsonb))
     union all
     select 'theme', 'THM-' || number, id from feedback_themes where org_id = ${tx.orgId} and project_id = ${projectId} and ${seesFeedback}
-      and number in (select value::int from jsonb_array_elements_text(${list(numbers('theme', THEME_KEY_PATTERN, 'THM'))}::text::jsonb))
+      and number in (select value::int from jsonb_array_elements_text(${list(numbers('theme', 'THM'))}::text::jsonb))
     union all
     select 'point', 'OP-' || number, id from open_points where org_id = ${tx.orgId} and project_id = ${projectId}
-      and number in (select value::int from jsonb_array_elements_text(${list(numbers('point', OPEN_POINT_KEY_PATTERN, 'OP'))}::text::jsonb))
+      and number in (select value::int from jsonb_array_elements_text(${list(numbers('point', 'OP'))}::text::jsonb))
     union all
     select 'phase', lower(name), id from spec_project_phases where org_id = ${tx.orgId} and project_id = ${projectId} and lower(name) in (select value from jsonb_array_elements_text(${list(refs('phase'))}::text::jsonb))
     union all
@@ -158,7 +175,15 @@ async function prepare(deps: McpToolDeps, input: Input, ctx: McpToolContext, tx:
 
   // each statement with what its sources say
   const seesFeedback = (await feedbackActionsOn(tx, ctx.actor.userId, projectId))?.has('feedback.read') ?? false
-  const statements = SUMMARY_PART_NAMES.flatMap((part) => input.parts[part].map((s, i) => ({ part, at: `parts.${part}[${i}]`, s, named: (s.sources ?? []).map((source) => ({ ...kindOf(source), place: source.place })) })))
+  const statements = input.statements.map((s, i) => {
+    const at = placeOf(s, i)
+    const named = (s.sources ?? []).map((source) => {
+      const one = namedSource(source, projectKey)
+      if (!one) throw wrong(`${at}: the source "${source}" names nothing. Give the id of a document (with #heading for a place in it), a key such as ${projectKey}-12, THM-1 or OP-3, phase:name or release:name.`)
+      return one
+    })
+    return { part: s.part, at, s, named }
+  })
   const found = await lookUp(tx, projectId, projectKey, statements.flatMap((s) => s.named), seesFeedback)
   const roots = await designRoots(tx, projectId)
   const base = `${projectUrl(deps, place.org.slug, projectKey)}`
@@ -178,10 +203,10 @@ async function prepare(deps: McpToolDeps, input: Input, ctx: McpToolContext, tx:
   const parts = Object.fromEntries(SUMMARY_PART_NAMES.map((part) => [part, [] as SummaryStatement[]])) as Record<SummaryPart, SummaryStatement[]>
   const sources = new Map<string, StoredSource>()
   for (const { part, at, s, named } of statements) {
-    const of: Found[] = named.map(({ kind, ref, place: heading }, j) => {
+    const of: Found[] = named.map(({ kind, ref, place: heading }) => {
       const source = found.get(nameOf(kind, ref))
-      if (!source) throw wrong(`${at}.sources[${j}]: ${ref} ${REFS[kind]}.`)
-      if (heading !== undefined && !agentChatHeadingSlugs(source.text).includes(agentChatHeadingSlug(heading))) throw wrong(`${at}.sources[${j}].place: "${source.title}" has no heading "${heading}". Copy it from the document, or leave place out.`)
+      if (!source) throw wrong(`${at}: the source ${ref} ${REFS[kind]}.`)
+      if (heading !== undefined && !agentChatHeadingSlugs(source.text).includes(agentChatHeadingSlug(heading))) throw wrong(`${at}: "${source.title}" has no heading "${heading}". Copy it from the document, or leave it out.`)
       return { ...source, place: heading }
     })
     const texts = of.map((source) => `${source.title}\n${source.key ?? ''}\n${source.text}`)
@@ -190,7 +215,7 @@ async function prepare(deps: McpToolDeps, input: Input, ctx: McpToolContext, tx:
       throw wrong(`${at}: ${quoted(unfound)} ${unfound.length === 1 ? 'stands' : 'stand'} in none of its sources. Copy numbers and dates as a source has them and name that source, or say that it is not decided (isOpen). Never work one out.`, { part, unfound })
     }
     if (s.decides !== undefined && !texts.some((text) => text.toLowerCase().includes(s.decides!.toLowerCase()))) {
-      throw wrong(`${at}.decides: none of its sources names "${s.decides}". Leave it out when no page says who decides.`)
+      throw wrong(`${at}: none of its sources names "${s.decides}", who is said to decide. Leave decides out when no page says it.`)
     }
     const links = of.map(linkOf)
     parts[part].push({ text: s.text, links: links.filter((link, i) => links.findIndex((l) => l.href === link.href) === i), ...(s.isOpen ? { isOpen: true } : {}), ...(s.decides !== undefined ? { decides: s.decides } : {}) })
@@ -242,7 +267,7 @@ async function requireDates(tx: OrgTx, projectId: string, when: readonly Summary
     select 'release', name, to_char(release_date, 'YYYY-MM-DD') from spec_releases where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null and state = 'planned' and release_date is not null
     order by day limit 10`
   if (dated.length === 0) return
-  throw wrong(`parts.when: says that no date is decided, and the project has dates: ${dated.map((d) => `the ${d.kind} "${d.name}", ${d.day}`).join('; ')}. Say them, with the phase or the release as the source.`)
+  throw wrong(`The part when says that no date is decided, and the project has dates: ${dated.map((d) => `the ${d.kind} "${d.name}", ${d.day}`).join('; ')}. Say them, with phase:name or release:name as the source.`)
 }
 
 export const proposeSummaryTool = defineSpecsTool(
@@ -309,6 +334,6 @@ const undecidedSaid = ({ notDecided }: Prepared) => (notDecided.length === 0 ? [
 async function checked(deps: McpToolDeps, input: Input, ctx: McpToolContext): Promise<{ place: TurnPlace; prepared: Prepared }> {
   const place = await turnPlace(deps, ctx, 'propose_summary')
   if (!summariesToolOn(deps, ctx, place.org.id)) throw new McpToolFailure('feature_disabled', SUMMARIES_OFF, { flag: SUMMARIES_FLAG })
-  checkParts(input.parts)
+  checkStatements(input.statements)
   return { place, prepared: await inOrg(deps, ctx, place.org, 'propose_summary', (tx) => prepare(deps, input, ctx, tx, place)) }
 }

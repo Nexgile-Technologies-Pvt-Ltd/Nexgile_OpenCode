@@ -37,6 +37,8 @@ export const SUMMARIES_LIMITS = {
   /** Statements of one part, and sources of one statement. */
   statements: 5,
   statementSources: 5,
+  /** A source as the agent names it: a document's id with a heading, or the name of a phase or a release. */
+  sourceChars: 340,
   /** Sources of one summary: eight parts of five statements with five sources each are 200. */
   sources: 200,
   /** Summaries that a project's list names. */

@@ -56,10 +56,11 @@ Write in the language of the project's documents, also when a page is in another
 
 Each statement has:
 
+- `part`: the name in the table;
 - `text`: one or two sentences without a link, a heading or a list. Every number, date and name in it stands in one of its sources: the tool compares numbers and dates and refuses a statement with one that no source has;
-- `sources`: where it comes from: `document` (its id, with `place` for a heading in it), `item` (`SHOP-12`), `theme` (`THM-1`), `point` (an open point, `OP-3`), `phase` or `release` (its name). One is enough; five at most.
+- `sources`: where it comes from, one is enough and five at most. A document is its id, or its id with a heading in it (`<id>#Goals`); an item is `SHOP-12`, a theme `THM-1`, an open point `OP-3`; a phase or a release is `phase:` or `release:` and its name.
 
-A part of which nothing is known has one statement with `isOpen: true` that says what is missing in a few words, such as "No page names a budget." The page writes **Not decided yet** before it. Leave `decisions` or `risk` empty when no page names one. Do not guess, and do not work out a number: no sum, no share, no date counted from another one.
+A part of which nothing is known has one statement with `isOpen: true` that says what is missing in a few words, such as "No page names a budget." The page writes **Not decided yet** before it. Leave out `decisions` or `risk` when no page names one. Do not guess, and do not work out a number: no sum, no share, no date counted from another one.
 
 ## 4. Propose it
 
@@ -67,7 +68,7 @@ Call `propose_summary` once with:
 
 - `folder` (its names from the top) or `spec`, when it is about one; without both it is about the product;
 - `title`: the name of the product, the folder or the spec, and "on one page", such as "Storefront checkout on one page", in the language of the page;
-- `parts`: all eight.
+- `statements`: those of all eight parts.
 
 When the tool refuses a statement, read its message: correct the number from the source, name the right source, or say that it is not decided. When it is refused because of the person's rights, because summaries are turned off, or because of a limit, say so, and stop. Never put the whole page into your answer.
 
@@ -75,7 +76,7 @@ There is one summary for each thing. When there is one already, the tool names i
 
 ## 5. Change one
 
-Read it with `read_spec_document`, and the sources that changed. Then call `propose_summary` with `summary` (its id) and all eight parts as they should be. Keep the words of a part that is still right exactly as they stand: people wrote or checked them. Each part that differs becomes a suggestion, which a person accepts in the page.
+Read it with `read_spec_document`, and the sources that changed. Then call `propose_summary` with `summary` (its id), its `title` and the statements of all eight parts as they should be. Keep the words of a statement that is still right exactly as they stand: people wrote or checked them. What differs becomes suggestions, which a person accepts in the page.
 
 - **Bring it up to date**: change only what the changed sources say differently. When nothing on the page is touched, propose it unchanged: the page then knows that it is up to date.
 - **Shorter**: fewer words, all eight parts, and nothing that is not decided left out.

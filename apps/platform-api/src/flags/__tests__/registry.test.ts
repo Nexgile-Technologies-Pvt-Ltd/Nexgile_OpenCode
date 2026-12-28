@@ -730,6 +730,8 @@ describe('the registry', () => {
       'specs.testData.keep': 'specs.test_data',
       'specs.testData.update': 'specs.test_data',
       'specs.testData.setOfCase': 'specs.test_data',
+      'specs.summaries.right': 'specs.summaries',
+      'specs.summaries.later': 'specs.summaries',
       'specs.drawings.create': 'specs.drawings',
       'specs.drawings.update': 'specs.drawings',
       'specs.drawings.addVersion': 'specs.drawings',

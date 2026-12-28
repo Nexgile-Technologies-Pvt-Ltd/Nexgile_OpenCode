@@ -2070,9 +2070,10 @@ looks like the data of a person), `forbidden`, `not_found`, `version_conflict` (
 ### `propose_summary`
 
 Write (PGE-7, `specs:write`, an Ask the agent answer only, [one-page-summary.md](one-page-summary.md)). The one-page summary of the product,
-of a `folder` (its names from the top) or of a `spec`, with a `title` and eight `parts`: `what`, `why`, `in`, `out`, `when`, `needs`,
-`decisions` and `risk`. Each part is a list of statements: `text`, its `sources` (one of `document` with a `place` in it, `item`, `theme`,
-`point`, `phase` or `release` each), `isOpen` for what is not decided, and in `decisions` who `decides`. A new one is a product document of
+of a `folder` (its names from the top) or of a `spec`, with a `title` and `statements`. Each statement has its `part` (`what`, `why`, `in`,
+`out`, `when`, `needs`, `decisions` or `risk`), its `text`, its `sources` (the id of a document, with `#heading` for a place in it, a key such
+as `SHOP-12`, `THM-1` or `OP-3`, `phase:name` or `release:name`), `isOpen` for what is not decided, and in `decisions` who `decides`. The
+page has the eight parts in their order, and one without a statement says that it is not decided. A new one is a product document of
 its own, a draft until a person says that it is right; there is one for each thing. With `summary`, what differs from the page becomes
 suggestions, and what it was made from is written down again.
 
@@ -2919,7 +2920,12 @@ Changes to the tools' names, descriptions or schemas, newest first. `tools-snaps
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
 - **2026-12 (PGE-7):** `propose_summary`, a tool of the Ask the agent chat only: a one-page summary for managers, a draft of its own whose
-  statements name their sources.
+  statements name their sources. To make room for it, the descriptions of `ask_questions`, `comment_on_document`, `get_spec_impact`,
+  `list_feedback_themes`, `list_linked_documents`, `list_live_features`, `list_open_points`, `list_quality_questions`, `list_topics`,
+  `list_tracker_items`, `open_repository`, `propose_contract`, `propose_demand_links`, `propose_demands`, `propose_document`,
+  `propose_open_point`, `propose_parity`, `propose_test_cases`, `propose_work_items`, `report_difference`, `search_code_all`,
+  `set_workflow_state`, `suggest_measured_targets`, `suggest_quality_targets`, `suggest_spec_change`, `triage_feedback` and
+  `update_feedback_theme` say the same in fewer words.
 - **2026-12 (CWK-8):** `get_next_work_item`, a read tool of every client, and `start_next_work_item`, a write tool of every client but the
   Ask the agent chat: which item to build next and why, and taking it. To make room for the first in a turn's list, the descriptions of
   `comment_on_document`, `list_parity`, `propose_contract`, `propose_demands`, `propose_parity`, `propose_terms`, `propose_wireframe`,
