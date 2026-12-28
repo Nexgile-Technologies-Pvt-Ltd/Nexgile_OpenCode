@@ -9,6 +9,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { AgentReadiness, PlatformClient } from '@nexgile/platform-client'
 import { codeOf, isHandledBySession } from '../../shell/errors'
+import { useNewScreens } from '../hooks/useNewScreens'
+import { useHasAgent } from './chat/drawer-state'
 
 export type ReadinessClient = Pick<PlatformClient, 'call'>
 
@@ -140,6 +142,15 @@ export async function agentMayStart(client: ReadinessClient, orgId: string, proj
   const store = readinessStoreFor(client, orgId, projectId)
   if (!needsSetup(store.snapshot())) return true
   return !needsSetup(await store.load())
+}
+
+/**
+ * Whether the chats show the setup card themselves, right under what the agent does with the document (the tab **Agent** of the new
+ * screens). The same card twice, with the same buttons, helps nobody: the chats' one is enough.
+ */
+export function useSetupInChat(state: ReadinessState): boolean {
+  const isNew = useNewScreens()
+  return useHasAgent() && isNew && needsSetup(state, 'chat')
 }
 
 /** True once the readiness turned ready after it was not, on this page (the setup card went away): "The agent is ready." */

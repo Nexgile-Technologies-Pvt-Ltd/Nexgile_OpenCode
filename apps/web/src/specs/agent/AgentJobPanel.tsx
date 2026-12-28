@@ -28,7 +28,7 @@ import { bulkOutcome, shortText } from '../suggestions/panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from '../suggestions/records'
 import { agentActionsShown, canCancel, costWords, durationWords, elapsedSeconds, isActive, jobErrorKey, KIND_KEYS, namedSourceProblem, NOT_READY_PROBLEMS, STATUS_KEYS, suggestionsOfRun, targetBody, type AgentProblem } from './model'
 import { AgentSetupCard } from './AgentSetupCard'
-import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady } from './readiness'
+import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, useSetupInChat } from './readiness'
 import { agentJobStoreFor, type AgentJobStore, type Composing } from './store'
 import { useJobEvents } from './useJobEvents'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
@@ -426,9 +426,11 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
   const readiness = useAgentReadiness(client, orgId, projectId, canStart)
   const setupDone = useBecameReady(readiness)
   const org = useOptionalCurrentOrg()
+  const isInChat = useSetupInChat(readiness)
   const setup =
     canStart && needsSetup(readiness) && readiness.readiness ? (
-      <AgentSetupCard client={client} orgId={orgId} orgSlug={org?.slug ?? ''} readiness={readiness.readiness} onChanged={() => readinessStoreFor(client, orgId, projectId).load()} />
+      // nothing starts here either way, and what the platform refuses for it is not said again
+      isInChat ? <></> : <AgentSetupCard client={client} orgId={orgId} orgSlug={org?.slug ?? ''} readiness={readiness.readiness} onChanged={() => readinessStoreFor(client, orgId, projectId).load()} />
     ) : null
 
   return (

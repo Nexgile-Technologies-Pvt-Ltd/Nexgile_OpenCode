@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { Slice } from '@tiptap/pm/model'
-import { AllSelection, EditorState, Plugin, TextSelection } from '@tiptap/pm/state'
+import { AllSelection, EditorState, Plugin, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { Mapping } from '@tiptap/pm/transform'
 import { initProseMirrorDoc, ySyncPlugin, ySyncPluginKey } from '@tiptap/y-tiptap'
 import type { XmlElement, XmlText } from 'yjs'
@@ -172,7 +172,7 @@ describe('collabAnchor', () => {
 
 describe('the place of a draft in the shared document', () => {
   /** A state on a shared document as the page has it, and what the binding does with each change of someone else: all blocks anew. */
-  function shared() {
+  function shared(create: (body: CreateSuggestionBody) => Promise<{ id: string }> = () => Promise.reject(new PlatformApiError({ status: 0, code: 'network', message: 'x' }))) {
     const ydoc = yjsAdapter.fromMarkdown(MD, KIND)
     const fragment = ydoc.getXmlFragment(SPEC_COLLAB_FIELD)
     const mapping = new Map<unknown, unknown>()
@@ -185,10 +185,22 @@ describe('the place of a draft in the shared document', () => {
     const { editor, view } = fakeEditor(EditorState.create({ schema, doc: read(), plugins: [new Plugin({ key: ySyncPluginKey, state: { init: () => ({ doc: ydoc, type: fragment, binding: { doc: ydoc, type: fragment, mapping } }), apply: (_tr, value: object) => value } })] }))
     const drawAnew = () => view.dispatch(view.state.tr.replace(0, view.state.doc.content.size, new Slice(read().content, 0, 0)).setMeta(ySyncPluginKey, { isChangeOrigin: true }))
     const textOf = (block: number) => (fragment.get(block) as XmlElement).get(0) as XmlText
-    installSuggestRemote(editor as never, { api: { create: () => Promise.reject(new PlatformApiError({ status: 0, code: 'network', message: 'x' })) }, anchor: (_s, from, to) => ({ quote: { exact: `${from}-${to}` } }), t: (k) => k, onRefused: () => undefined, setTimer: () => 0, clearTimer: () => undefined })
+    const timers = fakeTimers()
+    installSuggestRemote(editor as never, { api: { create }, anchor: (_s, from, to) => ({ quote: { exact: `${from}-${to}` } }), t: (k) => k, onRefused: () => undefined, setTimer: timers.setTimer, clearTimer: timers.clearTimer })
     const type = (from: number, to: number, text: string) => (view.state.plugins[0]!.props as { handleTextInput: (...a: unknown[]) => boolean }).handleTextInput(view, from, to, text)
     const place = () => draftsOf(view.state).map((d) => ({ before: view.state.doc.textBetween(Math.max(0, d.from - 6), d.from), over: view.state.doc.textBetween(d.from, d.to), status: d.status }))
-    return { ydoc, view, drawAnew, textOf, type, place }
+    /** What the server or somebody else does, as the binding brings it: the text anew, the caret at its place in the shared document. */
+    const arrives = (change: (tr: Transaction) => void) => {
+      const caret = view.state.selection.from
+      const kept = placeOf(view.state, caret, caret)!
+      yjsAdapter.edit(ydoc, KIND, change, 'server')
+      const tr = view.state.tr.replace(0, view.state.doc.content.size, new Slice(read().content, 0, 0))
+      const now = rangeOfPlace(view.state, kept)
+      if (now) tr.setSelection(TextSelection.create(tr.doc, now.from))
+      view.dispatch(tr.setMeta(ySyncPluginKey, { isChangeOrigin: true }))
+    }
+    const caretAt = (pos: number) => view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos)))
+    return { ydoc, view, drawAnew, textOf, type, place, arrives, caretAt, timers }
   }
 
   test('the whole text drawn anew, as when a panel opens: words stay where they were typed', () => {
@@ -229,6 +241,68 @@ describe('the place of a draft in the shared document', () => {
     drawAnew()
     expect(place()).toEqual([{ before: 'about ', over: '', status: 'refused' }])
     expect(draftsOf(view.state)[0]!.reason).toBe('specs.suggestions.errors.anchorNotFound')
+  })
+
+  test('typed on while the first words are on their way: the rest goes on after them, and so does the next letter', () => {
+    const sent: CreateSuggestionBody[] = []
+    const { view, type, arrives, caretAt, timers } = shared((body) => (sent.push(body), new Promise(() => undefined)))
+    const from = at(view.state.doc, '15 minutes')
+    const to = from + '15 minutes'.length
+    const typed = (text: string) => type(view.state.selection.from, view.state.selection.to, text)
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)))
+    for (const ch of '30 minut') typed(ch)
+    timers.run()
+    typed('e')
+    expect(draftsOf(view.state).map((d) => [d.text, d.status])).toEqual([['30 minut', 'sending'], ['e', 'editing']])
+    expect(view.state.selection.from).toBe(to)
+    arrives((tr) => proposeSuggestion(tr, { id: 'mine', kind: 'replace', from, to, text: '30 minut' }))
+    const end = to + '30 minut'.length
+    expect(draftsOf(view.state).find((d) => d.status === 'editing')).toMatchObject({ from: end, to: end, text: 'e' })
+    expect(view.state.selection.from).toBe(end)
+    typed('s')
+    expect(draftsOf(view.state).filter((d) => d.status === 'editing')).toMatchObject([{ from: end, to: end, text: 'es' }])
+    timers.run()
+    expect(sent.map((body) => [body.kind, (body as { text?: string }).text, (body.anchor as { quote: { exact: string } }).quote.exact])).toEqual([['replace', '30 minut', `${from}-${to}`], ['insert', 'es', `${end}-${end}`]])
+    // a caret that the person has put elsewhere meanwhile stays there
+    caretAt(2)
+    arrives((tr) => proposeSuggestion(tr, { id: 'mine2', kind: 'insert', from: end, to: end, text: 'es' }))
+    expect(view.state.selection.from).toBe(2)
+  })
+
+  test('words chosen right after a text that is on its way stay chosen when it arrives, also where both begin alike', () => {
+    const { view, type, arrives, timers } = shared(() => new Promise(() => undefined))
+    const p = at(view.state.doc, ' of inactivity')
+    for (const ch of ' or') type(p, p, ch)
+    timers.run()
+    // " of", which begins like " or", is replaced meanwhile
+    type(p, p + 3, ' without')
+    arrives((tr) => proposeSuggestion(tr, { id: 'mine', kind: 'insert', from: p, to: p, text: ' or' }))
+    const draft = draftsOf(view.state).find((d) => d.status === 'editing')!
+    expect([draft.from, draft.to, view.state.doc.textBetween(draft.from, draft.to)]).toEqual([p + 3, p + 6, ' of'])
+  })
+
+  test('somebody else writes in the same line, and at the caret: the draft and the caret stay together', () => {
+    const { view, type, arrives, caretAt } = shared()
+    const p = at(view.state.doc, ' of inactivity')
+    caretAt(p)
+    type(p, p, 'a')
+    arrives((tr) => tr.insertText('XY', p).insertText('Now: ', at(tr.doc, 'The session')))
+    const [draft] = draftsOf(view.state)
+    expect(draft).toMatchObject({ text: 'a', status: 'editing' })
+    expect(view.state.selection.from).toBe(draft!.from)
+    type(draft!.from, draft!.from, 'b')
+    expect(draftsOf(view.state)).toMatchObject([{ text: 'ab', status: 'editing' }])
+  })
+
+  test('the line goes in which somebody types, or was waiting to be sent: the words say so, and stand where it was', () => {
+    const { view, type, arrives, caretAt } = shared()
+    const line = at(view.state.doc, 'The session') - 1
+    caretAt(line + 5)
+    type(line + 5, line + 5, 'long ')
+    arrives((tr) => tr.delete(line, line + tr.doc.nodeAt(line)!.nodeSize))
+    expect(draftsOf(view.state)).toMatchObject([{ text: 'long ', status: 'refused', reason: 'specs.suggestions.errors.anchorNotFound', waits: false }])
+    const [draft] = draftsOf(view.state)
+    expect([draft!.from, draft!.to].every((pos) => pos >= 0 && pos <= view.state.doc.content.size)).toBe(true)
   })
 
   test('no shared document, or a place that it does not have: no answer, and the mapping says it', () => {

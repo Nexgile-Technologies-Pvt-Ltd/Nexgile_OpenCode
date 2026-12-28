@@ -208,13 +208,17 @@ export function rangeOfPlace(state: EditorState, place: DraftPlace): { from: num
   }
 }
 
+/** Where the shared document has a draft now, `gone` with the line it stood in, or null when it cannot say (the change's mapping does). */
+type PlacedNow = { from: number; to: number } | 'gone' | null
+
+const NO_PLACE = { status: 'refused', reason: 'specs.suggestions.errors.anchorNotFound', waits: false } as const
+
 /**
  * The drafts after a change of the shared document: ranges shrink rather than take in text typed at their edges; a
  * range whose text is all gone leaves the typed text as an insertion there and refuses the draft (the person decides
- * whether to send it again). Sent drafts whose marks arrived are taken away. `placed` is where the shared document has a
- * draft; without an answer the change's mapping says it.
+ * whether to send it again), and so does an insertion whose line is gone. Sent drafts whose marks arrived are taken away.
  */
-export function mapDrafts(drafts: readonly Draft[], mapping: Mapping, doc: ProseMirrorNode, placed: (draft: Draft) => { from: number; to: number } | null = () => null): Draft[] {
+export function mapDrafts(drafts: readonly Draft[], mapping: Mapping, doc: ProseMirrorNode, placed: (draft: Draft) => PlacedNow = () => null): Draft[] {
   const out: Draft[] = []
   let present: Map<string, unknown> | null = null
   for (const d of drafts) {
@@ -222,22 +226,66 @@ export function mapDrafts(drafts: readonly Draft[], mapping: Mapping, doc: Prose
       present ??= suggestionsIn(doc)
       if (present.has(d.id)) continue
     }
-    const now = placed(d)
+    const found = placed(d)
+    const now = found === 'gone' ? null : found
+    const isOpen = d.status === 'editing' || d.status === 'refused'
     if (d.from === d.to) {
       const at = now?.to ?? mapping.map(d.from, 1)
-      out.push({ ...d, from: at, to: at })
+      out.push({ ...d, from: at, to: at, ...(found === 'gone' && isOpen ? NO_PLACE : {}) })
       continue
     }
     const from = now?.from ?? mapping.map(d.from, 1)
     const to = now?.to ?? Math.max(from, mapping.map(d.to, -1))
-    if (from === to && (d.status === 'editing' || d.status === 'refused')) {
+    if (from === to && isOpen) {
       if (!d.text) continue
-      out.push({ ...d, from, to, status: 'refused', reason: 'specs.suggestions.errors.anchorNotFound', waits: false })
+      out.push({ ...d, from, to, ...NO_PLACE })
       continue
     }
     out.push({ ...d, from, to })
   }
   return out
+}
+
+/** The texts of these drafts that stand in the document since this change, each where its first run of letters does. */
+function textsThatCame(drafts: readonly Draft[], was: ProseMirrorNode, is: ProseMirrorNode): { draft: Draft; from: number; to: number }[] {
+  const waiting = drafts.filter((d) => d.text && (d.status === 'sending' || d.status === 'sent'))
+  if (waiting.length === 0) return []
+  const before = suggestionsIn(was)
+  const out: { draft: Draft; from: number; to: number }[] = []
+  for (const s of suggestionsIn(is).values()) {
+    const draft = before.has(s.id) ? undefined : waiting.find((d) => (d.id ? d.id === s.id : d.text === s.inserted))
+    const inserts = s.parts.filter((part) => part.kind === 'insert' && !part.block)
+    if (!draft || inserts.length === 0) continue
+    let to = inserts[0]!.to
+    for (const part of inserts.slice(1)) {
+      if (part.from !== to) break
+      to = part.to
+    }
+    out.push({ draft, from: inserts[0]!.from, to })
+  }
+  return out
+}
+
+/**
+ * The drafts of `next` behind the texts that just came, where they stood behind them in `was`. The shared document cannot say
+ * it: what is typed on stands at the same character as the text before it, and where the text that came begins like the
+ * words after it, the shared document takes the letters of the one for those of the other.
+ */
+function behindWhatCame(next: readonly Draft[], was: readonly Draft[], came: ReturnType<typeof textsThatCame>, placed: (from: number, to: number) => DraftPlace | undefined): Draft[] {
+  return next.map((d) => {
+    const at = was.findIndex((one) => one.key === d.key)
+    const old = was[at]!
+    let { from, to } = d
+    for (const { draft, to: end } of came) {
+      const [first, edge] = [was.indexOf(draft), draft.to]
+      const isInsertion = old.from === old.to
+      if (first === at || (isInsertion && old.from === edge && at < first)) continue
+      const after = (then: number, now: number) => (now < end ? end + then - edge : now)
+      if (old.from >= edge) from = after(old.from, from)
+      if (old.to > edge || (isInsertion && old.to === edge)) to = after(old.to, to)
+    }
+    return from === d.from && to === d.to ? d : { ...d, from, to, place: placed(from, to) }
+  })
 }
 
 /** The kind and body of a draft's suggestion. */
@@ -587,7 +635,9 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
         if (meta) return meta
         if (!tr.docChanged || value.drafts.length === 0) return value
         // the binding is one object, and has the new text before it is drawn
-        return { ...value, drafts: mapDrafts(value.drafts, tr.mapping, state.doc, (d) => (d.place ? rangeOfPlace(old, d.place) : null)) }
+        const next = mapDrafts(value.drafts, tr.mapping, state.doc, (d) => (d.place ? (rangeOfPlace(old, d.place) ?? 'gone') : null))
+        const came = textsThatCame(value.drafts, old.doc, state.doc)
+        return { ...value, drafts: came.length === 0 ? next : behindWhatCame(next, value.drafts, came, (from, to) => placeOf(old, from, to)) }
       },
     },
     // The server writes a sent draft's text where the caret is, and the shared document's selection restore keeps the
@@ -597,19 +647,8 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
     appendTransaction(trs, oldState, newState) {
       const caret = newState.selection
       if (!caret.empty || !trs.some((tr) => tr.docChanged && tr.getMeta(ySyncPluginKey) !== undefined)) return null
-      const waiting = draftsOf(oldState).filter((d) => d.text && (d.status === 'sending' || d.status === 'sent'))
-      if (waiting.length === 0) return null
-      const before = suggestionsIn(oldState.doc)
-      for (const s of suggestionsIn(newState.doc).values()) {
-        if (before.has(s.id) || !waiting.some((d) => (d.id ? d.id === s.id : d.text === s.inserted))) continue
-        const inserts = s.parts.filter((part) => part.kind === 'insert' && !part.block)
-        if (inserts[0]?.from !== caret.from) continue
-        let end = inserts[0].to
-        for (const part of inserts.slice(1)) {
-          if (part.from !== end) break
-          end = part.to
-        }
-        return newState.tr.setSelection(TextSelection.create(newState.doc, end))
+      for (const text of textsThatCame(draftsOf(oldState), oldState.doc, newState.doc)) {
+        if (text.from === caret.from) return newState.tr.setSelection(TextSelection.create(newState.doc, text.to))
       }
       return null
     },

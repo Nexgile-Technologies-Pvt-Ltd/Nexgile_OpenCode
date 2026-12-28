@@ -145,6 +145,25 @@ describe('createSuggestModeController', () => {
     expect(isSuggesting(view.state)).toBe(false)
   })
 
+  test('a commenter who may write from now on: the words that are on their way stay, and what is typed goes into the document', async () => {
+    const c = client()
+    const controller = createSuggestModeController({ client: c, storage: null, target: null })
+    const { editor, view } = fakeEditor(bound())
+    controller.enable(editor as never, ctx('read', []))
+    const from = at(view.state, ' minutes')
+    const plugin = view.state.plugins.find((p) => (p as unknown as { key: string }).key.startsWith('specSuggestRemote'))!
+    const type = (text: string) => (plugin.props as { handleTextInput: (...a: unknown[]) => boolean }).handleTextInput(view, from, from, text)
+    expect(type('0')).toBe(true)
+    controller.disable(editor as never)
+    controller.enable(editor as never, ctx('write', [], `01a2273d-97a2-7000-9e62-0000000000c${++docs}`))
+    expect(draftsOf(view.state)).toMatchObject([{ text: '0', status: 'sending' }])
+    expect(type('x')).toBe(false)
+    view.dispatch(view.state.tr.insertText('about ', at(view.state, '15 minutes')))
+    expect(view.state.doc.textContent).toContain('after about 15 minutes')
+    await settle()
+    expect(draftsOf(view.state)).toMatchObject([{ text: '0', status: 'sent', from: from + 6 }])
+  })
+
   test('a writer’s unregistered ids wait in storage per person and document', async () => {
     const items = new Map<string, string>()
     const storage = { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v), removeItem: (k: string) => void items.delete(k) }

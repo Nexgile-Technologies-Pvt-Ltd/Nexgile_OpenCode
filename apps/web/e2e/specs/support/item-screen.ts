@@ -91,6 +91,15 @@ export async function inItemMenuByKey(at: ItemPlace, entry: string): Promise<voi
   await page.keyboard.press('Enter')
 }
 
+/** The chats that were shared on an item, unfolded where they are folded. */
+export async function unfoldChats(at: ItemPlace): Promise<void> {
+  const chats = at.locator('[data-item-shared-chats]')
+  await expect(chats).toBeAttached({ timeout: 30_000 })
+  const fold = at.locator('[data-item-fold="chats"]:not([data-open])').getByRole('button').first()
+  if ((await fold.count()) > 0) await fold.click()
+  await expect(chats).toBeVisible()
+}
+
 /** Chooses something in the menu of the line above the item; on the screens of before it is a button of the page. */
 export async function inItemMenu(at: ItemPlace, entry: string): Promise<void> {
   if ((await at.locator('[data-item-menu], [data-page-bar-menu]').count()) === 0) return void (await at.locator(entry).click())

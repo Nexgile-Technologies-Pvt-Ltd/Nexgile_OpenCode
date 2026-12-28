@@ -13,6 +13,9 @@ const entriesOf = (page: Page) => page.locator('[data-page-bar-entries]')
  */
 export async function aboveList(page: Page, selector: string): Promise<Locator> {
   const menu = page.locator('[data-page-bar-menu]')
+  // the page may still be loading: which of the two screens it is shows by what comes first. A test that asks for something that is missing
+  // on the screens of before waits these seconds
+  await menu.or(page.locator(selector)).first().waitFor({ timeout: 5_000 }).catch(() => undefined)
   if ((await menu.count()) === 0) return page.locator(selector)
   if ((await entriesOf(page).count()) === 0) await menu.click()
   return entriesOf(page).locator(selector)

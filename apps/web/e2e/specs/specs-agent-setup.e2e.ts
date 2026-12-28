@@ -25,8 +25,8 @@ import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { documentAction, runDocumentAction } from './support/document-actions.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
-import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { openPanel } from './support/side-panel.ts'
+import { clientOf, expect, HAS_NEW_SCREENS, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel, showTab } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const MODEL_KEY = 'e2e-fake-model-key'
@@ -35,6 +35,9 @@ const DRAFTED = '# Requirements Document\n\n## Requirements\n\n### Requirement 1
 const panel = (page: Page) => page.locator('[data-agent-panel]')
 const chat = (page: Page) => page.locator('[data-agent-chat]')
 const card = (scope: ReturnType<typeof panel>) => scope.locator('[data-agent-setup]')
+/** Where the tab Agent shows the card: in the panel of the agent's jobs before, and with the chats on the new screens, where both stand in one tab. */
+const home = (page: Page) => (HAS_NEW_SCREENS ? chat(page) : panel(page))
+const openHome = (page: Page) => openPanel(page, HAS_NEW_SCREENS ? 'agent-chat' : 'agent')
 const field = (page: Page, name: string) => page.locator(`[data-settings-dialog="add-ai-connection"] [data-ai-field="${name}"]`)
 
 async function jobsOf(team: SpecsTeam, projectId: string): Promise<number> {
@@ -52,18 +55,24 @@ test('the agent\'s setup card: the Editor is told who sets it up; the owner sets
   // the Editor: who sets it up, a link to the AI settings, and no way to send anything
   const editor = team.people[EDITOR]!.page
   await openDocument(editor, team, target, 'requirements')
-  await openPanel(editor, 'agent')
-  await expect(card(panel(editor))).toHaveAttribute('data-agent-setup', 'no_default_connection')
-  await expect(card(panel(editor))).toContainText(en('specs.agent.setup.neededTitle'))
-  await expect(card(panel(editor))).toContainText(en('specs.agent.setup.askAdmin'))
-  await expect(card(panel(editor)).locator('[data-agent-setup-settings]')).toHaveAttribute('href', settingsHref)
-  await expect(card(panel(editor)).locator('[data-agent-setup-start]')).toHaveCount(0)
+  await openHome(editor)
+  await expect(card(home(editor))).toHaveAttribute('data-agent-setup', 'no_default_connection')
+  await expect(card(home(editor))).toContainText(en('specs.agent.setup.neededTitle'))
+  await expect(card(home(editor))).toContainText(en('specs.agent.setup.askAdmin'))
+  await expect(card(home(editor)).locator('[data-agent-setup-settings]')).toHaveAttribute('href', settingsHref)
+  await expect(card(home(editor)).locator('[data-agent-setup-start]')).toHaveCount(0)
   await expectNoSeriousViolations(editor)
   // Draft with agent opens the card and writes no job, a double click too
   await (await documentAction(editor, 'agent.draft')).dblclick()
-  await expect(card(panel(editor))).toBeVisible()
+  await expect(card(home(editor))).toBeVisible()
   await expect(panel(editor).locator('[data-agent-problem]')).toHaveCount(0)
   expect(await jobsOf(team, target.project.id)).toBe(0)
+  if (HAS_NEW_SCREENS) {
+    // the card is there once, and the press leads the keyboard to what it offers
+    await runDocumentAction(editor, 'agent.draft')
+    await expect(card(chat(editor)).locator('[data-agent-setup-settings]')).toBeFocused()
+    await expect(card(editor.locator('body'))).toHaveCount(1)
+  }
   // Ask the agent: the card instead of the question box
   await openPanel(editor, 'agent-chat')
   await expect(card(chat(editor))).toContainText(en('specs.agent.setup.askAdmin'))
@@ -73,18 +82,20 @@ test('the agent\'s setup card: the Editor is told who sets it up; the owner sets
   // the owner: Set up, the AI settings page's dialog on the document, every workspace by default
   const owner = team.owner.page
   await openDocument(owner, team, target, 'requirements')
-  await openPanel(owner, 'agent')
-  await expect(card(panel(owner))).toContainText(en('specs.agent.setup.title'))
-  await expect(card(panel(owner))).toContainText(en('specs.agent.setup.body'))
+  await openHome(owner)
+  await expect(card(home(owner))).toContainText(en('specs.agent.setup.title'))
+  await expect(card(home(owner))).toContainText(en('specs.agent.setup.body'))
   await expectNoSeriousViolations(owner)
   // the card fits a phone's width
   await owner.setViewportSize({ width: 320, height: 800 })
-  await card(panel(owner)).scrollIntoViewIfNeeded()
-  const fits = await card(panel(owner)).evaluate((el) => el.scrollWidth <= el.clientWidth + 1)
+  // on the new screens the panel lies folded on a phone, until its button is pressed
+  await showTab(owner, 'agent')
+  await card(home(owner)).scrollIntoViewIfNeeded()
+  const fits = await card(home(owner)).evaluate((el) => el.scrollWidth <= el.clientWidth + 1)
   expect(fits).toBe(true)
   await owner.setViewportSize({ width: 1280, height: 900 })
 
-  await card(panel(owner)).locator('[data-agent-setup-start]').click()
+  await card(home(owner)).locator('[data-agent-setup-start]').click()
   const dialog = owner.locator('[data-settings-dialog="add-ai-connection"]')
   await expect(dialog).toBeVisible()
   await field(owner, 'name').fill('Team model')
@@ -97,8 +108,8 @@ test('the agent\'s setup card: the Editor is told who sets it up; the owner sets
   await dialog.locator('[data-ai-connection-save]').click()
   await expect(dialog).toHaveCount(0, { timeout: 30_000 })
   // no reload, the same page: the card goes away and says the agent is ready
-  await expect(card(panel(owner))).toHaveCount(0, { timeout: 15_000 })
-  await expect(panel(owner).locator('[data-agent-setup-done]')).toContainText(en('specs.agent.setup.ready'))
+  await expect(card(home(owner))).toHaveCount(0, { timeout: 15_000 })
+  await expect(home(owner).locator('[data-agent-setup-done]')).toContainText(en('specs.agent.setup.ready'))
   expect(owner.url()).toBe(url)
   const { items } = await clientOf(team).call('ai.connections.list', { params: { orgId: team.orgId } })
   expect(items.map((c) => [c.name, c.workspaceScope])).toEqual([['Team model', 'all']])
@@ -117,7 +128,7 @@ test('the agent\'s setup card: the Editor is told who sets it up; the owner sets
   }
 
   // the Editor's Ask the agent: the question box again once the tab is opened anew
-  await openPanel(editor, 'agent')
+  await (HAS_NEW_SCREENS ? showTab(editor, 'comments') : openPanel(editor, 'agent'))
   await openPanel(editor, 'agent-chat')
   await expect(chat(editor).locator('[data-chat-question]')).toBeVisible({ timeout: 15_000 })
   await expect(card(chat(editor))).toHaveCount(0)
@@ -149,15 +160,17 @@ test('the setup card\'s corner cases: a long name at 320 px, the kill switch off
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ready: false, reason: 'connection_not_shared', canFix: true, connection: { name: LONG_NAME, lastError: null } }) }),
   )
   await openDocument(owner, team, target, 'requirements')
-  await openPanel(owner, 'agent')
-  await expect(card(panel(owner))).toHaveAttribute('data-agent-setup', 'connection_not_shared')
-  await expect(card(panel(owner))).toContainText(en('specs.agent.setup.notSharedTitle'))
-  await expect(card(panel(owner))).toContainText(LONG_NAME)
-  await expect(card(panel(owner)).locator('[data-agent-setup-start]')).toHaveCount(0)
-  await expect(card(panel(owner)).locator('[data-agent-setup-settings]')).toHaveText(en('specs.agent.setup.openSettings'))
+  await openHome(owner)
+  await expect(card(home(owner))).toHaveAttribute('data-agent-setup', 'connection_not_shared')
+  await expect(card(home(owner))).toContainText(en('specs.agent.setup.notSharedTitle'))
+  await expect(card(home(owner))).toContainText(LONG_NAME)
+  await expect(card(home(owner)).locator('[data-agent-setup-start]')).toHaveCount(0)
+  await expect(card(home(owner)).locator('[data-agent-setup-settings]')).toHaveText(en('specs.agent.setup.openSettings'))
   await owner.setViewportSize({ width: 320, height: 800 })
-  await card(panel(owner)).scrollIntoViewIfNeeded()
-  expect(await card(panel(owner)).evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  // on the new screens the panel lies folded on a phone, until its button is pressed
+  await showTab(owner, 'agent')
+  await card(home(owner)).scrollIntoViewIfNeeded()
+  expect(await card(home(owner)).evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
   expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
   await owner.setViewportSize({ width: 1280, height: 900 })
   await owner.unroute('**/agent-readiness')
@@ -174,9 +187,9 @@ test('the setup card\'s corner cases: a long name at 320 px, the kill switch off
       expect(code).toBe('feature_disabled')
     }).toPass({ timeout: 60_000 })
     await owner.reload()
-    await openPanel(owner, 'agent')
-    await expect(card(panel(owner))).toHaveAttribute('data-agent-setup', 'no_default_connection')
-    await expect(card(panel(owner)).locator('[data-agent-setup-start]')).toBeVisible()
+    await openHome(owner)
+    await expect(card(home(owner))).toHaveAttribute('data-agent-setup', 'no_default_connection')
+    await expect(card(home(owner)).locator('[data-agent-setup-start]')).toBeVisible()
     // set up: now the kill switch is what stops the agent, with nothing to press
     const { connection } = await c.call('ai.connections.create', {
       params: { orgId: team.orgId },
@@ -184,7 +197,9 @@ test('the setup card\'s corner cases: a long name at 320 px, the kill switch off
     })
     await setDefault(team, connection.slug)
     await owner.reload()
-    await openPanel(owner, 'agent')
+    // the switch does not stop the chats: on the new screens the card comes when somebody asks for a draft
+    if (HAS_NEW_SCREENS) await runDocumentAction(owner, 'agent.draft')
+    else await openPanel(owner, 'agent')
     await expect(card(panel(owner))).toHaveAttribute('data-agent-setup', 'feature_disabled')
     await expect(card(panel(owner))).toContainText(en('specs.agent.setup.offTitle'))
     await expect(card(panel(owner)).locator('a, button')).toHaveCount(0)
@@ -201,9 +216,9 @@ test('the setup card\'s corner cases: a long name at 320 px, the kill switch off
   // on again: after a reload, no card
   await expect(async () => {
     await owner.reload()
-    await openPanel(owner, 'agent')
-    await expect(panel(owner)).toBeVisible()
-    await expect(card(panel(owner))).toHaveCount(0, { timeout: 3_000 })
+    await openHome(owner)
+    await expect(home(owner)).toBeVisible()
+    await expect(card(home(owner))).toHaveCount(0, { timeout: 3_000 })
   }).toPass({ timeout: 60_000 })
 
   // the readiness read fails: the tab works as before, and the platform refuses Draft with the sentence
@@ -211,9 +226,9 @@ test('the setup card\'s corner cases: a long name at 320 px, the kill switch off
   team.people[EDITOR]!.consoleGuard.allow(/agent-readiness|agent-jobs/)
   await editor.route('**/agent-readiness', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'down' } }) }))
   await openDocument(editor, team, target, 'requirements')
-  await openPanel(editor, 'agent')
-  await expect(panel(editor)).toBeVisible()
-  await expect(card(panel(editor))).toHaveCount(0)
+  await openHome(editor)
+  await expect(home(editor)).toBeVisible()
+  await expect(card(home(editor))).toHaveCount(0)
   await runDocumentAction(editor, 'agent.draft')
   await panel(editor).locator('[data-agent-submit]').click()
   await expect(panel(editor).locator('[data-agent-problem]')).toContainText(en('specs.agent.errors.agentNotReady'), { timeout: 15_000 })
@@ -221,7 +236,7 @@ test('the setup card\'s corner cases: a long name at 320 px, the kill switch off
   // the read answers again: the next refusal shows the card instead
   await editor.unroute('**/agent-readiness')
   await runDocumentAction(editor, 'agent.draft')
-  await expect(card(panel(editor))).toHaveAttribute('data-agent-setup', 'no_default_connection', { timeout: 15_000 })
+  await expect(card(home(editor))).toHaveAttribute('data-agent-setup', 'no_default_connection', { timeout: 15_000 })
   await expect(panel(editor).locator('[data-agent-problem]')).toHaveCount(0)
   expect(await jobsOf(team, target.project.id)).toBe(0)
 })

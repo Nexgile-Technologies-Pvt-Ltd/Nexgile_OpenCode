@@ -194,7 +194,7 @@ test('Run with agent without a runner: hidden for a Viewer and with the kill swi
   await asEditor.call('specs.testExecutions.update', { params: { orgId: team.orgId, executionId: s.byKey.get('TC-1')!.id }, body: { version: s.byKey.get('TC-1')!.version, result: 'pass' } })
 
   await openRun(viewer, team, s)
-  await expect(viewer.locator('[data-run-title]')).toBeVisible()
+  await expect(viewer.getByRole('heading', { level: 1, name: 'Release check' })).toBeVisible()
   await expect(agentButton(viewer)).toHaveCount(0)
 
   await openRun(editor, team, s)
