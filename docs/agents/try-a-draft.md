@@ -318,7 +318,8 @@ The files of a draft stay in the object store of the Runtime. A draft stands in 
   what is old. `apps/agent-runtime/src/try-systems.ts` has the systems that are made for each try, and the gateway asks it before every call.
 - **What is told.** `POST /api/v1/studio-link/orders/:orderId/progress` brings whole steps, whenever one has changed; a step that comes again
   takes the place of the one before (`TryProgress` in `packages/agent-spec/src/studio-link/tries.ts`). Values longer than 100 KB come as their
-  beginning. The answer to the order says how the run ended (`TryResult`).
+  beginning. The answer to the order says how the run ended (`TryResult`). After a person has stopped a try there is no answer: the Runtime tells once more
+  how its steps ended and what it has cost, and Studio takes that for a minute.
   A helper is no step of the workflow: it is told under the key of its step and its own call, such as `assess/clerk/1`, or
   `assess/attempt-2/clerk/1` after its agent had begun anew. All that is known of it comes from the record of the run.
 - **What the person says** comes with Studio's news (`said`), each with a number from 1 on. The Runtime tells what became of each number.
