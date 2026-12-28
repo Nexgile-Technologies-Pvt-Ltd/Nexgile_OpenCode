@@ -189,18 +189,32 @@ export interface PointChanges {
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
-/** The last fenced block that holds an answer: its own fence may be longer, as a text can have fences of three. */
-function answerObject(reply: string): Record<string, unknown> | null {
-  const blocks = [...reply.matchAll(/^[ \t]*(`{3,}|~{3,})[ \t]*([\w-]*)[^\n]*\n([\s\S]*?)\n[ \t]*\1[ \t]*$/gm)].filter((m) => m[2] === '' || m[2] === 'json' || m[2] === POINT_CHANGES_LANGUAGE).map((m) => m[3]!);
+/** The JSON object with `field` in the last fenced block that holds one: its own fence may be longer, as a text can have fences of three. */
+export function answerWith(reply: string, field: string, language: string): Record<string, unknown> | null {
+  const blocks = [...reply.matchAll(/^[ \t]*(`{3,}|~{3,})[ \t]*([\w-]*)[^\n]*\n([\s\S]*?)\n[ \t]*\1[ \t]*$/gm)].filter((m) => m[2] === '' || m[2] === 'json' || m[2] === language).map((m) => m[3]!);
   for (const block of [...blocks.reverse(), reply]) {
     try {
       const v: unknown = JSON.parse(block.trim());
-      if (v && typeof v === 'object' && !Array.isArray(v) && 'places' in v) return v as Record<string, unknown>;
+      if (v && typeof v === 'object' && !Array.isArray(v) && field in v) return v as Record<string, unknown>;
     } catch {
       // not JSON: an earlier block may be
     }
   }
   return null;
+}
+
+/** The new texts of an answer by the index of their place, each once. One of a place that was not listed, an empty one and one that says what the place says already are left out. */
+export function answeredPlaces(raw: Record<string, unknown>, listed: ReadonlyArray<{ text: string }>): Array<{ place: number; text: string }> {
+  const places = new Map<number, string>();
+  for (const entry of list(raw.places)) {
+    const e = (entry ?? {}) as Record<string, unknown>;
+    const at = Number(e.place) - 1;
+    const place = Number.isInteger(at) ? listed[at] : undefined;
+    const text = str(e.text).replace(/\r\n?/g, '\n').replace(/^\n+|\s+$/g, '');
+    if (!place || places.has(at) || !text.trim() || [...text].length > L.textChars || oneLine(text) === oneLine(place.text)) continue;
+    places.set(at, text);
+  }
+  return [...places].map(([place, text]) => ({ place, text })).sort((a, b) => a.place - b.place);
 }
 
 /**
@@ -209,17 +223,8 @@ function answerObject(reply: string): Record<string, unknown> | null {
  * among the finished ones.
  */
 export function parsePointChanges(reply: string, input: Pick<PointChangesInput, 'places' | 'finished'>): PointChanges | null {
-  const raw = answerObject(reply);
+  const raw = answerWith(reply, 'places', POINT_CHANGES_LANGUAGE);
   if (!raw) return null;
-  const places = new Map<number, string>();
-  for (const entry of list(raw.places)) {
-    const e = (entry ?? {}) as Record<string, unknown>;
-    const at = Number(e.place) - 1;
-    const place = Number.isInteger(at) ? input.places[at] : undefined;
-    const text = str(e.text).replace(/\r\n?/g, '\n').replace(/^\n+|\s+$/g, '');
-    if (!place || places.has(at) || !text.trim() || [...text].length > L.textChars || oneLine(text) === oneLine(place.text)) continue;
-    places.set(at, text);
-  }
   const keys = new Map(input.finished.map((f) => [f.key.toUpperCase(), f.key]));
   const followUps = new Map<string, PointChanges['followUps'][number]>();
   for (const entry of list(raw.followUps)) {
@@ -229,7 +234,7 @@ export function parsePointChanges(reply: string, input: Pick<PointChangesInput, 
     if (!item || !title || followUps.has(item)) continue;
     followUps.set(item, { item, title, purpose: cut(str(e.purpose).trim(), L.purposeChars) });
   }
-  return { places: [...places].map(([place, text]) => ({ place, text })).sort((a, b) => a.place - b.place), followUps: [...followUps.values()] };
+  return { places: answeredPlaces(raw, input.places), followUps: [...followUps.values()] };
 }
 
 /** The text of a document with the places an answer rewrote in it, every other line as it was. */

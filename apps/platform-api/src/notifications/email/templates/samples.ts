@@ -142,6 +142,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.work_item.assigned': { ...WORK_ITEM, actorName: 'Dana Owner' },
   'specs.work_item.unassigned': { ...WORK_ITEM, actorName: 'Ben Editor' },
   'specs.work_item.blocked': { ...WORK_ITEM, actorName: 'Ben Editor', reason: 'Waiting for the payments sandbox account.' },
+  'specs.work_item.start_asked': { ...WORK_ITEM, actorName: 'Ben Editor' },
   'specs.work_item.raised': { ...WORK_ITEM, actorName: 'Dana Owner', themeKey: 'THM-3', reason: 'Six people lost their basket this week.' },
   'specs.test_case.assigned': { ...TEST_CASE, actorName: 'Dana Owner' },
   'specs.test_case.mentioned': { ...TEST_CASE, actorName: 'Ben Editor' },

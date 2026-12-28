@@ -5606,6 +5606,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.differences.decide': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, number: f.number }, body: { answer: 'not_a_difference', reason: 'Said by B' } })),
   'specs.differences.handOver': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, number: f.number }, body: { userId: null } })),
   'specs.differences.reopen': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, number: f.number } }), 'code_wrong'),
+  'specs.differences.work': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, number: f.number } }), 'code_wrong'),
+  'specs.differences.takeTest': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, number: f.number, testId: f.documentId } }), 'code_wrong'),
   // IMP-5: another organisation's urgent fixes answer not_found, on every route
   'specs.urgentFixes.list': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.urgentFixes.create': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { text: 'Recorded by B' } })),

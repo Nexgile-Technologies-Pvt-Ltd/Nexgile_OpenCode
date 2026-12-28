@@ -20,14 +20,14 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { mayManageOrgAi, specsResolver } from '../authz.ts'
 import { actorOf, OWN_AUDIT, projectResource, traceProject } from '../http.ts'
 import { guestAgentUse } from '../agent-chat/guest-limit.ts'
-import { runnerWorkspaceId } from './runner-workspace.ts'
+import { cancelJobAndStop } from './cancel.ts'
 import { registerDocumentJobKinds } from './document-kinds.ts'
 import { registerAgentCheckKinds } from './kinds/index.ts'
 import { registerFeatureUpdateKind } from './kinds/feature-update.ts'
 import { agentJobsEnvOf } from './env.ts'
 import { agentReadiness } from './readiness.ts'
 import { registerStatusProposalResolver } from './status-proposal-handlers.ts'
-import { actingForOf, cancelAgentJobWith, configuredAgentJobsEnv, createAgentJobWith, observeFinished, stopRunnerJob, type AgentJobsEnv } from './service.ts'
+import { configuredAgentJobsEnv, createAgentJobWith, type AgentJobsEnv } from './service.ts'
 import { jobJson, listJobs, readJob, type ListJobsQuery } from './store.ts'
 
 /** The route's permission by kind (SAG-01's draft and refine edit the document). */
@@ -148,20 +148,8 @@ export function agentJobHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_JOB
       async handle(ctx, { params }) {
         const env = envOf()
         const actor = actorOf(ctx)
-        const { job, stopped } = await deps.db.withOrg(params.orgId, (tx) => cancelAgentJobWith(env, tx, params.jobId, { userId: actor.userId, ...(actor.meta ? { meta: actor.meta } : {}) }), {
-          userId: actor.userId,
-          name: 'specs.agent_jobs.cancel',
-        })
+        const job = await cancelJobAndStop(env, params.orgId, params.jobId, { userId: actor.userId, ...(actor.meta ? { meta: actor.meta } : {}) })
         traceProject(ctx, job.projectId)
-        if (stopped) {
-          observeFinished(env, job)
-          // The runner's turn stops now; the dispatcher's wait would also see the cancel within seconds.
-          if (job.workspaceId && (job.requestedBy || job.automationId)) {
-            const target = { orgId: job.orgId, workspaceId: job.workspaceId }
-            const ws = await runnerWorkspaceId(env.runnerCalls, target, { service: 'specs-agent', actingFor: actingForOf(job), wake: false, timeoutMs: 10_000 }).catch(() => null)
-            await stopRunnerJob(env, job, ws?.id ?? null)
-          }
-        }
         return { job: jobJson(job) }
       },
     },

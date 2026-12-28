@@ -551,6 +551,8 @@ describe('the specs module sources', () => {
         'specs.differences.handOver specs.project.view spec_project',
         'specs.differences.list specs.project.view spec_project',
         'specs.differences.reopen specs.project.view spec_project',
+        'specs.differences.takeTest specs.project.view spec_project',
+        'specs.differences.work specs.project.view spec_project',
         // IMP-5: urgent fixes, read by everyone on the project, written by who may edit work items
         'specs.urgentFixes.close specs.workItem.write spec_urgent_fix',
         'specs.urgentFixes.create specs.workItem.write spec_project',

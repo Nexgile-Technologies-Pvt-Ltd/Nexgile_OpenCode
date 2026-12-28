@@ -97,6 +97,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'specs.work_item.assigned', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.work_item.assigned.title' },
   { type: 'specs.work_item.unassigned', category: 'specs', defaults: { inApp: true, email: false }, mandatory: false, titleKey: 'web.notifications.types.specs.work_item.unassigned.title' },
   { type: 'specs.work_item.blocked', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.work_item.blocked.title' },
+  { type: 'specs.work_item.start_asked', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.work_item.start_asked.title' },
   { type: 'specs.work_item.raised', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.work_item.raised.title' },
   { type: 'specs.test_case.assigned', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.test_case.assigned.title' },
   { type: 'specs.test_case.mentioned', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.test_case.mentioned.title' },

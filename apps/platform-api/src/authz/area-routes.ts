@@ -107,6 +107,8 @@ const ROUTES = [
   'specs.differences.decide',
   'specs.differences.handOver',
   'specs.differences.reopen',
+  'specs.differences.work',
+  'specs.differences.takeTest',
 
   // work items
   'specs.workItems.list',

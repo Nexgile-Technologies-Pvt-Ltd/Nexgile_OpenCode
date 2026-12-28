@@ -188,6 +188,8 @@ export interface CreateAgentJobInput {
   forkCellId?: string
   /** REG-4's `point_changes`: the number of the open point whose changes the agent writes (never taken from a request body). */
   openPoint?: number
+  /** DFT-4's `difference_changes`: the differences whose answers say that a text is wrong (never taken from a request body). */
+  differences?: readonly string[]
   /** DBR-3.2's `explain_rule`: the rule of a feature document that somebody asked about (never taken from a request body). */
   ruleWhy?: { documentId: string; ruleId: string }
   /** RUL-6's `feature_second_look`: the repository whose code is read again for a feature document, and the ones with code of it that are not (never taken from a request body). */

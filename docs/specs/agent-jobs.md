@@ -412,6 +412,9 @@ name the items and themes it was given; anything else in its answer is dropped a
 - Nor are `expert_questions` and `expert_answers` (RUL-5): **Ask an expert** starts the first, which may read the project's
   repositories and writes questions for one person; each answer starts the second, unless one reads already. It has no tools
   and no repository. What they write waits for a person ([expert-interviews.md](expert-interviews.md)).
+- Nor is `difference_changes` (DFT-4): the answer that a document is wrong starts it, on the page of a
+  [difference between code and documents](drift-checks.md#what-follows-from-an-answer). It gets the places that say the old thing and nothing
+  else, has no tools and no repository, and writes suggestions. These routes answer its counts only.
 - When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
   repository is available. A repository connected after the project's first job joins the agent's workspace at the
   next job, and one disconnected leaves it.

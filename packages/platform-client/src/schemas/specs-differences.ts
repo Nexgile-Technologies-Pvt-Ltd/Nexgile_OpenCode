@@ -8,10 +8,16 @@
  * POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/:number/decide      specs.differences.decide    specs.workItem.write (code_wrong), specs.suggestion.decide (text_wrong, not_a_difference), either (asked)
  * POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/:number/hand-over   specs.differences.handOver  specs.workItem.write or specs.suggestion.decide
  * POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/:number/reopen      specs.differences.reopen    specs.workItem.write or specs.suggestion.decide
+ * POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/:number/work        specs.differences.work      as the answer that it follows from
+ * POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/:number/tests/:testId  specs.differences.takeTest  specs.tests.write
  *
  * The states: `open` (nobody said which side is right), `asked` (somebody else has to say), `code_wrong` and `text_wrong`
  * (decided, and the work is on its way), `not_a_difference` (with a reason), `gone` (the sides agree again; a check or a
  * change did it, never a person). A gone one opens again by itself when its sides differ again.
+ *
+ * What follows from an answer (DFT-4): `code_wrong` makes a bug (`item`) and drafts a test (`test`); `text_wrong` has the agent
+ * suggest what the documents have to say (`changes`). Nothing of it changes a document or the code by itself. A difference whose
+ * bug is closed without a fix, or whose suggestions are all rejected, is open again.
  *
  * A place the reader may not see (code of a repository they cannot open, a document outside their parts of the project) is
  * there with `readable: false` and nothing else, so that everybody sees how many sides there are.
@@ -44,6 +50,11 @@ export const DIFFERENCE_LIMITS = {
   findings: 20,
   /** Documents that the counts name, those with the most first. */
   documents: 2000,
+  /** Of one answer: the documents that get suggestions, the passages that the agent left as they are, and the tests it would change. */
+  changedDocuments: 100,
+  left: 20,
+  changedTests: 50,
+  whyChars: 300,
 } as const
 
 const L = DIFFERENCE_LIMITS
@@ -63,6 +74,13 @@ export const DIFFERENCE_FINDERS = ['pull_request', 'automation', 'person'] as co
 export type DifferenceFinder = (typeof DIFFERENCE_FINDERS)[number]
 /** Why it ended: the sides agree, its pull request was closed without a merge, or it is another one (`sameAs`). */
 export const DIFFERENCE_ENDS = ['agree', 'not_merged', 'same'] as const
+
+/** Who or what opened one again: a person, a check, a push, a change of a document, its bug closed without a fix, or its suggestions all rejected. */
+export const DIFFERENCE_REOPENERS = ['person', 'check', 'code', 'text', 'item', 'suggestions'] as const
+export type DifferenceReopener = (typeof DIFFERENCE_REOPENERS)[number]
+/** The parts of a test case that a decision can change; a step's two have the step's index. */
+export const DIFFERENCE_TEST_PARTS = ['title', 'description', 'preconditions', 'action', 'expected'] as const
+export type DifferenceTestPart = (typeof DIFFERENCE_TEST_PARTS)[number]
 
 const Commit = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
 /** The name is null when the account is gone. */
@@ -116,6 +134,66 @@ export const DifferencePlace = z.strictObject({
 })
 export type DifferencePlace = z.infer<typeof DifferencePlace>
 
+const Item = z.strictObject({ id: Id, key: z.string().max(32), title: z.string().max(1000), status: z.string().max(32) })
+const Count = z.number().int().min(0)
+
+/** What the agent suggests after the answer that a text is wrong. */
+export const DifferenceChanges = z.strictObject({
+  /** `failed`: nothing could be suggested, so a person changes `documents`; `problem` says why. */
+  status: z.enum(['writing', 'written', 'failed']),
+  /** A code: `no_ai_connection`, `limit_reached`, an agent job's `errorCode`, or `nothing_written` (the agent found nothing to change). */
+  problem: z.string().max(60).nullable(),
+  /** The side that is right says something else than when these suggestions were written. */
+  outdated: z.boolean(),
+  /** The suggestions, by what became of them. */
+  waiting: Count,
+  accepted: Count,
+  rejected: Count,
+  /** The documents that say the old thing, with their suggestions. */
+  documents: z
+    .array(
+      z.strictObject({
+        document: DifferenceDocument,
+        suggestions: Count,
+        waiting: Count,
+        /** The first suggestion that waits for a decision in it. */
+        first: Id.nullable(),
+      }),
+    )
+    .max(L.changedDocuments),
+  /** Passages that the difference names and the agent left as they are, with its words why. */
+  left: z.array(z.strictObject({ document: DifferenceDocument, why: z.string().max(L.whyChars) })).max(L.left),
+  /** What it would change in test cases. A person takes the changes of one test at a time (`specs.differences.takeTest`). */
+  tests: z
+    .array(
+      z.strictObject({
+        id: Id,
+        key: z.string().max(32),
+        title: z.string().max(1200),
+        /** `changed`: somebody changed the test since, so nothing is taken over. */
+        state: z.enum(['waiting', 'taken', 'changed']),
+        changes: z.array(z.strictObject({ part: z.enum(DIFFERENCE_TEST_PARTS), step: Count.nullable(), was: z.string().max(4000), now: z.string().max(8000) })).max(40),
+      }),
+    )
+    .max(L.changedTests),
+})
+export type DifferenceChanges = z.infer<typeof DifferenceChanges>
+
+/** What the answers would set in motion for this reader. */
+export const DifferencePlan = z.strictObject({
+  /** Who gets the bug: the author of the pull request, when they are of the project. */
+  assignee: Person.nullable(),
+  /** `draft`: a test for the right words is drafted with it; `exists`: there is one already; null: no test. */
+  test: z.enum(['draft', 'exists']).nullable(),
+  /** The bug of an earlier answer, which is taken up again. */
+  item: Item.nullable(),
+  /** `may`: the reader starts the coding agent on it; `ask`: somebody who may is asked; `off`: nobody can. */
+  start: z.enum(['may', 'ask', 'off']),
+  /** Whom to ask: who agreed to the requirement last, else who wrote it, else who looks after the difference; only somebody who may answer. */
+  ask: Person.nullable(),
+})
+export type DifferencePlan = z.infer<typeof DifferencePlan>
+
 export const Difference = z.strictObject({
   id: Id,
   /** Its number in the project, which its address has. */
@@ -151,8 +229,15 @@ export const Difference = z.strictObject({
     })
     .nullable(),
   /** What came of it. */
-  item: z.strictObject({ id: Id, key: z.string().max(32), title: z.string().max(1000), status: z.string().max(32) }).nullable(),
+  item: Item.nullable(),
+  /** The test that was drafted with the bug, while it is there. */
+  test: z.strictObject({ id: Id, key: z.string().max(32), title: z.string().max(1200), status: z.string().max(32) }).nullable(),
   suggestions: z.array(Id).max(20),
+  changes: DifferenceChanges.nullable(),
+  /** Only when one is read by its number, while somebody can answer it. */
+  plan: DifferencePlan.nullable(),
+  /** Only when one is read by its number: what opened it again last. */
+  openedAgain: z.strictObject({ by: z.enum(DIFFERENCE_REOPENERS), at: Timestamp }).nullable(),
   ended: z
     .strictObject({
       at: Timestamp,
@@ -169,7 +254,18 @@ export const Difference = z.strictObject({
   /** Who found it, the newest first. */
   findings: z.array(z.strictObject({ by: z.enum(DIFFERENCE_FINDERS), at: Timestamp, person: z.string().max(200).nullable(), pullRequest: z.number().int().min(1).nullable(), commit: Commit.nullable() })).max(L.findings),
   /** What the reader may do with it now. */
-  may: z.strictObject({ codeWrong: z.boolean(), textWrong: z.boolean(), notADifference: z.boolean(), ask: z.boolean(), handOver: z.boolean(), reopen: z.boolean() }),
+  may: z.strictObject({
+    codeWrong: z.boolean(),
+    textWrong: z.boolean(),
+    notADifference: z.boolean(),
+    ask: z.boolean(),
+    handOver: z.boolean(),
+    reopen: z.boolean(),
+    /** `specs.differences.work`: what follows from the answer could not start, or is out of date. */
+    again: z.boolean(),
+    /** `specs.differences.takeTest`. False in a list. */
+    takeTests: z.boolean(),
+  }),
   /** One more with each change: a decision can name the one its person saw. */
   version: z.number().int().min(1),
   updatedAt: Timestamp,
@@ -199,7 +295,6 @@ export const DifferenceList = z.strictObject({
 })
 export type DifferenceList = z.infer<typeof DifferenceList>
 
-const Count = z.number().int().min(0)
 export const DifferenceCounts = z.strictObject({
   /** Those that wait for the reader. */
   mine: Count,
@@ -222,7 +317,14 @@ const Right = z.number().int().min(1).max(L.places).optional()
 
 export const DecideDifferenceBody = z.discriminatedUnion('answer', [
   /** The documents are right, or the one that `right` names: the code has to change. */
-  z.strictObject({ answer: z.literal('code_wrong'), reason: Reason.optional(), right: Right, version: Seen }),
+  z.strictObject({
+    answer: z.literal('code_wrong'),
+    reason: Reason.optional(),
+    right: Right,
+    version: Seen,
+    /** The caller cannot start the coding agent (`plan.start` is `ask`): somebody who can is asked, on the bug. */
+    askToStart: z.literal(true).optional(),
+  }),
   /** The code is right, or between documents the one that `right` names: a text has to change. */
   z.strictObject({ answer: z.literal('text_wrong'), reason: Reason.optional(), right: Right, version: Seen }),
   z.strictObject({ answer: z.literal('not_a_difference'), reason: Reason, version: Seen }),
@@ -237,6 +339,7 @@ export type HandOverDifferenceBody = z.input<typeof HandOverDifferenceBody>
 
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const DifferenceParams = z.strictObject({ orgId: Id, projectId: Id, number: z.coerce.number().int().min(1).max(999_999_999) })
+const DifferenceTestParams = DifferenceParams.extend({ testId: Id })
 const PATH = '/api/v1/orgs/:orgId/spec-projects/:projectId/differences'
 
 export const SPECS_DIFFERENCE_ROUTES = {
@@ -293,6 +396,26 @@ export const SPECS_DIFFERENCE_ROUTES = {
     method: 'POST',
     path: `${PATH}/:number/reopen`,
     params: DifferenceParams,
+    response: Difference,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** Starts the work of an answer again: the agent could not suggest, or what it suggested is out of date. 409 `conflict` with `details.reason`: `at_work`, `nothing_to_do`. */
+  'specs.differences.work': defineRoute({
+    id: 'specs.differences.work',
+    method: 'POST',
+    path: `${PATH}/:number/work`,
+    params: DifferenceParams,
+    response: Difference,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** Takes over what the agent would change in one test case. 409 `conflict` with `details.reason` `changed` when somebody changed the test since. */
+  'specs.differences.takeTest': defineRoute({
+    id: 'specs.differences.takeTest',
+    method: 'POST',
+    path: `${PATH}/:number/tests/:testId`,
+    params: DifferenceTestParams,
     response: Difference,
     auth: 'session',
     scope: 'org',

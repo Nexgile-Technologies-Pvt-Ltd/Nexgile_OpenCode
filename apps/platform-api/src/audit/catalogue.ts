@@ -58,6 +58,7 @@ import {
   DECIDED_DIFFERENCE_STATES,
   DIFFERENCE_ENDS,
   DIFFERENCE_FINDERS,
+  DIFFERENCE_REOPENERS,
   DIFFERENCE_STATES,
   FEEDBACK_LINK_FROM_KINDS,
   FEEDBACK_LINK_TO_KINDS,
@@ -4432,8 +4433,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.difference.reopened': {
     targetType: 'drift_difference',
-    details: z.strictObject({ ...DIFFERENCE, was: z.enum(DIFFERENCE_STATES), by: z.enum(['person', 'check', 'code', 'text']) }),
-    description: 'A difference is open again (DFT-1): a person took an answer back, a check found it again, or a push or a change of a document put its sides out of step again.',
+    details: z.strictObject({ ...DIFFERENCE, was: z.enum(DIFFERENCE_STATES), by: z.enum([...DIFFERENCE_REOPENERS, 'undo']) }),
+    description: 'A difference is open again (DFT-1): a person took an answer back, a check found it again, a push or a change of a document put its sides out of step again, its bug was closed without a fix, or all suggestions that followed from its answer were rejected. `undo`: somebody undid what they decided about those, so the answer that it had counts again.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', difference_id: '01a2273d-97a2-7000-9e62-918f72541c91', number: 214, was: 'gone', by: 'code' },
   },
   'specs.drift.settings_changed': {

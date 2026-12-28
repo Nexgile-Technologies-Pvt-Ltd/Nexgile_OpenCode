@@ -159,6 +159,8 @@ describe('the registry', () => {
       'specs.differences.decide': 'specs.drift_differences',
       'specs.differences.handOver': 'specs.drift_differences',
       'specs.differences.reopen': 'specs.drift_differences',
+      'specs.differences.work': 'specs.drift_differences',
+      'specs.differences.takeTest': 'specs.drift_differences',
       'specs.releaseFixes.makeItem': 'specs.release_fixes',
       'specs.releaseFixes.close': 'specs.release_fixes',
       'specs.releaseFixes.open': 'specs.release_fixes',

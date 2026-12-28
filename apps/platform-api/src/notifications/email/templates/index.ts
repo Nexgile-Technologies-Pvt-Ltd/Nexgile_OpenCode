@@ -660,6 +660,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.work_item.assigned': (data, ctx) => workItemEmail('assigned', data, ctx),
   'specs.work_item.unassigned': (data, ctx) => workItemEmail('unassigned', data, ctx),
   'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
+  'specs.work_item.start_asked': workItemStartAskedEmail,
   'specs.work_item.raised': workItemRaisedEmail,
   'specs.test_case.assigned': (data, ctx) => testCaseEmail('assigned', data, ctx),
   'specs.test_case.mentioned': (data, ctx) => testCaseEmail('mentioned', data, ctx),
@@ -1008,6 +1009,19 @@ function themeAnswerAskedEmail(data: NotificationPayload<'specs.theme_answer.ask
     subject,
     heading: subject,
     paragraphs: [{ key: `${P}.specs.theme_answer.asked.body`, params }],
+    action: { label: { key: `${P}.specs.work_item.action` }, href: `${workItemPath(ctx, data)}?runInCloud=1` },
+    reason: reason(ctx),
+  }
+}
+
+/** DFT-4: somebody who may not start Cowork asks somebody who may. The link opens the item with what a run costs. */
+function workItemStartAskedEmail(data: NotificationPayload<'specs.work_item.start_asked'>, ctx: RenderContext): EmailBody {
+  const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.work_item.someone`)), itemKey: data.itemKey }
+  const subject: Msg = { key: `${P}.specs.work_item.start_asked.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.work_item.start_asked.body`, params }],
     action: { label: { key: `${P}.specs.work_item.action` }, href: `${workItemPath(ctx, data)}?runInCloud=1` },
     reason: reason(ctx),
   }

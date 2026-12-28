@@ -392,7 +392,8 @@ a person can answer ("How long is a basket kept?"), its places, a state and a pe
 they are kept. The project's agent reports one with its tool [`report_difference`](mcp.md#report_difference), in a chat or in a run of an
 automation: **Detect code drift** for the code, [**Requirements and design in step**](automations.md#requirements-and-design-in-step-sync-22)
 for two documents without any code. The check of a pull request [writes down what it finds](#what-a-pull-request-brings). On the documents each has
-[a mark](#the-mark-on-a-document), and its question is answered on [one page](#the-page-of-a-difference).
+[a mark](#the-mark-on-a-document), its question is answered on [one page](#the-page-of-a-difference), and [the work](#what-follows-from-an-answer)
+follows from the answer.
 
 **Places.** A difference has one to five: a requirement, a design, code. A passage of a document is known by its criterion or its
 heading, and code by its repository, commit, file and lines, each with what it says and the few words it comes to (`90 days`), since
@@ -417,7 +418,8 @@ into a renamed file is the same place.
 - **It ends by itself.** After each push to the default branch, and with each change of a document, Nexgile compares the sides
   again: `90 days` and `90 * DAY` are the same, `60` is not. When they agree the difference is gone, whatever was decided before; the
   decision stays with it to be read.
-- **It opens again by itself** when its sides differ once more, for example because the change was taken back. One that is "not a
+- **It opens again by itself** when its sides differ once more, for example because the change was taken back, and when nothing came of
+  the answer: its bug was closed without a fix, or its suggestions were rejected. The page says why. One that is "not a
   difference" stays so until one of its sides has changed and a check finds it again.
 - **A person can take an answer back** and open it again. Of two people who answer at the same moment the first answer counts, and
   the second person is told what was decided and by whom.
@@ -440,21 +442,60 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
   differ are marked. A side that says something else than all the others is orange and says so ("Differs from both"); one that says the
   same as the requirement says that too, and so does one that was approved ("Agreed by Olivia Owner"). Pressing a card opens the place
   beside the page, with the passage in view, or with all lines of the extract and the way to them on the Git host.
-- **Which one is right?** Each side is an answer, and sides that say the same are one. An answer says what has to change and ends by
-  itself. Between two documents the question is "Which text is right?". One press answers. The difference keeps which side it was, so
+- **Which one is right?** Each side is an answer, and sides that say the same are one. An answer says
+  [what follows from it](#what-follows-from-an-answer) and who does it, before you press. Between two documents the question is "Which text is right?". One press answers. The difference keeps which side it was, so
   that everybody reads "The requirement is right", also where three sides say three things.
-- **Somebody else must say** asks a person, with a few words if you like. **It is not a difference** wants a reason, which the
+- **Send it to Cowork now** stands beside **Fix the code**: the same answer, and the start dialog of a
+  [cloud run](run-in-cloud.md) for the bug opens with everything filled in. Press **Start** there. Who may not start a run finds
+  **Send it to Cowork**, which asks up to five people who may.
+- **Somebody else must say** asks a person. Nexgile proposes who agreed to the requirement last, else who wrote it, and writes the
+  question; change both as you like. Whoever asked can take the question back. **It is not a difference** wants a reason, which the
   agent is told when it finds the same again. **Give it to somebody else** changes who looks after it, and **Not today** takes it off
   your home until tomorrow.
 - **What the agent thinks** stands under the answers, with its reason. It never fills in an answer. **Ask about it** opens a chat with
   the question and what each side says; nothing is sent before you press Send.
 - **Before and Next** go through the ones that wait for you, the oldest first (all that wait, when you opened one that waits for
   somebody else). The keys 1, 2, 3 go to an answer, and Enter gives it.
-- **After an answer** the page says who decided what, and when, without buttons to answer. Your own answer can be taken back
+- **After an answer** the page says who decided what, and when, with the bug and the draft of the test, or with the documents and
+  their suggestions, without buttons to answer. Your own answer can be taken back
   there; the answer of somebody else is opened again from the menu of the page. When somebody else was faster your answer is
   not kept, and the page says what was decided.
 - **Who may not answer** sees the same without the answers, and who can give one. Who may change documents and not make work for others
   sees that the code cannot be sent back by them.
+
+### What follows from an answer
+
+| Answer | What happens | How it ends |
+| --- | --- | --- |
+| **The documents are right**, or one of them ("Fix the code") | A bug is made with the question, what each side says, the repository, file, lines and commit, who decided and why, and "Done when" with the criterion. It goes to the author of the pull request when they are a member who may have work items, else to nobody. A test for the criterion is drafted, unless there is an active one. | When the code says the same: with the push that did it. When the bug is canceled, deleted, or done and the code still says something else ten minutes later, the difference is open again. |
+| **The code is right**, or another document ("Change the documents") | The agent suggests the change in every document that says the old thing, and lists what it would change in tests. | When the documents say the same: with the suggestion that did it. When all suggestions are rejected, or the sides still differ once they are decided, it is open again. |
+| **Somebody else must say** ("Ask a person") | The person is told, with your words. | When they, or anybody else who may decide, answer. |
+| **It is not a difference** | The agent reads your reason when it finds the same again. | At once. |
+
+- **Nothing changes by itself.** The bug is work for a person or for Cowork, the test is a draft, and each suggestion waits for somebody who
+  may decide on suggestions. Merging stays yours.
+- **The bug** holds an extract with its passwords and keys hidden. In an organisation where the agent
+  [reads with each person's access](ask-the-agent.md#whose-access-the-agent-reads-with) it holds no code, only the link to the difference. It names
+  the criterion, so the [brief](work-items.md) of a coding agent has it too.
+- **Every place that says the old thing.** Nexgile looks for the old value in the documents of the project itself (`90 days`, also written
+  `ninety days`), in up to 100 documents and 200 tests, those of the difference first. The agent says which of the places mean the same, and
+  writes them again. It is given nothing else, so nothing else can change. Records of decisions, finished tasks and deleted specs are
+  left as they are. A passage of the difference that it leaves alone is listed with its reason.
+- **Tests** get no suggestions, because a test is not a document. The page shows the old and the new words of each, and **Change this test**
+  takes them over. A test that somebody changed meanwhile is left alone.
+- **Who agreed is asked again.** When a suggestion is accepted in a document that was approved, the people who approved it are asked to
+  look at it again, once nothing of this answer waits there any more.
+- **When the agent cannot suggest** (no AI connection, a limit is used up, or its answer could not be read), the answer stays, and the
+  page says why and lists the documents with their links. **Try again** starts it once more. When the side that is right changes
+  while suggestions wait, the page says so and offers **Suggest it again**, which withdraws the old ones.
+- **Taking an answer back** takes its work back as far as nobody started on it: the bug is canceled and its draft of a test deleted, the
+  agent is stopped, and suggestions that wait are withdrawn. A bug that somebody works on stays, with a comment. What was accepted stays.
+  The same answer again takes up the same bug.
+- **[Undoing](suggestions.md#undo-a-decision) a decision about its suggestions** has the difference wait with them: the answer that they followed
+  from counts again, also when the difference had ended or was open again because of it. When somebody gave another answer meanwhile,
+  that one stays, and the suggestion is withdrawn.
+- **Before a merge** an answer is kept, and its work starts with the merge, in the name of the person who answered.
+- **One that ends while its bug is open** closes nothing: the bug gets a comment that both sides agree.
 
 ### What a pull request brings
 

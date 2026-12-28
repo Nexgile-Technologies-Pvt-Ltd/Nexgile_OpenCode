@@ -1065,6 +1065,15 @@ export const NOTIFICATION_TYPES = {
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
     part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
   },
+  // DFT-4: somebody who may not start Cowork asks for the item to be built. To somebody who may.
+  'specs.work_item.start_asked': {
+    category: 'specs',
+    owner: 'DFT-4',
+    payload: SpecsWorkItemPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+    part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
+  },
   // FDB-2: feedback made the item urgent: who decided it, for which theme, and why (null: they gave no reason). To the person
   // who has it.
   'specs.work_item.raised': {

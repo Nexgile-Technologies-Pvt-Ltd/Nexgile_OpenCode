@@ -90,7 +90,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
   one('specs.work_item.blocked', SAMPLE_PAYLOADS['specs.work_item.blocked'], { ...ctx, detail: 'minimal' })
   // FDB-2: a reason only where an email may hold the words of a project
-  for (const type of ['specs.work_item.raised', 'specs.theme_answer.asked'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
+  for (const type of ['specs.work_item.raised', 'specs.work_item.start_asked', 'specs.theme_answer.asked'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
   one('specs.work_item.raised', SAMPLE_PAYLOADS['specs.work_item.raised'], { ...ctx, detail: 'minimal' })
   // TST-1: a test case's notices without the actor's name
   one('specs.source.changed', { ...SAMPLE_PAYLOADS['specs.source.changed'], withdrawn: true }, ctx)
@@ -519,6 +519,8 @@ describe('organisation detail', () => {
     }
     const asked = renderEmail('specs.theme_answer.asked', SAMPLE_PAYLOADS['specs.theme_answer.asked'], ctxRecording().ctx)
     expect(asked.text).toContain(`/items/${data.itemKey}?runInCloud=1`)
+    const start = renderEmail('specs.work_item.start_asked', SAMPLE_PAYLOADS['specs.work_item.start_asked'], ctxRecording().ctx)
+    expect([start.subject, start.text.includes('/items/NEX-3?runInCloud=1')]).toEqual(['Ben Editor asks you to let Cowork build NEX-3', true])
     expect(renderEmail('specs.theme_answer.returned', SAMPLE_PAYLOADS['specs.theme_answer.returned'], ctxRecording().ctx).text).toMatch(/\/feedback\/themes\/THM-\d+\b/)
   })
 
