@@ -131,6 +131,7 @@ const ROUTES = [
   'specs.workItems.removeDependency',
   'specs.workItems.addLink',
   'specs.workItems.removeLink',
+  'specs.workItems.tick',
   'specs.workItemStatuses.list',
   'specs.phases.list',
   'specs.signatures.list',
@@ -155,6 +156,7 @@ const ROUTES = [
   'specs.testCases.comments',
   'specs.testCases.attachments',
   'specs.testCases.comment',
+  'specs.lineTests.list',
 
   // knowledge
   'specs.knowledge.project.list',

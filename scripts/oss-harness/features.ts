@@ -198,7 +198,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       'cloud/infrastructure', 'cloud/runner-hosting', 'cloud/runner-gateway', 'cloud/runner-control-channel', 'cloud/local-stack',
     ],
     routes: [
-      'health', 'openapi', 'usage', 'plan', 'billing', 'flags', 'ops', 'specs.testRuns', 'specs.testAccounts', 'specs.testCases', 'specs.testCaseRules', 'specs.testData', 'specs.testExecutions',
+      'health', 'openapi', 'usage', 'plan', 'billing', 'flags', 'ops', 'specs.testRuns', 'specs.testAccounts', 'specs.testCases', 'specs.testCaseRules', 'specs.lineTests', 'specs.testData', 'specs.testExecutions',
       'specs.testBugs',
     ],
     channels: [],

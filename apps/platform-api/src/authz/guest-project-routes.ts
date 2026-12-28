@@ -61,6 +61,8 @@ const MORE = [
   // tests
   'specs.testCases.create',
   'specs.testCases.criteria',
+  'specs.lineTests.list',
+  'specs.lineTests.change',
   'specs.testCases.update',
   'specs.testCases.bulk',
   'specs.testCases.importTools',

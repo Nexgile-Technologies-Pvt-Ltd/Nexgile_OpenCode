@@ -179,6 +179,7 @@ import { SPECS_UNUSED_CODE_ROUTES } from './schemas/specs-unused-code.ts'
 import { SPECS_RULE_WHY_ROUTES } from './schemas/specs-rule-why.ts'
 import { SPECS_SECOND_LOOK_ROUTES } from './schemas/specs-second-look.ts'
 import { SPECS_EXPERT_INTERVIEWS_ROUTES } from './schemas/specs-expert-interviews.ts'
+import { SPECS_LINE_TEST_ROUTES } from './schemas/specs-line-tests.ts'
 import { SPECS_RULE_TESTS_ROUTES } from './schemas/specs-rule-tests.ts'
 import { SPECS_AI_TEST_ROUTES } from './schemas/specs-ai-tests.ts'
 import { SPECS_SOURCE_QUESTIONS_ROUTES } from './schemas/specs-source-questions.ts'
@@ -291,6 +292,7 @@ export const ROUTES = {
   ...SPECS_SECOND_LOOK_ROUTES,
   ...SPECS_EXPERT_INTERVIEWS_ROUTES,
   ...SPECS_RULE_TESTS_ROUTES,
+  ...SPECS_LINE_TEST_ROUTES,
   ...SPECS_AI_TEST_ROUTES,
   ...SPECS_NEW_CODE_ROUTES,
   ...SPECS_URGENT_FIX_ROUTES,

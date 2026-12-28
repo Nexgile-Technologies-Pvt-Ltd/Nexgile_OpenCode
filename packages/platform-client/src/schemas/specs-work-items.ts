@@ -20,6 +20,7 @@
  * DELETE /api/v1/orgs/:orgId/work-items/:key/dependencies/:otherKey         specs.workItems.removeDependency  specs.workItem.write
  * POST   /api/v1/orgs/:orgId/work-items/:key/links                          specs.workItems.addLink           specs.workItem.write
  * DELETE /api/v1/orgs/:orgId/work-items/:key/links/:linkId                  specs.workItems.removeLink        specs.workItem.write
+ * PUT    /api/v1/orgs/:orgId/work-items/:key/ticks                          specs.workItems.tick              specs.workItem.write (a person's session only)
  * GET    /api/v1/orgs/:orgId/work-items/:key/context                        specs.workItems.context           specs.project.view
  * POST   /api/v1/orgs/:orgId/work-items/:key/context                        specs.workItems.addContext        specs.workItem.write
  * DELETE /api/v1/orgs/:orgId/work-items/:key/context/:linkId                specs.workItems.removeContext     specs.workItem.write
@@ -144,6 +145,8 @@ export const WORK_ITEM_FIELDS = [
   'detached',
   // SPC-11: the item's place in the manual order (an activity field only; history rows are not written for it)
   'order',
+  // WRK-3: a line of Done when that a person ticked, or took the tick off
+  'ticked',
 ] as const
 export type WorkItemField = (typeof WORK_ITEM_FIELDS)[number]
 
@@ -457,6 +460,30 @@ export const WorkItemCriterion = z.strictObject({
 })
 export type WorkItemCriterion = z.infer<typeof WorkItemCriterion>
 
+/**
+ * WRK-3: a line of what the item is done when: a criterion of its spec by its id, or one of its own lines, which has none.
+ * `text`: its words as the person read them, so that nothing is said about words that nobody saw.
+ */
+export const WorkItemLine = z.strictObject({
+  criterion: z.string().min(1).max(32).nullable(),
+  text: z.string().trim().min(1).max(4000),
+})
+export type WorkItemLine = z.infer<typeof WorkItemLine>
+
+/** WRK-3: a line that somebody ticked. Only a person ticks one, and a line that says something else since is not ticked any more. */
+export const WorkItemTick = z.strictObject({
+  /** The criterion's id; null for a line of the item's own, which `text` names. */
+  criterion: z.string().max(32).nullable(),
+  text: z.string().max(4000),
+  /** Null for somebody who is gone. */
+  by: z.strictObject({ id: Id, name: z.string().max(400).nullable() }).nullable(),
+  at: Timestamp,
+})
+export type WorkItemTick = z.infer<typeof WorkItemTick>
+
+export const TickWorkItemLineBody = z.strictObject({ line: WorkItemLine, ticked: z.boolean() })
+export type TickWorkItemLineBody = z.input<typeof TickWorkItemLineBody>
+
 /** SGN-5: a request between projects on the page of the item it was sent for, or of the one that answers it: the other project by its name, its item by its key. */
 export const WorkItemRequest = z.strictObject({
   id: Id,
@@ -503,6 +530,8 @@ export const WorkItemDetail = WorkItem.extend({
   links: z.array(WorkItemLink).max(WORK_ITEM_LIMITS.linksPerItem),
   children: z.array(WorkItemRefView).max(1000),
   criteria: z.array(WorkItemCriterion).max(WORK_ITEM_LIMITS.requirementIds),
+  /** WRK-3: the lines of Done when that somebody ticked; absent without any. */
+  ticks: z.array(WorkItemTick).max(WORK_ITEM_LIMITS.acceptanceLines + WORK_ITEM_LIMITS.requirementIds).optional(),
   /** SGN-5: the requests it was sent with (it waits for the open ones) and those it answers, the newest 50 of each; absent without any. */
   requests: z.strictObject({ asked: z.array(WorkItemRequest).max(50), answers: z.array(WorkItemRequest).max(50) }).optional(),
   /** REG-4: the assumptions its requirements rest on; absent without any, and while `specs.open_points` is off. */
@@ -1617,6 +1646,17 @@ export const SPECS_WORK_ITEM_ROUTES = {
     params: z.strictObject({ orgId: Id, key: WorkItemRef, linkId: Id }),
     response: z.undefined(),
     status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.tick': defineRoute({
+    id: 'specs.workItems.tick',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/work-items/:key/ticks',
+    params: ItemParams,
+    body: TickWorkItemLineBody,
+    response: WorkItemDetail,
+    // a person says that a line holds: no token and no agent does
     auth: 'session',
     scope: 'org',
   }),

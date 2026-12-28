@@ -1115,6 +1115,8 @@ const MATRIX: Record<string, RouteCase> = {
     call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/links`, { kind: 'thread', workspaceId: Bun.randomUUIDv7(), threadId: Bun.randomUUIDv7() }),
   },
   'specs.workItems.removeLink': { action: 'workItem.write', ok: 204, fresh: { workItems: true }, call: (s, who) => api(who, 'DELETE', `${org()}/work-items/${s.itemKey}/links/${s.linkId}`) },
+  // WRK-3: a person ticks a line of Done when (the rest of its cases: src/testing/__tests__/line-tests.integration.ts); the scene's item has no such line
+  'specs.workItems.tick': { action: 'workItem.write', ok: 409, call: (s, who) => api(who, 'PUT', `${org()}/work-items/${s.itemKey}/ticks`, { line: { criterion: null, text: 'No such line' }, ticked: true }) },
   // WI-3: the Context (the rest of its cases: src/specs/work-items/__tests__/context.integration.ts)
   'specs.workItems.context': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/context`) },
   'specs.workItems.addContext': {
@@ -1608,7 +1610,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { SPECS_OFFER_ROUTES, SPECS_SKILL_PROPOSAL_ROUTES, SPECS_FEEDBACK_SENDER_ROUTES, SPECS_AUTOMATION_OVERVIEW_ROUTES, SPECS_OLD_SYSTEM_ROUTES, SPECS_CODE_SORTS_ROUTES, SPECS_RULE_VERDICT_ROUTES, SPECS_AUTOMATION_NOTE_ROUTES, SPECS_THEME_VERDICT_ROUTES, SPECS_THEME_ANSWER_ROUTES, SPECS_CONTENTS_ROUTES, KNOWLEDGE_THREAD_ROUTES, KNOWLEDGE_MAIL_ROUTES, KNOWLEDGE_SHARED_ROUTES, GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_RETIREMENT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_FORK_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_TEST_DATA_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_RULE_TESTS_ROUTES, SPECS_AI_TEST_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_SYSTEMS_ROUTES, SPECS_TICKET_LEVELS_ROUTES, SPECS_TICKET_FIELDS_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_GOALS_ROUTES, SPECS_SCOPE_ROUTES, SPECS_VARIANT_ROUTES, SPECS_OLD_SPECS_ROUTES } = await import('@nexgile/platform-client')
+    const { SPECS_OFFER_ROUTES, SPECS_SKILL_PROPOSAL_ROUTES, SPECS_FEEDBACK_SENDER_ROUTES, SPECS_AUTOMATION_OVERVIEW_ROUTES, SPECS_OLD_SYSTEM_ROUTES, SPECS_CODE_SORTS_ROUTES, SPECS_RULE_VERDICT_ROUTES, SPECS_AUTOMATION_NOTE_ROUTES, SPECS_THEME_VERDICT_ROUTES, SPECS_THEME_ANSWER_ROUTES, SPECS_CONTENTS_ROUTES, KNOWLEDGE_THREAD_ROUTES, KNOWLEDGE_MAIL_ROUTES, KNOWLEDGE_SHARED_ROUTES, GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_RETIREMENT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_FORK_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_TEST_DATA_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_RULE_TESTS_ROUTES, SPECS_AI_TEST_ROUTES, SPECS_TESTS_ROUTES, SPECS_LINE_TEST_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_SYSTEMS_ROUTES, SPECS_TICKET_LEVELS_ROUTES, SPECS_TICKET_FIELDS_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_GOALS_ROUTES, SPECS_SCOPE_ROUTES, SPECS_VARIANT_ROUTES, SPECS_OLD_SPECS_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1786,6 +1788,8 @@ describe('the permission matrix over HTTP', () => {
             // LRN-4: proposals for a better skill and what the automation read, with their own (skill-learning/__tests__/skill-proposals.integration.ts)
             !(id in SPECS_SKILL_PROPOSAL_ROUTES) &&
             !(id in SPECS_TESTS_ROUTES) &&
+            // WRK-3: the tests at each line of a work item, with their own (src/testing/__tests__/line-tests.integration.ts)
+            !(id in SPECS_LINE_TEST_ROUTES) &&
             // RUL-8: results from a file and what is still to try, with their own (src/testing/__tests__/rule-tests.integration.ts)
             !(id in SPECS_RULE_TESTS_ROUTES) &&
             // DSI-7: the test sets of features that use AI, with their own (src/testing/__tests__/ai-sets.integration.ts)
@@ -2561,16 +2565,19 @@ async function within(limitMs: number, check: () => Promise<boolean>): Promise<n
   throw new Error(`not within ${limitMs} ms`)
 }
 
-/** A's Specs rows (a digest per table) and its Specs activity and audit counts: what a refused call must leave alone. */
+/**
+ * A's Specs rows (a digest per table) and its Specs activity and audit counts: what a refused call must leave alone. Each row goes in
+ * by its hash: the documents of a scene for every route are too much for one text in PostgreSQL.
+ */
 async function specsRowsOfA(): Promise<Record<string, unknown>> {
   const [row] = (await w.t.admin`
     select
-      (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from spec_projects t where org_id = ${A}) as projects,
-      (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from spec_project_members t where org_id = ${A}) as members,
-      (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from spec_project_repositories t where org_id = ${A}) as repositories,
-      (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from specs t where org_id = ${A}) as specs,
-      (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from spec_documents t where org_id = ${A}) as documents,
-      (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from spec_document_versions t where org_id = ${A}) as versions,
+      (select md5(coalesce(string_agg(md5(t::text), ',' order by md5(t::text)), '')) from spec_projects t where org_id = ${A}) as projects,
+      (select md5(coalesce(string_agg(md5(t::text), ',' order by md5(t::text)), '')) from spec_project_members t where org_id = ${A}) as members,
+      (select md5(coalesce(string_agg(md5(t::text), ',' order by md5(t::text)), '')) from spec_project_repositories t where org_id = ${A}) as repositories,
+      (select md5(coalesce(string_agg(md5(t::text), ',' order by md5(t::text)), '')) from specs t where org_id = ${A}) as specs,
+      (select md5(coalesce(string_agg(md5(t::text), ',' order by md5(t::text)), '')) from spec_documents t where org_id = ${A}) as documents,
+      (select md5(coalesce(string_agg(md5(t::text), ',' order by md5(t::text)), '')) from spec_document_versions t where org_id = ${A}) as versions,
       (select count(*)::int from spec_activity where org_id = ${A}) as activity,
       (select count(*)::int from audit_events where org_id = ${A} and action like 'specs.%') as audit`) as Array<Record<string, unknown>>
   return row!

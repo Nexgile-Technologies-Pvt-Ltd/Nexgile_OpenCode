@@ -281,7 +281,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Fix design from drift | SYNC-4 (#744) | Yes, version 1 |
 | Extract work items | WI-1 (#747), #1111 | Yes, version 2 |
 | Phase planning, Review current phase, Duplicate check | WI-2 (#748) | Yes, version 1 each |
-| Draft test cases | TST-2 (#758), TST-7 (#773), #815, RUL-8 (#1004) | Yes, version 4 |
+| Draft test cases | TST-2 (#758), TST-7 (#773), #815, RUL-8 (#1004), WRK-3 (#1890) | Yes, version 5 |
 | Run tests | TST-4 (#765) | Yes, version 1 |
 | Triage feedback, Groom themes, Theme work item | FB-3 (#779), FDB-1 (#1923) | Yes: Triage feedback version 2, the others version 1 |
 | Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Yes, version 1 each |
@@ -1129,6 +1129,10 @@ a case below, at or above, and which lines of code say the rule. The agent reads
 `propose_test_cases` and `feature`, each case with the `rules` it tests, and asks again until nothing is left. Its answers
 name what is still missing, also counting the proposals that wait in the chat. The checks are `ruleCoverage` and
 `draftedCaseProblems`; `apps/platform-api/test/skill-harness/feature-test-cases.test.ts` runs it on 12 rules.
+
+Version 5 (WRK-3, [tests.md](tests.md#tests-in-a-work-item)) adds cases for the lines of a work item, asked for with **Draft tests for the
+rest** or **Draft a test** at its Done when. The request lists the lines; the agent reads the item, writes one case for each of them and for no other,
+and proposes with `propose_test_cases`, `workItem` and the `lines` of each case.
 
 - Without the tool (`specs.agent_test_cases`, `specs.tests` or the agent's writes off, [tests.md](tests.md#kill-switch))
   it writes the cases in its answer for someone to add by hand.

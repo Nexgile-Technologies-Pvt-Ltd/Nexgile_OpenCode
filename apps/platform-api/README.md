@@ -3044,6 +3044,7 @@ The routes take a key or an id wherever they say `:key`; the `spec_work_item` re
 | `GET /work-items/:key/context` (WI-3) | `specs.workItems.context` → `{ links, total }` | `specs.project.view` |
 | `POST /work-items/:key/context` `{ kind: 'document' \| 'knowledge_file' \| 'feedback_item' \| 'theme', targetId, heading? }`, `DELETE …/context/:linkId` | `specs.workItems.addContext` (201, or 200 with the same link already there; `Idempotency-Key`; 422 `limit_reached` `context_links_per_item`; 403 `feature_disabled` for a knowledge file while `specs.knowledge` is off), `.removeContext` (204) | `specs.workItem.write` |
 | `GET /spec-projects/:projectId/context-targets?kind=&q=` or `?id=` | `specs.workItems.contextTargets` → `{ items }` (at most 20 a kind; one document by id comes with its headings) | `specs.project.view` |
+| `PUT /work-items/:key/ticks` `{ line, ticked }` (WRK-3) | `specs.workItems.tick` (session only) | `specs.workItem.write` |
 | `GET /work-items/:key/events` | `specs.workItems.events` | `specs.project.view` |
 | `GET /spec-projects/:projectId/work-item-statuses` (WI-4) | `specs.workItemStatuses.list` → `{ projectId, custom, revision, items }` | `specs.project.view` |
 | `PUT /spec-projects/:projectId/work-item-statuses` `{ revision?, statuses: [{ id?, name, category, isDefault?, builtin? }] }`, `DELETE …` (back to the built-in ones) | `specs.workItemStatuses.replace`, `.reset` (both answer the list) | `specs.project.manage` |
@@ -6418,6 +6419,8 @@ and `test_comments` (migration `0096_specs_tests.sql`); the shapes and limits (`
 | `GET /test-cases/:caseId/comments` | `specs.testCases.comments` | `tests.read` |
 | `POST /test-cases/:caseId/comments` | `specs.testCases.comment` (201, `Idempotency-Key`) | `tests.comment` |
 | `GET /test-cases/:caseId/attachments` | `specs.testCases.attachments` | `tests.read` |
+| `GET /spec-projects/:projectId/line-tests?item=` (up to 50 items) | `specs.lineTests.list` (WRK-3) | `tests.read` |
+| `POST /spec-projects/:projectId/line-tests` `{ item, line, add?, remove? }` | `specs.lineTests.change` | `tests.write` |
 
 Anyone without a role on the project, and anyone of another organisation, gets 404; signed out, 401. Limits: 5,000
 live cases a project, 50 steps a case (4,000 characters each text), 20 labels, 50 work items, 100 criteria; reads 600
@@ -6427,6 +6430,13 @@ and writes 120 a minute per person, comments 30 a minute. 422 `invalid_test_case
 acting, `specs.test_case.mentioned` to each person mentioned. A member removed from the project, or whose new role may
 not write test cases, is cleared as default assignee (`specs/members.ts`). OPS-16's `specs.tests` off is 403
 `feature_disabled` on every route, `feature_disabled` from the two MCP tools, and no test case in search.
+
+**The lines of a work item** (WRK-3, `line-tests.ts`, `line-tests-routes.ts`, `specs/work-items/lines.ts` and `ticks.ts`; tables
+`test_case_item_lines` and `work_item_ticks`, migration `0459_line_tests.sql`). A line of an item's Done when is a criterion of its spec,
+linked to a case in `test_case_criteria`, or one of the item's own, which has no id: it is known by the hash of its words
+(`wordingKey`), and `carryLineTests` takes its cases along when an edit words it anew. `specs.lineTests.list` answers the state of each line, the
+worst first, from the last result of each case on the product itself. A tick is a person's: `specs.workItems.tick` takes the words that were
+ticked and answers 409 `conflict` (`reason: reworded`) when the line says something else by now, and no result, run or program sets one.
 
 A case's files are SPC-17 attachments with target `test_case` (Attachments above): 20 a case, uploaded with
 `specs.attachments.create` by someone with `tests.write`, listed with `specs.testCases.attachments`; a deleted case's

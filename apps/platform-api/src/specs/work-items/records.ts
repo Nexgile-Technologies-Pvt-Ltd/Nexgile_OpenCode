@@ -353,7 +353,9 @@ export async function childrenOf(tx: OrgTx, itemId: string): Promise<Array<{ id:
 
 /** A sub-item as its parent's brief names it, with what the brief of the sub-item itself would ask for. */
 export interface SubItemView {
+  id: string
   key: string
+  specId: string | null
   title: string
   status: WorkItemStatus
   statusName: string | null
@@ -395,7 +397,7 @@ export async function itemViews(tx: OrgTx, spec: SpecInfo | null, ids: readonly 
     if (!row) continue
     if (row.specId && !specs.has(row.specId)) specs.set(row.specId, await specInfo(tx, row.specId))
     const criteria = await criteriaOfItem(tx, row.specId ? (specs.get(row.specId) ?? null) : null, row, family)
-    out.push({ key: keyOf(row), title: row.title, status: row.status, statusName: row.statusName ?? null, purpose: row.purpose, acceptance: row.acceptance, criteria })
+    out.push({ id: row.id, key: keyOf(row), specId: row.specId, title: row.title, status: row.status, statusName: row.statusName ?? null, purpose: row.purpose, acceptance: row.acceptance, criteria })
   }
   return out
 }

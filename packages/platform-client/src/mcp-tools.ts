@@ -2799,6 +2799,7 @@ const ProposedCaseText = (max: number) => z.string().max(max * 4)
 const ProposeTestCasesInput = z.strictObject({
   spec: SpecRef.optional().describe('The spec whose acceptance criteria the cases check (its slug or id); leave it out only for cases that check none, such as pasted ones'),
   feature: Id.optional().describe('Instead of spec: the feature document whose rules the cases test'),
+  workItem: ItemRef.optional().describe("The work item whose own lines the cases check (its acceptance, such as NEX-12): give each case its lines. With spec too when they check criteria of the item's spec"),
   cases: z
     .array(
       z.strictObject({
@@ -2822,6 +2823,11 @@ const ProposeTestCasesInput = z.strictObject({
           .refine((ids) => new Set(ids).size === ids.length, { message: 'must not repeat a criterion' })
           .optional()
           .describe("The ids of the spec's acceptance criteria the case checks, such as 2.3"),
+        lines: z
+          .array(z.string().trim().min(1).max(4000))
+          .max(AGENT_CHAT_LIMITS.testCaseLines)
+          .optional()
+          .describe("With workItem: the lines of the item's own the case checks, word for word as the item has them"),
         rules: z
           .array(
             z

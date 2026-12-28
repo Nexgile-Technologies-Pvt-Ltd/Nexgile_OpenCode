@@ -26277,6 +26277,15 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "maxLength": 80000,
                 "type": "string",
               },
+              "lines": {
+                "description": "With workItem: the lines of the item's own the case checks, word for word as the item has them",
+                "items": {
+                  "maxLength": 4000,
+                  "type": "string",
+                },
+                "maxItems": 20,
+                "type": "array",
+              },
               "preconditions": {
                 "description": "Markdown: the state, accounts (by role or name, never a password) and data the steps start from",
                 "maxLength": 80000,
@@ -26367,6 +26376,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "update": {
           "description": "An existing case (TC-12, or its id) that already covers what is asked: propose its update instead of a new case. Give one case with its new title and steps; its criteria and rules gain the ones you give. Read it first.",
+          "maxLength": 100,
+          "type": "string",
+        },
+        "workItem": {
+          "description": "The work item whose own lines the cases check (its acceptance, such as NEX-12): give each case its lines. With spec too when they check criteria of the item's spec",
           "maxLength": 100,
           "type": "string",
         },

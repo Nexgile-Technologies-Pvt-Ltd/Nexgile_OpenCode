@@ -61,6 +61,8 @@ export interface WorkItemProblem extends SpecsProblem {
   conflict?: boolean
   /** 409 `conflict` `has_children`: the keys of the open sub-tasks canceling would cancel too. */
   children?: string[]
+  /** 409 `conflict` `reworded` (WRK-3): the line says something else by now, so the item is read again and the person decides anew. */
+  isReworded?: boolean
 }
 
 function detailArray(error: unknown, key: string): string[] {
@@ -68,6 +70,9 @@ function detailArray(error: unknown, key: string): string[] {
   const value = details && typeof details === 'object' && !Array.isArray(details) ? (details as Record<string, unknown>)[key] : undefined
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
 }
+
+/** WRK-3: somebody changed the words of the line that was ticked, or that a test was linked to. */
+export const isReworded = (error: unknown): boolean => codeOf(error) === 'conflict' && reasonOf(error) === 'reworded'
 
 export function workItemProblem(error: unknown): WorkItemProblem {
   const code = codeOf(error)
@@ -85,6 +90,7 @@ export function workItemProblem(error: unknown): WorkItemProblem {
     const children = detailArray(error, 'children')
     return { key: 'specs.workItems.errors.hasChildren', values: { keys: children.join(', ') }, children }
   }
+  if (isReworded(error)) return { key: 'specs.workItems.lines.reworded', isReworded: true }
   if (code === 'limit_reached') {
     const limit = detailString(error, 'limit')
     return limit && Object.hasOwn(LIMIT_WORDS, limit) ? LIMIT_WORDS[limit]! : { key: 'specs.workItems.errors.limitReached' }

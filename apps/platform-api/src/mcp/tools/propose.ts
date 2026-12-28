@@ -129,6 +129,8 @@ import { designLinkProblems, designLinksNote, REFUSED_AGAIN, REPLACES, unconnect
 import { coverageEnv } from '../../specs/design-docs/routes.ts'
 import { getSpecBySlug } from '../../specs/reads.ts'
 import { hasLetterOrDigit, liveSpecSlugWithTitle } from '../../specs/store.ts'
+import { findItem, keyOf, readItem } from '../../specs/work-items/records.ts'
+import { wordingKey } from '../../specs/rule-certainty.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
 import { claimDocument, proposedAgain } from '../../specs/recovery/work-store.ts'
 import { scopeOn } from '../../specs/scope/flag.ts'
@@ -995,6 +997,7 @@ export const proposeTestCasesTool = defineSpecsTool('propose_test_cases', async 
     ...(c.preconditions?.trim() ? { preconditions: c.preconditions } : {}),
     steps: c.steps.map((st) => ({ action: st.action.trim(), expected: st.expected.trim() })),
     criteria: c.criteria ?? [],
+    ...(c.lines?.length ? { lines: c.lines } : {}),
   }))
   for (const [i, c] of cases.entries()) {
     const problem = checkTestCaseFields(c, `cases[${i}]`)[0]
@@ -1004,7 +1007,9 @@ export const proposeTestCasesTool = defineSpecsTool('propose_test_cases', async 
   if (total > SPECS_MCP_LIMITS.proposalTestCasesChars) {
     throw new McpToolFailure('invalid_input', `The cases have ${total} characters of text in all; one proposal holds at most ${SPECS_MCP_LIMITS.proposalTestCasesChars}. Propose them in two or more proposals.`)
   }
+  if (input.workItem === undefined && cases.some((c) => c.lines)) throw new McpToolFailure('invalid_input', 'workItem: name the work item whose lines the cases check.')
   if (input.feature !== undefined) {
+    if (input.workItem !== undefined) throw new McpToolFailure('invalid_input', 'feature: give workItem for the lines of a work item or feature for the rules of a feature document, not both; propose the others in another proposal.')
     if (input.spec !== undefined) throw new McpToolFailure('invalid_input', 'feature: give spec for acceptance criteria or feature for the rules of a feature document, not both; propose the others in another proposal.')
     requireFeatureTests(deps, ctx, place.org)
   } else if (input.cases.some((c) => c.rules?.length)) throw new McpToolFailure('invalid_input', 'feature: name the feature document whose rules the cases test.')
@@ -1020,7 +1025,8 @@ export const proposeTestCasesTool = defineSpecsTool('propose_test_cases', async 
       // TST-7: the case it updates (as it is now) and the bug the cases guard against, of this project
       const target = input.update !== undefined ? await proposedCase(tx, place.projectId, input.update) : null
       const bug = input.bug !== undefined ? await proposedBug(tx, place.projectId, input.bug) : null
-      const extra = { ...(target ? { update: target } : {}), ...(bug ? { bug } : {}) }
+      const item = input.workItem !== undefined ? await proposedLines(tx, place.projectId, input.workItem, cases) : null
+      const extra = { ...(target ? { update: target } : {}), ...(bug ? { bug } : {}), ...(item ? { item } : {}) }
       if (input.feature !== undefined) {
         const feature = await draftableFeature(tx, place.projectId, input.feature, new Date())
         if (!feature) throw notInProject(`The feature document ${input.feature}`)
@@ -1077,6 +1083,21 @@ async function proposedCase(tx: OrgTx, projectId: string, ref: string): Promise<
   const row = id ? await readCase(tx, id) : null
   if (!row || row.projectId !== projectId) throw notInProject(`The test case ${ref} (search with list_test_cases)`)
   return { caseId: row.id, number: row.number, version: row.version, title: [...row.title].slice(0, TEST_LIMITS.titleChars).join('') }
+}
+
+/** WRK-3: the work item of the project `ref` names, whose own lines the cases check; each line in the item's words, `invalid_input` for one that it has not. */
+async function proposedLines(tx: OrgTx, projectId: string, ref: string, cases: AgentChatProposedTestCase[]): Promise<{ id: string; key: string; title: string }> {
+  const found = await findItem(tx, ref)
+  const row = found?.projectId === projectId ? await readItem(tx, found.id) : null
+  if (!row) throw notInProject(`The work item ${ref}`)
+  const own = new Map(row.acceptance.map((text) => [wordingKey(text), text]))
+  const unknown = cases.flatMap((c, i) => (c.lines ?? []).filter((text) => !own.has(wordingKey(text))).map((text) => `"${text.slice(0, 200)}" (cases[${i}])`))
+  if (unknown.length > 0) {
+    const listed = own.size === 0 ? 'it has no lines of its own' : `its lines are: ${[...own.values()].slice(0, 50).map((text) => `"${text.slice(0, 200)}"`).join('; ')}`
+    throw new McpToolFailure('invalid_input', `lines: ${unknown.slice(0, 10).join(', ')} ${unknown.length === 1 ? 'is not a line' : 'are not lines'} of ${keyOf(row)} (${listed}). Correct them and propose again: nothing was proposed.`)
+  }
+  for (const c of cases) if (c.lines) c.lines = [...new Set(c.lines.map((text) => own.get(wordingKey(text))!))]
+  return { id: row.id, key: keyOf(row), title: [...row.title].slice(0, 300).join('') }
 }
 
 /** TST-7: the live bug of the project `ref` names (`BUG-3` or an id); `not_found` otherwise. */

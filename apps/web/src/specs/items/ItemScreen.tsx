@@ -7,13 +7,14 @@
  * - At the right: the fields that have a value (`ItemFields`), what the item rests on (`ItemRestsOn`), its code (`ItemCode`). Where the item has
  *   less than 640 pixels, the fields are one line of chips under the title, and the rest follows the run (`item-screen.css`).
  * - In the page itself the order is the one in which it is read aloud: title, purpose, criteria, run, fields, talk.
+ * - Each line of Done when has its tests and the circle that a person ticks (`ItemLines`, WRK-3).
  * - A text stays a text until its small pen is pressed. A change shows at once and is stored behind it; one that was refused is named
  *   above the item, with what can be done about it, and the field shows what is stored.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Ban, Circle, FileText, GitPullRequest, Globe, Library, ListChecks, Paperclip, Pencil, Sparkles, Ticket } from 'lucide-react'
+import { Ban, FileText, GitPullRequest, Globe, Library, ListChecks, Paperclip, Pencil, Sparkles, Ticket } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { WorkItemComment, WorkItemDetail } from '@nexgile/platform-client'
+import type { WorkItemComment, WorkItemDetail, WorkItemLine } from '@nexgile/platform-client'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatNumber } from '../../format'
@@ -36,6 +37,7 @@ import { fieldsToAdd, hasCriteria, isEmptyItem, STATE_TONES, statesByNext, withC
 import { ItemFold, ItemHeadingContext, SectionHeading, type ItemHeadingLevel } from './ItemFold'
 import { useKept } from './item-memory'
 import { BlockedForm, BlockedReason, emptied, HistoryList, ItemRef, ProblemNotice, TextForm, useStateChoice, useTextEdit, type EditedText } from './item-pieces'
+import { DraftTheRest, ItemLines, type LinesTests } from './ItemLines'
 import { OddityList } from './ItemOddities'
 import { ItemRestsOn } from './ItemRestsOn'
 import { FIELD_KEYS, ITEM_TYPE_KEYS, itemRights, parseAcceptance, PRIORITY_KEYS, setInJira, setInJiraWords, shownEvents, sourceWords, taskOwned, type ItemChange } from './model'
@@ -58,6 +60,9 @@ export interface ItemScreenProps extends Omit<WorkItemViewProps, 'attachments' |
   run: ReactNode
   /** Opens the agent with the question for criteria; null: there is no agent for this person. */
   onPropose: (() => void) | null
+  /** The tests at each line of Done when (WRK-3). */
+  lineTests: LinesTests
+  onTick(line: WorkItemLine, isTicked: boolean): Promise<void>
   /** Opens the file picker of the attachments. */
   onAttach(): void
   /** Makes a ticket of the item in its tracker; null: there is nowhere to make one. */
@@ -285,9 +290,10 @@ export function ItemScreen(props: ItemScreenProps) {
                 <div className="flex min-h-7 items-center gap-2">
                   <SectionHeading id={`${uid}-done`}>{doneWhen.text.title}</SectionHeading>
                   {canChange && !doneWhen.isOpen && <Pen name={doneWhen.text.title} field="acceptance" onPress={doneWhen.open} />}
+                  {canChange && !doneWhen.isOpen && <DraftTheRest tests={props.lineTests} />}
                 </div>
                 {doneWhen.isOpen && canChange && <TextForm {...doneWhen} />}
-                <Criteria item={item} withOwn={!doneWhen.isOpen} />
+                <ItemLines item={item} orgSlug={orgSlug} projectKey={project.key} withOwn={!doneWhen.isOpen} tests={props.lineTests} onTick={canChange ? props.onTick : null} now={now} locale={locale} />
               </section>
             )}
             {!hasCriteria(item) && canChange && !doneWhen.isOpen && props.onPropose && (
@@ -398,33 +404,6 @@ export function ItemScreen(props: ItemScreenProps) {
         </div>
       </article>
     </ItemHeadingContext.Provider>
-  )
-}
-
-/** The lines that say when the item is done: its own, and those of the requirements it is for. */
-function Criteria({ item, withOwn }: { item: Pick<WorkItemDetail, 'description' | 'criteria'>; withOwn: boolean }) {
-  const { t } = useTranslation()
-  const own = withOwn ? item.description.acceptance : []
-  if (own.length + item.criteria.length === 0) return null
-  return (
-    <ul className="item-criteria" data-item-criteria={item.criteria.length + own.length}>
-      {own.map((line, i) => (
-        <li key={i} data-item-line={i + 1}>
-          <Circle aria-hidden="true" />
-          <CommentMarkdown body={line} mentionLabel={(name) => name} />
-        </li>
-      ))}
-      {item.criteria.map((criterion) => (
-        <li key={criterion.id} data-item-criterion={criterion.id}>
-          <Circle aria-hidden="true" />
-          <span className="item-criterion-id">{criterion.id}</span>
-          <div className="min-w-0 wrap-anywhere">
-            {criterion.text === null ? <span className="text-secondary">{t('specs.workItems.page.criterionGone')}</span> : <CommentMarkdown body={criterion.text} mentionLabel={(name) => name} />}
-            {criterion.alsoOn && <span className="block text-caption text-secondary" data-item-criterion-also="">{t('specs.workItems.page.criterionAlsoOn', { items: criterion.alsoOn.map((other) => other.key).join(', ') })}</span>}
-          </div>
-        </li>
-      ))}
-    </ul>
   )
 }
 
