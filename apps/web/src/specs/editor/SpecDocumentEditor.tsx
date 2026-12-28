@@ -131,6 +131,8 @@ export interface SpecDocumentEditorProps {
   specId: string | null
   /** `fileName`: what the document is called in a repository (`requirements.md`, `tech.md`); `<kind>.md` when absent. */
   document: { id: string; kind: SpecDocumentKind; lock: 'none' | 'approved'; title: string; fileName?: string; name?: string }
+  /** The title of the document's spec (`SpecDocumentContext`). */
+  specTitle?: string
   /** AGT-1: the agent drawer's chip for this document (the spec's title with the document's); the title when absent. */
   agentLabel?: string
   /** When the document's phase was approved (the locked banner). */
@@ -176,7 +178,7 @@ const SELECTION_TEXT_MAX = 20_000
 const NO_RIGHTS: readonly string[] = []
 
 export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
-  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, onUnsent, shared = false, guest = false, part = false, agentLabel, mentionPeople, projectEvents = false, bar, onFirstHeading, above, instead } = props
+  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, onUnsent, shared = false, guest = false, part = false, specTitle, agentLabel, mentionPeople, projectEvents = false, bar, onFirstHeading, above, instead } = props
   const { t, i18n } = useTranslation()
   const frame = useDocumentFrame()
   const isNew = useNewScreens()
@@ -327,6 +329,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     documentId: documentInfo.id,
     kind: documentInfo.kind,
     name: documentInfo.name ?? null,
+    title: documentInfo.title,
+    specTitle: specTitle ?? null,
     editor,
     selection,
     allowed,

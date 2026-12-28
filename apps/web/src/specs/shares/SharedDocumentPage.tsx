@@ -136,6 +136,7 @@ export default function SharedDocumentPage({ documentId, client = platform }: { 
             allowed={ready.allowed}
             specId={ready.specId}
             document={{ id: ready.documentId, kind: ready.kind, lock: ready.lock, title: ready.title, fileName: sharedFileName(ready), ...(ready.name ? { name: ready.name } : {}) }}
+            {...(ready.specTitle ? { specTitle: ready.specTitle } : {})}
             approvedAt={null}
             user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
             onRightsChanged={() => void load(true)}

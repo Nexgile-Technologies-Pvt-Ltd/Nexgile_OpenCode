@@ -1,0 +1,301 @@
+/* LIV-5: the review bar of the new screens, and what stands at the change that it shows. In rem, so that they grow with the text
+   size of the browser. */
+
+/* Under the text of a `DocumentFrame` it has a strip of its own, which nothing scrolls under. On a page without a frame it lies over
+   the end of the text: last in the column, held at the lower edge of the window. */
+.review-dock-area {
+  position: sticky;
+  z-index: 20;
+  inset-block-end: .75rem;
+  order: 1;
+  min-width: 0;
+  container: review-dock / inline-size;
+
+  .frame-foot .contents > & {
+    position: static;
+    padding: .25rem .75rem .625rem;
+    border: 0;
+  }
+}
+
+/* Dark in both themes (the class `dark` beside it): it speaks of the text above and is no part of it */
+.review-dock {
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: .375rem;
+  max-height: 60dvh;
+  padding: .5rem .625rem;
+  border: 1px solid var(--border-strong);
+  border-radius: .75rem;
+  overflow-y: auto;
+  background: var(--surface-floating);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-label-sm);
+  line-height: 1.4;
+  outline: none;
+
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -3px; }
+}
+
+.review-dock-row {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .375rem .625rem;
+}
+
+.review-dock-steps,
+.review-dock-all,
+.review-dock-end,
+.review-dock-documents {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: .375rem;
+}
+
+.review-dock-all { flex-wrap: wrap; }
+.review-dock-counter { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.review-dock-end { margin-inline-start: auto; }
+
+/* The line of the drawing, between what is done here and the way on; it goes with the line break */
+.review-dock-documents {
+  gap: .625rem;
+
+  @container review-dock (min-width: 40rem) {
+    &::before {
+      flex: none;
+      width: 1px;
+      height: 1.25rem;
+      margin-inline-end: .125rem;
+      background: var(--border-strong);
+      content: "";
+    }
+  }
+}
+
+.review-dock-place { flex: none; font-variant-numeric: tabular-nums; }
+
+.review-dock-words {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: .5rem;
+  overflow-wrap: anywhere;
+
+  & > svg { width: 1rem; height: 1rem; flex: none; }
+  &[data-dock-all-decided] > svg { color: var(--success-text); }
+}
+
+.review-dock-line {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: .375rem .75rem;
+  padding-block-end: .375rem;
+  border-block-end: 1px solid var(--border);
+
+  & > :first-child { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+  &[data-tone=bad] { color: var(--destructive-text); }
+}
+
+.review-dock-link {
+  flex: none;
+  border-radius: .25rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+
+  &:hover { color: var(--accent-text); }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+}
+
+.review-dock-button {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 1.875rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: .375rem;
+  padding: .25rem .6875rem;
+  border: 1px solid var(--border-control);
+  border-radius: .5rem;
+  background: transparent;
+  color: var(--text);
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+
+  & > svg { width: 1rem; height: 1rem; flex: none; }
+  &:hover { background: var(--fill-pressed); }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+  &[data-look=icon] {
+    width: 1.875rem;
+    padding: 0;
+    border-color: transparent;
+  }
+
+  &[data-look=main] {
+    border-color: var(--accent-solid);
+    background: var(--accent-solid);
+    color: var(--on-accent);
+
+    &:hover { background: color-mix(in srgb, var(--accent-solid) 88%, var(--on-accent)); }
+    & .text-accent { color: inherit; }
+  }
+
+  &[data-look=next] {
+    flex: 0 1 auto;
+    border-color: var(--text);
+    background: var(--text);
+    color: var(--surface-floating);
+
+    & > span { min-width: 0; overflow-wrap: anywhere; }
+    & .text-accent { color: inherit; }
+    & > svg:dir(rtl) { transform: scaleX(-1); }
+    &:hover { background: color-mix(in srgb, var(--text) 88%, var(--surface-floating)); }
+  }
+
+  &[aria-disabled=true] { cursor: default; }
+  &[aria-disabled=true]:not([aria-busy=true]) { opacity: .55; }
+  @media (pointer: coarse) {
+    min-height: 2.75rem;
+    &[data-look=icon] { width: 2.75rem; }
+  }
+  @media (forced-colors: active) { border-color: ButtonText; }
+}
+
+/* On a phone the way through this document is one line, and the way to the next one another */
+@container review-dock (max-width: 26rem) {
+  .review-dock-row { gap: .375rem; }
+  .review-dock-steps { flex: 1 0 auto; }
+  .review-dock-end:has(.review-dock-documents) { width: 100%; }
+  .review-dock-documents { flex: 1; justify-content: space-between; }
+}
+
+/* A low window, such as one of a laptop at 200 %: one line, so that the change and its card fit above it. The button that leads to the
+   next document stands for the place among them. */
+@media (max-height: 30rem) {
+  .review-dock-area { .frame-foot .contents > & { padding: .125rem .375rem .375rem; } }
+  .review-dock { padding: .25rem .375rem; }
+  .review-dock-row { gap: .25rem .375rem; }
+  .review-dock-place { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .review-dock-steps, .review-dock-all, .review-dock-documents { gap: .25rem; }
+  .review-dock-button { padding-inline: .5rem; }
+}
+
+/* ── at the change ───────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+/* One frame around the paragraph and the card below it. It is drawn outside of both, so the words stay where they were; each part
+   leaves out the edge where the two meet. */
+.spec-editor .spec-editor-content .spec-change-framed {
+  margin-block-end: 0;
+  border-radius: .5rem .5rem 0 0;
+  outline: 2px solid var(--accent-solid);
+  outline-offset: .375rem;
+  clip-path: inset(-100vmax -100vmax 0);
+}
+
+.spec-editor .spec-editor-content .spec-change-card {
+  position: relative;
+  box-sizing: border-box;
+  margin: .375rem 0 .75rem;
+  padding: .5rem;
+  border: 2px solid var(--accent-solid);
+  border-radius: .5rem;
+  background: var(--background);
+  color: var(--text-secondary);
+  cursor: default;
+  font-family: var(--font-sans);
+  font-size: var(--fs-label-sm);
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: start;
+  white-space: normal;
+  container: change-card / inline-size;
+
+  &:empty { display: none; }
+
+  .spec-change-framed + & {
+    margin-block: 0 1rem;
+    padding: .25rem 0 0;
+    border: 0;
+    border-radius: 0 0 .5rem .5rem;
+    outline: 2px solid var(--accent-solid);
+    outline-offset: .375rem;
+    clip-path: inset(0 -100vmax -100vmax);
+  }
+}
+
+.change-card {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .375rem .75rem;
+  border-radius: .25rem;
+  outline: none;
+
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+}
+
+.change-card-words { min-width: min(100%, 12rem); flex: 1; overflow-wrap: anywhere; }
+
+.change-card-link {
+  border-radius: .25rem;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+
+  &:hover { color: var(--accent-text); }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+}
+
+.change-card-acts {
+  display: flex;
+  flex: none;
+  gap: .5rem;
+  margin-inline-start: auto;
+}
+
+.change-card-button {
+  display: inline-flex;
+  min-height: 1.75rem;
+  align-items: center;
+  gap: .375rem;
+  padding: .1875rem .625rem;
+  border: 1px solid var(--border-control);
+  border-radius: .5rem;
+  background: var(--background);
+  color: var(--destructive-text);
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover { background: var(--fill-pressed); }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+  &[data-change-decision=accept] {
+    border-color: var(--accent-solid);
+    background: var(--accent-solid);
+    color: var(--on-accent);
+
+    &:hover { background: color-mix(in srgb, var(--accent-solid) 88%, var(--foreground)); }
+    & .text-accent { color: inherit; }
+  }
+
+  &[aria-disabled=true] { cursor: default; }
+  &[aria-disabled=true]:not([aria-busy=true]) { opacity: .55; }
+  @media (pointer: coarse) { min-height: 2.75rem; padding-inline: 1rem; }
+}
+
+@media print {
+  .review-dock-area,
+  .spec-change-card { display: none !important; }
+
+  .spec-editor .spec-editor-content .spec-change-framed { outline: none; clip-path: none; }
+}
