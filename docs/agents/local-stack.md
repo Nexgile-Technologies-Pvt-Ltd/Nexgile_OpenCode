@@ -16,7 +16,7 @@ With `--telemetry` the Runtime also sends its traces, numbers and log to a Grafa
 | --- | --- | --- |
 | Runtime | http://127.0.0.1:4150 | `apps/agent-runtime`, the real program ([runtime.md](runtime.md)). `/health/ready` says whether it works, `/api/v1` is its API |
 | Made-up business systems | http://127.0.0.1:4151 | `infra/dev/fake-business.ts`. `/_dev` says what is there. https://localhost:4157 is the same over TLS, for whoever shows [a client certificate](#yardly-the-system-of-a-freight-company) |
-| Scripted model | http://127.0.0.1:4152/v1 | `infra/dev/fake-llm.ts`: speaks like the API of OpenAI, takes no key, plays the agents of two examples, and answers what a test tells it |
+| Scripted model | http://127.0.0.1:4152/v1 | `infra/dev/fake-llm.ts`: speaks like the API of OpenAI, takes no key, plays the agents of four examples, and answers what a test tells it |
 | Sign-in | http://127.0.0.1:4153 | The development sign-in of the cloud stack (`apps/platform-api/scripts/dev-oidc.ts`): a page that lists the test people, without a password |
 | Made-up outside services | http://127.0.0.1:4154 | `infra/dev/fake-apps.ts`: chat platforms, sign-ins for apps, mail, calendars, files and an agent of another company, all made up ([made-up-apps.md](made-up-apps.md)). `/_dev` is a page |
 | Made-up MCP servers | http://127.0.0.1:4156/servers | `infra/dev/fake-oauth-mcp.ts`: servers with tools, texts and prompts, one for each way to sign in. The address lists them, with what to enter. With `--features=mcp,settings` an administrator of `finance` adds them on the page **Connections** ([mcp.md](mcp.md#add-a-server-on-the-page)) |
@@ -61,7 +61,7 @@ At each start the command writes the Runtime's settings to `infra/.data/agents-r
 
 | Area | administrator | operator | builder | approver | auditor | Other roles |
 | --- | --- | --- | --- | --- | --- | --- |
-| `finance` | `owner@acme.test`, `admin@acme.test` | `admin@acme.test` | `editor@acme.test` | `owner@acme.test`, `admin@acme.test` | `viewer@acme.test` | `finance-lead`: `owner@acme.test`. `finance-head`: `admin@acme.test`. `employee`: everybody except `admin@acme.test`. `member@acme.test` has only this one |
+| `finance` | `owner@acme.test`, `admin@acme.test` | `admin@acme.test` | `editor@acme.test` | `owner@acme.test`, `admin@acme.test` | `viewer@acme.test` | `finance-lead`: `owner@acme.test`. `finance-head`: `admin@acme.test`. `shipping-lead`: `owner@acme.test`. `shipping-head`: `admin@acme.test`. `employee`: everybody except `admin@acme.test`. `member@acme.test` has only this one |
 | `support` | `owner@globex.test` | `owner@globex.test` | `member@globex.test` | `owner@globex.test` | `viewer@globex.test` | none |
 
 To sign in, open the console at http://127.0.0.1:5182 and pick a person. The Runtime sends the browser to the sign-in page on port 4153 and takes the person back with the roles of the table. The console's address is the `address` of the Runtime's settings, so links in emails lead there, and a change that a page of another address sends is refused. A person of one area gets 404 for the other area. The settings name the client of the sign-in as that one prints it at its start, and its secret reaches the Runtime through the environment of its process, not through the file.
@@ -77,6 +77,23 @@ bun packages/adk/src/cli/main.ts sign packages/agent-runtime/examples/helpdesk -
 ```
 
 Ten seconds later it is installed. Sign in to the Console as Adam Admin and activate it under **Agents** of the area Finance. Then ask as Mia Member: "Is inv-1001 paid, and how long can the lamp go back?", "And the other one, inv-1002?", "Please pay inv-1001 back, it came broken".
+
+## An agent that asks the agent of another company
+
+`packages/agent-spec/fixtures/v1/parcels` asks the made-up freight agent where a parcel is, and has a delivery moved to another day after a person has said yes ([other-agents.md](other-agents.md)). The scripted model plays it.
+
+```sh
+bun run agents:dev --detach --features=a2a,connections,settings,files
+bun packages/adk/src/cli/main.ts sign packages/agent-spec/fixtures/v1/parcels --released-by person:mia@acme.test \
+  --key-file infra/.data/agents-releases.pem --out infra/.data/agents-releases/finance/parcels.tar.gz
+```
+
+1. Sign in to the Console as Adam Admin, open **Connections**, then **Agents of other platforms**, and press **Add an agent**. Its address is `http://127.0.0.1:4154/freight.partner.test`.
+2. Turn on **Find a shipment**, which only reads, and **Change a delivery day**. The client ID is `nexgile-runtime`; `http://127.0.0.1:4154/_dev` names the made-up secret. Call the connection `freight`, because the package calls it so.
+3. Activate the release under **Releases**, and start a run under **Starts**: "Where is my parcel?" with the number 88213. The freight agent asks for the number, ours gives it, and the answer comes with the delivery note.
+4. "Please deliver it on 2027-01-15." waits for Olivia Owner in the inbox.
+
+What the freight agent does next, such as needing days or asking for a password, is told to it with [its commands](made-up-apps.md#a2a-the-agent-of-another-company-and-an-assistant-that-asks-ours).
 
 ## The made-up business systems
 

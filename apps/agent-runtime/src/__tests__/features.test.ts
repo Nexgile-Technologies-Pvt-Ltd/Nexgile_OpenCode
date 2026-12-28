@@ -82,6 +82,13 @@ test('BigQuery needs no secret where the machine signs in, and one for a key fil
   expect(problemOf(connection(', sign_in: key'))).toContain('connections.shop.secret')
 })
 
+test('an agent of another platform needs its own switch', () => {
+  const connection = (more = '') => `connections: { freight: { kind: a2a, settings: { url: https://freight.acme.test, sign_in: bearer, skills: { find-shipment: reads } }, secret: { env: NEXGILE_SHOP_PASSWORD } } }${more}`
+  const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.freight.kind`
+  for (const features of ['', '\n    features: [connections, mcp]']) expect(problemOf(connection(features))).toBe(`${field} (${LINE}): is an agent of another platform, and those are off in this area. Write "features: [a2a]" beside "connections" to switch them on`)
+  expect(read(connection('\n    features: [a2a]')).areas[0]!.connections).toMatchObject([{ name: 'freight', kind: 'a2a' }])
+})
+
 test('a new way to sign in over HTTP needs the switch too, and the ways that were there before need none', () => {
   const connection = (settings: string, more = '') => `connections: { dock: { kind: http, settings: { url: https://dock.acme.test/api, ${settings} }${settings.includes('machine') ? '' : ', secret: { env: NEXGILE_SHOP_PASSWORD }'} } }${more}`
   const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.dock.settings`

@@ -334,6 +334,8 @@ areas:
       # the roles that the examples ask for
       finance-lead: { people: [owner@acme.test] }
       finance-head: { people: [admin@acme.test] }
+      shipping-lead: { people: [owner@acme.test] }
+      shipping-head: { people: [admin@acme.test] }
       # member@acme.test has no other one, as nearly everybody in a company, and so lands on the pages for employees
       employee: { people: [owner@acme.test, editor@acme.test, member@acme.test, viewer@acme.test] }
   support:

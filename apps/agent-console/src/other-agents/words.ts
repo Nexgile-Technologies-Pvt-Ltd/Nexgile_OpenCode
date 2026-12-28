@@ -34,8 +34,8 @@ export function withSkill(skills: Skills, id: string, way: SkillWay | null): Ski
   return Object.fromEntries(way === null ? rest : [...rest, [id, way]])
 }
 
-/** In place of these a sign goes out: whoever has the settings of the target picture hides these two. */
-export const NAMES_AND_ADDRESSES = ['name', 'address'] as const
+/** What "names and addresses" are. An email address often holds the name of whoever has it. */
+export const NAMES_AND_ADDRESSES = ['name', 'address', 'email'] as const
 export type Told = 'same' | 'names' | 'chosen'
 export const toldIn = (hidden: readonly string[]): Told =>
   hidden.length === 0 ? 'same' : hidden.length === NAMES_AND_ADDRESSES.length && NAMES_AND_ADDRESSES.every((one) => hidden.includes(one)) ? 'names' : 'chosen'
