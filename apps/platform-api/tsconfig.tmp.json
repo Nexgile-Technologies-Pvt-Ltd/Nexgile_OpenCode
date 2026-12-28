@@ -1,1 +1,0 @@
-{"extends": "./tsconfig.json", "include": [], "files": ["src/studio/tries/__tests__/real-chats.integration.ts", "src/studio/tries/__tests__/try-chats.integration.ts"], "compilerOptions": {"noEmit": true}}

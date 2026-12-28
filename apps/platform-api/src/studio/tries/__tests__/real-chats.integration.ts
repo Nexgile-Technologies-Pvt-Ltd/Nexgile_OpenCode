@@ -14,6 +14,7 @@ import { helpdeskFiles, HelpdeskWorld, type Says } from '../../../../../agent-ru
 import { createInstallation, type TestInstallation } from '../../../../../agent-runtime/src/__tests__/test-program.ts'
 import { until } from '../../../../../agent-runtime/src/__tests__/test-runs.ts'
 import { startBenchWorld } from '../../../../../agent-runtime/src/package-tests/__tests__/bench-world.ts'
+import type { ToolCall } from '../../../../../agent-runtime/src/package-tests/__tests__/scripted-model.ts'
 import type { Program } from '../../../../../agent-runtime/src/program.ts'
 import { readStudioCommand, studioCommand } from '../../../../../agent-runtime/src/studio-command.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
@@ -207,7 +208,7 @@ interface MakesTests {
 test('a test that the page makes of a conversation passes at once, and fails when the sentence that matters is taken out of the instructions', async () => {
   const [RULES, REFUND] = ['A customer sends a lamp back. What are the rules?', 'Please pay INV-1 back.']
   const MATTERS = 'Say where each fact stands.'
-  const says = (said: string, answers: readonly string[], isTold: boolean) => {
+  const says = (said: string, answers: readonly string[], isTold: boolean): string | ToolCall => {
     const of = isTold ? ` ${/\[source \d+\]/.exec(answers.join('\n'))?.[0]}` : ''
     if (said.includes(RULES)) return answers.length === 0 ? { tool: 'find-rules', input: { question: 'How long can a lamp be returned?' } } : `It can go back within 30 days.${of}`
     if (answers.length === 0) return { tool: 'get-invoice', input: { invoiceId: 'INV-1' } }

@@ -5,7 +5,7 @@ import type { StudioTry, StudioTryChat, StudioTryLook } from '@nexgile/platform-
 import { IDS } from '../../../../shell/__tests__/fake-fetch'
 import type { StudioClient } from '../../../home-store'
 import { look, result, step } from '../../__tests__/made-up'
-import { ChatStore } from '../chat-store'
+import { ChatStore, type TabChannel } from '../chat-store'
 import { answerIn } from '../talk'
 import { asked, CHAT, chatOf, id, talk } from './made-up'
 
@@ -21,7 +21,7 @@ const stops: (() => void)[] = []
 afterEach(() => { for (const stop of stops.splice(0)) stop() })
 
 /** Each question for a conversation or a try gets the next of its answers, and then the last one again. The clock stands until `go`. */
-function setUp(answers: Record<string, ReadonlyArray<StudioTryChat | StudioTryLook | Error>>) {
+function setUp(answers: Record<string, ReadonlyArray<StudioTryChat | StudioTryLook | Error>>, channel?: (name: string) => TabChannel) {
   const calls: string[] = []
   const pauses: Array<() => void> = []
   const left = new Map(Object.entries(answers).map(([of, all]) => [of, [...all]]))
@@ -37,7 +37,7 @@ function setUp(answers: Record<string, ReadonlyArray<StudioTryChat | StudioTryLo
     },
   } as unknown as StudioClient
   const store = new ChatStore({
-    client, params: { orgId: IDS.acme, projectId: IDS.beta }, now: () => 5, isHidden: () => false,
+    client, params: { orgId: IDS.acme, projectId: IDS.beta }, ...(channel && { channel }), now: () => 5, isHidden: () => false,
     pause: (_, signal) => new Promise((resolve) => { pauses.push(resolve); signal.addEventListener('abort', () => resolve(), { once: true }) }),
   }, CHAT)
   let heard = 0
@@ -160,6 +160,37 @@ describe('a message of this page', () => {
     await settled()
     expect(now().chat!.turns.map(({ text }) => text)).toEqual(['Hello', 'And now?'])
     expect(texts()).toEqual([['done: Good morning.'], ['running: -']])
+  })
+})
+
+describe('two tabs with one conversation', () => {
+  /** What one tab says, the others hear, as with a `BroadcastChannel`. */
+  const tabs = () => {
+    const open = new Set<TabChannel & { of: string }>()
+    return { open, channel: (of: string): TabChannel => {
+      const own: TabChannel & { of: string } = {
+        of, onmessage: null, close: () => void open.delete(own),
+        postMessage: (data: unknown) => { for (const one of open) if (one !== own && one.of === of) one.onmessage?.call(one as BroadcastChannel, { data } as MessageEvent) },
+      }
+      open.add(own)
+      return own
+    } }
+  }
+  test('a message that one of them sends is read by the other at once', async () => {
+    const { open, channel } = tabs()
+    const first = chatOf([{ turn: 1, text: 'Hello', tries: [inChat(asked(1), 'Good morning.')] }])
+    const second = chatOf([{ turn: 1, text: 'Hello', tries: [inChat(asked(1), 'Good morning.')] }, { turn: 2, text: 'And now?', tries: [{ try: asked(2, 2, RUNS), look: null }] }])
+    const [one, two] = [setUp({ chat: [first] }, channel), setUp({ chat: [first, second] }, channel)]
+    const leave = one.start()
+    two.start()
+    await settled()
+    one.store.sent([asked(2, 2, RUNS)], { text: 'And now?', files: [], roles: ['employee'], version: 3 })
+    await settled()
+    expect(two.now().chat!.turns.map(({ text }) => text)).toEqual(['Hello', 'And now?'])
+    // the one that sent it asks for the answer alone, and one that is closed hears nothing any more
+    expect(one.calls).toEqual(['chat chat', 'look 2'])
+    leave()
+    expect(open.size).toBe(1)
   })
 })
 

@@ -11,6 +11,7 @@
  */
 import type { Browser, Page } from '@playwright/test'
 import { TRY_TOLD } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_TRY_LIMITS } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signedInRequestContext, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -32,7 +33,7 @@ test.afterEach(async ({ page, org }) => {
 })
 
 const CHAT_AREA = [REAL_AREA, tryArea({ chat: true })]
-const connect = (page: Page, org: StudioOrg, areas: object[] = CHAT_AREA) => TryRuntime.connect(page.request, org, 'Berlin', { areas })
+const connect = (page: Page, org: StudioOrg, areas: object[] = CHAT_AREA) => TryRuntime.connect(page.request, org, 'Berlin', { areas, link: 6 })
 const helpdesk = (page: Page, org: StudioOrg, files: TextFile[] = example('helpdesk')) => makeProject(page.request, org, 'Help desk', files)
 
 const box = (page: Page) => page.locator('[data-chat-text]')
@@ -187,10 +188,20 @@ test('a change in the project is in the next message, also when somebody else ma
   const project = await helpdesk(page, org)
   const runtime = await connect(page, org)
   await page.goto(triesPath(org, project, { chat: 'new' }))
+  // from the press to the first word, through Studio's server and a Runtime that asks it every 100 ms
+  const pressed = Date.now()
   await send(page, 'Hello')
   const [first] = await runtime.take()
+  await runtime.tell(first!.id, { steps: [words('Good')] })
+  await expect(lastAnswer(page)).toContainText('Good')
+  const tookMs = Date.now() - pressed
+  test.info().annotations.push({ type: 'first word after, ms', description: String(tookMs) })
+  expect(tookMs).toBeLessThan(2_000)
   await answers(runtime, first!, 'Good morning.')
   await expect(lastAnswer(page)).toContainText('Good morning.')
+  // on a low screen the title has its room too
+  await page.setViewportSize({ width: 1280, height: 600 })
+  expect((await page.locator('[data-chat-title]').boundingBox())!.height).toBeGreaterThan(14)
   await box(page).fill('What is your name?')
 
   const agent = example('helpdesk').find(({ path }) => path === 'agents/refunds.yaml')!
@@ -210,6 +221,19 @@ test('a change in the project is in the next message, also when somebody else ma
   await expect(page.locator('[data-version-from="2"]')).toHaveText('Version 2 from here on')
   await answers(runtime, second!, 'I am called Lampe.')
   await expect(lastAnswer(page)).toContainText('I am called Lampe.')
+
+  // the same conversation in a second tab: it hears of the next message at once, and a stop there ends it here
+  const other = await page.context().newPage()
+  await other.goto(page.url())
+  await expect(lastAnswer(other)).toContainText('I am called Lampe.')
+  await send(page, 'Tell me more.')
+  const [third] = await runtime.take()
+  await runtime.tell(third!.id, { steps: [words('Once upon')] })
+  await expect(lastAnswer(other)).toContainText('Once upon', { timeout: 3_000 })
+  await other.locator('[data-chat-stop]').click()
+  await expect(lastAnswer(page).locator('[data-answer-stopped]')).toBeVisible({ timeout: 3_000 })
+  await expect(lastAnswer(other)).toContainText('Once upon')
+  await other.close()
 })
 
 test('whoever tries it says yes and no for everybody', async ({ page, org }) => {
@@ -376,8 +400,10 @@ test('another model or another person begins a new conversation, and the one bef
   await expect(page.locator('[data-chat-choice="role"]')).toHaveValue('employee')
 })
 
-test('two people, a viewer and somebody of another organisation', async ({ page, org, browser, addMember }) => {
+test('two people, a viewer and somebody of another organisation', async ({ page, org, browser, addMember, consoleGuard }) => {
   test.slow()
+  // the conversation went on without this page
+  consoleGuard.allow(/409 \(Conflict\)/)
   await addMember(org, 'viewer@acme.test', 'viewer')
   await addMember(org, 'editor@acme.test', 'editor')
   const project = await helpdesk(page, org)
@@ -447,22 +473,23 @@ test('the conversations so far: the newest first, found by their first message, 
   await expect(page.locator('[data-chat-title]')).toBeFocused()
 
   // 1,000 of them come in parts
+  const PAGE = STUDIO_TRY_LIMITS.chats
   const { chats: [one] } = await platformClient(page.request).call('studio.tries.chats', { params: { orgId: org.id, projectId: project.id }, query: {} })
   const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
   const many = Array.from({ length: 1_000 }, (_, n) => ({ ...one!, id: id(n), last: id(n), title: `Question ${n} ${'with many words '.repeat(5)}` }))
   await page.route('**/tries/chats?**', async (route) => {
     const before = new URL(route.request().url()).searchParams.get('before')
     const from = before === null ? 0 : many.findIndex(({ last }) => last === before) + 1
-    await route.fulfill({ json: { chats: many.slice(from, from + 50), more: from + 50 < many.length } })
+    await route.fulfill({ json: { chats: many.slice(from, from + PAGE), more: from + PAGE < many.length } })
   })
-  await page.route('**/tries/chats', (route) => route.fulfill({ json: { chats: many.slice(0, 50), more: true } }))
+  await page.route('**/tries/chats', (route) => route.fulfill({ json: { chats: many.slice(0, PAGE), more: true } }))
   const began = Date.now()
   await page.goto(triesPath(org, project, { chat: 'new' }))
-  await expect(lines).toHaveCount(50)
-  test.info().annotations.push({ type: 'opened with 50 of 1,000 lines, ms', description: String(Date.now() - began) })
-  for (let count = 100; count <= 1_000; count += 50) {
+  await expect(lines).toHaveCount(PAGE)
+  test.info().annotations.push({ type: 'opened with 30 of 1,000 lines, ms', description: String(Date.now() - began) })
+  for (let count = 2 * PAGE; count < 1_000 + PAGE; count += PAGE) {
     await page.locator('[data-more-chats]').click()
-    await expect(lines).toHaveCount(count)
+    await expect(lines).toHaveCount(Math.min(count, 1_000))
   }
   await expect(page.locator('[data-more-chats]')).toHaveCount(0)
   const typed = Date.now()
@@ -492,7 +519,7 @@ test('on a phone one model shows at a time, the keyboard reaches everything, and
     await expectAccessible(page)
     await shot(page, `phone-${width}`)
   }
-  await page.locator('[data-chat-columns]').locator('..').getByText('small', { exact: false }).first().click()
+  await page.locator('[data-segments="chat-column"] [data-segment="1"]').click()
   await expect(column(page, 'small')).toBeVisible()
   await expect(column(page)).toBeHidden()
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -516,6 +543,18 @@ test('on a phone one model shows at a time, the keyboard reaches everything, and
   // another page and back: the conversation is there
   await page.goto(triesPath(org, project))
   await page.goBack()
+  await expect(column(page).locator('[data-chat-turn]')).toHaveCount(2)
+  // the list, a conversation of it, back to its line and forward to its title: the focus is where the person goes on
+  await page.locator('[data-all-chats]').focus()
+  await page.keyboard.press('Enter')
+  const line = page.locator('[data-chat-line] a')
+  await line.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-chat-title]')).toBeFocused()
+  await page.goBack()
+  await expect(line).toBeFocused()
+  await page.goForward()
+  await expect(page.locator('[data-chat-title]')).toBeFocused()
   await expect(column(page).locator('[data-chat-turn]')).toHaveCount(2)
   // an empty message is none
   await page.goto(triesPath(org, project, { chat: 'new' }))

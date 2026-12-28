@@ -328,7 +328,7 @@ describe('reading', () => {
     await program.news()
     const what = { do: 'decide', ask: 'approval-1', answer: 'yes', reason: null }
     expect((await w.call(editor, 'POST', tries(`/${first!.id}/say`), { what })).status).toBe(201)
-    expect((await read(first!.id)).turns[0]!.tries[0]!.look!.said).toMatchObject([{ number: 1, what, by: { id: editor.id ?? expect.any(String) } }])
+    expect((await read(first!.id)).turns[0]!.tries[0]!.look!.said).toMatchObject([{ number: 1, what, by: { id: editor.userId } }])
     expect((await w.call(editor, 'POST', tries(`/${first!.id}/stop`))).body.state).toBe('stopped')
     expect((await read(first!.id)).turns[0]!.tries[0]).toMatchObject({ try: { state: 'stopped' }, look: { result: null, failure: null } })
     // and the conversation goes on

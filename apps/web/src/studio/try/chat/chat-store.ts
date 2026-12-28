@@ -1,6 +1,7 @@
 /**
  * One conversation as the page sees it (CHT-6): it is read once with all that was said, and each answer that is not over is then followed as a try of
- * its own, a few times a second, so that its words come as they are written. What others write shows when the conversation is read again.
+ * its own, a few times a second, so that its words come as they are written. What is sent in another tab of the same browser shows at once, and what others
+ * write when the conversation is read again.
  */
 import type { StudioTry, StudioTryChat } from '@nexgile/platform-client'
 import type { StudioClient } from '../../home-store'
@@ -15,7 +16,11 @@ export interface ChatSnapshot {
 export interface ChatStoreDeps extends Pick<TryStoreDeps, 'now' | 'pause' | 'isHidden'> {
   client: StudioClient
   params: { orgId: string; projectId: string }
+  /** Between the tabs of this browser. */
+  channel?(name: string): TabChannel
 }
+/** The part of a `BroadcastChannel` that a conversation needs. */
+export type TabChannel = Pick<BroadcastChannel, 'postMessage' | 'close' | 'onmessage'>
 
 /** Words that come three times a second read as if somebody wrote them. */
 const EVERY_MS = 330
@@ -35,6 +40,7 @@ export class ChatStore {
   private readonly followed = new Map<string, { store: TryStore; leave(): void }>()
   private isShown = 0
   private reading: AbortController | null = null
+  private tabs: TabChannel | null = null
 
   constructor(private readonly deps: ChatStoreDeps, readonly id: string) {}
 
@@ -46,13 +52,21 @@ export class ChatStore {
 
   /** For as long as somebody looks at it. */
   start(): () => void {
-    this.isShown++
+    if (this.isShown++ === 0 && this.deps.channel) {
+      this.tabs = this.deps.channel(`studio-chat:${this.id}`)
+      this.tabs.onmessage = () => {
+        // an answer that is on its way does not know the message yet
+        this.forget()
+        this.read()
+      }
+    }
     this.read()
     this.follow()
     return () => {
       if (--this.isShown > 0) return
-      this.reading?.abort()
-      this.reading = null
+      this.tabs?.close()
+      this.tabs = null
+      this.forget()
       for (const id of [...this.followed.keys()]) this.leave(id)
     }
   }
@@ -71,8 +85,7 @@ export class ChatStore {
   /** A message that this page has sent. An answer that is on its way does not know it, so it is asked for again. */
   sent(tries: readonly StudioTry[], { text, files, roles, version }: Pick<SentTurn, 'text' | 'files'> & { roles: readonly string[]; version: number }): void {
     const [first] = tries
-    this.reading?.abort()
-    this.reading = null
+    this.forget()
     const before = this.chat
     const turns = [...(before?.turns ?? []).filter(({ group }) => group !== first!.group), { group: first!.group, turn: first!.chat!.turn, text, files, tries }]
     this.chat = before
@@ -80,6 +93,12 @@ export class ChatStore {
       : { id: this.id, agent: first!.start.id, runtime: first!.runtime, area: first!.area, models: tries.map(({ model }) => model), roles, turns, newestVersion: version }
     this.follow()
     this.publish(null)
+    this.tabs?.postMessage('said')
+  }
+
+  private forget(): void {
+    this.reading?.abort()
+    this.reading = null
   }
 
   /** Asks at once how far an answer is, for example after the person said something to it. */

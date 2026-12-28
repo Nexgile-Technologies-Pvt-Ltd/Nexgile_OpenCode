@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { readOut } from '@nexgile/agent-spec/answer-text'
 import type { ReadResult } from '@nexgile/agent-spec/files'
 import { STUDIO_TRY_LIMITS, type StudioNewTry, type StudioRuntime, type StudioTry, type StudioTryMessageFile } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, SecondaryButton } from '../../../pages/page-parts'
 import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
 import { reasonOf } from '../../../shell/errors'
@@ -85,6 +86,7 @@ function useWritten(projectId: string, chatId: string): [Written, (next: Partial
 }
 
 const REFRESH_MS = 15_000
+const channel = (name: string) => new BroadcastChannel(name)
 const EMPTY: ChatSnapshot = { chat: null, error: null }
 const none = () => EMPTY
 const never = () => () => {}
@@ -106,13 +108,18 @@ export function ChatPage({ client, params, orgSlug, chatId, read, version, mayEd
 
   const stores = useMemo(() => new Map<string, ChatStore>(), [client, params]) // eslint-disable-line react-hooks/exhaustive-deps -- another project has others
   const storeOf = useCallback((id: string) => {
-    const known = stores.get(id) ?? new ChatStore({ client, params }, id)
+    const known = stores.get(id) ?? new ChatStore({ client, params, channel }, id)
     stores.set(id, known)
     return known
   }, [stores, client, params])
   const store = isNew ? null : storeOf(chatId)
   const { chat, error } = useSyncExternalStore(store?.subscribe ?? never, store?.getSnapshot ?? none, store?.getSnapshot ?? none)
   useEffect(() => store?.start(), [store])
+  useEffect(() => {
+    const again = () => { if (document.visibilityState === 'visible') store?.read() }
+    document.addEventListener('visibilitychange', again)
+    return () => document.removeEventListener('visibilitychange', again)
+  }, [store])
   const askRuntimes = useCallback((signal: AbortSignal) => client.call('studio.runtimes.list', { params: { orgId: params.orgId } }, { signal }), [client, params])
   const runtimes = useKept(mayEdit ? askRuntimes : null)
   usePeriodicRefresh(() => {
@@ -135,6 +142,12 @@ export function ChatPage({ client, params, orgSlug, chatId, read, version, mayEd
   const agentTitle = (id: string) => (Object.hasOwn(model.agents, id) ? model.agents[id]!.title : id)
 
   const isReady = isNew ? !mayEdit || runtimes.value !== null : chat !== null
+  // "Forward" from the list to a conversation: the page stays, and the link that had the focus is gone with the list
+  const shownChat = useRef(chatId)
+  useEffect(() => {
+    if (shownChat.current !== chatId && isFocusLost()) onMove()
+    shownChat.current = chatId
+  }, [chatId, onMove])
   useEffect(() => { if (isReady) onArrived() }, [isReady, chatId, onArrived])
   const title = isNew ? null : chat ? (chat.turns[0]!.text.replace(/\s+/g, ' ').trim().slice(0, STUDIO_TRY_LIMITS.chatTitle) || t('studio.try.chat.list.onlyFile')) : undefined
   useNameInTitle(title === null ? t('studio.try.chat.new') : title === undefined && error !== null ? null : title)
@@ -249,7 +262,7 @@ export function ChatPage({ client, params, orgSlug, chatId, read, version, mayEd
         {mayEdit && isNew && talkers.length === 0 && <NobodyTalks agents={Object.values(model.agents)} pathOf={(id) => studioProjectPath(orgSlug, params.projectId, 'code', { file: `agents/${id}.yaml` })} />}
         {mayEdit && isNew && runtimes.value && places.length === 0 && (ready.length === 0 ? <NoArea notReady={notReady} before={null} orgSlug={orgSlug} mayManage={mayManageRuntimes} /> : <NobodyThere ready={ready} />)}
         {!isNew && !chat && (error === null ? <Reading text={t('studio.try.chat.opening')} /> : <Problem error={error} onRetry={store!.read} />)}
-        <h2 ref={heading} tabIndex={-1} dir="auto" className={`min-w-0 font-semibold outline-none wrap-anywhere ${isNew ? (mayTalk ? 'text-label-lg' : 'sr-only') : 'line-clamp-2'}`} data-chat-title="">
+        <h2 ref={heading} tabIndex={-1} dir="auto" className={`min-w-0 shrink-0 font-semibold outline-none wrap-anywhere ${isNew ? (mayTalk ? 'text-label-lg' : 'sr-only') : 'line-clamp-2'}`} data-chat-title="">
           {isNew ? (talker ? t('studio.try.chat.with', { agent: talker.title }) : t('studio.try.chat.new')) : (title ?? '')}
         </h2>
         <SaidHere>
@@ -283,7 +296,7 @@ export function ChatPage({ client, params, orgSlug, chatId, read, version, mayEd
         {mayTalk && (
           <div className="sticky bottom-0 z-10 -mx-4 flex min-w-0 flex-col gap-2 bg-background px-4 pt-1 pb-2 sm:-mx-8 sm:px-8 min-[70rem]:static min-[70rem]:mx-0 min-[70rem]:px-0 min-[70rem]:pb-0" data-chat-below="">
             {talker && inTheWay === null && (
-              <div className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm" role="group" aria-label={t('studio.try.chat.proposals')}>
+              <div className={`min-w-0 flex-wrap items-center gap-2 text-label-sm sm:flex ${isNew ? 'flex' : 'hidden'}`} role="group" aria-label={t('studio.try.chat.proposals')}>
                 <span aria-hidden="true" className="text-secondary">{t('studio.try.chat.proposals')}</span>
                 {proposalsFor(talker, t('studio.try.chat.escape')).map((one) => (
                   <button key={one} type="button" disabled={isOnItsWay} onClick={() => propose(one)} dir="auto" className={`min-h-7 max-w-full min-w-0 rounded-full border border-border bg-background px-3 py-0.5 text-start font-medium wrap-anywhere hover:border-accent hover:bg-fill-hover disabled:opacity-50 pointer-coarse:min-h-9 ${FOCUS}`} data-proposal="">{one}</button>
