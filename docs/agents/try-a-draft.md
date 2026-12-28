@@ -87,6 +87,7 @@ when `studio.gaps.cht` is on for your organisation.
 5. **See what it was told.** "Show everything the model reads" has the instructions, all messages and the tools of the last call, as the model got them, after the [content checks](content-checks.md).
 6. **Say yes and no for everybody.** An approval or a question stands under the answer. What is booked is booked in the systems for tests.
 7. **Stop** ends an answer at once. What was written until then stays, and the agent knows at the next message that it was stopped.
+   What the model wrote until the stop is paid for: its price appears a moment later.
 
 **A change is in the next message.** Save the project, also from another tab or by somebody else: the page says that there is a new version, and one press goes on with it in the same
 conversation. A line shows from which message on. Another agent, area, role or model begins a new conversation, because whoever joins has not heard what was said.

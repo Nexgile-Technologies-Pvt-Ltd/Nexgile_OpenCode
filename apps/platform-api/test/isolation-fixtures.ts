@@ -4484,7 +4484,7 @@ function studioRuntimeFixture(body?: unknown): IsolationFixture {
 }
 
 /** STU-10: a fixture of a route about a try of a project of A, which a Runtime of A works on. Its encrypted parts are not readable, for nobody. */
-function studioTryFixture(request: { ofProject?: true; body?: unknown } = {}): IsolationFixture {
+function studioTryFixture(request: { ofProject?: true; isChat?: true; body?: unknown } = {}): IsolationFixture {
   return {
     setup: async (ctx) => {
       const p = await aStudioProject(ctx)
@@ -4494,14 +4494,17 @@ function studioTryFixture(request: { ofProject?: true; body?: unknown } = {}): I
       const { userId } = ctx.members.A.editor
       await db`insert into studio_runtimes (id, org_id, name, public_key, paired_at, version, last_seen_at) values (${runtimeId}, ${A(ctx)}, ${name}, ${'A'.repeat(43)}, now(), '1.0.0', now())`
       const order = await ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) =>
-        packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label: 'studio-order', id: tryId }, JSON.stringify({ do: 'try', id: tryId, link: 1, area: 'secret-area', start: { workflow: 'secret-workflow' }, input: 'a secret input' }))),
+        packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label: 'studio-order', id: tryId }, JSON.stringify({ do: 'try', id: tryId, link: 1, area: 'secret-area', ...(request.isChat ? { start: { agent: 'secret-agent' }, input: {}, chat: { text: 'a secret message', as: { roles: ['secret-role'] } } } : { start: { workflow: 'secret-workflow' }, input: 'a secret input' }) }))),
       )
       await db`
         insert into studio_runtime_orders (id, org_id, runtime_id, kind, link, area, project_id, project_version, order_encrypted, state, tries, taken_at, taken_until, created_by, created_at, expires_at)
         values (${tryId}, ${A(ctx)}, ${runtimeId}, 'try', 1, 'secret-area', ${p.projectId}, 1, ${order}, 'taken', 1, now(), now() + interval '1 day', ${userId}, now(), now())`
-      await db`insert into studio_tries (org_id, id, project_id, group_id, start_kind, start_id) values (${A(ctx)}, ${tryId}, ${p.projectId}, ${tryId}, 'workflow', 'secret-workflow')`
-      const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId: p.projectId, ...(!request.ofProject && { tryId }) }, ...(request.body !== undefined && { body: request.body }) })
-      return { input: make(A(ctx)), ids: [...p.ids, tryId, runtimeId, name, 'secret-area', 'secret-workflow', 'a secret input'], mixed: make(B(ctx)) }
+      const [kind, start] = request.isChat ? ['agent', 'secret-agent'] : ['workflow', 'secret-workflow']
+      await db`
+        insert into studio_tries (org_id, id, project_id, group_id, start_kind, start_id, chat_id, chat_turn)
+        values (${A(ctx)}, ${tryId}, ${p.projectId}, ${tryId}, ${kind!}, ${start!}, ${request.isChat ? tryId : null}, ${request.isChat ? 1 : null})`
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId: p.projectId, ...(!request.ofProject && (request.isChat ? { chatId: tryId } : { tryId })) }, ...(request.body !== undefined && { body: request.body }) })
+      return { input: make(A(ctx)), ids: [...p.ids, tryId, runtimeId, name, 'secret-area', start!, ...(request.isChat ? ['a secret message', 'secret-role'] : ['a secret input'])], mixed: make(B(ctx)) }
     },
   }
 }
@@ -7373,6 +7376,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.tries.list': studioTryFixture({ ofProject: true }),
   'studio.tries.start': studioProjectFixture({ body: { runtimeId: crypto.randomUUID(), area: 'try-out', version: 1, start: { kind: 'workflow', id: 'by-b' }, models: [null], input: {} } }),
   'studio.tries.look': studioTryFixture(),
+  'studio.tries.chats': studioTryFixture({ ofProject: true, isChat: true }),
+  'studio.tries.chat': studioTryFixture({ isChat: true }),
   'studio.tries.input': studioTryFixture(),
   'studio.tries.say': studioTryFixture({ body: { what: { do: 'go_on', step: 'by-b' } } }),
   'studio.tries.stop': studioTryFixture(),
