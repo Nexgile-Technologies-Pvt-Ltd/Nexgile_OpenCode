@@ -97,7 +97,7 @@ const HOLDS_NONE: Record<string, string> = {
   'keys and secrets, encrypted': `connected_system_people connected_system_sign_ins tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
   'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events abuse_signals subprocessor_notices`,
   'what happened, by ids and codes': `activity_events spec_agent_chat_steps audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events
-    schema_migrations design_standard_checks drift_checks spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters test_counters spec_exports knowledge_removals knowledge_removal_places
+    schema_migrations design_standard_checks drift_checks drift_difference_findings spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters test_counters spec_exports knowledge_removals knowledge_removal_places
     knowledge_never_copied feature_place_changes parity_runs parity_run_sums parity_run_rows control_states recovery_runs spec_impact_approvals lost_program_sessions`,
   'code and repositories': `studio_git_commits code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code open_point_code spec_design_files spec_project_repositories
     spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories release_branches workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
@@ -369,6 +369,9 @@ describe('what the report reads', () => {
     control_proofs: 'kind url',
     open_points: 'kind state source source_ref rule_ref rule_key evidence_keys verdict',
     open_point_sides: 'kind url label heading_path quote_sha256 passage_keys',
+    // the pull request's title and author are the Git host's; the names and shapes of code are no sentences
+    drift_differences: 'state sides pr_title pr_author responsible_why opinion_side ended_why ended_commit',
+    drift_difference_places: 'kind anchor commit_sha path names shapes by_name',
     open_point_events: 'event source',
     question_sets: 'state',
     question_set_questions: 'kind unit same_key',

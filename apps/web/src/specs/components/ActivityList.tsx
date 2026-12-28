@@ -325,6 +325,14 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.new_code.left_out': 'specs.project.activity.newCodeLeftOut',
   'specs.new_code.put_back': 'specs.project.activity.newCodePutBack',
   'specs.new_code.settings_changed': 'specs.project.activity.newCodeSettingsChanged',
+  // DFT-1: differences between code and documents (named by nothing: the entry holds numbers and ids)
+  'specs.difference.found': 'specs.project.activity.differenceFound',
+  'specs.difference.merged': 'specs.project.activity.differenceMerged',
+  'specs.difference.decided': 'specs.project.activity.differenceDecided',
+  'specs.difference.asked': 'specs.project.activity.differenceAsked',
+  'specs.difference.handed_over': 'specs.project.activity.differenceHandedOver',
+  'specs.difference.gone': 'specs.project.activity.differenceGone',
+  'specs.difference.reopened': 'specs.project.activity.differenceReopened',
   // RPO-14: fixes on release branches (named by nothing: the entry holds ids)
   'specs.release_fixes.found': 'specs.project.activity.releaseFixFound',
   'specs.release_fixes.on_main': 'specs.project.activity.releaseFixOnMain',

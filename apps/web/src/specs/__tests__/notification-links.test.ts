@@ -337,6 +337,16 @@ describe('handoverNotificationLink (SGN-9)', () => {
   })
 })
 
+describe('differences between code and documents (DFT-1)', () => {
+  test("the project's home; without a key that is one, Specs home", () => {
+    const at = (payload: Record<string, unknown> | null) => specsNotificationLink({ type: 'specs.drift.differences_waiting', payload } as Pick<InboxItem, 'type' | 'payload'>, ORG)
+    expect(at({ projectKey: 'NEX', differences: 3, number: null })).toBe('/o/acme-dev/specs/NEX')
+    // what a payload has beside its key never makes another address
+    expect(at({ projectKey: 'NEX', differences: 1, number: 12, specSlug: 'dark-mode', documentKind: 'design' })).toBe('/o/acme-dev/specs/NEX')
+    for (const payload of [null, {}, { projectKey: '../x' }]) expect(at(payload)).toBe('/o/acme-dev/specs')
+  })
+})
+
 describe('skillVersionNotificationLink (#1308)', () => {
   test("the skill's page; without an id that is one, the library", () => {
     const at = (payload: Record<string, unknown> | null) => skillVersionNotificationLink({ payload } as Pick<InboxItem, 'payload'>, ORG)

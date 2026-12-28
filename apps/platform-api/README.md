@@ -1436,6 +1436,26 @@ a release branch and that the default branch does not have. People read about it
 Tests: `src/specs/release-fixes/__tests__/` (changes compared; pushes to three branches of both hosts, the routes, the notice),
 `src/automations/__tests__/triggers.integration.ts`, `apps/web/e2e/specs/specs-release-fixes.e2e.ts`.
 
+**Differences (DFT-1, `src/drift/differences/`, migration `0428_drift_differences.sql`).** Places where code and documents, or two
+documents, say different things. People read about it, and about the states, in
+[docs/specs/drift-checks.md](../../docs/specs/drift-checks.md#differences); the routes are in the table of the documents below.
+
+- **What is one difference.** `@nexgile/spec-model/differences` (pure): whether two finds are the same, whether the sides agree, the value a
+  side comes to after a change, and where code is now. `record.ts` writes what a check found under the project's lock, so two checks at
+  one moment make one record; asked with `read` (the text the check read) it follows a passage to the text of now.
+- **How it ends and opens again.** `follow-text.ts` runs in the transaction that changes a document
+  (`specs/collab/materialize.ts`), `follow-code.ts` in the job `drift.differences.push` after a push to a default branch (12 attempts, a host that
+  does not answer is asked again). `settlePullRequest` counts what a pull request brought at its merge. `states.ts` has every change of a
+  state with its audit row (`specs.difference.*`).
+- **Locks.** The project's advisory lock, then its documents by id, then the differences by id.
+- **What people do.** `decide.ts` (answer, ask, hand over, open again), `view.ts` (what a reader may see), `store.ts` (lists and counts, less
+  than 100 ms with 1,000 differences), `routes.ts`.
+- **The notice.** `drift.differences.tell`: two minutes after a find, one message for each person with the number.
+- **Off.** The kill switch `specs.drift_differences`.
+
+Tests: `src/drift/__tests__/differences.integration.ts` (pushes of GitHub and GitLab, documents, people at one moment, 1,000 rows),
+`packages/spec-model/src/__tests__/differences.test.ts` (the same or not, 18 cases).
+
 **Programmes (SGN-4, `src/specs/programmes/`, migrations `0245_programmes.sql` and `0262_programme_releases.sql`).** Several projects that build one thing,
 with documents of their own. People read about it in [docs/specs/programmes.md](../../docs/specs/programmes.md).
 
@@ -1737,6 +1757,12 @@ all under `/api/v1/orgs/:orgId`):
 | `POST /spec-projects/:projectId/new-code/:folderId/put-back` | `specs.newCode.putBack` (the new list) | `specs.document.edit` |
 | `POST /spec-projects/:projectId/new-code/:folderId/link` `{ documentId }` | `specs.newCode.link` (a link at the end of a system design document: `linked`, or `suggested` for who may only suggest and in an approved document; 409 `conflict` with `details.reason` `nothing_new` or `not_linkable`; `Idempotency-Key`) | `specs.document.suggest` |
 | `PUT /spec-projects/:projectId/new-code/settings` `{ weekly, alert }` | `specs.newCode.settings` (the two notices) | `specs.project.manage` |
+| `GET /spec-projects/:projectId/differences?state=&mine=&documentId=&repositoryId=&pullRequest=&limit=&cursor=` | `specs.differences.list` (DFT-1: places where code and documents say different things, the newest first; a side that the reader may not see is there with `readable: false`) | `specs.project.view` |
+| `GET /spec-projects/:projectId/differences/counts` | `specs.differences.counts` (how many wait for the reader, wait, are decided and gone, and the documents they are in) | `specs.project.view` |
+| `GET /spec-projects/:projectId/differences/:number` | `specs.differences.get` | `specs.project.view` |
+| `POST /spec-projects/:projectId/differences/:number/decide` `{ answer, reason?, userId?, words?, version? }` | `specs.differences.decide` (`code_wrong`, `text_wrong`, `not_a_difference` with a reason, or `asked` with a person; the same answer again changes nothing; 409 `conflict` with `details.reason` `decided`, `changed` or `gone`; audited without the words) | `specs.workItem.write` (`code_wrong`), `specs.suggestion.decide` (`text_wrong`, `not_a_difference`), either (`asked`) |
+| `POST /spec-projects/:projectId/differences/:number/hand-over` `{ userId }` | `specs.differences.handOver` (who looks after it; null: nobody) | `specs.workItem.write` or `specs.suggestion.decide` |
+| `POST /spec-projects/:projectId/differences/:number/reopen` | `specs.differences.reopen` (takes an answer back) | `specs.workItem.write` or `specs.suggestion.decide` |
 | `GET /spec-projects/:projectId/release-fixes` | `specs.releaseFixes.list` (RPO-14: the changes on release branches that the default branch does not have, the last 20 closed ones, the branches that releases name, and whether an automation watches any; `state` `off` or `ready`) | `specs.project.view` |
 | `POST /spec-projects/:projectId/release-fixes/:fixId/work-item` | `specs.releaseFixes.makeItem` (the new list; one item for a fix, however often it is asked; audited `specs.release_fixes.item_made`) | `specs.workItem.write` |
 | `POST /spec-projects/:projectId/release-fixes/:fixId/close` `{ reason }` | `specs.releaseFixes.close` (not needed on the default branch; of two people at once the first reason stays; audited without the reason) | `specs.workItem.write` |

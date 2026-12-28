@@ -521,6 +521,13 @@ describe('the specs module sources', () => {
         'specs.releaseFixes.list specs.project.view spec_project',
         'specs.releaseFixes.makeItem specs.workItem.write spec_project',
         'specs.releaseFixes.open specs.workItem.write spec_project',
+        // DFT-1: differences between code and documents, read by everyone on the project; what an answer needs is checked with it
+        'specs.differences.counts specs.project.view spec_project',
+        'specs.differences.decide specs.project.view spec_project',
+        'specs.differences.get specs.project.view spec_project',
+        'specs.differences.handOver specs.project.view spec_project',
+        'specs.differences.list specs.project.view spec_project',
+        'specs.differences.reopen specs.project.view spec_project',
         // IMP-5: urgent fixes, read by everyone on the project, written by who may edit work items
         'specs.urgentFixes.close specs.workItem.write spec_urgent_fix',
         'specs.urgentFixes.create specs.workItem.write spec_project',

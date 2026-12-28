@@ -1,0 +1,291 @@
+/**
+ * DFT-1: the rows of a project's differences (`drift_differences`, its places and who found it; the migration has what each column holds;
+ * docs/specs/drift-checks.md, "Differences").
+ *
+ * - Numbers are given under the project's lock (`lockDifferences`), which "never twice" rests on too.
+ * - Whether one **waits** is worked out when it is read (`waitsSql`): nobody has to answer while its pull request is not
+ *   merged, or when a document of it is deleted or its repository disconnected, so that fewer than two sides are left.
+ *   Nothing is written then, so it waits again when the document comes back.
+ * - The locks, in this order: the project's, its documents in the order of their ids (a change of a document has it already, and
+ *   takes its differences next), then the rows of differences in the order of their ids.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { DECIDED_DIFFERENCE_STATES, DIFFERENCE_LIMITS, type DifferenceFinder, type DifferencePlaceKind, type DifferenceState, type ListDifferencesQuery } from '@nexgile/platform-client'
+import type { DifferencePlaceKey } from '@nexgile/spec-model/differences'
+import type { z } from 'zod'
+import { ApiError } from '../../http/errors.ts'
+import { uuidArray } from '../../modules/storage/lifecycle.ts'
+
+type Fragment = ReturnType<OrgTx['fragment']>
+
+export const textArray = (tx: OrgTx, values: readonly string[]): Fragment => tx.fragment`array(select v from jsonb_array_elements_text((${{ v: values }}::jsonb) -> 'v') as v)`
+
+// ---- a difference ----
+
+export interface DifferenceRow {
+  id: string
+  projectId: string
+  number: number
+  question: string
+  state: DifferenceState
+  beforeMerge: boolean
+  /** The kind of each of its places, also of those that the reader may not see. */
+  sides: DifferencePlaceKind[]
+  since: Date
+  prRepositoryId: string | null
+  prNumber: number | null
+  prTitle: string | null
+  prAuthor: string | null
+  prMergedAt: Date | null
+  responsibleId: string | null
+  responsibleWhy: string | null
+  opinionSide: 'code' | 'text' | 'unsure' | null
+  opinionReason: string | null
+  askedId: string | null
+  askedBy: string | null
+  askedAt: Date | null
+  askedWords: string | null
+  decidedBy: string | null
+  decidedAt: Date | null
+  decideReason: string | null
+  workItemId: string | null
+  suggestionIds: string[]
+  endedAt: Date | null
+  endedWhy: 'agree' | 'not_merged' | 'same' | null
+  endedRepositoryId: string | null
+  endedCommit: string | null
+  endedDocumentId: string | null
+  endedRevision: number | null
+  sameAs: string | null
+  version: number
+  updatedAt: Date
+}
+
+const COLUMNS = (tx: OrgTx) => tx.fragment`
+  d.id, d.project_id as "projectId", d.number, d.question, d.state, d.before_merge as "beforeMerge", d.sides, d.since,
+  d.pr_repository_id as "prRepositoryId", d.pr_number as "prNumber", d.pr_title as "prTitle", d.pr_author as "prAuthor", d.pr_merged_at as "prMergedAt",
+  d.responsible_user_id as "responsibleId", d.responsible_why as "responsibleWhy", d.opinion_side as "opinionSide", d.opinion_reason as "opinionReason",
+  d.asked_user_id as "askedId", d.asked_by as "askedBy", d.asked_at as "askedAt", d.asked_words as "askedWords",
+  d.decided_by as "decidedBy", d.decided_at as "decidedAt", d.decide_reason as "decideReason", d.work_item_id as "workItemId", d.suggestion_ids::text[] as "suggestionIds",
+  d.ended_at as "endedAt", d.ended_why as "endedWhy", d.ended_repository_id as "endedRepositoryId", d.ended_commit as "endedCommit", d.ended_document_id as "endedDocumentId",
+  d.ended_revision::int as "endedRevision", d.same_as as "sameAs", d.version, d.updated_at as "updatedAt"`
+
+/**
+ * Whether place `x` of the project can still be looked at: its document and its passage are there, or its repository is connected.
+ * The project's documents and repositories are each read once for a query, not for each place.
+ */
+const liveSql = (tx: OrgTx, projectId: string): Fragment => tx.fragment`(case when x.kind = 'code'
+    then coalesce(x.repository_id in (select c.git_repository_id from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
+                     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null), false)
+    else x.gone_at is null and x.document_id in (select t.id from spec_documents t left join specs s on s.org_id = t.org_id and s.id = t.spec_id
+                     where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.deleted_at is null and (t.spec_id is null or s.deleted_at is null)) end)`
+
+/** Whether the reader sees every place of `d` that is left: not one with a role on parts of its project (SGN-7). */
+const seesAllSql = (tx: OrgTx): Fragment => tx.fragment`((select public.area_open()) or d.project_id <> all ((select array(select public.area_projects()))::uuid[]))`
+
+/**
+ * Whether somebody has to answer `d`: two of its places are still there, on two sides. The places of a document that was deleted for
+ * good went with it. For a reader who sees a part of the places the others count as there.
+ */
+export const waitsSql = (tx: OrgTx, projectId: string): Fragment => tx.fragment`(d.state in ('open', 'asked') and not d.before_merge and (
+    select case when ${seesAllSql(tx)} then coalesce(sum(k.live), 0) >= least(2, cardinality(d.sides)) and count(*) filter (where k.live > 0) >= least(2, (select count(distinct s) from unnest(d.sides) s))
+      else cardinality(d.sides) - coalesce(sum(k.places - k.live), 0) >= least(2, cardinality(d.sides)) and (select count(distinct s) from unnest(d.sides) s) - count(*) filter (where k.live = 0) >= least(2, (select count(distinct s) from unnest(d.sides) s)) end
+    from (select count(*) as places, count(*) filter (where ${liveSql(tx, projectId)}) as live from drift_difference_places x where x.org_id = d.org_id and x.difference_id = d.id group by x.kind) k))`
+
+/** Whether `d` waits for one of these people, once it waits: whom somebody asked, while they are of the organisation, else who looks after it. */
+export const waitsForSql = (tx: OrgTx, people: readonly string[]): Fragment =>
+  tx.fragment`(case when d.state = 'asked' and exists (select 1 from memberships m where m.org_id = d.org_id and m.user_id = d.asked_user_id) then d.asked_user_id else d.responsible_user_id end) = any(${uuidArray(people)}::uuid[])`
+
+/** One difference of a project by its number. `lock`: its row locked until the transaction ends. */
+export async function readDifference(tx: OrgTx, projectId: string, number: number, opts: { lock?: boolean } = {}): Promise<DifferenceRow | null> {
+  const [row] = await tx.named('drift.differences.one')<DifferenceRow>`
+    select ${COLUMNS(tx)} from drift_differences d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.number = ${number} ${opts.lock ? tx.fragment`for update` : tx.fragment``}`
+  return row ?? null
+}
+
+/** Differences by id, locked, in the order of their ids. */
+export async function lockRows(tx: OrgTx, ids: readonly string[]): Promise<Map<string, DifferenceRow>> {
+  if (ids.length === 0) return new Map()
+  const rows = await tx.named('drift.differences.lock')<DifferenceRow>`
+    select ${COLUMNS(tx)} from drift_differences d where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(ids)}::uuid[]) order by d.id for update`
+  return new Map(rows.map((r) => [r.id, r]))
+}
+
+/** Serializes what makes or joins a project's differences; answers the next number and how many nobody decided. */
+export async function lockDifferences(tx: OrgTx, projectId: string): Promise<{ next: number; waiting: number }> {
+  await tx.named('drift.differences.project_lock')`select pg_advisory_xact_lock(hashtextextended(${`drift_differences:${projectId}`}, 0))`
+  const [row] = await tx.named('drift.differences.next')<{ next: number; waiting: number }>`
+    select (coalesce(max(number), 0) + 1)::int as next, (count(*) filter (where state in ('open', 'asked')))::int as waiting from drift_differences where org_id = ${tx.orgId} and project_id = ${projectId}`
+  return row!
+}
+
+// ---- its places ----
+
+export interface PlaceRow {
+  differenceId: string
+  position: number
+  kind: DifferencePlaceKind
+  documentId: string | null
+  specId: string | null
+  anchor: string | null
+  anchorText: string | null
+  repositoryId: string | null
+  commit: string | null
+  path: string | null
+  lineFrom: number | null
+  lineTo: number | null
+  names: string[]
+  shapes: string[]
+  says: string | null
+  value: string | null
+  since: Date | null
+  byUserId: string | null
+  byName: string | null
+  changedAt: Date | null
+  goneAt: Date | null
+}
+
+const PLACE_COLUMNS = (tx: OrgTx) => tx.fragment`
+  x.difference_id as "differenceId", x.position, x.kind, x.document_id as "documentId", (select t.spec_id from spec_documents t where t.org_id = x.org_id and t.id = x.document_id) as "specId",
+  x.anchor, x.anchor_text as "anchorText", x.repository_id as "repositoryId", x.commit_sha as commit, x.path, x.line_from as "lineFrom", x.line_to as "lineTo", x.names, x.shapes, x.says, x.value,
+  x.since, x.by_user_id as "byUserId", x.by_name as "byName", x.changed_at as "changedAt", x.gone_at as "goneAt"`
+
+/** The places of these differences, in their order. */
+export async function placesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, PlaceRow[]>> {
+  const out = new Map<string, PlaceRow[]>()
+  if (ids.length === 0) return out
+  const rows = await tx.named('drift.differences.places')<PlaceRow>`
+    select ${PLACE_COLUMNS(tx)} from drift_difference_places x where x.org_id = ${tx.orgId} and x.difference_id = any(${uuidArray(ids)}::uuid[]) order by x.difference_id, x.position`
+  for (const row of rows) out.set(row.differenceId, [...(out.get(row.differenceId) ?? []), row])
+  return out
+}
+
+export const keyOf = (p: Omit<PlaceRow, 'differenceId' | 'position'>): DifferencePlaceKey => ({
+  kind: p.kind,
+  documentId: p.documentId,
+  specId: p.specId,
+  anchor: p.anchor,
+  repositoryId: p.repositoryId,
+  path: p.path,
+  code: { names: p.names, shapes: p.shapes },
+  value: p.value,
+})
+
+type NewPlace = Omit<PlaceRow, 'differenceId' | 'position' | 'specId'>
+
+/**
+ * Writes the places of a difference: each of `was` as it is now, where it is, and new ones after them. One that is the same
+ * object is not written, so that nothing asks for the lock of a document that the caller did not take first. Answers their positions.
+ */
+export async function writePlaces(tx: OrgTx, difference: { id: string; projectId: string }, was: readonly PlaceRow[], places: readonly NewPlace[]): Promise<number[]> {
+  // the places of a document that was deleted for good left theirs free
+  const last = Math.max(0, ...was.map((p) => p.position))
+  const free = Array.from({ length: DIFFERENCE_LIMITS.places }, (_, i) => i + 1).filter((n) => !was.some((p) => p.position === n))
+  const after = [...free.filter((n) => n > last), ...free.filter((n) => n < last)]
+  const positions: number[] = []
+  for (const [i, p] of places.entries()) {
+    const known = was[i]
+    const position = known?.position ?? after.shift()!
+    positions.push(position)
+    if (p === known) continue
+    if (known) {
+      await tx.named('drift.differences.places_change')`
+        update drift_difference_places set anchor = ${p.anchor}, anchor_text = ${p.anchorText}, commit_sha = ${p.commit}, path = ${p.path}, line_from = ${p.lineFrom}, line_to = ${p.lineTo}, names = ${textArray(tx, p.names)}, shapes = ${textArray(tx, p.shapes)},
+          says = ${p.says}, value = ${p.value}, since = ${p.since}, by_user_id = ${p.byUserId}, by_name = ${p.byName}, changed_at = ${p.changedAt}, gone_at = ${p.goneAt}
+        where org_id = ${tx.orgId} and difference_id = ${difference.id} and position = ${position}`
+      continue
+    }
+    await tx.named('drift.differences.places_add')`
+      insert into drift_difference_places (org_id, project_id, difference_id, position, kind, document_id, anchor, anchor_text, repository_id, commit_sha, path, line_from, line_to, names, shapes, says, value, since, by_user_id, by_name, changed_at, gone_at)
+      values (${tx.orgId}, ${difference.projectId}, ${difference.id}, ${position}, ${p.kind}, ${p.documentId}, ${p.anchor}, ${p.anchorText}, ${p.repositoryId}, ${p.commit}, ${p.path}, ${p.lineFrom}, ${p.lineTo},
+        ${textArray(tx, p.names)}, ${textArray(tx, p.shapes)}, ${p.says}, ${p.value}, ${p.since}, ${p.byUserId}, ${p.byName}, ${p.changedAt}, ${p.goneAt})`
+  }
+  return positions
+}
+
+// ---- who found it ----
+
+export interface FindingRow {
+  differenceId: string
+  by: DifferenceFinder
+  at: Date
+  person: string | null
+  prNumber: number | null
+  commit: string | null
+}
+
+/** The newest findings of these differences, `DIFFERENCE_LIMITS.findings` of each. */
+export async function findingsOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, FindingRow[]>> {
+  const out = new Map<string, FindingRow[]>()
+  if (ids.length === 0) return out
+  const rows = await tx.named('drift.differences.findings')<FindingRow>`
+    select f.difference_id as "differenceId", f.found_by as by, f.found_at as at, (select left(u.display_name, 200) from users u where u.id = f.user_id) as person, f.pr_number as "prNumber", f.commit_sha as commit
+    from (select g.*, row_number() over (partition by g.difference_id order by g.found_at desc, g.id desc) as nth from drift_difference_findings g
+          where g.org_id = ${tx.orgId} and g.difference_id = any(${uuidArray(ids)}::uuid[])) f
+    where f.nth <= ${DIFFERENCE_LIMITS.findings} order by f.difference_id, f.found_at desc, f.id desc`
+  for (const row of rows) out.set(row.differenceId, [...(out.get(row.differenceId) ?? []), row])
+  return out
+}
+
+// ---- the list and the counts ----
+
+const badCursor = () => new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
+const encodeCursor = (row: Pick<DifferenceRow, 'since' | 'number'>) => Buffer.from(`d.${new Date(row.since).getTime()}.${row.number}`, 'utf8').toString('base64url')
+function decodeCursor(cursor: string | undefined): { since: Date; number: number } | null {
+  if (cursor === undefined) return null
+  const text = /^[A-Za-z0-9_-]{1,60}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
+  const m = /^d\.(\d{1,15})\.([1-9]\d{0,8})$/.exec(text)
+  if (!m || Number(m[1]) > 8_640_000_000_000_000) throw badCursor()
+  return { since: new Date(Number(m[1])), number: Number(m[2]) }
+}
+
+export type DifferenceFilter = z.output<typeof ListDifferencesQuery>
+
+const stateSql = (tx: OrgTx, projectId: string, state: DifferenceFilter['state']): Fragment => {
+  if (state === 'waiting') return waitsSql(tx, projectId)
+  if (state === 'all') return tx.fragment`true`
+  if (state === 'decided') return tx.fragment`(d.state in (${DECIDED_DIFFERENCE_STATES[0]}, ${DECIDED_DIFFERENCE_STATES[1]}, ${DECIDED_DIFFERENCE_STATES[2]}) and not d.before_merge)`
+  return tx.fragment`(d.state = ${state} and not d.before_merge)`
+}
+
+/** A page of a project's differences, the newest first. `me`: whose `mine=true` asks for, the reader and the people they stand in for (SGN-8). */
+export async function listDifferences(tx: OrgTx, projectId: string, query: DifferenceFilter, me: readonly string[]): Promise<{ rows: DifferenceRow[]; nextCursor: string | null }> {
+  const after = decodeCursor(query.cursor)
+  const mine = query.mine === 'true'
+  const place = (which: Fragment) => tx.fragment`exists (select 1 from drift_difference_places x where x.org_id = d.org_id and x.difference_id = d.id and ${which})`
+  const rows = await tx.named('drift.differences.list')<DifferenceRow>`
+    select ${COLUMNS(tx)} from drift_differences d
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId}
+      and ${after ? tx.fragment`(d.since, d.number) < (${after.since}::timestamptz, ${after.number}::int)` : tx.fragment`true`}
+      and ${query.pullRequest === undefined ? tx.fragment`true` : tx.fragment`(d.pr_number = ${query.pullRequest} or exists (select 1 from drift_difference_findings f where f.org_id = d.org_id and f.difference_id = d.id and f.pr_number = ${query.pullRequest}))`}
+      and ${query.documentId === undefined ? tx.fragment`true` : place(tx.fragment`x.document_id = ${query.documentId}`)}
+      and ${query.repositoryId === undefined ? tx.fragment`true` : place(tx.fragment`x.repository_id = ${query.repositoryId}`)}
+      and ${mine ? tx.fragment`${waitsForSql(tx, me)} and ${waitsSql(tx, projectId)}` : tx.fragment`true`}
+      and ${mine && query.state === 'waiting' ? tx.fragment`true` : stateSql(tx, projectId, query.state)}
+    order by d.since desc, d.number desc limit ${query.limit + 1}`
+  const page = rows.slice(0, query.limit)
+  const last = page[page.length - 1]
+  return { rows: page, nextCursor: rows.length > query.limit && last ? encodeCursor(last) : null }
+}
+
+/** Which of these differences wait, and which of them for one of `me`. */
+export async function waitingOf(tx: OrgTx, projectId: string, ids: readonly string[], me: readonly string[]): Promise<Map<string, { mine: boolean }>> {
+  if (ids.length === 0) return new Map()
+  const rows = await tx.named('drift.differences.waiting')<{ id: string; mine: boolean | null }>`
+    select d.id, ${waitsForSql(tx, me)} as mine from drift_differences d where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(ids)}::uuid[]) and ${waitsSql(tx, projectId)}`
+  return new Map(rows.map((r) => [r.id, { mine: r.mine === true }]))
+}
+
+/** How many differences wait, were decided and are gone, and how many wait in each document. */
+export async function countDifferences(tx: OrgTx, projectId: string, me: readonly string[]): Promise<{ mine: number; waiting: number; decided: number; gone: number; documents: Array<{ documentId: string; waiting: number }> }> {
+  const [row] = await tx.named('drift.differences.counts')<{ mine: number; waiting: number; decided: number; gone: number; documents: Array<{ documentId: string; waiting: number }> }>`
+    with n as materialized (
+      select d.id, d.state, ${waitsForSql(tx, me)} as mine, ${waitsSql(tx, projectId)} as waits from drift_differences d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and not d.before_merge)
+    select (count(*) filter (where n.waits and n.mine))::int as mine, (count(*) filter (where n.waits))::int as waiting, (count(*) filter (where n.state in ('code_wrong', 'text_wrong', 'not_a_difference')))::int as decided,
+      (count(*) filter (where n.state = 'gone'))::int as gone,
+      (select coalesce(jsonb_agg(jsonb_build_object('documentId', b.document_id, 'waiting', b.waiting) order by b.waiting desc, b.document_id), '[]')
+       from (select x.document_id, count(distinct x.difference_id)::int as waiting from n w join drift_difference_places x on x.org_id = ${tx.orgId} and x.difference_id = w.id
+             where w.waits and x.document_id is not null and ${liveSql(tx, projectId)} group by x.document_id order by count(distinct x.difference_id) desc, x.document_id limit ${DIFFERENCE_LIMITS.documents}) b) as documents
+    from n`
+  return row!
+}

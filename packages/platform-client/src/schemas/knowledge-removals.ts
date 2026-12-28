@@ -37,6 +37,7 @@ export const KNOWLEDGE_REMOVAL_PLACE_KINDS = [
   'demand_list',
   'shared_requirement',
   'open_point',
+  'difference',
   'question_set',
   'feedback_item',
   'feedback_theme',

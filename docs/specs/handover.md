@@ -46,6 +46,7 @@ whole step, with counts and never with titles.
 | Points of closing an old system | who looks after the point, until it has a proof ([close-old-system.md](close-old-system.md)) |
 | Features of products that become one | who looks after the choice for it, until it is carried out ([merge-products.md](merge-products.md)) |
 | Rules to check | who was asked whether a rule is right, while it waits for their answer ([rule-checks.md](rule-checks.md)) |
+| Differences between code and documents | who looks after one, until somebody has decided it ([drift-checks.md](drift-checks.md#differences)) |
 | Contacts for security findings and for requests from other projects | the person the project names |
 | Shared views | who made it (a private view stays private and goes with its person) |
 | Automations | the person it runs as |

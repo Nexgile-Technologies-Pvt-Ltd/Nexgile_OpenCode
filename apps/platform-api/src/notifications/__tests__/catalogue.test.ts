@@ -187,8 +187,8 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', fixId: Bun.randomUUIDv7() } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
-      if (type.startsWith('specs.new_code.') || type.startsWith('specs.release_fixes.')) {
-        // RPO-8: the project whose documents do not link the code; RPO-14: the one whose release branch has the fix
+      if (type.startsWith('specs.new_code.') || type.startsWith('specs.release_fixes.') || type.startsWith('specs.drift.')) {
+        // RPO-8: the project whose documents do not link the code; RPO-14: the one whose release branch has the fix; DFT-1: the one whose code and documents differ
         const projectId = Bun.randomUUIDv7()
         expect(spec.resource.of({ projectId, projectKey: 'NEX' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue

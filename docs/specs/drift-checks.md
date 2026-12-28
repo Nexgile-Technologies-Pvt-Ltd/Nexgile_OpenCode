@@ -372,6 +372,67 @@ Nexgile's operators can turn it off for an organisation with `specs.code_drift`
 ([docs/runbooks/kill-switches.md](../runbooks/kill-switches.md)): it is no longer offered and the runs of
 automations added from it are skipped. `specs.code_drift_offer` turns off the offer alone.
 
+## Differences
+
+A difference is a place where the code and the documents, or two documents, say different things: the requirement keeps a
+saved basket for 90 days, the job deletes it after 60. Each one is kept once, with a number in its project (`#12`), a question that
+a person can answer ("How long is a basket kept?"), its places, a state and a person who looks after it. This part describes how
+they are kept (DFT-1); no check writes them yet, and no page shows them: until then the checks comment as described on this page.
+
+**Places.** A difference has one to five: a requirement, a design, code. A passage of a document is known by its criterion or its
+heading, and code by its repository, commit, file and lines, each with what it says and the few words it comes to (`90 days`), since
+when it says so and who wrote it. Passwords and keys in an extract are hidden before it is stored. Without a design, or with
+several criteria for one constant, the places are simply fewer or more.
+
+**One, however often it is found.** When the check of a pull request, an automation and a person find the same difference, there is
+one record with three findings. It is recognised by its sides, not by its wording or its line numbers: code that moved to other lines or
+into a renamed file is the same place.
+
+### The states
+
+| State | What it means | How it gets there |
+| --- | --- | --- |
+| Open | Nobody has said yet which side is right. | A check or a person found it; or it was opened again. |
+| Asked | Somebody else has to say. | A person asked a colleague, with or without a few words. |
+| The code is wrong | The documents are right, and the code has to change. | A person who may change work items decided it. |
+| A text is wrong | The code is right, or one document is, and a document has to change. | A person who may decide on suggestions decided it. |
+| Not a difference | Both sides are fine as they are. | A person who may decide on suggestions said so, with a reason. |
+| Gone | The sides agree again. | Nobody decides this. A push to the default branch or a change of a document did it, and the difference names which. |
+
+- **It ends by itself.** After each push to the default branch, and with each change of a document, Nexgile compares the sides
+  again: `90 days` and `90 * DAY` are the same, `60` is not. When they agree the difference is gone, whatever was decided before; the
+  decision stays with it to be read.
+- **It opens again by itself** when its sides differ once more, for example because the change was taken back. One that is "not a
+  difference" stays so until one of its sides has changed and a check finds it again.
+- **A person can take an answer back** and open it again. Of two people who answer at the same moment the first answer counts, and
+  the second person is told what was decided and by whom.
+- **What is no longer there does not wait.** When the document or the passage was deleted, or the repository was disconnected, a
+  difference with fewer than two sides left asks nobody any more. When the code cannot be found in its file it still waits, and says
+  that the lines are not there now.
+- **Before a merge** nobody is asked. A difference that a pull request would bring counts from its merge on; when the pull request is
+  closed without a merge it is gone. When it turns out to be one that is known, that one gets the finding.
+
+Every change of a state is in the project's activity and in the organisation's [audit log](../cloud/audit-log.md).
+
+### Who is asked
+
+The person who looks after a difference is the one the project named for its [drift checks](#the-responsible-person), while they may
+decide in the project; anybody who may decide can give it to somebody else. "Waits for you" means the ones you look after or were asked
+about, and those of people you [stand in for](deputies.md). When differences wait for you, you get one message for a merge with
+their number, in the app and by email as your notification settings say, a few minutes later. Differences that nobody looks after are
+told to the project's Admins and Owners. When somebody leaves, theirs are on the list of
+[what they looked after](handover.md).
+
+### Who sees what
+
+Everybody who can open the project sees its differences. Somebody who cannot open a repository (where the organisation
+[reads with each person's access](ask-the-agent.md#whose-access-the-agent-reads-with)), or who has a role on parts of the
+project only, sees that the code is one of the sides, without the extract, the file or the commit; the same for documents
+outside their parts.
+
+A project keeps at most 2,000 differences that nobody decided. Nexgile's operators can pause them for an organisation (the
+`specs.drift_differences` switch, [docs/runbooks/kill-switches.md](../runbooks/kill-switches.md)); nothing is deleted.
+
 ## Fix design from drift
 
 The comments of **Detect code drift** say where a design no longer matches the code. The built-in skill **Fix design

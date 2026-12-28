@@ -110,6 +110,7 @@ export const KIND_KEYS: Readonly<Record<HandoverKind, string>> = {
   test_run: 'specs.handover.kinds.testRun',
   test_to_run: 'specs.handover.kinds.testToRun',
   urgent_fix: 'specs.handover.kinds.urgentFix',
+  difference: 'specs.handover.kinds.difference',
   parity_check: 'specs.handover.kinds.parityCheck',
   cutover_step: 'specs.handover.kinds.cutoverStep',
   closing_point: 'specs.handover.kinds.closingPoint',

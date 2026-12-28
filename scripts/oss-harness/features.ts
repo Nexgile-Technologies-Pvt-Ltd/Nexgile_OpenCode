@@ -145,7 +145,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       'specs/pull-requests', 'specs/drift-checks', 'specs/releases', 'specs/release-fixes', 'specs/urgent-fixes', 'specs/scope', 'specs/impact', 'specs/overlaps',
     ],
     routes: [
-      'specs.workItems', 'specs.workItemStatuses', 'specs.statusProposals', 'specs.views', 'specs.trackers', 'specs.trackerSync', 'specs.trackerSending', 'specs.cloudRuns', 'specs.drift',
+      'specs.workItems', 'specs.workItemStatuses', 'specs.statusProposals', 'specs.views', 'specs.trackers', 'specs.trackerSync', 'specs.trackerSending', 'specs.cloudRuns', 'specs.drift', 'specs.differences',
       'specs.releases', 'specs.releaseFixes', 'specs.urgentFixes', 'specs.scope', 'specs.impact', 'specs.overlaps',
     ],
     channels: ['prWatch', 'review'],

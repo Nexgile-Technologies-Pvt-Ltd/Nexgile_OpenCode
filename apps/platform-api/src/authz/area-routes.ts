@@ -92,6 +92,14 @@ const ROUTES = [
   'specs.suggestions.decide',
   'specs.suggestions.withdraw',
 
+  // DFT-1: the differences with a passage in their parts; no repository is of a part, so what the code says is not there
+  'specs.differences.list',
+  'specs.differences.counts',
+  'specs.differences.get',
+  'specs.differences.decide',
+  'specs.differences.handOver',
+  'specs.differences.reopen',
+
   // work items
   'specs.workItems.list',
   'specs.workItems.groups',

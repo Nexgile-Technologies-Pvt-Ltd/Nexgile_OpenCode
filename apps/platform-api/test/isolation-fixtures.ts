@@ -105,6 +105,7 @@ import { importExport, sendCode } from './helpers/code-imports.ts'
 import { exportText } from '../src/testing/db-export.ts'
 import { aRuleChange, writeMarkdown } from './helpers/feature-rules.ts'
 import { newCodeFolder } from './helpers/new-code.ts'
+import { aDifference } from './helpers/differences.ts'
 import { aReleaseFix } from './helpers/release-fixes.ts'
 import { someCallers } from './helpers/api-callers.ts'
 import { anEntry, anImpactReport } from './helpers/impact.ts'
@@ -1122,6 +1123,26 @@ function releaseFixFixture(make: (f: { projectId: string; fixId: string }, ctx: 
       )
       const input = make({ projectId: p.projectId, fixId }, ctx)
       return { input, ids: [...p.ids, fixId, path], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** DFT-1: a difference between code and a document of A's project, with words only A knows. */
+function differenceFixture(make: (f: { projectId: string; documentId: string; number: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, state: 'open' | 'code_wrong' = 'open'): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx, { repository: true })
+      const owner = ctx.members.A.owner.userId
+      const mark = crypto.randomUUID()
+      const words = { question: `How long does A keep ${mark}?`, says: `A keeps ${mark} for 90 days`, path: `jobs/${mark}.ts`, text: `const KEEP_DAYS_${mark.slice(0, 8)} = 60` }
+      const documentId = p.documentIds[0] as string
+      const difference = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        (tx) => aDifference(tx, { projectId: p.projectId, documentId, now: ctx.world.clock.now, question: words.question, says: words.says, code: { repositoryId: p.repoId as string, path: words.path, text: words.text }, responsible: owner, state, by: owner }),
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, documentId, number: String(difference.number) }, ctx)
+      return { input, ids: [...p.ids, difference.id, ...Object.values(words)], mixed: underB(ctx, input) }
     },
   }
 }
@@ -5231,6 +5252,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.releaseFixes.makeItem': releaseFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, fixId: f.fixId } })),
   'specs.releaseFixes.close': releaseFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, fixId: f.fixId }, body: { reason: 'Closed by B' } })),
   'specs.releaseFixes.open': releaseFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, fixId: f.fixId } }), true),
+  // DFT-1: another organisation's differences between code and documents answer not_found, on every route
+  'specs.differences.list': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { state: 'all', documentId: f.documentId } })),
+  'specs.differences.counts': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.differences.get': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, number: f.number } })),
+  'specs.differences.decide': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, number: f.number }, body: { answer: 'not_a_difference', reason: 'Said by B' } })),
+  'specs.differences.handOver': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, number: f.number }, body: { userId: null } })),
+  'specs.differences.reopen': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, number: f.number } }), 'code_wrong'),
   // IMP-5: another organisation's urgent fixes answer not_found, on every route
   'specs.urgentFixes.list': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.urgentFixes.create': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { text: 'Recorded by B' } })),

@@ -1,0 +1,122 @@
+/**
+ * DFT-1: what a person does with a difference: answer it, give it to somebody, open it again. Each under the row's lock, so
+ * that of two people at one moment the first one's answer stays: the same answer again changes nothing, another one is
+ * refused with who decided.
+ *
+ * The right depends on the answer: "the code is wrong" makes work (`workItem.write`), "a text is wrong" and "no difference"
+ * are about the documents (`suggestion.decide`), and for all else either is enough. DFT-4 does what follows from an answer.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { DecideDifferenceBody } from '@nexgile/platform-client'
+import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import type { z } from 'zod'
+import { ApiError } from '../../http/errors.ts'
+import { eventActor } from '../../specs/activity.ts'
+import { allowedSpecsActions, findLiveProject, projectPeople, type SpecsAction, type SpecsActor } from '../../specs/authz.ts'
+import type { SpecsChangeActor } from '../../specs/store.ts'
+import type { DifferencesEnv } from './env.ts'
+import { askToTell } from './queue.ts'
+import { changed, openAgain, recordOf, type Who } from './states.ts'
+import { readDifference, type DifferenceRow } from './store.ts'
+import { tellPerson } from './tell.ts'
+
+type Answer = z.output<typeof DecideDifferenceBody>
+
+export const RIGHT_FOR: Readonly<Record<Answer['answer'], readonly SpecsAction[]>> = {
+  code_wrong: ['workItem.write'],
+  text_wrong: ['suggestion.decide'],
+  not_a_difference: ['suggestion.decide'],
+  asked: ['workItem.write', 'suggestion.decide'],
+}
+/** For what is no answer yet: either of the two rights. */
+export const EITHER: readonly SpecsAction[] = RIGHT_FOR.asked
+
+/** What the actor may do on the project now. */
+export async function actionsOf(tx: OrgTx, actor: SpecsActor, projectId: string): Promise<{ actions: ReadonlySet<SpecsAction>; isForParts: boolean }> {
+  const project = await findLiveProject(tx, projectId)
+  if (!project) throw new ApiError('not_found')
+  const { allowed, areas } = await allowedSpecsActions(tx, actor, project)
+  return { actions: new Set(allowed), isForParts: areas === true }
+}
+
+async function lockFor(tx: OrgTx, actions: ReadonlySet<SpecsAction>, projectId: string, number: number, needs: readonly SpecsAction[]): Promise<DifferenceRow> {
+  const row = await readDifference(tx, projectId, number, { lock: true })
+  if (!row) throw new ApiError('not_found')
+  if (!needs.some((action) => actions.has(action))) throw new ApiError('forbidden')
+  return row
+}
+
+const conflict = (reason: string, message: string, more: object = {}) => new ApiError('conflict', message, { details: { reason, ...more } })
+const whoOf = (actor: SpecsChangeActor): Who => ({ ...eventActor(actor), ...(actor.meta ? { meta: actor.meta } : {}) })
+const kept = (text: string | null | undefined): string | null => (text ? redactSecretsInText(text).slice(0, 1000) : null)
+
+function refuseChanged(row: DifferenceRow, version: number | undefined): void {
+  if (version !== undefined && version !== row.version) throw conflict('changed', 'The difference has changed since you opened it. Look at it again.', { version: row.version })
+}
+
+function refuseGone(row: DifferenceRow): void {
+  if (row.state === 'gone') throw conflict('gone', row.endedWhy === 'agree' ? 'The sides agree again, so there is nothing to decide.' : 'This difference has ended.')
+}
+
+/** Whom somebody can ask or give a difference to: a person of the project who may answer it. */
+async function refuseUnlessMayDecide(tx: OrgTx, projectId: string, userId: string): Promise<void> {
+  const project = await findLiveProject(tx, projectId)
+  const person = project ? (await projectPeople(tx, project)).get(userId.toLowerCase()) : undefined
+  if (!person || !EITHER.some((action) => person.actions.has(action))) {
+    throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.userId', message: 'must be a member of the project who may decide' }] })
+  }
+}
+
+/** Keeps an answer. The state is as it was when the same answer is there already. */
+export async function decide(tx: OrgTx, env: DifferencesEnv, actor: SpecsChangeActor, actions: ReadonlySet<SpecsAction>, projectId: string, number: number, body: Answer): Promise<void> {
+  const row = await lockFor(tx, actions, projectId, number, RIGHT_FOR[body.answer])
+  const at = new Date(env.now())
+  if (body.answer === 'asked') {
+    if (row.state === 'asked' && row.askedId === body.userId.toLowerCase() && row.askedWords === kept(body.words)) return
+  } else if (row.state === body.answer) return
+  refuseGone(row)
+  if (row.state !== 'open' && row.state !== 'asked') {
+    const [person] = await tx.named('drift.differences.decided_by')<{ name: string | null }>`select left(display_name, 200) as name from users where id = ${row.decidedBy}::uuid`
+    throw conflict('decided', 'Somebody decided this already. Open it again to decide otherwise.', { state: row.state, by: person?.name ?? null, at: row.decidedAt?.toISOString() ?? null })
+  }
+  refuseChanged(row, body.version)
+  if (body.answer === 'asked') {
+    await refuseUnlessMayDecide(tx, projectId, body.userId)
+    await tx.named('drift.differences.ask')`
+      update drift_differences set state = 'asked', asked_user_id = ${body.userId}, asked_by = ${actor.userId}, asked_at = ${at}, asked_words = ${kept(body.words)}, ${changed(tx, at)}
+      where org_id = ${tx.orgId} and id = ${row.id}`
+    await recordOf(tx, env.events, whoOf(actor), row, 'specs.difference.asked', { asked_user_id: body.userId.toLowerCase() })
+    await tellPerson(env, tx, row, { userId: body.userId.toLowerCase(), actorId: actor.userId, version: row.version + 1 })
+    return
+  }
+  await tx.named('drift.differences.decide')`
+    update drift_differences set state = ${body.answer}, decided_by = ${actor.userId}, decided_at = ${at}, decide_reason = ${kept(body.reason)}, ${changed(tx, at)}
+    where org_id = ${tx.orgId} and id = ${row.id}`
+  await recordOf(tx, env.events, whoOf(actor), row, 'specs.difference.decided', { was: row.state, answer: body.answer })
+}
+
+/** Somebody else looks after it from now on, or nobody. */
+export async function handOver(tx: OrgTx, env: DifferencesEnv, actor: SpecsChangeActor, actions: ReadonlySet<SpecsAction>, projectId: string, number: number, userId: string | null): Promise<void> {
+  const row = await lockFor(tx, actions, projectId, number, EITHER)
+  const to = userId?.toLowerCase() ?? null
+  if (row.responsibleId === to) return
+  refuseGone(row)
+  if (row.state === 'not_a_difference') throw conflict('decided', 'Somebody said that this is no difference. Open it again first.', { state: row.state })
+  if (to) await refuseUnlessMayDecide(tx, projectId, to)
+  const at = new Date(env.now())
+  await tx.named('drift.differences.hand_over')`
+    update drift_differences set responsible_user_id = ${to}, responsible_why = ${to ? 'person' : null}, ${changed(tx, at)} where org_id = ${tx.orgId} and id = ${row.id}`
+  await recordOf(tx, env.events, whoOf(actor), row, 'specs.difference.handed_over', { from: row.responsibleId, to })
+  if (to) await tellPerson(env, tx, row, { userId: to, actorId: actor.userId, version: row.version + 1 })
+}
+
+/** Takes an answer back, or says that one that ended is still there. */
+export async function reopen(tx: OrgTx, env: DifferencesEnv, actor: SpecsChangeActor, actions: ReadonlySet<SpecsAction>, projectId: string, number: number): Promise<void> {
+  const row = await lockFor(tx, actions, projectId, number, EITHER)
+  if (row.state === 'open') return
+  if (row.state === 'gone' && row.endedWhy !== 'agree') refuseGone(row)
+  const at = new Date(env.now())
+  const isOwn = row.responsibleId === actor.userId
+  await openAgain(tx, env.events, whoOf(actor), row, 'person', at, isOwn)
+  if (!isOwn && !row.beforeMerge) await askToTell(tx, projectId, `opened:${row.id}:${row.version + 1}`, env.now())
+}

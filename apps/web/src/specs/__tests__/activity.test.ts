@@ -258,6 +258,24 @@ describe('activityWords', () => {
     ])
   })
 
+  test('differences between code and documents (DFT-1), without what the sides say', () => {
+    const data = { project_id: 'p', difference_id: 'd', number: 214 }
+    const about = (verb: string) => say(entry({ verb: `specs.difference.${verb}`, objectType: 'drift_difference', objectId: 'd', data }))
+    expect(['decided', 'asked', 'handed_over', 'reopened'].map(about)).toEqual([
+      'Alice decided a difference between code and documents',
+      'Alice asked somebody which side of a difference is right',
+      'Alice changed who looks after a difference between code and documents',
+      'Alice opened a difference between code and documents again',
+    ])
+    const byItself = (verb: string) => say(entry({ verb: `specs.difference.${verb}`, source: 'system', actorUserId: null, objectType: 'drift_difference', objectId: 'd', data }))
+    expect(['found', 'merged', 'gone', 'reopened'].map(byItself)).toEqual([
+      'Nexgile found a difference between code and documents',
+      'Nexgile found that a pull request with a difference between code and documents was merged',
+      'Nexgile found that a difference between code and documents is gone',
+      'Nexgile opened a difference between code and documents again',
+    ])
+  })
+
   test('fixes on release branches (RPO-14), without the commit or the reason', () => {
     const about = (verb: string) => say(entry({ verb: `specs.release_fixes.${verb}`, objectType: 'project', objectId: 'p', data: { project_id: 'p' } }))
     expect(['item_made', 'not_needed', 'opened'].map(about)).toEqual([

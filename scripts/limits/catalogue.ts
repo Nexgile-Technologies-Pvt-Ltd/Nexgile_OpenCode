@@ -411,6 +411,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.codePage.*', 'CIX-9'],
   ['specs.newCode.*', 'RPO-8'],
   ['specs.releaseFixes.*', 'RPO-14'],
+  ['specs.differences.*', 'DFT-1'],
   ['specs.agentJobs.*', 'SAG-01'],
   ['specs.statusProposals.*', 'SAG-08'],
   ['specs.agentChats.*', 'SAG-09'],

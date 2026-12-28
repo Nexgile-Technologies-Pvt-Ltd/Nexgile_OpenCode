@@ -143,6 +143,9 @@ export async function everything(sql: Admin, { orgId, projectId, person, other }
   const fix = id()
   await sql`insert into urgent_fixes (id, org_id, project_id, body, origin, recorded_at, due_on, updated_at, owner_user_id) values (${fix}, ${orgId}, ${projectId}, 'The server was down', 'person', now(), current_date + 5, now(), ${me})`
   add('urgent_fix', fix)
+  const difference = id()
+  await sql`insert into drift_differences (id, org_id, project_id, number, question, sides, since, responsible_user_id, responsible_why, created_at, updated_at) values (${difference}, ${orgId}, ${projectId}, 7, 'How long is a basket kept?', '{requirement,code}', now(), ${me}, 'drift_settings', now(), now())`
+  add('difference', difference)
   const plan = id()
   const parity = id()
   await sql`insert into parity_plans (id, org_id, project_id, name, old_project_name) values (${plan}, ${orgId}, ${projectId}, 'The old shop', 'Shop 1')`

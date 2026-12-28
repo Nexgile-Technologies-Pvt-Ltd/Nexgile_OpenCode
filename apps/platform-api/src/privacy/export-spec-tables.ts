@@ -1,7 +1,7 @@
 /**
  * The tables of an organisation's specs in its export (SPC-13's part of OPS-07, #1132): projects with their people and
  * repositories, specs, documents, versions, suggestions, comments, where a requirement comes from, work items, approvals
- * with their signatures, open points, change requests, releases, the activity, and the guests. Each is
+ * with their signatures, differences between code and documents, open points, change requests, releases, the activity, and the guests. Each is
  * `tables/<table>.jsonl` like the other table files (export-tables.ts, which takes them in); the documents themselves are
  * in the archive as Markdown files too (specs/org-export.ts).
  *
@@ -322,6 +322,50 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
         select t.change_request_id, t.urgent_fix_id, t.id, t.org_id, t.project_id, t.spec_id, t.phase, t.source, t.cause, t.step_name, t.thread_id,
           to_json(t.phases) as phases, t.created_at, t.reopened_by, t.for_user_id, t.reason
         from spec_phase_reopens t
+        where t.org_id = ${tx.orgId}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  // DFT-1: where code and documents say different things, with what was decided
+  drift_differences: {
+    columns: [
+      'id', 'org_id', 'project_id', 'number', 'question', 'state', 'before_merge', 'sides', 'since', 'pr_repository_id', 'pr_number',
+      'pr_title', 'pr_author', 'pr_merged_at', 'responsible_user_id', 'responsible_why', 'opinion_side', 'opinion_reason', 'asked_user_id', 'asked_by',
+      'asked_at', 'asked_words', 'decided_by', 'decided_at', 'decide_reason', 'work_item_id', 'suggestion_ids', 'ended_at', 'ended_why', 'same_as',
+      'ended_repository_id', 'ended_commit', 'ended_document_id', 'ended_revision', 'told_at', 'version', 'created_at', 'updated_at',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_drift_differences')<Row>`
+        select t.id, t.org_id, t.project_id, t.number, t.question, t.state, t.before_merge, to_json(t.sides) as sides, t.since, t.pr_repository_id,
+          t.pr_number, t.pr_title, t.pr_author, t.pr_merged_at, t.responsible_user_id, t.responsible_why, t.opinion_side, t.opinion_reason, t.asked_user_id,
+          t.asked_by, t.asked_at, t.asked_words, t.decided_by, t.decided_at, t.decide_reason, t.work_item_id, to_json(t.suggestion_ids) as suggestion_ids,
+          t.ended_at, t.ended_why, t.same_as, t.ended_repository_id, t.ended_commit, t.ended_document_id, t.ended_revision::int as ended_revision, t.told_at,
+          t.version, t.created_at, t.updated_at
+        from drift_differences t
+        where t.org_id = ${tx.orgId}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  drift_difference_places: {
+    columns: [
+      'org_id', 'project_id', 'difference_id', 'position', 'kind', 'document_id', 'anchor', 'anchor_text', 'repository_id', 'commit_sha', 'path',
+      'line_from', 'line_to', 'names', 'shapes', 'says', 'value', 'since', 'by_user_id', 'by_name', 'changed_at', 'gone_at',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_drift_difference_places')<Row>`
+        select t.org_id, t.project_id, t.difference_id, t.position, t.kind, t.document_id, t.anchor, t.anchor_text, t.repository_id, t.commit_sha, t.path,
+          t.line_from, t.line_to, to_json(t.names) as names, to_json(t.shapes) as shapes, t.says, t.value, t.since, t.by_user_id, t.by_name, t.changed_at,
+          t.gone_at
+        from drift_difference_places t
+        where t.org_id = ${tx.orgId}
+          and (${afterKey(after, 'difference_id')}::uuid is null or (t.difference_id, t.position) > (${afterKey(after, 'difference_id')}::uuid, ${afterKey(after, 'position')}::smallint))
+        order by t.difference_id, t.position limit ${limit}`,
+  },
+  drift_difference_findings: {
+    columns: [
+      'id', 'org_id', 'project_id', 'difference_id', 'found_by', 'source_key', 'user_id', 'repository_id', 'commit_sha', 'pr_number', 'found_at',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_drift_difference_findings')<Row>`
+        select t.id, t.org_id, t.project_id, t.difference_id, t.found_by, t.source_key, t.user_id, t.repository_id, t.commit_sha, t.pr_number, t.found_at
+        from drift_difference_findings t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,

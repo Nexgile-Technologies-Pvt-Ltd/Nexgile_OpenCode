@@ -200,6 +200,15 @@
   "drift_checks": {
     "optional": true
   },
+  "drift_difference_findings": {
+    "optional": true
+  },
+  "drift_difference_places": {
+    "optional": true
+  },
+  "drift_differences": {
+    "optional": true
+  },
   "email_outbox": {
     "optional": true,
     "counts": false

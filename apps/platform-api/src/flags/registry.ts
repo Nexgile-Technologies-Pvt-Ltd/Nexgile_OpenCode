@@ -1481,6 +1481,17 @@ export const FLAGS = [
     enforcedIn: 'drift/pull-request-job.ts (the drift.pull_request job, per organisation) and drift/drift-check-kind.ts (a queued check before its agent job starts)',
   },
   {
+    key: 'specs.drift_differences',
+    description:
+      'Differences between code and documents (DFT-1): each place where the two say different things is written down once, with who looks after it and what was decided. While off, nothing new is written down, no push is followed, nobody is told, and every route of differences answers 403 feature_disabled. The differences and the answers stay, and follow the text of their documents; the first push after it is back on brings what the code says up to date.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.differences.list', 'specs.differences.counts', 'specs.differences.get', 'specs.differences.decide', 'specs.differences.handOver', 'specs.differences.reopen'] },
+    enforcedIn: 'also drift/differences/ (what checks write down, the pushes and the notice), per organisation',
+  },
+  {
     key: 'specs.code_drift',
     description:
       'Drift on push, the Recommended automation Detect code drift (SYNC-1.2): while off, the entry is not listed, added (404) or updated, no first run starts, and the runs of automations added from it are skipped feature_disabled. The pull request drift check (specs.drift_checks) is not affected.',

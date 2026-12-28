@@ -1184,6 +1184,15 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // DFT-1: places where code and documents say different things and somebody has to say which one is right (counts and the
+  // difference's number, never what they say): to who looks after them, else to the project's Owners and Admins.
+  'specs.drift.differences_waiting': {
+    category: 'specs',
+    owner: 'DFT-1',
+    payload: z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), differences: z.number().int().min(1), number: z.number().int().min(1).nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // RPO-14: fixes of release branches that the default branch does not have after a day (counts only, never a branch or a
   // commit): to the project's Owners and Admins.
   'specs.release_fixes.missing': {

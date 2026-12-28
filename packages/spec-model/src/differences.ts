@@ -1,0 +1,410 @@
+/**
+ * DFT-1: when two findings are the same difference between code and documents, and when its sides agree again
+ * (docs/specs/drift-checks.md, "Differences").
+ *
+ * **The fingerprint** of a difference is made of its places: the criterion or the heading of a document, and the file and the
+ * name of a piece of code (`KEEP_DAYS`), never line numbers, a commit or the words of the question, which every check writes
+ * anew. Its parts are compared one by one (`likeness`), because parts move: a document renumbers its criteria, a file gets
+ * another name. What only looks alike stays apart: two values under one criterion, one name in two files.
+ *
+ * **The value** of a side is the few words it comes to: `90 days`, `60 days`. It follows the text it was read from
+ * (`followValue`), and the sides agree when all of them come to one value (`sidesAgree`). Whatever cannot be told from
+ * numbers and names is left to the next check of the agent: nothing here guesses.
+ *
+ * Pure and browser-safe.
+ */
+import { codeSigns } from './code-evidence.ts';
+import { headingOf, specLines } from './grammar/spec/lines.ts';
+import { wordOverlap, wordsOf, type SourceAnchor } from './source-anchors.ts';
+import { numbersInDigits } from './written-numbers.ts';
+
+export const DIFFERENCE_SIDES = ['requirement', 'design', 'code'] as const;
+export type DifferenceSide = (typeof DIFFERENCE_SIDES)[number];
+
+// ---- numbers ----
+
+const SMALL = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+const ENGLISH = new Map<string, number>([['one', 1], ...SMALL.map((w, i): [string, number] => [w, i + 2]), ...TENS.map((w, i): [string, number] => [w, (i + 2) * 10])]);
+/** `ninety`, `forty-five`; "one" alone is as often a word as a number. */
+const ENGLISH_NUMBER = new RegExp(`\\b(${TENS.join('|')})(?:[-\\s](one|${SMALL.slice(0, 8).join('|')}))?\\b|\\b(${SMALL.join('|')})\\b`, 'gi');
+
+/** In this order: an ID (`AC-002.2`), a name (`sha256`), a day, a time, a hexadecimal number, a number. Only the last four count. */
+const TOKEN = /[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+(?:\.\d+)*|[A-Za-z\u00c0-\u024f_$][\w$\u00c0-\u024f]*|(\d{4}-\d{2}-\d{2}(?![\d-]))|(\d{1,2}:\d{2}(?::\d{2})?)(?!\d)|(0[xX][0-9a-fA-F]+)|(\d{1,3}(?:[,'\u2019\u00a0\u202f]\d{3})+(?!\d)(?:\.\d+)?|\d+(?:_\d+)*(?:\.\d+)*)/g;
+
+interface NumberAt {
+  /** The number as it is compared: `1,000` and `1_000` are `1000`. */
+  is: string;
+  at: number;
+  length: number;
+}
+
+function numbersAt(text: string): NumberAt[] {
+  const out: NumberAt[] = [];
+  for (const m of text.matchAll(TOKEN)) {
+    const [all, day, time, hex, number] = m;
+    const at = m.index;
+    if (day || time) out.push({ is: all, at, length: all.length });
+    else if (hex) out.push({ is: String(Number(hex)), at, length: all.length });
+    else if (number) {
+      const plain = number.replace(/[,'\u2019\u00a0\u202f_]/g, '');
+      const value = Number(plain);
+      const minus = text[at - 1] === '-' && (at === 1 || /[\s=(:,[<>]/.test(text[at - 2]!));
+      out.push({ is: Number.isFinite(value) ? String(minus ? -value : value) : plain, at: minus ? at - 1 : at, length: all.length + (minus ? 1 : 0) });
+    }
+  }
+  return out;
+}
+
+/** A sentence with its numbers in digits, `ninety days` included. */
+const inDigits = (text: string): string =>
+  numbersInDigits(text).replace(ENGLISH_NUMBER, (_all, tens: string | undefined, one: string | undefined, small: string | undefined) =>
+    String(small ? ENGLISH.get(small.toLowerCase())! : ENGLISH.get(tens!.toLowerCase())! + (one ? ENGLISH.get(one.toLowerCase())! : 0)),
+  );
+
+/** The numbers a side says, in its order: days, times and numbers, no part of an ID or a name. */
+export function numbersOf(text: string, side: DifferenceSide): string[] {
+  return numbersAt(side === 'code' ? withoutComments(text) : inDigits(text)).map((n) => n.is);
+}
+
+// ---- values ----
+
+const MINUTES = 60;
+const HOURS = 60 * MINUTES;
+const DAYS = 24 * HOURS;
+/** Seconds of one of these units. A month is no number of days. */
+const DURATIONS = new Map<string, number>(
+  ([['ms msec millisecond milliseconds', 0.001], ['s sec secs second seconds', 1], ['m min mins minute minutes', MINUTES], ['h hr hrs hour hours', HOURS], ['d day days', DAYS], ['w week weeks', 7 * DAYS]] as const).flatMap(([names, seconds]) =>
+    names.split(' ').map((n): [string, number] => [n, seconds]),
+  ),
+);
+/** The one number of a value with its unit; null for a value of words, or of several numbers. */
+function numberOfValue(value: string): (NumberAt & { text: string; unit: string }) | null {
+  const text = inDigits(value);
+  const all = numbersAt(text);
+  if (all.length !== 1) return null;
+  const n = all[0]!;
+  const unit = /^[\s-]*(%|[\p{L}]+)/u.exec(text.slice(n.at + n.length))?.[1] ?? /([€$£¥])\s*$/u.exec(text.slice(0, n.at))?.[1] ?? '';
+  return { ...n, text, unit: unit.toLowerCase() };
+}
+
+const plainWords = (value: string): string => value.normalize('NFKC').toLowerCase().replace(/["'`“”‘’]/g, '').replace(/\s+/g, ' ').trim();
+
+/** Whether two sides come to the same: `90 days`, `90` and `2160 hours` do; `90 days` and `90 hours` do not. */
+export function sameValue(a: string, b: string): boolean {
+  const [x, y] = [numberOfValue(a), numberOfValue(b)];
+  if (!x || !y) return !x && !y && plainWords(a) !== '' && plainWords(a) === plainWords(b);
+  const [dx, dy] = [DURATIONS.get(x.unit), DURATIONS.get(y.unit)];
+  if (dx !== undefined && dy !== undefined) return Math.abs(Number(x.is) * dx - Number(y.is) * dy) < 1e-6;
+  const singular = (unit: string) => unit.replace(/(?<=.{2})s$/, '');
+  return x.is === y.is && (x.unit === '' || y.unit === '' || singular(x.unit) === singular(y.unit));
+}
+
+const STRINGS = /"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g;
+const stringsOf = (code: string): string[] => [...withoutComments(code).matchAll(STRINGS)].map((m) => m[1] ?? m[2] ?? m[3] ?? '');
+
+/** What is in one list and not in the other, each as often as it is there. */
+function less(all: readonly string[], without: readonly string[]): string[] {
+  const left = [...without];
+  return all.filter((x) => {
+    const at = left.indexOf(x);
+    if (at >= 0) left.splice(at, 1);
+    return at < 0;
+  });
+}
+
+/**
+ * What a side comes to after its text changed from `before` to `after`: the same value, the one that took its place, or
+ * null when that cannot be told (it was taken out, several came, or the text never said it in these words).
+ */
+export function followValue(before: string, after: string, value: string, side: DifferenceSide): string | null {
+  if (side === 'code' ? codeSigns(before) === codeSigns(after) : wordsOf(before).join(' ') === wordsOf(after).join(' ')) return value;
+  const n = numberOfValue(value);
+  if (n) {
+    const [was, is] = [numbersOf(before, side), numbersOf(after, side)];
+    if (!was.includes(n.is)) return null;
+    if (!less(was, is).includes(n.is)) return value;
+    const came = less(is, was);
+    return came.length === 1 ? `${n.text.slice(0, n.at)}${came[0]!}${n.text.slice(n.at + n.length)}` : null;
+  }
+  const want = plainWords(value);
+  if (side !== 'code') return ` ${wordsOf(after).join(' ')} `.includes(` ${wordsOf(value).join(' ')} `) ? value : null;
+  const [was, is] = [stringsOf(before), stringsOf(after)];
+  const own = was.find((s) => plainWords(s) === want);
+  if (own === undefined) return null;
+  if (!less(was, is).includes(own)) return value;
+  const came = less(is, was);
+  return came.length === 1 ? came[0]! : null;
+}
+
+export interface SideValue {
+  /** What the side says; null: it says nothing about it. */
+  says: string | null;
+  value: string | null;
+}
+
+/** Whether every side that says something comes to one value: null when a side has none, so that nobody can tell. */
+export function sidesAgree(sides: readonly SideValue[]): boolean | null {
+  const said = sides.filter((s) => s.says !== null);
+  if (said.length < 2 || said.some((s) => s.value === null)) return null;
+  return said.every((s) => sameValue(s.value!, said[0]!.value!));
+}
+
+// ---- the name of a piece of code ----
+
+/** What of a line is code: without the comment behind it. An address in a string (`https://`) is none. */
+export function withoutComments(code: string): string {
+  return code
+    .replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ' '))
+    .split('\n')
+    .map((line) => {
+      if (/^\s*(?:\*|\/\/|--\s|;|%\s)/.test(line) || (/^\s*#/.test(line) && !/^\s*#\s*(?:define|if|elif|undef|\[)/.test(line))) return '';
+      let quote = '';
+      for (let i = 0; i < line.length; i++) {
+        const c = line[i]!;
+        if (quote) {
+          if (c === '\\') i++;
+          else if (c === quote) quote = '';
+        } else if (c === '"' || c === "'" || c === '`') quote = c;
+        else if ((c === '/' && line[i + 1] === '/') || (c === '#' && /\s/.test(line[i - 1] ?? 'x') && !/^\s*#/.test(line)) || (c === '-' && line[i + 1] === '-' && /\s/.test(line[i - 1] ?? 'x') && /\s/.test(line[i + 2] ?? ' '))) return line.slice(0, i);
+      }
+      return line;
+    })
+    .join('\n');
+}
+
+const NAME = '[\\p{L}_$@][\\p{L}\\p{N}_$.-]*';
+/** `KEEP_DAYS = 60`, `keepDays: number = 60`, `"keep-days": 60`, `keep_days := 60`; never a comparison or an arrow. */
+const GIVEN = new RegExp(`(${NAME})(?:["'\`\\]]|\\[\\])*\\s*(?:\\?\\s*)?(?::\\s*[\\p{L}_][^=:,;(){}"'\\n]{0,60}?)?\\s*(?::=|=(?![=>~])|:(?![:=]))`, 'gu');
+/** `#define KEEP_DAYS 60`, `<KeepDays>60<`, `key="KeepDays" value="60"`, `KEEP-DAYS PIC 9(3) VALUE 60`, `lc_keep TYPE i VALUE 60`, `KeepDays { get; } = 60`. */
+const GIVEN_OTHERWISE = [new RegExp(`(${NAME})\\s*\\{\\s*(?:\\w+\\s+)?get\\b[^{}]*\\}\\s*=`, 'gu'), new RegExp(`#\\s*define\\s+(${NAME})\\s`, 'gu'), new RegExp(`<(${NAME})(?:\\s[^<>]*)?>(?=[^<])`, 'gu'), new RegExp(`(?:key|name)\\s*=\\s*"(${NAME})"\\s+value`, 'giu'), new RegExp(`(${NAME})\\s+(?:PIC|TYPE)\\s[^\\n]*?\\sVALUE\\b`, 'giu')];
+/** `function keepDays(`, `def keep_days(`, `keepDays() {`. */
+const ROUTINE = new RegExp(`(?:\\b(?:function|def|fn|func|fun|sub|procedure|method|form)\\s+(?:\\([^)]*\\)\\s*)?(${NAME})|(${NAME})\\s*(?:=\\s*(?:async\\s*)?(?:function\\b|\\([^()]*\\)\\s*(?::[^=]*)?=>|[\\p{L}_$][\\w$]*\\s*=>))|(${NAME})\\s*\\([^()]*\\)\\s*(?::[^{]*)?\\{)`, 'giu');
+const NOT_NAMES = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'else', 'case', 'default', 'when', 'where', 'with', 'using', 'constructor', 'key', 'name', 'value', 'add']);
+
+const lastPart = (name: string): string => name.slice(name.lastIndexOf('.') + 1).toLowerCase();
+
+/** The names a line gives something to; with `at` only the one that the text at this place belongs to. */
+function namesGiven(line: string, at?: number): string[] {
+  const found: Array<{ name: string; end: number }> = [];
+  for (const m of line.matchAll(GIVEN)) found.push({ name: lastPart(m[1]!), end: m.index + m[0].length });
+  for (const other of GIVEN_OTHERWISE) for (const m of line.matchAll(other)) found.push({ name: lastPart(m[1]!), end: m.index + m[0].length });
+  const names = found.filter((f) => f.name.length > 0 && !NOT_NAMES.has(f.name)).sort((a, b) => a.end - b.end);
+  if (at === undefined) return names.map((f) => f.name);
+  const own = names.filter((f) => f.end <= at).pop();
+  return own ? [own.name] : [];
+}
+
+const routineOf = (line: string): string | null => {
+  for (const m of line.matchAll(ROUTINE)) {
+    const name = lastPart(m[1] ?? m[2] ?? m[3] ?? '');
+    if (name && !NOT_NAMES.has(name)) return `${name}()`;
+  }
+  return null;
+};
+const indentOf = (line: string): number => /^\s*/.exec(line)![0].replace(/\t/g, '    ').length;
+/** Lines above a line that are looked at for the routine it stands in. */
+const ROUTINE_LINES = 300;
+
+/** The routine that `line` (from 0) stands in, by the lines above it that are indented less. */
+function routineAround(lines: readonly string[], line: number): string | null {
+  let indent = indentOf(lines[line] ?? '');
+  const own = routineOf(lines[line] ?? '');
+  if (own) return own;
+  for (let i = line - 1; i >= Math.max(0, line - ROUTINE_LINES) && indent > 0; i--) {
+    const text = lines[i]!;
+    if (text.trim() === '' || indentOf(text) >= indent) continue;
+    indent = indentOf(text);
+    const name = routineOf(text);
+    if (name) return name;
+  }
+  return null;
+}
+
+/** A line with its numbers and strings taken out: `if(days>#)`. */
+function shapeOf(line: string): string {
+  let out = '';
+  let from = 0;
+  for (const n of numbersAt(line)) {
+    out += `${line.slice(from, n.at)}#`;
+    from = n.at + n.length;
+  }
+  return codeSigns((out + line.slice(from)).replace(STRINGS, '"')).slice(0, SHAPE_MAX_CHARS);
+}
+
+/** What a piece of code is known by, whatever lines it stands on. */
+export interface CodeIdentity {
+  /** The names it gives something to (`keep_days`), else the routines it stands in (`keepdays()`), in lower case. */
+  names: string[];
+  /** Its lines without their numbers and strings. */
+  shapes: string[];
+}
+
+export const CODE_NAMES_MAX = 10;
+export const SHAPE_MAX_CHARS = 200;
+/** A bracket or `return null` says nothing about which code it is. */
+const SHAPE_MIN_SIGNS = 8;
+const firsts = (list: readonly string[]): string[] => [...new Set(list)].slice(0, CODE_NAMES_MAX);
+
+export interface CodeOf {
+  /** What the code comes to: only the lines with its number count then. */
+  value?: string | null;
+  /** What the documents say: without a value, lines with a number that they do not have count more than others. */
+  texts?: ReadonlyArray<string | null>;
+  /** The whole file and the first line of the piece in it (from 1), for the routine it stands in. */
+  file?: { lines: readonly string[]; from: number };
+}
+
+/** The lines of a piece that say what differs, each with the place of its number. */
+function tellingLines(lines: readonly string[], of: CodeOf): Array<{ line: number; at?: number }> {
+  const all = lines.flatMap((text, line) => (codeSigns(text).length >= 3 ? [{ line, numbers: numbersAt(text) }] : []));
+  const n = of.value ? numberOfValue(of.value)?.is : undefined;
+  const known = new Set((of.texts ?? []).flatMap((t) => (t ? numbersOf(t, 'requirement') : [])));
+  const own = n === undefined ? [] : all.flatMap((l) => l.numbers.filter((x) => x.is === n).map((x) => ({ line: l.line, at: x.at })));
+  if (own.length > 0) return own;
+  const others = known.size === 0 ? [] : all.flatMap((l) => l.numbers.filter((x) => !known.has(x.is)).map((x) => ({ line: l.line, at: x.at })));
+  return others.length > 0 ? others : all;
+}
+
+/** What the lines of `code` are known by. */
+export function codeIdentity(code: string, of: CodeOf = {}): CodeIdentity {
+  const lines = withoutComments(code).split('\n');
+  const telling = tellingLines(lines, of);
+  const names = firsts(telling.flatMap((t) => namesGiven(lines[t.line]!, t.at)));
+  const file = of.file ? { lines: of.file.lines, first: of.file.from - 1 } : { lines, first: 0 };
+  const routines = names.length > 0 ? [] : firsts(telling.flatMap((t) => routineAround(file.lines, file.first + t.line) ?? []));
+  return { names: names.length > 0 ? names : routines, shapes: firsts(telling.map((t) => shapeOf(lines[t.line]!)).filter((s) => s.length >= SHAPE_MIN_SIGNS)) };
+}
+
+const isRoutine = (name: string): boolean => name.endsWith('()');
+const meet = (a: readonly string[], b: readonly string[]): number => a.filter((x) => b.includes(x)).length;
+
+/** Whether two pieces of code are the same one: by a name both give something to, else by most of their lines. */
+export function sameCode(a: CodeIdentity, b: CodeIdentity): boolean {
+  const [x, y] = [a.names.filter((n) => !isRoutine(n)), b.names.filter((n) => !isRoutine(n))];
+  if (x.length > 0 && y.length > 0) return meet(x, y) > 0;
+  if (x.length > 0 || y.length > 0) return false;
+  if (a.names.length > 0 && b.names.length > 0 && meet(a.names, b.names) === 0) return false;
+  const least = Math.min(a.shapes.length, b.shapes.length);
+  return least > 0 && meet(a.shapes, b.shapes) * 2 >= least;
+}
+
+/** The line of a file (from 1) where this code stands, nearest to `near`; null when it is not there. */
+export function locateCode(lines: readonly string[], code: CodeIdentity, near: number): number | null {
+  const named = code.names.filter((n) => !isRoutine(n));
+  const plain = withoutComments(lines.join('\n')).split('\n');
+  let best: number | null = null;
+  plain.forEach((text, i) => {
+    const here =
+      named.length > 0
+        ? meet(namesGiven(text), named) > 0
+        : code.shapes.includes(shapeOf(text)) && (code.names.length === 0 || code.names.includes(routineAround(lines, i) ?? ''));
+    if (here && (best === null || Math.abs(i + 1 - near) < Math.abs(best - near))) best = i + 1;
+  });
+  return best;
+}
+
+// ---- the same difference ----
+
+/** A place of a difference as its fingerprint has it. */
+export interface DifferencePlaceKey {
+  kind: DifferenceSide;
+  /** A passage: its document, that one's spec, and the anchor (source-anchors.ts). */
+  documentId?: string | null;
+  specId?: string | null;
+  anchor?: string | null;
+  /** Code: its repository, file and names. */
+  repositoryId?: string | null;
+  path?: string | null;
+  code?: CodeIdentity;
+  value?: string | null;
+}
+
+const passageKey = (p: DifferencePlaceKey): string => `${p.documentId}${p.anchor}`;
+
+/** The fingerprint in words, for a log or a test: the same for the same places in any order, on any lines, at any commit. */
+export function differenceFingerprint(places: readonly DifferencePlaceKey[]): string {
+  const part = (p: DifferencePlaceKey) => (p.kind === 'code' ? ['code', p.repositoryId, p.path, ...[...(p.code!.names.length > 0 ? p.code!.names : p.code!.shapes)].sort()] : ['text', p.documentId, p.anchor]).join('|');
+  return places.map(part).sort().join('\n');
+}
+
+export type Likeness =
+  /** The same difference. */
+  | { is: 'same'; shared: number }
+  /**
+   * The same one when `was` (code of the known one) no longer stands in its file: a file or a name was changed. Two files with one
+   * name, or two values in one file, when it still does.
+   */
+  | { is: 'moved'; was: DifferencePlaceKey; shared: number }
+  | { is: 'other' };
+
+const OTHER: Likeness = { is: 'other' };
+const bothSay = (a: string | null | undefined, b: string | null | undefined): boolean => Boolean(a && b);
+
+/** Whether what a check found is a difference that is known already. */
+export function likeness(known: readonly DifferencePlaceKey[], found: readonly DifferencePlaceKey[]): Likeness {
+  const split = (places: readonly DifferencePlaceKey[]) => ({ code: places.filter((p) => p.kind === 'code'), text: places.filter((p) => p.kind !== 'code') });
+  const [k, f] = [split(known), split(found)];
+  if (k.code.length > 0 !== f.code.length > 0) return OTHER;
+  const pairs = k.text.flatMap((a) => f.text.filter((b) => passageKey(a) === passageKey(b)).map((b) => [a, b] as const));
+  const shared = pairs.length;
+
+  if (k.code.length === 0) {
+    // two passages that differ are known by both; and when one place holds several numbers, by one of these
+    if (shared < 2 && !(shared === 1 && k.text.length === 1 && f.text.length === 1)) return OTHER;
+    const said = pairs.filter(([a, b]) => bothSay(a.value, b.value));
+    return said.length > 0 && !said.some(([a, b]) => sameValue(a.value!, b.value!)) ? OTHER : { is: 'same', shared };
+  }
+
+  // the requirement named by one check and the design of the same spec by the other: one difference of three sides
+  const completes = () =>
+    k.text.length > 0 && f.text.length > 0 && k.text.every((a) => f.text.every((b) => a.kind !== b.kind && Boolean(a.specId) && a.specId === b.specId && bothSay(a.value, b.value) && sameValue(a.value!, b.value!)));
+  if (shared === 0 && (k.text.length > 0 || f.text.length > 0) && !completes()) return OTHER;
+
+  let moved: DifferencePlaceKey | null = null;
+  let same = 0;
+  for (const a of k.code) {
+    for (const b of f.code) {
+      if (a.repositoryId !== b.repositoryId) continue;
+      const alike = sameCode(a.code!, b.code!);
+      if (alike && a.path === b.path) same++;
+      // another file with this name, or another name in this file that comes to the same
+      else if (alike || (a.path === b.path && bothSay(a.value, b.value) && sameValue(a.value!, b.value!))) moved ??= a;
+    }
+  }
+  return same > 0 ? { is: 'same', shared: shared + same } : moved ? { is: 'moved', was: moved, shared } : OTHER;
+}
+
+// ---- the words of a passage ----
+
+/** Everything under a place of a document: a criterion's sentence, or a heading's whole part. */
+export function wordsUnder(markdown: string, anchor: Pick<SourceAnchor, 'kind' | 'line' | 'endLine' | 'text' | 'whole'>): string {
+  const own = specLines(markdown).flatMap((line) => {
+    const heading = headingOf(line);
+    return heading ? [{ line: line.number, level: heading.level }] : [];
+  });
+  const at = own.find((h) => h.line === anchor.line);
+  if (anchor.kind === 'criterion' || !at) return anchor.whole ?? anchor.text;
+  const next = own.find((h) => h.line > at.line && h.level <= at.level);
+  return `${anchor.text}\n${markdown.replace(/\r\n?/g, '\n').split('\n').slice(at.line, next ? next.line - 1 : undefined).join('\n')}`.trim();
+}
+
+const sentencesOf = (text: string): string[] => text.split('\n').flatMap((line) => line.split(/(?<=[.!?])\s+|(?<=[。！？])/)).filter((s) => wordsOf(s).length > 0);
+/** Two sentences with this much of their words in common are one, edited. */
+const SAME_SENTENCE = 0.5;
+
+/** What stands in `under` (`wordsUnder`) for `says` now: these words, the sentence they became, or null when neither does. */
+export function passageNow(under: string, says: string): string | null {
+  const want = wordsOf(says);
+  if (want.length === 0) return null;
+  if (` ${wordsOf(under).join(' ')} `.includes(` ${want.join(' ')} `)) return says;
+  const all = sentencesOf(under);
+  const size = Math.max(1, sentencesOf(says).length);
+  let best: { text: string; score: number } | null = null;
+  for (let i = 0; i + size <= Math.max(all.length, size); i++) {
+    const text = all.slice(i, i + size).join(' ').replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '').trim();
+    const score = wordOverlap(want, wordsOf(text));
+    if (score >= SAME_SENTENCE && (!best || score > best.score)) best = { text, score };
+  }
+  return best?.text ?? null;
+}

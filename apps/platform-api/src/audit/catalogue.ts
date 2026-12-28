@@ -53,6 +53,10 @@ import {
   COMBINED_DOWNLOAD_MODULES,
   DOCUMENT_FILE_FORMATS,
   DOCUMENT_FILE_PARTS,
+  DECIDED_DIFFERENCE_STATES,
+  DIFFERENCE_ENDS,
+  DIFFERENCE_FINDERS,
+  DIFFERENCE_STATES,
   FEEDBACK_LINK_FROM_KINDS,
   FEEDBACK_LINK_TO_KINDS,
   FEEDBACK_SOURCES,
@@ -224,6 +228,8 @@ const LabelOrigin = z.enum(['own', 'microsoft', 'confluence'])
 /** TRC-9: how a document with the mark leaves its project (specs/restricted/ways-out.ts). */
 const RestrictedWay = z.enum(RESTRICTED_WAYS)
 /** Fields of a work item that a ticket sets, or gets (JSY-2). */
+/** DFT-1: which difference an entry is about. */
+const DIFFERENCE = { project_id: Uuid, difference_id: Uuid, number: z.number().int().min(1) }
 const TicketFields = z.array(z.enum(WORK_ITEM_TICKET_FIELDS)).max(WORK_ITEM_TICKET_FIELDS.length)
 /** SRC-2: rights by the names a document system gives them, such as `Sites.ReadWrite.All` or, in Notion, `Insert content`. */
 const RightNames = z.array(z.string().max(100).regex(/^[\w.:-]+(?: [\w.:-]+)*$/)).max(50)
@@ -4254,6 +4260,49 @@ export const AUDIT_ACTIONS = {
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', job_id: '01a2273d-97a2-7000-9e62-918f72541c93', count: 2, base_commit: '0123456789abcdef0123456789abcdef01234567' },
   },
   // SAG-06: drift checks on pull requests (ids, settings, numbers and codes; never pull request text, paths or evidence).
+  // DFT-1: differences between code and documents, or between two documents. Never what a side says, its path or a reason.
+  'specs.difference.found': {
+    targetType: 'drift_difference',
+    details: z.strictObject({ ...DIFFERENCE, found_by: z.enum(DIFFERENCE_FINDERS), before_merge: z.boolean() }),
+    description: 'A check of a pull request, an automation or a person found a difference between code and documents (DFT-1); `before_merge`: in a pull request that is not merged yet. Never what the sides say.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', difference_id: '01a2273d-97a2-7000-9e62-918f72541c91', number: 214, found_by: 'pull_request', before_merge: true },
+  },
+  'specs.difference.merged': {
+    targetType: 'drift_difference',
+    details: z.strictObject({ ...DIFFERENCE, found_by: z.enum(DIFFERENCE_FINDERS) }),
+    description: 'A difference that was found in a pull request before its merge is on the default branch now, so somebody has to answer it (DFT-1).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', difference_id: '01a2273d-97a2-7000-9e62-918f72541c91', number: 214, found_by: 'pull_request' },
+  },
+  'specs.difference.decided': {
+    targetType: 'drift_difference',
+    details: z.strictObject({ ...DIFFERENCE, was: z.enum(DIFFERENCE_STATES), answer: z.enum(DECIDED_DIFFERENCE_STATES) }),
+    description: 'A person said which side of a difference is wrong, or that it is none (DFT-1). Never the reason.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', difference_id: '01a2273d-97a2-7000-9e62-918f72541c91', number: 214, was: 'open', answer: 'code_wrong' },
+  },
+  'specs.difference.asked': {
+    targetType: 'drift_difference',
+    details: z.strictObject({ ...DIFFERENCE, asked_user_id: Uuid }),
+    description: 'A person asked somebody else which side of a difference is right (DFT-1). Never the words.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', difference_id: '01a2273d-97a2-7000-9e62-918f72541c91', number: 214, asked_user_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'specs.difference.handed_over': {
+    targetType: 'drift_difference',
+    details: z.strictObject({ ...DIFFERENCE, from: Uuid.nullable(), to: Uuid.nullable() }),
+    description: 'A difference has another person who looks after it, or none (DFT-1).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', difference_id: '01a2273d-97a2-7000-9e62-918f72541c91', number: 214, from: null, to: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'specs.difference.gone': {
+    targetType: 'drift_difference',
+    details: z.strictObject({ ...DIFFERENCE, was: z.enum(DIFFERENCE_STATES), why: z.enum(DIFFERENCE_ENDS), repository_id: Uuid.optional(), commit: z.string().max(64).regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/).optional(), document_id: Uuid.optional(), revision: z.number().int().min(0).optional(), same_as: z.number().int().min(1).optional() }),
+    description: 'A difference ended by itself (DFT-1): its sides agree again, with the commit or the change of a document that did it; its pull request was closed without a merge; or it turned out to be another one.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', difference_id: '01a2273d-97a2-7000-9e62-918f72541c91', number: 214, was: 'code_wrong', why: 'agree', repository_id: '01a2273d-97a2-7000-9e62-918f72541c92', commit: 'a1b2c3d4e5f60718293a4b5c6d7e8f9001122334' },
+  },
+  'specs.difference.reopened': {
+    targetType: 'drift_difference',
+    details: z.strictObject({ ...DIFFERENCE, was: z.enum(DIFFERENCE_STATES), by: z.enum(['person', 'check', 'code', 'text']) }),
+    description: 'A difference is open again (DFT-1): a person took an answer back, a check found it again, or a push or a change of a document put its sides out of step again.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', difference_id: '01a2273d-97a2-7000-9e62-918f72541c91', number: 214, was: 'gone', by: 'code' },
+  },
   'specs.drift.settings_changed': {
     targetType: 'spec_project',
     details: z.strictObject({

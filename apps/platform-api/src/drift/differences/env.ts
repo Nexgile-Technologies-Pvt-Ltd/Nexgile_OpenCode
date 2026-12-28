@@ -1,0 +1,36 @@
+/** DFT-1: what the code of the differences needs from the process. */
+import type { Db } from '@nexgile/db'
+import type { AppDeps } from '../../http/deps.ts'
+import { createSpecsNotifier, type SpecsNotifier } from '../../notifications/producers.ts'
+import type { Logger } from '../../observability/logger.ts'
+import type { SpecsEventContext } from '../../specs/activity.ts'
+import { codeCheckEnv } from '../../specs/rule-evidence/env.ts'
+import type { CodeCheckEnv } from '../../specs/rule-evidence/check.ts'
+
+/** The kill switch. While it is off nothing is recorded, followed or told, and the routes answer 403 `feature_disabled`; nothing is deleted. */
+export const DIFFERENCES_FLAG = 'specs.drift_differences'
+
+export interface DifferencesEnv {
+  db: Db
+  now: () => number
+  logger: Logger
+  events: SpecsEventContext
+  notifier: SpecsNotifier
+  /** `specs.drift_differences` for the organisation. */
+  enabled: (orgId: string) => boolean
+  /** The Git host of a connected repository, with contents read. */
+  host: CodeCheckEnv['host']
+}
+
+export function differencesEnv(deps: AppDeps): DifferencesEnv {
+  const code = codeCheckEnv(deps)
+  return {
+    db: deps.db,
+    now: deps.now,
+    logger: deps.logger,
+    events: { audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) },
+    notifier: createSpecsNotifier(deps.notifier),
+    enabled: (orgId) => deps.flags.isEnabled(DIFFERENCES_FLAG, { orgId }),
+    host: code.host,
+  }
+}

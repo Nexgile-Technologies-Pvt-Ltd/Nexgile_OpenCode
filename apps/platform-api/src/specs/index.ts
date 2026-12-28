@@ -21,6 +21,7 @@ import type {
   SPECS_DOCUMENT_FILE_ROUTES,
   SPECS_RETURNED_FILE_ROUTES,
   SPECS_DRIFT_ROUTES,
+  SPECS_DIFFERENCE_ROUTES,
   SPECS_FEATURE_ROUTES,
   SPECS_RETIREMENT_ROUTES,
   SPECS_FINDING_ROUTES,
@@ -94,6 +95,7 @@ import type {
   SPECS_VIEW_ROUTES,
 } from '@nexgile/platform-client'
 import { driftHandlers } from '../drift/routes.ts'
+import { differenceHandlers } from '../drift/differences/routes.ts'
 import type { HandlerDef, Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { activityHandlers } from './activity.ts'
@@ -231,7 +233,7 @@ export function specsHandlers(
     typeof SPECS_REPO_ROUTES &
     typeof SPECS_PRS_ROUTES &
     typeof SPECS_VIEW_ROUTES &
-    typeof SPECS_DRIFT_ROUTES &
+    typeof SPECS_DRIFT_ROUTES & typeof SPECS_DIFFERENCE_ROUTES &
     typeof SPECS_ATTACHMENT_ROUTES &
     typeof SPECS_DOCUMENT_FILE_ROUTES &
     typeof SPECS_CODE_IMPORT_ROUTES &
@@ -329,6 +331,7 @@ export function specsHandlers(
     ...prSyncHandlers(deps),
     ...savedViewHandlers(deps),
     ...driftHandlers(deps),
+    ...differenceHandlers(deps),
     ...attachmentHandlers(deps),
     ...documentFileHandlers(deps),
     ...codeImportHandlers(deps),

@@ -173,6 +173,19 @@ const urgentFix = columnKind({
   set: (tx, g) => tx.fragment`owner_reminded_on = null, ${versioned(tx, g)}`,
 })
 
+/** A difference between code and documents that is not settled yet (DFT-1). */
+const difference = columnKind({
+  kind: 'difference',
+  covers: 'drift_differences.responsible_user_id',
+  needs: 'editor',
+  table: (tx) => tx.fragment`drift_differences`,
+  owner: (tx) => tx.fragment`responsible_user_id`,
+  open: (tx) => tx.fragment`x.state in ('open', 'asked', 'code_wrong', 'text_wrong')`,
+  title: (tx) => tx.fragment`x.question`,
+  ref: (tx) => tx.fragment`x.number::text`,
+  set: (tx, g) => tx.fragment`responsible_why = case when ${g.to}::uuid is null then null else 'person' end, ${versioned(tx, g)}`,
+})
+
 /** A dropped feature or rule of a parity plan that waits for this person to agree (RPL-1). */
 const parityCheck = columnKind({
   kind: 'parity_check',
@@ -329,4 +342,4 @@ const demand: OwnedKind = (() => {
 const projectIds = (ids: readonly string[]) => uuidArray(ids.map((id) => id.split(':')[0]!))
 const demandIds = (ids: readonly string[]) => uuidArray(ids.map((id) => id.split(':')[1]!))
 
-export const WORK_KINDS: readonly OwnedKind[] = [workItem, point('open_point'), point('assumption'), demand, term, knowledgeFile, theme, bug, testCase, testRun, testToRun, urgentFix, parityCheck, cutoverStep, closingPoint, featureRetirement, mergeRow, ruleCheck]
+export const WORK_KINDS: readonly OwnedKind[] = [workItem, point('open_point'), point('assumption'), demand, term, knowledgeFile, theme, bug, testCase, testRun, testToRun, urgentFix, difference, parityCheck, cutoverStep, closingPoint, featureRetirement, mergeRow, ruleCheck]

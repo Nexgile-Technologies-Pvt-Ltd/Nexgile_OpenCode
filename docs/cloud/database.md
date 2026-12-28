@@ -1692,6 +1692,9 @@ The base tables:
   person who asked is set to null once they are deleted. Expand only.
 - `0427_theme_verdict_jobs_index.sql` (FDB-1) builds the partial index `agent_jobs_theme_verdict_idx` concurrently: the agent
   jobs that looked into one theme, newest first.
+- `0428_drift_differences.sql` ([drift-checks.md](../specs/drift-checks.md#differences)) adds `drift_differences`,
+  `drift_difference_places` and `drift_difference_findings`: places where code and documents say different things, each with a
+  state and a person who looks after it. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

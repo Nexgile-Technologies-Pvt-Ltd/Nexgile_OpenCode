@@ -218,6 +218,15 @@ export const SCANS: readonly Scan[] = [
       from open_points p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
   },
   {
+    kind: 'difference',
+    tables: ['drift_differences', 'drift_difference_places'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.differences')<ScanRow>`
+      select f.id::text as id, f.id::text as object, f.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(f.question, f.opinion_reason, f.asked_words, f.decide_reason,
+        (select jsonb_agg(jsonb_build_array(p.anchor_text, p.says, p.value)) from drift_difference_places p where p.org_id = f.org_id and p.difference_id = f.id)) as text
+      from drift_differences f where f.org_id = ${tx.orgId} and f.id > ${after}::uuid order by f.id limit ${limit}`,
+  },
+  {
     kind: 'question_set',
     tables: ['question_sets', 'question_set_questions', 'question_asks'],
     rows: 100,

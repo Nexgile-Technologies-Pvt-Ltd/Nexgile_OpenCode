@@ -49,6 +49,7 @@ export const HANDOVER_KINDS = [
   'test_run',
   'test_to_run',
   'urgent_fix',
+  'difference',
   'parity_check',
   'cutover_step',
   'closing_point',

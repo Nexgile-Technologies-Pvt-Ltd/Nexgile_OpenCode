@@ -1,0 +1,186 @@
+/** DFT-1: the fingerprint of a difference, the value of a side, and when the sides agree. */
+import { describe, expect, test } from 'bun:test';
+import {
+  codeIdentity,
+  differenceFingerprint,
+  followValue,
+  likeness,
+  locateCode,
+  numbersOf,
+  passageNow,
+  sameCode,
+  sameValue,
+  sidesAgree,
+  withoutComments,
+  wordsUnder,
+  type DifferencePlaceKey,
+} from '../differences.ts';
+import { sourceAnchorsOf } from '../source-anchors.ts';
+
+const REQUIREMENTS = 'a1111111-0000-4000-8000-000000000001';
+const DESIGN = 'a1111111-0000-4000-8000-000000000002';
+const SPEC = 'a1111111-0000-4000-8000-000000000003';
+const SHOP = 'a1111111-0000-4000-8000-000000000004';
+const BACK_OFFICE = 'a1111111-0000-4000-8000-000000000005';
+
+const requirement = (anchor = 'AC-002.2', value: string | null = '90 days'): DifferencePlaceKey => ({ kind: 'requirement', documentId: REQUIREMENTS, specId: SPEC, anchor, value });
+const design = (anchor = '#saved-basket', value: string | null = '90 days'): DifferencePlaceKey => ({ kind: 'design', documentId: DESIGN, specId: SPEC, anchor, value });
+const code = (lines: string, o: { path?: string; value?: string | null; repositoryId?: string } = {}): DifferencePlaceKey => {
+  const value = o.value === undefined ? '60 days' : o.value;
+  return { kind: 'code', repositoryId: o.repositoryId ?? SHOP, path: o.path ?? 'jobs/clear-baskets.ts', value, code: codeIdentity(lines, { value }) };
+};
+const KEEP = 'const KEEP_DAYS = 60';
+
+describe('numbers', () => {
+  test('of a sentence: digits, thousands, days, times and words; never a part of an ID or a name', () => {
+    expect(numbersOf('AC-002.2 says 90 days, at most 1,000 baskets, until 2026-12-03 at 14:30 (REQ-CHK-003.1, sha256).', 'requirement')).toEqual(['90', '1000', '2026-12-03', '14:30']);
+    expect(numbersOf('A basket is kept for ninety days, and a guest’s for forty-five.', 'requirement')).toEqual(['90', '45']);
+    expect(numbersOf('保存90天，三十五天后删除', 'requirement')).toEqual(['90', '35']);
+    expect(numbersOf('no less than one basket', 'requirement')).toEqual([]);
+  });
+  test('of code: separators, hexadecimal numbers, minus; not those of names and comments', () => {
+    expect(numbersOf('const MAX_2 = 60_000 // was 30', 'code')).toEqual(['60000']);
+    expect(numbersOf('limit: 0x1F, min = -5, v2, a[3]', 'code')).toEqual(['31', '-5', '3']);
+    expect(numbersOf('timeout = "90s" # 5', 'code')).toEqual(['90']);
+  });
+});
+
+describe('values', () => {
+  test('are the same by number and unit', () => {
+    for (const [a, b] of [['90 days', '90'], ['90 days', 'ninety days'], ['90 days', '2160 hours'], ['5 %', '5%'], ['€ 5', '5'], ['3 items', '3 item'], ['`archived`', 'Archived'], ['1,000', '1000']] as const) expect([a, b, sameValue(a, b)]).toEqual([a, b, true]);
+  });
+  test('are not the same by another number, another unit or other words', () => {
+    for (const [a, b] of [['90 days', '60 days'], ['90 days', '90 hours'], ['90 days', 'for ever'], ['archived', 'deleted'], ['', ''], ['5 %', '5 days']] as const) expect([a, b, sameValue(a, b)]).toEqual([a, b, false]);
+  });
+  test('follow their text', () => {
+    expect(followValue(KEEP, 'const KEEP_DAYS = 90', '60 days', 'code')).toBe('90 days');
+    expect(followValue(KEEP, '  const   KEEP_DAYS = 60;'.replace(';', ''), '60 days', 'code')).toBe('60 days');
+    expect(followValue(KEEP, 'export const KEEP_DAYS: number = 60', '60 days', 'code')).toBe('60 days');
+    expect(followValue('A basket is kept for 90 days.', 'A saved basket is kept for 60 days after the last visit.', '90 days', 'requirement')).toBe('60 days');
+    expect(followValue('A basket is kept for ninety days.', 'A basket is kept for sixty days.', '90 days', 'requirement')).toBe('60 days');
+    expect(followValue("const STATE = 'archived'", "const STATE = 'deleted'", 'archived', 'code')).toBe('deleted');
+  });
+  test('are not guessed: taken out, several new ones, or never said', () => {
+    expect(followValue(KEEP, 'const KEEP_DAYS = settings.keepDays', '60 days', 'code')).toBeNull();
+    expect(followValue(KEEP, 'const KEEP_DAYS = guest ? 30 : 90', '60 days', 'code')).toBeNull();
+    expect(followValue('const KEEP_SECONDS = 5184000', 'const KEEP_SECONDS = 7776000', '60 days', 'code')).toBeNull();
+    expect(followValue('Olivia decides.', 'Adam decides.', 'Olivia', 'requirement')).toBeNull();
+  });
+  test('the sides agree only when each one that says something comes to one value', () => {
+    const side = (value: string | null, says: string | null = 'words') => ({ says, value });
+    expect(sidesAgree([side('90 days'), side('90 days'), side('60 days')])).toBe(false);
+    expect(sidesAgree([side('90 days'), side('90'), side('90 days')])).toBe(true);
+    expect(sidesAgree([side('90 days'), side(null, null), side('90')])).toBe(true);
+    expect(sidesAgree([side('90 days'), side(null)])).toBeNull();
+    expect(sidesAgree([side('90 days'), side(null, null)])).toBeNull();
+  });
+});
+
+describe('the name of a piece of code', () => {
+  const names = (text: string, value: string | null = null) => codeIdentity(text, { value }).names;
+  test('in the ways languages write it', () => {
+    expect(names('export const KEEP_DAYS: number = 60;')).toEqual(['keep_days']);
+    expect(names('  "keep-days": 60,')).toEqual(['keep-days']);
+    expect(names('KEEP_DAYS=60')).toEqual(['keep_days']);
+    expect(names('keep_days := 60')).toEqual(['keep_days']);
+    expect(names('#define KEEP_DAYS 60')).toEqual(['keep_days']);
+    expect(names('<add key="KeepDays" value="60"/>')).toEqual(['keepdays']);
+    expect(names('<KeepDays>60</KeepDays>')).toEqual(['keepdays']);
+    expect(names('05 KEEP-DAYS PIC 9(3) VALUE 60.')).toEqual(['keep-days']);
+    expect(names('public int KeepDays { get; private set; } = 60;', '60')).toEqual(['keepdays']);
+    expect(names('this.keepDays = 60;')).toEqual(['keepdays']);
+  });
+  test('only of what differs, when the piece has more lines or values', () => {
+    const settings = '// for the job\nconst KEEP_DAYS = 60\nconst MAX_ITEMS = 20 // 60 is too many';
+    expect(names(settings)).toEqual(['keep_days', 'max_items']);
+    expect(names(settings, '60 days')).toEqual(['keep_days']);
+    expect(codeIdentity(settings, { texts: ['Kept for 90 days, with at most 20 items.'] }).names).toEqual(['keep_days']);
+    expect(names('{ keepDays: 60, maxItems: 20 }', '20 items')).toEqual(['maxitems']);
+  });
+  test('of the routine around it, when nothing is given a name', () => {
+    const file = ['export function keepDays() {', '  // days', '  return 60', '}', 'export function maxItems() {', '  return 60', '}'];
+    const at = (from: number) => codeIdentity(file[from - 1]!, { value: '60', file: { lines: file, from } });
+    expect(at(3).names).toEqual(['keepdays()']);
+    expect(at(6).names).toEqual(['maxitems()']);
+    expect(sameCode(at(3), at(6))).toBe(false);
+  });
+  test('a condition is known by its shape, whatever its number', () => {
+    expect(sameCode(codeIdentity('if (days > 60) remove(basket)'), codeIdentity('if (days  >  45) remove(basket) // later'))).toBe(true);
+    expect(sameCode(codeIdentity('if (days > 60) remove(basket)'), codeIdentity('if (days > 60) warn(basket)'))).toBe(false);
+  });
+  test('comments are no code, an address in a string is', () => {
+    expect(withoutComments('const a = "https://x.test/1" // 2')).toBe('const a = "https://x.test/1" ');
+    expect(withoutComments('/* 3\n4 */ let b = 5').trim()).toBe('let b = 5');
+  });
+  test('is found again in a file on other lines', () => {
+    const lines = ['', '// new', 'const MAX_ITEMS = 60', '', 'const KEEP_DAYS = 45', 'const KEEP_DAYS_OF_GUESTS = 60'];
+    expect(locateCode(lines, codeIdentity(KEEP), 1)).toBe(5);
+    expect(locateCode(lines, codeIdentity('const OTHER = 60'), 1)).toBeNull();
+    expect(locateCode(['a()', 'if (days > 30) remove(basket)'], codeIdentity('if (days > 60) remove(basket)'), 1)).toBe(2);
+  });
+});
+
+describe('the same difference', () => {
+  const known = [requirement(), design(), code(KEEP)];
+  const is = (found: DifferencePlaceKey[], of = known) => likeness(of, found).is;
+
+  test('its fingerprint has no lines, no commit and no words of the question', () => {
+    expect(differenceFingerprint(known)).toBe(differenceFingerprint([code('\n\n  const KEEP_DAYS = 45'), design(), requirement()]));
+    expect(differenceFingerprint(known)).toBe(`code|${SHOP}|jobs/clear-baskets.ts|keep_days\ntext|${REQUIREMENTS}|AC-002.2\ntext|${DESIGN}|#saved-basket`);
+  });
+
+  test.each([
+    ['the same places', [requirement(), design(), code(KEEP)]],
+    ['only the requirement and the code', [requirement(), code(KEEP)]],
+    ['a wider piece of the code', [requirement(), code('// jobs\nexport const KEEP_DAYS: number = 60\nconst MAX_ITEMS = 20')]],
+    ['another number in the code', [requirement(), code('const KEEP_DAYS = 45', { value: '45 days' })]],
+    ['another number in the requirement', [requirement('AC-002.2', '30 days'), code(KEEP)]],
+    ['a second criterion beside the first', [requirement(), requirement('AC-007.1'), code(KEEP)]],
+    ['no value', [requirement('AC-002.2', null), code(KEEP, { value: null })]],
+  ])('is found again: %s', (_name, found) => expect(is(found)).toBe('same'));
+
+  test('the requirement of one check and the design of another make one with three sides', () => {
+    expect(is([design(), code(KEEP)], [requirement(), code(KEEP)])).toBe('same');
+    expect(is([{ ...design(), specId: 'another' }, code(KEEP)], [requirement(), code(KEEP)])).toBe('other');
+    expect(is([design('#saved-basket', '30 days'), code(KEEP)], [requirement(), code(KEEP)])).toBe('other');
+  });
+
+  test('another file or another name may be the same, when the old one is gone', () => {
+    const renamed = likeness(known, [requirement(), code(KEEP, { path: 'jobs/remove-baskets.ts' })]);
+    expect(renamed).toMatchObject({ is: 'moved', was: { path: 'jobs/clear-baskets.ts' } });
+    expect(is([requirement(), code('const BASKET_DAYS = 60')])).toBe('moved');
+  });
+
+  test.each([
+    ['another criterion for one constant', [requirement('AC-007.1'), code(KEEP)]],
+    ['another constant under one criterion', [requirement(), code('const MAX_ITEMS = 20', { value: '20 items' })]],
+    ['the same file and name in another repository', [requirement(), code(KEEP, { repositoryId: BACK_OFFICE })]],
+    ['only the documents', [requirement(), design()]],
+    ['another document with the same anchor', [{ ...requirement(), documentId: DESIGN }, code(KEEP)]],
+  ])('is another one: %s', (_name, found) => expect(is(found)).toBe('other'));
+
+  test('two documents without code: by both passages, and by the value where they say several', () => {
+    const texts = [requirement(), design('#saved-basket', '60 days')];
+    expect(is([design('#saved-basket', '60 days'), requirement()], texts)).toBe('same');
+    expect(is([requirement(), design('#saved-basket', '45 days')], texts)).toBe('same');
+    expect(is([requirement(), design('#emails', '60 days')], texts)).toBe('other');
+    expect(is([requirement('AC-002.2', '20 items'), design('#saved-basket', '30 items')], texts)).toBe('other');
+  });
+});
+
+describe('the words of a passage', () => {
+  const MD = '# Design\n\n## Saved basket\n\nA saved basket is kept for 90 days. Then the job removes it.\n\n### Emails\n\nWe write after 60 days.\n\n## Payment\n\nCard only.\n';
+  const at = (id: string, md = MD) => wordsUnder(md, sourceAnchorsOf(md, 'design').find((a) => a.id === id)!);
+  test('are everything under a heading, down to the next one of its level', () => {
+    expect(at('#saved-basket')).toContain('We write after 60 days.');
+    expect(at('#saved-basket')).not.toContain('Card only');
+    expect(at('#emails')).toBe('Emails\n\nWe write after 60 days.');
+  });
+  test('stay, change or go', () => {
+    const says = 'A saved basket is kept for 90 days.';
+    expect(passageNow(at('#saved-basket'), says)).toBe(says);
+    expect(passageNow(at('#saved-basket', MD.replace('kept for 90 days', 'kept for 60 days')), says)).toBe('A saved basket is kept for 60 days.');
+    expect(passageNow(at('#saved-basket', MD.replace('A saved basket is kept for 90 days. ', '')), says)).toBeNull();
+    expect(passageNow('- WHEN a day passes THE system SHALL keep 60 baskets.', 'WHEN a day passes THE system SHALL keep 90 baskets.')).toBe('WHEN a day passes THE system SHALL keep 60 baskets.');
+  });
+});

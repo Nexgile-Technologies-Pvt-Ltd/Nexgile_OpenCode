@@ -107,6 +107,7 @@ import { registerLostProgramJobs } from './specs/lost-programs/session.ts'
 import { configureTestAgent, registerTestAgentJobs, testAgentEnvOf } from './testing/agent-run.ts'
 import { registerRulePointsJob } from './testing/rule-sightings.ts'
 import { documentFilesEnv, registerDocumentFileJobs } from './specs/doc-files/routes.ts'
+import { registerDifferences, registerDifferencesExportPart, startDifferencePushes } from './drift/differences/index.ts'
 import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from './drift/index.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
@@ -1029,6 +1030,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSavedViewsExportPart()
     // SPC-17: a person's attachments and their files are part of their personal export
     registerAttachmentsExportPart()
+    // DFT-1: what the person asked and decided about differences between code and documents
+    registerDifferencesExportPart()
     // SAG-05: outsiders' names and emails leave feedback items after FEEDBACK_SUBMITTER_RETENTION_DAYS; feedback is part
     // of the organisation export and of the sender's personal export; a deleted person's items show "Deleted user"
     registerFeedbackJobs(registry, { retentionDays: config.feedback.submitterRetentionDays })
@@ -1174,6 +1177,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerNewCode(registry, deps)
     const removeNewCodePushes = startNewCodePushes(deps, deps.git.bus)
     deps.lifecycle.onShutdown('specs.new_code.pushes', async () => removeNewCodePushes())
+    // DFT-1: the differences between code and documents follow the pushes, and the notice about those that wait
+    registerDifferences(registry, deps)
+    const removeDifferencePushes = startDifferencePushes(deps, deps.git.bus)
+    deps.lifecycle.onShutdown('drift.differences.pushes', async () => removeDifferencePushes())
     // RPO-14: whether the fixes made on release branches are on the default branch too, and the notice about them
     registerReleaseFixes(registry, deps)
     const removeReleaseFixPushes = startReleaseFixPushes(deps, deps.git.bus)

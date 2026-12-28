@@ -1,0 +1,106 @@
+/**
+ * The routes of a project's differences (DFT-1, `SPECS_DIFFERENCE_ROUTES`; docs/specs/drift-checks.md, "Differences").
+ * Everyone who can view the project reads them; what an answer needs is checked under the difference's lock (decide.ts).
+ * While `specs.drift_differences` is off every route answers 403 `feature_disabled`; nothing is deleted.
+ *
+ * Which repositories the reader may open is asked at the Git host, where that counts (BRN-4), before a transaction.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { Difference, SPECS_DIFFERENCE_ROUTES } from '@nexgile/platform-client'
+import type { z } from 'zod'
+import { scopesOf } from '../../authz/authorize.ts'
+import type { Handlers } from '../../http/bind-routes.ts'
+import type { RequestContext } from '../../http/context.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { ApiError } from '../../http/errors.ts'
+import { personScopeCheck } from '../../specs/agent-jobs/person-scope.ts'
+import type { SpecsActor } from '../../specs/authz.ts'
+import { deputiesNow, standsInFor } from '../../specs/deputies/store.ts'
+import { actorOf, OWN_AUDIT, projectResource, READS, traceProject, WRITES } from '../../specs/http.ts'
+import { readerOf } from '../../specs/requirement-sources.ts'
+import { actionsOf, decide, handOver, reopen } from './decide.ts'
+import { differencesEnv } from './env.ts'
+import { countDifferences, listDifferences, readDifference } from './store.ts'
+import { differencesFor, type DifferenceReader } from './view.ts'
+
+interface Params {
+  orgId: string
+  projectId: string
+}
+
+export function differenceHandlers(deps: AppDeps): Handlers<typeof SPECS_DIFFERENCE_ROUTES> {
+  const scopeOf = personScopeCheck({ db: deps.db, git: deps.git })
+
+  /** Runs `use` in one transaction of the caller, with what they may see and do. */
+  const asCaller = async <T>(ctx: RequestContext, params: Params, name: string, use: (tx: OrgTx, reader: DifferenceReader) => Promise<T>): Promise<T> => {
+    const { userId } = readerOf(ctx.principal)
+    traceProject(ctx, params.projectId)
+    const actor: SpecsActor = { userId, source: 'person', scopes: scopesOf(ctx.principal) ?? undefined }
+    const scope = await scopeOf({ ...params, userId })
+    return deps.db.withOrg(
+      params.orgId,
+      async (tx) => {
+        const { actions, isForParts } = await actionsOf(tx, actor, params.projectId)
+        const away = await standsInFor(tx, userId, params.projectId, deputiesNow(deps, params.orgId))
+        return use(tx, { actions, me: [userId, ...away.map((p) => p.userId)], repositories: isForParts ? new Set() : (scope?.readable ?? null), isForParts })
+      },
+      { userId, name },
+    )
+  }
+  const one = async (tx: OrgTx, projectId: string, number: number, reader: DifferenceReader): Promise<z.input<typeof Difference>> => {
+    const row = await readDifference(tx, projectId, number)
+    if (!row) throw new ApiError('not_found')
+    return (await differencesFor(tx, projectId, [row], reader))[0]!
+  }
+
+  const authz = { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' } as const
+  const read = { authz, rateLimit: READS, audit: null } as const
+  const write = { authz, rateLimit: WRITES, audit: { none: OWN_AUDIT } } as const
+  return {
+    'specs.differences.list': {
+      ...read,
+      handle: (ctx, { params, query }) =>
+        asCaller(ctx, params, 'specs.differences.list', async (tx, reader) => {
+          const page = await listDifferences(tx, params.projectId, query, reader.me)
+          return { items: await differencesFor(tx, params.projectId, page.rows, reader), nextCursor: page.nextCursor }
+        }),
+    },
+
+    'specs.differences.counts': {
+      ...read,
+      handle: (ctx, { params }) => asCaller(ctx, params, 'specs.differences.counts', (tx, reader) => countDifferences(tx, params.projectId, reader.me)),
+    },
+
+    'specs.differences.get': {
+      ...read,
+      handle: (ctx, { params }) => asCaller(ctx, params, 'specs.differences.get', (tx, reader) => one(tx, params.projectId, params.number, reader)),
+    },
+
+    'specs.differences.decide': {
+      ...write,
+      handle: (ctx, { params, body }) =>
+        asCaller(ctx, params, 'specs.differences.decide', async (tx, reader) => {
+          await decide(tx, differencesEnv(deps), actorOf(ctx), reader.actions, params.projectId, params.number, body)
+          return one(tx, params.projectId, params.number, reader)
+        }),
+    },
+
+    'specs.differences.handOver': {
+      ...write,
+      handle: (ctx, { params, body }) =>
+        asCaller(ctx, params, 'specs.differences.handOver', async (tx, reader) => {
+          await handOver(tx, differencesEnv(deps), actorOf(ctx), reader.actions, params.projectId, params.number, body.userId)
+          return one(tx, params.projectId, params.number, reader)
+        }),
+    },
+
+    'specs.differences.reopen': {
+      ...write,
+      handle: (ctx, { params }) =>
+        asCaller(ctx, params, 'specs.differences.reopen', async (tx, reader) => {
+          await reopen(tx, differencesEnv(deps), actorOf(ctx), reader.actions, params.projectId, params.number)
+          return one(tx, params.projectId, params.number, reader)
+        }),
+    },
+  }
+}

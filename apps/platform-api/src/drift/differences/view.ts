@@ -1,0 +1,171 @@
+/**
+ * DFT-1: a project's differences as one reader may see them (docs/specs/drift-checks.md, "Differences").
+ *
+ * Everyone who reads the project's documents reads its differences. What stands in the code is there only for who may open
+ * the repository: while the organisation lets people see code by their own access at the Git host (BRN-4), and for somebody with
+ * a role on parts of the project (SGN-7), whom no repository belongs to. They read "in the code" (`readable: false`), without
+ * the extract, its path, the value and what the agent wrote about it. A document outside a reader's parts is not in the rows
+ * that they read, and the side it stands for is there as `readable: false`.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { Difference, DifferenceDocument, DifferencePlace, GitProvider } from '@nexgile/platform-client'
+import type { z } from 'zod'
+import { uuidArray } from '../../modules/storage/lifecycle.ts'
+import { repositoryUrlSql } from '../../specs/code-imports/address.ts'
+import { pointDocuments } from '../../specs/open-points/store.ts'
+import { commitPage, filePage, pullRequestPage } from '../../specs/repo-sync/host-pages.ts'
+import type { SpecsAction } from '../../specs/authz.ts'
+import { EITHER, RIGHT_FOR } from './decide.ts'
+import { findingsOf, placesOf, waitingOf, type DifferenceRow, type PlaceRow } from './store.ts'
+
+export interface DifferenceReader {
+  actions: ReadonlySet<SpecsAction>
+  /** The reader and the people they stand in for (SGN-8). */
+  me: readonly string[]
+  /** The Git repositories (lower-case ids) whose code they may read; null: every one of the project; none for a role on parts. */
+  repositories: ReadonlySet<string> | null
+  /** They have a role on parts of the project: a side that is not in their rows is in another part. */
+  isForParts: boolean
+}
+
+interface RepositoryRow {
+  id: string
+  fullName: string
+  provider: GitProvider | null
+  htmlUrl: string | null
+  isConnected: boolean
+}
+
+async function repositoriesOf(tx: OrgTx, projectId: string, ids: readonly string[]): Promise<Map<string, RepositoryRow>> {
+  if (ids.length === 0) return new Map()
+  const rows = await tx.named('drift.differences.repositories_of')<RepositoryRow>`
+    select r.id, r.full_name as "fullName", r.provider, ${repositoryUrlSql(tx)} as "htmlUrl",
+      r.removed_at is null and exists (select 1 from spec_project_repositories c where c.org_id = r.org_id and c.project_id = ${projectId} and c.git_repository_id = r.id) as "isConnected"
+    from repositories r where r.org_id = ${tx.orgId} and r.id = any(${uuidArray([...new Set(ids)])}::uuid[])`
+  return new Map(rows.map((r) => [r.id, r]))
+}
+
+async function namesOf(tx: OrgTx, ids: ReadonlyArray<string | null>): Promise<Map<string, string | null>> {
+  const wanted = [...new Set(ids.flatMap((id) => id ?? []))]
+  if (wanted.length === 0) return new Map()
+  const rows = await tx.named('drift.differences.names')<{ id: string; name: string | null }>`select id, left(display_name, 200) as name from users where id = any(${uuidArray(wanted)}::uuid[])`
+  return new Map(rows.map((r) => [r.id, r.name]))
+}
+
+async function itemsOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, NonNullable<Difference['item']>>> {
+  if (ids.length === 0) return new Map()
+  const rows = await tx.named('drift.differences.items')<NonNullable<Difference['item']>>`
+    select i.id, p.key || '-' || i.number as key, i.title, i.status from work_items i join spec_projects p on p.org_id = i.org_id and p.id = i.project_id
+    where i.org_id = ${tx.orgId} and i.id = any(${uuidArray([...new Set(ids)])}::uuid[])`
+  return new Map(rows.map((r) => [r.id, r]))
+}
+
+async function numbersOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, number>> {
+  if (ids.length === 0) return new Map()
+  const rows = await tx.named('drift.differences.numbers')<{ id: string; number: number }>`select id, number from drift_differences where org_id = ${tx.orgId} and id = any(${uuidArray([...new Set(ids)])}::uuid[])`
+  return new Map(rows.map((r) => [r.id, r.number]))
+}
+
+const iso = (d: Date) => new Date(d).toISOString()
+const HIDDEN = { readable: false, says: null, value: null, gone: false, document: null, anchor: null, heading: null, code: null, since: null, by: null } as const
+
+/** These differences for the reader, in the order of `rows`. */
+export async function differencesFor(tx: OrgTx, projectId: string, rows: readonly DifferenceRow[], reader: DifferenceReader): Promise<z.input<typeof Difference>[]> {
+  if (rows.length === 0) return []
+  const ids = rows.map((r) => r.id)
+  const places = await placesOf(tx, ids)
+  const all = [...places.values()].flat()
+  const documents = await pointDocuments(tx, [...all.flatMap((p) => p.documentId ?? []), ...rows.flatMap((r) => r.endedDocumentId ?? [])])
+  const repositories = await repositoriesOf(tx, projectId, [...all.flatMap((p) => p.repositoryId ?? []), ...rows.flatMap((r) => [r.prRepositoryId, r.endedRepositoryId].flatMap((id) => id ?? []))])
+  const names = await namesOf(tx, [...all.map((p) => p.byUserId), ...rows.flatMap((r) => [r.responsibleId, r.askedId, r.askedBy, r.decidedBy])])
+  const findings = await findingsOf(tx, ids)
+  const items = await itemsOf(tx, rows.flatMap((r) => r.workItemId ?? []))
+  const others = await numbersOf(tx, rows.flatMap((r) => r.sameAs ?? []))
+  const waiting = await waitingOf(tx, projectId, ids, reader.me)
+
+  const person = (userId: string | null) => ({ userId, name: userId ? (names.get(userId) ?? null) : null })
+  const mayOpen = (repositoryId: string | null) => reader.repositories === null || (repositoryId !== null && reader.repositories.has(repositoryId.toLowerCase()))
+  const documentOf = (id: string | null): z.input<typeof DifferenceDocument> | null => {
+    const d = id ? documents.get(id) : undefined
+    return d ? { id: d.id, kind: d.kind, name: d.name, title: d.title, specSlug: d.specSlug, specTitle: d.specTitle } : null
+  }
+  const placeFor = (p: PlaceRow): z.input<typeof DifferencePlace> => {
+    const by = p.byUserId ? person(p.byUserId) : p.byName ? { userId: null, name: p.byName } : null
+    const own = { kind: p.kind, readable: true, says: p.says, value: p.value, since: p.since ? iso(p.since) : null, by }
+    if (p.kind !== 'code') {
+      const document = documentOf(p.documentId)
+      return { ...own, gone: p.goneAt !== null || document === null, document, anchor: p.anchor, heading: p.anchorText, code: null }
+    }
+    if (!mayOpen(p.repositoryId)) return { kind: p.kind, ...HIDDEN }
+    const repo = p.repositoryId ? repositories.get(p.repositoryId) : undefined
+    const at = { path: p.path!, commit: p.commit!, from: p.lineFrom!, to: p.lineTo! }
+    return {
+      ...own,
+      gone: p.goneAt !== null || !repo?.isConnected,
+      document: null,
+      anchor: null,
+      heading: null,
+      code: { repositoryId: p.repositoryId, repository: repo?.fullName ?? null, provider: repo?.provider ?? null, commit: at.commit, path: at.path, lineFrom: at.from, lineTo: at.to, url: repo ? filePage(repo, at) : null },
+    }
+  }
+
+  return rows.map((r) => {
+    const own = places.get(r.id) ?? []
+    const sides = own.map(placeFor)
+    // sides that are in no row: outside the reader's parts, else of a document that was deleted for good
+    const left = own.map((p) => p.kind)
+    const missing = r.sides.filter((kind) => {
+      const i = left.indexOf(kind)
+      if (i >= 0) left.splice(i, 1)
+      return i < 0
+    })
+    const hidden = missing.map((kind) => ({ kind, ...HIDDEN, ...(reader.isForParts ? {} : { readable: true, gone: true }) }))
+    const isWhole = hidden.every((s) => s.readable) && sides.every((s) => s.readable)
+    const pr = r.prRepositoryId ? repositories.get(r.prRepositoryId) : undefined
+    const mayOpenPr = mayOpen(r.prRepositoryId)
+    const ended = r.endedRepositoryId ? repositories.get(r.endedRepositoryId) : undefined
+    const can = (actions: readonly SpecsAction[]) => actions.some((a) => reader.actions.has(a))
+    const isOpen = r.state === 'open' || r.state === 'asked'
+    const waits = waiting.get(r.id)
+    return {
+      id: r.id,
+      number: r.number,
+      question: r.question,
+      state: r.state,
+      waits: waits !== undefined,
+      waitsForMe: waits?.mine ?? false,
+      beforeMerge: r.beforeMerge,
+      since: iso(r.since),
+      pullRequest: r.prNumber === null ? null : { number: r.prNumber, url: pr && mayOpenPr ? pullRequestPage(pr, r.prNumber) : null, title: mayOpenPr ? r.prTitle : null, author: r.prAuthor, mergedAt: r.prMergedAt ? iso(r.prMergedAt) : null },
+      places: [...sides, ...hidden].slice(0, 5),
+      responsible: r.responsibleId ? { ...person(r.responsibleId), why: r.responsibleWhy } : null,
+      opinion: r.opinionSide ? { side: r.opinionSide, reason: isWhole ? r.opinionReason : null } : null,
+      asked: r.askedAt ? { person: person(r.askedId), by: person(r.askedBy), at: iso(r.askedAt), words: r.askedWords } : null,
+      decision: r.decidedAt ? { by: person(r.decidedBy), at: iso(r.decidedAt), reason: r.decideReason } : null,
+      item: r.workItemId ? (items.get(r.workItemId) ?? null) : null,
+      suggestions: r.suggestionIds,
+      ended: r.endedAt
+        ? {
+            at: iso(r.endedAt),
+            why: r.endedWhy!,
+            commit: mayOpen(r.endedRepositoryId) ? r.endedCommit : null,
+            commitUrl: ended && r.endedCommit && mayOpen(r.endedRepositoryId) ? commitPage(ended, r.endedCommit) : null,
+            document: documentOf(r.endedDocumentId),
+            revision: r.endedRevision,
+            sameAs: r.sameAs ? (others.get(r.sameAs) ?? null) : null,
+          }
+        : null,
+      findings: (findings.get(r.id) ?? []).map((f) => ({ by: f.by, at: iso(f.at), person: f.person, pullRequest: f.prNumber, commit: isWhole ? f.commit : null })),
+      may: {
+        codeWrong: isOpen && can(RIGHT_FOR.code_wrong),
+        textWrong: isOpen && can(RIGHT_FOR.text_wrong),
+        notADifference: isOpen && can(RIGHT_FOR.not_a_difference),
+        ask: isOpen && can(EITHER),
+        handOver: r.state !== 'gone' && r.state !== 'not_a_difference' && can(EITHER),
+        reopen: r.state !== 'open' && !(r.state === 'gone' && r.endedWhy !== 'agree') && can(EITHER),
+      },
+      version: r.version,
+      updatedAt: iso(r.updatedAt),
+    }
+  })
+}

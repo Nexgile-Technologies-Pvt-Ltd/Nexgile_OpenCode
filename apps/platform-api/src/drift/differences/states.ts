@@ -1,0 +1,70 @@
+/**
+ * DFT-1: the ways a difference gets from one state to another without a person's answer (decide.ts has those), each with its
+ * entry in the project's activity and its audit row. The callers hold the row's lock.
+ *
+ *   open → code_wrong | text_wrong | not_a_difference | asked      a person (decide.ts)
+ *   any but not_a_difference → gone                                 the sides agree (follow-code.ts, follow-text.ts, a check)
+ *   gone, not_a_difference → open                                   the sides differ again
+ *   any decided or gone → open                                      a person (decide.ts)
+ */
+import type { OrgTx } from '@nexgile/db'
+import { recordSpecsEvent, type SpecsEvent, type SpecsEventContext } from '../../specs/activity.ts'
+import type { DifferenceRow } from './store.ts'
+
+/** Who made a change, as the project's activity and the audit row have it. */
+export type Who = Pick<SpecsEvent, 'source' | 'actorUserId' | 'sourceRef' | 'chainDepth' | 'meta'>
+export const SYSTEM: Who = { source: 'system', actorUserId: null }
+
+type Named = Pick<DifferenceRow, 'id' | 'projectId' | 'number'>
+
+const about = (d: Named) => ({ project_id: d.projectId, difference_id: d.id, number: d.number })
+
+export async function recordOf<V extends `specs.difference.${string}` & Parameters<typeof recordSpecsEvent>[2]['verb']>(tx: OrgTx, events: SpecsEventContext, who: Who, difference: Named, verb: V, data: object = {}): Promise<void> {
+  await recordSpecsEvent(tx, events, {
+    projectId: difference.projectId,
+    verb,
+    objectType: 'drift_difference',
+    objectId: difference.id,
+    ...who,
+    data: { ...about(difference), ...data } as never,
+  })
+}
+
+/** `updated_at` as every change moves it: forward, also twice in one millisecond. */
+export const changed = (tx: OrgTx, at: Date) => tx.fragment`version = version + 1, updated_at = greatest(${at}::timestamptz, updated_at)`
+
+/** What ended a difference: a push, a change of a document, a pull request that was closed, or that it is another one. */
+export type End =
+  | { why: 'agree'; repositoryId: string | null; commit: string | null }
+  | { why: 'agree'; documentId: string; revision: number }
+  | { why: 'not_merged' }
+  | { why: 'same'; as: Named }
+
+/** The sides agree again. What a person decided stays, to be read beside it. */
+export async function endDifference(tx: OrgTx, events: SpecsEventContext, who: Who, difference: DifferenceRow, end: End, at: Date): Promise<void> {
+  const code = 'commit' in end ? end : null
+  const text = 'documentId' in end ? end : null
+  const as = end.why === 'same' ? end.as : null
+  await tx.named('drift.differences.end')`
+    update drift_differences set state = 'gone', ended_at = ${at}, ended_why = ${end.why}, ended_repository_id = ${code?.repositoryId ?? null}, ended_commit = ${code?.commit ?? null},
+      ended_document_id = ${text?.documentId ?? null}, ended_revision = ${text?.revision ?? null}, same_as = ${as?.id ?? null}, ${changed(tx, at)}
+    where org_id = ${tx.orgId} and id = ${difference.id}`
+  await recordOf(tx, events, who, difference, 'specs.difference.gone', {
+    was: difference.state,
+    why: end.why,
+    ...(code?.repositoryId ? { repository_id: code.repositoryId } : {}),
+    ...(code?.commit ? { commit: code.commit } : {}),
+    ...(text ? { document_id: text.documentId, revision: text.revision } : {}),
+    ...(as ? { same_as: as.number } : {}),
+  })
+}
+
+/** It is open as on its first day: an earlier answer, whom somebody asked and what came of it are in the activity. */
+export async function openAgain(tx: OrgTx, events: SpecsEventContext, who: Who, difference: DifferenceRow, by: 'person' | 'check' | 'code' | 'text', at: Date, told = false): Promise<void> {
+  await tx.named('drift.differences.open_again')`
+    update drift_differences set state = 'open', asked_user_id = null, asked_by = null, asked_at = null, asked_words = null, decided_by = null, decided_at = null, decide_reason = null,
+      work_item_id = null, suggestion_ids = '{}', ended_at = null, ended_why = null, ended_repository_id = null, ended_commit = null, ended_document_id = null, ended_revision = null, same_as = null,
+      told_at = ${told ? at : null}, ${changed(tx, at)}
+    where org_id = ${tx.orgId} and id = ${difference.id}`
+  await recordOf(tx, events, who, difference, 'specs.difference.reopened', { was: difference.state, by })
+}

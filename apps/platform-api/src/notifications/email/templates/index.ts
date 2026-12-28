@@ -685,6 +685,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
     }
   },
   'specs.new_code.weekly': (data, ctx) => newCodeEmail('weekly', data.projectKey, { count: data.fresh, folders: data.folders }, ctx),
+  'specs.drift.differences_waiting': (data, ctx) => differencesEmail(data.projectKey, data.differences, ctx),
   'specs.release_fixes.missing': (data, ctx) => releaseFixesEmail(data.projectKey, data.fixes, ctx),
   'specs.new_code.waiting': (data, ctx) => newCodeEmail('waiting', data.projectKey, { count: data.folders, files: data.files, days: data.days }, ctx),
   'specs.project_request.received': (data, ctx) => projectRequestEmail('received', data, null, ctx),
@@ -1097,6 +1098,19 @@ function urgentFixEmail(kind: 'assigned' | 'draft_ready' | 'due' | 'overdue', da
     heading: subject,
     paragraphs: [{ key: `${P}.specs.urgent_fix.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.urgent_fix.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/urgent-fixes/${enc(data.fixId)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** DFT-1: in how many places code and documents say different things (never what they say). */
+function differencesEmail(projectKey: string, count: number, ctx: RenderContext): EmailBody {
+  const params = { projectKey, count }
+  const subject: Msg = { key: `${P}.specs.drift.differences_waiting.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.drift.differences_waiting.body`, params }],
+    action: { label: { key: `${P}.specs.drift.action` }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}` },
     reason: reason(ctx),
   }
 }

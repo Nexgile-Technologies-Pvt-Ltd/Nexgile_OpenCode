@@ -944,6 +944,13 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.releaseFixes.makeItem': { action: 'workItem.write', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/release-fixes/${crypto.randomUUID()}/work-item`) },
   'specs.releaseFixes.close': { action: 'workItem.write', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/release-fixes/${crypto.randomUUID()}/close`, { reason: 'Only version 5 has it' }) },
   'specs.releaseFixes.open': { action: 'workItem.write', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/release-fixes/${crypto.randomUUID()}/open`) },
+  // DFT-1: differences between code and documents (a scene has none). What an answer needs depends on it: drift/__tests__/differences.integration.ts
+  'specs.differences.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/differences`) },
+  'specs.differences.counts': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/differences/counts`) },
+  'specs.differences.get': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/differences/1`) },
+  'specs.differences.decide': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/differences/1/decide`, { answer: 'code_wrong' }) },
+  'specs.differences.handOver': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/differences/1/hand-over`, { userId: null }) },
+  'specs.differences.reopen': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/differences/1/reopen`) },
   // IMP-5: urgent fixes: everyone who may view the project reads and exports them, whoever may edit work items records, changes and closes them
   'specs.urgentFixes.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/urgent-fixes`) },
   'specs.urgentFixes.create': { action: 'workItem.write', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/urgent-fixes`, { text: 'Payments no longer fail' }) },
