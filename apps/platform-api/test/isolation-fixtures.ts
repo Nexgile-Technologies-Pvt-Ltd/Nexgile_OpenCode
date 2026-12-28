@@ -420,14 +420,14 @@ async function aInstallAttempt(ctx: TwoOrgContext): Promise<string> {
  * and the reconciler would), so B's calls name A's workspace id, name and repository.
  */
 /** WEB-17: a shared AI connection of A (for every workspace), made through the service with A's owner. */
-async function aAiConnection(ctx: TwoOrgContext): Promise<{ id: string; slug: string }> {
+async function aAiConnection(ctx: TwoOrgContext, models: string[] = []): Promise<{ id: string; slug: string }> {
   const owner = ctx.members.A.owner.userId
   const slug = `iso-a-${++n}`
   const actor = { userId: owner, requestId: `iso-${n}`, ip: '127.0.0.1', userAgent: null }
   const service = new AiSettingsService({ keys: ctx.world.deps.keys, audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now, env: 'test' })
   const connection = await ctx.world.t.db.withOrg(
     ctx.orgA.id,
-    (tx) => service.create(tx, actor, { slug, name: `ISO A ${n}`, presetId: 'deepseek', providerType: 'pi', apiKey: guardedValue(), workspaceScope: 'all' }),
+    (tx) => service.create(tx, actor, { slug, name: `ISO A ${n}`, presetId: 'deepseek', providerType: 'pi', apiKey: guardedValue(), workspaceScope: 'all', ...(models.length > 0 ? { models, defaultModel: models[0] } : {}) }),
     { userId: owner },
   )
   return { id: connection.id, slug }
@@ -6332,7 +6332,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.agentJobs.cancel': agentJobFixture((j, ctx) => ({ params: { orgId: A(ctx), jobId: j } })),
   'specs.agentChats.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),
   // AGT-7: another organisation's project is not found for its models
-  'specs.agentModels.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  // with a connection to tell of: a guest is not told its name
+  'specs.agentModels.list': {
+    setup: async (ctx) => {
+      const [p, connection] = [await aSpecProject(ctx), await aAiConnection(ctx, ['deepseek-chat'])]
+      const input = { params: { orgId: A(ctx), projectId: p.projectId } }
+      return { input, ids: [...p.ids, connection.slug], mixed: underB(ctx, input) }
+    },
+  },
   'specs.modelWords.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.agentChats.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { context: { documentId: p.documentIds[0] } } })),
   'specs.agentChats.get': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),

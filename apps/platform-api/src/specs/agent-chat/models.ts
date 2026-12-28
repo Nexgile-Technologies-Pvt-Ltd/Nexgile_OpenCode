@@ -6,8 +6,9 @@
  * with that workspace; never `selected` before the project has a workspace, as `defaultConnectionFacts` reads it) and
  * that the organisation's **Allowed models** match (`isModelAllowed`, the globs the runner enforces too).
  *
- * - `agentModelsOf` lists them for the picker (`specs.agentModels.list`), with the default first: the default
- *   connection's default model when allowed, else its first allowed model, else none (the runner picks then).
+ * - `modelsToChoose` lists them for the picker (`specs.agentModels.list`), with the default first (`agentModelsOf`): the default
+ *   connection's default model when allowed, else its first allowed model, else none (the runner picks then). A guest has
+ *   none to choose from: which connections the organisation has is not theirs to know, so their chats take the default.
  * - `refuseUnofferedModel` holds `create` and `update` to that list: 400 `validation_failed` at `body.model` with the
  *   key `specs.agent.chat.model.notAllowed`, so a forged choice is refused like a stale one.
  * - `turnModelOf` checks the chat's choice again when a turn starts: still offered, the turn names the connection
@@ -65,6 +66,12 @@ export async function agentModelsOf(tx: OrgTx, projectId: string): Promise<Agent
     }
   }
   return { default: fallback, models }
+}
+
+/** The models that the person of this transaction may choose from: those of the project's agent, and none for a guest (see the module's comment). */
+export async function modelsToChoose(tx: OrgTx, projectId: string): Promise<AgentModels> {
+  const [person] = await tx.named('specs.agent_models.no_guest')<{ member: boolean }>`select public.no_guest() as member`
+  return person?.member ? agentModelsOf(tx, projectId) : { default: null, models: [] }
 }
 
 /** The names of the small models of the providers: whole words, so that a Gemini is no "mini". */
@@ -131,7 +138,7 @@ export function offersModel(list: Pick<AgentModels, 'models'>, choice: AgentChat
 /** 400 `validation_failed` at `body.model` unless the chat may name `choice` (null names the default: always). */
 export async function refuseUnofferedModel(tx: OrgTx, projectId: string, choice: AgentChatModelChoice | null): Promise<void> {
   if (choice === null) return
-  if (offersModel(await agentModelsOf(tx, projectId), choice)) return
+  if (offersModel(await modelsToChoose(tx, projectId), choice)) return
   throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.model', message: MODEL_NOT_ALLOWED }] })
 }
 
@@ -146,7 +153,7 @@ export interface TurnModel {
 /** The model of a chat's turn (see the module's comment); `on` is the kill switch `specs.agent_chat_models`. */
 export async function turnModelOf(tx: OrgTx, projectId: string, choice: AgentChatModelChoice | null, on: boolean): Promise<TurnModel> {
   if (choice === null || !on) return { fallback: false }
-  if (!offersModel(await agentModelsOf(tx, projectId), choice)) return { fallback: true }
+  if (!offersModel(await modelsToChoose(tx, projectId), choice)) return { fallback: true }
   return { llmConnection: `${ORG_CONNECTION_SLUG_PREFIX}${choice.connection}`, model: choice.model, fallback: false }
 }
 

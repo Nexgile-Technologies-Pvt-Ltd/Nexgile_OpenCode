@@ -14,7 +14,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { GUEST_LIMITS, GuestOrgs, MEMBERSHIP_DAYS_MAX, ProjectGuests, SpecActivityPage, type GuestEntry, type GuestProjectRole } from '@nexgile/platform-client'
+import { GUEST_LIMITS, GuestOrgs, MEMBERSHIP_DAYS_MAX, ProjectGuests, SpecActivityPage, type GuestEntry, type GuestProjectRole, type SpecActivityEntry } from '@nexgile/platform-client'
 import { createCollabProvider, yjsAdapter, type CollabProvider, type CollabSocket } from '@nexgile/spec-editor'
 import * as Y from 'yjs'
 import { guestInvitationRows } from '../../../../test/helpers/guests.ts'
@@ -341,7 +341,7 @@ describe('a role on the whole project', () => {
     // page by page nothing is left out and nothing comes twice, though rows between are not theirs
     const ids: string[] = []
     for (let cursor: string | null = ''; cursor !== null; ) {
-      const page: SpecActivityPage = await feed(viewer, `?limit=2${cursor ? `&cursor=${cursor}` : ''}`)
+      const page: { items: SpecActivityEntry[]; nextCursor: string | null } = await feed(viewer, `?limit=2${cursor ? `&cursor=${cursor}` : ''}`)
       ids.push(...page.items.map((e) => e.id))
       cursor = page.nextCursor
     }

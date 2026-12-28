@@ -48,7 +48,7 @@ import { AgentChatStreams, CHAT_EVENT_ID } from './events.ts'
 import { applyProposal, cancelTurn, deleteChat, sendMessage, startChat, type AgentChatEnv, type ChatActor } from './service.ts'
 import { chatShares, itemShare, itemShares, shareChat, shareTarget, unshareChat } from './shares.ts'
 import { exportChat, markChatRead, updateChat } from './history.ts'
-import { agentModelsOf } from './models.ts'
+import { modelsToChoose } from './models.ts'
 import { removeQueued } from './queue.ts'
 import { helperOf, stopHelper } from './helpers.ts'
 import { stepsPage } from './steps.ts'
@@ -116,7 +116,7 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        return agentModelsOf(orgScope(ctx).tx, params.projectId)
+        return modelsToChoose(orgScope(ctx).tx, params.projectId)
       },
     },
 
