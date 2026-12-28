@@ -335,6 +335,14 @@ test('the ticked rights and the open example are still there after a sign-in aga
   await makeButton(page).click()
   await expect(name).toHaveValue('')
   await page.keyboard.press('Escape')
+  // away from the page, and back and forward in the browser
+  await page.getByRole('main').getByRole('link', { name: en('studio.project.back'), exact: true }).click()
+  await expect(page.locator('[data-studio-home][data-ready]')).toBeVisible()
+  await page.goBack()
+  await expect(right(page, 'studio:write')).not.toBeChecked()
+  await expect(tab(page, 'gitlab')).toHaveAttribute('aria-selected', 'true')
+  await page.goForward()
+  await expect(page.locator('[data-studio-home][data-ready]')).toBeVisible()
   // an address that says something else is no reason to fail
   await openPrograms(page, org, '?rights=everything,,approve&example=%3Cb%3E')
   expect(await ticked(page)).toBe(0)
