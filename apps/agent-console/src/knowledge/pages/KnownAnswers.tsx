@@ -12,6 +12,7 @@ import { isSame, isSomething, type Measured, type Measurement, type Tries } from
 import { useAct } from './act.tsx'
 import type { OfBase } from './BasePage.tsx'
 import { WaysTable } from './WaysTable.tsx'
+import { Worse } from './Worse.tsx'
 
 const OPEN_EVERY_MS = 1_500
 
@@ -104,21 +105,6 @@ export function KnownAnswers({ of: { area, base }, marks, tries, onTry }: { of: 
         )}
       </KnownPart>
     </section>
-  )
-}
-
-/** The last change of the base has made it worse. The owner has an email about it. */
-export function Worse({ area, base, worse: { number, version, lost, won } }: { area: string; base: string; worse: NonNullable<Measured['worse']> }) {
-  const { t } = useTexts()
-  return (
-    <Notice kind="bad" title={t('bases.worse', { version })}>
-      <p>
-        {t('bases.worse.lost', { count: lost })} {won > 0 && t('bases.worse.won', { count: won })}{' '}
-        <Link to={measurementPath(area, base, number, { only: 'lost' })} className="font-medium underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
-          {t('bases.worse.which')}
-        </Link>
-      </p>
-    </Notice>
   )
 }
 

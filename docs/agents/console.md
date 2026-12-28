@@ -367,6 +367,8 @@ The page **Knowledge bases** (`areas/<area>/knowledge-bases`) is there where the
 - `adding.ts` holds the files on their way. It belongs to the Console and not to a page, so it goes on while the person is elsewhere. Up to 200 files are one change of the base. What has arrived is written down in the tab, for the case that the page is loaded anew.
 - What this person may do comes with the base (`may`). `e2e/knowledge-bases.e2e.ts` compares for nine roles what the pages offer with what the routes let them do.
 - What a person does there can take the page itself away, such as the base that they delete. Its dialog stays until it is known how it went, also when the answer got lost (`kept.ts`).
+- Each tab but the first loads its own code and texts when somebody opens it (`BasePage.tsx`), so that a new one does not make the others slower.
+- **Test a search** keeps the question out of the address and out of the storage of the browser, because it can hold a name. It is remembered while the Console is open, and no longer (`TestSearch.tsx`). The numbers of a measurement are said in `testing.ts`, whose tests count them against lists made by hand.
 
 ## Memory
 

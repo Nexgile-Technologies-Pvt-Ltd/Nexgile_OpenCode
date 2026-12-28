@@ -24,7 +24,7 @@ function broughtBy(file: string, found = new Set<string>()): Set<string> {
   for (const [, name] of names) broughtBy(join(dirname(file), name!), found)
   return found
 }
-const BEGINNING = `(?:${LATE.join('|').replaceAll('.', '\\.')})\\.`
+const BEGINNING = `(?:${LATE.toReversed().join('|').replaceAll('.', '\\.')})\\.`
 /** `budgets.new`, `budgets.for.${…}` or ``t(`content.limit.${…}`)``: what of the late texts a file names. A route that has the name of a text, such as `quality.mark`, is none when it is asked, and `keys.${…}` alone can be the name of a field. */
 const NAMED = new RegExp(`(?<!\\b(?:client|useAnswer)\\()['"\`](${BEGINNING}[\\w.]+)|\\bt\\(\`(${BEGINNING})\\$\\{`, 'g')
 /** Not the name of a route such as `models.list`. */
@@ -44,6 +44,9 @@ const pages = [...codeOf(PAGES).matchAll(/path: '([^']+)'.*load: async \(\) => \
 
 test('a start names no late text', () => {
   expect(start.size).toBeGreaterThan(25)
+  // in order, so that the longer one of two beginnings is found first from behind
+  expect<readonly string[]>(LATE).toEqual([...LATE].sort())
+  expect([lateOf('bases.tab.how'), lateOf('bases.test.ms')]).toEqual(['bases', 'bases.test'])
   // the routes of the API have names like texts
   expect(lateIn([...start].filter((file) => !file.endsWith('api/routes.ts')))).toEqual([])
 })

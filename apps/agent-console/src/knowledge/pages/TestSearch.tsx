@@ -18,20 +18,18 @@ import { useHeard } from '../../ui/Voice.tsx'
 import { basePath } from '../address.ts'
 import { type HowSearched as How, writtenOf } from '../searching.ts'
 import { type Answered, asOfRun, bodyOf, LONGEST_QUESTION, type OfRun, type SearchAs, type Sent, type Tries, triesOf } from '../testing.ts'
+import { listOf } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
 import { FoundParts } from './FoundParts.tsx'
 import { KeepSettings, SettingsPanel, useWrittenHow, type WrittenHow } from './HowSearched.tsx'
 import { KnownAnswers } from './KnownAnswers.tsx'
-import { KnownQuestions } from './KnownQuestions.tsx'
-import { OneMeasurement } from './OneMeasurement.tsx'
 import { Refused } from './Refused.tsx'
 
 export function TestSearch(of: OfBase) {
-  const { base, part } = of
-  const { t } = useTexts()
+  const { base } = of
+  const { t, language } = useTexts()
   const { may } = base
-  if (part !== '') return may.change ? part === 'questions' ? <KnownQuestions {...of} /> : <OneMeasurement key={part} {...of} number={Number(part)} /> : <Notice>{t('bases.test.notYours', { owner: base.owner })}</Notice>
-  if (!may.search && !may.change && !may.set) return <Notice>{t('bases.documents.notYours', { roles: new Intl.ListFormat(undefined, { type: 'disjunction' }).format(new Set([base.owner, ...base.editors, ...base.searchers])) })}</Notice>
+  if (!may.search && !may.change && !may.set) return <Notice>{t('bases.documents.notYours', { roles: listOf(language, [base.owner, ...base.editors, ...base.searchers]) })}</Notice>
   return may.change ? <WithSettings {...of} /> : <Tester {...of} settings={null} />
 }
 

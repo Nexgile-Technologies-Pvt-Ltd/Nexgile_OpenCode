@@ -18,14 +18,15 @@ import { makerName, type OneBase } from '../words.ts'
 import { useAct } from './act.tsx'
 import type { OfBase } from './BasePage.tsx'
 import { NotCounted, Progress } from './KnownAnswers.tsx'
-import { BackToTest } from './KnownQuestions.tsx'
+import { BackToTest } from './BackToTest.tsx'
 import { WayName, WaysTable } from './WaysTable.tsx'
 
 const ON_A_PAGE = 50
 /** As many as the Runtime keeps of a base. */
 const KEPT = 30
 
-export function OneMeasurement({ area, base, number }: OfBase & { number: number }) {
+export function OneMeasurement({ area, base, part }: OfBase) {
+  const number = Number(part)
   const texts = useTexts()
   const { t, language } = texts
   const { address, client } = useConsole()

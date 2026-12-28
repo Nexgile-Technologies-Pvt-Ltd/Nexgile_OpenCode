@@ -20,21 +20,13 @@ import { type Act, useAct } from './act.tsx'
 import type { OfBase } from './BasePage.tsx'
 import { BringQuestions } from './BringQuestions.tsx'
 import { placeText } from './DocumentText.tsx'
+import { BackToTest } from './BackToTest.tsx'
 import { QuestionDialog } from './QuestionDialog.tsx'
 import { Refused } from './Refused.tsx'
 
 const ON_A_PAGE = 50
 const STATES = ['known', 'draft'] as const
 type State = (typeof STATES)[number]
-
-export function BackToTest({ area, base }: { area: string; base: string }) {
-  const { t } = useTexts()
-  return (
-    <Link to={basePath(area, base, 'test')} className="mb-2 inline-flex min-h-8 items-center gap-1 text-label underline-offset-2 hover:underline pointer-coarse:min-h-11">
-      <span aria-hidden>←</span> {t('bases.tab.test')}
-    </Link>
-  )
-}
 
 export function KnownQuestions({ area, base }: OfBase) {
   const texts = useTexts()

@@ -284,6 +284,27 @@ describe('with the switch on', () => {
     for (const receipt of ['nothing', 'x'.repeat(10)]) expect(reasonOf(await as('olga', 'GET', `${AREA}/runs/${runId}/searches/${receipt}`))).toEqual([404, 'no_search'])
   })
 
+  test('fifty questions: the page, the measurement and an agent find the same parts, in the same order', async () => {
+    const [things, places] = [['bicycle', 'laptop', 'parcel', 'visa', 'hotel', 'taxi', 'phone', 'desk', 'badge', 'parking'], ['Berlin', 'Lisbon', 'Oslo', 'Vienna', 'Madrid']]
+    const base = await newBase(Object.fromEntries(places.map((place, at) => [place.toLowerCase(), things.map((thing, row) => `# ${thing} in ${place}\n\nA ${thing} in ${place} is paid up to ${(at + 1) * (row + 3)} euros. Send the bill in ${row + at + 2} days.`).join('\n\n')])))
+    const questions = places.flatMap((place) => things.map((thing) => ({ question: `How much is paid for a ${thing} in ${place}?`, right: [{ document: place.toLowerCase() }] })))
+    expect(questions).toHaveLength(50)
+    for (const one of questions) await good(as('eddie', 'POST', `${BASES}/${base}/questions`, one), 201)
+    const { number } = await measured(base)
+    const { questions: rows } = await good(as('eddie', 'GET', `${BASES}/${base}/measurements/${number}?limit=100`))
+    await activated({ base, by: null, limit: null })
+    const differ: unknown[] = []
+    for (const { question } of questions) {
+      const { runId } = await good(as('olga', 'POST', `${AREA}/workflows/ask/runs`, { input: { number: `r-${++count}`, question } }), 201)
+      await until('the case is over', async () => isOver((await as('olga', 'GET', `${AREA}/runs/${runId}`)).body))
+      const agent = (await good(as('olga', 'GET', `${AREA}/runs/${runId}/events`))).events.map((one: any) => one.event).find(({ type }: any) => type === 'action.done').output.map(({ text }: any) => text)
+      const page = (await good(as('olga', 'POST', `${BASES}/${base}/search`, { question }))).parts
+      const list = rows.find((one: any) => one.question === question).ways[0].found
+      if (agent.length !== 5 || !Bun.deepEquals(agent, page.map(({ text }: any) => text)) || !Bun.deepEquals(list.map(({ name, part }: any) => [name, part]), page.map(({ document, number: part }: any) => [document.name, part]))) differ.push({ question, agent, page, list })
+    }
+    expect(differ).toEqual([])
+  }, 90_000)
+
   test('a run names its searches only for whoever may ask such a base themselves', async () => {
     const [open, closed] = [await newBase(RULES), `closed-${++count}`]
     await good(as('ada', 'POST', BASES, { id: closed, title: 'Rules for houses', owner: 'editors', editors: [], searchers: ['clerk'], agents: ['*'] }), 201)

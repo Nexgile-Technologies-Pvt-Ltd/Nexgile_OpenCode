@@ -107,3 +107,6 @@ export function allowedIn({ owner, editors, searchers, agents }: Pick<Base, 'own
   ]
   return all.filter((one) => one !== false)
 }
+
+/** `finance, clerk or legal`, each name once. */
+export const listOf = (language: string, names: readonly string[]): string => new Intl.ListFormat(language, { type: 'disjunction' }).format(new Set(names))

@@ -4,7 +4,7 @@
  * languages stay whole: `scripts/late-texts.ts` cuts them when the Console is built, and says in the texts of a start where the others are. `__tests__/late.test.ts` follows the imports and says which page names too
  * few or too many, or which beginning can stand here too.
  */
-// each on a line of its own, so that two people can add one at the same time
+// each on a line of its own, so that two people can add one at the same time, and in order: of `bases` and `bases.test` the later one is asked first
 export const LATE = [
   'a2a',
   'access',
@@ -14,6 +14,9 @@ export const LATE = [
   'agents.release',
   'answer',
   'bases',
+  'bases.known',
+  'bases.measured',
+  'bases.test',
   'box',
   'budgets',
   'caseTests',
@@ -80,5 +83,5 @@ const TITLE = /^\w+\.title$/
 
 /** The beginning of a late text, else null. A key that is a beginning itself, such as `agents.change`, comes with the start. */
 export function lateOf(key: string): LateTexts | null {
-  return TITLE.test(key) ? null : (LATE.find((one) => key.startsWith(`${one}.`)) ?? null)
+  return TITLE.test(key) ? null : (LATE.findLast((one) => key.startsWith(`${one}.`)) ?? null)
 }
