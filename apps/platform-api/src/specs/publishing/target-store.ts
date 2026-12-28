@@ -2,7 +2,8 @@
  * SRC-17 (#920): the rows of `publish_targets`, in the organisation's transaction.
  *
  * The credential is encrypted with the organisation's key and bound to its row, and only `credentialOf` reads the column,
- * as with the connections to document systems (knowledge/connections/store.ts).
+ * as with the connections to document systems (knowledge/connections/store.ts). A space that a relay reaches has none: the column
+ * then says that and nothing else.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { PublishTarget, PublishTargetInProject, PublishTargetKind, PublishTargetProblem } from '@nexgile/platform-client'
@@ -43,6 +44,7 @@ export const targetJson = (row: TargetRow, now: number): PublishTarget => ({
   clientId: row.config.clientId ?? null,
   address: row.config.address ?? null,
   credential: row.config.credential,
+  ...(row.config.relay ? { through: row.config.relay } : {}),
   credentialExpiresAt: row.credentialExpiresAt?.toISOString() ?? null,
   lastCheckedAt: row.lastCheckedAt.toISOString(),
   problem: row.problem,

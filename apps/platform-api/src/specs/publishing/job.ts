@@ -7,8 +7,10 @@
  *   target one after the other. Several instances may run it: a spec is held for as long as it is published (`lease_until`).
  * - **It asks first** when a source of the spec can be read by some people only, and a version would be published that is not
  *   there yet (`asks`), until an Admin says yes to exactly these sources.
- * - **What may pass is tried again** by itself, a few times and later each time: no answer, a wait that the system asked for, a
- *   file that somebody has open. Anything else waits for a person, who sees it on the spec's page.
+ * - **What may pass is tried again** by itself, a few times and later each time: a wait that the system asked for, a file that
+ *   somebody has open. Anything else waits for a person, who sees it on the spec's page.
+ * - **A system that does not answer** is asked again every hour for about three days, with one of the specs that are due there: a server
+ *   of a company can be away for a weekend. After that, a check that finds it again makes the specs due (`targetMended`).
  * - **What somebody changed in a page there** (SRC-18, edits.ts) is looked for before each publication and once a day (`look_at`).
  *   While somebody has to decide it, the spec waits (`edited`), 14 days at most (`due_at`); a run that finds everything decided
  *   makes it due at once.
@@ -50,12 +52,14 @@ const DUE_AT_ONCE = 100
 /** Each makes its files in a process of its own. */
 const TARGETS_AT_ONCE = 2
 const ATTEMPTS = 6
+/** While nobody answers: 78 times an hour apart, after the first shorter waits. */
+const ATTEMPTS_AWAY = 78
 const CHECK_AGAIN_MS = 24 * 3_600_000
 const LOOK_AGAIN_MS = 24 * 3_600_000
 
 /** What may pass by itself. */
 const PASSES: ReadonlySet<PublicationProblem> = new Set(['locked', 'unreachable', 'too_many_requests', 'failed'])
-const isPassing = (problem: PublishTargetProblem | null): boolean => problem === 'unreachable' || problem === 'too_many_requests'
+const isPassing = (problem: PublishTargetProblem | null): boolean => problem === 'unreachable' || problem === 'too_many_requests' || problem === 'relay_away'
 
 /** `edited`: somebody has to decide what was changed there; `looked`: nothing was to be published, and nothing had changed. */
 export type PublishResult = 'published' | 'unchanged' | 'nothing' | 'asks' | 'edited' | 'looked' | 'waiting' | 'failed' | 'skipped'
@@ -122,7 +126,8 @@ function connectionProblem(err: unknown): ConnectionProblem | null {
   }
 }
 
-export async function publishDue(deps: PublishJobDeps, due: Due, ctx: RunContext): Promise<PublishResult> {
+/** `unanswered`: nobody answered there, so nothing else needs to be tried now. */
+export async function publishDue(deps: PublishJobDeps, due: Due, ctx: RunContext, unanswered?: () => void): Promise<PublishResult> {
   const { orgId, specId, targetId } = due
   const inTx = <T>(name: string, work: (tx: OrgTx) => Promise<T>) => ctx.db.withOrg(orgId, work, { name: `specs.publishing.${name}` })
   const task = await inTx('hold', (tx) => taskOf(tx, deps, due, ctx.now()))
@@ -141,16 +146,17 @@ export async function publishDue(deps: PublishJobDeps, due: Due, ctx: RunContext
   const { held, subject, target, signIn } = task
   /** Nothing is to be published: what goes wrong is no failed publication. */
   let looking = held.look
-  /** Tried again by itself, a few times. */
-  const later = async (problem: PublicationProblem, at: Date | null): Promise<PublishResult> => {
+  /** Tried again by itself: when, or null when it was tried often enough. */
+  const later = async (problem: PublicationProblem, at: Date | null = null): Promise<Date | null> => {
     const failures = held.failures + 1
-    await letGo({ state: 'failed', problem, ...(at || failures < ATTEMPTS ? { again: at ?? new Date(ctx.now().getTime() + growingWaitMs(failures)) } : {}) })
-    return 'failed'
+    const again = at ?? (failures < (problem === 'unreachable' ? ATTEMPTS_AWAY : ATTEMPTS) ? new Date(ctx.now().getTime() + growingWaitMs(failures)) : null)
+    await letGo({ state: 'failed', problem, ...(again ? { again } : {}) })
+    return again
   }
   try {
     const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(SPEC_MS)])
     const { place, ...config } = target.config
-    const session = targetSession(deps.targets, target.kind, config, signIn.credential, place.kind === 'folder' ? [place.siteUrl] : [], signal)
+    const session = targetSession(deps.targets, orgId, target.kind, config, signIn.credential, place.kind === 'folder' ? [place.siteUrl] : [], signal)
     const edits = place.kind === 'space' && deps.edits.enabled(orgId) ? deps.edits : null
     const env = { db: ctx.db, objects: deps.objects, publicUrl: deps.publicUrl, now: () => ctx.now().getTime(), edits, ...(deps.maker ? { maker: deps.maker } : {}) }
     const look = place.kind === 'space' ? tomorrow() : null
@@ -222,8 +228,14 @@ export async function publishDue(deps: PublishJobDeps, due: Due, ctx: RunContext
       return 'looked'
     }
     ctx.log.warn('A spec was not published', { event: 'specs.publish_failed', org_id: orgId, spec_id: specId, target_id: targetId, kind: target.kind, code, attempt: held.failures + 1, error_name: err instanceof Error ? err.name : typeof err })
-    if (PASSES.has(code)) return later(code, null)
-    await letGo({ state: 'failed', problem: code })
+    if (!PASSES.has(code)) await letGo({ state: 'failed', problem: code })
+    else {
+      const again = await later(code)
+      if (code === 'unreachable') {
+        if (again) await inTx('wait', (tx) => targetWaits(tx, targetId, again))
+        unanswered?.()
+      }
+    }
     return 'failed'
   }
 }
@@ -275,12 +287,13 @@ export async function publishDueSpecs(deps: PublishJobDeps, ctx: RunContext, run
         // what it found is stored, and each spec looks there; a place that was removed meanwhile has no specs any more
         await recheck(deps.targets, orgId, targetId).catch((err: unknown) => ctx.log.warn('A place to publish to could not be checked', { event: 'specs.publish_check_failed', org_id: orgId, target_id: targetId, err }))
       }
+      let answers = true
       for (const spec of specs) {
         if (ctx.signal.aborted || performance.now() > until) return
-        const result = await publishDue(deps, spec, ctx)
+        const result = await publishDue(deps, spec, ctx, () => (answers = false))
         results[result] = (results[result] ?? 0) + 1
         if (result !== 'skipped') deps.publications?.inc({ result })
-        if (result === 'waiting') break
+        if (result === 'waiting' || !answers) break
       }
     }
   }

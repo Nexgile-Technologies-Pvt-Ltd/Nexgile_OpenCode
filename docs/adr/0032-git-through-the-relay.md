@@ -36,11 +36,12 @@ C. It keeps what made the relay acceptable: an administrator reads in one file w
 - **A cut is an error, never an end.** Git gets a broken connection or a message of its own protocol, and the text says what happened and that a new try helps.
 - **Webhooks**: a Git server can call the relay inside the network, when its file says where to listen. That is the only port it ever opens. The relay checks the secret and passes on branch, commits and merge request, without names of people and texts of commits (`git-events.ts`).
 - **A Jira Data Center is asked the same way** (relay 1.2.0, 2026-12-28): the same order `git`, held to a list of its own (`apps/platform-api/src/relay/jira-requests.ts`) and to the projects of the relay's file, with `write` for each where tickets may be changed. The relay asks Jira whose project a ticket or a number is before it answers, and tells of projects only the listed ones and of a person only the name. The connection (`knowledge_connections`) has the relay and its word for the Jira in its `config` and no token; the clients of the Jira, copying, sending and the pages work as they are, over `apps/platform-api/src/relay/tracker.ts`.
+- **A space to publish to as well** (relay 1.3.0, 2026-12-28): `publish` in the relay's file names one space of a Confluence Data Center and a token that may add pages there. The order is `git` again, held to `apps/platform-api/src/relay/confluence-requests.ts`: make a page, change its title and text, attach a picture, and look at these pages. The relay asks Confluence which space a page is in before it changes it, or puts one below it. Nothing can delete a page. A space is not a connection of its own but a row of `publish_targets` with the relay and its word for the space in `config` and no credential. Which sources of the relay read the same space, the relay says itself (`sources`), because we do not know the address of a document source: so our own pages are not copied back.
 - **A connection like the others.** `git_token_credentials` has the relay and its word for the server instead of a token. So GitLab's and Bitbucket's clients, exports, links, coverage and the settings page work with it as they are: only the fetch below them goes another way (`viaRelay` in `modules/git/relay-connection.ts`).
 
 ## Consequences
 
-- The address of the Git server and the names of its repositories are known to us, unlike those of document sources: links need them. The same holds for a Jira and its projects.
+- The address of the Git server and the names of its repositories are known to us, unlike those of document sources: links need them. The same holds for a Jira and its projects, and for a space to publish to.
 - A Jira's own webhook does not go through the relay: we ask every few minutes what changed, and a webhook goes from the Jira to us when the company lets it out.
 - SSH and Git LFS do not go through. A server other than GitLab and Bitbucket has no webhooks and no merge requests.
 - A new call of a REST API needs a new version of the relay at the customer. A test calls each request that our clients make, so a missing one is found here and not there.
@@ -58,4 +59,4 @@ Nothing waits: the choice is made. `cloud.git_relay` is off until the steps on #
 
 ## How to revisit
 
-The switch `cloud.git_relay` turns Git off for one organisation or for all, without a deployment, and `specs.knowledge_relay` turns off relays with all that goes through them, a Jira too. Connections stay in the list and say so. Nothing has to be cleaned up: no code is kept here.
+The switch `cloud.git_relay` turns Git off for one organisation or for all, without a deployment, and `specs.knowledge_relay` turns off relays with all that goes through them, a Jira and publishing too. Connections stay in the list and say so. Nothing has to be cleaned up: no code is kept here.

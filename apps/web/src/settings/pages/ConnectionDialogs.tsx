@@ -14,7 +14,7 @@
  */
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeConnectionUpdateBody } from '@nexgile/platform-client'
+import { createIdempotencyKey, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeConnectionUpdateBody, type PublishTarget } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { flagsStore, useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -47,8 +47,8 @@ import {
   type ConnectionProblem,
   type FormProblems,
 } from './connection-model'
-import { jiraChoices } from './relay-jira-model'
-import { ReachChoice, RelayJiraField } from './RelayJiraFields'
+import { jiraChoices } from './relayed-systems'
+import { ReachChoice, RelayJiraField } from './RelayedSystemFields'
 import { AddressFields, ClientIdField, CopiesQuestion, CredentialFields, ExcessQuestion, KindAndAddress, KindChoice, NameField, PlacesField, RightsExplained, SlackAppText, TeamsAppParts } from './ConnectionParts'
 
 const report = (error: unknown, problem: ConnectionProblem) => {
@@ -165,7 +165,7 @@ export function ConnectDialog({ connections, relays, kind, onRefresh, onConnecte
           {state.summary}
           <KindChoice kind={state.form.kind} chats={chats} systems={systems} busy={state.busy} relays={relays} onPick={kind => state.change({ ...withoutCredential(state.form), kind, proof: emptyForm(kind).proof, places: '', ...([kind, state.form.kind].includes('mcp') ? { clientId: '' } : {}) })} />
           {state.form.kind === 'jira_datacenter' && relays && <ReachChoice reach={state.form.reach} busy={state.busy} onPick={reach => state.change({ ...withoutCredential(state.form), reach, server: '', address: '', places: '' })} />}
-          <RightsExplained key={`${state.form.kind} ${state.form.reach}`} kind={state.form.kind} origin={window.location.origin} throughRelay={throughRelay} />
+          <RightsExplained key={`${state.form.kind} ${state.form.reach}`} kind={state.form.kind} origin={window.location.origin} {...(throughRelay ? { throughRelay: 'jira' } : {})} />
           {state.form.kind === 'slack' && <SlackAppText origin={window.location.origin} />}
           {state.form.kind === 'teams' && <TeamsAppParts origin={window.location.origin} clientId={state.form.clientId} />}
           <NameField {...state.fields} />
@@ -260,8 +260,8 @@ export function CredentialDialog({ connection, onSaved, onClose }: { connection:
   )
 }
 
-/** `relayed`: the connections that go through it, for a relay. */
-export function RemoveConnectionDialog({ connection, relayed, onRemoved, onClose }: { connection: KnowledgeConnection; relayed: readonly KnowledgeConnection[]; onRemoved(copies: 'keep' | 'delete', files: number): void; onClose(): void }) {
+/** `relayed` and `places`: for a relay, the connections and the places to publish to that go through it. */
+export function RemoveConnectionDialog({ connection, relayed, places, onRemoved, onClose }: { connection: KnowledgeConnection; relayed: readonly KnowledgeConnection[]; places: readonly PublishTarget[]; onRemoved(copies: 'keep' | 'delete', files: number): void; onClose(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const gitServers = gitServersOf(connection)
@@ -302,6 +302,7 @@ export function RemoveConnectionDialog({ connection, relayed, onRemoved, onClose
           <p>{t(connection.kind === 'relay' ? 'web.settings.connections.relay.removeHelp' : connection.kind === 'mcp' ? 'web.settings.connections.mcp.removeHelp' : 'web.settings.connections.removeHelp')}</p>
           {gitServers.length > 0 && <p data-connection-git="">{t('web.settings.connections.relay.removeGit', { servers: gitServers.join(', ') })}</p>}
           {relayed.length > 0 && <p data-connection-relayed="">{t('web.settings.connections.jira.relay.removeWith', { names: relayed.map(c => c.name).join(', ') })}</p>}
+          {places.length > 0 && <p data-connection-places="">{t('web.settings.publishing.relay.removeWith', { names: places.map(place => place.name).join(', ') })}</p>}
         </>
       }
       busy={busy}

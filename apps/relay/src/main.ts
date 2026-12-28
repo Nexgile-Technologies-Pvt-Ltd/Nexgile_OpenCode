@@ -1,6 +1,6 @@
 /**
  * SRC-10 (#913): the relay, a program that a customer runs inside their network. It reads the systems that its own file names, passes
- * requests to the Git servers (RPO-9) and the Jiras there, and only calls out: to them, and to Nexgile. Nothing calls it, and it opens no port, unless
+ * requests to the Git servers (RPO-9), the Jiras and the spaces to publish to there, and only calls out: to them, and to Nexgile. Nothing calls it, and it opens no port, unless
  * its file asks for one where these Git servers can bring their webhooks.
  *
  *     nexgile-relay pair <code>   makes a key, and exchanges the one-time code for the right to use it
@@ -16,7 +16,7 @@ import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:f
 import { dirname, join, resolve } from 'node:path'
 import { rootCertificates } from 'node:tls'
 import { RELAY_CODE, type RelayGitHost, type RelaySource, type RelayTracker } from '@nexgile/platform-client/schemas/relay'
-import { ConfigProblem, DEFAULT_CONFIG, readConfig, type RelayConfig, type SourceConfig } from './config.ts'
+import { ConfigProblem, DEFAULT_CONFIG, readConfig, type PublishConfig, type RelayConfig, type SourceConfig } from './config.ts'
 import { confluenceSource } from './confluence.ts'
 import { directoryOf, type Directory } from './directory.ts'
 import { FileIndex } from './files/index-store.ts'
@@ -25,12 +25,13 @@ import { filesSource } from './files/source.ts'
 import { failureOf } from './git/failure.ts'
 import { gitServer } from './git/server.ts'
 import { listenForWebhooks } from './git/webhooks.ts'
-import { GitWork, type GitWorkServer, type JiraWorkServer } from './git/work.ts'
+import { GitWork, type GitWorkServer, type TrackerWorkServer } from './git/work.ts'
 import { entryFor, isListed, serverOfPath } from './hosts.ts'
 import { newKey, readIdentity, writeIdentity } from './identity.ts'
-import { jiraServer } from './jira/server.ts'
+import { jiraServer, type JiraServer } from './jira/server.ts'
 import { consoleLog } from './log.ts'
 import { networkOf } from './network.ts'
+import { spaceServer, type SpaceServer } from './publish/server.ts'
 import { Refused, Server } from './server.ts'
 import { sharePointSource } from './sharepoint/source.ts'
 import type { Source, SourceState } from './sources.ts'
@@ -54,12 +55,19 @@ interface Opened {
   server: Server
   sources: WorkerSource[]
   git: GitWorkServer[]
-  jira: JiraWorkServer[]
+  jira: TrackerWorkServer<JiraServer>[]
+  publish: TrackerWorkServer<SpaceServer>[]
   close(): Promise<void>
 }
 
 /** The host that a source is on, as an address; null: it is a folder of this computer. */
 const addressOf = (source: SourceConfig): string | null => (source.kind === 'files' ? serverOfPath(source.path) : source.address)
+
+/** The sources of the file that read the space which this one publishes to. */
+function readersOf({ sources }: RelayConfig, { address, space }: PublishConfig): string[] {
+  const placeOf = (at: string, key: string) => `${new URL(at).href.replace(/\/+$/, '')} ${key.toLowerCase()}`
+  return sources.flatMap((s) => (s.kind === 'confluence' && placeOf(s.address, s.space) === placeOf(address, space) ? [s.ref] : []))
+}
 
 export function open(config: RelayConfig, proxy: string | undefined, now: () => number = Date.now): Opened {
   const ca = config.certificates ? [...rootCertificates, readFileSync(config.certificates, 'utf8')] : undefined
@@ -89,14 +97,14 @@ export function open(config: RelayConfig, proxy: string | undefined, now: () => 
     const server = gitServer(one, network, now)
     return { ref: one.ref, told: server.told, server: isListed(config.hosts, one.address) ? server : null }
   })
-  const jira = config.jira.map((one): JiraWorkServer => {
-    const server = jiraServer(one, network, now)
-    return { ref: one.ref, told: server.told, server: isListed(config.hosts, one.address) ? server : null }
-  })
+  const tracker = <S extends JiraServer | SpaceServer>(server: S): TrackerWorkServer<S> => ({ ref: server.ref, told: server.told, server: isListed(config.hosts, server.told.address) ? server : null })
+  const jira = config.jira.map((one) => tracker(jiraServer(one, network, now)))
+  const publish = config.publish.map((one) => tracker(spaceServer(one, readersOf(config, one), network, now)))
   return {
     config,
     git,
     jira,
+    publish,
     server: new Server(config.server, { proxy: config.proxy ?? proxy, ca }),
     sources,
     async close() {
@@ -144,10 +152,13 @@ const GIT_ADVICE: Readonly<Record<string, string>> = { places_closed: 'it has no
 /** And of a Jira. */
 const JIRA_ADVICE: Readonly<Record<string, string>> = { not_jira: 'what answers at this address is not Jira', wrong_answer: 'what answers at this address is not Jira' }
 
+/** And of a space that is published to. */
+const SPACE_ADVICE: Readonly<Record<string, string>> = { wrong_answer: 'what answers at this address is not Confluence', places_closed: 'the space does not exist, or this account may not open it' }
+
 const notListed = (address: string) => `"${entryFor(address)}" is not in "hosts" of the file, so nothing was called`
 
 /** Looks at each Jira, says what is there, and answers what Nexgile is told and how much is wrong. */
-async function checkJira(jira: readonly JiraWorkServer[]): Promise<{ told: RelayTracker[]; wrong: number }> {
+async function checkJira(jira: readonly TrackerWorkServer<JiraServer>[]): Promise<{ told: RelayTracker[]; wrong: number }> {
   let wrong = 0
   const told: RelayTracker[] = []
   for (const { ref, told: one, server } of jira) {
@@ -182,7 +193,27 @@ async function checkJira(jira: readonly JiraWorkServer[]): Promise<{ told: Relay
   return { told, wrong }
 }
 
-async function check({ config, sources, git, jira, server }: Opened): Promise<number> {
+/** The same of each space that is published to. */
+async function checkSpaces(publish: readonly TrackerWorkServer<SpaceServer>[]): Promise<{ told: RelayTracker[]; wrong: number }> {
+  let wrong = 0
+  const told: RelayTracker[] = []
+  for (const { ref, told: one, server } of publish) {
+    const line = (text: string) => say(`Space ${one.space} to publish to, ${ref} (${one.name}): ${text}`)
+    const problem = server ? await server.check(AbortSignal.timeout(60_000)) : 'host_not_listed'
+    told.push({ ...one, problem })
+    if (problem) {
+      wrong++
+      line(`NOT USED, ${server ? (SPACE_ADVICE[problem] ?? ADVICE[problem] ?? problem) : notListed(one.address)}.`)
+      continue
+    }
+    const writes = await server!.writes(AbortSignal.timeout(60_000)).catch(() => false)
+    if (!writes) wrong++
+    line(writes ? 'can be used, this account may add pages.' : 'NOT USED, this account may not add pages in it.')
+  }
+  return { told, wrong }
+}
+
+async function check({ config, sources, git, jira, publish, server }: Opened): Promise<number> {
   let wrong = 0
   const told: RelaySource[] = []
   for (const { ref, name, kind, source } of sources) {
@@ -220,21 +251,23 @@ async function check({ config, sources, git, jira, server }: Opened): Promise<nu
     say(`Git server ${ref} (${one.name}): NOTHING FOUND for ${missing.join(', ')}. The name may have a mistake, or this account may not see it.`)
   }
   const jiras = await checkJira(jira)
-  wrong += jiras.wrong
+  const spaces = await checkSpaces(publish)
+  wrong += jiras.wrong + spaces.wrong
+  const trackers = [...jiras.told, ...spaces.told]
   // without its directory a source is read, and nobody is told who may open its files
   for (const [name, { address }] of Object.entries(config.directories)) {
     if (isListed(config.hosts, address)) continue
     wrong++
     say(`Directory ${name}: NOT USED, ${notListed(address)}.`)
   }
-  if (sources.length + git.length + jira.length === 0) say('The file names no source, no Git server and no Jira yet.')
+  if (sources.length + git.length + trackers.length === 0) say('The file names no source, no Git server, no Jira and no space to publish to yet.')
   const me = readIdentity(config.state)
   if (!me) {
     say('This relay is not paired yet: make a code in Nexgile, under Settings, Connections.')
     return 1
   }
   try {
-    await server.work(me, { version: VERSION, sources: told, busy: [], free: 0, ...(servers.length > 0 ? { git: servers, freeGit: 0 } : {}), ...(jira.length > 0 ? { trackers: jiras.told } : {}) }, AbortSignal.timeout(60_000))
+    await server.work(me, { version: VERSION, sources: told, busy: [], free: 0, ...(servers.length > 0 ? { git: servers, freeGit: 0 } : {}), ...(trackers.length > 0 ? { trackers } : {}) }, AbortSignal.timeout(60_000))
     say(`Nexgile answers, and knows this relay as "${me.name}".`)
   } catch (err) {
     wrong++
@@ -252,7 +285,7 @@ function health(config: RelayConfig): number {
   return Date.now() - written < 4 * BEAT_MS ? 0 : 1
 }
 
-async function run({ config, server, sources, git, jira }: Opened): Promise<number> {
+async function run({ config, server, sources, git, jira, publish }: Opened): Promise<number> {
   const alive = aliveIn(config)
   mkdirSync(config.state, { recursive: true, mode: 0o700 })
   writeFileSync(alive, '')
@@ -270,7 +303,7 @@ async function run({ config, server, sources, git, jira }: Opened): Promise<numb
   for (const signal of ['SIGTERM', 'SIGINT']) signals.once(signal, () => stop.abort())
   // the Windows service (windows/Service.cs) has no signal to send: it closes the input, and so does its end
   if (process.env.NEXGILE_RELAY_STOPS_WITH_INPUT === '1') process.stdin.once('close', () => stop.abort()).once('end', () => stop.abort()).resume()
-  consoleLog.info('relay.started', { version: VERSION, sources: sources.length, git: git.length, jira: jira.length })
+  consoleLog.info('relay.started', { version: VERSION, sources: sources.length, git: git.length, jira: jira.length, publish: publish.length })
   const identity = () => {
     const me = readIdentity(config.state)
     // a key is of no use at another address, and must not be tried there
@@ -278,7 +311,7 @@ async function run({ config, server, sources, git, jira }: Opened): Promise<numb
   }
   const temp = join(config.state, 'temp')
   const send = (once: () => Promise<void>, forMs: number) => worker.send(once, forMs)
-  const worker: Worker = new Worker({ server, identity, sources, temp, log: consoleLog, git: new GitWork({ server, servers: git, jira, temp, log: consoleLog, send }) })
+  const worker: Worker = new Worker({ server, identity, sources, temp, log: consoleLog, git: new GitWork({ server, servers: git, trackers: [...jira, ...publish], temp, log: consoleLog, send }) })
   const webhooks = config.webhooks ? listenForWebhooks(config.webhooks, { servers: config.git.map((one, i) => ({ config: one, server: git[i]!.server })), nexgile: server, identity, log: consoleLog, send }) : null
   await worker.run(stop.signal)
   await webhooks?.stop()

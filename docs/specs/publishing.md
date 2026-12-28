@@ -18,6 +18,21 @@ It is off until an Owner or Admin of the organisation adds a place to publish to
    published or **only chosen specs**. With every spec, what is approved already is published at once. An example beside the choice
    shows the page or the PDF as people will read it. Specs that somebody should look at are listed there, each with the reason.
 
+**A Confluence Data Center that only your own network reaches** goes through a relay, the small program that your IT runs there for
+[documents](knowledge.md#your-own-network-through-a-relay) too. This is there where Nexgile has turned the relay on for your organisation.
+
+1. Send your IT the guide: [Publish to a Confluence in your network](connect-relay.md#publish-to-a-confluence-in-your-network). They write the one
+   space into the relay's file, with the token of an account that may add pages there. The token stays in that file.
+2. [Connect the relay](knowledge.md#your-own-network-through-a-relay), when you have none yet. Its card then lists **Spaces that the relay publishes to**.
+3. Press **Add a place**, **Confluence Data Center**, and choose **Through a relay in your network**. Pick the space. There is no address and no token to enter.
+
+From there on everything on this page is the same, with these differences:
+
+- **Where else the account could write** is not asked. The relay changes nothing outside the one space of its file, whatever the account may do.
+- **There is no sign-in to replace.** Your IT changes the token in the relay's file, and Nexgile goes on by itself.
+- **While the relay is away** approved specs wait. They are published within minutes after it is back.
+- **When you remove the relay's connection**, the question names the places behind it. Nothing is published there any more, and the pages stay.
+
 | | Needs |
 | --- | --- |
 | Add, check and remove a place | Owner or Admin of the organisation |
@@ -73,7 +88,7 @@ these sources in this place. When another limited source is added later, or the 
 | "It could write in other places too" | Somebody gave the account more rights. Nothing is published until they are taken back. |
 | "What it signs in with has ended." | **Replace sign-in** on the place. What was approved meanwhile follows by itself. |
 | "The sign-in was refused. Check that you have the newest one." | The same: **Replace sign-in** on the place, by an Admin of the organisation. |
-| "Somebody has the file open there.", "It did not answer.", "It asked Nexgile to wait." | Nothing: it is tried again by itself, and the page says when. |
+| "Somebody has the file open there.", "It did not answer.", "It asked Nexgile to wait." | Nothing: it is tried again by itself, and the page says when. One that does not answer is asked every hour for about three days. After that, or to have it sooner, press **Check now** on the place: when it answers again, everything that waited is published. |
 | "A document is too large for a page there." | Confluence takes 5 MB of text. Split the document. |
 
 **Somebody edited a page there.** In Confluence, what they changed comes back ([below](#when-somebody-edits-a-page-in-confluence)). A
@@ -144,7 +159,9 @@ These take a session, not an API token. A place is tried at most 60 times an hou
 
 - **The publishing** is the job `specs.publish.run`, every 15 seconds. An approval marks the spec as due; the job makes its pages, two
   places at a time and the specs of one place one after the other. A spec is held by one instance for as long as that takes. What
-  may pass is tried up to 6 times, later each time. A 429 stops everything to that place for as long as `Retry-After` says.
+  may pass is tried up to 6 times, later each time. A system that does not answer is asked up to 78 times, and hourly after the first waits: that is about three days.
+  One spec asks for all that are due there, and the others wait for it. A 429 stops everything to that place for as long as `Retry-After` says.
+  A check that finds the place well again makes everything due that failed or waits because of it.
 - **Only what changed is written.** Each page's id and a digest of what was written are stored in `published_pages`; Nexgile changes a page
   only by an id that the document system answered when Nexgile made it. It never looks for a page by its title to write into it.
 - **The rights are looked at again** once a day, before the first publication to a place, or before its pages are looked at.

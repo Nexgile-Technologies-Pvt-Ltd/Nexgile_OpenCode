@@ -73,13 +73,13 @@ async function relayWith(jira: Array<Partial<JiraConfig>>, of?: string): Promise
   const { code } = (await call(P.owner, 'POST', here(`${PATH}/${id}/pairing-code`))).body as { code: string }
   const { publicKey, key } = newKey()
   const nexgile = new Server('http://api.test', { fetch: ((url: string, init?: RequestInit) => app.fetch(url, init)) as typeof fetch })
-  const { relayId, name } = await nexgile.pair({ code, publicKey, version: '1.2.0' })
+  const { relayId, name } = await nexgile.pair({ code, publicKey, version: '1.3.0' })
   const me: Identity = { relayId, server: 'http://api.test', name, key }
   const ends = new AbortController()
   const network = networkOf([hostEntryOf('jira.fabrikam.test')!], { fetch: ((url: string, init?: RequestInit) => server.ask(url, init)) as typeof fetch })
   const log = { info: () => {}, warn: () => {} }
   const servers = jira.map((one) => jiraServer({ ref: 'jira', name: 'Jira of the plant', address: ADDRESS, token: tokens.own, projects: [{ key: 'SHOP', write: true }], ...one }, network))
-  const git = new GitWork({ server: nexgile, servers: [], jira: servers.map((s) => ({ ref: s.ref, told: s.told, server: s })), temp: folder, log, send: (once) => once() })
+  const git = new GitWork({ server: nexgile, servers: [], trackers: servers.map((s) => ({ ref: s.ref, told: s.told, server: s })), temp: folder, log, send: (once) => once() })
   const worker = new Worker({ server: nexgile, identity: () => me, sources: [], git, temp: join(folder, `temp-${relayId}`), log, sleep: (ms, signal) => Bun.sleep(Math.min(ms, 200)).then(() => signal.throwIfAborted()).catch(() => {}) }).run(ends.signal)
   const stops = async () => {
     running.delete(stops)

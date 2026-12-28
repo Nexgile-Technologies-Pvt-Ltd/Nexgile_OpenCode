@@ -358,13 +358,13 @@ describe('what may pass by itself', () => {
     expect(await run()).toEqual({ published: 2 })
   })
 
-  test('no answer: tried again a few times, later each time; then it waits for a person', async () => {
+  test('no answer: tried again, later each time and then every hour for about three days; then it waits for a person', async () => {
     await publishing()
     const spec = await newSpec()
     await approve(spec)
     server.fail({ method: 'POST', times: Infinity }, { kind: 'status', status: 503 })
     const waits: number[] = []
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 100; i++) {
       expect(await run()).toEqual({ failed: 1 })
       const now = await publication(spec)
       expect(now).toMatchObject({ state: 'failed', problem: 'unreachable' })
@@ -372,8 +372,9 @@ describe('what may pass by itself', () => {
       waits.push(Date.parse(now.nextTryAt) - w.clock.now)
       w.clock.now = Date.parse(now.nextTryAt)
     }
-    expect(waits).toHaveLength(5)
-    expect(waits).toEqual([...waits].sort((a, b) => a - b))
+    expect(waits.slice(0, 8)).toEqual([0.5, 1, 2, 4, 8, 16, 32, 60].map((minutes) => minutes * 60_000))
+    expect(waits.at(-1)).toBe(HOUR)
+    expect(waits.reduce((a, b) => a + b, 0) / (24 * HOUR)).toBeWithin(2.9, 3.1)
     server.clearFaults()
     w.clock.now += 10 * HOUR
     expect(await run()).toEqual({})
@@ -381,6 +382,21 @@ describe('what may pass by itself', () => {
     expect(await run()).toEqual({ published: 1 })
     // the pages that a broken run made are the ones that are used
     expect(wikis.confluence_cloud.pageCount()).toBe(3)
+  })
+
+  test('no answer, and several specs are due: one of them asks for all, and a check that finds the place again makes them due', async () => {
+    const target = await publishing()
+    const specs = [await newSpec('One'), await newSpec('Two'), await newSpec('Three')]
+    for (const spec of specs) await approve(spec)
+    server.fail({ method: 'POST', times: Infinity }, { kind: 'status', status: 503 })
+    expect(await run()).toEqual({ failed: 1 })
+    const due = (await w.t.admin`select state, due_at from spec_publications order by state`) as Array<{ state: string; due_at: Date }>
+    expect(due.map((d) => d.state)).toEqual(['failed', 'waiting', 'waiting'])
+    expect(new Set(due.map((d) => d.due_at.getTime())).size).toBe(1)
+    server.clearFaults()
+    expect(await run()).toEqual({})
+    good(await call(P.owner, 'POST', targetsPath(`/${target.id}/check`), {}))
+    expect(await run()).toEqual({ published: 3 })
   })
 
   test('two runs at once publish a spec once; an approval that comes meanwhile is published after it', async () => {

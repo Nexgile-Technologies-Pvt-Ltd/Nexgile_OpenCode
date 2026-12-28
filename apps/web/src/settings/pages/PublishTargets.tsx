@@ -3,13 +3,15 @@
  * Owner or Admin allowed specs to be published to. Each has a credential of its own that may write there and nowhere else; a
  * connection only reads. Nothing is published before a place is added here and an Admin of a project chooses it.
  *
+ * A space that only the customer's network reaches is published to through a relay, which has the sign-in: there is none to replace here.
+ *
  * Check now, replace the sign-in and remove, one action at a time. While the kill switch `specs.publishing` is off, only
  * removing works, and the section is gone when there is no place.
  */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BookUp, ExternalLink, Plus } from 'lucide-react'
-import type { PublishTarget } from '@nexgile/platform-client'
+import type { KnowledgeConnection, PublishTarget } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
@@ -22,6 +24,7 @@ import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsCard } from '../components/SettingsCard'
 import { ListEmpty } from '../components/SettingsList'
 import { SettingsTableSkeleton } from '../components/SettingsLoading'
+import type { PagedList, PagedListSnapshot } from '../components/paged-list'
 import { usePagedList } from '../components/use-paged-list'
 import { formatDate, formatShortDateTime } from '../format'
 import { reportSettingsProblem } from '../settings-crash'
@@ -35,6 +38,8 @@ type Dialog = { kind: 'add' } | { kind: 'credential' | 'remove'; target: Publish
 
 export interface PublishTargetCardProps {
   target: PublishTarget
+  /** The name of the relay that publishes there; null: a relay that was removed. */
+  relay?: string | null
   locale: string
   now: number
   /** The check runs: its button says so, and the others wait. */
@@ -43,10 +48,10 @@ export interface PublishTargetCardProps {
   onAction(action: Action): void
 }
 
-export function PublishTargetCard({ target, locale, now, checking, enabled, onAction }: PublishTargetCardProps) {
+export function PublishTargetCard({ target, relay, locale, now, checking, enabled, onAction }: PublishTargetCardProps) {
   const { t } = useTranslation()
   const ends = target.credentialExpiresAt ? formatDate(target.credentialExpiresAt, locale) : null
-  const problem = target.problem ? publishProblem(target.problem, target.elsewhere) : null
+  const problem = target.problem ? publishProblem(target.problem, target.elsewhere, target.through !== undefined) : null
   const button = (action: Action, label: string, off = false) => (
     <SecondaryButton
       className={`${SMALL_BUTTON} ${action === 'remove' ? '!text-destructive hover:!bg-destructive-tint' : ''}`}
@@ -69,7 +74,7 @@ export function PublishTargetCard({ target, locale, now, checking, enabled, onAc
         footer={
           <div className="flex flex-wrap gap-2">
             {button('check', t(checking ? 'web.settings.connections.checking' : 'web.settings.connections.check'), !enabled)}
-            {button('credential', t('web.settings.connections.replaceCredential'), !enabled)}
+            {!target.through && button('credential', t('web.settings.connections.replaceCredential'), !enabled)}
             {button('remove', t('web.settings.connections.remove'))}
           </div>
         }
@@ -88,6 +93,7 @@ export function PublishTargetCard({ target, locale, now, checking, enabled, onAc
           <Fact label={t('web.settings.connections.credentialLabel')}>
             {ends ? t('web.settings.connections.credentialEnds', { kind: t(CREDENTIAL_KEYS[target.credential]), date: ends }) : t(CREDENTIAL_KEYS[target.credential])}
           </Fact>
+          {target.through && <Fact label={t('web.settings.connections.jira.relay.through')}><span data-publish-relay="">{relay ?? t('web.settings.connections.jira.relay.throughRemoved')}</span></Fact>}
           <Fact label={t('web.settings.connections.lastCheck')}>{formatShortDateTime(target.lastCheckedAt, locale)}</Fact>
         </dl>
       </SettingsCard>
@@ -97,14 +103,26 @@ export function PublishTargetCard({ target, locale, now, checking, enabled, onAc
 
 const byName = (a: PublishTarget, b: PublishTarget) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
 
-export function PublishTargets() {
+/** Read by the page: its relays say which of their spaces were added, and what goes when one of them is removed. */
+export const usePublishTargets = (orgId: string): [PagedListSnapshot<PublishTarget>, PagedList<PublishTarget>] =>
+  usePagedList<PublishTarget>(`publish-targets:${orgId}`, async () => ({
+    items: (await platform.call('specs.publishTargets.list', { params: { orgId } })).targets,
+    nextCursor: null,
+  }))
+
+export interface PublishTargetsProps {
+  targets: ReturnType<typeof usePublishTargets>
+  connections: readonly KnowledgeConnection[]
+  /** Relays are turned on. */
+  relays: boolean
+  /** Reads the connections again. */
+  onRefresh(): void
+}
+
+export function PublishTargets({ targets: [snapshot, list], connections, relays, onRefresh }: PublishTargetsProps) {
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
   const enabled = useFlag(PUBLISHING_FLAG, org.orgId)
-  const [snapshot, list] = usePagedList<PublishTarget>(`publish-targets:${org.orgId}`, async () => ({
-    items: (await platform.call('specs.publishTargets.list', { params: { orgId: org.orgId } })).targets,
-    nextCursor: null,
-  }))
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [notice, setNotice] = useState<{ text: string; focus: boolean } | null>(null)
   const [checking, setChecking] = useState<string | null>(null)
@@ -173,6 +191,7 @@ export function PublishTargets() {
         <div key={target.id} className="flex flex-col gap-2">
           <PublishTargetCard
             target={target}
+            relay={connections.find(c => c.id === target.through?.connectionId)?.name ?? null}
             locale={i18n.language || 'en'}
             now={serverNow()}
             checking={checking === target.id}
@@ -185,7 +204,10 @@ export function PublishTargets() {
 
       {dialog?.kind === 'add' && (
         <AddTargetDialog
-          taken={items.map(target => target.name)}
+          targets={items}
+          connections={connections}
+          relays={relays}
+          onRefresh={onRefresh}
           onClose={close}
           onAdded={(target) => {
             close()
@@ -208,7 +230,7 @@ export function PublishTargets() {
           name="remove-publish-target"
           danger
           title={t('web.settings.connections.removeTitle', { name: dialog.target.name })}
-          description={<p>{t('web.settings.publishing.removeHelp', { count: dialog.target.projects, number: formatNumber(dialog.target.projects) })}</p>}
+          description={<p>{t(dialog.target.through ? 'web.settings.publishing.relay.removeHelp' : 'web.settings.publishing.removeHelp', { count: dialog.target.projects, number: formatNumber(dialog.target.projects) })}</p>}
           confirmLabel={t('web.settings.publishing.removeConfirm')}
           busyLabel={t('web.settings.connections.removing')}
           describe={targetProblem}

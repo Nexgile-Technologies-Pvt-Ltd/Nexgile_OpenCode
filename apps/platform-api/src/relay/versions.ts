@@ -23,6 +23,8 @@ export const RELAY_RELEASES: readonly RelayRelease[] = [
   // Git servers (RPO-9)
   { version: '1.1.0', releasedOn: '2026-12-24' },
   // Jira Data Center
+  { version: '1.2.0', releasedOn: '2026-12-28' },
+  // specs published to a Confluence Data Center
   { version: RELAY_VERSION, releasedOn: '2026-12-28' },
 ]
 

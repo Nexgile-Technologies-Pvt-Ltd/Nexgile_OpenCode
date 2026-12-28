@@ -30,7 +30,7 @@ import {
 import { codeOf, reasonOf } from '../../shell/errors'
 import type { FieldProblems } from '../components/use-checked-form'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
-import { relayedJira } from './relay-jira-model'
+import { throughOf } from './relayed-systems'
 import { expiresAtOf, startOfLocalDay, type FieldProblem } from './secret-rules'
 
 export type { FieldProblem }
@@ -531,6 +531,8 @@ const REFUSED_KEYS: Readonly<Record<string, string>> = {
   // of a Jira
   project_not_listed: 'web.settings.connections.jira.relay.refusedProject',
   write_not_allowed: 'web.settings.connections.jira.relay.refusedWrite',
+  // of a space that is published to
+  space_not_listed: 'web.settings.publishing.relay.refusedSpace',
 }
 export const refusedKey = (reason: string): string => (Object.hasOwn(REFUSED_KEYS, reason) ? REFUSED_KEYS[reason]! : 'web.settings.connections.relay.refusedRequest')
 
@@ -572,7 +574,7 @@ export interface ConnectionForm {
   address: string
   /** What it signs in with where that is chosen (`PROOFS_OF`): an app with its secret or its certificate, a token, or each person themselves. */
   proof: Proof
-  /** Jira Data Center: whether a relay in the customer's network reaches it, and `server` is which Jira of which relay (`relay-jira-model.ts`). */
+  /** Jira Data Center: whether a relay in the customer's network reaches it, and `server` is which Jira of which relay (`relayed-systems.ts`). */
   reach: Reach
   server: string
   secret: string
@@ -799,7 +801,7 @@ export const credentialField = (form: Pick<ConnectionForm, 'kind' | 'proof'>): C
 /** `accepted`: the person read which rights are too much and connects all the same. */
 export function createBody(form: ConnectionForm, accepted: boolean): KnowledgeConnectionCreateBody {
   if (form.kind === 'relay') return { kind: form.kind, name: form.name.trim() }
-  if (form.kind === 'jira_datacenter' && isThroughRelay(form)) return { kind: form.kind, name: form.name.trim(), relay: relayedJira(form.server), places: linesOf(form.places) }
+  if (form.kind === 'jira_datacenter' && isThroughRelay(form)) return { kind: form.kind, name: form.name.trim(), relay: throughOf(form.server), places: linesOf(form.places) }
   const common = { name: form.name.trim(), credentialExpiresAt: endOf(form), ...(accepted ? { acceptExcessRights: true } : {}) }
   const places = linesOf(form.places)
   const address = form.address.trim()

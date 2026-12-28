@@ -7,7 +7,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cable, Check, CircleAlert, CircleHelp, Copy, Download, ExternalLink, TriangleAlert } from 'lucide-react'
-import { KNOWLEDGE_COMPANY_RIGHTS, isChatKind, isTrackerKind, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, writesNeedlessly, SYSTEM_CALLBACK_PATH, TEAMS_WEBHOOK_PATH, type ConnectionToolKind, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeConnectionTool, type KnowledgeRelay } from '@nexgile/platform-client'
+import { KNOWLEDGE_COMPANY_RIGHTS, isChatKind, isTrackerKind, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, writesNeedlessly, SYSTEM_CALLBACK_PATH, TEAMS_WEBHOOK_PATH, type ConnectionToolKind, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeConnectionTool, type KnowledgeRelay, type PublishTarget } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -21,8 +21,9 @@ import { ToldValue, ToldValues } from '../components/ToldValues'
 import { saveBlobAs } from '../audit-export'
 import { formatDate, formatShortDateTime } from '../format'
 import { ADDRESS_WORDS, COMPANY_RIGHT_KEYS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, isAppId, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersGroupsKey, readersNotesOf, PROOFS_OF, isNotStarted, isOldRelay, isThroughRelay, isUnpaired, refusedKey, RELAY_SYSTEM_KEYS, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, TRACKER_NEXT_KEYS, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
+import { relayedSpaceProblem } from './publish-model'
 import { SERVER_KIND_KEYS } from './relay-git-model'
-import { connectedAs, isAwayRelay } from './relay-jira-model'
+import { connectedAs, isAwayRelay, trackersOf } from './relayed-systems'
 import { firstExpiryDay } from './secret-rules'
 import { slackManifest } from './slack-manifest'
 
@@ -54,6 +55,8 @@ export interface ConnectionCardProps {
   gitPage: string
   /** All connections: a Jira that a relay reaches says through which, and the relay as what it is connected. */
   all: readonly KnowledgeConnection[]
+  /** The places to publish to: a relay says as which of them its spaces were added. */
+  places?: readonly PublishTarget[]
   onAction(action: CardAction): void
 }
 
@@ -64,7 +67,7 @@ export const STATE_TONE: Readonly<Record<KnowledgeConnection['state'], string>> 
   paused: 'bg-fill-selected text-secondary',
 }
 
-export function ConnectionCard({ connection: c, locale, now, running, signing = null, enabled, states, days, owner, me, gitPage, all, onAction }: ConnectionCardProps) {
+export function ConnectionCard({ connection: c, locale, now, running, signing = null, enabled, states, days, owner, me, gitPage, all, places = [], onAction }: ConnectionCardProps) {
   const { t } = useTranslation()
   const id = `connection-${c.id}`
   const ends = c.credentialExpiresAt ? formatDate(c.credentialExpiresAt, locale) : null
@@ -73,9 +76,10 @@ export function ConnectionCard({ connection: c, locale, now, running, signing = 
   const notStarted = isNotStarted(c)
   const waits = isUnpaired(c) || notStarted
   const gitServers = c.relay?.gitServers ?? []
-  const jiras = c.relay?.trackers ?? []
+  const jiras = trackersOf(c, 'jira')
+  const spaces = trackersOf(c, 'confluence')
   // a relay that has only these reads no documents, and says nothing about that
-  const hasServers = gitServers.length + jiras.length > 0
+  const hasServers = gitServers.length + jiras.length + spaces.length > 0
   const button = (action: CardAction, label: string, busy: string, off = false, danger = false) => (
     <SecondaryButton
       className={`${SMALL_BUTTON} ${danger ? '!text-destructive hover:!bg-destructive-tint' : ''}`}
@@ -190,6 +194,7 @@ export function ConnectionCard({ connection: c, locale, now, running, signing = 
         </div>}
         {gitServers.length > 0 && <RelayGitServers servers={gitServers} isAway={isAwayRelay(c)} gitPage={gitPage} />}
         {jiras.length > 0 && <RelayJiras servers={jiras} isAway={isAwayRelay(c)} connectedAs={ref => connectedAs(all, c.id, ref)?.name ?? null} />}
+        {spaces.length > 0 && <RelaySpaces servers={spaces} isAway={isAwayRelay(c)} addedAs={ref => connectedAs(places, c.id, ref)?.name ?? null} />}
       </SettingsCard>
     </div>
   )
@@ -287,7 +292,7 @@ function PlaceAccess({ kind, place, throughRelay }: { kind: KnowledgeConnectionK
 }
 
 /** The servers that the relay's file names and that are connected as something of their own, each with how it is; `children` says where. */
-function RelayServers({ mark, title, servers, isAway, children }: { mark: 'data-git-server' | 'data-relay-jira'; title: string; servers: ReadonlyArray<{ ref: string; name: string; about: string; problem: string | null; state: string }>; isAway: boolean; children: ReactNode }) {
+function RelayServers({ mark, title, servers, isAway, children }: { mark: 'data-git-server' | 'data-relay-jira' | 'data-relay-space'; title: string; servers: ReadonlyArray<{ ref: string; name: string; about: string; problem: string | null; state: string }>; isAway: boolean; children: ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
   return (
@@ -352,6 +357,28 @@ function RelayJiras({ servers, isAway, connectedAs: nameOf }: { servers: NonNull
       })}
     >
       {names.includes(null) && <p className="text-label-sm text-secondary" data-relay-jira-next="">{t('web.settings.connections.jira.relay.next')}</p>}
+    </RelayServers>
+  )
+}
+
+/** The spaces that the relay's file names to publish approved specs to; each is added below the connections, and says as what. */
+function RelaySpaces({ servers, isAway, addedAs }: { servers: ReturnType<typeof trackersOf>; isAway: boolean; addedAs(ref: string): string | null }) {
+  const { t } = useTranslation()
+  const names = servers.map(server => addedAs(server.ref))
+  return (
+    <RelayServers
+      mark="data-relay-space"
+      isAway={isAway}
+      title={t('web.settings.publishing.relay.spaces')}
+      servers={servers.map(({ ref, name, address, space, problem }, at) => ({
+        ref,
+        name,
+        about: t('web.settings.publishing.relay.spaceIs', { address, space }),
+        problem: problem && t(relayedSpaceProblem(problem)),
+        state: names[at] ? t('web.settings.publishing.relay.usedAs', { name: names[at] }) : t('web.settings.connections.relay.gitReached'),
+      }))}
+    >
+      {names.includes(null) && <p className="text-label-sm text-secondary" data-relay-space-next="">{t('web.settings.publishing.relay.next')}</p>}
     </RelayServers>
   )
 }
@@ -514,28 +541,38 @@ const companyRights = (kind: KnowledgeConnectionKind) => KNOWLEDGE_COMPANY_RIGHT
 
 /** An MCP server has no rights with names that everybody knows: what the agent does there, and with whose rights. */
 const MCP_ABOUT = ['web.settings.connections.mcp.about.asks', 'web.settings.connections.mcp.about.reads', 'web.settings.connections.mcp.about.account', 'web.settings.connections.mcp.about.next'] as const
+/** What a relay passes requests to: what is written in the relay's file, which nobody enters here, and the part of its guide. */
+const RELAYED_ABOUT = {
+  jira: {
+    section: 'a-jira-in-your-network',
+    about: ['web.settings.connections.jira.relay.about.file', 'web.settings.connections.jira.relay.about.token', 'web.settings.connections.jira.relay.about.requests', 'web.settings.connections.jira.next'],
+  },
+  space: {
+    section: 'publish-to-a-confluence-in-your-network',
+    about: ['web.settings.publishing.relay.about.file', 'web.settings.publishing.relay.about.token', 'web.settings.publishing.relay.about.requests'],
+  },
+} as const
 /** SRC-10: a relay is given no right here; what it is, where it runs, and what stays with it. */
-/** A Jira that a relay reaches: what is written in the relay's file, which nobody enters here. */
-const RELAYED_JIRA_ABOUT = ['web.settings.connections.jira.relay.about.file', 'web.settings.connections.jira.relay.about.token', 'web.settings.connections.jira.relay.about.requests', 'web.settings.connections.jira.next'] as const
 const RELAY_ABOUT = ['web.settings.connections.relay.about.program', 'web.settings.connections.relay.about.outwards', 'web.settings.connections.relay.about.credential', 'web.settings.connections.relay.about.next'] as const
 
 /**
  * Each right with why it is needed, and the guide to send. `origin`: the address the copied link starts with. `rights` and
- * `section`: other ones than for reading, and the heading of the guide that says how to give them (SRC-17). `throughRelay`: of a Jira that
- * a relay reaches, whose guide is a part of the relay's.
+ * `section`: other ones than for reading, and the heading of the guide that says how to give them (SRC-17). `throughRelay`: of a Jira, or a
+ * space to publish to, that a relay reaches, whose guide is a part of the relay's.
  */
-export function RightsExplained({ kind: system, origin, rights, section: part, throughRelay = false }: { kind: KnowledgeConnectionKind; origin: string; rights?: ReadonlyArray<readonly [string, string]>; section?: string; throughRelay?: boolean }) {
+export function RightsExplained({ kind: system, origin, rights, section: part, throughRelay }: { kind: KnowledgeConnectionKind; origin: string; rights?: ReadonlyArray<readonly [string, string]>; section?: string; throughRelay?: keyof typeof RELAYED_ABOUT }) {
   const { t } = useTranslation()
   const id = useId()
   const [copied, setCopied] = useState<boolean | null>(null)
-  const [kind, section] = throughRelay ? ['relay' as const, 'a-jira-in-your-network'] : [system, part]
+  const relayed = throughRelay ? RELAYED_ABOUT[throughRelay] : null
+  const [kind, section] = relayed ? ['relay' as const, relayed.section] : [system, part]
   const path = `${guidePath(CONNECTION_GUIDES[kind])}${section ? `#${section}` : ''}`
-  const about = throughRelay ? RELAYED_JIRA_ABOUT : kind === 'relay' ? RELAY_ABOUT : kind === 'mcp' ? MCP_ABOUT : null
+  const about = relayed ? relayed.about : kind === 'relay' ? RELAY_ABOUT : kind === 'mcp' ? MCP_ABOUT : null
   const forReaders = rights ? [] : readerRights(kind)
   const forCompany = rights ? [] : companyRights(kind)
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3 rounded-md border border-border bg-sunken p-3 text-label-sm" data-connection-rights={system}>
-      <h3 id={id} className="font-semibold">{t(throughRelay ? 'web.settings.connections.jira.relay.aboutTitle' : kind === 'relay' ? 'web.settings.connections.relay.aboutTitle' : kind === 'mcp' ? 'web.settings.connections.mcp.aboutTitle' : 'web.settings.connections.rightsTitle')}</h3>
+      <h3 id={id} className="font-semibold">{t(relayed ? 'web.settings.connections.jira.relay.aboutTitle' : kind === 'relay' ? 'web.settings.connections.relay.aboutTitle' : kind === 'mcp' ? 'web.settings.connections.mcp.aboutTitle' : 'web.settings.connections.rightsTitle')}</h3>
       {about ? (
         <ul className="flex list-disc flex-col gap-1.5 pl-5 text-secondary" data-connection-about={system}>
           {about.map(key => <li key={key}>{t(key)}</li>)}

@@ -2431,7 +2431,7 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_relay',
     description:
-      "Relays in customers' networks (SRC-10): while on for an organisation, its Owners and Admins make a connection of the kind relay, pair the program that runs in their network with a one-time code, copy what it reads there, and connect a Jira Data Center that its file names. Off by default, because it lets a program of a customer's in: it is turned on for one organisation at a time, after its steps on #1104. Off: no relay is made or paired, one that is paired hears feature_disabled and asks again later, and no order is written; what was copied stays, and its files close after 24 hours, because nobody can say any more who may open the originals; tickets stay as they were, and changes to them wait.",
+      "Relays in customers' networks (SRC-10): while on for an organisation, its Owners and Admins make a connection of the kind relay, pair the program that runs in their network with a one-time code, copy what it reads there, connect a Jira Data Center that its file names, and publish approved specs to a space of Confluence that it names. Off by default, because it lets a program of a customer's in: it is turned on for one organisation at a time, after its steps on #1104. Off: no relay is made or paired, one that is paired hears feature_disabled and asks again later, and no order is written; what was copied stays, and its files close after 24 hours, because nobody can say any more who may open the originals; tickets stay as they were, and changes to them wait, as approved specs do for a Confluence behind a relay.",
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,

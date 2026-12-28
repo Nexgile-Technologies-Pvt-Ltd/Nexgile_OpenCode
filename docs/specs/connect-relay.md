@@ -6,20 +6,21 @@ program in your network, the relay. It takes about 30 minutes. You do not need a
 
 The same program can pass Git through to a GitLab, a Bitbucket Data Center or another Git server in your network. That is a page of its own:
 [Connect a Git server in your own network](/guides/connect-git-relay). It can also let Nexgile work with the tickets of a Jira Data Center in
-your network: [A Jira in your network](#a-jira-in-your-network). What is said here of the program, its file and its pairing holds for all three.
+your network, see [A Jira in your network](#a-jira-in-your-network), and write approved specs as pages into one space of your Confluence, see
+[Publish to a Confluence in your network](#publish-to-a-confluence-in-your-network). What is said here of the program, its file and its pairing holds for all of them.
 
 ## What the relay is, and what it is not
 
 - **It only calls out.** It asks Nexgile for work over HTTPS, port 443, and sends the answers back. It opens no port, so your
   firewall needs no rule for anything that comes in. (Only for the webhooks of a Git server in your network can you give it one, inside.)
 - **You say what it reads.** The addresses, the accounts and the passwords stand in a file on your server, and stay there. Nexgile
-  sees the name that you give to each source, and never its address or what the relay signs in with. (Of a Git server and a Jira it knows
-  the address, because people open them from Nexgile.)
+  sees the name that you give to each source, and never its address or what the relay signs in with. (Of a Git server, a Jira and a
+  space to publish to it knows the address, because people open them from Nexgile.)
 - **It calls only the servers that you list.** Nexgile can ask it for three things: what is in a source, one document of it, and who
-  may open some of them. For a Git server and a Jira it passes on single requests, each only when your file allows it. There is no way to
+  may open some of them. For a Git server, a Jira and a space to publish to it passes on single requests, each only when your file allows it. There is no way to
   have it call another address, also not for somebody who took over an account at Nexgile.
-- **It only reads** documents. Please give it accounts that can do nothing else. In a Git server it changes only the repositories, and in a
-  Jira only the tickets of the projects, for which your file says so.
+- **It only reads** documents. Please give it accounts that can do nothing else. In a Git server it changes only the repositories, in a
+  Jira only the tickets of the projects, and in Confluence only the one space, for which your file says so.
 
 ## What you need
 
@@ -148,6 +149,7 @@ library of SharePoint Server and a folder on a file share. Take out what you do 
 | `"links"` | `true` when Nexgile may keep the address of each document, so that people can open the original from there. Without this line no address of your network reaches Nexgile. |
 | `"git"`, `"webhooks"` | Git servers in your network, see [their own page](/guides/connect-git-relay). |
 | `"jira"` | A Jira Data Center in your network, see [below](#a-jira-in-your-network). |
+| `"publish"` | A space of your Confluence that approved specs are written to, see [below](#publish-to-a-confluence-in-your-network). |
 | `"state"` | The folder for the key of the relay and its list of files. You need it only when the usual one does not suit you. |
 
 ### For each source
@@ -273,6 +275,54 @@ network**. They pick the Jira by its name; there is no token to send them.
 A webhook is not needed: Nexgile asks every few minutes what changed. When your Jira may call out to the internet, one makes it faster,
 see [A webhook](/guides/connect-jira#a-webhook-when-your-colleague-asks-for-one). It goes from your Jira to Nexgile, and not through the relay.
 
+## Publish to a Confluence in your network
+
+Leave this out unless your colleague asks for it. With it, Nexgile puts each approved spec into **one** space of your Confluence Data Center, as
+pages that people read without an account at Nexgile. A relay for this alone needs no `sources`: the whole file is then
+
+```
+{
+  "server": "https://the-address-your-colleague-told-you",
+  "hosts": ["wiki.contoso.com"],
+  "certificates": "company-ca.pem",
+  "publish": [
+    {
+      "ref": "approved-specs",
+      "name": "Approved specs",
+      "address": "https://wiki.contoso.com",
+      "space": "SPECS",
+      "token": { "file": "confluence-publish-token.txt" }
+    }
+  ]
+}
+```
+
+| Line | What it says |
+| --- | --- |
+| `"ref"`, `"name"` | As for a source: a short word that stays the same, and what people see in Nexgile. |
+| `"address"` | Of your Confluence, as people open it, with the path when it has one. Its server has to be in `"hosts"` too. |
+| `"space"` | The key of the one space, such as `SPECS`. A space made for it is best, so that nobody's own pages are beside the ones that Nexgile makes. For a second space write a second line under `"publish"`. |
+| `"token"` | A personal access token of a user who may view the space, add pages and add attachments there. |
+
+**The user.** Make one for this alone, for example `nexgile-publisher`, and give it these three rights in the one space. It is not the user that
+reads documents: that one stays as it is, and gets no more rights. The steps for the token are in
+[Connect Confluence](/guides/connect-confluence#confluence-data-center). When the user may write in other spaces too, because everybody in your
+company may, the relay still changes nothing there. Take the user out of the group that gives this all the same: then the token is of
+little use to anybody who finds it.
+
+**What the relay passes on.** To make a page in this space, to change the title and the text of a page that is in it, to attach a picture to such a
+page, and to look at these pages and their earlier versions. It looks up which space a page is in before it changes it, also when the page was moved.
+Everything else is refused before your Confluence is asked, and stands in the log. It never deletes a page. The token never leaves your network: the
+relay looks for it in every answer and holds back one that has it inside.
+
+**`nexgile-relay check`** says whether the user may add pages in the space. For that it asks for a page without a title, which Confluence never makes. You may
+see this request in your logs.
+
+**In Nexgile** your colleague then chooses **Settings, Connections**, **Places to publish to**, **Add a place**, **Confluence Data Center**, and **Through a
+relay in your network**. They pick the space by its name; there is no token to send them.
+
+A space can be here and among the `sources`. The pages that Nexgile makes in it are then not copied back as documents.
+
 ## 5. Look at it, pair it and start it
 
 1. Look whether everything can be reached. This changes nothing:
@@ -301,7 +351,8 @@ The relay looks at each source when it starts and every five minutes, and `nexgi
 - signs in to Confluence or SharePoint Server and reads the name of the space or the library, or opens the folder of the share,
 - asks who may open the source, to find out whether the account is told,
 - signs in to Active Directory, when a source needs it,
-- signs in to each Jira and looks for its projects.
+- signs in to each Jira and looks for its projects,
+- signs in to the Confluence of each space to publish to and opens the space.
 
 It changes nothing. Nexgile is told whether each source can be read and, if not, why in one word.
 
@@ -309,7 +360,7 @@ It changes nothing. Nexgile is told whether each source can be read and, if not,
 
 - **The relay is not reachable for a while**, or your network is cut: nothing is lost. It goes on where it stopped. Nexgile shows it after two minutes,
   at the connection and at each source that is read through it, with the time of the last contact. The files and tickets that were copied stay,
-  and changes to tickets wait. After an hour without contact the person who looks after the connection gets an email.
+  and changes to tickets and approved specs wait. After an hour without contact the person who looks after the connection gets an email.
 - **A source cannot be read:** `nexgile-relay check` says why for each one, and so does the page in Nexgile.
 - **What it does** is in its log, one line for each order: the name of the source, how long it took and what failed. There are no
   names of documents, no addresses and no passwords in it. On Windows it is `C:\ProgramData\Nexgile Relay\logs\relay.log`.
@@ -332,7 +383,8 @@ version came out that made it two versions old. To put a new one in, stop the re
   when the source is no longer connected.
 - **Copies of the tickets** of the projects that your colleague chooses, with their comments, until somebody removes the project or the connection there.
 - The addresses of your servers, your accounts and your passwords are never sent. The exceptions are the address of a Git server that you list under
-  `"git"`, because a workspace clones from it, and of a Jira under `"jira"`, because people open its tickets. Addresses that people wrote into the text of a document are part of it, and are copied with it.
+  `"git"`, because a workspace clones from it, of a Jira under `"jira"`, because people open its tickets, and of a Confluence under `"publish"`
+  with the key of the space, because people open the published pages. Addresses that people wrote into the text of a document are part of it, and are copied with it.
 - Backups hold what was deleted for 35 days more.
 
 ## How to stop it
@@ -344,7 +396,8 @@ Any one of these is enough, and none of them needs Nexgile:
   program, `/etc/nexgile-relay` and `/var/lib/nexgile-relay`.
 
 In Nexgile, an Owner or Admin can pause the connection or remove it. While it is paused no documents are read. A Git server can still be
-reached until its own connection under **Settings**, **Git** is removed, and a Jira until its own connection beside the relay's is paused or removed. From the moment it is removed, the next request of the relay is refused,
+reached until its own connection under **Settings**, **Git** is removed, a Jira until its own connection beside the relay's is paused or removed, and a space to
+publish to until it is removed under **Places to publish to**. From the moment the relay's connection is removed, the next request of the relay is refused,
 and its key is of no use any more. Nexgile asks whether the copies stay or are deleted too.
 
 ## For your firewall and your logs

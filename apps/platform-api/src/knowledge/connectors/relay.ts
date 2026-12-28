@@ -7,6 +7,8 @@
  * - **What can be chosen** is what the relay's file names, and nothing is looked up here.
  * - **Readers**: the relay says who may open an original and names the groups in it. Whom a group holds is asked for apart, and only
  *   when it was not read lately, as with every other source (readers.ts).
+ * - **Pages that we published** through the same relay in the space that it reads (../../relay/tracker.ts) are none of the source's: their
+ *   text is ours already.
  * - What comes from the relay comes from outside: its shape was checked where it arrived, and the sync cleans names, addresses
  *   and ids as it does those of any source (sync-rules.ts).
  */
@@ -14,8 +16,9 @@ import { RELAY_LIMITS, RELAY_SOURCE_KINDS, type RelayItem, type RelayReaders, Re
 import { z } from 'zod'
 import { foundOf, relayOfConnection } from '../../relay/store.ts'
 import type { RelayPort } from '../../relay/service.ts'
-import { ConnectionProblem, type StoredPlace } from '../connections/kinds.ts'
+import { baseAddressOf, ConnectionProblem, type StoredPlace } from '../connections/kinds.ts'
 import type { ConnectionDeps } from '../connections/service.ts'
+import { pagesOfOurs, systemOf } from '../../specs/publishing/store.ts'
 import { ownersOn } from '../owners/switch.ts'
 import { ConnectorError, ITEM_ERRORS, type CallOptions, type ConnectorConnection, type ItemErrorCode, type KnowledgeConnector, type ListOptions, type SourceFile, type SourceItem, type SourceReader, type SyncedSource } from './connector.ts'
 import type { ChosenPlace, FolderPlace, FolderPlaces, FolderPlacesConnector, PlaceRules } from './folder-picker.ts'
@@ -66,6 +69,15 @@ const principalOf = (p: RelayPrincipal): SourcePrincipal => (p.kind === 'everyon
 const reasonOf = (word: string): ClosedReason => ((CLOSED_REASONS as readonly string[]).includes(word) ? (word as ClosedReason) : 'no_right')
 const stoppedBy = (word: string | null): ConnectorError | null => (word === null ? null : new ConnectorError(word === 'unauthorized' || word === 'throttled' ? word : 'unavailable'))
 
+/** Where the pages of ours at this address are filed; null: nothing is published at one like that. */
+function systemAt(address: string): string | null {
+  try {
+    return systemOf.confluence(baseAddressOf('confluence_datacenter', address))
+  } catch {
+    return null
+  }
+}
+
 const groupsOf = (files: Iterable<FileReaders>): SourceGroup[] => [...files].flatMap((f) => ('layers' in f ? f.layers.flat().filter((p): p is SourceGroup => p.kind === 'group') : []))
 
 export class RelayConnector implements KnowledgeConnector, FolderPlacesConnector {
@@ -92,11 +104,14 @@ export class RelayConnector implements KnowledgeConnector, FolderPlacesConnector
     if (!settings) throw new ConnectorError('place_gone')
     const at = { orgId, connectionId: row.connectionId, source: settings.ref }
     const owners = ownersOn(orgId)
+    const publishedAmong = async (items: readonly RelayItem[]) => (settings.system === 'confluence' ? this.publishedAmong(at, items) : new Set<string>())
     return {
       async changes(marker, { runId, signal }: ListOptions) {
         const listed = await relays.ask<'list'>(orgId, at.connectionId, { do: 'list', source: at.source, marker, runId }, { signal })
         if (listed.more && listed.marker === null) throw new ConnectorError('unavailable')
-        return { items: listed.items.map((item) => sourceItemOf(item, owners)), marker: listed.marker, more: listed.more }
+        const ours = await publishedAmong(listed.items)
+        const items = listed.items.map((item) => (ours.has(item.attachedTo ?? item.externalId) ? { externalId: item.externalId, gone: true as const } : sourceItemOf(item, owners)))
+        return { items, marker: listed.marker, more: listed.more }
       },
 
       async read(item, { signal }): Promise<SourceFile> {
@@ -115,6 +130,22 @@ export class RelayConnector implements KnowledgeConnector, FolderPlacesConnector
 
       readers: (items, opts) => readersFrom(relays, { ...at, now: () => new Date(this.deps.now()) }, items, opts),
     }
+  }
+
+  /** The pages of ours among these, by their numbers. The relay says which of the spaces that it publishes to this source reads. */
+  private publishedAmong({ orgId, connectionId, source }: { orgId: string; connectionId: string; source: string }, items: readonly RelayItem[]): Promise<Set<string>> {
+    const pages = [...new Set(items.map((item) => item.attachedTo ?? item.externalId))]
+    return this.deps.db.withOrg(
+      orgId,
+      async (tx) => {
+        const spaces = (await relayOfConnection(tx, connectionId))?.trackers.filter((t) => t.kind === 'confluence' && t.sources?.includes(source)) ?? []
+        const systems = new Set(spaces.flatMap((s) => systemAt(s.address) ?? []))
+        const found = new Set<string>()
+        for (const system of systems) for (const id of await pagesOfOurs(tx, system, pages)) found.add(id)
+        return found
+      },
+      { name: 'knowledge.relay.ours' },
+    )
   }
 
   // ── choosing ───────────────────────────────────────────────────────────────

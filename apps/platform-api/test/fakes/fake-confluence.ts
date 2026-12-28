@@ -746,7 +746,7 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
       if (!id) return listV1(request, [...spaces.values()].filter((s) => seesSpace(s, who) && (keys.length === 0 || keys.includes(s.key)) && (!q.has('type') || q.get('type') === s.type) && (!q.has('status') || q.get('status') === s.status)).sort(byNumber).map((s) => withHomepage(s, expand)))
       const space = spaces.get(id.toUpperCase())
       if (!space || !seesSpace(space, who)) return errorV1(404, `No space with key : ${id}`, 'Not Found')
-      if (!sub) return { status: 200, body: spaceV1(space) }
+      if (!sub) return { status: 200, body: withHomepage(space, expand) }
       if (sub === 'content') return listV1(request, visible(who, ['current'], space.pages.values()).filter((p) => q.get('depth') !== 'root' || !p.parent).map((p) => contentV1(p, expand)))
       if (sub === 'permissions') {
         if (!who.admin) return errorV1(403, 'User not permitted to view the permissions of the space', 'Forbidden')

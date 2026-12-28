@@ -28,6 +28,9 @@
  * source tells the relay that it is for a Jira, and what may be asked is what `apps/platform-api/src/relay/jira-requests.ts` names, for
  * the projects that the relay's file lists.
  *
+ * **A space of Confluence that approved specs are published to** (1.3.0) is asked the same way. What may be asked is what
+ * `apps/platform-api/src/relay/confluence-requests.ts` names, for the one space that the relay's file names.
+ *
  * What the relay says of a source has no address in it, unless its file allows links (`links`).
  *
  * The version of the relay is `RELAY_VERSION`. A release that changes what is said here gets a new one, and platform-api
@@ -38,7 +41,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 
 /** The version of the relay in this repository. */
-export const RELAY_VERSION = '1.2.0'
+export const RELAY_VERSION = '1.3.0'
 
 export const RELAY_LIMITS = {
   /** Sources of one relay. */
@@ -62,7 +65,7 @@ export const RELAY_LIMITS = {
   /** RPO-9: Git servers of one relay, and the repositories of one of them. */
   gitHosts: 20,
   gitRepositories: 2000,
-  /** Jiras of one relay, and the projects that its file lists of one of them. */
+  /** Jiras of one relay together with the spaces that it publishes to, and the projects that its file lists of one Jira. */
   trackers: 20,
   trackerProjects: 500,
   /** Requests to Git servers that a relay works on beside its other orders. */
@@ -129,16 +132,23 @@ export const RelayGitHost = z.strictObject({
 })
 export type RelayGitHost = z.infer<typeof RelayGitHost>
 
-/** The systems with tickets that a relay can pass requests to. */
-export const RELAY_TRACKER_KINDS = ['jira'] as const
+/**
+ * The systems besides Git servers that a relay passes requests to, one by one: a Jira whose tickets are copied and changed, or, since
+ * 1.3.0, the one space of a Confluence that approved specs are published to.
+ */
+export const RELAY_TRACKER_KINDS = ['jira', 'confluence'] as const
 export type RelayTrackerKind = (typeof RELAY_TRACKER_KINDS)[number]
 
 export const RelayTracker = z.strictObject({
   ref: RelaySourceRef,
   kind: z.enum(RELAY_TRACKER_KINDS),
   name: z.string().min(1).max(RELAY_LIMITS.nameChars),
-  /** Its address inside the network, with which people there open its tickets. */
+  /** Its address inside the network, with which people there open its tickets or pages. */
   address: z.url({ protocol: /^https$/ }).max(500),
+  /** Of a Confluence: the key of the space. */
+  space: z.string().min(1).max(256).optional(),
+  /** The same: the sources of the relay that read this space, where what was published in it is not to be copied from. */
+  sources: z.array(RelaySourceRef).max(RELAY_LIMITS.sources).optional(),
   /** Why it cannot be used now, as of a Git server; null: it can. */
   problem: Word.nullable(),
 })
@@ -188,7 +198,7 @@ export const RelayOrder = z.discriminatedUnion('do', [
   }),
   /** RPO-9: the repositories of a Git server that the relay's file lists. */
   z.strictObject({ do: z.literal('git_repositories'), id: Id, source: RelaySourceRef }),
-  /** RPO-9: one request to a Git server, or since 1.2.0 to a Jira. `path`: below its address, with the query. It is given once: a push must not be done twice. */
+  /** RPO-9: one request to a Git server, or since 1.2.0 to a Jira, and since 1.3.0 to a Confluence that is published to. `path`: below its address, with the query. It is given once: a push must not be done twice. */
   z.strictObject({
     do: z.literal('git'),
     id: Id,
@@ -212,7 +222,7 @@ export const RelayWorkBody = z.strictObject({
   /** RPO-9: its Git servers, and how many more requests to them it takes. A relay before 1.1.0 has none. */
   git: z.array(RelayGitHost).max(RELAY_LIMITS.gitHosts).default([]),
   freeGit: z.number().int().min(0).max(RELAY_LIMITS.gitAtOnce).default(0),
-  /** Its Jiras, whose requests take the places of those to Git servers. A relay before 1.2.0 has none. */
+  /** Its Jiras and the spaces that it publishes to. Their requests take the places of those to Git servers. A relay before 1.2.0 has none. */
   trackers: z.array(RelayTracker).max(RELAY_LIMITS.trackers).default([]),
   /** RPO-9: whether the request stays open until there is work. One that has no room for orders of one kind asks again soon. */
   wait: z.boolean().default(true),
@@ -342,9 +352,10 @@ export type RelayEventBody = z.infer<typeof RelayEventBody>
 /**
  * Orders the relay turns down by its own file: no source has this name, or its address is on a host that the file does not
  * list. RPO-9: the repository is not one that the file lists, nothing may be pushed to it, or the request is none of those that a
- * relay passes on at all. Of a Jira: the file does not list the project, or nothing may be changed in it.
+ * relay passes on at all. Of a Jira: the file does not list the project, or nothing may be changed in it. Of a Confluence that is
+ * published to: the file names another space.
  */
-export const RELAY_REFUSALS = ['source_not_listed', 'host_not_listed', 'repository_not_listed', 'push_not_allowed', 'request_not_allowed', 'project_not_listed', 'write_not_allowed'] as const
+export const RELAY_REFUSALS = ['source_not_listed', 'host_not_listed', 'repository_not_listed', 'push_not_allowed', 'request_not_allowed', 'project_not_listed', 'write_not_allowed', 'space_not_listed'] as const
 export type RelayRefusal = (typeof RELAY_REFUSALS)[number]
 
 /** Why a signed request is refused (401 `unauthenticated`, `details.reason`); `clock`: `details.time` is ours, in milliseconds. */

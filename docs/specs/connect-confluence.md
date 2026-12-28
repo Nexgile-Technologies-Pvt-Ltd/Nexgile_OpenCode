@@ -97,8 +97,9 @@ You need to be a Confluence administrator, and your Confluence needs version 7.1
 A token of Data Center has no scopes: it may do whatever its user may. That is why the user must only read, unless the same people
 are to read the copies. Then the user must be a Confluence administrator: open **General configuration**, **Global permissions**.
 
-Nexgile must reach your Confluence over the internet with HTTPS and a certificate that browsers trust. An address inside
-your own network does not work, and Nexgile refuses it.
+When Nexgile is to reach your Confluence over the internet, it needs HTTPS and a certificate that browsers trust. When only your own
+network reaches it, Nexgile cannot call its address, and refuses it. Then run [a relay in your network](/guides/connect-relay): a small
+program that calls out and passes on only what you allow. The token stays with it, and you send your colleague none.
 
 Atlassian describes the tokens in
 [Using personal access tokens](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html).
@@ -180,6 +181,9 @@ A space made for it is best, so that nobody's own pages are beside the ones that
 3. Make its token. With Confluence Cloud, choose the five scopes of this table.
 4. Send your colleague the token, the day it ends, and the key of the space. They enter them under **Settings, Connections,
    Places to publish to**.
+
+**When only your own network reaches your Confluence**, the relay publishes too. The space and the token stand in its file, and you send
+your colleague nothing: [Publish to a Confluence in your network](/guides/connect-relay#publish-to-a-confluence-in-your-network).
 
 **What Nexgile does there.** It makes pages under the home page of the space, and later changes only pages that it made itself. It
 never deletes a page. When somebody changes one of these pages by hand, Nexgile brings the change back to the document as a

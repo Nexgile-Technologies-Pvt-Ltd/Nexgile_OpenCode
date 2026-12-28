@@ -249,10 +249,10 @@ export const KNOWLEDGE_CONNECTION_PROBLEMS = [
   'relay_outdated',
   /** The relay's own file does not list the host of what it is to read, so it calls nothing there. */
   'host_not_listed',
-  /** Of a Jira that a relay reaches: the relay's file does not name it any more, or lets nothing be changed in the project. */
+  /** Of a Jira that a relay reaches, or a space that it publishes to: the relay's file does not name it any more, or lets nothing be changed in the project. */
   'not_on_relay',
   'relay_writes_off',
-  /** The same: that Jira refuses what the relay signs in with, which is in the relay's file. */
+  /** The same: that system refuses what the relay signs in with, which is in the relay's file. */
   'relay_credential_refused',
 ] as const
 export type KnowledgeConnectionProblem = (typeof KNOWLEDGE_CONNECTION_PROBLEMS)[number]

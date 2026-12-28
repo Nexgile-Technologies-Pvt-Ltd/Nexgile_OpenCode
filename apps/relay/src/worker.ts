@@ -4,7 +4,7 @@
  *
  * - **One request for work is open at a time**, for up to 25 seconds; up to eight orders are worked on beside it. Each request says
  *   which orders are still worked on, so that nobody else gets them.
- * - **Requests to Git servers** (RPO-9), and to a Jira, have places of their own (git/work.ts), so a long clone and a large sync do not wait for each other.
+ * - **Requests to Git servers** (RPO-9), to a Jira, and to a space that is published to, have places of their own (git/work.ts), so a long clone and a large sync do not wait for each other.
  *   While all places of one kind are taken, a request for work is answered at once, and made again as soon as one is free, or in a second.
  * - **An order is done only when the relay's file allows it**: it names a source of the file, whose host the file lists. Otherwise the
  *   answer is `source_not_listed` or `host_not_listed`, and nothing was called.
@@ -102,16 +102,16 @@ export class Worker {
       else if (Date.now() - this.checked > CHECK_EVERY_MS) void this.check()
       const git = this.deps.git?.hasServers ? this.deps.git : null
       const full = [this.busy, ...(git ? [this.busyGit] : [])].filter((places) => places.size >= (places === this.busy ? RELAY_LIMITS.atOnce : RELAY_LIMITS.gitAtOnce))
-      // without a Git server or a Jira there is nothing to ask for until a place is free
+      // without one of these servers there is nothing to ask for until a place is free
       if (full.length > 0) await Promise.race([...full.flatMap((places) => [...places.values()]), this.wait(git ? FULL_MS : BEAT_MS)])
       const began = Date.now()
       const free = RELAY_LIMITS.atOnce - this.busy.size
       const freeGit = RELAY_LIMITS.gitAtOnce - this.busyGit.size
       const wait = !git || (free > 0 && freeGit > 0)
       // a Nexgile from before there was any does not know the word
-      const jira = git?.toldOfJira() ?? []
+      const trackers = git?.toldOfTrackers() ?? []
       try {
-        const { orders, unknown, endsAt } = await this.deps.server.work(me, { version: VERSION, sources: this.told(), busy: [...this.busy.keys(), ...this.busyGit.keys()], free, ...(git ? { git: git.told(), freeGit, wait, ...(jira.length > 0 ? { trackers: jira } : {}) } : {}) }, signal)
+        const { orders, unknown, endsAt } = await this.deps.server.work(me, { version: VERSION, sources: this.told(), busy: [...this.busy.keys(), ...this.busyGit.keys()], free, ...(git ? { git: git.told(), freeGit, wait, ...(trackers.length > 0 ? { trackers } : {}) } : {}) }, signal)
         if (failures > 0) log.info('relay.in_contact')
         failures = 0
         for (const order of orders) this.begin(me, order)
@@ -181,7 +181,7 @@ export class Worker {
   }
 
   private async workOnGit(me: Identity, order: Exclude<RelayOrder, DocumentOrder>): Promise<void> {
-    // a file without a Git server and a Jira was asked for one all the same
+    // a file without any of these servers was asked for one all the same
     if (!this.deps.git) return this.send(() => this.deps.server.answer(me, order.id, { failed: 'source_not_listed' }))
     const looksWrong = await this.deps.git.work(me, order, this.stopping.signal)
     if (looksWrong && Date.now() - this.checked > CHECK_AFTER_FAILURE_MS) void this.check()

@@ -3,13 +3,14 @@
  *
  * - **Add a place**: the kind, what the administrator gives, the fields and the one space or folder. The service signs in and
  *   looks where the credential may write before it stores anything. One that could write in another place too is refused, and
- *   the dialog names these places; there is no way around it.
+ *   the dialog names these places; there is no way around it. A Confluence Data Center that only the customer's network reaches is
+ *   published to through a relay, whose file names the space: then only which one is asked for.
  * - **Replace the sign-in**: the same credential fields. The place itself never changes.
  *
  * A credential lives only in a dialog's state. It is emptied when the dialog saves or closes.
  */
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, PUBLISH_TARGET_KINDS, PUBLISHING_LIMITS, type PublishTarget, type PublishTargetKind } from '@nexgile/platform-client'
+import { createIdempotencyKey, PUBLISH_TARGET_KINDS, PUBLISHING_LIMITS, type KnowledgeConnection, type PublishTarget, type PublishTargetKind } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -20,7 +21,8 @@ import { useCheckedForm, type FieldProblems } from '../components/use-checked-fo
 import { reportSettingsProblem } from '../settings-crash'
 import { credentialFormProblems, emptyForm, KIND_KEYS, withoutCredential, type ConnectionField } from './connection-model'
 import { AddressFields, ClientIdField, CredentialFields, RightsExplained } from './ConnectionParts'
-import { addBody, addProblems, formOf, newCredentialBody, placeWords, rightsOf, targetProblem, type PublishForm, type PublishProblem } from './publish-model'
+import { addBody, addProblems, formOf, isRelayedSpace, newCredentialBody, placeWords, rightsOf, targetProblem, type PublishForm, type PublishProblem } from './publish-model'
+import { ReachChoice, RelaySpaceField } from './RelayedSystemFields'
 
 /** The heading of the guides that says what publishing needs. */
 const GUIDE_SECTION = 'publish-approved-specs'
@@ -38,7 +40,7 @@ const labelsOf = (form: PublishForm): Readonly<Record<ConnectionField, string>> 
   keyFile: 'web.settings.connections.google.key',
   organisationKey: 'web.settings.connections.form.organisationKey',
   signingSecret: 'web.settings.connections.slack.signingSecret',
-  server: 'web.settings.connections.jira.relay.server',
+  server: 'web.settings.publishing.relay.server',
   header: 'web.settings.connections.mcp.header',
   ends: 'web.settings.connections.form.ends',
   places: placeWords(form.kind).label,
@@ -78,15 +80,28 @@ function Credential({ state }: { state: FormState }) {
   return <CredentialFields {...state.fields} toPublish tokenHint={t('web.settings.publishing.form.tokenHint')} endsHint={t('web.settings.publishing.form.endsHint')} />
 }
 
-export function AddTargetDialog({ taken, onAdded, onClose }: { taken: readonly string[]; onAdded(target: PublishTarget): void; onClose(): void }) {
+interface AddTargetDialogProps {
+  targets: readonly PublishTarget[]
+  /** What the relays of the organisation name is among them, and is read again with `onRefresh`. */
+  connections: readonly KnowledgeConnection[]
+  /** Relays are turned on. */
+  relays: boolean
+  onRefresh(): void
+  onAdded(target: PublishTarget): void
+  onClose(): void
+}
+
+export function AddTargetDialog({ targets, connections, relays, onRefresh, onAdded, onClose }: AddTargetDialogProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
+  const taken = targets.map(target => target.name)
   const state = useTargetForm({ ...emptyForm(), kind: PUBLISH_TARGET_KINDS[0] }, form => addProblems(form, taken, new Date()), async (form) => {
     onAdded((await platform.call('specs.publishTargets.create', { params: { orgId: org.orgId }, body: addBody(form) }, { idempotencyKey: createIdempotencyKey() })).target)
   })
   const field = useLine(state.fields)
   const { kind } = state.form
   const words = placeWords(kind)
+  const throughRelay = isRelayedSpace(state.form)
   const close = () => {
     if (state.busy) return
     state.clear()
@@ -99,7 +114,7 @@ export function AddTargetDialog({ taken, onAdded, onClose }: { taken: readonly s
       wide="lg"
       scrollBody
       title={t('web.settings.publishing.addTitle')}
-      description={<p>{t('web.settings.publishing.addHelp')}</p>}
+      description={<p>{t(throughRelay ? 'web.settings.publishing.relay.addHelp' : 'web.settings.publishing.addHelp')}</p>}
       busy={state.busy}
       onClose={close}
       onSubmit={() => void state.submit()}
@@ -114,11 +129,16 @@ export function AddTargetDialog({ taken, onAdded, onClose }: { taken: readonly s
         onPick={next => state.change({ ...withoutCredential(state.form), kind: next, places: '' })}
         options={PUBLISH_TARGET_KINDS.map(value => ({ value, label: t(KIND_KEYS[value]) }))}
       />
-      <RightsExplained key={kind} kind={kind} origin={window.location.origin} rights={rightsOf(kind)} section={GUIDE_SECTION} />
+      {kind === 'confluence_datacenter' && relays && <ReachChoice toPublish reach={state.form.reach} busy={state.busy} onPick={reach => state.change({ ...withoutCredential(state.form), kind, reach, server: '', address: '', places: '' })} />}
+      <RightsExplained key={`${kind} ${state.form.reach}`} kind={kind} origin={window.location.origin} {...(throughRelay ? { throughRelay: 'space' } : { rights: rightsOf(kind), section: GUIDE_SECTION })} />
       {field('name', t('web.settings.connections.form.name'), { hint: t('web.settings.publishing.form.nameHint'), maxLength: PUBLISHING_LIMITS.nameChars })}
-      <AddressFields {...state.fields} />
-      <Credential state={state} />
-      {field('places', t(words.label), { hint: t(words.hint), maxLength: PUBLISHING_LIMITS.placeChars })}
+      {throughRelay ? <RelaySpaceField {...state.fields} connections={connections} targets={targets} onRefresh={onRefresh} /> : (
+        <>
+          <AddressFields {...state.fields} />
+          <Credential state={state} />
+          {field('places', t(words.label), { hint: t(words.hint), maxLength: PUBLISHING_LIMITS.placeChars })}
+        </>
+      )}
       <ProblemNotice problem={problem} />
     </SettingsDialog>
   )

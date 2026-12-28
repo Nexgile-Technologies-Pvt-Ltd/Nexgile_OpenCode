@@ -16,6 +16,7 @@ import { FAKE_DOCUMENT_HOSTS } from '../../../knowledge/connections/development.
 import type { ConnectionDeps } from '../../../knowledge/connections/service.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { MetricsRegistry } from '../../../observability/metrics.ts'
+import type { RelayService } from '../../../relay/service.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { registerSpecsActivityJobs, specsActivityJobKind } from '../../activity.ts'
 import { approvalsEnv, startApprovals } from '../../approvals.ts'
@@ -31,7 +32,7 @@ export let A = ''
 export let app: WorldApp
 export let connections: ConnectionDeps
 export let server: SourceServer
-let net: FakeNetwork
+export let net: FakeNetwork
 let collab: CollabService
 let queue: JobQueue
 let sctx: SpecsContext
@@ -99,7 +100,8 @@ export async function pageThere(kind: WikiKind, id: string): Promise<{ title: st
 
 // ── the world ────────────────────────────────────────────────────────────────
 
-export async function openWorld(name: string): Promise<void> {
+/** `relaysOf`: the service of the relays, for a Confluence that one of them reaches. */
+export async function openWorld(name: string, relaysOf?: () => RelayService): Promise<void> {
   w = await orgsWorld()
   c = await twoOrgs(w, name)
   A = c.orgA.id
@@ -111,7 +113,10 @@ export async function openWorld(name: string): Promise<void> {
   net = createFakeNetwork()
   for (const host of FAKE_DOCUMENT_HOSTS) net.route(host, { addresses: ['93.184.215.14'], port: server.port })
   connections = { ...w.deps.knowledgeConnections, logger: capture.logger, fetchRules: { resolve: net.resolve, fetch: net.fetch, timeoutMs: 5000 } }
-  app = w.app({ config: { port: 0, internalPort: 0 }, deps: { knowledgeConnections: connections, rateLimitStore } })
+  const relays = relaysOf?.()
+  // a relay signs with the time of the machine
+  if (relays) connections = { ...connections, relays, now: Date.now }
+  app = w.app({ config: { port: 0, internalPort: 0 }, deps: { knowledgeConnections: connections, rateLimitStore, ...(relays ? { relays } : {}) } })
   collab = await startCollab({
     db: w.t.db,
     config: { ...app.config.specsCollab, groupCommitMs: 20, roomUnloadMs: 200, materializeDebounceMs: 20, materializeMaxMs: 100, versionsAutoIdleSeconds: 3600, versionsAutoMaxSeconds: 3600 },

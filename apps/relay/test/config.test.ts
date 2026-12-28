@@ -145,3 +145,34 @@ describe('the Jiras of the file', () => {
     for (const secret of ['hunter2', 'made-up-write-token']) expect(text).not.toContain(secret)
   })
 })
+
+describe('the spaces of the file that approved specs are published to', () => {
+  const SPACE = { ref: 'specs', name: 'Wiki of the plant', address: 'https://wiki.example.test/wiki', space: 'SPECS', token: 'made-up-write-token' }
+
+  test('are taken as they are, also a space that is a source of the relay too', () => {
+    expect(parsed({ publish: [SPACE] }).publish).toEqual([SPACE])
+    expect(parsed().publish).toEqual([])
+    expect(parsed({ publish: [SPACE, { ...SPACE, ref: 'home', space: '~ada' }] }).publish.map((one) => one.space)).toEqual(['SPECS', '~ada'])
+  })
+
+  test.each<[string, object, string]>([
+    ['an address without encryption', { address: 'http://wiki.example.test' }, 'publish.0.address: is not an address that begins with https://'],
+    ['a token in the address', { address: 'https://me:hunter2@wiki.example.test' }, 'publish.0.address: is not an address'],
+    ['the name of a space for its key', { space: 'Our specs' }, 'publish.0.space: is not the key of a space, such as SPECS'],
+    ['a space that leads out', { space: 'SPECS/../HR' }, 'publish.0.space: is not the key of a space, such as SPECS'],
+    ['no token', { token: undefined }, 'publish.0.token'],
+    ['the ref of a source', { ref: 'wiki' }, 'publish.0.ref: is the ref of another source, Git server, Jira or space'],
+    ['a word that there is not', { write: true }, 'publish.0'],
+  ])('with %s', (_, over, said) => {
+    const text = wrong({ publish: [{ ...SPACE, ...over }] })
+    expect(text).toContain(said)
+    for (const secret of ['hunter2', 'made-up-write-token']) expect(text).not.toContain(secret)
+  })
+
+  test('more than there can be, together with the Jiras', () => {
+    const many = (count: number, one: { ref: string }) => Array.from({ length: count }, (_, i) => ({ ...one, ref: `${one.ref}-${i}` }))
+    const jira = { ref: 'jira', name: 'Jira', address: 'https://jira.example.test', token: 'made-up-write-token', projects: [{ key: 'SHOP' }] }
+    expect(parsed({ jira: many(10, jira), publish: many(10, SPACE) }).publish).toHaveLength(10)
+    expect(wrong({ jira: many(10, jira), publish: many(11, SPACE) })).toContain('publish: has too many: "jira" and "publish" have at most 20 together')
+  })
+})

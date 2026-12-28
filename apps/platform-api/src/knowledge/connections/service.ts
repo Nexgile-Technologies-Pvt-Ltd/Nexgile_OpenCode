@@ -63,7 +63,8 @@ import { requireUnchanged } from '../../http/unchanged.ts'
 import type { DecryptForOrg, EncryptForOrg } from '../../notifications/email-data.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { RelayPort } from '../../relay/service.ts'
-import { foundOf, insertRelay, RELAY_CONFIG, relayOfConnection, relayProblem } from '../../relay/store.ts'
+import { foundOf, insertRelay, RELAY_CONFIG, relayOfConnection } from '../../relay/store.ts'
+import { systemThrough } from '../../relay/through.ts'
 import { THROUGH_RELAY_MS, viaTracker } from '../../relay/tracker.ts'
 import { letTrackersGo, pauseTrackersOf, resumeTrackersOf } from '../../trackers/of-connection.ts'
 import { countFilesOf, filesDueOf, letFilesGo } from '../../specs/frames/of-connection.ts'
@@ -258,19 +259,8 @@ const sessionOf = (deps: ConnectionDeps, orgId: string, kind: KnowledgeConnectio
     version: deps.version,
     now: deps.now,
     ...(signal ? { signal } : {}),
-    ...(config.relay ? { rules: { via: viaTracker(deps.relays, orgId, config.relay, config.address!), timeoutMs: THROUGH_RELAY_MS } } : rulesFor(deps, kind)),
+    ...(config.relay ? { rules: { via: viaTracker(deps.relays, orgId, 'jira', config.relay, config.address!), timeoutMs: THROUGH_RELAY_MS } } : rulesFor(deps, kind)),
   })
-
-/** Where the Jira is that the relay reaches, as its file says it now. */
-async function addressThrough(deps: ConnectionDeps, orgId: string, { connectionId, source }: ThroughRelay): Promise<string> {
-  if (!deps.relays?.enabled(orgId)) throw new ConnectionProblem('unreachable', 'Relays are turned off for now.')
-  const relay = await deps.db.withOrg(orgId, (tx) => relayOfConnection(tx, connectionId), { name: 'knowledge.connections.through' })
-  const problem = relay ? relayProblem(relay, deps.now()) : 'relay_unpaired'
-  if (problem === 'relay_unpaired' || problem === 'relay_away' || problem === 'relay_outdated') throw new ConnectionProblem(problem, 'The relay does not answer now.')
-  const jira = relay!.trackers.find((t) => t.ref === source)
-  if (!jira) throw new ConnectionProblem('not_on_relay', 'The file of the relay does not name this Jira.')
-  return baseAddressOf('jira_datacenter', jira.address)
-}
 
 /** What a check found, and (SRC-9) whether the credential is of a person's own account; undefined when nobody can say. */
 type Checked = Omit<CheckResult, 'accountAddress'> & { ownAccount?: boolean }
@@ -380,7 +370,7 @@ export async function createConnection(deps: ConnectionDeps, ctx: Pick<Knowledge
   if (relay) requireRelays(deps, caller.orgId)
   const made = await orRefused(deps, caller, { kind: body.kind, operation: 'create', through: relay !== null }, async () => {
     const entered: ConnectionCredential = relay ? { relay: true } : credentialFrom(body.credential!)
-    const config: ConnectionConfig = { ...(relay ? { relay, address: await addressThrough(deps, caller.orgId, relay) } : targetOf(body)), ...saidBy(entered), places: 'places' in body ? placesOf(body.kind, body.places) : [] }
+    const config: ConnectionConfig = { ...(relay ? { relay, address: (await systemThrough(deps, caller.orgId, 'jira', relay)).address } : targetOf(body)), ...saidBy(entered), places: 'places' in body ? placesOf(body.kind, body.places) : [] }
     const expiresAt = endOf(body.kind, entered, body.credentialExpiresAt, deps.now())
     const found = await check(deps, caller.orgId, body.kind, config, entered)
     requireScopes(body.kind, found)
@@ -481,7 +471,7 @@ async function look(deps: ConnectionDeps, orgId: string, row: ConnectionRow, cre
   }
   try {
     if (row.credentialExpiresAt && row.credentialExpiresAt.getTime() <= deps.now()) return { config, places: null, problem: 'credential_expired' }
-    if (config.relay) config.address = await addressThrough(deps, orgId, config.relay)
+    if (config.relay) config.address = (await systemThrough(deps, orgId, 'jira', config.relay)).address
     const found = await check(deps, orgId, row.kind, config, credential)
     return { config, ...found }
   } catch (err) {

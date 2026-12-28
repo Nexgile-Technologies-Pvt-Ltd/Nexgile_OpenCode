@@ -216,6 +216,7 @@ a notification. Nothing is lost by that: the copies stay, and the relay goes on 
 - **Pair another relay** makes a new code. The relay that is there goes on until the other one uses the code, and is turned away after that.
 - A file on a share has no owner and no word for its state there. Name an owner here.
 - The same relay can lead to a **Jira Data Center** in your network. Its card then lists it, and [Connect Jira](jira.md#connect-jira) says how it is connected.
+- It can also publish approved specs to a space of a **Confluence Data Center** in your network: [Publish approved specs](publishing.md#set-it-up).
 - People open the original from here only when your IT allowed that Nexgile keeps its address.
 
 #### When a person leaves, and when the sign-in ends

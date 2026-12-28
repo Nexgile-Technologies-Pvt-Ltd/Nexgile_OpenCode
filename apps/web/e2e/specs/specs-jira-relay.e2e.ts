@@ -1,7 +1,6 @@
 /**
  * A Jira Data Center that only a relay in the company's network reaches, on the local stack. The relay is the real program (`apps/relay`),
- * started here beside the browser; the Jira is the made-up one of its database tests (`company-jira.ts`), with a certificate of the
- * company's own, under an address that only this test knows.
+ * started here beside the browser (`support/company-plant.ts`); the Jira is the made-up one of its database tests (`company-jira.ts`).
  *
  * - An Admin asks how the Jira is reached: without a relay the form says where one comes from, and the Jira shows by itself once the
  *   relay names it. It is connected without an address and without a token, and only the projects of the relay's file can be chosen.
@@ -9,26 +8,15 @@
  * - The relay's card names the Jira and as what it is connected; removing the relay says that the Jira stops.
  * - By keyboard alone at 320 px, and nothing is cut off.
  */
-import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
 import type { Page } from '@playwright/test'
-import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { gotoReady } from '../support/load.ts'
 import { en } from '../support/session-checks.ts'
-import { stack } from '../support/stack.ts'
+import { Plant, turnRelaysOn, type Started } from './support/company-plant.ts'
 import { clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
-const RELAY = resolve(import.meta.dirname, '../../../relay/src/main.ts')
-const JIRA = resolve(import.meta.dirname, '../../../platform-api/src/relay/__tests__/company-jira.ts')
-const BUN = process.env.NEXGILE_E2E_BUN ?? 'bun'
-/** What the Jira says when it runs, and what it is asked (`company-jira.ts`). Its own types bring platform-api into this app's type check. */
-interface Started {
-  address: string
-  certificate: string
+interface JiraStarted extends Started {
   tickets: [string, string]
 }
 type Ask = { do: 'see'; key: string } | { do: 'comment'; key: string; text: string } | { do: 'seen' }
@@ -37,63 +25,13 @@ const c = (key: string, values?: Record<string, string | number>) => en(`web.set
 const j = (key: string, values?: Record<string, string | number>) => c(`jira.${key}`, values)
 const w = (key: string, values?: Record<string, string | number>) => en(`specs.trackers.${key}`, { tracker: 'Jira', ...values })
 
-/** The company's network: its Jira, and the relay's folder. */
-class Plant {
-  readonly tag = randomUUID().slice(0, 8)
-  readonly folder = mkdtempSync(join(tmpdir(), 'nexgile-jira-relay-e2e-'))
-  /** What the relay signs in with: it is in the relay's folder and nowhere else. */
-  readonly tokens = { read: `made-up-read-${randomUUID()}`, write: `made-up-write-${randomUUID()}` }
-  at!: Started
-  said = ''
-  private jira: ChildProcess | null = null
-  private readonly programs = new Set<ChildProcess>()
-  private readonly waiting = new Map<number, (answer: unknown) => void>()
-
-  async open(): Promise<void> {
-    const started = new Promise<unknown>((done) => this.waiting.set(0, done))
-    const jira = (this.jira = fork(JIRA, [this.tokens.read, this.tokens.write], { execPath: BUN, execArgv: [], stdio: ['ignore', 'ignore', 'inherit', 'ipc'], cwd: this.folder }))
-    jira.on('message', ({ id, answer }: { id: number; answer: unknown }) => this.waiting.get(id)?.(answer))
-    this.at = (await started) as Started
-    for (const [name, token] of Object.entries(this.tokens)) writeFileSync(join(this.folder, name), `${token}\n`)
-    writeFileSync(join(this.folder, 'ca.pem'), this.at.certificate)
-  }
-  ask<T>(what: Ask): Promise<T> {
-    const id = this.waiting.size
-    return new Promise((done) => {
-      this.waiting.set(id, done as (answer: unknown) => void)
-      this.jira!.send({ id, ask: what })
-    })
-  }
-
-  /** The relay's file, with or without its Jira. */
-  write(hasJira: boolean): void {
-    const jira = { ref: 'jira', name: `Jira ${this.tag}`, address: this.at.address, token: { file: 'read' }, writeToken: { file: 'write' }, projects: [{ key: 'SHOP', write: true }] }
-    writeFileSync(join(this.folder, 'relay.json'), JSON.stringify({ server: stack.api, hosts: [new URL(this.at.address).host], certificates: 'ca.pem', jira: hasJira ? [jira] : [], state: 'state' }))
-  }
-
-  /** `nexgile-relay <command>` on the company's server. */
-  run(...command: string[]): Promise<number | null> {
-    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^https?_proxy$/i.test(name)))
-    const program = spawn(BUN, [RELAY, ...command, '--config', join(this.folder, 'relay.json')], { cwd: this.folder, stdio: ['ignore', 'pipe', 'pipe'], env })
-    this.programs.add(program)
-    for (const out of [program.stdout, program.stderr]) out.on('data', (text: Buffer) => (this.said += text.toString()))
-    return new Promise((done, fail) => {
-      program.on('error', fail)
-      program.on('exit', (code) => {
-        this.programs.delete(program)
-        done(code)
-      })
-    })
-  }
-  stop(): void {
-    for (const program of this.programs) program.kill('SIGTERM')
-  }
-  close(): void {
-    for (const program of this.programs) program.kill('SIGKILL')
-    this.jira?.kill('SIGKILL')
-    rmSync(this.folder, { recursive: true, force: true })
-  }
-}
+/** The company's network: its Jira, with an account that reads and one that may write. */
+const plantOf = () =>
+  new Plant<JiraStarted, Ask>({
+    system: 'company-jira.ts',
+    tokens: ['read', 'write'],
+    named: ({ tag, at }) => ({ jira: [{ ref: 'jira', name: `Jira ${tag}`, address: at.address, token: { file: 'read' }, writeToken: { file: 'write' }, projects: [{ key: 'SHOP', write: true }] }] }),
+  })
 
 const connect = (page: Page) => page.locator('dialog[data-settings-dialog="connect"]')
 const field = (page: Page, name: string) => connect(page).locator(`[data-connection-field="${name}"]`)
@@ -103,29 +41,11 @@ const show = (page: Page, team: SpecsTeam) => gotoReady(page, `/o/${team.orgSlug
 const picture = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
 const pictureOfDialog = (page: Page, name: string) => page.locator('dialog[open]').screenshot({ path: test.info().outputPath(`${name}.png`) })
 
-async function turnOn(team: SpecsTeam): Promise<void> {
-  const keys = ['specs.knowledge_connected_sources', 'specs.knowledge_relay'] as const
-  for (const key of keys) await setFlag(key, '--allow-org', team.orgSlug)
-  await expect
-    .poll(async () => {
-      const { flags } = await clientOf(team).call('flags.org', { params: { orgId: team.orgId } })
-      return keys.every((key) => flags[key])
-    }, { timeout: 30_000 })
-    .toBe(true)
-}
-/** A connection of the kind `relay`, and its program paired with it. */
-async function pair(team: SpecsTeam, plant: Plant): Promise<void> {
-  const client = clientOf(team)
-  const { connection } = await client.call('specs.knowledgeConnections.create', { params: { orgId: team.orgId }, body: { kind: 'relay', name: 'Plant network' } }, { idempotencyKey: randomUUID() })
-  const { code } = await client.call('specs.knowledgeConnections.pairingCode', { params: { orgId: team.orgId, connectionId: connection.id } })
-  expect(await plant.run('pair', code), plant.said).toBe(0)
-}
-
 test('an Admin connects a Jira that only the relay reaches; its tickets are copied, and a change of a work item gets there', async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(240_000)
   // the project that is refused
   consoleGuard.allow(/status of 400/)
-  const plant = new Plant()
+  const plant = plantOf()
   try {
     await plant.open()
     const team = await specsTeam(browser, [])
@@ -142,19 +62,19 @@ test('an Admin connects a Jira that only the relay reaches; its tickets are copi
     })
 
     await test.step('how it is reached: no relay yet, then one that names no Jira, and the Jira by itself once it does', async () => {
-      await turnOn(team)
+      await turnRelaysOn(team)
       await show(page, team)
       await page.locator('[data-connection-action="connect"]').click()
       await connect(page).locator('[data-choice="kind:jira_datacenter"]').check()
       await expect(connect(page).locator('[data-choice="reach:internet"]')).toBeChecked()
       await connect(page).locator('[data-choice="reach:relay"]').check()
-      await expect(connect(page).locator('[data-relay-jiras="no-relay"]')).toHaveText(j('relay.noRelay'))
+      await expect(connect(page).locator('[data-relay-servers="no-relay"]')).toHaveText(j('relay.noRelay'))
       for (const name of ['address', 'token', 'ends']) await expect(field(page, name)).toHaveCount(0)
       await expect(page.locator('[data-connection-guide]')).toHaveAttribute('href', '/guides/connect-relay#a-jira-in-your-network')
       await expectNoSeriousViolations(page)
       plant.write(false)
-      await pair(team, plant)
-      await expect(connect(page).locator('[data-relay-jiras="no-server"]')).toHaveText(j('relay.noServer'), { timeout: 45_000 })
+      await plant.pair(team, 'Plant network')
+      await expect(connect(page).locator('[data-relay-servers="no-server"]')).toHaveText(j('relay.noServer'), { timeout: 45_000 })
       plant.write(true)
       expect(await plant.run('check'), plant.said).toBe(0)
       expect(plant.said).toContain(`Jira jira (Jira ${plant.tag}): 1 project, tickets can be changed in 1 of them.`)
@@ -240,13 +160,13 @@ test.describe('on a phone', () => {
   test.use({ viewport: { width: 320, height: 720 } })
   test('by keyboard alone: choose the relay and the Jira, and connect; nothing is cut off', async ({ page, browser, specsTeam }) => {
     test.setTimeout(180_000)
-    const plant = new Plant()
+    const plant = plantOf()
     try {
       await plant.open()
       const team = await specsTeam(browser, [])
-      await turnOn(team)
+      await turnRelaysOn(team)
       plant.write(true)
-      await pair(team, plant)
+      await plant.pair(team, 'Plant network')
       void plant.run('run')
       await expect.poll(async () => (await clientOf(team).call('specs.knowledgeConnections.list', { params: { orgId: team.orgId } })).connections[0]?.relay?.trackers?.length ?? 0, { timeout: 45_000 }).toBe(1)
       await show(page, team)

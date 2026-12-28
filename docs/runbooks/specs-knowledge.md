@@ -848,6 +848,10 @@ lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowle
   with another address. `places_closed`: the file lists none of the chosen projects. `relay_writes_off`: the file has no `write` for the project. Only their IT can change
   these, and copying and sending go on by themselves after it. `refused->>'reason'` of the relay is `project_not_listed` or `write_not_allowed` for a request that
   it turned down.
+- **Approved specs do not get to a Confluence behind a relay**: the card of the place under **Places to publish to** has the reason, with the same words. `not_on_relay`: the file
+  names this space no more under `publish`, or with another address. `place_read_only`: the account in the file may not add pages. `refused->>'reason'` of the relay is
+  `space_not_listed` for a request about another space. While nobody answers, a spec is tried every hour for about three days; **Check now** on the place, once it answers, makes
+  all of them due at once.
 - **401 of a relay** (`relay_requests_refused_total` by reason): `relay_unknown` is one whose connection was removed, or that another relay took the place of; the
   program asks again every 30 seconds until somebody stops it.
   `clock` mends itself. `signature_invalid` in number, or `replayed`, is somebody else: tell the security owner.

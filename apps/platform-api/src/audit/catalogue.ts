@@ -4586,8 +4586,8 @@ export const AUDIT_ACTIONS = {
   // SRC-17: approved specs published in Confluence or SharePoint (ids, kinds and counts; never an address, a title or a credential).
   'specs.publishing.target_added': {
     targetType: 'publish_target',
-    details: z.strictObject({ kind: PublishKind, sign_in: z.enum(['secret', 'certificate', 'token']), expires_at: z.iso.datetime({ offset: true }).nullable() }),
-    description: 'SRC-17: a space of Confluence or a folder of SharePoint was added as a place to publish approved specs to, with a credential that may write there and in no other place that it sees. `expires_at`: when the credential ends, where that is known.',
+    details: z.strictObject({ kind: PublishKind, sign_in: z.enum(['secret', 'certificate', 'token', 'relay']), expires_at: z.iso.datetime({ offset: true }).nullable() }),
+    description: 'SRC-17: a space of Confluence or a folder of SharePoint was added as a place to publish approved specs to, with a credential that may write there and in no other place that it sees. `sign_in` `relay`: a relay in the customer\'s network has the credential. `expires_at`: when the credential ends, where that is known.',
     sample: { kind: 'confluence_cloud', sign_in: 'token', expires_at: '2027-12-20T00:00:00.000Z' },
   },
   'specs.publishing.target_refused': {
@@ -5343,7 +5343,7 @@ export const AUDIT_ACTIONS = {
   'specs.knowledge.relay_refused': {
     targetType: 'knowledge_connection',
     details: z.strictObject({ reason: z.enum(RELAY_REFUSALS), order: z.enum(['list', 'read', 'readers', 'git', 'git_repositories', 'tracker']), system: z.enum([...RELAY_SOURCE_KINDS, ...RELAY_GIT_KINDS, ...RELAY_TRACKER_KINDS]).nullable() }),
-    description: "SRC-10: a relay did not do what it was asked for, because its own file does not have the source (`source_not_listed`), or does not list the host that the source, or something in it, is on (`host_not_listed`). RPO-9: of a request to a Git server also, because the file does not list the repository (`repository_not_listed`) or lets nobody push to it (`push_not_allowed`), or because a relay passes on no such request (`request_not_allowed`). Of a request to a Jira also, because the file does not list the project (`project_not_listed`) or allows no change in it (`write_not_allowed`). Neither the source's name, the repository, the project nor the host is recorded. The same within an hour is one row.",
+    description: "SRC-10: a relay did not do what it was asked for, because its own file does not have the source (`source_not_listed`), or does not list the host that the source, or something in it, is on (`host_not_listed`). RPO-9: of a request to a Git server also, because the file does not list the repository (`repository_not_listed`) or lets nobody push to it (`push_not_allowed`), or because a relay passes on no such request (`request_not_allowed`). Of a request to a Jira also, because the file does not list the project (`project_not_listed`) or allows no change in it (`write_not_allowed`), and of one to a Confluence that is published to, because it is about another space than the file names (`space_not_listed`). Neither the source's name, the repository, the project nor the host is recorded. The same within an hour is one row.",
     sample: { reason: 'host_not_listed', order: 'list', system: 'confluence' },
   },
   'specs.knowledge.connection_refused': {

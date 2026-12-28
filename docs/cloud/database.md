@@ -1663,7 +1663,7 @@ The base tables:
 - `0415_role_requests.sql` ([organisations-and-roles.md](organisations-and-roles.md#asking-for-the-role-editor)) adds
   `role_requests`. Expand only.
 - `0416_relay_trackers.sql` ([connect-relay.md](../specs/connect-relay.md#a-jira-in-your-network)) adds `relays.trackers`: the
-  Jiras that a relay's own file names, with their addresses, like `git_hosts`. Expand only.
+  Jiras that a relay's own file names, with their addresses, like `git_hosts`, and the spaces of Confluence that it publishes to. Expand only.
 - `0417_members_only_comments.sql` ([comments.md](../specs/comments.md#only-for-members)) adds `spec_comment_threads.members_only` and the
   restrictive policies `members_only` on the threads, their comments and read marks, `spec_attachments`, `spec_search_chunks` and
   `spec_activity`: such a thread is nowhere for a guest. `no_guest()` says whose transaction it is, `guests_reach()` which documents

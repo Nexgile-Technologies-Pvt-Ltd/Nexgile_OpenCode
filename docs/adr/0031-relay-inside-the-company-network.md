@@ -51,7 +51,7 @@ The relay is `apps/relay`, a program for Linux and Windows and a container image
 
 ## Issues this unblocks
 
-RPO-9 (#983): a company's own Git server through the relay, as a second kind of order ([ADR 0032](0032-git-through-the-relay.md)), and a Jira Data Center with the same order.
+RPO-9 (#983): a company's own Git server through the relay, as a second kind of order ([ADR 0032](0032-git-through-the-relay.md)), and with the same order a Jira Data Center and a space of a Confluence that approved specs are published to.
 
 ## Until accepted
 

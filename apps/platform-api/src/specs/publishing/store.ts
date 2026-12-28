@@ -169,11 +169,12 @@ export async function forgetYes(tx: OrgTx, projectId: string): Promise<void> {
   await tx.named('specs.publishing.forget_yes')`update spec_publications set accepted_sources = null where org_id = ${tx.orgId} and project_id = ${projectId} and accepted_sources is not null`
 }
 
-/** A target works again: what failed because of it is tried again. */
+/** A target works again: what failed because of it, or waits for it (`targetWaits`), is tried again. */
 export async function targetMended(tx: OrgTx, targetId: string, at: Date): Promise<void> {
   await tx.named('specs.publishing.mended')`
     update spec_publications u set state = 'waiting', problem = null, target_problem = null, failures = 0, due_at = ${at}, updated_at = ${at}
-    from publish_projects p where p.org_id = u.org_id and p.project_id = u.project_id and p.target_id = ${targetId} and u.org_id = ${tx.orgId} and u.problem in ('target_failing', 'place_closed')`
+    from publish_projects p where p.org_id = u.org_id and p.project_id = u.project_id and p.target_id = ${targetId} and u.org_id = ${tx.orgId}
+      and (u.problem in ('target_failing', 'place_closed', 'unreachable') or (u.state = 'waiting' and u.due_at > ${at}))`
 }
 
 // ── a run ────────────────────────────────────────────────────────────────────
@@ -233,7 +234,7 @@ export async function lookedAt(tx: OrgTx, specId: string, held: HeldPublication,
     where org_id = ${tx.orgId} and spec_id = ${specId}`
 }
 
-/** The document system asked for time: nothing is published to the target until then. */
+/** The document system asked for time, or did not answer: nothing is published to the target until then. */
 export async function targetWaits(tx: OrgTx, targetId: string, until: Date): Promise<void> {
   await tx.named('specs.publishing.wait')`
     update spec_publications u set due_at = ${until} from publish_projects p

@@ -9,19 +9,23 @@
  *   for another one, another target is added.
  * - **A check** later stores what it found: when somebody asks for one, and before the first publication of a day (job.ts). A
  *   target that could write elsewhere since then publishes nothing until it cannot.
+ * - **A space behind a relay** (../../relay/tracker.ts): the relay's file has the address, the space and the token, so there is no
+ *   credential here and none to replace. What the file says is read again with each check.
  * - **Removed**: the credential is gone with the row, and the projects publish nowhere. The pages stay, and the syncs go on
  *   leaving them out.
  *
  * The kill switch `specs.publishing` stops everything here that calls a document system; the list and the removal go on.
  */
 import { sqlState, type OrgTx } from '@nexgile/db'
-import { PUBLISHING_LIMITS, type PublishTarget, type PublishTargetCreateBody, type PublishTargetCredentialBody, type PublishTargetKind, type PublishTargetProblem } from '@nexgile/platform-client'
+import { PUBLISHING_LIMITS, type PublishTarget, type PublishTargetCreateBody, type PublishTargetCredentialBody, type PublishTargetKind, type PublishTargetProblem, type ThroughRelay } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import { baseAddressOf, ConnectionProblem, isCloud, type ConnectionConfig, type ConnectionCredential } from '../../knowledge/connections/kinds.ts'
 import type { ConnectionCaller, ConnectionDeps } from '../../knowledge/connections/service.ts'
 import { openSession, problemOf, readCertificate, type ConnectionSession } from '../../knowledge/connections/session.ts'
 import { listConnections } from '../../knowledge/connections/store.ts'
+import { systemThrough } from '../../relay/through.ts'
+import { THROUGH_RELAY_MS, viaTracker } from '../../relay/tracker.ts'
 import { checkTarget, TargetProblem, type TargetConfig, type TargetPlace } from './check.ts'
 import { targetMended } from './store.ts'
 import { credentialOf, deleteTarget, findTarget, insertTarget, listTargets, storeTargetCheck, storeTargetCredential, targetJson, type TargetRow } from './target-store.ts'
@@ -29,7 +33,7 @@ import { credentialOf, deleteTarget, findTarget, insertTarget, listTargets, stor
 /** A person waits for it; up to `spacesLookedAt` spaces are asked for one by one. */
 const CHECK_TIMEOUT_MS = 90_000
 
-export type TargetDeps = Pick<ConnectionDeps, 'db' | 'auditSink' | 'logger' | 'encryptForOrg' | 'decryptForOrg' | 'version' | 'now' | 'fetchRules'>
+export type TargetDeps = Pick<ConnectionDeps, 'db' | 'auditSink' | 'logger' | 'encryptForOrg' | 'decryptForOrg' | 'version' | 'now' | 'fetchRules' | 'relays'>
 
 type Verb = 'specs.publishing.target_added' | 'specs.publishing.target_checked' | 'specs.publishing.target_credential_changed' | 'specs.publishing.target_removed' | 'specs.publishing.target_refused'
 
@@ -51,11 +55,12 @@ async function record<V extends Verb>(deps: Pick<TargetDeps, 'auditSink'>, calle
 }
 
 /** The session of a target: `sites` are the hosts of SharePoint that may be called besides Graph's. */
-export function targetSession(deps: Pick<TargetDeps, 'version' | 'now' | 'fetchRules'>, kind: PublishTargetKind, config: Omit<TargetConfig, 'place'>, credential: ConnectionCredential, sites: readonly string[], signal: AbortSignal) {
-  const { tenant, clientId, address, cloudId } = config
+export function targetSession(deps: Pick<TargetDeps, 'version' | 'now' | 'fetchRules' | 'relays'>, orgId: string, kind: PublishTargetKind, config: Omit<TargetConfig, 'place'>, credential: ConnectionCredential, sites: readonly string[], signal: AbortSignal) {
+  const { tenant, clientId, address, cloudId, relay } = config
   const places = kind === 'sharepoint' ? sites.map((ref) => ({ ref, id: null, name: null, access: 'unknown' as const, writable: false })) : []
-  const called: ConnectionConfig = { tenant, clientId, address, cloudId, credential: config.credential, places }
-  return openSession(kind, called, credential, { version: deps.version, now: deps.now, signal, ...(deps.fetchRules ? { rules: deps.fetchRules } : {}) }) as ConnectionSession & { kind: PublishTargetKind }
+  const called: ConnectionConfig = { tenant, clientId, address, cloudId, credential: config.credential, places, ...(relay ? { relay } : {}) }
+  const rules = relay ? { via: viaTracker(deps.relays, orgId, 'confluence', relay, address!), timeoutMs: THROUGH_RELAY_MS } : deps.fetchRules
+  return openSession(kind, called, credential, { version: deps.version, now: deps.now, signal, ...(rules ? { rules } : {}) }) as ConnectionSession & { kind: PublishTargetKind }
 }
 
 /** The failure as a problem of the target; anything else, such as our database, is thrown on. */
@@ -72,10 +77,15 @@ async function otherSites(deps: TargetDeps, orgId: string, kind: PublishTargetKi
   return [...new Set(connections.flatMap((c) => (c.kind === 'sharepoint' ? c.config.places.map((p) => p.ref) : [])))]
 }
 
+const orTargetProblem = <T>(work: Promise<T>): Promise<T> =>
+  work.catch((err: unknown) => {
+    throw targetProblemOf(err)
+  })
+
 async function check(deps: TargetDeps, orgId: string, kind: PublishTargetKind, config: Omit<TargetConfig, 'place'>, credential: ConnectionCredential, place: string): Promise<{ place: TargetPlace; cloudId?: string }> {
   try {
     const others = await otherSites(deps, orgId, kind)
-    const session = targetSession(deps, kind, config, credential, [place, ...others].filter((ref) => URL.canParse(ref)), AbortSignal.timeout(CHECK_TIMEOUT_MS))
+    const session = targetSession(deps, orgId, kind, config, credential, [place, ...others].filter((ref) => URL.canParse(ref)), AbortSignal.timeout(CHECK_TIMEOUT_MS))
     const found = await checkTarget(session, place, others)
     return { place: found, ...(session.config.cloudId ? { cloudId: session.config.cloudId } : {}) }
   } catch (err) {
@@ -95,14 +105,15 @@ const FIELDS: Partial<Record<PublishTargetProblem, string>> = {
   places_closed: 'place',
   place_read_only: 'credential',
 }
-/** The field of the form a problem is about. */
-function fieldOf(kind: PublishTargetKind, code: PublishTargetProblem): string {
+/** The field of the form a problem is about. `through`: a relay has the address, the space and the token, so its form has none of them. */
+function fieldOf(kind: PublishTargetKind, code: PublishTargetProblem, through: boolean): string {
+  if (through) return 'relay'
   if (['address_invalid', 'address_private', 'address_unknown', 'not_confluence', 'version_too_old'].includes(code)) return kind === 'sharepoint' ? 'place' : 'address'
   if (code === 'unreachable' || code === 'too_many_requests') return kind === 'sharepoint' ? 'tenant' : 'address'
   return FIELDS[code] ?? 'credential'
 }
 
-async function orRefused<T>(deps: TargetDeps, caller: ConnectionCaller, about: { kind: PublishTargetKind; operation: 'add' | 'credential'; targetId?: string }, work: () => Promise<T>): Promise<T> {
+async function orRefused<T>(deps: TargetDeps, caller: ConnectionCaller, about: { kind: PublishTargetKind; operation: 'add' | 'credential'; targetId?: string; through?: boolean }, work: () => Promise<T>): Promise<T> {
   try {
     return await work()
   } catch (err) {
@@ -111,12 +122,12 @@ async function orRefused<T>(deps: TargetDeps, caller: ConnectionCaller, about: {
     deps.logger.info('A place to publish to was refused', { event: 'specs.publish_target_refused', org_id: caller.orgId, kind: about.kind, reason: code, operation: about.operation, ...(about.targetId ? { target_id: about.targetId } : {}) })
     await record(deps, caller, 'specs.publishing.target_refused', about.targetId ?? null, { kind: about.kind, reason: code, operation: about.operation, places: code === 'writes_elsewhere' ? names.length : 0 })
     throw new ApiError('validation_failed', 'The place could not be added.', {
-      details: [{ path: fieldOf(about.kind, code), message, reason: code, ...(names.length > 0 ? (code === 'rights_missing' ? { rights: names } : { places: names }) : {}) }],
+      details: [{ path: fieldOf(about.kind, code, about.through ?? false), message, reason: code, ...(names.length > 0 ? (code === 'rights_missing' ? { rights: names } : { places: names }) : {}) }],
     })
   }
 }
 
-const signInOf = (credential: ConnectionCredential): TargetConfig['credential'] => ('secret' in credential ? 'secret' : 'token' in credential ? 'token' : 'certificate')
+const keptAs = (credential: PublishTargetCredentialBody['credential']): Exclude<TargetConfig['credential'], 'relay'> => ('secret' in credential ? 'secret' : 'token' in credential ? 'token' : 'certificate')
 
 /** The end of the credential: the certificate's own, or what the person said. One that has passed is refused. */
 function endOf(credential: ConnectionCredential, given: string | null | undefined, now: number): Date | null {
@@ -146,17 +157,27 @@ async function requireTarget(tx: OrgTx, id: string): Promise<TargetRow> {
   return row
 }
 
+const calledAt = (body: PublishTargetCreateBody): Pick<TargetConfig, 'tenant' | 'clientId' | 'address'> =>
+  body.kind === 'sharepoint' ? { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() } : { address: baseAddressOf(body.kind, body.address!) }
+
+/** The space that the relay's file names now, and where it is. */
+async function placeThrough(deps: TargetDeps, orgId: string, relay: ThroughRelay): Promise<{ relay: ThroughRelay; address: string; place: string }> {
+  const { address, space } = await systemThrough(deps, orgId, 'confluence', relay)
+  return { relay, address, place: space! }
+}
+
 export async function addTarget(deps: TargetDeps, caller: ConnectionCaller, body: PublishTargetCreateBody, onLimit: (limit: string) => void): Promise<PublishTarget> {
   // a name that is taken and a full list are told before anything is called
   await deps.db.withOrg(caller.orgId, (tx) => requireRoom(tx, body.name, onLimit), { name: 'specs.publishing.room' })
-  const { credential, kind } = body
-  const made = await orRefused(deps, caller, { kind, operation: 'add' }, async () => {
-    const config = {
-      ...(body.kind === 'sharepoint' ? { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() } : { address: baseAddressOf(body.kind, body.address) }),
-      credential: signInOf(credential),
-    }
+  const { kind } = body
+  const relay = body.kind === 'confluence_datacenter' ? (body.relay ?? null) : null
+  if (relay && !deps.relays?.enabled(caller.orgId)) throw new ApiError('feature_disabled', 'Relays are turned off for now.', { details: { flag: 'specs.knowledge_relay' } })
+  const credential: ConnectionCredential = relay ? { relay: true } : body.credential!
+  const made = await orRefused(deps, caller, { kind, operation: 'add', through: relay !== null }, async () => {
+    const { place, ...where } = relay ? await placeThrough(deps, caller.orgId, relay) : { place: body.place!, ...calledAt(body) }
+    const config = { ...where, credential: relay ? ('relay' as const) : keptAs(body.credential!) }
     const expiresAt = endOf(credential, body.credentialExpiresAt, deps.now())
-    return { expiresAt, config: { ...config, ...(await check(deps, caller.orgId, kind, config, credential, body.place)) } }
+    return { expiresAt, config: { ...config, ...(await check(deps, caller.orgId, kind, config, credential, place)) } }
   })
   const id = Bun.randomUUIDv7()
   const row = await deps.db.withOrg(
@@ -194,8 +215,11 @@ const givenOf = (place: TargetPlace) => (place.kind === 'space' ? place.key : pl
 /** A place that is another one under the same name or address is not ours any more. */
 const isSame = (a: TargetPlace, b: TargetPlace) => (a.kind === 'space' ? b.kind === 'space' && a.id === b.id : b.kind === 'folder' && a.driveId === b.driveId && a.folderId === b.folderId)
 
-async function checkAgain(deps: TargetDeps, orgId: string, row: TargetRow, config: TargetConfig, credential: ConnectionCredential): Promise<TargetConfig> {
-  const found = await check(deps, orgId, row.kind, config, credential, givenOf(row.config.place))
+async function checkAgain(deps: TargetDeps, orgId: string, row: TargetRow, given: TargetConfig, credential: ConnectionCredential): Promise<TargetConfig> {
+  // the relay's file can have another address for it, or name another space
+  const { place, ...where } = given.relay ? await orTargetProblem(placeThrough(deps, orgId, given.relay)) : { place: givenOf(row.config.place) }
+  const config = { ...given, ...where }
+  const found = await check(deps, orgId, row.kind, config, credential, place)
   if (!isSame(row.config.place, found.place)) throw new TargetProblem('places_closed', 'Another place is at this address now.')
   return { ...config, ...found }
 }
@@ -232,11 +256,13 @@ export async function checkNow(deps: TargetDeps, caller: ConnectionCaller, id: s
 
 export async function changeTargetCredential(deps: TargetDeps, caller: ConnectionCaller, id: string, body: PublishTargetCredentialBody): Promise<PublishTarget> {
   const { row } = await loaded(deps, caller.orgId, id)
+  if (row.config.relay) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is kept on the relay, in its own file' }] })
   const { credential } = body
   const wanted = row.kind === 'sharepoint' ? 'secret' in credential || 'certificate' in credential : 'token' in credential && (isCloud(row.kind) || credential.email === undefined)
   if (!wanted) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is not a credential of this kind of place' }] })
   if (body.clientId !== undefined && row.kind !== 'sharepoint') throw new ApiError('validation_failed', undefined, { details: [{ path: 'clientId', message: 'is only for SharePoint' }] })
-  const config: TargetConfig = { ...row.config, credential: signInOf(credential), ...(body.clientId ? { clientId: body.clientId.toLowerCase() } : {}) }
+  const signIn = keptAs(credential)
+  const config: TargetConfig = { ...row.config, credential: signIn, ...(body.clientId ? { clientId: body.clientId.toLowerCase() } : {}) }
   const made = await orRefused(deps, caller, { kind: row.kind, operation: 'credential', targetId: id }, async () => {
     const expiresAt = endOf(credential, body.credentialExpiresAt, deps.now())
     return { expiresAt, config: await checkAgain(deps, caller.orgId, row, config, credential) }
@@ -247,7 +273,7 @@ export async function changeTargetCredential(deps: TargetDeps, caller: Connectio
       const at = new Date(deps.now())
       await requireTarget(tx, id)
       await storeTargetCredential(tx, deps.encryptForOrg, id, { credential, config: made.config, expiresAt: made.expiresAt, at })
-      await record(deps, caller, 'specs.publishing.target_credential_changed', id, { kind: row.kind, sign_in: config.credential, expires_at: made.expiresAt?.toISOString() ?? null }, tx)
+      await record(deps, caller, 'specs.publishing.target_credential_changed', id, { kind: row.kind, sign_in: signIn, expires_at: made.expiresAt?.toISOString() ?? null }, tx)
       await targetMended(tx, id, at)
       return requireTarget(tx, id)
     },

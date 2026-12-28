@@ -7,8 +7,8 @@ import { KNOWLEDGE_CONNECTION_PROBLEMS, KnowledgeConnectionCreateBody, PlatformA
 import { en, render, textOf } from '../../specs/__tests__/fixtures'
 import { connectionProblem, connectProblems, createBody, emptyForm, isUnpaired, pausedKey, problemKey, refusedKey, type ConnectionForm } from '../pages/connection-model'
 import { AddressFields, ConnectionCard, CredentialFields, PlacesField, RightsExplained, type ConnectionCardProps, type FormFieldsProps } from '../pages/ConnectionParts'
-import { connectedAs, isAwayRelay, jiraChoices, relayedJira, throughRelay } from '../pages/relay-jira-model'
-import { ReachChoice, RelayJiraField } from '../pages/RelayJiraFields'
+import { connectedAs, isAwayRelay, jiraChoices, throughOf, throughRelay } from '../pages/relayed-systems'
+import { ReachChoice, RelayJiraField } from '../pages/RelayedSystemFields'
 
 const NOW = Date.parse('2026-12-28T12:00:00.000Z')
 const [RELAY, SECOND, JIRA] = ['019b0000-0000-7000-8000-000000000001', '019b0000-0000-7000-8000-000000000002', '019b0000-0000-7000-8000-000000000003'] as const
@@ -54,8 +54,8 @@ describe('which Jira can be chosen', () => {
     expect(jiraChoices(all)).toEqual({
       relays: 2,
       servers: [
-        { value: `${RELAY}/archive`, name: 'Archive', address: 'https://jira.contoso.com', relay: 'Plant network', problem: null },
-        { value: `${SECOND}/jira`, name: 'Jira of the plant', address: 'https://jira.contoso.com', relay: 'Second site', problem: 'credential_refused' },
+        { value: `${RELAY}/archive`, name: 'Archive', address: 'https://jira.contoso.com', space: null, relay: 'Plant network', problem: null },
+        { value: `${SECOND}/jira`, name: 'Jira of the plant', address: 'https://jira.contoso.com', space: null, relay: 'Second site', problem: 'credential_refused' },
       ],
       connected: ['Jira of the plant'],
     })
@@ -76,7 +76,7 @@ describe('what is sent', () => {
     const body = createBody(form({ address: 'https://typed-before.test', token: 'typed-before', ends: '2027-01-01', places: 'SHOP\n\nSHOP\nHR ' }), false)
     expect(body).toEqual({ kind: 'jira_datacenter', name: 'Plant tickets', relay: { connectionId: RELAY, source: 'jira' }, places: ['SHOP', 'HR'] })
     expect(KnowledgeConnectionCreateBody.safeParse(body).success).toBeTrue()
-    expect(relayedJira(`${RELAY}/jira-2`)).toEqual({ connectionId: RELAY, source: 'jira-2' })
+    expect(throughOf(`${RELAY}/jira-2`)).toEqual({ connectionId: RELAY, source: 'jira-2' })
     // over the internet it is as before
     expect(createBody(form({ reach: 'internet', address: 'https://jira.contoso.com', token: 'a-token-of-jira' }), false)).toMatchObject({ address: 'https://jira.contoso.com', credential: { token: 'a-token-of-jira' } })
   })
@@ -163,7 +163,7 @@ describe('the form', () => {
     expect(render(<AddressFields {...fields()} />) + render(<CredentialFields {...fields()} />)).toBe('')
     expect(render(<AddressFields {...fields({ reach: 'internet' })} />)).toContain('type="url"')
     expect(textOf(render(<PlacesField {...fields()} />))).toContain("every project that the relay's file lists")
-    const about = render(<RightsExplained kind="jira_datacenter" origin="https://app.nexgile.test" throughRelay />)
+    const about = render(<RightsExplained kind="jira_datacenter" origin="https://app.nexgile.test" throughRelay="jira" />)
     for (const part of ['What stays in your network', 'It never reaches Nexgile.', 'in which of them it may change tickets', 'Which tickets are copied is chosen in a Specs project']) expect(textOf(about)).toContain(part)
     expect(about).toContain('href="/guides/connect-relay#a-jira-in-your-network"')
     expect(about).not.toContain('Browse Projects')
@@ -177,7 +177,7 @@ describe('the form', () => {
   })
 
   test('says why there is none to choose', () => {
-    const why = (all: KnowledgeConnection[]) => /data-relay-jiras="([\w-]+)"/.exec(render(<RelayJiraField {...fields({ server: '' })} connections={all} onRefresh={nothing} />))?.[1]
+    const why = (all: KnowledgeConnection[]) => /data-relay-servers="([\w-]+)"/.exec(render(<RelayJiraField {...fields({ server: '' })} connections={all} onRefresh={nothing} />))?.[1]
     expect(why([])).toBe('no-relay')
     expect(why([relay([])])).toBe('no-server')
     expect(why([relay([server()]), jira()])).toBe('all-connected')

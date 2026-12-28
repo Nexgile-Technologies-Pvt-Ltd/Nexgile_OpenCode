@@ -51,8 +51,8 @@ import { ConnectionPairDialog } from './ConnectionPairDialog'
 import { ConnectionStatesDialog, hasStates } from './ConnectionStatesDialog'
 import { ConnectionSignInDialog } from './ConnectionSignInDialog'
 import { ConnectionToolsDialog } from './ConnectionToolsDialog'
-import { PublishTargets } from './PublishTargets'
-import { throughRelay } from './relay-jira-model'
+import { PublishTargets, usePublishTargets } from './PublishTargets'
+import { throughRelay } from './relayed-systems'
 
 type Dialog = { kind: 'connect'; of?: KnowledgeConnectionKind } | { kind: 'tools'; connection: KnowledgeConnection; isNew?: boolean } | { kind: 'signIn' | 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'code' | 'remove'; connection: KnowledgeConnection }
 
@@ -78,6 +78,8 @@ export default function ConnectionsPage() {
     items: (await platform.call('specs.knowledgeConnections.list', { params: { orgId: org.orgId } })).connections,
     nextCursor: null,
   }))
+  const targets = usePublishTargets(org.orgId)
+  const places = targets[0].items
   // from a page that says what to connect: the form is open with that kind
   const [dialog, setDialog] = useState<Dialog | null>(() => {
     const of = kindAsked(window.location.search)
@@ -224,6 +226,7 @@ export default function ConnectionsPage() {
             me={careOn ? (session?.user.id ?? null) : null}
             gitPage={orgGitSettingsPath(org.slug)}
             all={snapshot.items}
+            places={places}
             onAction={action => act(connection, action)}
           />
           {problem?.id === connection.id && <ProblemNotice problem={problem.problem} />}
@@ -231,7 +234,7 @@ export default function ConnectionsPage() {
         </div>
       ))}
 
-      <PublishTargets />
+      <PublishTargets targets={targets} connections={snapshot.items} relays={relaysOn} onRefresh={() => void list.refresh()} />
 
       {dialog?.kind === 'connect' && (
         <ConnectDialog
@@ -334,6 +337,7 @@ export default function ConnectionsPage() {
         <RemoveConnectionDialog
           connection={dialog.connection}
           relayed={throughRelay(snapshot.items, dialog.connection.id)}
+          places={throughRelay(places, dialog.connection.id)}
           onClose={close}
           onRemoved={(copies, files) => {
             const { connection } = dialog

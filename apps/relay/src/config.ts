@@ -9,6 +9,8 @@
  *   Its address is told to Nexgile, because Git in a workspace knows the repositories by it.
  * - A **Jira** is one of `jira`: its projects whose tickets Nexgile may read through the relay, and in which of them it may change
  *   something. Its address is told, because the tickets are opened with it.
+ * - One of **`publish`** is a space of a Confluence that approved specs are published to. Its address and its key are told, because the
+ *   pages are opened with them.
  * - **`hosts`** is checked before every connection to a system in the network, redirects included. It is a list of its own beside
  *   the addresses, so that a change of one line does not lead the relay to another system.
  * - A **secret** is `{ "env": "NAME" }`, `{ "file": "/path" }`, or the text itself. It is read when it is needed, so a new
@@ -20,6 +22,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { RELAY_GIT_KINDS, RELAY_LIMITS, RelaySourceRef } from '@nexgile/platform-client/schemas/relay'
 import { z } from 'zod'
+import { SPACE_KEY } from '../../platform-api/src/relay/confluence-requests.ts'
 import { hostEntryOf, type HostEntry } from './hosts.ts'
 
 const Secret = z.union([z.string().min(1).max(10_000), z.strictObject({ env: z.string().min(1).max(200) }), z.strictObject({ file: z.string().min(1).max(1000) })])
@@ -30,6 +33,8 @@ const isWeb = (value: string): boolean => {
   return url !== null && (url.protocol === 'https:' || url.protocol === 'http:') && url.username === '' && url.password === '' && url.search === '' && url.hash === ''
 }
 const Address = z.string().max(500).refine(isWeb, 'is not an address that begins with https:// (or http://), without a name or password in it')
+/** One that Nexgile is told, as people in the network open it: `https://jira.example.test`, with the path if it has one. */
+const Opened = Address.refine((v) => v.startsWith('https://'), 'is not an address that begins with https://')
 const Name = z.string().min(1).max(RELAY_LIMITS.nameChars)
 const SHORT_WORD = 'is not a short word of small letters, digits and "-", such as handbook or plant-files'
 const Ref = z.string().refine((v) => RelaySourceRef.safeParse(v).success, SHORT_WORD)
@@ -75,8 +80,7 @@ const isPath = (value: string) => REPOSITORY.test(value) && value.split('/').eve
 const GitServerConfig = z.strictObject({
   ...common,
   kind: z.enum(RELAY_GIT_KINDS),
-  /** As people in the network open it, `https://git.example.test`. */
-  address: Address.refine((v) => v.startsWith('https://'), 'is not an address that begins with https://'),
+  address: Opened,
   /** The user name that belongs to the token. A token of a GitLab, or of a repository or project of Bitbucket, needs none. */
   account: z.string().min(1).max(200).regex(/^[^:\s]+$/, 'is not a user name').optional(),
   token: Secret,
@@ -91,8 +95,7 @@ export type GitServerConfig = z.infer<typeof GitServerConfig>
 
 const JiraConfig = z.strictObject({
   ...common,
-  /** As people in the network open it, `https://jira.example.test`, with the path if it has one. */
-  address: Address.refine((v) => v.startsWith('https://'), 'is not an address that begins with https://'),
+  address: Opened,
   /** A personal access token of an account that reads the projects. */
   token: Secret,
   /** One of an account that may change tickets too, used for that alone. Without it `token` does both. */
@@ -103,6 +106,16 @@ const JiraConfig = z.strictObject({
     .max(RELAY_LIMITS.trackerProjects),
 })
 export type JiraConfig = z.infer<typeof JiraConfig>
+
+const PublishConfig = z.strictObject({
+  ...common,
+  address: Opened,
+  /** The key of the one space. */
+  space: z.string().regex(SPACE_KEY, 'is not the key of a space, such as SPECS'),
+  /** A personal access token of an account that may add pages and attachments in the space. */
+  token: Secret,
+})
+export type PublishConfig = z.infer<typeof PublishConfig>
 
 /** `:8443`, `10.1.2.3:8443` or `[::1]:8443`. */
 const LISTEN = /^(\[[0-9a-f:.]+\]|[a-z0-9][a-z0-9.-]*)?:(\d{1,5})$/i
@@ -141,6 +154,8 @@ const ConfigFile = z
     git: z.array(GitServerConfig).max(RELAY_LIMITS.gitHosts).default([]),
     /** The Jiras whose tickets are copied, and kept in step with work items, through this relay. */
     jira: z.array(JiraConfig).max(RELAY_LIMITS.trackers).default([]),
+    /** The spaces of Confluence that approved specs are published to through this relay. */
+    publish: z.array(PublishConfig).max(RELAY_LIMITS.trackers).default([]),
     /** RPO-9: where the webhooks of these servers are taken. Without it the relay opens no port. */
     webhooks: WebhooksConfig.optional(),
     directories: z.record(z.string(), DirectoryConfig).default({}),
@@ -192,6 +207,11 @@ const ConfigFile = z
       })
       if (jira.writeToken && !jira.projects.some((p) => p.write)) say(['writeToken'], 'is of no use: "write" is true for no project')
     })
+    file.publish.forEach(({ ref }, i) => {
+      if (seen.has(ref)) ctx.addIssue({ code: 'custom', path: ['publish', i, 'ref'], message: 'is the ref of another source, Git server, Jira or space' })
+      seen.add(ref)
+    })
+    if (file.jira.length + file.publish.length > RELAY_LIMITS.trackers) ctx.addIssue({ code: 'custom', path: ['publish'], message: `has too many: "jira" and "publish" have at most ${RELAY_LIMITS.trackers} together` })
     if (file.webhooks) {
       const { listen, certificate, key } = file.webhooks
       const say = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: ['webhooks', path], message })

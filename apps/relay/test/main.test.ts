@@ -151,6 +151,50 @@ describe('its commands', () => {
     }
   })
 
+  test('check says of each space to publish to whether pages can be made there, and makes none', async () => {
+    const { certPem, keyPem } = createRunnerCa({ commonName: 'localhost', ca: false, keyUsage: null })
+    writeFileSync(join(folder, 'ca.pem'), certPem)
+    const sent: unknown[] = []
+    const wiki = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      tls: { cert: certPem, key: keyPem },
+      async fetch(req) {
+        const { pathname } = new URL(req.url)
+        if (req.headers.get('authorization') !== 'Bearer hunter2-writes') return new Response('', { status: 401 })
+        if (pathname === '/wiki/rest/api/user/current') return Response.json({ type: 'known', username: 'relay' })
+        const space = /^\/wiki\/rest\/api\/space\/(SPECS|HR)$/.exec(pathname)?.[1]
+        if (space) return Response.json({ id: 7, key: space, name: space })
+        if (pathname !== '/wiki/rest/api/content' || req.method !== 'POST') return pathname === '/' ? new Response('Welcome') : Response.json({ statusCode: 404 }, { status: 404 })
+        const body = (await req.json()) as { space: { key: string } }
+        sent.push(body)
+        return Response.json({}, { status: body.space.key === 'SPECS' ? 400 : 403 })
+      },
+    })
+    try {
+      const host = `localhost:${wiki.port}`
+      const one = { ref: 'specs', name: 'Wiki of the plant', address: `https://${host}/wiki`, space: 'SPECS', token: 'hunter2-writes' }
+      const [code, text] = await said(['check', '--config', file({ hosts: [host], certificates: 'ca.pem', publish: [
+        one,
+        { ...one, ref: 'people', space: 'HR' },
+        { ...one, ref: 'gone', space: 'GONE' },
+        { ...one, ref: 'wrong', token: 'hunter2-other' },
+        { ...one, ref: 'closed', address: 'https://wiki.example.test' },
+      ] })])
+      expect(code).toBe(1)
+      expect(text).toContain('Space SPECS to publish to, specs (Wiki of the plant): can be used, this account may add pages.')
+      expect(text).toContain('Space HR to publish to, people (Wiki of the plant): NOT USED, this account may not add pages in it.')
+      expect(text).toContain('Space GONE to publish to, gone (Wiki of the plant): NOT USED, the space does not exist, or this account may not open it.')
+      expect(text).toContain('Space SPECS to publish to, wrong (Wiki of the plant): NOT USED, the system refused the account or token, or the credential could not be read.')
+      expect(text).toContain('Space SPECS to publish to, closed (Wiki of the plant): NOT USED, "wiki.example.test" is not in "hosts" of the file, so nothing was called.')
+      expect(text).not.toContain('hunter2')
+      // a page without a title is never made
+      expect(sent).toEqual([{ type: 'page', space: { key: 'SPECS' } }, { type: 'page', space: { key: 'HR' } }])
+    } finally {
+      await wiki.stop(true)
+    }
+  })
+
   test('check names a directory that is not listed, for without it nobody is told who may open files', async () => {
     const directories = { company: { address: 'ldaps://dc1.example.test', base: 'DC=example,DC=test', account: 'relay', password: { env: 'HOME' } } }
     const [code, text] = await said(['check', '--config', file({ directories })])
@@ -236,11 +280,21 @@ test('the file that the guide shows is one that it takes, with each kind of sour
 
 test('and so is the one that the guide shows for a Jira alone, with each line explained', () => {
   const guide = readFileSync(resolve(import.meta.dir, '../../../docs/specs/connect-relay.md'), 'utf8')
-  const section = guide.slice(guide.indexOf('## A Jira in your network'), guide.indexOf('## 5. '))
+  const section = guide.slice(guide.indexOf('## A Jira in your network'), guide.indexOf('## Publish to a Confluence in your network'))
   const [shown] = [...section.matchAll(/^```\n(\{\n[\s\S]*?\n\})\n```$/gm)].map((m) => m[1]!)
   const config = parseConfig(shown!, '/etc/nexgile-relay')
   expect(config.sources).toEqual([])
   expect(config.jira.map((jira) => jira.projects)).toEqual([[{ key: 'SHOP', write: true }, { key: 'HR', write: false }]])
   const rows = section.split('\n').filter((line) => line.startsWith('| `"')).map((line) => line.split('|')[1]!).join()
   for (const name of [...Object.keys(config.jira[0]!), 'write']) expect([name, rows.includes(`"${name}"`)]).toEqual([name, true])
+})
+
+test('and the one that it shows for a space to publish to', () => {
+  const guide = readFileSync(resolve(import.meta.dir, '../../../docs/specs/connect-relay.md'), 'utf8')
+  const section = guide.slice(guide.indexOf('## Publish to a Confluence in your network'), guide.indexOf('## 5. '))
+  const [shown] = [...section.matchAll(/^```\n(\{\n[\s\S]*?\n\})\n```$/gm)].map((m) => m[1]!)
+  const config = parseConfig(shown!, '/etc/nexgile-relay')
+  expect([config.sources.length, config.jira.length, config.publish.map((one) => one.space)]).toEqual([0, 0, ['SPECS']])
+  const rows = section.split('\n').filter((line) => line.startsWith('| `"')).map((line) => line.split('|')[1]!).join()
+  for (const name of Object.keys(config.publish[0]!)) expect([name, rows.includes(`"${name}"`)]).toEqual([name, true])
 })

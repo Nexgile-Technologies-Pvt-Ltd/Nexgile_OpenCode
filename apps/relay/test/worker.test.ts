@@ -232,7 +232,7 @@ describe('its sources', () => {
   })
   test('a Jira is told when the file names one, and the word is not sent when it names none', async () => {
     const jira = { ref: 'jira', kind: 'jira', name: 'Jira', address: 'https://jira.example.test', problem: null } as const
-    const git = (told: Array<typeof jira>) => ({ hasServers: true, check: async () => {}, told: () => [], toldOfJira: () => told }) as unknown as GitWork
+    const git = (told: Array<typeof jira>) => ({ hasServers: true, check: async () => {}, told: () => [], toldOfTrackers: () => told }) as unknown as GitWork
     turns = [[]]
     await workedWith(git([jira]))
     expect(asked[0]).toMatchObject({ git: [], freeGit: RELAY_LIMITS.gitAtOnce, trackers: [jira] })

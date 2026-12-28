@@ -13,8 +13,9 @@
  * DELETE /api/v1/orgs/:orgId/specs/:specId/publication                       specs.publication.stop              specs.project.manage
  *
  * A **target** is one space of Confluence, or one folder of SharePoint, with a credential of its own that may write there and
- * in no other place. It is no connection: a connection only reads. An Owner or Admin of the organisation adds it, and before
- * that nothing is published. An Admin of a project chooses the target, and whether every spec is published or only chosen ones.
+ * in no other place. It is no connection: a connection only reads. A space of a Confluence inside the customer's own network has
+ * no credential here: the relay there has it, and lets nothing but that one space be written in. An Owner or Admin of the
+ * organisation adds a target, and before that nothing is published. An Admin of a project chooses the target, and whether every spec is published or only chosen ones.
  *
  * What is published is the version of each document that was approved last. A draft is not.
  */
@@ -22,7 +23,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { EntraClientId, EntraTenant } from './entra.ts'
-import { ConfluenceCloudCredential, ConfluenceDataCenterCredential, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PROBLEMS, SharePointCredential, type KnowledgeConnectionKind } from './knowledge-connections.ts'
+import { ConfluenceCloudCredential, ConfluenceDataCenterCredential, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PROBLEMS, SharePointCredential, ThroughRelay, type KnowledgeConnectionKind } from './knowledge-connections.ts'
 import { SpecPhaseSchema } from './specs-approvals.ts'
 import { TimeZone } from './workspaces.ts'
 
@@ -73,7 +74,18 @@ const ExpiresAt = Timestamp.nullable().optional()
 
 export const PublishTargetCreateBody = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('confluence_cloud'), name: Name, address: Address, place: Place, credential: ConfluenceCloudCredential, credentialExpiresAt: ExpiresAt }),
-  z.strictObject({ kind: z.literal('confluence_datacenter'), name: Name, address: Address, place: Place, credential: ConfluenceDataCenterCredential, credentialExpiresAt: ExpiresAt }),
+  /**
+   * One inside the customer's own network, which we cannot call, is given by the relay that reaches it instead (`relay`): the relay's
+   * file has its address, the space and the token.
+   */
+  z
+    .strictObject({ kind: z.literal('confluence_datacenter'), name: Name, address: Address.optional(), place: Place.optional(), credential: ConfluenceDataCenterCredential.optional(), relay: ThroughRelay.optional(), credentialExpiresAt: ExpiresAt })
+    .superRefine(({ relay, ...given }, ctx) => {
+      for (const path of ['address', 'place', 'credential'] as const) {
+        if ((given[path] !== undefined) === (relay !== undefined)) ctx.addIssue({ code: 'custom', path: [path], message: relay ? "is in the relay's own file" : 'is needed' })
+      }
+      if (relay && given.credentialExpiresAt) ctx.addIssue({ code: 'custom', path: ['credentialExpiresAt'], message: "is that of a token, which is in the relay's own file" })
+    }),
   z.strictObject({ kind: z.literal('sharepoint'), name: Name, tenant: EntraTenant, clientId: EntraClientId, place: Place, credential: SharePointCredential, credentialExpiresAt: ExpiresAt }),
 ])
 export type PublishTargetCreateBody = z.infer<typeof PublishTargetCreateBody>
@@ -98,8 +110,10 @@ export const PublishTarget = z.strictObject({
   clientId: z.string().max(36).nullable(),
   /** Confluence: the base address. */
   address: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.addressChars).nullable(),
-  /** What kind of credential is stored. Never the credential. */
-  credential: z.enum(['secret', 'certificate', 'token']),
+  /** What kind of credential is stored. Never the credential. `relay`: none is, the relay has its own. */
+  credential: z.enum(['secret', 'certificate', 'token', 'relay']),
+  /** Of a Confluence inside the customer's network: the relay that reaches it. */
+  through: ThroughRelay.optional(),
   credentialExpiresAt: Timestamp.nullable(),
   lastCheckedAt: Timestamp,
   /** One of `PUBLISH_TARGET_PROBLEMS`; null while the last check found nothing wrong. */

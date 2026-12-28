@@ -10,8 +10,8 @@
  *   when Graph refuses it.
  * - Confluence Cloud and Jira Cloud: the service account's token, at `api.atlassian.com/ex/<product>/<cloudId>`, the only
  *   address where a token with scopes works. The site's id is read from the site once.
- * - Confluence and Jira Data Center: a personal access token, at the base address. A Jira that a relay reaches (`config.relay`) is asked
- *   through it, and the relay has the token (../../relay/tracker.ts).
+ * - Confluence and Jira Data Center: a personal access token, at the base address. A Jira that a relay reaches (`config.relay`), and a
+ *   Confluence that is published to through one, are asked through it, and the relay has the token (../../relay/tracker.ts).
  * - Google Drive (SRC-12): a service account signs a statement with its key, which Google changes for an access token that may
  *   read and nothing else. The token is kept and renewed as Microsoft's. The key file names an address to sign in at; ours is
  *   fixed. Google says with a 403 that we ask too often, and that its interface is turned off: the answer's `reason` tells.
@@ -308,7 +308,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
       })
     } catch (err) {
       if (azure && signature && err instanceof SafeFetchError && err.reason === 'redirect') throw azureRefused()
-      throw (config.relay && trackerProblemOf(err)) || problemOf(err)
+      throw (config.relay && trackerProblemOf(err, kind === 'confluence_datacenter' ? 'confluence' : 'jira')) || problemOf(err)
     }
   }
 

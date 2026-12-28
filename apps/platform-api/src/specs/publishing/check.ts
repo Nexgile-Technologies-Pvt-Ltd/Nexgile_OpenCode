@@ -6,7 +6,8 @@
  *   reading counts, comments too.
  * - **Confluence Data Center** has no such answer. Each space is asked for a page without a title, as the check of a
  *   connection does it (knowledge/connections/check.ts): 400 of an account that may make pages, 403 of any other, and never
- *   a page.
+ *   a page. Through a relay only the one space that its file names is asked for: the relay refuses every other one, whatever its
+ *   token may do.
  * - **SharePoint**: the app's own permissions are in its token. One that writes in every site is refused by its name. With
  *   `Sites.Selected` nobody but the tenant's administrators can list the sites an app was let into, so the ones that the
  *   organisation's connections to the same tenant know are tried (an upload that is asked for and cancelled at once).
@@ -40,9 +41,9 @@ export interface FolderPlace {
 export type TargetPlace = SpacePlace | FolderPlace
 
 /** What `publish_targets.config` holds: everything but the credential. */
-export interface TargetConfig extends Pick<ConnectionConfig, 'tenant' | 'clientId' | 'address' | 'cloudId'> {
-  /** The key of a Google account signs in nowhere that we publish to, and a relay only reads. */
-  credential: Exclude<CredentialKind, 'key' | 'relay' | 'open' | 'people'>
+export interface TargetConfig extends Pick<ConnectionConfig, 'tenant' | 'clientId' | 'address' | 'cloudId' | 'relay'> {
+  /** The key of a Google account signs in nowhere that we publish to. */
+  credential: Exclude<CredentialKind, 'key' | 'open' | 'people'>
   place: TargetPlace
 }
 
@@ -91,21 +92,21 @@ interface Space {
 
 const idOf = (value: unknown): string | null => (typeof value === 'number' ? String(value) : text(value, 100))
 
+function spaceOf(session: ConnectionSession, s: Record<string, unknown>): Space | null {
+  const id = idOf(s.id)
+  const key = text(s.key, 255)
+  if (!id || !key) return null
+  const homepage = isCloud(session.kind) ? idOf(s.homepageId) : idOf(((s.homepage ?? {}) as Record<string, unknown>).id)
+  return { id, key, name: text(s.name, 255) ?? key, url: addressOf(session.config.address!, ((s._links ?? {}) as Record<string, unknown>).webui), homepage }
+}
+
 /** Every space that the account sees, at most `spacesLookedAt` and one. */
 async function spacesSeen(session: ConnectionSession): Promise<Space[]> {
   const cloud = isCloud(session.kind)
-  const base = session.config.address!
   const seen: Space[] = []
   for (let next: string | null = cloud ? '/api/v2/spaces?limit=250' : '/rest/api/space?limit=200&expand=homepage'; next !== null && seen.length <= PUBLISHING_LIMITS.spacesLookedAt; ) {
     const res: SafeResponse = await session.request(next)
-    for (const s of spacesOf(res)) {
-      const id = idOf(s.id)
-      const key = text(s.key, 255)
-      if (!id || !key) continue
-      const links = (s._links ?? {}) as Record<string, unknown>
-      const homepage = cloud ? idOf(s.homepageId) : idOf(((s.homepage ?? {}) as Record<string, unknown>).id)
-      seen.push({ id, key, name: text(s.name, 255) ?? key, url: addressOf(base, links.webui), homepage })
-    }
+    seen.push(...spacesOf(res).flatMap((s) => spaceOf(session, s) ?? []))
     const answer = objectOf(res)!
     next = cloud ? nextV2(answer) : nextV1(answer)
   }
@@ -144,6 +145,14 @@ async function checkSpace(session: ConnectionSession, given: string): Promise<Sp
     if (typeof who?.type !== 'string') throw new TargetProblem(me.status === 403 ? 'credential_refused' : 'not_confluence', me.status === 403 ? 'Confluence refused the token.' : 'What answers at this address is not Confluence.')
     if (who.type === 'anonymous') throw new TargetProblem('credential_refused', 'Confluence refused the token.')
   }
+  const placeOf = (space: Space): SpacePlace => ({ kind: 'space', id: space.id, key: space.key, name: space.name, url: space.url ?? session.config.address!, homepage: space.homepage })
+  if (session.config.relay) {
+    const res = await session.request(`/rest/api/space/${encodeURIComponent(key)}?expand=homepage`)
+    const only = res.status === 200 ? spaceOf(session, objectOf(res) ?? {}) : null
+    if (!only) throw closed('this space')
+    if (!(await mayIn(session, only)).make) throw readOnly()
+    return placeOf(only)
+  }
   const spaces = await spacesSeen(session)
   const ours = spaces.find((s) => s.key === key) ?? spaces.find((s) => s.key.toLowerCase() === key.toLowerCase())
   if (spaces.length > PUBLISHING_LIMITS.spacesLookedAt) {
@@ -153,7 +162,7 @@ async function checkSpace(session: ConnectionSession, given: string): Promise<Sp
   if (!(await mayIn(session, ours)).make) throw readOnly()
   const others = await eachOf(spaces.filter((s) => s !== ours), async (s) => ((await mayIn(session, s)).change ? [s.name] : []))
   if (others.flat().length > 0) throw elsewhere(others.flat())
-  return { kind: 'space', id: ours.id, key: ours.key, name: ours.name, url: ours.url ?? session.config.address!, homepage: ours.homepage }
+  return placeOf(ours)
 }
 
 // ── SharePoint ───────────────────────────────────────────────────────────────

@@ -1,6 +1,6 @@
 /**
  * One of the servers that the relays of the organisation name in their files: a Git server on the Git page (`pages/RelayGitDialog.tsx`), a
- * Jira on the Connections page (`pages/RelayJiraFields.tsx`). Each with where it is, and what is wrong with it now.
+ * Jira on the Connections page (`pages/RelayedSystemFields.tsx`). Each with where it is, and what is wrong with it now.
  */
 import { useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'

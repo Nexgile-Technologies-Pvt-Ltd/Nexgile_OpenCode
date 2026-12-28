@@ -48,6 +48,7 @@ function fresh() {
 const session = (kind: PublishTargetKind, sites: readonly string[] = []) =>
   targetSession(
     { version: 'test', now: Date.now, fetchRules: { resolve: net.resolve, fetch: net.fetch } },
+    '018f0000-0000-7000-8000-000000000001',
     kind,
     kind === 'sharepoint' ? { tenant: graph.tenantName, clientId: APP, credential: 'secret' } : { address: kind === 'confluence_cloud' ? CLOUD : OWN, credential: 'token' },
     kind === 'sharepoint' ? { secret: 'made-up' } : { token: 'made-up' },

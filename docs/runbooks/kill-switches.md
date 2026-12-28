@@ -1844,7 +1844,7 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 
 Not a kill switch: the rollout of relays (SRC-10, [ADR 0031](../adr/0031-relay-inside-the-company-network.md)), off by default. While it is on for an
 organisation, its Owners and Admins connect **Your own network (relay)**, pair the program that their IT runs on a server
-([the guide](../specs/connect-relay.md)), copy what it reads there, and connect a Jira Data Center that its file names. Do not turn it on for a customer before the steps for SRC-10 in
+([the guide](../specs/connect-relay.md)), copy what it reads there, connect a Jira Data Center that its file names, and publish approved specs to a space of Confluence that it names. Do not turn it on for a customer before the steps for SRC-10 in
 [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) are done: the first release is published, somebody outside
 tested its security, and it was tried with a real Confluence Data Center, SharePoint Server, Windows file server and Jira Data Center.
 
@@ -1854,7 +1854,7 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
   relay's next request is refused.
 - **What people see**: the kind is gone from **Connect**, and the page says "Relays are turned off for now, so nothing is read through one." Making a code
   and pairing answer 403 `feature_disabled`. A relay that is paired hears the same, waits and asks again, and no order is written. A sync that
-  runs ends as failed, and the next one is due as usual. Tickets of a Jira behind a relay stay as they were, and changes to them wait. **Keeps working**: the copies; pausing and removing a connection. Copies with the readers of the source close after 24
+  runs ends as failed, and the next one is due as usual. Tickets of a Jira behind a relay stay as they were, and changes to them wait. So do approved specs for a Confluence behind one: the place says that it does not answer, and is asked every hour for about three days. **Keeps working**: the copies; pausing and removing a connection. Copies with the readers of the source close after 24
   hours, because nobody can say any more who may open the originals.
 - **Back on**: the same command as before. The relays go on by themselves within a minute; nobody pairs anything again.
 

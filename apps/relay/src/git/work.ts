@@ -1,5 +1,5 @@
 /**
- * RPO-9 (#983): orders for Git servers, and for the Jiras of the network. Somebody waits for each of them at this moment: Git in a workspace, or a person who opens a merge
+ * RPO-9 (#983): orders for Git servers, and for the Jiras and the spaces to publish to of the network. Somebody waits for each of them at this moment: Git in a workspace, or a person who opens a merge
  * request. So they are worked on beside the orders for documents, and what cannot be sent for two minutes is given up.
  *
  * - **What is sent along** is fetched to the end before the server is called: a push that broke off on the way to here never reached it.
@@ -16,6 +16,7 @@ import { RELAY_LIMITS, type RelayAnswerBody, type RelayGitHost, type RelayOrder,
 import type { Identity } from '../identity.ts'
 import type { JiraServer } from '../jira/server.ts'
 import { errorWords, type Log } from '../log.ts'
+import type { SpaceServer } from '../publish/server.ts'
 import { Refused, type Server } from '../server.ts'
 import { failureOf, GitFailure } from './failure.ts'
 import type { GitAnswer, GitServer } from './server.ts'
@@ -26,16 +27,16 @@ export interface GitWorkServer extends Pick<RelayGitHost, 'ref'> {
   server: GitServer | null
 }
 
-/** The same of a Jira. */
-export interface JiraWorkServer extends Pick<RelayTracker, 'ref'> {
-  told: JiraServer['told']
-  server: JiraServer | null
+/** The same of a Jira, or of a space that is published to. */
+export interface TrackerWorkServer<S extends JiraServer | SpaceServer = JiraServer | SpaceServer> extends Pick<RelayTracker, 'ref'> {
+  told: S['told']
+  server: S | null
 }
 
 export interface GitWorkDeps {
   server: Server
   servers: readonly GitWorkServer[]
-  jira?: readonly JiraWorkServer[]
+  trackers?: readonly TrackerWorkServer[]
   temp: string
   log: Log
   /** Sends again what Nexgile did not hear, for so long. */
@@ -57,26 +58,26 @@ class NobodyWaits extends Error {
 }
 
 export class GitWork {
-  private readonly byRef: ReadonlyMap<string, GitWorkServer | JiraWorkServer>
+  private readonly byRef: ReadonlyMap<string, GitWorkServer | TrackerWorkServer>
   private readonly problems = new Map<string, string | null>()
 
   constructor(private readonly deps: GitWorkDeps) {
-    this.byRef = new Map([...deps.servers, ...(deps.jira ?? [])].map((s) => [s.ref, s]))
+    this.byRef = new Map([...deps.servers, ...(deps.trackers ?? [])].map((s) => [s.ref, s]))
   }
 
   get hasServers(): boolean {
     return this.byRef.size > 0
   }
 
-  private problemOf({ ref, server }: GitWorkServer | JiraWorkServer): string | null {
+  private problemOf({ ref, server }: GitWorkServer | TrackerWorkServer): string | null {
     return server ? (this.problems.get(ref) ?? null) : 'host_not_listed'
   }
 
   told(): RelayGitHost[] {
     return this.deps.servers.map((one) => ({ ...one.told, problem: this.problemOf(one) }))
   }
-  toldOfJira(): RelayTracker[] {
-    return (this.deps.jira ?? []).map((one) => ({ ...one.told, problem: this.problemOf(one) }))
+  toldOfTrackers(): RelayTracker[] {
+    return (this.deps.trackers ?? []).map((one) => ({ ...one.told, problem: this.problemOf(one) }))
   }
 
   /** Looks at each server. Throws nothing. */
@@ -124,7 +125,7 @@ export class GitWork {
     return server
   }
 
-  private serverOf(ref: string): GitServer | JiraServer {
+  private serverOf(ref: string): GitServer | JiraServer | SpaceServer {
     const found = this.byRef.get(ref)
     if (!found) throw new GitFailure('source_not_listed')
     if (!found.server) throw new GitFailure('host_not_listed')
