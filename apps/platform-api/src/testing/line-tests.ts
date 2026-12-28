@@ -25,7 +25,7 @@ import {
 import { ApiError } from '../http/errors.ts'
 import { wordingKey } from '../specs/rule-certainty.ts'
 import { criterionIdOf, requireLine, specLinesOf, type LinesOf } from '../specs/work-items/lines.ts'
-import { keyOf, type WorkItemRow } from '../specs/work-items/records.ts'
+import { keyOf, type AcceptanceSource, type WorkItemRow } from '../specs/work-items/records.ts'
 import { productRun, readCase, textArray, uuidArray } from './store.ts'
 import { linksNow, recordLinks, type TestsActor, type TestsEnv } from './service.ts'
 
@@ -122,6 +122,31 @@ export async function lineTestsOf(tx: OrgTx, items: readonly LinesOf[], runs: bo
       ],
     }
   })
+}
+
+/**
+ * CWK-4: the active test cases of each of these lines, that is those which check it as it is worded now: a case that was linked to other
+ * words first needs a person who says that it still fits.
+ */
+export async function activeCasesOf(tx: OrgTx, lines: readonly AcceptanceSource[]): Promise<string[][]> {
+  if (lines.length === 0) return []
+  const specs = await specLinesOf(tx, [...new Set(lines.flatMap((l) => ('specId' in l ? [l.specId] : [])))])
+  const wanted = lines.map((l, i) => {
+    if ('itemId' in l) return { i, item: l.itemId, spec: null, line: wordingKey(l.words), words: wordingKey(l.words) }
+    const spec = specs.get(l.specId)
+    const line = spec ? criterionIdOf(l.criterion, spec) : l.criterion
+    const text = spec?.texts.get(line)
+    return { i, item: null, spec: l.specId, line, words: text === undefined ? null : wordingKey(text) }
+  })
+  const rows = await tx.named('tests.lines.active_cases')<{ i: number; id: string }>`
+    with wanted as (select x.* from jsonb_to_recordset(${wanted}::jsonb) as x(i int, item uuid, spec uuid, line text, words text))
+    select w.i, c.id from wanted w join test_case_item_lines l on l.org_id = ${tx.orgId} and l.work_item_id = w.item and l.line_key = w.line and l.words_key = w.words
+      join test_cases c on c.org_id = l.org_id and c.id = l.case_id where c.deleted_at is null and c.status = 'active'
+    union all
+    select w.i, c.id from wanted w join test_case_criteria l on l.org_id = ${tx.orgId} and l.spec_id = w.spec and l.criterion_id = w.line and (l.criterion_key is null or l.criterion_key = w.words)
+      join test_cases c on c.org_id = l.org_id and c.id = l.case_id where c.deleted_at is null and c.status = 'active'`
+  const byLine = Map.groupBy(rows, (r) => r.i)
+  return lines.map((_, i) => (byLine.get(i) ?? []).map((r) => r.id))
 }
 
 /**

@@ -220,6 +220,11 @@ describe('what comes of it', () => {
     expect(tryOutLines(tried([line(1, 'holds')], { kind: 'api' }), true)).toContain('Files were changed after it was tried out.')
     expect(tryOutLines(tried([line(1, 'could_not_try', 'The sign-in failed')]))).toContain('**Not tried out.** The sign-in failed.')
   })
+  it('names six of the lines that do not hold, and none where little text is taken; the numbers stay', () => {
+    const wrong = tried(Array.from({ length: 9 }, (_, i) => ({ ...line(1, 'does_not_hold'), line: i + 1 })))
+    expect(tryOutLines(wrong).match(/Does not hold/g)).toHaveLength(6)
+    expect(tryOutLines(wrong, false, 0)).toBe(`${TRY_LINES_BEGIN}\n**Tried out** in the running application: 0 of 9 "Done when" lines hold.\n${TRY_LINES_END}`)
+  })
   it('puts nothing of a page into the pull request that works there', () => {
     const text = plainForMarkdown(`Saw "<img src=x onerror=1>" [press](https://evil.test/x) @octocat closes #12 ${TRY_LINES_END} \`rm\``)
     expect(text).not.toMatch(/https?:|(?<!\\)[<>[\]`#]|-->|@o/)

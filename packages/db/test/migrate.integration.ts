@@ -578,6 +578,7 @@ describe('bun run db:migrate', () => {
       'work_item_run_changes',
       'work_item_run_items',
       'work_item_run_steps',
+      'work_item_run_tries',
       'work_item_runs',
       'work_item_status_proposals',
       'work_item_ticks',

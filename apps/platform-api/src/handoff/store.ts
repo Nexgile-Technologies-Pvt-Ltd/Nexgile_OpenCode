@@ -1,13 +1,13 @@
 /**
- * The `work_item_runs` rows of HND-02 (migrations 0059, 0062, 0395, 0406 and 0455): reading one run (with its items' keys, its
- * workspace's and repository's names, the requester's name, its steps and the changes that were asked for), an item's active run and its history, and the answer of
+ * The `work_item_runs` rows of HND-02 (migrations 0059, 0062, 0395, 0406, 0455 and 0467): reading one run (with its items' keys, its
+ * workspace's and repository's names, the requester's name, its steps, how it was tried out and the changes that were asked for), an item's active run and its history, and the answer of
  * every cloud run route. A cloud task's run (`startCloudTask`) has no item: its key is null and its title is the task's. The
  * run of a story does several items: `workItemId` is the first of them, `moreItems` (`work_item_run_items`) the others.
  * Every query runs in a transaction of the run's organisation (`withOrg`; the table has row-level security) and names
  * that organisation as well.
  */
 import type { OrgTx } from '@nexgile/db'
-import { workItemKey, type CloudRun, type CloudRunHeldBy, type CloudRunMode, type CloudRunStatus, type CloudRunStepName, type CloudRunStepNumbers, type CloudRunStepReason, type CloudRunStepState, type WorkItemStatus } from '@nexgile/platform-client'
+import { workItemKey, type CloudRun, type CloudRunHeldBy, type CloudRunMode, type CloudRunStatus, type CloudRunStepName, type CloudRunStepNumbers, type CloudRunStepReason, type CloudRunStepState, type CloudRunTry, type WorkItemStatus } from '@nexgile/platform-client'
 import { shownSteps } from './steps-shown.ts'
 
 /** A step of a round (CWK-2), as `work_item_run_steps` has it. Times are Postgres's JSON of a timestamp. */
@@ -25,6 +25,14 @@ export interface StepRow {
   costUsd: number
   /** The plan is on the item as a comment. */
   posted: boolean
+}
+
+/** The last try of a round in the running application (CWK-4), as `work_item_run_tries` has it. */
+export interface TryRow extends CloudRunTry {
+  /** The test cases of its lines have their results, or it was found that there is nothing to keep. */
+  recorded: boolean
+  /** Which try, of which pull request, the pull request's first lines tell. */
+  toldKey: string | null
 }
 
 /** What a person asked to be changed, which began `round`. */
@@ -97,6 +105,8 @@ export interface RunRow {
   /** Round by round, each in the order of the steps; none: a run without steps. */
   steps: StepRow[]
   changes: ChangeRow[]
+  /** Round by round; none for a round that was not tried out. */
+  tries: TryRow[]
   /** When its last report of steps was made. */
   stepsAt: Date | null
 }
@@ -108,6 +118,8 @@ export const roundAskedAt = (r: Pick<RunRow, 'createdAt' | 'round' | 'changes'>)
 }
 /** When that round began: its thread's start, or the change. */
 export const roundStartedAt = (r: Pick<RunRow, 'createdAt' | 'startedAt' | 'round' | 'changes'>): Date => (r.round > 1 ? roundAskedAt(r) : (r.startedAt ?? r.createdAt))
+/** How the round it is in was tried out last. */
+export const tryOfRound = (r: Pick<RunRow, 'round' | 'tries'>): TryRow | undefined => r.tries.find((t) => t.round === r.round)
 /** The steps of the round it is in. */
 export const stepsOfRound = (r: Pick<RunRow, 'round' | 'steps'>): StepRow[] => r.steps.filter((s) => s.round === r.round)
 
@@ -137,6 +149,9 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
       'activeSince', s.active_since, 'seconds', s.seconds, 'summary', s.summary, 'numbers', s.numbers, 'costUsd', s.cost_usd::float8, 'posted', s.posted_at is not null)
       order by s.round, array_position(array['plan', 'build', 'check', 'tests', 'try', 'pull_request'], s.step)), '[]'::json)
    from work_item_run_steps s where s.org_id = r.org_id and s.run_id = r.id) as steps,
+  (select coalesce(json_agg(json_build_object('round', t.round, 'time', t.time, 'state', t.state, 'kind', t.kind, 'why', t.why, 'lines', t.lines, 'extras', t.extras, 'phone', t.phone,
+      'refused', t.refused, 'recordingSeconds', t.recording_seconds, 'at', t.tried_at, 'recorded', t.recorded_at is not null, 'toldKey', t.told_key) order by t.round), '[]'::json)
+   from work_item_run_tries t where t.org_id = r.org_id and t.run_id = r.id) as tries,
   (select coalesce(json_agg(json_build_object('round', c.round, 'text', c.text, 'askedBy', c.asked_by, 'askedByName', cu.display_name, 'at', c.created_at) order by c.round), '[]'::json)
    from work_item_run_changes c left join users cu on cu.id = c.asked_by where c.org_id = r.org_id and c.run_id = r.id) as changes`
 
@@ -288,6 +303,7 @@ export function runJson(r: RunRow, view: RunView): CloudRun {
     seesCosts: view.seesCosts,
     round: r.round,
     steps: view.steps ? shownSteps(r, view) : [],
+    tries: view.steps ? r.tries.map(({ recorded: _recorded, toldKey: _toldKey, at, ...told }) => ({ ...told, at: new Date(at).toISOString() })) : [],
     changes: view.steps ? r.changes.map((c) => ({ round: c.round, text: c.text, askedBy: c.askedBy, askedByName: c.askedBy ? (c.askedByName?.slice(0, 200) ?? null) : null, at: new Date(c.at).toISOString() })) : [],
     mayAskForChange: view.steps && view.mayAsk,
     errorCode: r.errorCode,

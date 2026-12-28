@@ -27,28 +27,30 @@
  * - `handoff.watchdog` (`RUNNER_START_TIMEOUT_SECONDS + 60 s` after the request): a run still `queued` or `starting`
  *   then ends `failed` / `runner_unavailable`; a thread the dispatcher starts after that is stopped again.
  * - `handoff.resync` (every 10 minutes while the run is active): a run without an event for 10 minutes has its thread
- *   read again (`threads:getProject`, without waking the runner) and the change applied as an event would be; a run
+ *   read again (`threads:getProject`, without waking the runner) and the change, the steps and the last try applied as events would be; a run
  *   whose workspace was deleted meanwhile ends `failed` / `workspace_gone` with a comment on the item. With
  *   `noPr` (`NO_PR_GRACE_MS` after a run finished without a pull request) it comments that on the item, unless the
  *   pull request was reported meanwhile (`commentFinishedWithoutPr`).
+ * - `handoff.tried` (CWK-4, `{ runId, round }`): the results of the round's try as runs of test cases, and in the pull request (tries.ts).
  *
  * Logs carry ids, keys, codes and durations: never the brief, the task or thread text.
  */
 import type { OrgTx } from '@nexgile/db'
-import { WorkItemThreadStepsData } from '@nexgile/platform-client/internal'
-import { threadRunStepsSchema, workItemThreadSteps } from '@nexgile/shared/threads/run-steps'
+import { WorkItemThreadStepsData, WorkItemThreadTriedData } from '@nexgile/platform-client/internal'
+import { threadRunStepsSchema, workItemThreadSteps, workItemThreadTry } from '@nexgile/shared/threads/run-steps'
 import { workItemThreadChange, WORK_ITEM_THREAD_REFUSALS, type StartWorkItemThreadRequest, type StartWorkItemThreadResult } from '@nexgile/shared/threads/work-items'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../modules/runners/control.ts'
 import { workspaceRoleFor } from '../modules/runners/access.ts'
+import { askedOf } from './asked.ts'
 import { runContracts } from './contracts.ts'
 import { runMeetings } from './meetings.ts'
 import { runProjectDocuments } from './project-documents.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
 import { buildBrief } from '../specs/work-items/brief.ts'
-import { acceptanceLines, criteriaOfItem, dependenciesOf, itemJson, keyOf, readItem, readItemsByIds, specInfo, subItemsOf } from '../specs/work-items/records.ts'
+import { dependenciesOf, itemJson, keyOf, readItem } from '../specs/work-items/records.ts'
 import { addLink } from '../specs/work-items/service.ts'
 import {
   actingForOf,
@@ -72,9 +74,10 @@ import {
   type FinishInput,
   type HandoffEnv,
 } from './service.ts'
-import { applyRunSteps, dropSteps, type RunStepsInput } from './steps.ts'
+import { dropSteps, type RunStepsInput } from './steps.ts'
 import { isFinal, isUuid, itemIdsOf, itemKeyOf, readRun, readTaskPrompt, roundAskedAt, runActor, type RunRow } from './store.ts'
-import { roomJob, storyBriefOf, waitingJob } from './stories.ts'
+import { applyRunTry, applyStepsReport, triedJob, TRIED_JOB, type RunTryInput } from './tries.ts'
+import { roomJob, waitingJob } from './stories.ts'
 import { applyThreadChange, commentFinishedWithoutPr, type ThreadChangeInput } from './sync.ts'
 
 /** Calls of a runner time out after this (step 6). */
@@ -144,24 +147,18 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
       task: { runId: run.id, prompt, repository: repository.fullName, ...(run.baseBranch ? { baseBranch: run.baseBranch } : {}), requestedBy: await requesterName() },
     }
   }
-  const rows = await readItemsByIds(tx, itemIdsOf(run))
-  const items = itemIdsOf(run).flatMap((id) => rows.find((row) => row.id === id) ?? [])
-  // a story's run is about the first of its tasks that is left; the others may have been finished while it waited
-  const item = (run.storyId === null ? undefined : items.find((row) => row.status !== 'done' && row.status !== 'canceled')) ?? items[0]
-  if (!item) return null
+  const asked = await askedOf(tx, run)
+  if (!asked) return null
+  const { items, item, spec, story, criteria, subItems } = asked
   const json = itemJson(item)
   // one query at a time: queries sent together on one transaction's connection could hang it until the pool's idle
   // timeout (Bun 1.3.10's SQL), and the job worker stalled after it
   const deps = await dependenciesOf(tx, item.id)
-  const spec = item.specId ? await specInfo(tx, item.specId) : null
   const requestedBy = await requesterName()
   const org = await tx.named('handoff.org_slug')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`
-  const story = run.storyId === null ? null : await storyBriefOf(tx, spec, { id: run.storyId, title: run.storyTitle ?? run.storyId }, item, items)
-  const criteria = story ? story.criteria : await criteriaOfItem(tx, spec, item)
-  const subItems = story ? story.tasks : await subItemsOf(tx, spec, item)
   const waitsFor = story ? deps.waitsFor.filter((d) => !items.some((row) => row.id === d.id)) : deps.waitsFor
   const brief = await buildBrief(tx, { item: json, spec, criteria, waitsFor, ...(story ? { story } : { subItems }) }, run.requestedBy, { logger: env.logger })
-  const acceptance = acceptanceLines({ criteria, acceptance: story ? [] : item.acceptance }, subItems)
+  const acceptance = asked.lines.map((line) => line.text)
   const baseBranch = run.baseBranch ?? repository.defaultBranch
   const inBranch = spec ? await specInBranch(tx, run, spec.id, baseBranch) : 'none'
   const projectDocuments = await runProjectDocuments(tx, run, { specId: spec?.id ?? null, baseBranch, texts: [brief, ...(spec?.documents.map((d) => d.markdown) ?? [])] })
@@ -420,14 +417,16 @@ function changeOfProject(project: unknown, threadId: string, at: Date): ThreadCh
   return workItemThreadChange(thread as Parameters<typeof workItemThreadChange>[0], at)
 }
 
-/** The steps of the run in what `threads:getProject` answered, or null: a thread without any, or steps that cannot be read. */
-function stepsOfProject(project: unknown, threadId: string, at: Date): RunStepsInput | null {
+/** The steps of the run in what `threads:getProject` answered, and its last try in the running application; null: a thread without any, or what cannot be read. */
+function stepsOfProject(project: unknown, threadId: string, at: Date): { steps: RunStepsInput | null; tried: RunTryInput | null } | null {
   const threads = (project as { threads?: unknown } | null)?.threads
   const thread = Array.isArray(threads) ? threads.find((t) => (t as { id?: unknown })?.id === threadId) : undefined
   const { success, data: runSteps } = threadRunStepsSchema.safeParse((thread as { runSteps?: unknown } | undefined)?.runSteps)
   if (!success) return null
-  const read = WorkItemThreadStepsData.safeParse(workItemThreadSteps({ ...(thread as { id: string; workItem?: { runId: string } }), runSteps }, at))
-  return read.success ? read.data : null
+  const record = { ...(thread as { id: string; workItem?: { runId: string } }), runSteps }
+  const steps = WorkItemThreadStepsData.safeParse(workItemThreadSteps(record, at))
+  const tried = WorkItemThreadTriedData.safeParse(workItemThreadTry(record))
+  return { steps: steps.success ? steps.data : null, tried: tried.success ? tried.data : null }
 }
 
 async function resync(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
@@ -467,8 +466,9 @@ async function resync(payload: Record<string, unknown>, ctx: JobContext): Promis
         const applied = await env.db.withOrg(orgId, (tx) => applyThreadChange(env, tx, run.workspaceId, change), { name: 'handoff.resync_apply' })
         env.metrics.syncEvents.inc({ result: applied.result === 'applied' ? 'resynced' : applied.result })
         if (applied.ended) observeFinished(env, applied.ended)
-        const steps = stepsOfProject(project, run.threadId, new Date(nowMs))
-        if (steps) await env.db.withOrg(orgId, (tx) => applyRunSteps(env, tx, run.workspaceId, steps), { name: 'handoff.resync_steps' })
+        const { steps, tried } = stepsOfProject(project, run.threadId, new Date(nowMs)) ?? {}
+        if (tried) await env.db.withOrg(orgId, (tx) => applyRunTry(env, tx, run.workspaceId, tried), { name: 'handoff.resync_try' })
+        if (steps) await env.db.withOrg(orgId, (tx) => applyStepsReport(env, tx, run.workspaceId, steps), { name: 'handoff.resync_steps' })
         ctx.log.info('Cloud run read again', { event: 'handoff.resynced', run_id: run.id, org_id: orgId, result: applied.result })
       }
     } catch (err) {
@@ -488,12 +488,13 @@ async function resync(payload: Record<string, unknown>, ctx: JobContext): Promis
   )
 }
 
-/** The worker's cloud run jobs: dispatch, watchdog, resync, the look at what a queued run waits for, and the start of those that a limit held. */
+/** The worker's cloud run jobs: dispatch, watchdog, resync, the look at what a queued run waits for, the start of those that a limit held, and what is made of a try in the running application. */
 export function registerHandoffJobs(registry: JobRegistry): void {
   const sample = '01a2273d-97a2-7000-9e62-918f72541c99'
   if (!registry.has(DISPATCH_JOB)) registry.register(DISPATCH_JOB, { samplePayload: { runId: sample }, maxAttempts: DISPATCH_MAX_ATTEMPTS, handler: dispatch })
   if (!registry.has(WATCHDOG_JOB)) registry.register(WATCHDOG_JOB, { samplePayload: { runId: sample, deadline: 1_764_000_000_000 }, maxAttempts: 3, handler: watchdog })
   if (!registry.has(WAITING_JOB)) registry.register(WAITING_JOB, { samplePayload: { runId: sample, n: 1 }, maxAttempts: 3, handler: waitingJob })
   if (!registry.has(ROOM_JOB)) registry.register(ROOM_JOB, { samplePayload: { orgId: sample }, maxAttempts: 3, handler: roomJob })
+  if (!registry.has(TRIED_JOB)) registry.register(TRIED_JOB, { samplePayload: { runId: sample, round: 1 }, maxAttempts: 5, handler: triedJob })
   if (!registry.has(RESYNC_JOB)) registry.register(RESYNC_JOB, { samplePayload: { runId: sample, n: 1 }, maxAttempts: 3, handler: resync })
 }

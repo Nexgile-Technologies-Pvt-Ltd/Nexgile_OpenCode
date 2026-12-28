@@ -69,7 +69,7 @@ async function finished(n: number, body: Record<string, unknown> = {}, who = h.P
 }
 
 describe('the steps of a new run', () => {
-  test('a run that builds has six, all waiting; the two that do not exist here yet say so; the runner is asked for them', async () => {
+  test('a run that builds has six, all waiting; the one that does not exist here yet says so; the runner is asked for them', async () => {
     const { key } = await h.newItem()
     const res = await h.create(h.P.dana, key)
     expect(res.status, res.text).toBe(202)
@@ -80,7 +80,7 @@ describe('the steps of a new run', () => {
       ['build', 'waits', null],
       ['check', 'not_possible', 'not_set_up'],
       ['tests', 'waits', null],
-      ['try', 'not_possible', 'not_set_up'],
+      ['try', 'waits', null],
       ['pull_request', 'waits', null],
     ])
     await h.jobs(DISPATCH_JOB, id)
@@ -440,7 +440,7 @@ describe('Ask for a change', () => {
     expect(asked.body.run.changes).toEqual([{ round: 2, text: 'The mail should name the order.', askedBy: h.P.dana.userId, askedByName: expect.any(String), at: expect.any(String) }])
     // the first round stays as it was; the second has no plan
     expect(states(asked.body.run.steps, 1)).toMatchObject({ plan: 'done', build: 'done', tests: 'done', pull_request: 'done' })
-    expect(states(asked.body.run.steps, 2)).toEqual({ build: 'waits', check: 'not_possible', tests: 'waits', try: 'not_possible', pull_request: 'waits' })
+    expect(states(asked.body.run.steps, 2)).toEqual({ build: 'waits', check: 'not_possible', tests: 'waits', try: 'waits', pull_request: 'waits' })
 
     await h.jobs(DISPATCH_JOB, run.id)
     expect(h.starts.at(-1)).toMatchObject({ steps: true, change: { round: 2, text: 'The mail should name the order.', askedBy: expect.any(String) }, input: { item: { runId: run.id } } })

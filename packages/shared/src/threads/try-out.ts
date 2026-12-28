@@ -433,17 +433,17 @@ export function plainForMarkdown(text: string): string {
     .replace(/@(?=\w)/g, '@\u200b')
 }
 
-/** What the first lines of the pull request say about the try. Markdown, with markers so that they can be replaced. */
-export function tryOutLines(tryOut: Pick<TryOut, 'state' | 'why' | 'lines' | 'phone' | 'kind'>, outdated = false): string {
+/** What the first lines of the pull request say about the try. Markdown, with markers so that they can be replaced. `names`: how many of the lines that do not hold are named. */
+export function tryOutLines(tryOut: Pick<TryOut, 'state' | 'why' | 'lines' | 'phone' | 'kind'>, outdated = false, names = 6): string {
   const { total, held, notHeld, notTried } = countTry(tryOut.lines)
   const say = (): string[] => {
     if (tryOut.state === 'not_started') return [`**Not tried out.** ${NOT_STARTED}${ended(plainForMarkdown(tryOut.why ?? 'nobody knows why'))} Only the tests ran.`]
     if (tryOut.state === 'not_tried' || held + notHeld === 0) return [`**Not tried out.** ${ended(plainForMarkdown(tryOut.why ?? tryOut.lines[0]?.sentence ?? 'Nobody could try it'))}`]
     const where = tryOut.kind === 'command' ? 'with commands' : tryOut.kind === 'api' ? 'with requests to the running application' : `in the running application${tryOut.phone ? ', also in the window of a phone' : ''}`
-    const lines = [`**Tried out** ${where}: ${held} of ${total} "Done when" ${total === 1 ? 'line' : 'lines'} ${held === 1 ? 'holds' : 'hold'}.`]
+    const lines = [`**Tried out** ${where}: ${held} of ${total} "Done when" ${total === 1 ? 'line' : 'lines'} ${held === 1 || total === 1 ? 'holds' : 'hold'}.`]
     if (outdated) lines.push('Files were changed after it was tried out.')
-    const named = tryOut.lines.filter(line => line.result !== 'holds').slice(0, 6)
-    if (notHeld + notTried > 0) lines.push('', ...named.map(line => `- ${line.result === 'does_not_hold' ? '**Does not hold:**' : 'Not tried:'} ${plainForMarkdown(cut(line.text, 200))}: ${ended(plainForMarkdown(line.sentence))}`))
+    const named = tryOut.lines.filter(line => line.result !== 'holds').slice(0, names)
+    if (named.length > 0) lines.push('', ...named.map(line => `- ${line.result === 'does_not_hold' ? '**Does not hold:**' : 'Not tried:'} ${plainForMarkdown(cut(line.text, 200))}: ${ended(plainForMarkdown(line.sentence))}`))
     return lines
   }
   return [TRY_LINES_BEGIN, ...say(), TRY_LINES_END].join('\n')

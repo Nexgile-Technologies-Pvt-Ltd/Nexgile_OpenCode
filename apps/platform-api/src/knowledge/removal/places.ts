@@ -138,7 +138,7 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'work_item',
-    tables: ['work_items', 'work_item_comments', 'spec_work_item_shared_chats', 'work_item_events', 'work_item_runs', 'work_item_run_steps', 'work_item_run_changes', 'work_item_status_proposals', 'work_item_context_links'],
+    tables: ['work_items', 'work_item_comments', 'spec_work_item_shared_chats', 'work_item_events', 'work_item_runs', 'work_item_run_steps', 'work_item_run_tries', 'work_item_run_changes', 'work_item_status_proposals', 'work_item_context_links'],
     rows: 50,
     read: (tx, after, limit) => tx.named('knowledge.places.work_items')<ScanRow>`
       select w.id::text as id, w.id::text as object, w.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(w.title, w.purpose, w.acceptance, w.out_of_scope, w.blocked_reason,
@@ -149,6 +149,7 @@ export const SCANS: readonly Scan[] = [
           (select jsonb_agg(p.evidence) from work_item_status_proposals p where p.org_id = w.org_id and p.work_item_id = w.id),
           (select jsonb_agg(jsonb_build_array(r.task_title, r.task_prompt, r.story_title,
             (select jsonb_agg(t.summary) from work_item_run_steps t where t.org_id = r.org_id and t.run_id = r.id),
+            (select jsonb_agg(jsonb_build_array(y.why, y.lines, y.extras)) from work_item_run_tries y where y.org_id = r.org_id and y.run_id = r.id),
             (select jsonb_agg(h.text) from work_item_run_changes h where h.org_id = r.org_id and h.run_id = r.id))) from work_item_runs r where r.org_id = w.org_id and r.work_item_id = w.id)) as old
       from work_items w where w.org_id = ${tx.orgId} and w.id > ${after}::uuid order by w.id limit ${limit}`,
   },

@@ -1552,6 +1552,9 @@
   "work_item_run_steps": {
     "optional": true
   },
+  "work_item_run_tries": {
+    "optional": true
+  },
   "work_item_runs": {
     "optional": true
   },

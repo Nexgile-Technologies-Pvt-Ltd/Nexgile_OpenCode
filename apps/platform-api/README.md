@@ -3388,6 +3388,11 @@ per run. How it works for people: [docs/specs/run-in-cloud.md](../../docs/specs/
   believes them only where the platform cannot look itself (`believed`: a pull request is done when the run's is known);
   `closeSteps` settles them when the run ends; `shownSteps` is what the API answers. `askForChange` queues the run again
   with the next round, under the same locks and limits as a new run.
+- `tries.ts`, `asked.ts`, `pull-requests.ts` (CWK-4): how a run's change was tried out in the running application. `applyRunTry` keeps the
+  runner's `work_item_thread.tried`, the last one of each round (`work_item_run_tries`). Once the step "Tries it out" ended, the job
+  `handoff.tried` stores the results as a test run of the branch, for the lines that a test case checks (`recordTry`), and writes the first
+  lines of the pull request at whichever Git host it is (`tellPullRequest`), each once. `askedOf` is the one place that says which
+  lines a run was asked for, and what each of them is of.
 - `start-cloud-task.ts`: `startCloudTask` for SAG-04's automations, as the person the automation runs as (`runAs`):
   with `workItemId`, `createCloudRun` with `source: 'automation'`; without, `createCloudTaskRun`, a run with no item
   whose thread's task is the prompt (title: its first line; `task_prompt` is set to null once the run is running or

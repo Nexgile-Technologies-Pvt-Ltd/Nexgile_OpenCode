@@ -2925,8 +2925,10 @@ async function aCloudRun(ctx: TwoOrgContext): Promise<{ id: string; key: string;
   const did = `a-secret-summary-${n}`
   await ctx.world.t.admin`update work_item_runs set round = 2 where id = ${id}`
   await ctx.world.t.admin`insert into work_item_run_steps (org_id, run_id, round, step, state, summary) values (${ctx.orgA.id}, ${id}, 1, 'build', 'done', ${did}), (${ctx.orgA.id}, ${id}, 2, 'build', 'running', null)`
+  const saw = `a-secret-sentence-${n}`
+  await ctx.world.t.admin`insert into work_item_run_tries (org_id, run_id, round, time, state, kind, lines, tried_at) values (${ctx.orgA.id}, ${id}, 1, 1, 'tried', 'web', ${[{ line: 1, text: 'It works', result: 'holds', sentence: saw }]}::jsonb, ${now})`
   await ctx.world.t.admin`insert into work_item_run_changes (org_id, run_id, round, text, asked_by, created_at) values (${ctx.orgA.id}, ${id}, 2, ${asked}, ${ctx.members.A.owner.userId}, ${now})`
-  return { id, key: i.key, workspaceId: ws.id, repoId: ws.repoId, ids: [...i.ids, id, ws.id, ws.name, ws.fullName, threadId, asked, did] }
+  return { id, key: i.key, workspaceId: ws.id, repoId: ws.repoId, ids: [...i.ids, id, ws.id, ws.name, ws.fullName, threadId, asked, did, saw] }
 }
 
 /** A fixture of a route that names A's cloud run (or its item) in its path. */

@@ -298,7 +298,7 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
 
   async readPullRequest(_repo: RepoRef, number: number): Promise<PullRequestState | null> {
     const pr = await this.pullRequest(number)
-    return pr && { state: pr.state, branch: pr.sourceBranch, headSha: await this.headOf(pr), mergeCommitSha: pr.mergeCommit === null ? null : (wholeSha(pr.mergeCommit) ?? (await this.commitNamed(pr.mergeCommit))) }
+    return pr && { state: pr.state, branch: pr.sourceBranch, headSha: await this.headOf(pr), mergeCommitSha: pr.mergeCommit === null ? null : (wholeSha(pr.mergeCommit) ?? (await this.commitNamed(pr.mergeCommit))), body: pr.description }
   }
 
   async pullRequestsOf(_repo: RepoRef, commitSha: string, max: number): Promise<HostChangeText[]> {

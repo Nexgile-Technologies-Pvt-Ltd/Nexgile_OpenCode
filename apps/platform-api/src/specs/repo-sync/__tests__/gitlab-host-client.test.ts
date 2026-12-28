@@ -267,7 +267,7 @@ describe('the merge request', () => {
     expect(await s.client.openPullRequest(REF, { head: branch, base: 'main', title: 'again', body })).toEqual(mr)
     await s.client.updatePullRequestBody(REF, 1, `${body}\nUpdated.`)
     expect(gitlab.mergeRequest(s.projectId, 1).description).toBe(`${body}\nUpdated.`)
-    expect(await s.client.readPullRequest(REF, 1)).toEqual({ state: 'open', branch, headSha: gitlab.projects.get(s.projectId)!.branches[branch]!, mergeCommitSha: null })
+    expect(await s.client.readPullRequest(REF, 1)).toEqual({ state: 'open', branch, headSha: gitlab.projects.get(s.projectId)!.branches[branch]!, mergeCommitSha: null, body: `${body}\nUpdated.` })
     expect(await s.client.readPullRequest(REF, 99)).toBeNull()
   })
 
@@ -280,7 +280,7 @@ describe('the merge request', () => {
     await s.client.openPullRequest(REF, { head: branch, base: 'main', title: 't', body: 'b' })
     const merged = await fetch(`http://127.0.0.1:${gitlab.port}/api/v4/projects/${s.projectId}/merge_requests/1/merge`, { method: 'PUT', headers: { 'private-token': s.token, 'content-type': 'application/json' }, body: '{}' })
     expect(merged.status).toBe(200)
-    const end = { state: 'merged' as const, branch, headSha: last, mergeCommitSha: s.head() }
+    const end = { state: 'merged' as const, branch, headSha: last, mergeCommitSha: s.head(), body: 'b' }
     expect(await s.client.readPullRequest(REF, 1)).toEqual(end)
     // what comes to the branch later was not merged
     await s.client.createCommit(REF, { parentSha: last, baseTreeSha: last, files: [{ path: '.nexgile/specs/login/tasks.md', content: '- [ ] 3.\n' }], message: 'm', branch, roots: ROOTS })

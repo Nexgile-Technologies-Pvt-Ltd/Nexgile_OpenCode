@@ -100,7 +100,7 @@ service keeps them in `work_item_run_steps` (`apps/platform-api/src/handoff/step
 | Build | The builder writes the code, on a branch of its own. | A file on the branch is not as it was. |
 | Second agent checks | An agent that did not build it looks at the work. | Not there yet: no run shows this step. |
 | Tests | The builder runs the tests that the change can break, also its new ones. | The last tests that ran all pass, and no file was changed after them. |
-| Tries it out | An agent uses the application as a person would. | Not there yet: no run shows this step. |
+| Tries it out | The application is started with the change in it, and an agent that does not know the change uses it as a person would ([how it is started](#how-your-application-is-started)). | A "Done when" line holds, none does not, and no file was changed after it. |
 | Pull request | It is opened, or gets the new commits. | Specs knows the pull request, and it holds the last commit. |
 
 **The agent's word is not enough.** It says when a step is over, but what can be counted is counted: the files and lines of the branch, the
@@ -120,6 +120,10 @@ A step that cannot be done says why, and the run goes on with the next one:
 | The Git host did not take the branch. | The push was refused: a rule of the repository, or the right to push is missing. |
 | No pull request was opened. / Nobody asked for a pull request. | The work is on its branch. |
 | The last changes are not in the pull request. | Commits, or files without a commit, are left in the workspace. |
+| The application could not be started: … | It ended or did not answer in time, or nobody has said how it starts. The run goes on with its tests alone, and the pull request says so in its first lines. |
+| Nobody could try it out. | There was no AI for it, the browser stopped, or no line could be tried. Each line says why. |
+| 1 of 3 lines does not hold. | It went back to the builder twice, and still does not hold. |
+| Files were changed after it was tried out. | What was seen may not be true any more. |
 
 - **In the item** the box **Cowork builds this** has one bar for each step, one line on what goes on now ("Now: 14 of 22 tests pass"), how
   long the agents worked and what it cost of what it may ("18 minutes, $1.40 of $5"), **Watch** and **Stop**. A step is on the screen
@@ -130,6 +134,62 @@ A step that cannot be done says why, and the run goes on with the next one:
 - A run that was made before there were steps, one that only reads, and one of a workspace whose program is older than the steps
   have the panel below.
 - An organisation can have the steps turned off (the kill switch `specs.run_steps`).
+
+### How your application is started
+
+Before the pull request is opened, the change is tried out in the running application, in the run's own workspace. Nothing of it reaches your
+production system. Another agent does it: it gets the "Done when" lines, the address of the application, its test accounts and where to
+look. It gets neither the change nor what the builder said about it, so it finds out what is true like somebody who opens the application.
+
+How it starts is taken from the first of these that says it:
+
+1. the **run command** of the workspace's workstream (its settings, **Environment**);
+2. the file `.nexgile/start.json` in the repository;
+3. what the builder read in your README. It then adds `.nexgile/start.json` to its change, once for a project: whoever merges the
+   pull request agrees to it, and the next run needs nobody to look for it;
+4. what the files of the repository say, such as the script `dev` in `package.json`.
+
+An example of `.nexgile/start.json`:
+
+```json
+{
+  "setup": "npm run db:reset && npm run db:seed",
+  "start": "npm run dev",
+  "path": "/shop",
+  "ready": "/health",
+  "waitSeconds": 300,
+  "sites": ["fonts.example.com"]
+}
+```
+
+| Field | What it says |
+|---|---|
+| `start` | The command that starts everything the application needs, and keeps running. Needed, unless `kind` is `command`. |
+| `setup` | What runs before it, in the same shell: a database, made-up data. |
+| `kind` | `web` (pages in a browser, the usual one), `api` (it answers requests and shows no pages) or `command` (a library, a command line, a job: nothing is started). |
+| `port` | The port it listens on, when it does not take the one in the variable `PORT`. |
+| `path` | Where a user begins, `/` when nothing is said. |
+| `ready` | What answers once it is ready, when that is another address. |
+| `waitSeconds` | How long it may take to answer: 180 seconds when nothing is said, at most 900. |
+| `sites` | Addresses outside the workspace that it needs. |
+
+- **Each line gets a result**: it holds, it does not hold, or it could not be tried, with one sentence and the second of the recording at which
+  it was tried. The agent also looks at it in the window of a phone, and does one or two things that a user would do wrong.
+- **What does not hold goes back to the builder**, at most twice in a round. It repairs the cause, runs the tests again, and all of it is tried
+  once more.
+- **Without pages** the agent sends requests, or runs the command as somebody would who installed it, and says so.
+- **The pull request** says in its first lines how it was tried out, what does not hold, or why nobody could try it. A later round
+  takes their place. The rest of the description stays as it is.
+- **Test cases**: when a [test case](tests.md) checks one of the lines, the result is also a run of that test case, with the branch as its
+  environment, made for the person who started the run. A case passes when all of its lines hold. A line that could not be tried says
+  nothing of its case.
+- **Test accounts** are those of the environment of the kind `local` in [`.nexgile/browser.json`](test-accounts-file.md). A password `seed` or `generate` is made anew
+  each time; the application gets it as a variable, the agent types it by its name. No password is in a text, a picture or a recording.
+- **Addresses outside the workspace are refused**, for the browser of this agent. Those under `sites` are open once they are in the branch the work
+  started from: a run cannot open an address for itself. Hosts of an environment of the kind `production` are always refused.
+- It uses made-up data only. When the application needs a database, start it in `setup` or `start`. The application itself reaches what the
+  commands of its workspace reach, and no more.
+- A round starts the application at most 8 times, and each try takes at most 15 minutes. The application is stopped after each.
 
 ### Ask for a change
 

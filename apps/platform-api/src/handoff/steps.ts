@@ -3,11 +3,12 @@
  *
  * - `makeSteps` writes the rows of a round when a run is made (while `specs.run_steps` is on) or a person asks for a change. A
  *   step that does not exist here yet (`STEPS_TO_COME`) says so and is not shown; a run that opens no pull request says that too.
- *   A later round has no plan: the change is what is asked.
+ *   A later round has no plan: the change is what is asked. A workspace that does not do a step reports none of that name, and the step
+ *   is not shown either: one without a browser, or whose program is older, does not try the application out (tries.ts).
  * - `applyRunSteps` takes the runner's report (`work_item_thread.steps`), for a run of the workspace of the runner's own
  *   credential and the round it is in. The runner counts files and tests itself; `believed` looks again at what a step must have to
  *   be done, so a report that only says so does not make it so: files that changed, tests that all passed, two readers that
- *   answered, and a pull request that this run has. A pull request the runner found a moment before its change arrives makes the step wait
+ *   answered, "Done when" lines that hold in the running application (and none that the last try found not to), and a pull request that this run has. A pull request the runner found a moment before its change arrives makes the step wait
  *   for it (`awaits_pull_request`), and `pullRequestCame` finishes the step.
  * - The plan is a comment on the item, once (`posted_at`).
  * - A run that was stopped or failed keeps its steps as they were then; what was at work is `stopped` or `failed` (`closeSteps`), and later reports
@@ -21,16 +22,20 @@ import type { WorkItemThreadStepsData } from '@nexgile/platform-client/internal'
 import { workItemSyncText } from '@nexgile/shared/threads/work-items'
 import type { z } from 'zod'
 import { ApiError } from '../http/errors.ts'
+import { textArray } from '../specs/work-items/rules.ts'
 import { addComment } from '../specs/work-items/service.ts'
 import type { HandoffEnv } from './service.ts'
 import { secondsUntil } from './steps-shown.ts'
-import { isFinal, isUuid, readRun, runActor, stepsOfRound, type RunRow, type StepRow } from './store.ts'
+import { isFinal, isUuid, readRun, runActor, stepsOfRound, tryOfRound, type RunRow, type StepRow } from './store.ts'
 
 export type RunStepsInput = z.infer<typeof WorkItemThreadStepsData>
 export type RunStepsResult = 'applied' | 'unknown_run' | 'wrong_workspace' | 'duplicate' | 'no_steps'
 
-/** Steps that nothing does here yet (CWK-3: a second agent checks; CWK-4: it is tried out in the running application). */
-export const STEPS_TO_COME: ReadonlySet<CloudRunStepName> = new Set<CloudRunStepName>(['check', 'try'])
+/** Steps that nothing does here yet (CWK-3: a second agent checks). */
+export const STEPS_TO_COME: ReadonlySet<CloudRunStepName> = new Set<CloudRunStepName>(['check'])
+
+/** Steps that some workspaces do not do. */
+const WHERE_IT_CAN = ['check', 'try'] as const satisfies readonly CloudRunStepName[]
 
 /** The rows of a round, as they are before anything worked. */
 export async function makeSteps(tx: OrgTx, run: { id: string; openPullRequest: boolean }, round: number, at: Date): Promise<void> {
@@ -54,7 +59,7 @@ interface Told {
 }
 
 /** What a step that is said to be done is: done only with what shows it. */
-export function believed(step: CloudRunStepName, told: Told, numbers: CloudRunStepNumbers, run: Pick<RunRow, 'prUrl'>): Told {
+export function believed(step: CloudRunStepName, told: Told, numbers: CloudRunStepNumbers, run: Pick<RunRow, 'prUrl' | 'round' | 'tries'>): Told {
   if (told.state !== 'done') return told
   switch (step) {
     case 'plan':
@@ -64,6 +69,9 @@ export function believed(step: CloudRunStepName, told: Told, numbers: CloudRunSt
     case 'tests':
       if (!numbers.total) return { state: 'not_possible', reason: 'no_tests' }
       return (numbers.failed ?? 0) === 0 && (numbers.passed ?? 0) + (numbers.skipped ?? 0) === numbers.total && (numbers.passed ?? 0) > 0 ? told : { state: 'failed', reason: 'tests_failed' }
+    case 'try':
+      if (tryOfRound(run)?.lines.some((line) => line.result === 'does_not_hold')) return { state: 'failed', reason: 'does_not_hold' }
+      return (numbers.held ?? 0) > 0 ? told : { state: 'not_possible', reason: 'not_tried' }
     case 'pull_request':
       return run.prUrl ? told : { state: 'running', reason: 'awaits_pull_request' }
     default:
@@ -114,7 +122,7 @@ export async function applyRunSteps(env: HandoffEnv, tx: OrgTx, workspaceId: str
   const rows = new Map(stepsOfRound(run).map((row) => [row.step, row]))
   for (const told of input.steps) {
     const row = rows.get(told.step)
-    if (!row || row.reason === 'not_set_up' || row.reason === 'not_wanted') continue
+    if (!row || STEPS_TO_COME.has(told.step) || row.reason === 'not_wanted') continue
     const numbers = CloudRunStepNumbers.parse({ ...row.numbers, ...told.numbers })
     const is = closed ? { state: row.state, reason: row.reason } : believed(told.step, { state: told.state, reason: reasonOf(told.reason) }, numbers, run)
     const works = is.state === 'running'
@@ -132,6 +140,9 @@ export async function applyRunSteps(env: HandoffEnv, tx: OrgTx, workspaceId: str
       await tx.named('handoff.steps.posted')`update work_item_run_steps set posted_at = ${now} where org_id = ${tx.orgId} and run_id = ${run.id} and round = ${run.round} and step = 'plan'`
     }
   }
+  await tx.named('handoff.steps.not_here')`
+    update work_item_run_steps set state = 'not_possible', reason = 'not_set_up', updated_at = ${now}
+    where org_id = ${tx.orgId} and run_id = ${run.id} and round = ${run.round} and state = 'waits' and step = any(${textArray(WHERE_IT_CAN.filter((name) => !input.steps.some((told) => told.step === name)))}::text[])`
   // the thread's own change brings it too; whichever comes last knows more
   await tx.named('handoff.steps.reported')`
     update work_item_runs set steps_at = ${at}, spent_usd = greatest(coalesce(spent_usd, 0), ${usd4(input.spentUsd)}::numeric), updated_at = ${now} where id = ${run.id} and org_id = ${tx.orgId}`
