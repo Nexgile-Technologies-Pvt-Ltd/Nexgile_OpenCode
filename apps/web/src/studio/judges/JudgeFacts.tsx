@@ -1,0 +1,65 @@
+/** A judge to read: one that comes with the program, an older version, and any judge for whoever may not change it (QUA-1). */
+import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { judgeOf, judgeText, JUDGE_ROLE, type AnyJudge } from '@nexgile/agent-spec/judges'
+import { JudgeSchema, rangeOfScale, type JudgeScale, type Json } from '@nexgile/agent-spec/schema'
+import { formatList, formatNumber } from '../../format'
+import { judgeCheck } from '../changes/values'
+import { goodFromWords, kindOfScale, resultWords } from './words'
+
+/** What a file of the service says. It was read by the format there, so null is a file of a newer version. */
+export function readFile(file: Record<string, unknown>): AnyJudge | null {
+  const { data } = JudgeSchema.safeParse(file)
+  return data ? judgeOf(data) : null
+}
+
+function Fact({ title, children, name }: { title: string; children: ReactNode; name: string }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5" data-judge-fact={name}>
+      <dt className="text-label-sm font-medium text-secondary">{title}</dt>
+      <dd dir="auto" className="min-w-0 whitespace-pre-line wrap-anywhere">{children}</dd>
+    </div>
+  )
+}
+
+const LINES = 'flex min-w-0 list-decimal flex-col gap-1 ps-6 marker:text-secondary'
+
+export function Scale({ scale }: { scale: JudgeScale }) {
+  const { t } = useTranslation()
+  if (typeof scale === 'string') return t(scale === 'yes_no' ? 'studio.judges.form.scales.yesNo' : 'studio.judges.form.scales.percent')
+  const texts = 'points' in scale ? judgeText(scale) : scale.levels
+  return (
+    <>
+      {'points' in scale && <span className="block">{t('studio.judges.form.scales.pointsOf', { count: texts.length, number: formatNumber(texts.length) })}</span>}
+      <ol className={LINES}>{texts.map((text, index) => <li key={index} dir="auto" className="wrap-anywhere">{text}</li>)}</ol>
+    </>
+  )
+}
+
+export function JudgeFacts({ judge }: { judge: AnyJudge }) {
+  const { t } = useTranslation()
+  if (judge.kind === 'program') return <dl className="flex min-w-0 flex-col gap-3"><Fact name="check" title={t('studio.judges.form.program')}>{judgeCheck(judge.check as unknown as Json, { t, titles: new Map() })}</Fact></dl>
+  const { question, scale, goodFrom, role, judges, mayBeWriter, sees, examples } = judge
+  return (
+    <dl className="flex min-w-0 flex-col gap-3">
+      <Fact name="question" title={t('studio.judges.form.question')}>{question}</Fact>
+      <Fact name="scale" title={t('studio.judges.form.scale')}><Scale scale={scale} /></Fact>
+      <Fact name="good-from" title={t('studio.judges.form.goodFrom')}>{goodFromWords(t, { kind: kindOfScale(scale), ...rangeOfScale(scale), goodFrom })}</Fact>
+      <Fact name="model" title={t('studio.judges.form.model')}>{t(mayBeWriter ? 'studio.judges.form.roleAny' : 'studio.judges.form.role', { role: role || JUDGE_ROLE })}</Fact>
+      <Fact name="many" title={t('studio.judges.form.howOften')}>{t(judges === 2 ? 'studio.judges.form.two' : 'studio.judges.form.one')}</Fact>
+      <Fact name="sees" title={t('studio.judges.form.sees')}>{sees.length === 0 ? t('studio.judges.sees.nothing') : formatList(sees.map((one) => t(`studio.judges.sees.${one}`)))}</Fact>
+      {examples.length > 0 && (
+        <Fact name="examples" title={t('studio.judges.form.examples')}>
+          <ul role="list" className="flex min-w-0 flex-col gap-2">
+            {examples.map(({ answer, result, because }, index) => (
+              <li key={index} className="min-w-0 rounded-md bg-sunken px-3 py-2">
+                <p dir="auto" className="whitespace-pre-line wrap-anywhere">{answer}</p>
+                <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{because ? t('studio.judges.exampleBecause', { result: resultWords(t, { kind: kindOfScale(scale) }, result), because }) : t('studio.judges.exampleAlone', { result: resultWords(t, { kind: kindOfScale(scale) }, result) })}</p>
+              </li>
+            ))}
+          </ul>
+        </Fact>
+      )}
+    </dl>
+  )
+}

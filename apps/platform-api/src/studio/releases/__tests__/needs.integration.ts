@@ -1,6 +1,7 @@
 /** What a release needs (STU-8), one condition after the other on a project where nothing else is missing, and the reports of its tests. Run by `bun run test:platform studio/releases/__tests__/needs`. */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { STUDIO_RELEASE_LIMITS as L, StudioSittingList, StudioTestReport, type StudioFileInput, type StudioReleaseNeedCode } from '@nexgile/platform-client'
+import type { JudgeResult } from '@nexgile/agent-spec/judges'
 import type { PackageTest } from '@nexgile/agent-spec/schema'
 import { withDecisions, writeReport } from '@nexgile/agent-spec/test-report'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
@@ -311,6 +312,24 @@ describe('a test report', () => {
     expect([late.status, late.body.error.code]).toEqual([401, 'reauth_required'])
     for (const who of ['owner', 'admin'] as const) A[who] = await r.fresh(A[who])
     expect((await allow(A.owner, {}, next.id)).status).toBe(201)
+  })
+
+  test('what the judges said: how many were good, the average and the cost of each judge, and the reason of each bad answer', async () => {
+    const id = await r.approved()
+    expect(await r.addReport(id)).toMatchObject({ judges: [], notGood: [] })
+    const complete = (result: number | null, reason: string): JudgeResult => ({ judge: 'complete', title: 'Letter is <b>complete</b>', version: 2, result, least: 0, most: 4, goodFrom: 3, good: result === null ? null : result >= 3, reason, asked: 2, costUsd: '0.002' })
+    const short: JudgeResult = { judge: null, title: 'At most 100 words', version: null, result: 1, least: 0, most: 1, goodFrom: 1, good: true, reason: 'It has 12 words.', asked: 0, costUsd: '0' }
+    const locked = await r.lockedCases(id)
+    const { judges, notGood, counts } = await r.addReport(id, { locked, judges: [[complete(4, 'All is there.'), short], [complete(1, 'The amount is missing.'), short], [complete(null, 'The judge gave no result.'), short]] })
+    const open = counts.cases - counts.locked
+    expect([open, counts.locked]).toEqual([2, 2])
+    expect(judges).toEqual([
+      { title: 'Letter is <b>complete</b>', version: 2, least: 0, most: 4, judged: 2 * open, good: open, none: open, average: 2.5, asksModel: true, costUsd: '0.012000' },
+      { title: 'At most 100 words', version: null, least: 0, most: 1, judged: 3 * open, good: 3 * open, none: 0, average: 1, asksModel: false, costUsd: '0.000000' },
+    ])
+    // the lowest first, and what nobody could judge last; of a locked case nothing
+    expect(notGood.map(({ result, reason }) => [result, reason])).toEqual([...Array(open).fill([1, 'The amount is missing.']), ...Array(open).fill([null, 'The judge gave no result.'])])
+    for (const one of notGood) expect(locked.map((test) => test.id)).not.toContain(one.caseId)
   })
 
   test('of a team: the report compares it with one agent alone, and a team that is not better needs a reason', async () => {

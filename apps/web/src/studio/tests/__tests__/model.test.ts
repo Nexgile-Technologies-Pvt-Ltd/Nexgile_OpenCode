@@ -14,19 +14,32 @@ setupI18n()
 const { t } = i18n
 
 describe('the address', () => {
+  const NO_JUDGE = { judge: null, file: null, isProject: false }
+  const search = (place: Parameters<typeof queryOf>[0]) => `?${new URLSearchParams(Object.entries(queryOf(place)).filter((one): one is [string, string] => one[1] !== null))}`
   test('names the set, a page of it and a list, and comes back the same', () => {
-    const search = (place: Parameters<typeof queryOf>[0]) => `?${new URLSearchParams(Object.entries(queryOf(place)).filter((one): one is [string, string] => one[1] !== null))}`
     for (const place of [
       { set: null, page: null, list: null, search: '' }, { set: null, page: 'new' as const, list: null, search: '' }, { set: SET, page: 'file' as const, list: null, search: '' }, { set: SET, page: 'edit' as const, list: null, search: '' },
       ...CASE_LISTS.flatMap((list) => ['', '1,200.00 “paid” & more'].map((search) => ({ set: SET, page: null, list, search }))),
     ]) {
-      expect(placeOf(search(place))).toEqual(place)
+      expect(placeOf(search(place))).toEqual({ ...place, ...NO_JUDGE })
+    }
+  })
+  test('names a judge: its number, its name, or that a new one is made, of the library or of the project', () => {
+    for (const judge of [{ judge: null }, { judge: SET }, { judge: 'follows-instructions' }, { judge: 'new' }, { judge: 'program' }, { file: 'our-letter' }]) {
+      for (const isProject of [false, true]) {
+        const place = { ...NO_JUDGE, set: null, page: 'judges' as const, list: null, search: '', ...judge, isProject }
+        expect(placeOf(search(place))).toEqual(place)
+      }
     }
   })
   test('what it cannot say is left out', () => {
-    const nothing = { set: null, page: null, list: null, search: '' }
-    for (const search of ['', '?set=../secret', '?set=', '?page=file', '?page=edit', '?cases=open', '?search=paid', '?page=__proto__', '?set=toString&cases=constructor']) expect(placeOf(search), search).toEqual(nothing)
-    expect(placeOf(`?set=${SET.toUpperCase()}&page=new&cases=all`)).toEqual({ set: SET, page: null, list: null, search: '' })
+    const nothing = { set: null, page: null, list: null, search: '', ...NO_JUDGE }
+    for (const search of ['', '?set=../secret', '?set=', '?page=file', '?page=edit', '?cases=open', '?search=paid', '?page=__proto__', '?set=toString&cases=constructor', '?judge=new', '?file=letter', '?of=project']) expect(placeOf(search), search).toEqual(nothing)
+    expect(placeOf(`?set=${SET.toUpperCase()}&page=new&cases=all`)).toEqual({ ...nothing, set: SET })
+    expect(placeOf(`?set=${SET}&page=judges&judge=new&of=project`)).toEqual({ ...nothing, set: SET })
+    expect(placeOf('?page=judges&judge=../x&file=A%20b&of=all')).toEqual({ ...nothing, page: 'judges' })
+    // one of them is open, and not both
+    expect(placeOf('?page=judges&judge=one&file=two')).toEqual({ ...nothing, page: 'judges', judge: 'one' })
     expect(placeOf(`?set=${SET}&search=${'x'.repeat(300)}`).search).toHaveLength(200)
   })
   test('a case stands in the list of its state, and a locked one among the locked ones', () => {

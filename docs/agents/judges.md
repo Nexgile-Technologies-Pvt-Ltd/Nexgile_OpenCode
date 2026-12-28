@@ -157,7 +157,7 @@ The test then **could not run**: nobody counts it as 0 points, and nobody as pas
 
 ## What it costs
 
-Before the first test runs, the command says what judging is going to cost:
+Before the first test runs, the command says what judging is going to cost, as Studio does before somebody starts the tests of a version:
 
 ```
 Models judge the answers: 450 judgements, for about $0.42, as the last time.
@@ -171,7 +171,8 @@ The first time it is worked out from the length of the words, because nobody kno
 ## In the test report
 
 Each run holds what each judge said: its result, from which result on it is good, its reason, and the cost. The text of the report has one line for each judge: how
-many answers were good, and how many points they got on average. Of a [locked case](test-report.md#locked-cases) nothing stands there, because the name of a judge says what the case is about.
+many answers were good, and how many points they got on average. Studio shows the same table with the report of a version, below **Releases**, with the reason of each answer that was not good
+enough, and says what judging is going to cost beside the button that starts the tests. Of a [locked case](test-report.md#locked-cases) nothing stands there, because the name of a judge says what the case is about.
 
 A judge whose question changed makes another test set, so the tests run again before a release. Both versions of a [comparison](compare-versions.md) are judged by the judges of the new one.
 
@@ -200,7 +201,7 @@ judge in the list, with the version it was measured with. Below 20 marked answer
 
 **Where they differ, look at both.** Often the question is not clear enough, and an example helps. Sometimes the mark is wrong. Another version of the judge has to be measured anew.
 
-With **Ask ten times** the same answers are judged ten times. Studio then shows which ones do not get the same result each time: two judges (`judges: 2`) or points in place of levels make them steadier.
+With **Ask 10 times** the same answers are judged ten times. Studio then says how many of them got the same result at least nine times: two judges (`judges: 2`) or points in place of levels make them steadier.
 
 The ready judges come with 100 answers and their marks, so you can measure with your model before you have answers of your own. The one who wrote these answers marked them too: they show whether a model
 understands the question, and your own answers show whether it judges as your people do.

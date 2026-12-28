@@ -9,6 +9,7 @@ import { useOnce } from '../once'
 import { dollars } from '../runtimes/runtime-words'
 import { FIELD, LABEL, Refused, SUMMARY, useStep, WordsField } from './parts'
 import { useUnsentText } from '../unsent'
+import { ReportJudges } from './ReportJudges'
 import { nameOr, percentWords, timeWords } from './words'
 
 const OUTCOMES = {
@@ -26,7 +27,7 @@ const DAY_MS = 86_400_000
 const dayAfter = (days: number): string => new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10)
 
 /** `fix`: what helps with the cases that did not pass. It stands beside them. */
-export function Report({ report, onAllow, fix }: { report: StudioTestReport; fix?: ReactNode; onAllow: ((rule: StudioTestRule, words: string, until: string, idempotencyKey: string) => Promise<void>) | null }) {
+export function Report({ orgId, report, onAllow, fix }: { orgId: string; report: StudioTestReport; fix?: ReactNode; onAllow: ((rule: StudioTestRule, words: string, until: string, idempotencyKey: string) => Promise<void>) | null }) {
   const { t } = useTranslation()
   const { rules, counts, models, reserves, comparedWith, exceptions, notPassed, countsDays, ageDays } = report
   const days = [countsDays.report, countsDays.organization].filter((one) => one !== null).sort((a, b) => a - b)[0]
@@ -57,6 +58,7 @@ export function Report({ report, onAllow, fix }: { report: StudioTestReport; fix
         })}
       </ul>
       {report.oneAgent?.numbers && <TeamAndOne {...report.oneAgent.numbers} />}
+      <ReportJudges orgId={orgId} report={report} />
       {comparedWith && <p dir="auto" className="text-label-sm text-secondary">{t('studio.releases.report.comparedWith', { version: comparedWith.version })}</p>}
       {counts.locked > 0 && <p className="text-label-sm text-secondary" data-report-locked={counts.locked}>{t('studio.releases.report.locked', { count: counts.locked, number: formatNumber(counts.locked) })}</p>}
       {reserves.length > 0 && <p dir="auto" className="text-label-sm wrap-anywhere">{formatList(reserves.map(({ name, passed }) => t(passed ? 'studio.releases.report.reservePassed' : 'studio.releases.report.reserveFailed', { name })))}</p>}
