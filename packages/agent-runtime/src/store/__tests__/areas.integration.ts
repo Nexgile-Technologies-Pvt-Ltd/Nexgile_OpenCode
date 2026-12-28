@@ -232,6 +232,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   getNewestSetting: { call: (tx) => store.getNewestSetting(tx, 'content'), answer: null },
   listSettingChanges: { call: (tx) => store.listSettingChanges(tx, {}), answer: [] },
   getSettingsNumberOfRun: { call: (tx, ids) => store.getSettingsNumberOfRun(tx, ids.runId), answer: null },
+  renewSettingsOfRun: { call: (tx, ids) => store.renewSettingsOfRun(tx, ids.runId), answer: undefined },
   addSettingProposal: { call: (tx) => store.addSettingProposal(tx, { ...SETTING, id: 'mine' }), answer: true },
   listSettingProposals: { call: (tx) => store.listSettingProposals(tx), answer: [] },
   getSettingProposal: { call: async (tx) => [await store.getSettingProposal(tx, { id: 'proposal-of-sales' }), await store.getSettingProposal(tx, { waitsFor: 'content' })], answer: [null, null] },
