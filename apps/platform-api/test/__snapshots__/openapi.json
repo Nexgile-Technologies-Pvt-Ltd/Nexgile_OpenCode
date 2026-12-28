@@ -63442,6 +63442,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/map/databases": {
       "get": {
         "operationId": "studio.tables.places",
+        "summary": "The test databases that a connected Runtime can ask, and the last work that you started.",
         "security": [
           {
             "bearerAuth": [
@@ -63761,6 +63762,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/map/databases/work": {
       "post": {
         "operationId": "studio.tables.ask",
+        "summary": "Let a Runtime look into a test database: which tables there are, a draft of what some mean, or whether entries of the map are still right.",
         "security": [
           {
             "bearerAuth": [
@@ -64264,6 +64266,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/map/databases/work/{workId}": {
       "get": {
         "operationId": "studio.tables.work",
+        "summary": "How far that work is, and what came out of it.",
         "security": [
           {
             "bearerAuth": [
@@ -64593,6 +64596,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/map/databases/work/{workId}/stop": {
       "post": {
         "operationId": "studio.tables.stop",
+        "summary": "Stop that work.",
         "security": [
           {
             "bearerAuth": [
@@ -66970,6 +66974,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/map/questions": {
       "get": {
         "operationId": "studio.tables.asked",
+        "summary": "The tables and the numbers of the map, with their columns.",
         "security": [
           {
             "bearerAuth": [

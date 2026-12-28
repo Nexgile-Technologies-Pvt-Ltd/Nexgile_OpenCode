@@ -44,7 +44,7 @@ Each epic of [the plan](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_
 | `qua` | Judges, marks and samples |
 | `obs` | What agents do and cost, and who hears of it |
 | `org` | Units, rights for each project, budgets |
-| `opn` | Interfaces for programs, pipelines and agents of other makers |
+| `opn` | Interfaces for programs, pipelines and agents of other makers: [tokens with rights](studio-for-programs.md), and [a package from a build server](build-server.md) |
 | `flw` | New steps, new starts, new ways to repair a flow, a project as a file, notes on the picture |
 | `sbx` | Code and a computer in a closed place |
 | `lib` | Finding, sharing and beginning |
