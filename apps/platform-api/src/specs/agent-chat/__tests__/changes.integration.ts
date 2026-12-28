@@ -285,6 +285,7 @@ describe('a chat\'s changes', () => {
     ])
     // the numbers of the box and what stands in the text are the same
     const reader = await connect(P.viewer, design)
+    await until(() => marksIn(reader, 'design').size > 0, 'the text with its marks')
     expect([...marksIn(reader, 'design').keys()]).toEqual([fourth.id])
     expect((await decide(P.editor, chatId, { decision: 'accept' })).body.documents.map((d: { decided: string[] }) => d.decided)).toEqual([[fourth.id]])
     expect(await box()).toEqual([
