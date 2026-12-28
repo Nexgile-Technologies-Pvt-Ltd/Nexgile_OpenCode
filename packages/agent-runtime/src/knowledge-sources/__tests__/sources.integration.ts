@@ -364,7 +364,8 @@ describe('when', () => {
     // nobody took the second one while the first one was at the same site
     await one.round(AREA, signal)
     const byHost = Map.groupBy(w.site.log, ({ host }) => host)
-    expect(Math.max(...byHost.get(`help.nordwind.test:${w.site.port}`)!.map(({ atOnce }) => atOnce))).toBeLessThanOrEqual(3)
+    expect(byHost.size).toBe(2)
+    for (const all of byHost.values()) expect(Math.max(...all.map(({ at }) => all.filter((other) => other.at <= at && at < other.endedAt).length))).toBeLessThanOrEqual(2)
     const views = await w.sources.list(AREA, OLGA, BASE)
     expect(views.map(({ last }) => last?.state)).toEqual(['done', 'done', 'done'])
     const [first, second] = [views.find(({ id }) => id === own.id)!, views.find(({ title }) => title === 'Guides')!]

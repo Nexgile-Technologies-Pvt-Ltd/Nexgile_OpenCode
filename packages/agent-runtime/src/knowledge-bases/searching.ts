@@ -22,6 +22,7 @@ import type { NotDrafted } from './drafts.ts'
 import { choose } from './for-decision.ts'
 import { actorOf, madeByOf } from './of-version.ts'
 import { saidOfPart } from './known.ts'
+import { addressOfPart } from './part-address.ts'
 import { type Asker, NO_READER, readerOf, rightsOf } from './rights.ts'
 import { settingsAnswer, settingsChanged } from './settings-version.ts'
 
@@ -44,6 +45,8 @@ export interface HowItSearches {
 
 export interface FoundInBase extends Pick<FoundPart, 'place' | 'text' | 'by' | 'inWords' | 'inMeaning' | 'likeness' | 'score'> {
   document: Pick<BaseDocumentRow, 'id' | 'name' | 'title'> & { address: string | null; version: string; /** When this version came. Null: the base does not keep it any more. */ at: Date | null }
+  /** Where a person reads it in the original. Null: nobody has said where that is. */
+  address: string | null
   /** The number of the part in its document. */
   number: number
   /** The names of others with the same text. */
@@ -266,6 +269,7 @@ function shownFor(question: string, marks: readonly Mark[], times: ReadonlyMap<n
     number, place, text, by, inWords, inMeaning, likeness, score, alsoIn: alsoIn.map(({ name }) => name),
     words: [...finder.countIn(wordsOf(`${of.title} ${place} ${text}`)).keys()].sort((a, b) => a - b).map((at) => words[at]!),
     is: saidOfPart(marks, { names: [of.name, ...alsoIn.map(({ name }) => name)], text }),
+    address: addressOfPart(of.about, place),
     document: { id: of.id, name: of.name, title: of.title, address: (of.about.address ?? null) as string | null, version: String(of.about.version), at: times.get(Number(of.about.version)) ?? null },
   })
 }

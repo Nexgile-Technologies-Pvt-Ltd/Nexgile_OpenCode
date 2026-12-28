@@ -25,6 +25,7 @@ import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { ModelTests } from '@nexgile/agent-runtime/models'
 import type { BaseSearching, KnowledgeBases, KnownQuestions, Measurements } from '@nexgile/agent-runtime/knowledge-bases'
+import type { KnowledgeSources } from '@nexgile/agent-runtime/knowledge-sources'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
@@ -198,6 +199,8 @@ export interface Runtime {
   /** Their questions whose answer is known, and how many of them find it. */
   readonly questionsOfBases: KnownQuestions
   readonly measurements: Measurements
+  /** The websites that they read again by themselves. */
+  readonly sourcesOfBases: KnowledgeSources
   /** The connection with Nexgile Studio. Null: the settings name none. */
   readonly studio: StudioLink | null
   /** What the units there say about the agents here. Undefined: this Runtime takes no rules (`studio.orders`). */

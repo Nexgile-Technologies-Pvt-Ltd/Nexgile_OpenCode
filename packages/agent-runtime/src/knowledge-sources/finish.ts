@@ -14,7 +14,10 @@ import { type Ended, noStartOf } from './website.ts'
 /** So many readings in a row came to no good end before the owner hears it: a site is down for a night. */
 export const TELL_AFTER = 2
 
-export const madeBySource = (id: string): MadeBy => ({ kind: 'system', id: `source:${id}` })
+const MARK = 'source:'
+export const madeBySource = (id: string): MadeBy => ({ kind: 'system', id: `${MARK}${id}` })
+/** The source that has made this. Null: it was somebody else. */
+export const sourceIn = ({ kind, id }: MadeBy): string | null => (kind === 'system' && id.startsWith(MARK) ? id.slice(MARK.length) : null)
 
 export interface Finished {
   state: 'done' | 'in_part' | 'failed'

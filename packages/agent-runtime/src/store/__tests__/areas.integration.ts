@@ -1061,6 +1061,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addSource: { call: (tx) => store.addSource(tx, { ...SITE, id: BASE_MESSAGE }, at), answer: 'refused' },
   getSource: { call: (tx) => store.getSource(tx, WEBSITE, { holds: true }), answer: null },
   listSources: { call: (tx) => store.listSources(tx, 'rules'), answer: [] },
+  titlesOfSources: { call: (tx) => store.titlesOfSources(tx, [WEBSITE]), answer: new Map() },
   setSource: { call: (tx) => store.setSource(tx, WEBSITE, { ...SITE, title: 'Mine' }, { isOtherContent: true }, at), answer: undefined },
   pauseSource: { call: (tx) => store.pauseSource(tx, WEBSITE, PERSON, null, at), answer: undefined },
   deleteSource: { call: (tx) => store.deleteSource(tx, WEBSITE), answer: undefined },
@@ -1376,6 +1377,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   giveFilesToRun: { call: (tx, ids) => store.giveFilesToRun(tx, [{ id: FILE.ready, field: 'invoice' }], ids), answer: false },
   findCameFile: { call: (tx, ids) => store.findCameFile(tx, { runId: ids.runId, ...CAME }), answer: null },
   listFilesOfRuns: { call: (tx, ids) => store.listFilesOfRuns(tx, [ids.runId]), answer: [] },
+  findCameFile: { call: (tx, { runId }) => store.findCameFile(tx, { runId, connection: 'mail', field: 'invoice', name: 'invoice.pdf', digest: 'a'.repeat(64) }), answer: null },
   listFilesBehind: { call: (tx, ids) => store.listFilesBehind(tx, ids.runId), answer: [] },
   listGivenFilesOfCase: { call: (tx, ids) => store.listGivenFilesOfCase(tx, ids.caseId), answer: [] },
   dropFile: { call: (tx) => store.dropFile(tx, FILE.ready), answer: false },
@@ -2064,7 +2066,7 @@ describe('no function reaches a row of another area', () => {
 
   test('the calls for websites are real too: in their own area each of them finds what it names', async () => {
     await t.store.inArea('sales', async (tx) => {
-      expect([(await store.getSource(tx, WEBSITE))?.title, (await store.listSources(tx, 'rules')).length, (await store.getSourceOfMessage(tx, SITE_MESSAGE))?.id, await store.basesOfConnection(tx, 'members')]).toEqual(['Help', 1, WEBSITE, ['rules']])
+      expect([(await store.getSource(tx, WEBSITE))?.title, (await store.listSources(tx, 'rules')).length, (await store.getSourceOfMessage(tx, SITE_MESSAGE))?.id, (await store.basesOfConnection(tx, 'members')).map(({ id }) => id)]).toEqual(['Help', 1, WEBSITE, ['rules']])
       expect([(await store.takeDueSources(tx, new Date('2030-01-01'))).length, (await store.listOtherTimeZones(tx, 'UTC')).length, (await store.getOpenReading(tx, WEBSITE))?.number, (await store.listReadings(tx, WEBSITE)).map(({ state }) => state)]).toEqual([1, 1, 2, ['open', 'failed']])
       expect(await store.sourcesNow(tx, BASE)).toMatchObject([{ source: WEBSITE, asked: 1, known: 2, last: { number: 1 }, open: { number: 2 } }])
       expect([(await store.pagesBesideBase(tx, BASE, { id: WEBSITE, changedAt: at })).length, (await store.nextPages(tx, WEBSITE, 2, 10)).map(({ address }) => address), (await store.listPages(tx, WEBSITE)).length, (await store.countPages(tx, WEBSITE)).groups]).toEqual([3, [NEXT_PAGE], 3, { new: 2, left_out: 1 }])

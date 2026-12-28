@@ -16,6 +16,7 @@ import { approvedOn } from '../../knowledge-bases/approval.ts'
 import { askBase } from '../../knowledge-bases/ask.ts'
 import type { Drafts } from '../../knowledge-bases/drafts.ts'
 import { choose, documentsIn } from '../../knowledge-bases/for-decision.ts'
+import { addressOfPart } from '../../knowledge-bases/part-address.ts'
 import { isOpenTo, NO_READER, readerOf, rightsOf } from '../../knowledge-bases/rights.ts'
 import { dayOf } from '../../ledger/index.ts'
 import type { DocumentSearch } from '../../search/index.ts'
@@ -67,7 +68,7 @@ export function createKnowledgeConnector({ store, clock, search, drafts, address
 
   const aboutOf = (areaId: string, { base, version }: Open) => ({ name, about }: Pick<FoundDocumentRow, 'name' | 'about'>): AboutRow => ({
     page: numberOfDocument(base.id, name), version: String(about.version), changedAt: (about.changedAt ?? null) as string | null, notes: about.notes as string[],
-    address: (about.address ?? addressOf({ areaId, base: base.id, name, version: version!.number })) as string,
+    ...(about.address === null || about.address === undefined ? { address: addressOf({ areaId, base: base.id, name, version: version!.number }) } : { address: about.address as string, addressAt: (place) => addressOfPart(about, place)! }),
   })
   /** What the owner of the base has said about this version, when that still holds. */
   const approvedOf = ({ base, version, day }: Open): FoundDocument['approved'] => {

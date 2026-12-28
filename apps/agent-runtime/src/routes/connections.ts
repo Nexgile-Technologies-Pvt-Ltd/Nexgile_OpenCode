@@ -17,7 +17,7 @@ import { HttpError } from '../http/errors.ts'
 import { GivenTime, Id, reason, Right, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
-import { seesAllRuns } from '../runs/may-see.ts'
+import { rolesOf, seesAllRuns } from '../runs/may-see.ts'
 import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
 import type { ConnectionToSave } from '../saved-connections.ts'
 import { settingRefusal } from './area-settings.ts'
@@ -461,6 +461,8 @@ export const connectionRoutes = [
       ),
       /** Those that wait longest, for whoever sees all runs. `connections.list` says how many there are. */
       runs: z.array(z.object({ id: Id, workflow: z.string(), workflowTitle: z.string().nullable(), since: Time })),
+      /** The knowledge bases that read a website with it, for an administrator, who alone may choose the connection of a source. */
+      bases: z.array(Named),
     }),
     async handle({ runtime, area, caller, params: { connection } }) {
       const { settings, store, releases } = runtime
@@ -475,6 +477,7 @@ export const connectionRoutes = [
       return {
         packages: usesOfConnection(await releases.inUseWithState(area), found.identities, { connection, open }),
         runs: found.waiting.map(({ id, package: name, workflow, since }) => ({ id, workflow, workflowTitle: titleOf.workflow(name, workflow), since })),
+        bases: hasFeature(settings, area, 'knowledge') && rolesOf(caller, area).has('administrator') ? await runtime.sourcesOfBases.basesOf(area, connection) : [],
       }
     },
   }),

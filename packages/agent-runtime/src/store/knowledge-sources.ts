@@ -61,11 +61,18 @@ export async function addSource(tx: AreaTx, source: NewSource, at: Date): Promis
 
 /** `holds`: it stays as it is until the transaction ends. */
 export async function getSource(tx: AreaTx, id: string, { holds = false }: { holds?: boolean } = {}): Promise<SourceRow | null> {
-  const row = one(await sqlOf(tx)<RawSource>`select ${sourceColumns(tx)} from knowledge_sources s where s.area_id = ${tx.area} and s.id = ${id}::uuid ${holds ? partOf(tx)`for update` : partOf(tx)``}`)
+  const row = one(await sqlOf(tx)<RawSource>`select ${sourceColumns(tx)} from knowledge_sources s where s.area_id = ${tx.area} and s.id::text = ${id} ${holds ? partOf(tx)`for update` : partOf(tx)``}`)
   return row && toSource(row)
 }
 
 /** Those of a base, the oldest first. */
+/** Of those that are still there. */
+export async function titlesOfSources(tx: AreaTx, ids: readonly string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map()
+  const rows = all(await sqlOf(tx)<{ id: string; title: string }>`select s.id::text as id, s.title from knowledge_sources s where s.area_id = ${tx.area} and s.id::text = any(${words(tx, [...new Set(ids)])})`)
+  return new Map(rows.map(({ id, title }) => [id, title]))
+}
+
 export async function listSources(tx: AreaTx, base: string): Promise<SourceRow[]> {
   return all(await sqlOf(tx)<RawSource>`select ${sourceColumns(tx)} from knowledge_sources s where s.area_id = ${tx.area} and s.base_id = ${base} order by s.made_at, s.id`).map(toSource)
 }
@@ -116,9 +123,11 @@ export async function getSourceOfMessage(tx: AreaTx, messageId: string): Promise
   return row && toSource(row)
 }
 
-/** The connections that sources name, with the names of their bases: nobody takes such a connection away without a word. */
-export async function basesOfConnection(tx: AreaTx, connection: string): Promise<string[]> {
-  return all(await sqlOf(tx)<{ base: string }>`select distinct base_id as base from knowledge_sources where area_id = ${tx.area} and settings->>'connection' = ${connection} order by 1`).map(({ base }) => base)
+/** The bases with a source that is read with this connection: nobody takes it away without a word about them. */
+export async function basesOfConnection(tx: AreaTx, connection: string): Promise<Array<{ id: string; title: string }>> {
+  return all(await sqlOf(tx)<{ id: string; title: string }>`
+    select b.id, b.title from knowledge_bases b
+    where b.area_id = ${tx.area} and exists (select 1 from knowledge_sources s where s.area_id = b.area_id and s.base_id = b.id and s.settings->>'connection' = ${connection}) order by b.title, b.id`)
 }
 
 // --- Readings ---------------------------------------------------------------------------------------------------------------

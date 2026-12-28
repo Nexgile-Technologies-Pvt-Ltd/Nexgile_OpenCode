@@ -945,6 +945,10 @@ export interface ApiRoutes {
         workflowTitle: string | null
         since: string
       }>
+      bases: Array<{
+        id: string
+        title: string
+      }>
     }
   }
   /** Who added, changed or removed a connection, connected or took back its account, and gave it another secret or took it away, the newest first. It is what the record of the area says. */
@@ -5375,6 +5379,10 @@ export interface ApiRoutes {
         title: string
         address: string | null
         changedOn: string | null
+        source: {
+          id: string
+          title: string
+        } | null
         version: number
         type: string
         bytes: number
@@ -5386,6 +5394,7 @@ export interface ApiRoutes {
           count: number
         }> | null
         isInPart: boolean
+        marks: Array<string>
         readers?: Array<string> | null
         fields: Record<string, Array<string>>
         said: Array<string>
@@ -5446,6 +5455,10 @@ export interface ApiRoutes {
       title: string
       address: string | null
       changedOn: string | null
+      source: {
+        id: string
+        title: string
+      } | null
       version: number
       type: string
       bytes: number
@@ -5457,12 +5470,14 @@ export interface ApiRoutes {
         count: number
       }> | null
       isInPart: boolean
+      marks: Array<string>
       readers?: Array<string> | null
       fields: Record<string, Array<string>>
       said: Array<string>
       inVersion: number
       texts: Array<{
         place: string
+        address: string | null
         text: string
       }> | null
       hasFile: boolean
@@ -6396,6 +6411,7 @@ export interface ApiRoutes {
         }
         number: number
         place: string
+        address: string | null
         text: string
         by: "words" | "meaning" | "both"
         score: number
@@ -6418,6 +6434,7 @@ export interface ApiRoutes {
         }
         number: number
         place: string
+        address: string | null
         text: string
         by: "words" | "meaning" | "both"
         score: number
@@ -6440,6 +6457,7 @@ export interface ApiRoutes {
         }
         number: number
         place: string
+        address: string | null
         text: string
         by: "words" | "meaning" | "both"
         score: number
@@ -7389,6 +7407,731 @@ export interface ApiRoutes {
         name: string | null
       } | null
       at: string
+    }
+  }
+  /** The websites that a knowledge base reads again by itself: what is read, how often, when it was read the last time and what was new. For whoever changes its documents. */
+  'knowledge_bases.sources': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      timeZone: string
+      sources: Array<{
+        id: string
+        kind: string
+        title: string
+        website: {
+          start: Array<string>
+          take: Array<string>
+          leave: Array<string>
+          depth: number
+          most: number
+          files: boolean
+          connection: string | null
+        }
+        repeats: string | null
+        nextAt: string | null
+        pausedAt: string | null
+        pausedBy: {
+          id: string
+          name: string | null
+        } | null
+        failures: number
+        documents: number
+        last: {
+          number: number
+          state: "open" | "done" | "in_part" | "failed" | "stopped"
+          by: {
+            kind: "person" | "access_key" | "system"
+            id: string
+            name: string | null
+          }
+          begunAt: string
+          endedAt: string | null
+          restsUntil: string | null
+          why: string | null
+          aboutWhy: string | null
+          message: string | null
+          isCut: boolean
+          pages: Record<string, number> | null
+          marked: number
+          change: number | null
+        } | null
+        open: {
+          number: number
+          state: "open" | "done" | "in_part" | "failed" | "stopped"
+          by: {
+            kind: "person" | "access_key" | "system"
+            id: string
+            name: string | null
+          }
+          begunAt: string
+          endedAt: string | null
+          restsUntil: string | null
+          why: string | null
+          aboutWhy: string | null
+          message: string | null
+          isCut: boolean
+          pages: Record<string, number> | null
+          marked: number
+          change: number | null
+          asked: number
+          known: number
+        } | null
+        madeBy: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        madeAt: string
+        changedAt: string
+        seen: string
+        may: {
+          change: boolean
+          set: boolean
+        }
+      }>
+      mayAdd: boolean
+    }
+  }
+  /** Adds a website to a knowledge base. It is read at once in the background, by the rules of its robots.txt, and then as often as `repeats` says: each page is a document, and only pages that are new, changed or gone make a new version. For the owner of the base and an administrator; only an administrator lets it sign in with a connection. */
+  'knowledge_bases.add_source': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      title?: string
+      repeats?: string | null
+      website: {
+        start: Array<string>
+        take?: Array<string>
+        leave?: Array<string>
+        depth?: number
+        most?: number
+        files?: boolean
+        connection?: string | null
+      }
+    }
+    answer: {
+      id: string
+      kind: string
+      title: string
+      website: {
+        start: Array<string>
+        take: Array<string>
+        leave: Array<string>
+        depth: number
+        most: number
+        files: boolean
+        connection: string | null
+      }
+      repeats: string | null
+      nextAt: string | null
+      pausedAt: string | null
+      pausedBy: {
+        id: string
+        name: string | null
+      } | null
+      failures: number
+      documents: number
+      last: {
+        number: number
+        state: "open" | "done" | "in_part" | "failed" | "stopped"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        begunAt: string
+        endedAt: string | null
+        restsUntil: string | null
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        isCut: boolean
+        pages: Record<string, number> | null
+        marked: number
+        change: number | null
+      } | null
+      open: {
+        number: number
+        state: "open" | "done" | "in_part" | "failed" | "stopped"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        begunAt: string
+        endedAt: string | null
+        restsUntil: string | null
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        isCut: boolean
+        pages: Record<string, number> | null
+        marked: number
+        change: number | null
+        asked: number
+        known: number
+      } | null
+      madeBy: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      madeAt: string
+      changedAt: string
+      seen: string
+      may: {
+        change: boolean
+        set: boolean
+      }
+    }
+  }
+  /** One website of a knowledge base, with its last reading and the one that goes on. */
+  'knowledge_bases.source': {
+    params: {
+      area: string
+      base: string
+      source: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      kind: string
+      title: string
+      website: {
+        start: Array<string>
+        take: Array<string>
+        leave: Array<string>
+        depth: number
+        most: number
+        files: boolean
+        connection: string | null
+      }
+      repeats: string | null
+      nextAt: string | null
+      pausedAt: string | null
+      pausedBy: {
+        id: string
+        name: string | null
+      } | null
+      failures: number
+      documents: number
+      last: {
+        number: number
+        state: "open" | "done" | "in_part" | "failed" | "stopped"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        begunAt: string
+        endedAt: string | null
+        restsUntil: string | null
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        isCut: boolean
+        pages: Record<string, number> | null
+        marked: number
+        change: number | null
+      } | null
+      open: {
+        number: number
+        state: "open" | "done" | "in_part" | "failed" | "stopped"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        begunAt: string
+        endedAt: string | null
+        restsUntil: string | null
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        isCut: boolean
+        pages: Record<string, number> | null
+        marked: number
+        change: number | null
+        asked: number
+        known: number
+      } | null
+      madeBy: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      madeAt: string
+      changedAt: string
+      seen: string
+      may: {
+        change: boolean
+        set: boolean
+      }
+    }
+  }
+  /** Changes the name of a source, how often it is read, or which pages it takes. With other pages it is read once more at once, and pages that it does not take any more go with that reading. For the owner of the base and an administrator. */
+  'knowledge_bases.set_source': {
+    params: {
+      area: string
+      base: string
+      source: string
+    }
+    query: undefined
+    body: {
+      title?: string
+      repeats?: string | null
+      website?: {
+        start?: Array<string>
+        take?: Array<string>
+        leave?: Array<string>
+        depth?: number
+        most?: number
+        files?: boolean
+        connection?: string | null
+      }
+      seen?: string
+    }
+    answer: {
+      id: string
+      kind: string
+      title: string
+      website: {
+        start: Array<string>
+        take: Array<string>
+        leave: Array<string>
+        depth: number
+        most: number
+        files: boolean
+        connection: string | null
+      }
+      repeats: string | null
+      nextAt: string | null
+      pausedAt: string | null
+      pausedBy: {
+        id: string
+        name: string | null
+      } | null
+      failures: number
+      documents: number
+      last: {
+        number: number
+        state: "open" | "done" | "in_part" | "failed" | "stopped"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        begunAt: string
+        endedAt: string | null
+        restsUntil: string | null
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        isCut: boolean
+        pages: Record<string, number> | null
+        marked: number
+        change: number | null
+      } | null
+      open: {
+        number: number
+        state: "open" | "done" | "in_part" | "failed" | "stopped"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        begunAt: string
+        endedAt: string | null
+        restsUntil: string | null
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        isCut: boolean
+        pages: Record<string, number> | null
+        marked: number
+        change: number | null
+        asked: number
+        known: number
+      } | null
+      madeBy: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      madeAt: string
+      changedAt: string
+      seen: string
+      may: {
+        change: boolean
+        set: boolean
+      }
+    }
+  }
+  /** The knowledge base does not read this website any more. `documents`: `go` takes out everything that it has brought, in one change that can be undone like any other; `stay` keeps it as it is now. For the owner of the base and an administrator. */
+  'knowledge_bases.delete_source': {
+    params: {
+      area: string
+      base: string
+      source: string
+    }
+    query: {
+      documents: "go" | "stay"
+    }
+    body: undefined
+    answer: {
+      change: number | null
+    }
+  }
+  /** Reads the website now, in the background, also while it is paused. When it is being read already, nothing else begins. For whoever changes the documents of the base. */
+  'knowledge_bases.read_source': {
+    params: {
+      area: string
+      base: string
+      source: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      kind: string
+      title: string
+      website: {
+        start: Array<string>
+        take: Array<string>
+        leave: Array<string>
+        depth: number
+        most: number
+        files: boolean
+        connection: string | null
+      }
+      repeats: string | null
+      nextAt: string | null
+      pausedAt: string | null
+      pausedBy: {
+        id: string
+        name: string | null
+      } | null
+      failures: number
+      documents: number
+      last: {
+        number: number
+        state: "open" | "done" | "in_part" | "failed" | "stopped"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        begunAt: string
+        endedAt: string | null
+        restsUntil: string | null
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        isCut: boolean
+        pages: Record<string, number> | null
+        marked: number
+        change: number | null
+      } | null
+      open: {
+        number: number
+        state: "open" | "done" | "in_part" | "failed" | "stopped"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        begunAt: string
+        endedAt: string | null
+        restsUntil: string | null
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        isCut: boolean
+        pages: Record<string, number> | null
+        marked: number
+        change: number | null
+        asked: number
+        known: number
+      } | null
+      madeBy: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      madeAt: string
+      changedAt: string
+      seen: string
+      may: {
+        change: boolean
+        set: boolean
+      }
+    }
+  }
+  /** The website is not read any more by itself until somebody lets it go on. A reading that goes on ends, and its documents stay as they are. For whoever changes the documents of the base. */
+  'knowledge_bases.pause_source': {
+    params: {
+      area: string
+      base: string
+      source: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      kind: string
+      title: string
+      website: {
+        start: Array<string>
+        take: Array<string>
+        leave: Array<string>
+        depth: number
+        most: number
+        files: boolean
+        connection: string | null
+      }
+      repeats: string | null
+      nextAt: string | null
+      pausedAt: string | null
+      pausedBy: {
+        id: string
+        name: string | null
+      } | null
+      failures: number
+      documents: number
+      last: {
+        number: number
+        state: "open" | "done" | "in_part" | "failed" | "stopped"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        begunAt: string
+        endedAt: string | null
+        restsUntil: string | null
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        isCut: boolean
+        pages: Record<string, number> | null
+        marked: number
+        change: number | null
+      } | null
+      open: {
+        number: number
+        state: "open" | "done" | "in_part" | "failed" | "stopped"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        begunAt: string
+        endedAt: string | null
+        restsUntil: string | null
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        isCut: boolean
+        pages: Record<string, number> | null
+        marked: number
+        change: number | null
+        asked: number
+        known: number
+      } | null
+      madeBy: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      madeAt: string
+      changedAt: string
+      seen: string
+      may: {
+        change: boolean
+        set: boolean
+      }
+    }
+  }
+  /** The website is read by itself again, at the next time of its schedule. */
+  'knowledge_bases.resume_source': {
+    params: {
+      area: string
+      base: string
+      source: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      kind: string
+      title: string
+      website: {
+        start: Array<string>
+        take: Array<string>
+        leave: Array<string>
+        depth: number
+        most: number
+        files: boolean
+        connection: string | null
+      }
+      repeats: string | null
+      nextAt: string | null
+      pausedAt: string | null
+      pausedBy: {
+        id: string
+        name: string | null
+      } | null
+      failures: number
+      documents: number
+      last: {
+        number: number
+        state: "open" | "done" | "in_part" | "failed" | "stopped"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        begunAt: string
+        endedAt: string | null
+        restsUntil: string | null
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        isCut: boolean
+        pages: Record<string, number> | null
+        marked: number
+        change: number | null
+      } | null
+      open: {
+        number: number
+        state: "open" | "done" | "in_part" | "failed" | "stopped"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        begunAt: string
+        endedAt: string | null
+        restsUntil: string | null
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        isCut: boolean
+        pages: Record<string, number> | null
+        marked: number
+        change: number | null
+        asked: number
+        known: number
+      } | null
+      madeBy: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      madeAt: string
+      changedAt: string
+      seen: string
+      may: {
+        change: boolean
+        set: boolean
+      }
+    }
+  }
+  /** What became of each page with the last reading: new, changed, the same, gone, closed by the site, not to be read, and why. For whoever changes the documents of the base. */
+  'knowledge_bases.source_pages': {
+    params: {
+      area: string
+      base: string
+      source: string
+    }
+    query: {
+      group?: "new" | "changed" | "same" | "double" | "moved" | "missing" | "gone" | "closed" | "broken" | "unreadable" | "left_out"
+      search?: string
+      marked?: "true" | "false"
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      groups: Record<string, number>
+      marked: number
+      count: number
+      pages: Array<{
+        address: string
+        title: string | null
+        group: "new" | "changed" | "same" | "double" | "moved" | "missing" | "gone" | "closed" | "broken" | "unreadable" | "left_out"
+        why: string | null
+        message: string | null
+        sameAs: string | null
+        leadsTo: string | null
+        status: number | null
+        foundOn: string | null
+        depth: number
+        missed: number
+        marks: Array<string>
+        change: number | null
+        leftOutBy: {
+          id: string
+          name: string | null
+        } | null
+      }>
+      next: string | null
+    }
+  }
+  /** A page whose document somebody has taken out comes back: the website is read now, and from then on it is kept up to date like the others. For whoever changes the documents of the base. */
+  'knowledge_bases.take_page_again': {
+    params: {
+      area: string
+      base: string
+      source: string
+    }
+    query: undefined
+    body: {
+      address: string
+    }
+    answer: null
+  }
+  /** The last readings of a website, the newest first: who asked for each, how it ended, and how many pages were new, changed and gone. */
+  'knowledge_bases.source_readings': {
+    params: {
+      area: string
+      base: string
+      source: string
+    }
+    query: {
+      after?: number
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      readings: Array<{
+        number: number
+        state: "open" | "done" | "in_part" | "failed" | "stopped"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        begunAt: string
+        endedAt: string | null
+        restsUntil: string | null
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        isCut: boolean
+        pages: Record<string, number> | null
+        marked: number
+        change: number | null
+      }>
     }
   }
   /** What agents remember, the memory that changed last first, 50 at a time. Without those of tries. */
@@ -14878,6 +15621,17 @@ knowledge_bases.stop_measuring POST ~/knowledge-bases/{base}/measurements/{numbe
 knowledge_bases.measurement_file GET ~/knowledge-bases/{base}/measurements/{number}/file *
 knowledge_bases.people GET ~/knowledge-bases/{base}/people *
 knowledge_bases.search_of_run GET ~/runs/{run}/searches/{receipt} *
+knowledge_bases.sources GET ~/knowledge-bases/{base}/sources *
+knowledge_bases.add_source POST ~/knowledge-bases/{base}/sources *
+knowledge_bases.source GET ~/knowledge-bases/{base}/sources/{source} *
+knowledge_bases.set_source PATCH ~/knowledge-bases/{base}/sources/{source} *
+knowledge_bases.delete_source DELETE ~/knowledge-bases/{base}/sources/{source} *
+knowledge_bases.read_source POST ~/knowledge-bases/{base}/sources/{source}/read *
+knowledge_bases.pause_source POST ~/knowledge-bases/{base}/sources/{source}/pause *
+knowledge_bases.resume_source POST ~/knowledge-bases/{base}/sources/{source}/resume *
+knowledge_bases.source_pages GET ~/knowledge-bases/{base}/sources/{source}/pages *
+knowledge_bases.take_page_again POST ~/knowledge-bases/{base}/sources/{source}/take-again *
+knowledge_bases.source_readings GET ~/knowledge-bases/{base}/sources/{source}/readings *
 memory.list GET ~/memory operator,auditor
 memory.find GET ~/memory-found operator,auditor
 memory.get GET ~/memory/{memory} operator,auditor

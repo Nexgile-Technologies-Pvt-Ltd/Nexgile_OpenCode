@@ -3,14 +3,18 @@
  * connector through which agents search. An area that has the part `knowledge` switched off has nothing of it: its routes are not there, nothing
  * is read, and a package cannot search in a base. docs/agents/knowledge-bases.md is the page.
  */
+import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import { createKnowledgeConnector } from '@nexgile/agent-runtime/connectors/knowledge'
 import type { Clock, ModelClient, Stops, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime/documents'
 import type { Files } from '@nexgile/agent-runtime/files'
+import type { Network } from '@nexgile/agent-runtime/http'
 import { BaseKeeper, BaseSearching, Drafts, KnowledgeBases, KnownQuestions, Measurements, Measurer, usersIn } from '@nexgile/agent-runtime/knowledge-bases'
+import { KnowledgeSources, SourceKeeper } from '@nexgile/agent-runtime/knowledge-sources'
 import { DRAFT_ROLE } from '@nexgile/agent-runtime/models'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
+import { hostsInside } from './alert-problems.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import type { Log } from './log.ts'
@@ -30,6 +34,9 @@ interface Base {
   labelsOf: LabelsOfAgents
   releases: Pick<StoredReleases, 'inUse'>
   stops: Stops
+  network: Pick<Network, 'fetch'>
+  /** What goes along when a source reads a site with this connection. */
+  signInOf: Connectors['signInOfSite']
   clock: Clock
   log: Log
 }
@@ -41,6 +48,8 @@ export interface KnowledgeInProgram {
   /** The questions whose answer is known, and how many of them find it (KBS-5). */
   questions: KnownQuestions
   measurements: Measurements
+  /** The websites that are read again by themselves (KBS-6). */
+  sources: KnowledgeSources
   /** Null: the area has it switched off. */
   connectorOf(areaId: string): ToolConnector | null
   /** Null: no area has it switched on, and then nothing works in the background. */
@@ -51,7 +60,7 @@ export interface KnowledgeInProgram {
 export const documentPath = ({ areaId, base, name, version }: { areaId: string; base: string; name: string; version: number }): string =>
   `/areas/${encodeURIComponent(areaId)}/knowledge-bases/${encodeURIComponent(base)}/document?name=${encodeURIComponent(name)}&version=${version}`
 
-export function createKnowledge({ settings, areaSettings, store, files, search, models, labelsOf, releases, stops, clock, log }: Base): KnowledgeInProgram {
+export function createKnowledge({ settings, areaSettings, store, files, search, models, labelsOf, releases, stops, network, signInOf, clock, log }: Base): KnowledgeInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
   const areas = settings.areas.map(({ id }) => id).filter(isOn)
   const { origin, path } = settings.address
@@ -69,6 +78,10 @@ export function createKnowledge({ settings, areaSettings, store, files, search, 
   const searching = new BaseSearching({ store, clock, search: search.search, drafts, modelsOf: (area) => ({ meaning: modelOf(area), sorts: search.models.sorting(area) !== null, drafts: roleOf(area) !== null }), ring: () => keeper.ring(), wakeSorting })
   const measurer = new Measurer({ store, clock, log, search: search.search, drafts, areas: () => areas, isStopped, modelOf, wakeSorting })
   const ring = () => measurer.ring()
+  const hostsOf = new Map(settings.areas.map(({ id, connectionHosts }) => [id, [...hostsInside(settings), ...connectionHosts]]))
+  const insideOf = (area: string) => ({ insideHosts: hostsOf.get(area) ?? [] })
+  const onChange = () => keeper.ring()
+  const reader = new SourceKeeper({ store, clock, files, log, fetch: network.fetch, areas: () => areas, isStopped, insideOf, signInOf, onChange })
   const over = new AbortController()
   let working: Promise<unknown> = Promise.resolve()
   return {
@@ -76,11 +89,12 @@ export function createKnowledge({ settings, areaSettings, store, files, search, 
     searching,
     questions: new KnownQuestions({ store, clock, ring }),
     measurements: new Measurements({ store, clock, ring }),
+    sources: new KnowledgeSources({ store, clock, insideOf, signInOf, ring: () => reader.ring(), onChange }),
     connectorOf: (areaId) => (isOn(areaId) ? connector : null),
     part: areas.length === 0 ? null : {
       name: 'knowledge',
       async start() {
-        working = Promise.all([keeper.run(over.signal), measurer.run(over.signal)])
+        working = Promise.all([keeper.run(over.signal), measurer.run(over.signal), reader.run(over.signal)])
       },
       async stop() {
         over.abort()

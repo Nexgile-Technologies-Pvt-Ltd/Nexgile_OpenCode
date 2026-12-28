@@ -6,9 +6,10 @@ import { skillKey } from '@nexgile/agent-spec/a2a'
 import type { ConnectionTest, TestAsked, ToolConnector } from '../contracts/index.ts'
 import type { DocumentReader } from '../documents/index.ts'
 import type { SecretsToTry } from '../secrets/index.ts'
+import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { type A2aConnector, type A2aConnectorOptions, type A2aSettings, createA2aConnector, notAllowed as skillNotAllowed, skillsSeen, StoredTalks, type TalkBook } from './a2a/index.ts'
 import { confirmedToolDigests, getConnection, getPersonInArea, type ConnectionRow, type Store } from '../store/index.ts'
-import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFile, type HttpConnector, isBelow } from './http/index.ts'
+import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFile, headersOfSite, type HeadersOfSite, type HttpConnector, isBelow } from './http/index.ts'
 import { type AppConnector, createAppConnector, type DayLimitsHeard } from './app/index.ts'
 import type { AreaAccess } from './area/index.ts'
 import type { PersonAccess } from './person/index.ts'
@@ -97,6 +98,8 @@ export interface Connectors {
    * none of them, and nothing was fetched.
    */
   fetchFile(file: { areaId: string; from: readonly string[]; address: string; signal?: AbortSignal }, take: (file: ComingFile) => Promise<void>): Promise<FetchedFile | null>
+  /** What goes along when a knowledge base reads a website with this connection. Null: the area has no such one, or it signs in in a way that fits no site, or its secret is not there. Rejects while the place of the secret is away. */
+  signInOfSite(areaId: string, connection: string): Promise<HeadersOfSite | null>
   /** Reads that run end first. */
   close(): Promise<void>
 }
@@ -156,8 +159,9 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, m
     const { value, old } = await secretsOf(areaId, row, row.secret)
     return { settings, secret: value, old }
   }
-  const http = createHttpConnector({ connectionOf: connectionsOf('http'), fetch, now })
-  const fileFetcher = createFileFetcher({ connectionOf: connectionsOf('http'), fetch, now })
+  const httpOf = connectionsOf('http')
+  const http = createHttpConnector({ connectionOf: httpOf, fetch, now })
+  const fileFetcher = createFileFetcher({ connectionOf: httpOf, fetch, now })
   const servicenow = createServiceNowConnector({ connectionOf: connectionsOf('servicenow'), fetch, now })
   const sharepoint = createSharePointConnector({ connectionOf: connectionsOf('sharepoint'), fetch: documentsFetch, now, ...(readsEveryKind && { readsEveryKind }), ...(documents && { reader: documents }) })
   const mcp = createMcpConnector({
@@ -223,6 +227,15 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, m
       // of two, the one that says more of the address
       const best = urls.toSorted((a, b) => b.url.length - a.url.length)[0]
       return best ? fileFetcher({ areaId, connection: best.name, address, signal }, take) : null
+    },
+    async signInOfSite(areaId, name) {
+      try {
+        const connection = await httpOf(areaId, name, null)
+        return connection && (await headersOfSite(name, connection))
+      } catch (error) {
+        if (error instanceof SecretUnreadable && error.code !== 'away') return null
+        throw error
+      }
     },
     async close() {
       sql.close()

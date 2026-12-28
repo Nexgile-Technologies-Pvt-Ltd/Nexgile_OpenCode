@@ -12,8 +12,8 @@ import { actorOf, madeByOf } from '../knowledge-bases/of-version.ts'
 import type { Asker, BaseRights } from '../knowledge-bases/rights.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  addChange, addSource, type AreaTx, countPages, deleteSource, endReading, getArea, getOpenReading, getSource, listPages, listReadings, listSources, namesOfSource, openReading, pauseSource, type PageFilter, type ReadingRow, type ReportedPage, setSource,
-  type SourceNow, type SourceRow, sourcesNow, type Store, takePagesAgain,
+  addChange, addSource, type AreaTx, basesOfConnection, countPages, deleteSource, endReading, getArea, getOpenReading, getSource, listPages, listReadings, listSources, namesOfSource, openReading, pauseSource, type PageFilter, type ReadingRow, type ReportedPage, setSource,
+  type SourceNow, type SourceRow, sourcesNow, type Store, takePagesAgain, titlesOfSources,
 } from '../store/index.ts'
 import { isPattern, pageAddress } from './addresses.ts'
 import { hostsToAsk, nextReading } from './keeper.ts'
@@ -64,6 +64,11 @@ export interface SourcesParts {
 export class KnowledgeSources {
   constructor(private readonly parts: SourcesParts) {}
 
+  /** The bases that read a website with this connection, for whoever wants to take it away. */
+  basesOf(areaId: string, connection: string): Promise<Array<{ id: string; title: string }>> {
+    return this.parts.store.inArea(areaId, (tx) => basesOfConnection(tx, connection), 'sources.of_connection')
+  }
+
   /** The oldest first. */
   list(areaId: string, asker: Asker, base: string): Promise<SourceView[]> {
     return this.parts.store.inArea(areaId, async (tx) => {
@@ -71,6 +76,11 @@ export class KnowledgeSources {
       const now = new Map((await sourcesNow(tx, row)).map((one) => [one.source, one]))
       return (await listSources(tx, base)).map((source) => viewOf(source, now.get(source.id)!, may))
     }, 'sources.list')
+  }
+
+  /** What the sources with these numbers are called, for whoever sees a document or a version that one has brought. One that is deleted is not among them. */
+  titles(areaId: string, ids: readonly string[]): Promise<Map<string, string>> {
+    return ids.length === 0 ? Promise.resolve(new Map()) : this.parts.store.inArea(areaId, (tx) => titlesOfSources(tx, ids), 'sources.titles')
   }
 
   get(areaId: string, asker: Asker, base: string, id: string): Promise<SourceView> {

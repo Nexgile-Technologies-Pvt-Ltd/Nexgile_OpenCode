@@ -262,6 +262,7 @@ each one can be moved with its variable in `infra/.env.local` (or in the shell f
 | 4156 | made-up MCP servers of the agent stack (only `bun run agents:dev`) | `NEXGILE_DEV_AGENTS_MCP_PORT` |
 | 4157 | made-up systems of the agent stack, over TLS with a client certificate (only `bun run agents:dev`) | `NEXGILE_DEV_BUSINESS_TLS_PORT` |
 | 4160 | made-up warehouses of the agent stack, with the five ports after it (only `bun run agents:dev --features=connections`) | `NEXGILE_DEV_WAREHOUSES_PORT` |
+| 4166 | made-up website of the agent stack (only `bun run agents:dev --features=knowledge`) | `NEXGILE_DEV_WEBSITE_PORT` |
 | 5182 | agent console (only `bun run agents:dev`) | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | PostgreSQL of the agent stack (only `bun run agents:dev`) | `NEXGILE_DEV_AGENTS_PG_PORT` |
 
