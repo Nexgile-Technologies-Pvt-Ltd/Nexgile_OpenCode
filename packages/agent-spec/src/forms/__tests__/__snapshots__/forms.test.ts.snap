@@ -1,31 +1,5 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
-exports[`every field of the format says what it means, and none is a mystery: without a sentence 1`] = `
-[
-  "at_least",
-  "at_most",
-  "expr",
-  "less",
-  "maxItems",
-  "maxLength",
-  "maximum",
-  "minItems",
-  "minLength",
-  "minimum",
-  "more",
-]
-`;
-
-exports[`every field of the format says what it means, and none is a mystery: any value 1`] = `
-[
-  "actions call.body",
-  "links when.equals",
-  "reads call.body",
-  "reads call.where.*.value",
-  "tests expect.judges.*.check.value",
-]
-`;
-
 exports[`a field with several forms each of them is recognised again, everywhere 1`] = `
 {
   "actions approval": [
@@ -37,6 +11,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "tool",
     "table",
     "function",
+    "action",
   ],
   "actions input.field": [
     "string",
@@ -47,6 +22,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
   ],
   "actions key_sent_as": [
     "none",
+    "connection",
     "header",
     "field",
   ],
@@ -176,6 +152,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "search",
     "facts",
     "function",
+    "action",
   ],
   "reads call.person": [
     "row_rules",
