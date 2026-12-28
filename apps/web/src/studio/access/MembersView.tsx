@@ -173,7 +173,7 @@ export default function MembersView({ project, files, onReload, client = platfor
             {!value && error === null && <LoadingRows label={t('studio.access.loading')} />}
             {value && (
               <>
-                <p className="text-label-sm text-secondary" data-access-about={value.access}>{isShut ? t('studio.access.about.people') : project.unit?.name ? t('studio.unit.belongs.everyone', { name: written(project.unit.name) }) : t('studio.access.about.everyone')}</p>
+                <p className="text-label-sm text-secondary wrap-anywhere" data-access-about={value.access}>{isShut ? t('studio.access.about.people') : project.unit?.name ? t('studio.unit.belongs.everyone', { name: written(project.unit.name) }) : t('studio.access.about.everyone')}</p>
                 <Belongs client={client} what="project" id={project.id} name={project.title} unit={project.unit} mayPlace={value.mayManage} isShut={isShut} onPlaced={() => { void store.read(); void onReload() }} />
                 {isShut && value.elsewhere.repository !== null && <Warning icon={GitBranch} name="repository">{t('studio.access.elsewhere.repository', { repository: value.elsewhere.repository })}</Warning>}
                 {isShut && value.elsewhere.store && <Warning icon={Store} name="store">{t('studio.access.elsewhere.store')}</Warning>}

@@ -6,7 +6,7 @@
  * - What comes from above: the unit below chooses only among it, and the service says no to more.
  * - Moving and closing: the page says before what changes, two people at once, and a project, a text and a Runtime that belong to a unit.
  * - The last administrator leaves, and whoever is above hears it.
- * - Names of any kind at every width; slow answers, errors, a lost line and a sign-in that ends; 500 units and 500 projects; the whole way
+ * - Names of any kind at every width; slow answers, errors, a lost line and a sign-in that ends; 1,000 units and 500 projects; the whole way
  *   with the keyboard.
  * - With the switch off none of it shows, and what belongs to a unit stays its own.
  *
@@ -477,14 +477,16 @@ test('the last administrator of a unit leaves: whoever looks after the one above
 test('names of any kind fit at every width and at 200 %, and what somebody typed is shown as text', async ({ page, org, addMember }) => {
   test.slow()
   await addMember(org, EDITOR, 'editor')
-  const long = `Rückerstattung für größere Beträge 🧾💶 <b>fett</b> مشروع الرواتب ${'Überprüfungsverantwortlichkeit'.repeat(6)}`.slice(0, 100)
+  const long = `Rückerstattung für größere Beträge 🧾💶 <b>fett</b> مشروع الرواتب ${'Überprüfungsverantwortlichkeit'.repeat(6)}`.slice(0, 200)
+  /** A unit may have a name of 200 characters, a group and a project one of 100. */
+  const shorter = long.slice(0, 100)
   let parentId: string | null = null
   const line: string[] = []
-  for (const name of [long, `${long.slice(0, 98)}2`, `${long.slice(0, 98)}3`, `${long.slice(0, 98)}4`]) line.push((parentId = (await makeUnit(page.request, org, name, parentId)).id))
+  for (const name of [long, `${long.slice(0, 198)}2`, `${long.slice(0, 198)}3`, `${long.slice(0, 198)}4`]) line.push((parentId = (await makeUnit(page.request, org, name, parentId)).id))
   const [top, , , last] = line as [string, string, string, string]
-  const { group } = await platformClient(page.request).call('studio.groups.create', { params: { orgId: org.id }, body: { name: long } })
+  const { group } = await platformClient(page.request).call('studio.groups.create', { params: { orgId: org.id }, body: { name: shorter } })
   await platformClient(page.request).call('studio.units.addPerson', { params: { orgId: org.id, unitId: last }, body: { kind: 'group', id: group.id, may: 'manage' } })
-  const project = await makeProject(page.request, org, long, refund)
+  const project = await makeProject(page.request, org, shorter, refund)
   await put(page.request, org, project.id, last)
   await rule(page.request, org, top, { models: Array.from({ length: 12 }, (_, at) => `${'a-model-with-a-very-long-name-'.repeat(3)}${at}`), monthUsd: '9999999.99', approverOfUnit: true })
   for (const [address, ready] of [[unitsPath(org, last), `[data-unit-pane="${last}"][data-ready]`], [`/o/${org.slug}/studio`, '[data-studio-projects="1"]'], [`${projectPath(org, project)}/members`, '[data-belongs]']] as const) {
@@ -593,7 +595,7 @@ test('slow answers, errors and a lost line are said, nothing happens twice, and 
   })
 })
 
-test('@speed of 500 units and 500 projects, as many as there can be, the right ones are found, and the pages stay quick', async ({ page, org }) => {
+test('@speed of 1,000 units and 500 projects, as many as there can be, the right ones are found, and the pages stay quick', async ({ page, org }) => {
   test.slow()
   const ofOrg = { orgId: org.id }
   const id = (kind: number, n: number) => `01920000-0000-7000-800${kind}-${String(n).padStart(12, '0')}`
@@ -602,7 +604,8 @@ test('@speed of 500 units and 500 projects, as many as there can be, the right o
   // As many as there can be, as the service answers them: its own time for 500 units is measured in units.integration.ts
   const client = platformClient(page.request)
   const list: StudioUnitList = await client.call('studio.units.list', { params: ofOrg })
-  const units = [...list.units, ...Array.from({ length: 499 }, (_, n) => ({ ...list.units[0]!, id: id(1, n), name: `Plant ${String(n).padStart(3, '0')}`, parentId: n < 20 ? europe.id : id(1, n % 20) }))]
+  expect(list.limit).toBe(1_000)
+  const units = [...list.units, ...Array.from({ length: list.limit - 1 }, (_, n) => ({ ...list.units[0]!, id: id(1, n), name: `Plant ${String(n).padStart(3, '0')}`, parentId: n < 20 ? europe.id : id(1, n % 20) }))]
   await page.route(`**/orgs/${org.id}/studio/units`, (route) => route.fulfill({ json: { ...list, units } }))
   const answer = await client.call('studio.projects.list', { params: ofOrg })
   expect(answer.projects.map((one) => one.id)).toEqual([project.id])
@@ -631,9 +634,9 @@ test('@speed of 500 units and 500 projects, as many as there can be, the right o
 
   await page.goto(unitsPath(org, europe.id))
   await page.locator('[data-unit-find]').fill('plant 04')
-  // 040 to 049, and 004, 104, 204, 304, 404
-  await expect(page.locator('[data-unit-found="15"]')).toBeVisible()
-  await expect(page.locator('[data-units-tree] li')).toHaveCount(15)
+  // 040 to 049, and 004, 104 to 904
+  await expect(page.locator('[data-unit-found="20"]')).toBeVisible()
+  await expect(page.locator('[data-units-tree] li')).toHaveCount(20)
   await expect(link(page, 'Plant 047')).toContainText('Europe / Plant 007')
   await page.locator('[data-unit-find]').fill('nothing like this')
   await expect(page.locator('[data-unit-found="0"]')).toHaveText(say('studio.unit.tree.found_other', { number: '0' }))
