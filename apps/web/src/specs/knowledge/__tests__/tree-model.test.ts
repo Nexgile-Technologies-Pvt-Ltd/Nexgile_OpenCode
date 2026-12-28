@@ -3,16 +3,16 @@ import { describe, expect, test } from 'bun:test'
 import type { Drawing, KnowledgeFile, KnowledgeFolder, KnowledgeSource, KnowledgeTreeItem } from '@nexgile/platform-client'
 import type { TreeArrow } from '../../contents/spec-tree'
 import {
-  applyMove, arrowMove, canMove, drawingKey, DRAWINGS_KEY, dropMove, fileKey, flatRows, folderAt, folderHere, folderKey, groupKey, knowledgeRows, levelKey, moveInto, needOf, openAt, OURS, placeInTree, sourceKey,
+  applyMove, arrowMove, canMove, drawingKey, DRAWINGS_KEY, dropMove, fileKey, flatRows, folderAt, folderHere, folderKey, groupKey, knowledgeRows, levelKey, holdsOthers, moveInto, needOf, openAt, openedToAll, OURS, placeInTree, refOf, refusesIn, rulesOf, sourceKey,
   type KnowledgeRow, type MovePlan, type TreeLevel, type TreeSource,
 } from '../tree-model'
 
 const place = { orgSlug: 'acme', projectKey: 'SHOP' }
-const folder = (id: string, parentId: string | null, over: Partial<KnowledgeFolder> = {}) => ({ id, name: id, parentId, fileCount: 0, folderCount: 0, pageId: null, ...over }) as KnowledgeFolder
+const folder = (id: string, parentId: string | null, over: Partial<KnowledgeFolder> = {}) => ({ id, name: id, parentId, fileCount: 0, folderCount: 0, ...over }) as KnowledgeFolder
 const item = (over: Partial<KnowledgeTreeItem>): KnowledgeTreeItem => ({ kind: 'file', fileId: null, folderId: null, documentId: null, name: '', contentType: 'text/markdown', status: 'ready', below: 0, needs: null, connected: false, ...over })
 const aFile = (id: string, over: Partial<KnowledgeTreeItem> = {}) => item({ fileId: id, name: `${id}.md`, ...over })
 const aFolder = (id: string, below: number, over: Partial<KnowledgeTreeItem> = {}) => item({ kind: 'folder', folderId: id, name: id, contentType: null, status: null, below, ...over })
-const level = (items: KnowledgeTreeItem[], over: Partial<TreeLevel> = {}): TreeLevel => ({ items, nextCursor: null, state: 'ready', noPages: null, ...over })
+const level = (items: KnowledgeTreeItem[], over: Partial<TreeLevel> = {}): TreeLevel => ({ items, nextCursor: null, state: 'ready', hidden: 0, noPages: null, ...over })
 
 /** research (interviews (ann, bo), plan), prices, zeta; and SharePoint with handbook (page) and rules. */
 const folders = [folder('research', null), folder('interviews', 'research'), folder('empty', null), folder('handbook', null)]
@@ -69,6 +69,14 @@ describe('the rows', () => {
     expect(rowsWith(level([aFolder('research', 1)]), level([aFile('a'), aFile('b')], { nextCursor: 'n' })).at(-1)!.node).toMatchObject({ kind: 'more', left: null })
     expect(rowsWith(level([aFile('a')], { nextCursor: 'n', state: 'more' })).at(-1)!.node.kind).toBe('waiting')
     expect(rowsWith(level([], { state: 'failed' })).at(-1)!.node).toMatchObject({ kind: 'failed', isButton: true })
+  })
+  test('what is moved while the levels are read is in two of them, or below itself, and shows once', () => {
+    const twice = treeOf(everything, { sources: [], levels: new Map([[levelKey(OURS, null), level([aFolder('a', 1), aFile('b')])], [levelKey(OURS, 'a'), level([aFile('b'), aFile('c')])]]) }).rows
+    expect(lines(twice)).toEqual(['Ours', '  a', '    c.md', '  b.md'])
+    expect(rowOf(fileKey(OURS, 'c'), twice)).toMatchObject({ posinset: 1, setsize: 1 })
+    // a went below b, which was in it when that was read
+    const around = treeOf(everything, { sources: [], levels: new Map([[levelKey(OURS, null), level([aFolder('b', 1)])], [levelKey(OURS, 'b'), level([aFolder('a', 1)])], [levelKey(OURS, 'a'), level([aFolder('b', 1)])]]) }).rows
+    expect(lines(around)).toEqual(['Ours', '  b', '    a'])
   })
   test('a list has no folders, and says when there is more', () => {
     const file = { id: 'a', name: 'a.md', kind: 'note', source: null, documentId: 'd', contentType: 'text/markdown', status: 'ready', withdrawn: null, documentState: { state: null }, replacedBy: null } as unknown as KnowledgeFile
@@ -237,7 +245,7 @@ describe('moves', () => {
     const into = (id: string) => told(dropMove(rowsDeep, deep, rowOf(research, rowsDeep), rowOf(folderKey(OURS, id), rowsDeep), 0.5)!.plan)
     // `4` is on the third level and `5` on the fourth: research brings two with it
     expect(into('4')).toMatchObject({ under: { folderId: '4' } })
-    expect(into('5')).toBe('tooDeep')
+    expect(into('5')).toBe('too_deep')
   })
   test('it shows at once: out of the one level, into the other at its place, and both folders count again', () => {
     const planned = arrowMove(all, folders, plan, 'ArrowLeft')
@@ -248,11 +256,120 @@ describe('moves', () => {
     expect(next.get(levelKey(OURS, 'research'))!.items.map((one) => one.name)).toEqual(['interviews'])
     // what was there before is not touched
     expect(levels.get(top)!.items).toHaveLength(4)
-    const back = applyMove(next, moveInto(aFile('plan'), null, 'research'))
+    const back = applyMove(next, moveInto(aFile('plan'), null, { folderId: 'research' }))
     expect(back.get(levelKey(OURS, 'research'))!.items.map((one) => one.name)).toEqual(['interviews', 'plan.md'])
     expect(back.get(top)!.items[0]!.below).toBe(2)
     // the end of a level that is not read to its end is not on the screen
     const half = applyMove(new Map([...levels, [top, level([aFolder('research', 2)], { nextCursor: 'n' })]]), moveInto(aFile('ann'), 'interviews', null))
     expect(half.get(top)!.items.map((one) => one.name)).toEqual(['research'])
+  })
+})
+
+/** guide (its page; chapter (its page; note), alone), plain; and `price.pdf`, a file. Two more pages at the top that are only for others. */
+describe('pages inside pages (KNW-2)', () => {
+  const aPage = (id: string, below = 0, over: Partial<KnowledgeTreeItem> = {}) => aFile(id, { kind: 'page', name: id, below, ...(below > 0 ? { folderId: `of-${id}` } : {}), ...over })
+  const inPages = [folder('of-guide', null, { pageId: 'guide', fileCount: 2 }), folder('of-chapter', 'of-guide', { pageId: 'chapter', fileCount: 2 }), folder('box', null)]
+  const pageLevels = new Map([
+    [levelKey(OURS, null), level([aPage('guide', 2), aFolder('box', 0), aPage('plain'), aFile('price', { name: 'price.pdf', contentType: 'application/pdf' })], { hidden: 2 })],
+    [levelKey(OURS, 'of-guide'), level([aPage('chapter', 1), aPage('alone')])],
+    [levelKey(OURS, 'of-chapter'), level([aPage('note')], { hidden: 1 })],
+  ])
+  const pageRows = treeOf(everything, { sources: [], levels: pageLevels }).rows
+  const at = (title: string) => pageRows.find((row) => row.node.title === title)!
+  const told = (moved: MovePlan | null) => (moved === null ? null : moved.ok ? { ...moved.body, from: moved.from, to: moved.to, at: moved.at } : moved.reason)
+  const drop = (dragged: KnowledgeRow, over: KnowledgeRow, share: number, of = pageRows, all_ = inPages) => {
+    const planned = dropMove(of, all_, dragged, over, share)
+    return planned && [planned.zone, told(planned.plan)]
+  }
+  const top = levelKey(OURS, null)
+
+  test('a page with others below it opens, and leads to its text; one without does not open', () => {
+    expect(lines(pageRows)).toEqual(['Ours', '  guide', '    chapter', '      note', '      hidden', '    alone', '  box', '  plain', '  price.pdf', '  hidden'])
+    const guide = pageRows[1]!
+    expect(guide).toMatchObject({ hasChildren: true, expanded: true })
+    expect(guide.node.href).toEndWith('/SHOP/knowledge/guide')
+    expect(pageRows.find((row) => row.node.title === 'plain')).toMatchObject({ hasChildren: false })
+  })
+  test('pages that are only for others: a line with their number at the end, which is nothing to press or move', () => {
+    const [below, last] = pageRows.filter((row) => row.node.kind === 'hidden')
+    expect([below!.node, last!.node]).toMatchObject([{ kind: 'hidden', left: 1, isButton: false, href: null }, { kind: 'hidden', left: 2 }])
+    expect(canMove(last!)).toBe(false)
+    expect(arrowMove(pageRows, inPages, last!.key, 'ArrowUp')).toBeNull()
+    expect(dropMove(pageRows, inPages, at('plain'), last!, 0.5)).toBeNull()
+    // of a connected source nothing is said, and none is no line
+    const other = treeOf(everything, { levels: new Map([...levels, [levelKey('sp', null), level([aFile('rules', { connected: true })], { hidden: 3 })]]) }).rows
+    expect(other.some((row) => row.node.kind === 'hidden')).toBe(false)
+  })
+  test('Alt and → goes below the page right above, also when it holds nothing yet; a file takes nothing', () => {
+    expect(told(arrowMove(pageRows, inPages, at('alone').key, 'ArrowRight'))).toEqual({ item: { fileId: 'alone' }, under: { fileId: 'chapter' }, from: levelKey(OURS, 'of-guide'), to: levelKey(OURS, 'of-chapter'), at: null })
+    expect(told(arrowMove(pageRows, inPages, at('price.pdf').key, 'ArrowRight'))).toEqual({ item: { fileId: 'price' }, under: { fileId: 'plain' }, from: top, to: null, at: null })
+    const turned = treeOf(everything, { sources: [], levels: new Map([[top, level([aFile('price'), aPage('plain')])]]) }).rows
+    expect(told(arrowMove(turned, [], rowOf(fileKey(OURS, 'plain'), turned).key, 'ArrowRight'))).toBe('noPlace')
+  })
+  test('Alt and ← goes right after the page it was below, which is named by itself and not by its folder', () => {
+    expect(told(arrowMove(pageRows, inPages, at('note').key, 'ArrowLeft'))).toEqual({ item: { fileId: 'note' }, under: { fileId: 'guide' }, after: { fileId: 'chapter' }, from: levelKey(OURS, 'of-chapter'), to: levelKey(OURS, 'of-guide'), at: 1 })
+  })
+  test('dropped on the middle of a page it goes below it; at its ends, beside it', () => {
+    expect(drop(at('price.pdf'), at('plain'), 0.5)).toEqual(['inside', { item: { fileId: 'price' }, under: { fileId: 'plain' }, from: top, to: null, at: null }])
+    expect(drop(at('price.pdf'), at('plain'), 0.1)![0]).toBe('before')
+    expect(drop(at('alone'), at('plain'), 0.9)![0]).toBe('after')
+    // an open one has what is in it right below, so there is no place after it
+    expect(drop(at('price.pdf'), at('guide'), 0.9)).toEqual(['inside', { item: { fileId: 'price' }, under: { fileId: 'guide' }, from: top, to: levelKey(OURS, 'of-guide'), at: null }])
+    expect(drop(at('plain'), at('price.pdf'), 0.5)![0]).toBe('after')
+  })
+  test('a page never goes below itself, by itself or by what is below it', () => {
+    expect(drop(at('guide'), at('alone'), 0.5)).toEqual(['inside', 'cycle'])
+    expect(drop(at('guide'), at('chapter'), 0.5)).toEqual(['inside', 'cycle'])
+    expect(drop(at('guide'), at('note'), 0.1)).toEqual(['before', 'cycle'])
+  })
+  test('five levels, with the page that would get a folder counted as one', () => {
+    // f1 > f2 > f3 > f4, each with a page, and `last` in f4: it is on the fifth level
+    const deep = ['f1', 'f2', 'f3', 'f4'].map((id, i) => folder(id, i === 0 ? null : `f${i}`, { pageId: `p${i + 1}`, fileCount: 2 }))
+    const rules = rulesOf(deep)
+    const page = { fileId: 'last' }
+    expect(refusesIn(rules, aPage('new'), 'f4')).toBeNull()
+    expect(refusesIn(rules, aPage('new'), 'f4', page)).toBe('too_deep')
+    expect(refusesIn(rules, aPage('new'), 'f3', { fileId: 'other' })).toBeNull()
+    // something with one level below it takes two
+    const two = rulesOf([...deep, folder('of-two', null, { pageId: 'two', fileCount: 2 })])
+    expect(refusesIn(two, aPage('two', 1), 'f3')).toBeNull()
+    expect(refusesIn(two, aPage('two', 1), 'f4')).toBe('too_deep')
+    expect(refusesIn(two, aPage('two', 1), 'f3', { fileId: 'other' })).toBe('too_deep')
+    expect(refusesIn(two, aPage('two', 1), 'of-two', { fileId: 'inside' })).toBe('cycle')
+    expect(refusesIn(two, aPage('new'), null, { fileId: 'new' })).toBe('cycle')
+    // an empty folder on the fifth level still takes files, and no folder
+    const five = rulesOf([...deep, folder('f5', 'f4'), folder('box', null)])
+    expect(refusesIn(five, aFolder('box', 0), 'f4')).toBeNull()
+    expect(refusesIn(five, aFolder('box', 0), 'f5')).toBe('too_deep')
+    expect(refusesIn(five, aFile('price'), 'f5')).toBeNull()
+    // the page of a folder is not below itself: with nothing else in it, it takes one level
+    const alone = rulesOf([...deep, folder('of-alone', null, { pageId: 'alone', fileCount: 1 })])
+    expect(refusesIn(alone, aPage('alone', 0, { folderId: 'of-alone' }), 'f4')).toBeNull()
+  })
+  test('what is on a sixth level from before keeps its place, and changes it among what is beside it', () => {
+    // f5 got a page while files were in it
+    const deep = ['f1', 'f2', 'f3', 'f4', 'f5'].map((id, i) => folder(id, i === 0 ? null : `f${i}`, id === 'f5' ? { pageId: 'p5', fileCount: 3 } : {}))
+    const deepLevels = new Map([[top, level([aFolder('f1', 1)])], ...['f1', 'f2', 'f3'].map((id, i) => [levelKey(OURS, id), level([aFolder(`f${i + 2}`, 1)])] as const), [levelKey(OURS, 'f4'), level([aPage('p5', 2, { folderId: 'f5' })])], [levelKey(OURS, 'f5'), level([aFile('ann'), aFile('bo')])]])
+    const deepRows = treeOf(everything, { sources: [], levels: deepLevels }).rows
+    expect(told(arrowMove(deepRows, deep, bo, 'ArrowUp'))).toMatchObject({ item: { fileId: 'bo' }, under: { fileId: 'p5' }, after: null, at: 0 })
+    expect(refusesIn(rulesOf(deep), aFile('zeta'), 'f5')).toBe('too_deep')
+  })
+  test('what holds others, and how the server is told of each', () => {
+    expect([aPage('a'), aPage('a', 1), aFolder('f', 0), aFile('x')].map(holdsOthers)).toEqual([true, true, true, false])
+    expect([aPage('a'), aPage('a', 1), aFolder('f', 0)].map(refOf)).toEqual([{ fileId: 'a' }, { fileId: 'a' }, { folderId: 'f' }])
+  })
+  test('once the person said so, the same move goes with it', () => {
+    const planned = moveInto(aPage('note'), 'of-chapter', null)
+    expect(openedToAll(planned)).toEqual({ ...planned, body: { item: { fileId: 'note' }, under: null, openToAll: true } })
+    expect(planned.body).not.toHaveProperty('openToAll')
+  })
+  test('below a page with nothing below it, it is gone from where it was until the answer says where it is', () => {
+    const next = applyMove(pageLevels, moveInto(aFile('price', { name: 'price.pdf' }), null, { fileId: 'plain' }))
+    expect(next.get(top)!.items.map((one) => one.name)).toEqual(['guide', 'box', 'plain'])
+    expect(next.get(top)!.items.map((one) => one.below)).toEqual([2, 0, 0])
+    expect(next.get(top)!.hidden).toBe(2)
+    // and out of a page: its number goes down
+    const out = applyMove(pageLevels, moveInto(aPage('alone'), 'of-guide', { folderId: 'box' }))
+    expect(out.get(top)!.items.map((one) => [one.name, one.below])).toEqual([['guide', 1], ['box', 1], ['plain', 0], ['price.pdf', 0]])
   })
 })

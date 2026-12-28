@@ -2974,6 +2974,18 @@
             }
           },
           {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "note",
+                "file"
+              ]
+            }
+          },
+          {
             "name": "sourceId",
             "in": "query",
             "required": false,
@@ -32682,6 +32694,18 @@
                 "unread",
                 "personal_data",
                 "old"
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "note",
+                "file"
               ]
             }
           },

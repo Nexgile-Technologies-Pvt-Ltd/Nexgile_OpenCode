@@ -4,8 +4,9 @@
  */
 import { useCallback, useEffect, useMemo, useRef, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BookOpen, Cloud, CloudAlert, FilePlus2, FileUp, FolderInput, FolderPlus, History, Pencil, Trash2 } from 'lucide-react'
-import { KNOWLEDGE_FOLDER_MAX_DEPTH, type KnowledgeCopies, type KnowledgeFileNeed, type KnowledgeFolder, type KnowledgeSource, type KnowledgeSourceList, type KnowledgeTreeItem } from '@nexgile/platform-client'
+import { BookOpen, Cloud, CloudAlert, Copy, FileArchive, FilePlus2, FileUp, FolderInput, FolderPlus, History, Pencil, TextCursorInput, Trash2, Undo2 } from 'lucide-react'
+import type { KnowledgeCopies, KnowledgeFileNeed, KnowledgeFolder, KnowledgeSource, KnowledgeSourceList } from '@nexgile/platform-client'
+import { KNOWLEDGE_TREE_LEVELS } from '@nexgile/spec-model/knowledge-tree'
 import { SecondaryButton } from '../../pages/page-parts'
 import { EmptyWays } from '../components/EmptyWays'
 import type { RowWords } from '../components/ListRow'
@@ -18,16 +19,17 @@ import { NothingFound } from '../help/NothingFound'
 import { PlaceEmpty } from '../help/PlaceEmpty'
 import { PlaceTip } from '../help/PlaceTip'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgePath, knowledgeSourcePath, oldSpecsPath } from '../paths'
+import { knowledgeConnectPath, knowledgeDeletedPath, knowledgePath, knowledgeSourcePath, oldSpecsPath } from '../paths'
 import { ConnectedSystems } from './ConnectedSystems'
 import { folderDepth, folderPath } from './folders-model'
+import { HiddenPages, useItemRow, type ActionsOf } from './item-rows'
 import { KnowledgeSources } from './KnowledgeSources'
 import { MailAddress } from './MailAddress'
 import { NamedFiles, NotChecked, SearchHits, type TextHref } from './SearchHits'
 import { SharedSourceRow, SharedSources } from './SharedSources'
 import { SimilarFilesLine } from './SimilarFiles'
 import { SOURCES_ANCHOR } from './sources-model'
-import { kindIcon, NEEDS, sourceSaid } from './tree-look'
+import { NEEDS, sourceSaid } from './tree-look'
 import type { TreeLevel, TreeSource } from './tree-model'
 import type { KnowledgeTreeData } from './tree-store'
 import type { KnowledgeSearch } from './use-knowledge-search'
@@ -53,7 +55,7 @@ export interface KnowledgeWhere {
 /** What a page can begin: the same things as the menu on top of the tree. */
 export interface KnowledgeAdds {
   onAddFiles(): void
-  onNewNote(): void
+  onNewPage(): void
   onNewFolder(): void
 }
 
@@ -73,7 +75,7 @@ function Part({ id, title, children, action }: { id: string; title: string; chil
 
 const NEEDS_ORDER: readonly KnowledgeFileNeed[] = ['secret', 'unread', 'personal_data', 'old']
 
-export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSpecs, onCopies, onOnly, onAsk, onAgain, adds }: {
+export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSpecs, onCopies, onOnly, onAsk, onAgain, onDownload, adds }: {
   where: KnowledgeWhere
   data: KnowledgeTreeData
   /** The person sees a part of the project only: the files of that part, and nothing about the rest. */
@@ -87,6 +89,8 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
   onOnly(need: KnowledgeFileNeed): void
   onAsk(sources: KnowledgeSourceList): void
   onAgain(): void
+  /** Gets a zip of the specs with the pages that everybody here may open. */
+  onDownload(): void
   adds: KnowledgeAdds
 }) {
   const { t } = useTranslation()
@@ -121,7 +125,16 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
     heading?.scrollIntoView({ block: 'start' })
     heading?.focus({ preventScroll: true })
   }, [hasConnected])
-  const menu: PageBarGroup[] = [{ id: 'more', entries: [hasOldSpecs && { id: 'old-specs', label: t('specs.oldSpecs.title'), icon: History, href: oldSpecsPath(orgSlug, projectKey) }] }]
+  const menu: PageBarGroup[] = [
+    {
+      id: 'more',
+      entries: [
+        hasOldSpecs && { id: 'old-specs', label: t('specs.oldSpecs.title'), icon: History, href: oldSpecsPath(orgSlug, projectKey) },
+        !isPart && data.state === 'ready' && !isEmptyPlace(data) && { id: 'download', label: t('specs.knowledge.pages.download'), icon: FileArchive, onSelect: onDownload },
+        canManage && { id: 'deleted', label: t('specs.knowledge.pages.deleted.title'), icon: Undo2, href: knowledgeDeletedPath(orgSlug, projectKey) },
+      ],
+    },
+  ]
   const isEmpty = isPart ? partFiles === 0 : data.state === 'ready' && isEmptyPlace(data)
   return (
     <>
@@ -138,7 +151,7 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
             ways={canManage ? [
               { label: t('specs.help.empty.knowledge.addFiles'), onPress: adds.onAddFiles },
               canConnect && { label: t('specs.help.empty.knowledge.connect'), href: knowledgeConnectPath(orgSlug, projectKey) },
-              { label: t('specs.help.empty.knowledge.note'), onPress: adds.onNewNote },
+              { label: t('specs.help.empty.knowledge.note'), onPress: adds.onNewPage },
             ] : []}
           />
         ) : (
@@ -163,47 +176,39 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
   )
 }
 
-export function KnowledgeFolderPage({ where, folderId, folders, isRead, level, onMore, adds, onRename, onMove, onDelete, actionsOf }: {
+export function KnowledgeFolderPage({ where, folderId, folders, isRead, level, isWriting, onMore, adds, onWrite, onRename, onMove, onCopy, onDelete, actionsOf }: {
   where: KnowledgeWhere
   folderId: string
   folders: readonly KnowledgeFolder[]
   /** The folders are read, so one that is not among them is gone. */
   isRead: boolean
   level: TreeLevel | undefined
+  /** The folder is getting its page. */
+  isWriting: boolean
   onMore(): void
   adds: KnowledgeAdds
+  /** Makes a page of it (KNW-2). */
+  onWrite(): void
   onRename(): void
   onMove(): void
+  onCopy(): void
   onDelete(): void
-  actionsOf(item: KnowledgeTreeItem): RowWords['actions']
+  actionsOf: ActionsOf
 }) {
   const { t } = useTranslation()
   const { orgSlug, projectKey } = where
   const folder = folders.find((f) => f.id === folderId)
-  const rowOf = useCallback(
-    (item: KnowledgeTreeItem): RowWords => {
-      const Icon = kindIcon(item)
-      const said = item.needs ? t(NEEDS[item.needs].words) : item.kind === 'folder' ? t('specs.knowledge.folder.holds', { count: item.below }) : item.status === 'uploading' || item.status === 'processing' ? t('specs.knowledge.tree.beingRead') : null
-      return {
-        id: item.fileId ?? item.folderId!,
-        name: item.name,
-        symbol: <Icon aria-hidden="true" className="size-4" />,
-        second: said,
-        href: item.fileId ? knowledgeFilePath(orgSlug, projectKey, item.fileId) : knowledgeFolderPath(orgSlug, projectKey, item.folderId!),
-        actions: actionsOf(item) ?? [],
-      }
-    },
-    [t, orgSlug, projectKey, actionsOf],
-  )
+  const rowOf = useItemRow(where, actionsOf)
   const isGone = level?.state === 'gone' || (isRead && !folder)
   if (isGone) return <GonePage title={t('specs.knowledge.folder.title')} text={t('specs.knowledge.folder.gone')} href={knowledgePath(orgSlug, projectKey)} headingRef={where.headingRef} />
   const isOurs = where.canManage && level !== undefined && level.noPages !== 'connected'
   const above = folderPath(folders, folder?.parentId ?? null)
-  // the fifth level takes notes and files, and no folders
-  const isDeepest = folderDepth(folders, folderId) >= KNOWLEDGE_FOLDER_MAX_DEPTH
+  // the fifth level takes pages and files, and nothing below them
+  const isDeepest = folderDepth(folders, folderId) >= KNOWLEDGE_TREE_LEVELS
+  const canWrite = isOurs && !(isDeepest && level.items.length > 0)
   const menu: PageBarGroup[] = [
-    { id: 'add', entries: isOurs ? [level.noPages !== 'too_deep' && { id: 'note', label: t('specs.knowledge.tree.add.note'), icon: FilePlus2, onSelect: adds.onNewNote }, !isDeepest && { id: 'folder', label: t('specs.knowledge.tree.add.folder'), icon: FolderPlus, onSelect: adds.onNewFolder }] : [] },
-    { id: 'change', entries: isOurs ? [{ id: 'rename', label: t('specs.knowledge.folders.rename'), icon: Pencil, onSelect: onRename }, { id: 'move', label: t('specs.knowledge.folders.move'), icon: FolderInput, onSelect: onMove }] : [] },
+    { id: 'add', entries: isOurs ? [level.noPages !== 'too_deep' && { id: 'page', label: t('specs.knowledge.tree.add.page'), icon: FilePlus2, onSelect: adds.onNewPage }, !isDeepest && { id: 'folder', label: t('specs.knowledge.tree.add.folder'), icon: FolderPlus, onSelect: adds.onNewFolder }] : [] },
+    { id: 'change', entries: isOurs ? [{ id: 'rename', label: t('specs.knowledge.folders.rename'), icon: Pencil, onSelect: onRename }, { id: 'move', label: t('specs.knowledge.folders.move'), icon: FolderInput, onSelect: onMove }, { id: 'copy', label: t('specs.knowledge.pages.copy'), icon: Copy, onSelect: onCopy }] : [] },
     { id: 'remove', entries: isOurs ? [{ id: 'delete', label: t('specs.knowledge.folders.delete'), icon: Trash2, danger: true, onSelect: onDelete }] : [] },
   ]
   return (
@@ -213,7 +218,14 @@ export function KnowledgeFolderPage({ where, folderId, folders, isRead, level, o
       </InFrame>
       <div className="flex min-w-0 flex-col gap-3 font-sans text-foreground" data-knowledge-folder-page={folderId}>
         {!level && <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
-        {level && level.items.length === 0 && level.state === 'ready' && (
+        {where.canManage && level?.noPages === 'connected' && <p className="text-label-sm text-muted-foreground" data-knowledge-folder-connected="">{t('specs.knowledge.pages.refused.connected')}</p>}
+        {canWrite && (
+          <button type="button" onClick={onWrite} disabled={isWriting} className="flex min-h-8 min-w-0 items-center gap-2 self-start rounded-md px-2 text-label text-foreground/70 outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent" data-knowledge-write="">
+            <TextCursorInput aria-hidden="true" className="size-4 shrink-0" />
+            {t(isWriting ? 'specs.knowledge.folders.saving' : 'specs.knowledge.pages.write')}
+          </button>
+        )}
+        {level && level.items.length === 0 && level.hidden === 0 && level.state === 'ready' && (
           <div data-knowledge-folder-empty="">
             <PlaceEmpty
               place="knowledgeFolder"
@@ -223,6 +235,7 @@ export function KnowledgeFolderPage({ where, folderId, folders, isRead, level, o
           </div>
         )}
         {level && level.items.length > 0 && <RowList items={level.items} rowOf={rowOf} label={t('specs.knowledge.folder.list', { name: folder?.name ?? '' })} />}
+        {level && <HiddenPages count={level.hidden} />}
         {level?.state === 'failed' && <SpecsProblemNotice problem={{ key: 'specs.knowledge.tree.failed' }} onRetry={onMore} />}
         {level && level.state !== 'failed' && level.nextCursor !== null && (
           <SecondaryButton className="self-start" onClick={onMore} disabled={level.state === 'more'} data-knowledge-folder-more="">{t(level.state === 'more' ? 'specs.knowledge.loading' : 'specs.knowledge.tree.more')}</SecondaryButton>

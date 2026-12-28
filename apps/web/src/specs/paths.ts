@@ -1037,13 +1037,16 @@ export function knowledgeSourcePath(orgSlug: string, key: string, sourceId: stri
 /** KNW-1: where a connection is asked for what it copies here. */
 export const knowledgeConnectPath = (orgSlug: string, key: string): string => `${knowledgePath(orgSlug, key)}?source=new`
 
+/** KNW-2: what was deleted and can still be brought back. */
+export const knowledgeDeletedPath = (orgSlug: string, key: string): string => `${knowledgePath(orgSlug, key)}?show=deleted`
+
 /** KNW-1: what the texts of the files say about `text`. */
 export function knowledgeSearchPath(orgSlug: string, key: string, text: string): string {
   return text === '' ? knowledgePath(orgSlug, key) : `${knowledgePath(orgSlug, key)}?q=${enc(text)}`
 }
 
 /** KNW-1: what an address of the Knowledge page names. `file`: DOC-4's address of a file from before it had a page. */
-export type KnowledgeAddress = { is: 'folder' | 'source' | 'file'; id: string } | { is: 'search'; text: string } | { is: 'connect' } | { is: 'start' }
+export type KnowledgeAddress = { is: 'folder' | 'source' | 'file'; id: string } | { is: 'search'; text: string } | { is: 'connect' } | { is: 'deleted' } | { is: 'start' }
 
 export function knowledgeAddressOf(search: string): KnowledgeAddress {
   const query = new URLSearchParams(search)
@@ -1052,6 +1055,7 @@ export function knowledgeAddressOf(search: string): KnowledgeAddress {
     if (id && UUID.test(id)) return { is, id }
   }
   if (query.get('source') === 'new') return { is: 'connect' }
+  if (query.get('show') === 'deleted') return { is: 'deleted' }
   const text = (query.get('q') ?? '').trim()
   return text === '' ? { is: 'start' } : { is: 'search', text }
 }

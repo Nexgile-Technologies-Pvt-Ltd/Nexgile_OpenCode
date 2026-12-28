@@ -322,7 +322,8 @@ Anyone who can read a spec can download it, also while exports are turned off:
   signed, a section with the [signatures](signatures.md) follows the text, here and in one file of many documents.
 - **Download spec**: a zip of the spec's files at their repository paths, `workflow.json` included (`<slug>.zip`).
 - **Download project**: a zip of every spec and the product, steering and system design documents
-  (`<project key>.zip`), and with `?knowledge=true` the pages of [Knowledge](knowledge.md#knowledge-in-an-export) too.
+  (`<project key>.zip`). **Download specs and pages (.zip)** on the start page of [Knowledge](knowledge.md#knowledge-in-an-export) has its
+  pages too (`?knowledge=true`).
 
 A zip holds exactly the paths and bytes an export would commit, the specs' `assets/` images included, with the
 folders of the project's first connected repository (or the defaults). The credential check applies as for an export. Each download is recorded in the

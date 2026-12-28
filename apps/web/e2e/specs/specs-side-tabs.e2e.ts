@@ -157,7 +157,7 @@ test.describe('the four tabs beside a document', () => {
 
     // and where Knowledge has no file open, each tab says why it is empty or what this is
     const { folder } = await clientOf(team).call('specs.knowledge.project.folders.create', { params: { orgId: team.orgId, projectId }, body: { name: 'Meetings', parentId: null } })
-    for (const at of ['', `?folder=${folder.id}`, '?q=basket', '?source=new', '/drawings']) {
+    for (const at of ['', `?folder=${folder.id}`, '?q=basket', '?source=new', '?show=deleted', '/drawings']) {
       await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/knowledge${at}`, page.locator('.document-frame'))
       await showTab(page, 'connections')
       await expect(page.locator('[data-knowledge-about]'), at).toBeVisible()

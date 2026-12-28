@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { KNOWLEDGE_FILES_PER_REQUEST, type KnowledgeFile } from '@nexgile/platform-client'
+import { LoadingStatus } from '../../shell/LoadingState'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { orgKnowledgePath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
@@ -14,6 +15,12 @@ import type { LeftOut } from './useKnowledgeUpload'
 
 /** So many of the added files are named; the others stand in the tree. */
 const NAMED = 5
+
+/** What was just done, with the way back or on. */
+export interface StripNews {
+  words: string
+  action?: { label: string; run(): void }
+}
 
 export interface KnowledgeStripProps {
   orgSlug: string
@@ -28,6 +35,10 @@ export interface KnowledgeStripProps {
   onShow(file: KnowledgeFile): void
   /** The person has seen what became of the upload. */
   onSeen(): void
+  /** What is being done that takes a moment. */
+  working: string | null
+  news: StripNews | null
+  onNewsSeen(): void
 }
 
 /** How much of the whole pick is sent, also when it goes in groups. */
@@ -36,7 +47,7 @@ export function percentOf({ percent, group }: KnowledgeUploadProgress): number {
   return Math.floor(((group.done + (Math.min(KNOWLEDGE_FILES_PER_REQUEST, group.all - group.done) * percent) / 100) / group.all) * 100)
 }
 
-export function KnowledgeStrip({ orgSlug, progress, problem, leftOut, added, erased, hrefOf, onShow, onSeen }: KnowledgeStripProps) {
+export function KnowledgeStrip({ orgSlug, progress, problem, leftOut, added, erased, hrefOf, onShow, onSeen, working, news, onNewsSeen }: KnowledgeStripProps) {
   const { t } = useTranslation()
   const erasedNote = useRef<HTMLParagraphElement>(null)
   // what had the focus is gone: the message with the way to the list has it
@@ -73,6 +84,14 @@ export function KnowledgeStrip({ orgSlug, progress, problem, leftOut, added, era
           </div>
           <button type="button" className="frame-button shrink-0" aria-label={t('specs.knowledge.strip.close')} title={t('specs.knowledge.strip.close')} onClick={onSeen} data-knowledge-added-close=""><X aria-hidden="true" /></button>
         </section>
+      )}
+      {working !== null && <LoadingStatus data-knowledge-working="">{working}</LoadingStatus>}
+      {news && (
+        <div className="flex min-w-0 items-center gap-2 rounded-md border border-border bg-foreground/[0.03] py-1.5 ps-3 pe-1.5 text-label-sm" data-knowledge-news="">
+          <p className="min-w-0 flex-1 wrap-anywhere">{news.words}</p>
+          {news.action && <button type="button" className="min-h-6 shrink-0 rounded font-medium underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={news.action.run} data-knowledge-news-action="">{news.action.label}</button>}
+          <button type="button" className="frame-button shrink-0" aria-label={t('specs.knowledge.strip.close')} title={t('specs.knowledge.strip.close')} onClick={onNewsSeen} data-knowledge-news-close=""><X aria-hidden="true" /></button>
+        </div>
       )}
       {erased !== null && (
         <p ref={erasedNote} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent" data-knowledge-erased="">

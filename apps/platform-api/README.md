@@ -5693,7 +5693,7 @@ anyone else gets 404, signed out 401.
   `specs.knowledge.folders.delete`). Reading needs `knowledge.read`, changing `knowledge.manage`, as for files; the
   changes have the files' rate limit. A file is filed with `folderId` on the upload, the note or
   `PATCH /knowledge/:fileId` (null takes it out; a move to another place takes it out unless a folder there is given);
-  `GET …/knowledge?folderId=<id>|none` lists one folder. Refusals: 404 with `details.field` (`parentId`, `folderId`)
+  `GET …/knowledge?folderId=<id>|none` lists one folder, `?kind=note` the pages alone (`file`: what is not one). Refusals: 404 with `details.field` (`parentId`, `folderId`)
   for a folder not of the place, 409 `name_taken` (`details.field` `name`), 409 `tree_invalid` (`details.reason`
   `cycle`, or `too_deep` with `max`), 409 `folder_not_empty` (`details.files`, `details.folders`) for a delete, 422
   `limit_reached` (`knowledge_folders`). Every change takes the organisation's knowledge lock, so two at once cannot
