@@ -242,9 +242,11 @@ test('PGE-7, when something fails: slow answers and a double press, an error, tw
 
   const { id } = await madeSummary(s)
   // every answer takes three seconds: the page is there first, its bar follows; two presses are one
-  await page.route(ANSWERS, async (route) => {
-    await new Promise((done) => setTimeout(done, 3000))
-    await route.continue()
+  const held = new Set<Promise<void>>()
+  await page.route(ANSWERS, (route) => {
+    const answer: Promise<void> = new Promise((done) => setTimeout(done, 3000)).then(() => route.continue()).finally(() => held.delete(answer))
+    held.add(answer)
+    return answer
   })
   await openSummary(page, s)
   await expect(onePage(page).right).toBeVisible({ timeout: 20_000 })
@@ -253,6 +255,7 @@ test('PGE-7, when something fails: slow answers and a double press, an error, tw
   await onePage(page).right.dblclick()
   await expect(onePage(page).state).toHaveText(RIGHT, { timeout: 30_000 })
   expect(calls).toHaveLength(1)
+  await expect.poll(() => held.size, { message: 'the answers that were held have gone on' }).toBe(0)
   await page.unroute(ANSWERS)
 
   // a second tab of the same person hears of it with its next look; both stay usable
@@ -278,6 +281,7 @@ test('PGE-7, when something fails: slow answers and a double press, an error, tw
   try {
     await openShown(page, team, summaryPath(s), ready(page))
     await expect(editorContent(page).locator('h2')).toHaveCount(8)
+    await expect(onePage(page).state).toHaveText(DRAFT, { timeout: 20_000 }) // what the menu holds comes with it
     for (const [entry, isThere] of [['copy', true], ['update', false]] as const) expect(await offers(page, entry), entry).toBe(isThere)
     await expect(onePage(page).right).toHaveCount(0)
     await openOverview(page, s)
