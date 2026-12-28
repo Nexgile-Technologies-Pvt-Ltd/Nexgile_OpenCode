@@ -1313,6 +1313,11 @@ for, and the answer says the instruction was not followed.
   a duplicate left, a planned theme archived, a Purpose without the quotes, a number nobody gave, a theme planned with its
   case) fail their Musts. Their nightly scenarios
   with a real model are not written yet.
+- What a theme is (FDB-1): the section "What a theme is" of Triage feedback says what a bug and what a wish is, with five examples
+  each, and the platform's own look at a theme follows the project's copy of it. 25 messages with a known answer stand in
+  `skills/examples/feedback-verdicts.ts`, none of them in the skill. `bun apps/platform-api/scripts/feedback-verdict-eval.ts` asks
+  a real model for them with `ANTHROPIC_API_KEY`, and prints how many are right (the goal is 21) and what 100 messages cost. No
+  run with a real model was made yet.
 
 ### Detect code drift
 

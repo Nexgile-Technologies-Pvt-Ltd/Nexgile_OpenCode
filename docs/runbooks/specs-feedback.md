@@ -156,6 +156,26 @@ agent job of SAG-01's pipeline, kind `group_feedback`: it runs in the project's 
   `begin; set local app.org_id = '<org>'; select state, count(*) from theme_proposals where job_id = '<job>' group by 1;
   rollback;`, and ask the project's triagers to reject them. Logs: `feedback.proposal_decided` (ids and the state).
 
+## What a theme is (FDB-1)
+
+Each theme has a verdict: known, new, a bug, back again or not clear ([feedback.md](../specs/feedback.md#what-a-theme-is)). The job
+`feedback.theme_verdict` looks at a theme ten seconds after something changed. Dates and links decide it where they can; otherwise an
+agent job of the kind `theme_verdict` does, on the quick model, as the person the automation **Triage feedback** runs as.
+
+- **No theme gets a verdict.** The automation is off or was not added, the project has no AI connection, or
+  `specs.feedback_agent` is off. Themes whose links and dates decide still get a verdict.
+- **A theme is not looked at again.** Because of new reports alone the agent looks every five minutes at most. At the day's limit of
+  the organisation's agents it goes on after 00:00 UTC. The log says why: `feedback.verdict_refused` with the code, or
+  `feedback.verdict_looked` with the `outcome`.
+- **The jobs of a theme:** `begin; set local app.org_id = '<org>'; select status, error_code, cost_usd, created_at from agent_jobs where
+  kind = 'theme_verdict' and result ->> 'themeId' = '<theme>' order by created_at desc limit 10; rollback;`. `no_verdict`: the model
+  answered without a usable block, the old verdict stays, and asking once more (`specs.themeVerdicts.ask`) usually works.
+- **"Back again" is wrong.** It rests on a release that was recorded, or on a merged pull request, before the newest report. Look at the
+  release named in it: a wrong date there is put right on the release, and the theme is looked at again by itself.
+- **It costs too much.** A look costs at most US$0.10, and under a cent on a small model. Without a small model in the default
+  connection it runs on the default one: add one under Settings, AI. Turning the automation off stops the looks nobody asked for.
+- A verdict changes no requirement, no work item and no theme. A wrong one does no harm beyond the page.
+
 ## The project agent's triage (FB-3)
 
 The project agent proposes feedback changes with the MCP tools `triage_feedback`, `update_feedback_theme` and

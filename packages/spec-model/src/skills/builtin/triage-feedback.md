@@ -61,20 +61,20 @@ A theme is one of these:
 
 What decides is what was agreed, not the words people use. Many call a wish broken, and some call a bug a suggestion.
 
-These are bugs:
+These are bugs, of an app that books meeting rooms:
 
-1. "The total was 79, and after I pressed Pay it was 89." A requirement says that people pay the total they see.
-2. "My code SUMMER is refused, but it says valid until Sunday." A requirement says how long a code counts.
-3. "I got the confirmation twice." A requirement says one message for each order.
-4. "The app closes when I add a photo." Nobody needs to write down that an app must not close.
-5. "Maybe you could make the export hold all rows, mine stops at 100." It sounds like a wish. A requirement says that the export holds every row.
+1. "I took the room for two o'clock and the calendar shows three." A requirement says that a booking shows the time somebody chose.
+2. "The reminder came when the meeting was over." A requirement says ten minutes before.
+3. "My colleagues read the note that I wrote for myself." A requirement says that only its writer sees it.
+4. "It closes when I turn the phone." Nobody needs to write down that an app must not close.
+5. "Maybe the search could find the rooms upstairs as well." It sounds like a wish. A requirement says that the search finds every room.
 
-These are wishes:
+These are wishes, of the same app:
 
-1. "Please add Apple Pay." The product does what was agreed, and somebody wants more.
-2. "Payment is broken, I cannot pay in three parts." It sounds like a bug. Nothing promises it.
-3. "It is too bright at night." They ask for dark colours.
-4. "I want the report every Monday by e-mail." Nothing asks for it.
-5. "Why do I have to confirm my address every time?" A requirement asks for exactly this, so it is known and was decided against.
+1. "Please let me book from my watch." The product does what was agreed, and somebody wants more.
+2. "There is a bug: it does not let me take a room for the whole year." It sounds like one. Nothing promises it.
+3. "I never know who else comes." They ask for a list of the guests.
+4. "Put the plan of the day on a screen at the door." Nothing asks for it.
+5. "Why does it ask me each time whether I still need the room?" A requirement asks for exactly this, so it is known and was decided against.
 
 A verdict is advice. Never change a requirement, a work item or a theme's status because of it.

@@ -314,8 +314,8 @@ describe('the prompt', () => {
 describe('the rules of the skill', () => {
   test('are its section "What a theme is", with five bugs and five wishes', () => {
     const rules = verdictRulesOf(SKILL)!;
-    expect(rules).toContain('These are bugs:');
-    const [bugs, wishes] = rules.split('These are wishes:') as [string, string];
+    expect(rules).toContain('These are bugs, of an app that books meeting rooms:');
+    const [bugs, wishes] = rules.split('These are wishes, of the same app:') as [string, string];
     expect(bugs.match(/^\d\. /gm)).toHaveLength(5);
     expect(wishes.match(/^\d\. /gm)).toHaveLength(5);
     expect(rules).not.toContain('## ');
