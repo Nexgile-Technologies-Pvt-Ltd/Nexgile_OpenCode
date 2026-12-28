@@ -81,6 +81,16 @@ export class WarehouseSession implements Session {
   }
 
   async read(request: ReadRequest, signal: AbortSignal): Promise<RawAnswer> {
+    try {
+      return await this.answerTo(request, signal)
+    } catch (error) {
+      // nobody asks once more with an account that is not taken: the next session signs in anew
+      if (error instanceof SqlFailure && error.code === 'no_login') this.usable = false
+      throw error
+    }
+  }
+
+  private async answerTo(request: ReadRequest, signal: AbortSignal): Promise<RawAnswer> {
     const { question, person, limit, timeoutMs, withinMs = timeoutMs, label = this.nobody } = request
     const { title, words, dialect } = this.warehouse
     if (person?.hasRowRules) throw new SqlFailure('refused', 'no_row_rules', `${title} does not know for whom it is read, so its rules about rows cannot be used. Name the column with the person in the call ("person: { column: … }"), or use ":for_person" in the query.`)

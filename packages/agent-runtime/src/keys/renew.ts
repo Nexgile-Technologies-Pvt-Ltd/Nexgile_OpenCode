@@ -13,7 +13,7 @@ import { CannotDecrypt, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../
 import { openSecret, sealSecret, type SealedPlace, type SealedSecret } from '../secrets/stored.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import {
-  type AdminTx, type AreaTx, type CallPart, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedWebhookSecret, getStudioLink, type KeyUse, listAreas, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putEncryptedCall, putEncryptedSessions, putFileKey, putHiddenValues, putOutsideLink, putSettingSeal, putStoredSecret, putWebhookSecretKey, renewStudioKey, type Store,
+  type AdminTx, type AreaTx, type CallPart, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedSecret, type EncryptedWebhookSecret, getStudioLink, type KeyUse, listAreas, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putEncryptedCall, putEncryptedSessions, putFileKey, putHiddenValues, putOutsideLink, putSettingSeal, putStoredSecret, putWebhookSecretKey, renewStudioKey, type Store,
   takeAccounts, takeAreaAccounts, takeCaseKeys, takeChannelSecrets, takeChannelTexts, takeEncryptedCalls, takeEncryptedSessions, takeFileKeys, takeHiddenValues, takeOutsideLinks, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
 } from '../store/index.ts'
 
@@ -94,8 +94,8 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
         return { ...row, ciphertext: bytes, keyId, digest: sealer.digests(sameValueKey({ kind: row.kind, value }), about)[0]! }
       },
     })
-    await inArea(areaId, 'secret', (tx, after: string | null) => takeStoredSecrets(tx, { ...from, after: after ?? '' }), {
-      cursor: ({ name }) => name, id: ({ name }) => name, put: each(putStoredSecret),
+    await inArea(areaId, 'secret', (tx, after: Pick<EncryptedSecret, 'name' | 'isOld'> | null) => takeStoredSecrets(tx, { ...from, after }), {
+      cursor: ({ name, isOld }) => ({ name, isOld }), id: ({ name, isOld }) => (isOld ? `the old one of ${name}` : name), put: each(putStoredSecret),
       anew: (row) => ({ ...row, ...anew(['secret', areaId, row.name], row) }),
     })
     await inArea(areaId, 'secret', (tx, after: Pick<EncryptedWebhookSecret, 'webhookId' | 'number'> | null) => takeWebhookSecrets(tx, { ...from, after }), {

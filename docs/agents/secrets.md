@@ -64,6 +64,7 @@ PUT /api/v1/areas/finance/connections/ledger/secret
 - **Nobody reads it back.** No answer, no line of the log and no entry of the record holds the value or a part of it. The record of the area says who gave or deleted one.
 - **An administrator gives a value and never a place.** For a connection whose settings name a file, a variable or a key service, the request is refused. So nobody can point a connection to a file of the server through the API.
 - `"hasOldKey": true` says that a value is encrypted with an older one of the `encryptionKeys`. [`keys renew`](change-secrets.md#the-encryption-key) encrypts it with the first one, before that key goes out of the settings.
+- With the switch `connections`, a value can say when it ends, and the one before can go on beside it for a while: [how that works](connections.md#when-it-ends).
 - `unused` lists values that no connection needs any more, because the settings do not name it now. Delete them. When the settings name a connection with this name again, it uses the value that is still there.
 
 ## How the Runtime gets into a key service
@@ -93,7 +94,7 @@ When the secret can be read and the business system does not take it, the operat
 ## For developers
 
 - `runtime.keptSecrets` takes the values that administrators give, and shows who gave them.
-- `runtime.secrets.read(areaId, name)` is the only way to a secret of an area in the program. `look` does the same and tells nobody.
+- `runtime.secrets.read(areaId, name)` is the only way to a secret of an area in the program. `look` does the same and tells nobody. A connector asks with `toTry`, which also gives the one before while that one goes on.
 - `localSecrets` reads what the installation itself needs, such as the key of a model: `{ env: NAME }` or `{ file: /path }`.
 - `withoutSecrets(text, secrets)` takes secrets out of a text that came from outside. Call it before a text is cut: nobody finds half of a secret.
 - `apps/agent-runtime/security/secrets.integration.ts` lets ten runs fail in ten ways, and then searches for the secrets in everything that the Runtime wrote or sent. A new place where the Runtime writes something belongs into its list.

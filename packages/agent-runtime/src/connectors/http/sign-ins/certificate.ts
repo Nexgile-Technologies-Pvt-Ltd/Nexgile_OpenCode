@@ -49,6 +49,9 @@ export function certificateFailure(error: unknown, system: string): CallFailure 
   return new CallFailure(failure.kind, failure.code, `The line to ${system} broke while the certificate was shown. The system may not accept the certificate of the connection, or it speaks neither TLS 1.2 nor TLS 1.3.`, failure.mayPass)
 }
 
+/** Whether the other side has ended a line on which a certificate was shown, before any answer. It does so with one that it does not take. */
+export const breaksLine = (error: unknown): boolean => !(error instanceof Error && error.name === 'TimeoutError') && networkFailure(error, '').code === 'connection_lost'
+
 export class KnownLines {
   private readonly known = new Map<string, number>()
 

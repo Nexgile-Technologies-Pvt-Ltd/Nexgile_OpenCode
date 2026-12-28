@@ -74,6 +74,7 @@ export function yardlyKeys(): NonNullable<typeof made> {
 
 // ── The checks ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
+const NO_SUCH_KEY = 'nobody here knows its access key'
 /** Why a call is not let in. */
 class No extends Error {}
 const no = (message: string): never => {
@@ -162,7 +163,7 @@ export function createYardlySignIns(): YardlySignIns {
     if (!said) return no('its signature of AWS cannot be read')
     const [, id, day, region, forService, names, signature] = said as unknown as string[]
     const role = roles.get(id!)
-    const secret = role?.secretAccessKey ?? (id === aws.accessKeyId ? aws.secretAccessKey : no('nobody here knows its access key'))
+    const secret = role?.secretAccessKey ?? (id === aws.accessKeyId ? aws.secretAccessKey : no(NO_SUCH_KEY))
     const session = call.headers['x-amz-security-token']
     if (role && (role.until < secondsOf(call.now) || role.token !== session)) no('its session is over, or another one')
     if (region !== aws.region || forService !== service) no(`it is signed for ${forService} in ${region}`)
@@ -194,14 +195,19 @@ export function createYardlySignIns(): YardlySignIns {
   }
 
   const refused = (why: string): Answer => ({ status: 401, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: `Yardly does not take this sign-in: ${why}.` })
-  const tried = (work: () => void): Answer | null => {
+  const tried = (work: () => void, answer = refused): Answer | null => {
     try {
       work()
       return null
     } catch (error) {
-      if (error instanceof No) return refused(error.message)
+      if (error instanceof No) return answer(error.message)
       throw error
     }
+  }
+  /** What stands in front of a service of AWS has no 401 (https://docs.aws.amazon.com/eks/latest/APIReference/CommonErrors.html, read on 28 December 2026). */
+  const refusedByAws = (why: string): Answer => {
+    const [type, message] = why === NO_SUCH_KEY ? ['UnrecognizedClientException', 'The security token included in the request is invalid.'] : ['InvalidSignatureException', `The request is not signed right: ${why}.`]
+    return { status: 403, headers: { 'content-type': 'application/json', 'x-amzn-errortype': type! }, body: JSON.stringify({ message }) }
   }
 
   function check(call: Call): Answer | null | undefined {
@@ -217,7 +223,7 @@ export function createYardlySignIns(): YardlySignIns {
         else if (kept.certificate !== null && kept.certificate !== call.certificate) no('the access belongs to another certificate')
       })
     }
-    if (authorization.startsWith('AWS4-')) return tried(() => checkAws(call, YARDLY_SIGN_INS.aws.service))
+    if (authorization.startsWith('AWS4-')) return tried(() => checkAws(call, YARDLY_SIGN_INS.aws.service), refusedByAws)
     if (call.headers['x-yardly-signature'] !== undefined) return tried(() => checkBody(call))
     return call.certificate === undefined || authorization !== '' ? undefined : null
   }
@@ -286,7 +292,7 @@ export function createYardlySignIns(): YardlySignIns {
     try {
       checkAws(call, 'sts')
     } catch (error) {
-      if (error instanceof No) return wrong(403, 'SignatureDoesNotMatch', error.message)
+      if (error instanceof No) return wrong(403, error.message === NO_SUCH_KEY ? 'InvalidClientTokenId' : 'SignatureDoesNotMatch', error.message)
       throw error
     }
     const form = new URLSearchParams(Buffer.from(call.body).toString('utf8'))

@@ -4,7 +4,7 @@
  * fit. docs/agents/connections.md is the page.
  */
 import type { SettingAnswer, SettingsDesk } from '@nexgile/agent-runtime/area-settings'
-import { certificateIn, lookAtSecret, partsOf, secretText, showsCertificate, type ShownCertificate } from '@nexgile/agent-runtime/connectors'
+import { certificateIn, lookAtSecret, mayGoOn, partsOf, secretText, showsCertificate, type ShownCertificate } from '@nexgile/agent-runtime/connectors'
 import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type AreaSecrets, type KeptSecrets, SecretUnreadable, usableAsSecret } from '@nexgile/agent-runtime/secrets'
 import type { AreaTx, Store } from '@nexgile/agent-runtime/store'
@@ -17,6 +17,8 @@ export interface ConnectionToSave {
   settings: JsonObject
   /** By the names of its parts. Null: what is kept stays, as long as it fits. Of a worker each part is a secret of its own, and one that is not here stays. */
   secret: Readonly<Record<string, string>> | null
+  /** When this secret ends, as the person says. */
+  secretEndsAt?: Date | null
   /** Tests and drafts may reach it. */
   test: boolean
   /** The number of its newest change that the person has seen. Null: there is no connection with this name. */
@@ -30,6 +32,11 @@ export interface ConnectionSaved {
   proposal: string | null
   /** `missing`: the Runtime needs one and has none. */
   secret: 'kept' | 'missing' | 'none'
+}
+interface SecretToKeep {
+  part: string | null
+  value: string
+  endsAt: Date | null
 }
 export type ConnectionAnswer = { kind: 'saved'; saved: ConnectionSaved } | { kind: 'wrong_secret'; field: string; message: string } | (SettingAnswer & { kind: 'refused' })
 
@@ -50,6 +57,12 @@ export interface ShownConnectionSettings {
   certificate: ShownCertificate | null
   /** Why nobody can say so. */
   certificateProblem: string | null
+  /** When its secret ends, as an administrator or the certificate says. */
+  endsAt: Date | null
+  /** Until then the secret of before goes on beside it. */
+  oldUntil: Date | null
+  /** Whether the secret of before may go on beside a new one for a while. */
+  mayGoOn: boolean
 }
 
 export interface SavedConnectionsOptions {
@@ -57,7 +70,7 @@ export interface SavedConnectionsOptions {
   store: Pick<Store, 'inArea'>
   desk: Pick<SettingsDesk, 'one' | 'change' | 'wouldBe'>
   secrets: Pick<AreaSecrets, 'read'>
-  kept: Pick<KeptSecrets, 'list' | 'putWith'>
+  kept: Pick<KeptSecrets, 'list' | 'putWith' | 'problemOfTimes'>
   clock: Pick<Clock, 'now'>
 }
 
@@ -73,7 +86,7 @@ export class SavedConnections {
     if (!connection) return null
     const { kind, settings, test } = connection
     return {
-      kind, settings, test: test !== undefined, parts: partsOf(connection),
+      kind, settings, test: test !== undefined, parts: partsOf(connection), mayGoOn: mayGoOn(connection),
       from: now.savedBy(areaId, name) === null ? 'file' : 'page',
       change: desk.one(areaId, `connections.${name}`).change?.row.number ?? null,
       ...(await this.stateOfSecret(areaId, name)),
@@ -94,7 +107,7 @@ export class SavedConnections {
     return 'part' in own ? own : { value: own.values }
   }
 
-  async save(areaId: string, { name, kind, settings, secret, test, reason, by, ...given }: ConnectionToSave): Promise<ConnectionAnswer> {
+  async save(areaId: string, { name, kind, settings, secret, secretEndsAt = null, test, reason, by, ...given }: ConnectionToSave): Promise<ConnectionAnswer> {
     const { now, store, desk, kept, clock } = this.options
     const setting = `connections.${name}`
     await now.look()
@@ -109,13 +122,15 @@ export class SavedConnections {
     const value: Json = { kind, settings, ...(needsSecret && secrets), ...(test && { test: true }) }
     const change = { name: setting, value, replaces, reason, by }
 
-    let values: Array<{ part: string | null; value: string }> = []
+    let values: SecretToKeep[] = []
     if (secret !== null) {
+      const wrongTime = kept.problemOfTimes({ endsAt: secretEndsAt })
+      if (wrongTime) return { kind: 'wrong_secret', field: 'secretEndsAt', message: wrongTime.message }
       const tried = await desk.wouldBe(areaId, change)
       if (tried.kind === 'refused') return tried
       const toKeep = await this.toKeep(connection, secret, clock.now())
       if ('kind' in toKeep) return toKeep
-      ;({ values } = toKeep)
+      values = toKeep.values.map((one) => ({ ...one, endsAt: one.endsAt && secretEndsAt && secretEndsAt > one.endsAt ? one.endsAt : (secretEndsAt ?? one.endsAt) }))
     }
 
     // both hold from the same moment, or neither does: whoever sees the change knows that its secret is there
@@ -137,32 +152,34 @@ export class SavedConnections {
   }
 
   /** What is written into the database for it, or what is wrong. */
-  private async toKeep(connection: Pick<ConnectionSettings, 'kind' | 'name' | 'settings'>, secret: Readonly<Record<string, string>>, at: Date): Promise<{ values: Array<{ part: string | null; value: string }> } | (ConnectionAnswer & { kind: 'wrong_secret' })> {
+  private async toKeep(connection: Pick<ConnectionSettings, 'kind' | 'name' | 'settings'>, secret: Readonly<Record<string, string>>, at: Date): Promise<{ values: SecretToKeep[] } | (ConnectionAnswer & { kind: 'wrong_secret' })> {
     const wrong = (field: string, message: string) => ({ kind: 'wrong_secret' as const, field, message })
     if (connection.kind === 'worker') {
       const own = ofWorker(connection, secret)
       if ('part' in own) return wrong(`secret.${own.part}`, own.message)
       const values = Object.entries(own.values).map(([part, text]) => ({ part, usable: usableAsSecret(text) }))
       const bad = values.flatMap(({ part, usable }) => ('problem' in usable ? [wrong(`secret.${part}`, usable.problem)] : []))[0]
-      return bad ?? { values: values.flatMap(({ part, usable }) => ('problem' in usable ? [] : [{ part, value: usable.value }])) }
+      return bad ?? { values: values.flatMap(({ part, usable }) => ('problem' in usable ? [] : [{ part, value: usable.value, endsAt: null }])) }
     }
     const given = secretText(connection, secret)
     if ('part' in given) return wrong(`secret.${given.part}`, given.message)
     const usable = usableAsSecret(given.text)
     if ('problem' in usable) return wrong('secret', usable.problem)
     const look = await lookAtSecret(connection, usable.value, at)
-    return look.ok ? { values: [{ part: null, value: usable.value }] } : wrong('secret', look.message)
+    return look.ok ? { values: [{ part: null, value: usable.value, endsAt: look.certificate?.until ?? null }] } : wrong('secret', look.message)
   }
 
-  private async stateOfSecret(areaId: string, name: string): Promise<Pick<ShownConnectionSettings, 'secret' | 'missing'>> {
+  private async stateOfSecret(areaId: string, name: string): Promise<Pick<ShownConnectionSettings, 'secret' | 'missing' | 'endsAt' | 'oldUntil'>> {
     const row = (await this.options.kept.list(areaId)).connections.find((one) => one.name === name)
     const own = [...(row?.secret ? [{ ...row.secret, name: null }] : []), ...(row?.functionSecrets ?? [])]
-    if (own.length === 0) return { secret: 'none', missing: [] }
-    if (own.every(({ source }) => source !== 'stored')) return { secret: 'elsewhere', missing: [] }
+    const ends = own.flatMap(({ kept }) => kept?.endsAt ?? [])
+    const times = { endsAt: ends.length === 0 ? null : new Date(Math.min(...ends.map(Number))), oldUntil: row?.secret?.kept?.oldUntil ?? null }
+    if (own.length === 0) return { secret: 'none', missing: [], ...times }
+    if (own.every(({ source }) => source !== 'stored')) return { secret: 'elsewhere', missing: [], ...times }
     const missing = own.filter(({ source, kept }) => source === 'stored' && kept === null)
-    if (missing.length === 0) return { secret: 'kept', missing: [] }
+    if (missing.length === 0) return { secret: 'kept', missing: [], ...times }
     const connection = this.options.now.of(areaId).all.find((one) => one.name === name)
-    return { secret: 'missing', missing: missing.flatMap((one) => one.name ?? (connection ? partsOf(connection).filter(({ isRequired }) => isRequired).map((part) => part.name) : [])) }
+    return { secret: 'missing', ...times, missing: missing.flatMap((one) => one.name ?? (connection ? partsOf(connection).filter(({ isRequired }) => isRequired).map((part) => part.name) : [])) }
   }
 
   private async certificateOf(areaId: string, connection: ConnectionSettings): Promise<Pick<ShownConnectionSettings, 'certificate' | 'certificateProblem'>> {

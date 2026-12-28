@@ -350,6 +350,8 @@ export interface ApiRoutes {
             }
             changedAt: string
             hasOldKey: boolean
+            endsAt: string | null
+            oldUntil: string | null
           } | null
         } | null
         functionSecrets: Array<{
@@ -361,6 +363,8 @@ export interface ApiRoutes {
             }
             changedAt: string
             hasOldKey: boolean
+            endsAt: string | null
+            oldUntil: string | null
           } | null
           name: string
         }>
@@ -415,6 +419,8 @@ export interface ApiRoutes {
         }
         changedAt: string
         hasOldKey: boolean
+        endsAt: string | null
+        oldUntil: string | null
         name: string
       }>
     }
@@ -538,6 +544,9 @@ export interface ApiRoutes {
         until: string
       } | null
       certificateProblem: string | null
+      endsAt: string | null
+      oldUntil: string | null
+      mayGoOn: boolean
       timeZone: string
     }
   }
@@ -552,6 +561,7 @@ export interface ApiRoutes {
       kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "worker"
       settings: Record<string, unknown>
       secret: Record<string, string> | null
+      secretEndsAt?: string | null
       test: boolean
       replaces: number | null
       reason: string
@@ -682,7 +692,7 @@ export interface ApiRoutes {
     answer: {
       changes: Array<{
         number: number
-        what: "account_connected" | "account_taken_back" | "secret_stored" | "secret_removed"
+        what: "account_connected" | "account_taken_back" | "secret_stored" | "secret_removed" | "secret_end_set" | "old_secret_ended"
         by: {
           id: string
           name: string | null
@@ -702,6 +712,8 @@ export interface ApiRoutes {
     body: {
       value?: string
       parts?: Record<string, string>
+      endsAt?: string | null
+      oldUntil?: string | null
     }
     answer: {
       wasCut: boolean
@@ -716,6 +728,29 @@ export interface ApiRoutes {
     query: {
       part?: string
     }
+    body: undefined
+    answer: null
+  }
+  /** Says when the secret of a connection ends, or that nobody knows it. The operators hear of it 14 days before. A certificate says its last day itself, and no later one counts. */
+  'connections.set_secret_end': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: {
+      endsAt: string | null
+      part?: string
+    }
+    answer: null
+  }
+  /** The secret of before does not go on beside the new one any more. The Runtime forgets it, and the next call uses the new one alone. */
+  'connections.end_old_secret': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
     body: undefined
     answer: null
   }
@@ -10050,6 +10085,8 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'connections.changes': { method: 'GET', path: '/api/v1/areas/{area}/connections/{connection}/changes', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'connections.put_secret': { method: 'PUT', path: '/api/v1/areas/{area}/connections/{connection}/secret', roles: ['administrator'] },
   'connections.remove_secret': { method: 'DELETE', path: '/api/v1/areas/{area}/connections/{connection}/secret', roles: ['administrator'] },
+  'connections.set_secret_end': { method: 'PUT', path: '/api/v1/areas/{area}/connections/{connection}/secret/end', roles: ['administrator'] },
+  'connections.end_old_secret': { method: 'DELETE', path: '/api/v1/areas/{area}/connections/{connection}/secret/old', roles: ['administrator'] },
   'mcp_servers.list': { method: 'GET', path: '/api/v1/areas/{area}/mcp-servers', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'mcp_servers.look': { method: 'POST', path: '/api/v1/areas/{area}/mcp-servers/look', roles: ['administrator'] },
   'mcp_servers.look_again': { method: 'POST', path: '/api/v1/areas/{area}/mcp-servers/{connection}/look', roles: ['builder', 'administrator'] },

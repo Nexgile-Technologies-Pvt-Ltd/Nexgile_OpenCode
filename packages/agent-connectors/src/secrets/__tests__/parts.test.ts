@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { partsFor } from '../index.ts'
+import { mayOverlap, partsFor } from '../index.ts'
 
 const namesOf = (settings: Parameters<typeof partsFor>[0]) => partsFor(settings).map(({ name, isRequired, isLong }) => name + (isRequired ? '' : '?') + (isLong ? ' long' : ''))
 const KEY = ['key long', 'key_password?']
@@ -38,4 +38,20 @@ test('settings that say nothing need nothing', () => {
 test('a way to sign in that nobody has checked yet never ends the program', () => {
   for (const signIn of [[null], { signed_token: null }, { aws: 'x' }, { oauth: 7 }, {}, []]) expect(Array.isArray(partsFor({ sign_in: signIn }))).toBe(true)
   expect(partsFor({ sign_in: { signed_token: null } }).map(({ name }) => name)).toEqual(['key', 'key_password'])
+})
+
+test('two secrets at the same time: where a system can know two keys, and never where an account has one password', () => {
+  const both = (kind: string, settings: Record<string, unknown>) => mayOverlap(kind, settings)
+  for (const signIn of ['bearer', { header: 'X-Key' }, { signed_body: { header: 'X' } }, { signed_token: { algorithm: 'RS256' } }, { aws: { service: 's3', region: 'x' } }, { oauth: { client_id: 'a' } }, { person: { client_id: 'a' } }, { area: { client_id: 'a' } }]) {
+    for (const kind of ['http', 'mcp', 'app', 'servicenow', 'sharepoint']) expect([kind, signIn, both(kind, { sign_in: signIn })]).toEqual([kind, signIn, true])
+  }
+  expect(both('http', { sign_in: 'none', client_certificate: true })).toBe(true)
+  for (const signIn of ['none', { basic: { user: 'a' } }, { soap_header: { user: 'a' } }, { aws: { access: 'machine' } }, undefined]) expect([signIn, both('http', { sign_in: signIn })]).toEqual([signIn, false])
+  // the password beside a certificate is still the one of an account
+  expect(both('http', { sign_in: { basic: { user: 'a' } }, client_certificate: true })).toBe(false)
+  expect(['postgresql', 'sqlserver', 'mariadb', 'mysql', 'oracle'].filter((system) => both('sql', { system }))).toEqual(['mysql', 'oracle'])
+  expect([both('sql', { system: 'postgresql', sign_in: 'certificate' }), both('sql', { system: 'oracle', sign_in: 'wallet' })]).toEqual([true, true])
+  // Snowflake knows two public keys of one user, and a service for tokens two secrets of one client
+  expect([undefined, 'key_pair', 'oauth'].map((signIn) => both('sql', { system: 'snowflake', sign_in: signIn }))).toEqual([true, true, true])
+  expect(both('worker', { functions: { computeTax: { secrets: ['key'] } } })).toBe(false)
 })

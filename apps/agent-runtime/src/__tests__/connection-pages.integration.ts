@@ -194,6 +194,72 @@ describe('a secret that does not fit', () => {
   })
 })
 
+describe('a new secret, and the one before that goes on for a while', () => {
+  const inDays = (days: number) => new Date(Date.now() + days * DAY).toISOString()
+  const put = (name: string, secret: Record<string, string>, times: object = {}) => api('PUT', `/connections/${name}/secret`, { parts: secret, ...times })
+  const NEXT = { access_key_id: 'MADEUPYARDLYKEY00002', secret_access_key: 'made-up/next+secret+of+an+access+key' }
+  const troubles = async (code: string) => (await api('GET', '/troubles')).troubles.filter((one: { code: string }) => one.code === code)
+  const timesOf = async (name: string) => { const { endsAt, oldUntil, mayGoOn } = await get(name); return { endsAt, oldUntil, mayGoOn } }
+
+  test('the system does not know the new one yet: every call works, the operators hear of it, and with the end of the old one the calls stop', async () => {
+    expect(await save('keys', WAYS.aws!.settings(), WAYS.aws!.secret)).toMatchObject({ status: 200, secret: 'kept' })
+    expect(await timesOf('keys')).toEqual({ endsAt: null, oldUntil: null, mayGoOn: true })
+    const [endsAt, oldUntil] = [inDays(90), inDays(7)]
+    expect(await put('keys', NEXT, { endsAt, oldUntil })).toMatchObject({ status: 200, wasCut: false })
+    expect(await timesOf('keys')).toEqual({ endsAt, oldUntil, mayGoOn: true })
+    const listed = (await api('GET', '/connections')).connections.find((one: { name: string }) => one.name === 'keys')
+    expect(listed.secret.kept).toMatchObject({ endsAt, oldUntil })
+    expect(await Promise.all(Array.from({ length: 5 }, () => delivery('keys')))).toEqual(Array(5).fill('W-77'))
+    await until('the operators hear of it', async () => (await troubles('secret.new_refused')).length === 1)
+    expect((await troubles('secret.new_refused'))[0]).toMatchObject({ about: { secret: 'keys' }, message: expect.stringContaining('"keys"') })
+
+    expect(await api('DELETE', '/connections/keys/secret/old')).toMatchObject({ status: 204 })
+    expect((await api('DELETE', '/connections/keys/secret/old')).status).toBe(404)
+    expect([await timesOf('keys'), await delivery('keys')]).toEqual([{ endsAt, oldUntil: null, mayGoOn: true }, expect.stringMatching(/^not_sent sign_in_needed/)])
+    // the right one again, and nothing of before beside it
+    expect(await put('keys', WAYS.aws!.secret)).toMatchObject({ status: 200 })
+    expect([await timesOf('keys'), await delivery('keys')]).toEqual([{ endsAt: null, oldUntil: null, mayGoOn: true }, 'W-77'])
+    expect((await api('GET', '/connections/keys/changes')).changes.map(({ what }: { what: string }) => what)).toEqual(['secret_stored', 'old_secret_ended', 'secret_stored', 'secret_stored'])
+  })
+
+  test('its end is given with it or later, and a certificate says its own', async () => {
+    const soon = issue('soon', { from: new Date(Date.now() - DAY), until: new Date(Date.now() + 30 * DAY) })
+    const parts = { certificate: soon.certificate, certificate_key: soon.key }
+    expect(await save('dated', WAYS.certificate!.settings(), parts, { secretEndsAt: inDays(400) })).toMatchObject({ status: 200 })
+    const own = (await get('dated')).certificate.until
+    expect((await timesOf('dated')).endsAt).toBe(own)
+    const sooner = inDays(3)
+    const setEnd = (endsAt: string | null, more: object = {}, name = 'dated') => api('PUT', `/connections/${name}/secret/end`, { endsAt, ...more })
+    expect([(await setEnd(sooner)).status, (await timesOf('dated')).endsAt]).toEqual([204, sooner])
+    expect([(await setEnd(null)).status, (await timesOf('dated')).endsAt]).toEqual([204, own])
+    expect(await setEnd(inDays(-1))).toMatchObject({ status: 400, error: { fields: [{ field: 'endsAt', message: 'is over already' }] } })
+    for (const wrong of ['tomorrow', 7, '2027-13-01T00:00:00Z', undefined]) expect([wrong, (await setEnd(wrong as string)).status]).toEqual([wrong, 400])
+    expect([(await setEnd(sooner, { part: 'other' })).status, (await setEnd(sooner, {}, 'nothing')).status]).toEqual([404, 404])
+    expect(await save('dated-too', WAYS.body!.settings(), WAYS.body!.secret, { secretEndsAt: inDays(-1) })).toMatchObject({ status: 400, error: { fields: [{ field: 'secretEndsAt' }] } })
+    expect((await get('dated-too')).status).toBe(404)
+    expect(await save('dated-too', WAYS.body!.settings(), WAYS.body!.secret, { secretEndsAt: sooner })).toMatchObject({ status: 200 })
+    expect((await timesOf('dated-too')).endsAt).toBe(sooner)
+  })
+
+  test('a password has no one before beside it, and times that cannot be are said with their field', async () => {
+    await save('one', WAYS.soap!.settings(), WAYS.soap!.secret)
+    expect((await timesOf('one')).mayGoOn).toBe(false)
+    expect(await put('one', { password: 'another' }, { oldUntil: inDays(7) })).toMatchObject({ status: 400, error: { fields: [{ field: 'oldUntil' }] } })
+    await save('two', WAYS.body!.settings(), WAYS.body!.secret)
+    for (const [field, value] of [['oldUntil', inDays(91)], ['oldUntil', inDays(-1)], ['endsAt', inDays(-1)], ['oldUntil', 'soon']]) expect(await put('two', { key: 'another-key' }, { [field!]: value })).toMatchObject({ status: 400, error: { fields: [{ field }] } })
+    expect([await delivery('one'), await delivery('two')]).toEqual(['W-77', 'W-77'])
+  })
+
+  test('nobody but an administrator changes them, and not in an area without the part', async () => {
+    const otto = await addPerson(program, 'Otto T.', { finance: ['operator', 'builder', 'auditor'] })
+    for (const [method, path, body] of [['PUT', 'end', { endsAt: null }], ['DELETE', 'old', undefined]] as const) expect((await api(method, `/connections/two/secret/${path}`, body, otto)).status).toBe(403)
+    const without = await start(['settings'], '')
+    expect((await api('PUT', '/connections/two/secret/end', { endsAt: null }, ada, without)).status).toBe(404)
+    expect((await api('DELETE', '/connections/two/secret/old', undefined, ada, without)).status).toBe(404)
+    await without.stop()
+  })
+})
+
 describe('who may', () => {
   test('an administrator changes, operators and auditors read, and nobody else sees where it leads', async () => {
     const [operator, auditor, builder, approver] = await Promise.all(['operator', 'auditor', 'builder', 'approver'].map((role) => addPerson(program, role, { finance: [role] })))

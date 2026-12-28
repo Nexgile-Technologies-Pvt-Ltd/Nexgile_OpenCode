@@ -10,6 +10,7 @@ import { withAt, withRun } from '@nexgile/agent-connectors/testing'
 import type { AskedForStart, AskForStart, EventFound, Json, JsonObject, SentEvent, WaitingStart } from '../../../contracts/index.ts'
 import { AppEvents, type AppConnector } from '../index.ts'
 import type { Play, Seen } from './app-tests.ts'
+import type { SecretsToTry } from '../../../secrets/index.ts'
 
 const EVENT_SECRET = 'made-up-secret-for-events-0123456789'
 const NOW = new Date('2027-03-30T11:00:00Z')
@@ -92,9 +93,9 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
         headers[header.toLowerCase()] = `${before}${createHmac('sha256', secret).update(signedBytes(event.signature, headerOf, bytes)!).digest(form)}`
         return { headers, headerOf, body: bytes }
       }
-      const events = ({ settings = connected(() => ({ status: 500 })).settings, account = examples.account.id as string | null, secret = EVENT_SECRET } = {}) =>
+      const events = ({ settings = connected(() => ({ status: 500 })).settings, account = examples.account.id as string | null, secret = EVENT_SECRET, program = null as SecretsToTry | null } = {}) =>
         new AppEvents({
-          apps: { [app.id]: app }, now: () => NOW, secretOf: () => Promise.reject(new Error('Not asked for')), eventSecretsOf: () => [() => Promise.resolve(secret)], accountIdOf: () => Promise.resolve(account),
+          apps: { [app.id]: app }, now: () => NOW, secretOf: () => (program ? Promise.resolve(program) : Promise.reject(new Error('Not asked for'))), eventSecretsOf: () => (program ? [] : [() => Promise.resolve(secret)]), accountIdOf: () => Promise.resolve(account),
           connectionsIn: () => Promise.resolve([{ name: 'mine', settings, secret: 'mine' }]),
         })
 
@@ -121,6 +122,14 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
         if (event.signature.time) for (const minutes of [-6, 6]) expect(await events().read('office', 'mine', signed(body, { seconds: NOW.getTime() / 1000 + minutes * 60 }), [waiting])).toEqual({ kind: 'not_proven', reason: 'old_time' })
         expect(await events({ secret: 'short' }).read('office', 'mine', signed(body, { secret: 'short' }), [waiting])).toEqual({ kind: 'not_proven', reason: 'short_secret' })
         expect(await events().read('office', 'another', right, [waiting])).toEqual({ kind: 'not_proven', reason: null })
+      })
+
+      if (event.signature.secret === 'client_secret') test.concurrent('a new secret of the program: what it still signs with the one before is taken, as long as that one goes on', async () => {
+        const settings = { ...connected(() => ({ status: 500 })).settings, sign_in: { area: { client_id: 'c-1' } } }
+        const read = (sent: SentEvent, old: string | null) => events({ settings, program: { value: 'of-tomorrow-0123456789', old: old === null ? null : { value: old, used: () => {} } } }).read('office', 'mine', sent, [waiting])
+        for (const secret of ['of-tomorrow-0123456789', EVENT_SECRET]) expect([secret, (await read(signed(body, { secret }), EVENT_SECRET)).kind]).toEqual([secret, 'proven'])
+        expect(await read(signed(body), null)).toEqual({ kind: 'not_proven', reason: 'wrong_signature' })
+        expect(await read(signed(body, { secret: 'of-last-year-0123456789' }), EVENT_SECRET)).toEqual({ kind: 'not_proven', reason: 'wrong_signature' })
       })
 
       test.concurrent('one about something else, or of another account, starts nothing', async () => {

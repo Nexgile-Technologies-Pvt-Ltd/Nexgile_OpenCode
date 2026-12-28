@@ -70,6 +70,20 @@ const ofDatabase = (way: string): SecretPart[] =>
     ? [{ name: 'private_key', isRequired: true, isLong: true }, { name: 'private_key_password', isRequired: false, isLong: false }]
     : [{ name: way, isRequired: true, isLong: true }, { name: `${way}_password`, isRequired: false, isLong: false }, { name: 'password', isRequired: false, isLong: false }]
 
+/** With these, a database lets the password of before go on beside the new one: https://dev.mysql.com/doc/refman/8.4/en/password-management.html (dual passwords), and "gradual database password rollover" of Oracle. */
+const TWO_PASSWORDS: readonly unknown[] = ['mysql', 'oracle']
+
+/**
+ * Whether the secret of before may go on beside a new one for a while. Keys, tokens, clients and certificates: many systems let two of them hold at
+ * the same time. A password belongs to an account, which has one. Whoever tries the wrong one several times locks the account.
+ */
+export function mayOverlap(kind: string, settings: Readonly<Record<string, unknown>>): boolean {
+  if (kind === 'worker' || partsOfKind(kind, settings).length === 0) return false
+  const { sign_in: signIn } = settings
+  if (kind === 'sql') return (signIn ?? usualWay(settings.system)) !== 'password' || TWO_PASSWORDS.includes(settings.system)
+  return !(typeof signIn === 'object' && signIn !== null && ('basic' in signIn || 'soap_header' in signIn))
+}
+
 /** Every secret that a function of a worker needs, by the names that the functions have for them. */
 export function secretsOfFunctions(functions: unknown): string[] {
   const all = typeof functions === 'object' && functions !== null ? Object.values(functions as Record<string, { secrets?: unknown }>) : []

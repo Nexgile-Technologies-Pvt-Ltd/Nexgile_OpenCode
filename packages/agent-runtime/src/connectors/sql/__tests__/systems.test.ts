@@ -179,7 +179,7 @@ describe('the secret of a connection', () => {
 test('what is wrong with the own certificate of a connection is said as such, and nothing else is taken for it', () => {
   const code = (said: string) => { const failure = ownCertificateFailure(said); return failure && `${failure.kind} ${failure.code}` }
   for (const said of ['error:1e000065:Cipher functions:OPENSSL_internal:BAD_DECRYPT', 'bad decrypt', 'x509 certificate routines::key values mismatch', 'interrupted or cancelled']) expect(code(said)).toBe('not_sent bad_connection')
-  for (const said of ['SSL routines:OPENSSL_internal:TLSV1_ALERT_UNKNOWN_CA', 'tlsv1 alert unknown ca', 'ssl/tls alert bad certificate', 'TLSV1_ALERT_CERTIFICATE_REQUIRED', 'sslv3 alert certificate expired']) expect(code(said)).toBe('refused no_login')
+  for (const said of ['SSL routines:OPENSSL_internal:TLSV1_ALERT_UNKNOWN_CA', 'tlsv1 alert unknown ca', 'ssl/tls alert bad certificate', 'TLSV1_ALERT_CERTIFICATE_REQUIRED', 'SSL routines:OPENSSL_internal:TLSV1_ALERT_DECRYPT_ERROR', 'sslv3 alert certificate expired']) expect(code(said)).toBe('refused no_login')
   for (const said of ['self signed certificate in certificate chain', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'CERT_HAS_EXPIRED', 'ECONNREFUSED', '', "Hostname/IP does not match certificate's altnames"]) expect(code(said)).toBeNull()
 })
 

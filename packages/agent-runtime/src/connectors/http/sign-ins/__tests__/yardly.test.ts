@@ -1,10 +1,12 @@
 /** Every sign-in against a system that checks it strictly and shares no code with the Runtime (infra/dev/fake-business/yardly-sign-ins.ts). */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
+import { selfSignedClient } from '../../../../../../../infra/dev/certificates.ts'
 import { startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys, type FakeBusiness, type World, type YardlyState } from '../../../../../../../infra/dev/fake-business.ts'
 import type { JsonObject, ToolCall, ToolOutcome } from '../../../../contracts/index.ts'
 import { callOf, connected } from '../../__tests__/world.ts'
 import type { HttpSettings } from '../../index.ts'
+import { given, MOVE, READ, signed_token, type Way, WAYS, YARDLY_BODY } from './ways.ts'
 
 setDefaultTimeout(30_000)
 let business: FakeBusiness
@@ -16,52 +18,8 @@ beforeAll(async () => {
 afterAll(async () => business.stop())
 
 const { ca, client, server, signing, issue } = yardlyKeys()
-const { token, oauth, aws, signedBody, soap } = YARDLY_SIGN_INS
-const WITH_CERTIFICATE = JSON.stringify({ certificate: client.certificate, certificate_key: client.key })
+const { oauth, aws, signedBody, soap } = YARDLY_SIGN_INS
 
-interface Way {
-  settings(at: { url: string }): Partial<HttpSettings>
-  secret: string
-  /** It needs the line with a certificate. */
-  tls?: true
-  /** It signs in inside of a SOAP message, and nothing else can be asked. */
-  onlySoap?: true
-  /** Its parts that nobody may read in an answer. */
-  hidden: string[]
-}
-const signed_token = (algorithm: 'RS256' | 'PS256' | 'ES256', more: Partial<Extract<HttpSettings['sign_in'], { signed_token: unknown }>['signed_token']> = {}): HttpSettings['sign_in'] => ({ signed_token: { algorithm, issuer: token.issuer, audience: token.audience, ...more } })
-const proof = (as: 'client' | 'grant', url: string): HttpSettings['sign_in'] => ({ oauth: { token_url: url + oauth.tokenPath, client_id: oauth.clientId, signed: { as, algorithm: 'RS256', key_id: signing.rsa.id, ...(as === 'grant' && { subject: oauth.account }) } } })
-const YARDLY_BODY = {
-  header: 'X-Yardly-Signature', value: 'sha256={signature}', over: '{time}.{number}.{method}.{path_and_query}.{body}', key_id: signedBody.keyId,
-  headers: { 'X-Yardly-Time': '{time}', 'X-Yardly-Number': '{number}', 'X-Yardly-Key': '{key_id}' },
-}
-const KEYS = JSON.stringify({ access_key_id: aws.accessKeyId, secret_access_key: aws.secretAccessKey })
-const BASIC = { basic: { user: soap.user } }
-
-const WAYS: Record<string, Way> = {
-  'a token of RS256': { settings: () => ({ sign_in: signed_token('RS256', { key_id: signing.rsa.id }) }), secret: signing.rsa.pem, hidden: [signing.rsa.pem] },
-  'a token of PS256': { settings: () => ({ sign_in: signed_token('PS256', { key_id: signing.rsa.id }) }), secret: signing.rsa.pem, hidden: [signing.rsa.pem] },
-  'a token of ES256': { settings: () => ({ sign_in: signed_token('ES256', { key_id: signing.ec.id }) }), secret: signing.ec.pem, hidden: [signing.ec.pem] },
-  'a token that names the certificate': { settings: () => ({ sign_in: signed_token('RS256', { certificate_as: 'x5t#S256' }) }), secret: `${client.certificate}\n${client.key}`, hidden: [client.key] },
-  'a token with the whole certificate': { settings: () => ({ sign_in: signed_token('RS256', { certificate_as: 'x5c' }) }), secret: JSON.stringify({ certificate: client.certificate, key: client.key }), hidden: [client.key] },
-  'a signed client of OAuth': { settings: ({ url }) => ({ sign_in: proof('client', url) }), secret: signing.rsa.pem, hidden: [signing.rsa.pem] },
-  'a signed grant of OAuth': { settings: ({ url }) => ({ sign_in: proof('grant', url) }), secret: signing.rsa.pem, hidden: [signing.rsa.pem] },
-  'the signature of AWS': { settings: () => ({ sign_in: { aws: { service: aws.service, region: aws.region } } }), secret: KEYS, hidden: [aws.secretAccessKey] },
-  'a role of AWS': { settings: ({ url }) => ({ sign_in: { aws: { service: aws.service, region: aws.region, role: aws.role, external_id: aws.externalId, sts_url: url + aws.stsPath } } }), secret: KEYS, hidden: [aws.secretAccessKey] },
-  'a signature over the body': { settings: () => ({ sign_in: { signed_body: YARDLY_BODY } }), secret: signedBody.key, hidden: [signedBody.key] },
-  'a digest in the message': { settings: () => ({ sign_in: { soap_header: { user: soap.user, seconds: 60 } } }), secret: soap.password, onlySoap: true, hidden: [soap.password] },
-  'a password in the message': { settings: () => ({ sign_in: { soap_header: { user: soap.user, password_as: 'text' } } }), secret: soap.password, onlySoap: true, hidden: [soap.password] },
-  'a certificate alone': { settings: () => ({ sign_in: 'none', client_certificate: true }), secret: `${client.certificate}\n${client.key}`, tls: true, hidden: [client.key] },
-  'a certificate and a password': { settings: () => ({ sign_in: BASIC, client_certificate: true }), secret: JSON.stringify({ ...(JSON.parse(WITH_CERTIFICATE) as object), password: soap.password }), tls: true, hidden: [client.key, soap.password] },
-  'OAuth with the certificate': { settings: ({ url }) => ({ client_certificate: true, sign_in: { oauth: { token_url: url + oauth.tokenPath, client_id: oauth.clientId, client_in: 'certificate' } } }), secret: WITH_CERTIFICATE, tls: true, hidden: [client.key] },
-  'a certificate for the line and for the token': { settings: () => ({ client_certificate: true, sign_in: signed_token('RS256', { certificate_as: 'x5t' }) }), secret: WITH_CERTIFICATE, tls: true, hidden: [client.key] },
-}
-
-const F = 'xmlns:f="http://freight.example/2009"'
-/** What a package writes for a value of the input. */
-const given = (name: string) => `\${input.${name}}`
-const READ = { method: 'POST', path: '/services/delivery', soap: { version: '1.1', action: 'http://freight.example/GetDelivery', body: `<f:GetDelivery ${F}><f:Number>${given('number')}</f:Number></f:GetDelivery>` } }
-const MOVE = { method: 'POST', path: '/services/planning', soap: { version: '1.2', action: 'http://freight.example/MoveDelivery', header: '<a:MessageID xmlns:a="http://www.w3.org/2005/08/addressing"/>', body: `<f:MoveDelivery ${F}><f:Number>${given('number')}</f:Number><f:Day>${given('day')}</f:Day></f:MoveDelivery>` }, key_sent_as: { field: 'MessageID' } }
 const NOTE = { method: 'PUT', path: '/deliveries/{number}/note', headers: { 'Content-Type': 'text/xml; charset=utf-8' }, xml: `<Note><Text>${given('text')}</Text></Note>`, answer: { kind: 'json' } }
 const TABLE = { method: 'GET', path: '/export/prices.csv', query: { day: given('day'), 'a b': 'ü+1' }, answer: { kind: 'csv', separator: ';', columns: { day: 'Liefertag' }, limit: 50 } }
 
@@ -239,9 +197,7 @@ describe('a certificate on the line', () => {
   test('that nobody there knows: a write has surely not happened', async () => {
     const world = freight()
     // it has signed itself
-    const { createCertificateDer, derToPem, newRsaKeyPair } = await import('../../../../../../../infra/dev/certificates.ts')
-    const pair = newRsaKeyPair()
-    const stranger = { key: pair.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string, certificate: derToPem(createCertificateDer({ commonName: 'eve', organization: 'x', publicKey: pair.publicKey, signingKey: pair.privateKey, notBefore: new Date(Date.now() - DAY), notAfter: new Date(Date.now() + DAY), isCa: false, usage: 'client' } as never)) }
+    const stranger = selfSignedClient()
     const { connector } = open(ALONE, world, { secret: textOf(stranger) })
     const wrote = await connector.write(write())
     expect([nameOf(wrote), wordsOf(wrote)]).toEqual(['not_sent sign_in_needed', expect.stringContaining('may not accept the certificate')])

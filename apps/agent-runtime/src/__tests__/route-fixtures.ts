@@ -136,10 +136,11 @@ const anybody = (program: Program): ReturnType<typeof addPerson> => {
 }
 
 /** A connection in the area whose secret an administrator has given. */
-async function storedSecret({ runtime: { store, clock, keptSecrets } }: Program): Promise<string> {
+async function storedSecret({ runtime: { store, clock, keptSecrets } }: Program, { withOld = false } = {}): Promise<string> {
   const name = `ledger-${crypto.randomUUID()}`
   await store.inArea('finance', (tx) => putConnection(tx, { name, kind: 'http', settings: { url: 'https://ledger.example.com', sign_in: 'bearer' }, secret: name, by: 'test', at: clock.now() }))
   await keptSecrets.put('finance', name, 'made-up', { kind: 'person', id: 'mia' })
+  if (withOld) await keptSecrets.put('finance', name, 'made-up too', { kind: 'person', id: 'mia' }, { oldUntil: new Date(clock.now().getTime() + 3_600_000) })
   return name
 }
 
@@ -358,6 +359,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'connections.uses': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/uses` }) },
   'connections.changes': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/changes` }) },
   'connections.put_secret': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret`, body: { value: 'made-up' } }) },
+  'connections.set_secret_end': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret/end`, body: { endsAt: null } }) },
+  'connections.end_old_secret': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program, { withOld: true })}/secret/old` }) },
   'connections.remove_secret': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret` }) },
   'connections.connect': { who: ['administrator'], keys: false, status: 303, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await areaAccount(program)}/connect` }) },
   'connections.take_back_account': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await areaAccount(program, { isConnected: true })}/account` }) },

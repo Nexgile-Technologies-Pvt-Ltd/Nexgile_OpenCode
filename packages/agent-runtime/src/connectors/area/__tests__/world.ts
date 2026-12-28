@@ -5,6 +5,7 @@ import type { Clock, JsonObject, ToolOutcome } from '../../../contracts/index.ts
 import type { Fetch } from '../../../http/index.ts'
 import { peopleWorld, type PeopleWorld } from '../../../people/__tests__/world.ts'
 import type { RuntimeKeys } from '../../../record/index.ts'
+import type { OldSecret } from '../../../secrets/index.ts'
 import { type AreaTx, putConnection, putSecret } from '../../../store/index.ts'
 import type { ConsentDeps } from '../../consent.ts'
 import { type Connectors, connectorsOf } from '../../index.ts'
@@ -26,6 +27,8 @@ export interface AreaWorld extends Pick<PeopleWorld, 'sql' | 't'> {
   instead: ((init: RequestInit) => Response | Promise<Response>) | null
   /** The secrets by their names. */
   secrets: Record<string, string>
+  /** The ones before that go on beside them. */
+  before: Record<string, OldSecret>
   access: AreaAccess
   deps: ConsentDeps
   /** Writes a connection as the settings file would, with a secret of its own. */
@@ -69,13 +72,13 @@ export async function areaWorld(): Promise<AreaWorld> {
   }
   const deps: ConsentDeps = {
     store: people.t.store, keys: KEY, clock, fetch: send, redirectUri: REDIRECT,
-    secretOf: (_, name) => (Object.hasOwn(w.secrets, name) ? Promise.resolve(w.secrets[name]!) : Promise.reject(new Error('the place of the secret'))),
+    secretOf: (_, name) => (Object.hasOwn(w.secrets, name) ? Promise.resolve({ value: w.secrets[name]!, old: w.before[name] ?? null }) : Promise.reject(new Error('the place of the secret'))),
   }
   const callOf = (connection: string, area: string, forPerson: string | null, operation: JsonObject, input: JsonObject) => ({ areaId: area, connection, operation: { app: 'todoist', version: '1', ...operation }, input, outputSchema: null, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: 10_000 })
   const failed = (outcome: Exclude<ToolOutcome, { kind: 'done' }>): string => `${outcome.kind} ${outcome.code}`
 
   const w: AreaWorld = {
-    people, apps, clock, deps, sql: people.sql, t: people.t, asked: [], calls: [], instead: null, secrets: {}, access: new AreaAccess(deps),
+    people, apps, clock, deps, sql: people.sql, t: people.t, asked: [], calls: [], instead: null, secrets: {}, before: {}, access: new AreaAccess(deps),
     consent: (more = {}) => ({ app: 'todoist', sign_in: { area: { client_id: DEV_TODOIST.clientId } }, made_up: apps.url, ...more }),
     put: (name, settings = w.consent(), area = 'finance') =>
       people.t.store.inArea(area, async (tx) => {
@@ -107,7 +110,7 @@ export async function areaWorld(): Promise<AreaWorld> {
     events: async () => ((await people.sql`select type, actor_id, details from area_events where type like 'connection.%' order by number`) as Array<{ type: string; actor_id: string | null; details: JsonObject }>).map(({ type, actor_id, details }) => [type, actor_id, details]),
     inArea: (work, area = 'finance') => people.t.store.inArea(area, work),
     async reset() {
-      Object.assign(w, { asked: [], calls: [], instead: null, secrets: { 'to-dos': DEV_TODOIST.clientSecret, notes: DEV_TODOIST.clientSecret }, access: new AreaAccess(deps) })
+      Object.assign(w, { asked: [], calls: [], instead: null, secrets: { 'to-dos': DEV_TODOIST.clientSecret, notes: DEV_TODOIST.clientSecret }, before: {}, access: new AreaAccess(deps) })
       apps.reset()
       for (const table of ['area_access', 'connection_looks', 'identity_connections', 'area_events', 'troubles', 'connections']) await people.sql.unsafe(`delete from ${table}`)
       await w.put('to-dos')

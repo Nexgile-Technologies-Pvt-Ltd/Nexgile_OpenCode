@@ -36,7 +36,7 @@ beforeAll(async () => {
   ;[w, business] = await Promise.all([RunsWorld.open(), startFakeBusiness({ port: 0 })])
   const { t: { store }, record, stops } = w
   await store.inArea('finance', tx => putConnection(tx, { name: 'ledgerly', kind: 'http', settings: { url: business.urls.ledgerly, sign_in: { header: 'X-Api-Key' }, at_once: 50 }, secret: 'ledgerly', by: 'otto', at: new Date() }))
-  connectors = connectorsOf({ store, secretOf: async () => DEV_LEDGERLY.apiKeys.clerk })
+  connectors = connectorsOf({ store, secretOf: async () => ({ value: DEV_LEDGERLY.apiKeys.clerk, old: null }) })
   pkg = paysBack()
   await openConnections(store, 'finance', pkg)
   gateway = gatewayWith(store, record, stops)
