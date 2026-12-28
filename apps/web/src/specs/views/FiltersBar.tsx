@@ -341,7 +341,7 @@ export function FiltersBar({ state, onChange, viewControls, myWork, people, phas
   const filterCount = Object.keys(f).filter((key) => key !== 'q').length
   const any = filterCount > 0 || Boolean(f.q)
   return (
-    <div className={quiet ? 'min-w-0' : 'min-w-0 rounded-lg border border-border bg-sunken'} data-views-filters={quiet ? 'quiet' : ''}>
+    <div className={quiet ? 'views-filters-quiet min-w-0' : 'min-w-0 rounded-lg border border-border bg-sunken'} data-views-filters={quiet ? 'quiet' : ''}>
       <div className={quiet ? 'flex flex-wrap items-center gap-2' : 'flex flex-wrap items-center gap-x-4 gap-y-3 p-3'}>
         {viewControls}
         <div className={`flex min-w-0 flex-wrap items-center gap-2 ${quiet ? 'grow basis-40 sm:basis-64' : 'grow basis-72'}`}>

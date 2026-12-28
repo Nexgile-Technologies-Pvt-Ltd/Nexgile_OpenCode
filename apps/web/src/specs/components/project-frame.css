@@ -25,7 +25,7 @@
 }
 
 /* the page's bar goes from edge to edge, on the lower edge; a page that draws it later puts it into its place (`data-bar-place`) */
-.specs-project-header:has(> .page-bar, > [data-bar-place]) {
+.specs-project-header:has(> .page-bar, > .bar-place) {
   padding-block-end: 0;
 
   & > .page-bar, & > [data-bar-place] > .page-bar { margin-inline: -1rem; padding-inline: 1rem; }
@@ -39,7 +39,7 @@
     padding-block-start: .75rem;
   }
 
-  .specs-project-header:has(> .page-bar, > [data-bar-place]) :is(.specs-project-header > .page-bar, [data-bar-place] > .page-bar) { margin-inline: -2rem; padding-inline: 2rem; }
+  .specs-project-header:has(> .page-bar, > .bar-place) :is(.specs-project-header > .page-bar, [data-bar-place] > .page-bar) { margin-inline: -2rem; padding-inline: 2rem; }
 }
 
 /* the new screens (SHL-1): the bar stands at the top of the page, and what follows it is part of the page */

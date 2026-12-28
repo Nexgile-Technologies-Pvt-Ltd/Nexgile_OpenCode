@@ -23,7 +23,7 @@
 
 /* Above the list on the new screens: one line of controls without a rule under it, and no more room than it needs, so that the first
    items stand high in the window */
-[data-project-page]:has([data-views-filters=quiet]) { gap: .75rem; }
+[data-project-page]:has(.views-filters-quiet) { gap: .75rem; }
 
 /* ── A heading ───────────────────────────────────────────────────────────────────────────────────────────────── */
 
