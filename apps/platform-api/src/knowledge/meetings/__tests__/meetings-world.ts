@@ -169,12 +169,14 @@ const syncDeps = () => {
   return depsWith([], { connectors: registry })
 }
 
-/** Runs the queued jobs of meetings and their files that are due, and what they queue. The looks, as they ended. */
-export async function runDue(): Promise<Looked[]> {
+const JOBS = { looks: [MEETINGS_LOOK_JOB], files: [SYNC_LIST_JOB, SYNC_COPY_JOB, REMOVE_GONE_JOB] }
+/** Runs the queued jobs of meetings and their files that are due, and what they queue; `only` one of the two, the others wait. The looks, as they ended. */
+export async function runDue(only?: keyof typeof JOBS): Promise<Looked[]> {
   const looks: Looked[] = []
+  const kinds = only ? JOBS[only] : [...JOBS.looks, ...JOBS.files]
   for (let i = 0; i < 400; i++) {
     const [job] = (await w.t.admin`
-      select id, org_id, kind, payload, run_at, attempts from jobs where kind in (${MEETINGS_LOOK_JOB}, ${SYNC_LIST_JOB}, ${SYNC_COPY_JOB}, ${REMOVE_GONE_JOB}) and status = 'queued' and org_id in (${A}, ${B}) and run_at <= ${now()}
+      select id, org_id, kind, payload, run_at, attempts from jobs where kind in ${w.t.admin(kinds)} and status = 'queued' and org_id in (${A}, ${B}) and run_at <= ${now()}
       order by run_at, created_at limit 1`) as Array<Job & { payload: any }>
     if (!job) {
       await convert()
@@ -194,13 +196,13 @@ export async function runDue(): Promise<Looked[]> {
   throw new Error('the jobs do not end')
 }
 /** Time goes on, one minute after the other, with what happens in each. */
-export async function pass(minutes: number): Promise<Looked[]> {
+export async function pass(minutes: number, only?: keyof typeof JOBS): Promise<Looked[]> {
   const looks: Looked[] = []
   for (let i = 0; i < minutes; i++) {
     w.clock.now += MINUTE
-    await lookForDue(look)
-    await startDueSyncs(syncDeps(), { db: w.t.db, now, log: log.logger })
-    looks.push(...(await runDue()))
+    if (only !== 'files') await lookForDue(look)
+    if (only !== 'looks') await startDueSyncs(syncDeps(), { db: w.t.db, now, log: log.logger })
+    looks.push(...(await runDue(only)))
   }
   return looks
 }

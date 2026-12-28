@@ -69,6 +69,32 @@ export const HOUR_MS = 3_600_000
 /** A list is read to here: nobody has more meetings in two weeks, and a place that never ends its list is not followed for ever. */
 const PAGES = 40
 
+/** Somebody turns the transcript on before the meeting was to begin, or after it was to end. */
+export const EARLY_MS = HOUR_MS / 2
+export const LATE_MS = HOUR_MS
+
+type InCalendar = Pick<MeetingThere, 'externalId' | 'startedAt' | 'endedAt'>
+/** From when to when somebody spoke or wrote along; `endedAt` null: it goes on, or the place does not say. */
+export interface Stretch {
+  startedAt: Date
+  endedAt: Date | null
+}
+/**
+ * People use one address for meetings that follow each other, with other people in each. A stretch under it belongs to the entry of the
+ * calendar with which it shares the most time, or else to the nearest one; of two, to the one that began later. `others`: `beside` of the
+ * meeting.
+ */
+export function isOfMeeting({ startedAt: from, endedAt: to }: Stretch, meeting: InCalendar, others: readonly InCalendar[]): boolean {
+  // less than nothing: how far away it is
+  const shared = ({ startedAt, endedAt }: InCalendar) => Math.min((to ?? from).getTime(), endedAt.getTime()) - Math.max(from.getTime(), startedAt.getTime())
+  return !others.some((o) => shared(o) > shared(meeting) || (shared(o) === shared(meeting) && o.startedAt > meeting.startedAt))
+}
+/** The other entries under the same address that something in the time of the meeting may belong to. */
+export async function beside<M extends InCalendar>(meeting: InCalendar, between: (from: Date, to: Date) => Promise<M[]>, isSameAddress: (other: M) => boolean): Promise<M[]> {
+  const all = await between(new Date(meeting.startedAt.getTime() - 2 * EARLY_MS), new Date(meeting.endedAt.getTime() + 2 * LATE_MS))
+  return all.filter((m) => m.externalId !== meeting.externalId && isSameAddress(m))
+}
+
 export type Json = Record<string, unknown>
 export const isJson = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
 export const listOf = (value: unknown): Json[] => (Array.isArray(value) ? value.filter(isJson) : [])

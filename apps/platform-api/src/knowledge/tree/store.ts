@@ -11,7 +11,7 @@ import { ApiError } from '../../http/errors.ts'
 import { everyFile } from '../files.ts'
 import { NEEDS, placeState, UPLOAD_LOST } from '../needs.ts'
 import { hiddenFolders } from '../readers/folders.ts'
-import { API_SOURCE } from '../source-kind.ts'
+import { API_SOURCE, standsApart } from '../source-kind.ts'
 
 export interface PlaceFolder extends TreeFolder {
   name: string
@@ -45,7 +45,7 @@ export async function placeTree(tx: OrgTx, projectId: string | null, { leaves = 
       k.page_id as "pageId", k.position, k.created_by is null as "bySync",
       ${hasLeaves} as "hasLeaves",
       k.created_by is null and k.id in (
-        select f.folder_id ${filed} and f.source_id in (select s.id from knowledge_sources s where s.org_id = ${tx.orgId} and s.kind <> ${API_SOURCE})) as "hasSourceFile"
+        select f.folder_id ${filed} and f.source_id in (select s.id from knowledge_sources s where s.org_id = ${tx.orgId} and ${standsApart(tx)})) as "hasSourceFile"
     from knowledge_folders k left join pages p on p.id = k.page_id
     where k.org_id = ${tx.orgId} and k.project_id is not distinct from ${projectId}::uuid`)
   const nodes = rows.map(({ hasLeaves: holds, ...r }) => ({ ...r, hasPage: r.pageId !== null, leaves: holds ? 1 : 0, connected: false }))
@@ -82,7 +82,7 @@ type Of = KnowledgeTreeLevelQuery['of']
 function isOf(tx: OrgTx, of: Of): SqlFragment {
   if (of === undefined) return tx.fragment`true`
   if (of !== 'ours') return tx.fragment`f.source_id = ${of}`
-  return tx.fragment`not exists (select 1 from knowledge_sources s where s.org_id = f.org_id and s.id = f.source_id and s.kind <> ${API_SOURCE})`
+  return tx.fragment`not exists (select 1 from knowledge_sources s where s.org_id = f.org_id and s.id = f.source_id and ${standsApart(tx)})`
 }
 
 /** The folders on the way to those files, as the transaction's reader sees them; with `ours` also every folder that no source keeps. Null: every folder. */

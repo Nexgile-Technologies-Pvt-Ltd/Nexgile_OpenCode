@@ -9,7 +9,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaul
 import { ARRIVING_MEETING_LIMITS, type ArrivingMeeting, type KnowledgeConnection, MeetingsDisconnected, type MeetingConnectionKind } from '@nexgile/platform-client'
 import { DEFAULT_SPECS_LIMITS, putMember } from '../../../specs/store.ts'
 import { A, B, P, project, w } from '../../__tests__/sync-world.ts'
-import { lookFor } from '../look.ts'
+import { choiceFor, lookFor } from '../look.ts'
+import type { ChoiceRow } from '../store.ts'
 import {
   answer, at, call, came, CARLA, choose, chooseSeries, closeMeetingsWorld, connect, elsewhere, expectNoWord, fakes, held, HOUR, inbox, later, look, mia, mine, MINUTE, namesCame, nothingThere, off, ok, openMeetingsWorld, pass, PLACES,
   readings, refusal, shop, signedIn, T,
@@ -41,6 +42,13 @@ async function ready(kind?: MeetingConnectionKind, over: object = {}) {
 const inOrganisation = (userId: string, role: 'viewer' | 'editor') => w.t.admin`update memberships set role = ${role} where org_id = ${A} and user_id = ${userId}`
 const states = (list: readonly ArrivingMeeting[]) => list.map((m) => [m.name, m.state, m.reason])
 const audits = async (action: string) => (await w.t.admin`select actor_id, details from audit_events where org_id = ${A} and action = ${action} order by occurred_at, id`) as Array<{ actor_id: string | null; details: Record<string, unknown> }>
+
+test('a choice is for what ends from its second on: Zoom and Google say no finer time', () => {
+  const chosen = { kind: 'ask', createdAt: new Date('2026-12-28T09:00:05.900Z') } as ChoiceRow
+  const endedAt = (at: string) => choiceFor({ name: 'Weekly', series: null, endedAt: new Date(at) }, [chosen])
+  expect(endedAt('2026-12-28T09:00:05.000Z')).toBe(chosen)
+  expect(endedAt('2026-12-28T09:00:04.999Z')).toBeNull()
+})
 
 describe('people from outside', () => {
   test('a meeting with somebody from outside waits for a word of its person, says who it was, and comes once they gave it', async () => {

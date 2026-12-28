@@ -122,7 +122,7 @@ describe('a meeting', () => {
     const outside = textOf(waits({ state: 'outside', outside: { count: 1, names: ['Ana Example'] } }))
     for (const part of ['From outside: Ana Example', 'Everybody in this meeting knows that what was said is kept here, also the people from outside.']) expect(outside).toContain(part)
     expect(textOf(waits({ outside: null }))).toContain('also the people from outside')
-    for (const label of ['Let “Kick-off, customer service” come', 'Leave “Kick-off, customer service” out']) expect(waits({})).toContain(`aria-label="${label}"`)
+    for (const label of ['Let it come: “Kick-off, customer service”', 'Leave it out: “Kick-off, customer service”']) expect(waits({})).toContain(`aria-label="${label}"`)
     // nothing is ticked beforehand, except whose it is where the choice said so
     expect(waits({})).not.toContain('checked=""')
     expect(waits({ isPrivate: true })).toMatch(/data-arrivals-private[^>]*checked=""/)

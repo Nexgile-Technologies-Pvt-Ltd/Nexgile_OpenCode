@@ -6,20 +6,17 @@
  * - `GET /me/onlineMeetings?$filter=JoinWebUrl eq '…'` (https://learn.microsoft.com/en-us/graph/api/onlinemeeting-get): the meeting itself.
  * - `GET /me/onlineMeetings/{id}/transcripts` and `…/content` (https://learn.microsoft.com/en-us/graph/api/onlinemeeting-list-transcripts).
  *
- * A series is one meeting there with one list of transcripts, so those of one day are told by when they were made. A meeting that is in
+ * A series is one meeting there with one list of transcripts, so those of one day are told by their time (`isOfMeeting`). A meeting that is in
  * nobody's calendar ("Meet now") is not found.
  */
 import { spokenOf } from '@nexgile/file-readers/transcript'
 import type { SpokenLine } from '@nexgile/file-readers/transcript-text'
 import type { SafeResponse } from '../../http/safe-fetch.ts'
 import type { ConnectionSession } from '../connections/session.ts'
-import { DAY_MS, digestOf, HOUR_MS, isJson, type Json, jsonOf, lineOf, listOf, type MeetingsOfPerson, type MeetingThere, nameOf, pagesOf, type Participant, refusedWith, seriesAmong, stringOf, timeOf, type TranscriptPart, webAddressOf } from './place.ts'
+import { beside, DAY_MS, digestOf, EARLY_MS, isJson, isOfMeeting, LATE_MS, type Json, jsonOf, lineOf, listOf, type MeetingsOfPerson, type MeetingThere, nameOf, pagesOf, type Participant, refusedWith, seriesAmong, stringOf, timeOf, type TranscriptPart, webAddressOf } from './place.ts'
 
 const FIELDS = 'subject,start,end,type,seriesMasterId,isOnlineMeeting,isCancelled,onlineMeeting,onlineMeetingUrl,organizer,attendees'
 const IN_UTC = { headers: { prefer: 'outlook.timezone="UTC"' } }
-/** Somebody turns the transcript on before the meeting was to begin, or after it was to end. */
-const EARLY_MS = HOUR_MS / 2
-const LATE_MS = HOUR_MS
 /** A meeting of 24 hours with much to say. */
 const TRANSCRIPT_BYTES = 20 * 1024 * 1024
 const TRANSCRIPT_MS = 60_000
@@ -101,7 +98,8 @@ export function teamsMeetings(session: ConnectionSession): MeetingsOfPerson {
       return known.get(meeting.externalId)?.people ?? null
     },
 
-    async transcript({ ref, startedAt, endedAt }) {
+    async transcript(meeting) {
+      const { ref, startedAt, endedAt } = meeting
       const id = await idOf(ref)
       if (id === 'gone' || id === 'closed') return id
       const base = `/me/onlineMeetings/${encodeURIComponent(id)}/transcripts`
@@ -112,10 +110,13 @@ export function teamsMeetings(session: ConnectionSession): MeetingsOfPerson {
       const list = [jsonOf(first)]
       const next = webAddressOf(list[0]!['@odata.nextLink'])
       if (next) list.push(...(await pagesOf(session, next, {}, (page) => webAddressOf(page['@odata.nextLink']))))
-      const there = list.flatMap((page) => listOf(page.value)).flatMap((t) => {
+      const about = list.flatMap((page) => listOf(page.value)).flatMap((t) => {
         const [part, at] = [stringOf(t.id, 1000), timeOf(t.createdDateTime)]
-        return part && at && at.getTime() >= startedAt.getTime() - EARLY_MS && at.getTime() <= endedAt.getTime() + LATE_MS ? [{ id: part, startedAt: at }] : []
+        return part && at && at.getTime() >= startedAt.getTime() - EARLY_MS && at.getTime() <= endedAt.getTime() + LATE_MS ? [{ id: part, startedAt: at, endedAt: timeOf(t.endDateTime) }] : []
       })
+      if (about.length === 0) return 'none'
+      const others = await beside(meeting, between, (m) => m.url === meetingIn(ref))
+      const there = about.filter((t) => isOfMeeting(t, meeting, others))
       if (there.length === 0) return 'none'
       return {
         parts: there

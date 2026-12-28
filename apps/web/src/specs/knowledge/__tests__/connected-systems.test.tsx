@@ -53,7 +53,7 @@ describe('the other systems of a project', () => {
     expect(button(html)).toEqual([['Sign in to Policy library', 'Sign in', true]])
     expect(textOf(html)).toContain('Where each person signs in, the agent finds what the person who asks may see there.')
     expect(textOf(html)).not.toContain('Where one account signs in')
-    expect(button(card({ systems: [system({ signIn: 'ended' })] }))).toEqual([['Sign in to Policy library again', 'Sign in again', true]])
+    expect(button(card({ systems: [system({ signIn: 'ended' })] }))).toEqual([['Sign in again at Policy library', 'Sign in again', true]])
     const mine = card({ systems: [system({ signIn: 'done' })] })
     expect(button(mine)).toEqual([['Sign out of Policy library', 'Sign out', true]])
     expect(textOf(mine)).toContain('The agent may use: Search policies and Read a policy')

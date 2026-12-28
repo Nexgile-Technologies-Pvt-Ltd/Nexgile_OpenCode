@@ -120,6 +120,8 @@ const DAY_MS = 86_400_000
 const short = (text: string, length = 22) => createHash('sha256').update(text).digest('base64url').replace(/[_-]/g, 'x').slice(0, length)
 const lower = (text: string) => text.toLowerCase()
 const iso = (at: Date) => at.toISOString().replace(/\.\d{3}Z$/, 'Z')
+/** Microsoft, in the time of a transcript. */
+const exact = (at: Date) => at.toISOString().replace('Z', '0000Z')
 const clock = (seconds: number) => new Date(Math.max(0, seconds) * 1000).toISOString().slice(11, 23)
 const lastsUntil = (lines: readonly FakeLine[], i: number) => (lines[i + 1]?.at ?? lines[i]!.at + 6) - 0.5
 
@@ -304,7 +306,7 @@ export function createFakeMeetings({ now = Date.now, beside }: { now?: () => num
         body: {
           '@odata.context': `${GRAPH}/$metadata#users('me')/onlineMeetings('${asked[1]}')/transcripts`,
           '@odata.count': page.length,
-          value: page.map((s) => ({ id: s.id, meetingId: asked[1], callId: guidOf(`call:${s.id}`), contentCorrelationId: guidOf(`content:${s.id}`), transcriptContentUrl: `${at}/${s.id}/content`, createdDateTime: iso(s.startedAt), endDateTime: iso(new Date(s.startedAt.getTime() + (s.lines.at(-1)?.at ?? 0) * 1000)), meetingOrganizer: null })),
+          value: page.map((s) => ({ id: s.id, meetingId: asked[1], callId: guidOf(`call:${s.id}`), contentCorrelationId: guidOf(`content:${s.id}`), transcriptContentUrl: `${at}/${s.id}/content`, createdDateTime: exact(s.startedAt), endDateTime: exact(new Date(s.startedAt.getTime() + (s.lines.at(-1)?.at ?? 0) * 1000)), meetingOrganizer: null })),
           ...(next === null ? {} : { '@odata.nextLink': after.href }),
         },
       }

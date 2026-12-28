@@ -11,12 +11,10 @@
 import type { SpokenLine } from '@nexgile/file-readers/transcript-text'
 import { GOOGLE_API_HOST } from '../connections/kinds.ts'
 import type { ConnectionSession } from '../connections/session.ts'
-import { DAY_MS, HOUR_MS, isJson, type Json, lineOf, listOf, type MeetingsOfPerson, type MeetingThere, nameOf, pagesOf, type Participant, seriesAmong, stringOf, timeOf, type TranscriptPart, webAddressOf } from './place.ts'
+import { beside, DAY_MS, EARLY_MS, isJson, isOfMeeting, LATE_MS, type Json, lineOf, listOf, type MeetingsOfPerson, type MeetingThere, nameOf, pagesOf, type Participant, seriesAmong, stringOf, timeOf, type TranscriptPart, webAddressOf } from './place.ts'
 
 const CALENDAR = `https://${GOOGLE_API_HOST}/calendar/v3/calendars/primary/events`
 const FIELDS = 'nextPageToken,items(id,status,summary,start,end,recurringEventId,organizer(email,displayName),attendees(email,displayName,resource),conferenceData(conferenceId,conferenceSolution(key)))'
-const EARLY_MS = HOUR_MS / 2
-const LATE_MS = HOUR_MS
 /** `abc-mnop-xyz`. */
 const CODE = /^[a-z0-9-]{3,64}$/i
 const RECORD = /^conferenceRecords\/[\w-]{1,200}$/
@@ -63,13 +61,17 @@ export function googleMeetings(session: ConnectionSession): MeetingsOfPerson {
     return found
   }
 
-  /** What took place under the code of the meeting at its time. */
-  async function records({ ref, startedAt, endedAt }: Pick<MeetingThere, 'ref' | 'startedAt' | 'endedAt'>): Promise<Array<{ name: string; isOver: boolean }>> {
+  /** What took place under the code of the meeting at its time, and not at that of another one with the same code. */
+  async function records(meeting: Pick<MeetingThere, 'externalId' | 'ref' | 'startedAt' | 'endedAt'>): Promise<Array<{ name: string; isOver: boolean }>> {
+    const { ref, startedAt, endedAt } = meeting
     const [first, last] = [new Date(startedAt.getTime() - EARLY_MS), new Date(endedAt.getTime() + LATE_MS)]
     const filter = `space.meeting_code = "${ref}" AND start_time>="${first.toISOString()}" AND start_time<="${last.toISOString()}"`
-    return (await all(`/conferenceRecords?${new URLSearchParams({ filter, pageSize: '100' })}`, 'conferenceRecords')).flatMap((r) => {
-      const name = stringOf(r.name, 300)
-      return name && RECORD.test(name) ? [{ name, isOver: timeOf(r.endTime) !== null }] : []
+    const about = await all(`/conferenceRecords?${new URLSearchParams({ filter, pageSize: '100' })}`, 'conferenceRecords')
+    if (about.length === 0) return []
+    const others = await beside(meeting, between, (m) => m.ref === ref)
+    return about.flatMap((r) => {
+      const [name, over] = [stringOf(r.name, 300), timeOf(r.endTime)]
+      return name && RECORD.test(name) && isOfMeeting({ startedAt: timeOf(r.startTime) ?? startedAt, endedAt: over }, meeting, others) ? [{ name, isOver: over !== null }] : []
     })
   }
 

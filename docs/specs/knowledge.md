@@ -18,7 +18,8 @@ With the [new screens](screen-pieces.md#the-switch) (`specs.new_screens`, KNW-1)
 the one that is open. The rest of this guide holds there too; only the places of the buttons are others, and a note is called a page there.
 
 - **The tree** has the group **Ours** with the folders, the files and the pages of the project, and the group **Connected** with the places
-  that files are copied from, those that the organisation shares among them. A project with up to 10 folders and 80 rows opens with its
+  that files are copied from, those that the organisation shares among them. [Meetings that arrive by themselves](meetings-arrive.md) stand under
+  **Ours**. A project with up to 10 folders and 80 rows opens with its
   folders open. What you open and close is kept in your browser.
 - **One sign on a row** says that somebody has to do something, and what: **Holds a secret**, **Could not be read**, **Personal data to decide
   about** or **May be out of date**. A file on its way is pale and says **Being read**. Everything else about a file is said on its page.
@@ -650,7 +651,8 @@ text.
   `details.reason`: `cycle`, `too_deep`, `connected`, `not_a_page`, `neighbour_moved`, `too_many`, or `would_open` for a move out of a page
   that only some people may open, which is done with `openToAll: true`. The routes for files, notes and folders go on as before.
 - **What a level says** (KNW-1). `?of=ours` reads what the people of the place keep, `?of=<source id>` what one connected source brought;
-  a folder in which both have files is in both, each time with its own files. `needs` of a page or file says why it needs somebody:
+  a folder in which both have files is in both, each time with its own files. What a script sent and the meetings of Teams, Zoom and Google Meet
+  count as what people keep, and no folder is `connected` because of them; each such file of a meeting is. `needs` of a page or file says why it needs somebody:
   `secret` (a secret was found, so it was refused), `unread` (it could not be read, or never arrived), `personal_data` (it holds some that
   nobody has decided about, or that the organisation does not take) or `old` (withdrawn, replaced, or past its last day). The first page
   of the top also counts them, with the files that are being read, in `place`; `GET …/knowledge?needs=<reason>` lists them. All of it

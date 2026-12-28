@@ -28,8 +28,9 @@ export interface HeldMeeting {
   series?: string
   /** Speaker, words, and the second. Absent: nobody wrote it down. */
   lines?: Array<[string, string, number?]>
+  endedMinutesAgo?: number
 }
-/** Holds a meeting that ends now. What was chosen a moment ago is for it. */
+/** Holds a meeting that ends now, if not said otherwise. What was chosen a moment ago is for it. */
 export const holdMeeting = (kind: MeetingConnectionKind, { by = 'owner@acme.test', ...meeting }: HeldMeeting): Promise<{ id: string; startedAt: string; endedAt: string }> =>
   atMeetings('meeting', { place: kind, by, minutes: 1, endedMinutesAgo: 0, ...meeting })
 /** Another part of its transcript, or it is deleted there. */

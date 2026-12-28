@@ -13,7 +13,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaul
 import { KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnection, type MeetingConnectionKind, MeetingsDisconnected } from '@nexgile/platform-client'
 import { A, P, w } from '../../__tests__/sync-world.ts'
 import {
-  call, came, choose, chooseSeries, closeMeetingsWorld, connect, DAY, expectNoWord, fakes, held, HOUR, inbox, later, mia, mine, MINUTE, namesCame, nothingThere, ok, openMeetingsWorld, pass, PLACES, readings, REDIRECT, SAID, server, signedIn, signInAt,
+  call, came, CARLA, choose, chooseSeries, closeMeetingsWorld, connect, DAY, expectNoWord, fakes, held, HOUR, inbox, later, mia, mine, MINUTE, namesCame, nothingThere, ok, openMeetingsWorld, pass, PLACES, readings, REDIRECT, SAID, server, signedIn, signInAt,
 } from './meetings-world.ts'
 
 const titled = (kind: MeetingConnectionKind) => ({ teams_meetings: 'Microsoft Teams', zoom_meetings: 'Zoom', google_meet: 'Google Meet' })[kind]
@@ -161,6 +161,27 @@ export function describeCases(kind: MeetingConnectionKind): void {
       for (const words of ['First part.', 'Second part.', 'Third part.', '01:00:09']) expect(files[0]!.text).toContain(words)
     })
 
+    test('people use one address for meetings that follow each other: each keeps its own words and its own people', async () => {
+      await ready()
+      // at 9:00, 9:20 and 9:40 under one address, and only the second was chosen
+      held(place(), 'Interview', { series: 'room', minutes: 20, endedMinutesAgo: 20, lines: [{ speaker: 'Carla Customer', at: 5, text: 'I would like to work with you.' }], with: [CARLA] })
+      held(place(), 'Weekly', { series: 'room', minutes: 20 })
+      await pass(20)
+      const [first] = await came()
+      held(place(), 'Salaries', { series: 'room', minutes: 20, lines: [{ speaker: 'Carla Customer', at: 0, text: 'What Eddie earns stays between us.' }], with: [CARLA] })
+      await later(HOUR)
+      await pass(65)
+      const files = await came()
+      expect(files.map((f) => [f.id, f.name.split(',')[0]])).toEqual([[first!.id, 'Weekly']])
+      expect(files[0]!.text).toBe(first!.text)
+      expect(files[0]!.text).toContain('Up to 1,000 the team decides.')
+      expect(await recent()).toEqual([['Weekly', 'taken', null]])
+      // one that began only after its time is the nearest there is
+      place().write(held(place(), 'Weekly, too late', { minutes: 10, lines: null }), SAID, { from: 15 * 60 })
+      await pass(12)
+      expect(await came()).toHaveLength(2)
+    })
+
     test('a meeting of four hours with 2,400 lines', async () => {
       await ready()
       const lines = Array.from({ length: 2400 }, (_, i) => ({ speaker: i % 2 ? 'Mia Member' : 'Eddie Editor', at: i * 6, text: `Sentence number ${i + 1} of the long meeting.` }))
@@ -188,6 +209,48 @@ export function describeCases(kind: MeetingConnectionKind): void {
       expect(files.map((f) => f.folder)).toEqual(['Meetings/Weekly', 'Meetings/Weekly'])
       expect(files.map((f) => f.name.split(',')[0]).sort()).toEqual(['Shop team', 'Weekly'])
       expect((await mine(P.editor)).choices).toMatchObject([{ id: choice.id, name: 'Shop team, every week', meetings: 2 }])
+    })
+
+    test('the folders are of the people: they have a name and a place of their own, with other pages in them, and the next meeting follows', async () => {
+      connection = await connect(kind)
+      await signedIn(P.editor, connection)
+      held(place(), 'Weekly', { series: 'weekly', endedMinutesAgo: 60 })
+      held(place(), 'Sales', { series: 'sales', endedMinutesAgo: 60 })
+      await chooseSeries(P.editor, connection.id, 'Weekly')
+      await chooseSeries(P.editor, connection.id, 'Sales')
+      ok(await choose(P.editor, { kind: 'words', connectionId: connection.id, words: 'kick-off', isPrivate: false, everyoneKnows: true, outsideKnow: false }), 201)
+      await pass(1)
+      held(place(), 'Weekly', { series: 'weekly' })
+      held(place(), 'Kick-off')
+      await pass(12)
+      const [source] = (await w.t.admin`select project_id as "projectId" from knowledge_sources where org_id = ${A} and connection_id = ${connection.id}`) as Array<{ projectId: string }>
+      const tree = (path = '') => `/knowledge-places/${source!.projectId}/tree${path}`
+      const level = async (folderId: string | null, of = 'ours') => ok(await call(P.editor, 'GET', tree(`?of=${of}${folderId ? `&in=${folderId}` : ''}`)))
+      const meetings = (await level(null)).items.find((i: { name: string }) => i.name === 'Meetings')
+      expect(meetings).toMatchObject({ kind: 'folder', connected: false, below: 2 })
+      const inside = await level(meetings.folderId)
+      expect(inside).toMatchObject({ noPages: null, items: [{ name: 'Weekly', kind: 'folder', connected: false }, { name: 'Kick-off.vtt', kind: 'file', connected: true }] })
+      // the file is the source's still
+      const moved = await call(P.editor, 'POST', tree('/moves'), { item: { fileId: inside.items[1].fileId }, under: null })
+      expect([moved.status, moved.body.error?.details?.reason]).toEqual([409, 'connected'])
+
+      const weekly = inside.items[0].folderId as string
+      ok(await call(P.editor, 'PATCH', `/knowledge-folders/${meetings.folderId}`, { name: 'Talks' }))
+      ok(await call(P.editor, 'PATCH', `/knowledge-folders/${weekly}`, { name: 'Shop' }))
+      ok(await call(P.editor, 'POST', tree('/moves'), { item: { folderId: weekly }, under: null }))
+      ok(await call(P.editor, 'POST', tree('/pages'), { name: 'What we agreed', under: { folderId: weekly } }), 201)
+      held(place(), 'Weekly', { series: 'weekly' })
+      held(place(), 'Kick-off again')
+      held(place(), 'Sales', { series: 'sales' })
+      await pass(12)
+      const folders = async () => (await came()).map((f) => `${f.folder}: ${f.name.split(/[,.]/)[0]}`).sort()
+      // the first of a series begins where they all begin
+      const all = ['Meetings/Sales: Sales', 'Shop: Weekly', 'Shop: Weekly', 'Talks: Kick-off', 'Talks: Kick-off again']
+      expect(await folders()).toEqual(all)
+      // whoever looks at all of them again puts none of them back
+      await later(HOUR)
+      await pass(65)
+      expect(await folders()).toEqual(all)
     })
 
     test('two people of the project were in the same meeting: one file, and both have it', async () => {
@@ -306,7 +369,7 @@ export function describeCases(kind: MeetingConnectionKind): void {
 
       server.fail({ host: hosts[0]!, times: 1 }, { kind: 'status', status: 429, retryAfter: 1800 })
       held(place(), 'Weekly two')
-      expect((await pass(6)).map((l) => l.result)).toContain('busy')
+      expect((await pass(6, 'looks')).map((l) => l.result)).toContain('busy')
       server.forget()
       await syncNow()
       await pass(20)
@@ -314,13 +377,13 @@ export function describeCases(kind: MeetingConnectionKind): void {
       await pass(16)
       expect(await came()).toHaveLength(2)
 
-      // a minute without a look, so that it is the sync that is told
-      for (let i = 0; i < 20 && (await pass(1)).length === 0; i++);
+      // now it is the sync that is told, for all that it asks at the same moment
       server.forget()
-      server.fail({ host: hosts.at(-1)!, times: 1 }, { kind: 'status', status: 429, retryAfter: 1800 })
+      server.fail({ host: hosts.at(-1)!, times: 99 }, { kind: 'status', status: 429, retryAfter: 1800 })
       await syncNow()
-      expect(await pass(1)).toEqual([])
-      expect(asked()).toEqual([429])
+      await pass(1, 'files')
+      expect([...new Set(asked())]).toEqual([429])
+      server.clearFaults()
       held(place(), 'Weekly three')
       server.forget()
       expect(await pass(25)).toEqual([])

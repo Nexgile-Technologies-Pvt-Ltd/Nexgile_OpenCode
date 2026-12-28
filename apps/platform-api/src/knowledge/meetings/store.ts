@@ -325,6 +325,28 @@ export async function meetingsToRead(tx: OrgTx, sourceId: string, of: { runId: s
     order by id limit ${of.limit}`
 }
 
+/**
+ * The folder of each meeting, by the names on the way to it: where its file is, or else the newest file of its series, so that people may
+ * give the folder another name and place. A meeting that is not in the answer is the first of its kind.
+ */
+export async function foldersNow(tx: OrgTx, sourceId: string, ids: readonly string[]): Promise<ReadonlyMap<string, string[]>> {
+  if (ids.length === 0) return new Map()
+  const rows = await tx.readFilesAs('platform', () => tx.named('knowledge.meetings.folders')<{ id: string; names: string[] }>`
+    with recursive at as materialized (
+      select a.id, near.folder_id from knowledge_meetings a cross join lateral (
+        select f.folder_id from knowledge_meetings m join knowledge_files f on f.org_id = m.org_id and f.source_id = m.source_id and f.external_id = m.external_id and f.status <> 'deleted'
+        where m.org_id = a.org_id and m.source_id = a.source_id and (m.id = a.id or m.series_key is not distinct from a.series_key)
+        order by m.id = a.id desc, m.started_at desc, m.id desc limit 1) near
+      where a.org_id = ${tx.orgId} and a.source_id = ${sourceId} and a.id = any(${textArray(ids)}::uuid[])
+    ), up as (
+      select at.id, k.parent_id, array[k.name] as names from at join knowledge_folders k on k.org_id = ${tx.orgId} and k.id = at.folder_id
+      union all
+      select up.id, k.parent_id, k.name || up.names from up join knowledge_folders k on k.org_id = ${tx.orgId} and k.id = up.parent_id
+    )
+    select at.id, coalesce(up.names, '{}') as names from at left join up on up.id = at.id and up.parent_id is null`)
+  return new Map(rows.map((r) => [r.id, r.names]))
+}
+
 export async function meetingToRead(tx: OrgTx, sourceId: string, externalId: string): Promise<MeetingToRead | null> {
   const [row] = await tx.named('knowledge.meetings.one')<MeetingToRead>`
     select id, external_id as "externalId", ref, url, via_user as "viaUser", name, series, started_at as "startedAt", ended_at as "endedAt", brought_at as "broughtAt" from knowledge_meetings

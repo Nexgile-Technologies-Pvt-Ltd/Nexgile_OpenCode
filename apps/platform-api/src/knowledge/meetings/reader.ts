@@ -7,6 +7,9 @@
  *
  * **A place that asks for time** gets it: neither a look nor a sync asks with that account before.
  *
+ * **In whose folders.** They stand among those of the people (../tree/store.ts), who may give them other names and places: a meeting goes to
+ * where the last one of its series is.
+ *
  * **As it is there.** A meeting is followed for 25 days: another stretch makes a new version of the file, and a transcript that was deleted
  * there goes here too, as with every other source (../sync-withdrawal.ts). Afterwards the copy stays. Google itself keeps the lines for
  * 30 days, and that they went is then nobody's decision.
@@ -24,7 +27,7 @@ import { againAt } from './look.ts'
 import type { TranscriptThere } from './place.ts'
 import { withMeetingsOf } from './places.ts'
 import { fileNameOf, folderOf, TRANSCRIPT_TYPE, transcriptOf, versionOf } from './render.ts'
-import { accountsFor, anyMeetingDue, askedForTime, forgetMeetingsWithoutFile, type MeetingToRead, meetingsRead, meetingsToRead, meetingToRead } from './store.ts'
+import { accountsFor, anyMeetingDue, askedForTime, foldersNow, forgetMeetingsWithoutFile, type MeetingToRead, meetingsRead, meetingsToRead, meetingToRead } from './store.ts'
 import { TranscriptsOff } from './teams.ts'
 
 const PER_PAGE = 10
@@ -79,13 +82,14 @@ export class MeetingReader implements SourceReader {
     const began = deps.now()
     const run = at.run ?? { whole: at.lookedAt === null || began - at.lookedAt >= WHOLE_EVERY_MS || !(await this.stored('any_due', (tx) => anyMeetingDue(tx, source.sourceId))), began }
     const meetings = await this.stored('to_read', (tx) => meetingsToRead(tx, source.sourceId, { runId, after: at.run?.after ?? null, whole: run.whole, now: new Date(began), limit: PER_PAGE }))
+    const folders = await this.stored('folders', (tx) => foldersNow(tx, source.sourceId, meetings.map((m) => m.id)))
     const items: Array<SourceChange | null> = new Array(meetings.length).fill(null)
     let next = 0
     await Promise.all(
       Array.from({ length: Math.min(AT_ONCE, meetings.length) }, async () => {
         while (next < meetings.length) {
           const i = next++
-          items[i] = await this.with(meetings[i]!, signal, async (found) => itemOf(meetings[i]!, found))
+          items[i] = await this.with(meetings[i]!, signal, async (found) => itemOf(meetings[i]!, found, folders.get(meetings[i]!.id)))
         }
       }),
     )
@@ -117,11 +121,11 @@ export class MeetingReader implements SourceReader {
 }
 
 /** Null: as it is here, nobody can say more now. */
-function itemOf(meeting: MeetingToRead, found: Read): SourceChange | null {
+function itemOf(meeting: MeetingToRead, found: Read, folder: string[] = folderOf(meeting.series)): SourceChange | null {
   const { externalId } = meeting
   if (found === 'gone' || found === 'none') return { externalId, gone: true }
   if (typeof found === 'string') return null
-  return { externalId, name: fileNameOf(meeting), folderPath: folderOf(meeting.series), url: found.url ?? meeting.url, version: versionOf(found.parts), modifiedAt: meeting.endedAt, contentType: TRANSCRIPT_TYPE, sizeBytes: null }
+  return { externalId, name: fileNameOf(meeting), folderPath: folder, url: found.url ?? meeting.url, version: versionOf(found.parts), modifiedAt: meeting.endedAt, contentType: TRANSCRIPT_TYPE, sizeBytes: null }
 }
 
 export class MeetingsConnector implements KnowledgeConnector {

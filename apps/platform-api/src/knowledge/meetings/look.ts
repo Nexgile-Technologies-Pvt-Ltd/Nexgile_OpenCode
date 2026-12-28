@@ -81,9 +81,12 @@ export interface Looked {
   read: number
 }
 
+/** Zoom and Google say in which second a meeting ended: one that ended in that of the choice is for it. */
+const sinceOf = ({ createdAt }: Pick<ChoiceRow, 'createdAt'>): number => Math.floor(createdAt.getTime() / 1000) * 1000
+
 /** The choice that a meeting comes by to a project; null: none is for it. */
 export function choiceFor(meeting: Pick<MeetingThere, 'name' | 'series' | 'endedAt'>, choices: readonly ChoiceRow[]): ChoiceRow | null {
-  const open = choices.filter((c) => c.createdAt.getTime() <= meeting.endedAt.getTime())
+  const open = choices.filter((c) => sinceOf(c) <= meeting.endedAt.getTime())
   const name = meeting.name.normalize('NFKC').toLowerCase()
   return (
     open.find((c) => c.kind === 'series' && c.seriesKey === meeting.series?.key) ??
@@ -167,7 +170,7 @@ export async function lookFor(deps: LookDeps, who: Who, signal: AbortSignal): Pr
   /** Writes down the meetings that a choice is for, and what becomes of each. */
   async function find(meetings: MeetingsOfPerson): Promise<number> {
     if (choices.length === 0) return 0
-    const since = Math.min(...choices.map((c) => c.createdAt.getTime()))
+    const since = Math.min(...choices.map(sinceOf))
     const from = new Date(Math.max(begun.getTime() - L.lookBackDays * DAY, since, (lookedTo?.getTime() ?? 0) - AGAIN_BACK))
     const there = await meetings.between(from, begun)
     const byProject = Map.groupBy(choices, (c) => c.projectId)

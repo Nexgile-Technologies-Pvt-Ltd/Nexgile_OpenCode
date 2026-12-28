@@ -53,6 +53,10 @@ async function choose(page: Page, kind: Parameters<typeof placeOf>[1], how: { se
   await expect(said(page)).toHaveText(a('choose.done'))
 }
 
+/** Teams writes the whole names of who spoke, as they were invited. */
+const FULL_NAMES: Record<string, string> = { Olivia: 'Olivia Owner', Eddie: 'Eddie Editor', Mia: 'Mia Member', Adam: 'Adam Admin' }
+const weekly = { ...WEEKLY_MEETING, lines: WEEKLY_MEETING.lines.map(([at, who, words]) => [at, who && (FULL_NAMES[who] ?? who), words] as const) }
+
 test('Microsoft Teams from the connection to the cards: the series that was chosen comes, and no other meeting is seen anywhere', async ({ page, browser, specsTeam, requestGuard, consoleGuard }) => {
   test.setTimeout(420_000)
   requestGuard.allow(SIGN_IN_PAGE)
@@ -104,7 +108,7 @@ test('Microsoft Teams from the connection to the cards: the series that was chos
 
   await test.step('the form asks for each thing that is missing, and then for one series', async () => {
     // one that took place before, so that it is a series which they have
-    await holdMeeting('teams_meetings', { name: series, series, with: [EDITOR], lines: LINES })
+    await holdMeeting('teams_meetings', { name: series, series, with: [EDITOR], lines: LINES, endedMinutesAgo: 60 })
     await placeOf(page, 'teams_meetings').locator('[data-arrivals-choose-at]').click()
     const dialog = chooseDialog(page)
     const yes = dialog.locator('[data-arrivals-choose-yes]')
@@ -132,8 +136,8 @@ test('Microsoft Teams from the connection to the cards: the series that was chos
   })
 
   await test.step('the next one of the series stands in its folder; the one before the choice and the others do not', async () => {
-    const spoken = WEEKLY_MEETING.lines.map(([at, who, words]): [string, string, number] => [who ?? '', words, at.split(':').reduce((sum, n) => sum * 60 + Number(n), 0)])
-    const { endedAt } = await holdMeeting('teams_meetings', { name: series, series, with: [EDITOR], lines: spoken })
+    const spoken = weekly.lines.map(([at, who, words]): [string, string, number] => [who ?? '', words, at.split(':').reduce((sum, n) => sum * 60 + Number(n), 0)])
+    const { endedAt } = await holdMeeting('teams_meetings', { name: series, series, with: [EDITOR, 'member@acme.test', 'admin@acme.test'], lines: spoken })
     await holdMeeting('teams_meetings', { name: salaries, with: ['admin@acme.test'], lines: [['Olivia Owner', 'What Eddie earns stays between us.']] })
     await untilLooked(team, async () => (await arrivalsOf(team, projectId)).recent.some((m) => m.fileId !== null), 'the meeting came')
     const all = await arrivalsOf(team, projectId)
@@ -164,10 +168,14 @@ test('Microsoft Teams from the connection to the cards: the series that was chos
   await test.step('what it decided waits at home for the person who brought it', async () => {
     const meeting = () => clientOf(team).call('specs.meetings.get', { params: { ...shop.params, fileId } })
     await untilLooked(team, async () => (await meeting()).reading !== null, 'an agent reads it without a press')
-    await putFound(shop, fileId, WEEKLY_MEETING)
+    await putFound(shop, fileId, weekly)
     await openShown(page, team, `${shop.filePath(fileId)}?panel=meeting`, cards(page).first())
     expect(await cardLines(page)).toHaveLength(4)
-    await openShown(page, team, specsPaths.home(team.orgSlug), page.getByText(series).first())
+    await setNewScreens(team, true)
+    const waits = page.locator('[data-wait-kind="meeting"]')
+    await openShown(page, team, specsPaths.project(team.orgSlug, shop.project.key), waits)
+    await expect(waits).toHaveCount(1)
+    await expect(waits).toContainText(series)
     await expect(page.locator('body')).not.toContainText(salaries)
   })
 })
@@ -269,7 +277,7 @@ test('Google Meet, by words: a sign-in that ended there, a stop, and an end that
   await letMeetingsArrive(team)
   await connectPlace(team, 'google_meet')
   const word = `shop${tag()}`
-  const [first, second, third, other] = [`Rules of the ${word.toUpperCase()}`, `${word}: prices`, `${word}: returns`, `Lunch ${tag()}`]
+  const [first, second, third, other] = [`Rules of the ${word.toUpperCase()}`, `${word}, prices`, `${word}, returns`, `Lunch ${tag()}`]
   const now = () => arrivalsOf(team, project.id)
   const names = async () => (await clientOf(team).call('specs.knowledge.project.list', { params: { orgId: team.orgId, projectId: project.id }, query: { limit: 100 } })).items.map((f) => f.name).sort()
   await page.setViewportSize(DESK)
@@ -405,7 +413,7 @@ test('slow and lost answers, two presses, a series that is gone, a second tab, a
     await pick(page, 'which:series').check()
     await dialog.getByRole('radio', { name: series }).check()
     await dialog.locator('[data-arrivals-knows]').check()
-    await changeMeeting('teams_meetings', id, { forget: true })
+    await changeMeeting('teams_meetings', id, { isGone: true })
     await dialog.locator('[data-arrivals-choose-yes]').click()
     await expect(dialog).toContainText(a('errors.noSuchSeries'))
     await expect(dialog.getByRole('radio', { name: series })).toHaveCount(0)

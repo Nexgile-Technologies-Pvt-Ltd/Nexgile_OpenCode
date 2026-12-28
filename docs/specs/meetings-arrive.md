@@ -50,7 +50,11 @@ does not say who was there waits as well.
 
 - Meetings are in the folder **Meetings** of the project's Knowledge, each series in a folder of its own. The file has the name of the meeting,
   and of a series also the day.
+- The folders are yours: put other files beside the meetings, give a folder another name or move it. The next meeting goes to where the last one of its
+  series is. The file of a meeting itself keeps its name and its folder, as Nexgile goes on looking for further parts of its transcript.
 - It says who spoke and when, as the place wrote it down. A name that the place does not know stands there as the place says it.
+- If you use one link for several meetings that follow each other, each file has the words that were spoken in the time of its own meeting in the
+  calendar. End the meeting for everybody in between: what Teams or Google writes in one piece stays in one piece.
 - The transcript comes, not the recording: no sound, no picture, and no summary that the place made.
 - Two people who choose the same meeting for one project bring one file.
 - The file is marked as a conversation. The agent names its date, and where a document says something else, it goes by the document.

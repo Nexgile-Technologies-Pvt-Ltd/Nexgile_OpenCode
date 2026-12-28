@@ -59,7 +59,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'knowledge/folders.ts': 'whether a folder is empty, before it is deleted',
   'knowledge/links.ts': 'how many links a target has, for the limit',
   'knowledge/meetings/look.ts': 'job: brings a meeting to a project for a person who may add files there: a free name for the source and how many files there are, for the limits (KNW-6)',
-  'knowledge/meetings/store.ts': 'forgets a meeting with its file, or one of which no file came, by its id (KNW-6); nothing of a file is answered',
+  'knowledge/meetings/store.ts': 'forgets a meeting with its file, or one of which no file came, by its id, and finds the folder where the last meeting of a series is, for the next one (KNW-6); nothing of a file is answered',
   'knowledge/object-class.ts': 'the class of an object whose upload ends; nothing of it is answered',
   'knowledge/originals.ts': 'where the original of a version is; who asks for its bytes was let through to the file before, and jobs convert it',
   'knowledge/passwords.ts': 'gives a file its state back after a password that nobody could use; it was read by who typed it',
