@@ -239,6 +239,7 @@ export interface AgentChatEnv {
       | 'specs.open_repository'
       | 'specs.search_all_code'
       | 'specs.unused_code'
+      | 'specs.code_sorts'
       | 'specs.code_releases'
       | 'specs.scope'
       | 'specs.restricted_sources'

@@ -12,6 +12,8 @@ import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { skillInstructionsOf } from '@nexgile/spec-model/skills'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import { shippedSkillOf } from '../builtin-skills.ts'
+import { CODE_SORTS_FLAG } from '../code-sorts/events.ts'
+import { technicalCode, type TechnicalFile } from '../code-sorts/store.ts'
 import { AREA_WITHOUT_TOOLS, areaPromptLines, mergePromptLines, type AreaPrompt, type ListedDocument, type MergeCandidate } from '../recovery/prompt.ts'
 import { areaFinder } from '../recovery/plan.ts'
 import { readAreas } from '../recovery/store.ts'
@@ -72,6 +74,14 @@ async function unusedOf(env: Pick<AgentChatEnv, 'flagEnabled'>, tx: OrgTx, work:
   if (!area?.repositoryId || work.withUnused || !env.flagEnabled(UNUSED_CODE_FLAG, { orgId: tx.orgId, userId })) return []
   const isHere = areaFinder([area])
   return (await unusedFiles(tx, work.projectId, area.repositoryId)).filter((path) => isHere(path) !== null)
+}
+
+/** What of an area's code only serves the machine, by what is known now; not of the files that the run leaves out anyway. */
+async function technicalOf(env: Pick<AgentChatEnv, 'flagEnabled'>, tx: OrgTx, work: RecoveryTurn, userId: string, unused: readonly string[]): Promise<TechnicalFile[]> {
+  const { area } = work
+  if (!area?.repositoryId || !env.flagEnabled(CODE_SORTS_FLAG, { orgId: tx.orgId, userId })) return []
+  const [isHere, leftOut] = [areaFinder([area]), new Set(unused)]
+  return technicalCode(tx, area.repositoryId, (path) => isHere(path) !== null && !leftOut.has(path))
 }
 
 export interface RecoveryPromptInput {
@@ -148,7 +158,9 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
   const onDemand = input.readingNames.find(is)
   const name = kept ?? onDemand
   if (!name) return null
-  const p: AreaPrompt = { area, severalRepositories: input.several, onDemand: kept === undefined, questions: input.questions, unused: await unusedOf(env, tx, work, input.userId), list: await commonList(tx, work) }
+  const unused = await unusedOf(env, tx, work, input.userId)
+  const technical = await technicalOf(env, tx, work, input.userId, unused)
+  const p: AreaPrompt = { area, severalRepositories: input.several, onDemand: kept === undefined, questions: input.questions, unused, technical, list: await commonList(tx, work) }
   const skill = await recoverySkill(tx, work.projectId)
   return {
     ...prompts({

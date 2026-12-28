@@ -51,6 +51,12 @@ A person can say what any piece is, before the agents or after them, and that co
 the pieces that are called alike, such as `9000-CLOSE-FILES` and `0900-CLOSE-FILES`, or that say the same, and that have another
 kind. The person takes them along, or leaves them. Nothing follows by itself.
 
+## What follows from it
+
+A [long recovery run](recovery-runs.md) writes rules out of the business and the mixed pieces only. For the technical ones each area
+has one line in one of its designs, so that nothing is left out in silence. A piece that nobody has settled yet counts as
+business. Each area uses what is known when its turn comes, so what you say later changes the areas that are still to be written.
+
 ## When the code changes
 
 After a push only the files that changed are read again, and in them only the pieces that say something else are sorted

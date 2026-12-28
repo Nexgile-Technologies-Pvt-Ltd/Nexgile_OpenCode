@@ -91,6 +91,11 @@ It asks for no scope and writes no product document, no overview and no report.
   over. Each proposal waits in the chat of its area until that person creates it; the chats are not in the list of your chats.
 - **An area is often one layer of the code only**, such as the database access of a module. The agent is told to name its features
   for the people of the product all the same, and to write no feature for code that only serves other code.
+- **Code that only serves the machine gets one line, and no rule.** When the project has sorted its code
+  ([business-or-technical.md](business-or-technical.md)), the agent gets the technical pieces of its area with their lines. One design of the
+  area has one line about all of them, such as "Files are opened, sorted and closed", so nobody thinks that they were forgotten.
+  A piece that waits, for an agent or for you, counts as business. When a technical piece holds a rule all the same, the agent says so
+  at the end of its answer and does not write it. What counts is what is known when the area starts, so sort first.
 - **Areas know of each other by one list only:** names and titles of the features that the project has and that other areas proposed.
   The agent gets it marked as data. It never sees what another area answered or wrote.
 - **A name and a title are used once in a run.** When two areas find "Invoice", the first one has it, and the other is told so and

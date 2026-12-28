@@ -247,6 +247,31 @@ export async function piecesOfFiles(tx: OrgTx, fileIds: readonly string[]): Prom
   return tx.named('specs.code_sorts.pieces_of_files')<PieceRow>`select ${PIECE(tx)} from code_sort_pieces p where p.org_id = ${tx.orgId} and p.file_id = any(${uuidArray(fileIds)}::uuid[]) order by p.file_id, p.ordinal`
 }
 
+/** The technical code of one file; `whole`: nothing else is in it. */
+export interface TechnicalFile {
+  path: string
+  whole: boolean
+  pieces: Array<{ name: string; lineFrom: number; lineTo: number }>
+}
+
+/** The technical code of a project's connection in the files that `has` takes, by path. A piece that waits, for an agent or a person, is none. */
+export async function technicalCode(tx: OrgTx, connectionId: string, has: (path: string) => boolean): Promise<TechnicalFile[]> {
+  const files = await tx.named('specs.code_sorts.connection_files')<{ id: string; path: string }>`
+    select f.id, f.path from code_sort_repositories x join code_sort_files f on f.org_id = x.org_id and f.sort_repository_id = x.id
+    where x.org_id = ${tx.orgId} and x.repository_id = ${connectionId} and f.reason is null order by f.path`
+  const here = files.filter((f) => has(f.path))
+  if (here.length === 0) return []
+  const rows = await tx.named('specs.code_sorts.technical')<{ fileId: string; technical: boolean; name: string; lineFrom: number; lineTo: number }>`
+    select file_id as "fileId", coalesce(kind = 'technical', false) as technical, name, line_from as "lineFrom", line_to as "lineTo"
+    from code_sort_pieces where org_id = ${tx.orgId} and file_id = any(${uuidArray(here.map((f) => f.id))}::uuid[]) order by file_id, ordinal`
+  const byFile = Map.groupBy(rows, (r) => r.fileId)
+  return here.flatMap(({ id, path }) => {
+    const all = byFile.get(id) ?? []
+    const pieces = all.filter((r) => r.technical).map(({ name, lineFrom, lineTo }) => ({ name, lineFrom, lineTo }))
+    return pieces.length === 0 ? [] : [{ path, whole: pieces.length === all.length, pieces }]
+  })
+}
+
 /** Pieces in one statement. */
 const PIECES_AT_ONCE = 1_000
 

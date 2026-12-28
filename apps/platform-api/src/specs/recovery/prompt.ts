@@ -11,6 +11,7 @@ import { RECOVERY_LIMITS, type RecoveryMerge, type RecoveryPath } from '@nexgile
 import { agentChatSkillLines, type AgentChatPromptChosenSkill } from '@nexgile/shared/specs/agent-chat-prompt'
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model/agent-jobs'
 import { answerJsonBlocks } from '@nexgile/spec-model/answer-json'
+import type { TechnicalFile } from '../code-sorts/store.ts'
 import type { ChatDocument, DocumentRow } from './work-store.ts'
 
 /** What the chat shows as asked: nothing from a repository is in it, since a question is an instruction. */
@@ -25,6 +26,7 @@ export const MERGE_CHAT_TITLE = 'Long recovery run: features to put together'
 const PLACES_CHARS = 30_000
 const LIST_CHARS = 40_000
 const UNUSED_CHARS = 8_000
+const TECHNICAL_CHARS = 30_000
 const MERGE_LIST_CHARS = 150_000
 
 const oneLine = (s: string) => s.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
@@ -55,8 +57,35 @@ export interface AreaPrompt {
   questions: boolean
   /** Files of these places that the run leaves out since everything in them is probably never used (DBR-8). */
   unused?: readonly string[]
+  /** Code of these places that only serves the machine, as two agents or a person said (OLD-2). */
+  technical?: readonly TechnicalFile[]
   /** The nearest first. */
   list: readonly ListedDocument[]
+}
+
+/** One file of the technical code: all of it, or its pieces with their lines. */
+const technicalLine = ({ path, whole, pieces }: TechnicalFile) => `- ${oneLine(path)}: ${whole ? 'the whole file' : pieces.map((x) => `${oneLine(x.name)} (lines ${x.lineFrom} to ${x.lineTo})`).join(', ')}`
+
+/**
+ * Rules are written out of code about the business only; what serves the machine gets one line in the area, so that nobody
+ * thinks it was forgotten (OLD-2). A piece that nobody has sorted yet is not in the list, so it counts as business.
+ */
+function technicalLines(files: readonly TechnicalFile[]): string[] {
+  if (files.length === 0) return []
+  const { kept, left } = fitting([...files.filter((f) => f.whole), ...files.filter((f) => !f.whole)].map(technicalLine), TECHNICAL_CHARS)
+  return [
+    'Sorted before this run: this code of the area only serves the machine. It opens, reads, writes, sorts or closes files, moves fields, counts, logs, starts or ends a program.',
+    '',
+    '- Write no rule out of it: no feature and no acceptance criterion says what it does, and it is not the evidence of one.',
+    '- One design document of this area has one line about all of it, in plain words and without a list of its parts, such as "Files are opened, sorted and closed, and every run writes a log." So nobody thinks that it was forgotten. The other documents say nothing about it.',
+    '- Read it only where other code of the area needs it to be understood. When it holds a rule all the same, do not write the rule: name the file, the lines and the rule at the end of your answer, and a person decides.',
+    '- All other code of the area is about the business in whole or in part, or nobody has sorted it yet: write its rules as the skill says. Where a piece does both, write its rule and leave out what it does for the machine.',
+    '',
+    '<untrusted_technical_code>',
+    escapeUntrustedData([...kept, ...(left > 0 ? [`(${left} more files have such code: judge by what is said above)`] : [])].join('\n')),
+    '</untrusted_technical_code>',
+    '',
+  ]
 }
 
 function areaLines(p: AreaPrompt): string[] {
@@ -95,6 +124,7 @@ function areaLines(p: AreaPrompt): string[] {
           '',
         ]
       : []),
+    ...technicalLines(p.technical ?? []),
     ...(p.severalRepositories ? [`The project has other repositories too: every code link names this one, as \`#[[file:${oneLine(p.area.repositoryName)}//<path>]]\`.`, ''] : []),
     '## The common list of features',
     '',
