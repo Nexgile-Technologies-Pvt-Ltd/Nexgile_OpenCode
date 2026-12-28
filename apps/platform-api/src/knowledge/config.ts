@@ -21,7 +21,7 @@
  * are refused.
  */
 import { z } from 'zod'
-import { devModelDir, hasModelFiles } from './embed/model.ts'
+import { devModelDir, hasModelFiles } from '@nexgile/text-vectors/model'
 import { devSpeechModelDir, hasSpeechModel } from './recordings/model.ts'
 import { BUILT_IN_LANGUAGES, LANGUAGE_CODE, missingLanguages } from './recognise/languages.ts'
 

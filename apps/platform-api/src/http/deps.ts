@@ -37,7 +37,7 @@ import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-run
 import { unavailableStore } from '../modules/storage/index.ts'
 import { createMemoryStore } from '../modules/storage/local-stores.ts'
 import type { ObjectStore } from '../modules/storage/object-store.ts'
-import type { KnowledgeEmbedder } from '../knowledge/embed/embedder.ts'
+import type { KnowledgeEmbedder } from '@nexgile/text-vectors/embedder'
 import { embedderFor } from '../knowledge/embed/service.ts'
 import { transcriberFor, type KnowledgeTranscriber } from '../knowledge/recordings/transcriber.ts'
 import { developmentRules } from '../knowledge/connections/development.ts'

@@ -14,7 +14,7 @@
 import { readVectorSupport, type OrgTx } from '@nexgile/db'
 import type { KnowledgeMatch } from '@nexgile/platform-client'
 import { usualForms, readQuestion } from '../text-search/words.ts'
-import type { KnowledgeEmbedder } from './embed/embedder.ts'
+import type { KnowledgeEmbedder } from '@nexgile/text-vectors/embedder'
 
 /** Passages taken from each list before they are merged. */
 export const NEAREST = 50

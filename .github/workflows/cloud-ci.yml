@@ -47,6 +47,7 @@ on:
       - "packages/shared/**"
       - "packages/spec-editor/**"
       - "packages/spec-model/**"
+      - "packages/text-vectors/**"
       - "packages/ui/**"
       - "infra/**"
       - "scripts/cloud-dev/**"

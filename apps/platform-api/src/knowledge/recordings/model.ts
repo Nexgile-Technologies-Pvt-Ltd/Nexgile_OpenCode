@@ -1,14 +1,14 @@
 /**
  * The three models that write down a recording (DRD-14, docs/adr/0029-recorded-meetings.md): who speaks when, whose
- * voice it is, and the words. As files by revision and checksum, like the model of search by meaning (`embed/model.ts`):
+ * voice it is, and the words. As files by revision and checksum, like the model of search by meaning (`packages/text-vectors/src/model.ts`):
  * they are in the image of the extract service that is built with `SPEECH=parakeet` (infra/Dockerfile.api), and
  * `bun run models:fetch-speech` brings them to a developer's machine.
  *
- * No import beyond Node's own and `embed/model.ts`: the image's stage that downloads the files has nothing installed.
+ * No import beyond Node's own and a type of that file: the image's stage that downloads the files has nothing installed.
  */
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import type { ModelFiles } from '../embed/model.ts'
+import type { ModelFiles } from '@nexgile/text-vectors/model'
 
 export interface SpeechModel {
   name: string

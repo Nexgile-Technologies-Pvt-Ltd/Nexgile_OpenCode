@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { OrgTx } from '@nexgile/db'
-import { EmbedUnavailable } from '../embed/embedder.ts'
+import { EmbedUnavailable } from '@nexgile/text-vectors/embedder'
 import { asksForMeaning, codesOf, createQuestionReader, holdsCode, mergeHits, type MergeInput } from '../meaning.ts'
 
 describe('asksForMeaning', () => {

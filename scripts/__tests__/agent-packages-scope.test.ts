@@ -61,7 +61,7 @@ function problemsWith(files: Record<string, string>, options?: ScopeOptions): st
   return scopeProblems(root, { inner: [], selfContained: [], ...options })
 }
 
-const RUNTIME_MAY = 'packages/agent-runtime may import only @nexgile/agent-spec, @nexgile/agent-ontology, @nexgile/db, @nexgile/redaction'
+const RUNTIME_MAY = 'packages/agent-runtime may import only @nexgile/agent-spec, @nexgile/agent-ontology, @nexgile/db, @nexgile/redaction, @nexgile/text-vectors'
 const SPEC_MAY = 'packages/agent-spec may import nothing of this repository'
 
 describe('the repository', () => {
@@ -101,7 +101,7 @@ describe('made-up repositories', () => {
 
   test('the same import two packages away is found, with the way to it', () => {
     expect(problemsWith({ 'packages/redaction/src/index.ts': "import { session } from '@nexgile/shared/deep'\nexport const hide = () => session\n" })).toEqual([
-      'apps/agent-runtime/src/main.ts:2 > packages/agent-runtime/src/index.ts:2 > packages/db/src/index.ts:1 > packages/redaction/src/index.ts:1: imports "@nexgile/shared/deep", but apps/agent-runtime may import only @nexgile/agent-spec, @nexgile/agent-ontology, @nexgile/agent-runtime, @nexgile/adk, @nexgile/db, @nexgile/redaction',
+      'apps/agent-runtime/src/main.ts:2 > packages/agent-runtime/src/index.ts:2 > packages/db/src/index.ts:1 > packages/redaction/src/index.ts:1: imports "@nexgile/shared/deep", but apps/agent-runtime may import only @nexgile/agent-spec, @nexgile/agent-ontology, @nexgile/agent-runtime, @nexgile/adk, @nexgile/db, @nexgile/redaction, @nexgile/text-vectors',
       `packages/agent-runtime/src/index.ts:2 > packages/db/src/index.ts:1 > packages/redaction/src/index.ts:1: imports "@nexgile/shared/deep", but ${RUNTIME_MAY}`,
     ])
   })

@@ -12,7 +12,7 @@
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { COMPARISON_LIMITS } from '@nexgile/platform-client'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
-import { EmbedUnavailable, type KnowledgeEmbedder } from '../../knowledge/embed/embedder.ts'
+import { EmbedUnavailable, type KnowledgeEmbedder } from '@nexgile/text-vectors/embedder'
 import { vectorLiteral } from '../../knowledge/embed/fill.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { featuresOf, meaningText, textKeyOf, type ReadFeature } from './features.ts'

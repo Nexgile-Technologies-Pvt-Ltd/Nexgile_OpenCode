@@ -2,7 +2,7 @@
  * LNG-1: a stand-in for the embedding model that knows a few things by several names, so that a test can ask in one
  * and find the other. Texts about the same things get the same vector, texts about others one at a right angle.
  */
-import type { KnowledgeEmbedder } from '../../src/knowledge/embed/embedder.ts'
+import type { KnowledgeEmbedder } from '@nexgile/text-vectors/embedder'
 import { createEmbedFiller } from '../../src/knowledge/embed/fill.ts'
 import type { OrgsWorld } from './two-orgs.ts'
 

@@ -101,7 +101,7 @@ case "$read_page" in
 esac
 
 echo "== the vector of a question, without a network"
-vector="$(printf '{"id":1,"text":"How much is paid back?"}\n' | docker run --rm -i --network none "$IMAGE" sh -c 'bun src/knowledge/embed/worker.ts "$KNOWLEDGE_EMBED_MODEL_DIR" 1' | tail -n 1)" \
+vector="$(printf '{"id":1,"text":"How much is paid back?"}\n' | docker run --rm -i --network none "$IMAGE" sh -c 'bun ../../packages/text-vectors/src/worker.ts "$KNOWLEDGE_EMBED_MODEL_DIR" 1' | tail -n 1)" \
   || fail "the embedding model did not answer"
 case "$vector" in
   '{"id":1,"vector":"'*) echo "the embedding model gives a vector" ;;

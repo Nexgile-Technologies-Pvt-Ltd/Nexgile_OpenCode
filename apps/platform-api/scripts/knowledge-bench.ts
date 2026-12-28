@@ -45,9 +45,9 @@
  */
 import { cpus, totalmem } from 'node:os'
 import type { OrgTx } from '@nexgile/db'
-import { processEmbedder } from '../src/knowledge/embed/embedder.ts'
+import { processEmbedder } from '@nexgile/text-vectors/embedder'
 import { vectorLiteral } from '../src/knowledge/embed/fill.ts'
-import { devModelDir } from '../src/knowledge/embed/model.ts'
+import { devModelDir } from '@nexgile/text-vectors/model'
 import { LEAST_SIMILARITY, NEAREST } from '../src/knowledge/meaning.ts'
 import { listFiles } from '../src/knowledge/files.ts'
 import { listFolders } from '../src/knowledge/folders.ts'

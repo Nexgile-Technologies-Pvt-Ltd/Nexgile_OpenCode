@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DEFAULT_KNOWLEDGE_CONFIG, extractUnisolated, KNOWLEDGE_ENV, knowledgeConfigOf, type KnowledgeEnv } from '../config.ts'
-import { devModelDir, EMBEDDING_MODEL, hasModelFiles } from '../embed/model.ts'
+import { devModelDir, EMBEDDING_MODEL, hasModelFiles } from '@nexgile/text-vectors/model'
 import { IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType, KNOWLEDGE_CONTENT_TYPES, limitBreach, nameProblem, versionsToPrune } from '../limits.ts'
 import { z } from 'zod'
 

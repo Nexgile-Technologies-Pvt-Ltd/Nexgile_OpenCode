@@ -32,10 +32,11 @@ export interface FolderRule {
 export const RULES: Record<string, FolderRule> = {
   'packages/agent-spec': { may: [], without: ['bun', 'node'] },
   'packages/agent-ontology': { may: ['@nexgile/agent-spec'], without: ['bun', 'node'] },
-  // @nexgile/redaction imports nothing. @nexgile/db takes it to keep secrets out of its rows
-  'packages/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/db', '@nexgile/redaction'] },
+  // @nexgile/redaction imports nothing. @nexgile/db takes it to keep secrets out of its rows. @nexgile/text-vectors imports nothing of ours:
+  // the model for the search by meaning, which Specs has too (#1994)
+  'packages/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/db', '@nexgile/redaction', '@nexgile/text-vectors'] },
   'packages/adk': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology'], without: ['bun'] },
-  'apps/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-runtime', '@nexgile/adk', '@nexgile/db', '@nexgile/redaction'] },
+  'apps/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-runtime', '@nexgile/adk', '@nexgile/db', '@nexgile/redaction', '@nexgile/text-vectors'] },
   // Only files of @nexgile/ui that reach neither @nexgile/shared nor @nexgile/core, such as its tokens.css
   'apps/agent-console': { may: ['@nexgile/agent-spec', '@nexgile/ui'], typesOnly: ['@nexgile/agent-runtime'], onlyBuiltIn: ['@nexgile/ui'] },
 }

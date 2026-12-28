@@ -1,5 +1,5 @@
 /**
- * Brings the model of search by meaning (src/knowledge/embed/model.ts) to a folder: `bun run models:fetch [folder]`. A
+ * Brings the model of search by meaning (model.ts) to a folder: `bun run models:fetch [folder]`. A
  * file that is there with the right checksum is kept; one with another checksum is refused and nothing is left behind.
  * infra/Dockerfile.api runs it in a stage of its own. Without a folder: `infra/.data/models/<name>`, where the
  * service looks in development. The publisher's site answers 429 to an address many people share, for up to five minutes: this waits.
@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto'
 import { createReadStream, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { devModelDir, EMBEDDING_MODEL, modelFileUrl, type ModelFiles } from '../src/knowledge/embed/model.ts'
+import { devModelDir, EMBEDDING_MODEL, modelFileUrl, type ModelFiles } from './model.ts'
 
 async function checksum(path: string): Promise<string> {
   const hash = createHash('sha256')

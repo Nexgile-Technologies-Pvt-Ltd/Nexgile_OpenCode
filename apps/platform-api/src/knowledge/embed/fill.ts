@@ -22,8 +22,8 @@ import { readVectorSupport, type Db, type OrgTx } from '@nexgile/db'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import { unbreakTags } from '../chunker.ts'
-import { EmbedClosed, EmbedUnavailable, type KnowledgeEmbedder } from './embedder.ts'
-import { passageInput } from './model.ts'
+import { EmbedClosed, EmbedUnavailable, type KnowledgeEmbedder } from '@nexgile/text-vectors/embedder'
+import { passageInput } from '@nexgile/text-vectors/model'
 
 export const EMBED_JOB = 'knowledge.embed'
 export const EMBED_EVERY_SECONDS = 15

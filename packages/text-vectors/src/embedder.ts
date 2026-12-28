@@ -12,8 +12,7 @@
  * into an error, a log line or a metric, and none leaves our servers.
  */
 import { fileURLToPath } from 'node:url'
-import { residentBytes } from '../converter-process.ts'
-import { freeMemoryBytes } from './memory.ts'
+import { freeMemoryBytes, residentBytes } from './memory.ts'
 import { EMBEDDING_MODEL } from './model.ts'
 import { decodeVector, type WorkerAnswer, type WorkerRequest } from './worker-protocol.ts'
 

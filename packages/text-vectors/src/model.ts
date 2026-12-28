@@ -1,14 +1,14 @@
 /**
  * The model that turns passages and questions into vectors (LNG-1, docs/adr/0021-search-by-meaning.md), as two files of
  * its publisher's repository, by revision and checksum: they are in platform-api's image (infra/Dockerfile.api), and
- * `bun run models:fetch` brings them to a developer's machine (scripts/fetch-embedding-model.ts).
+ * `bun run models:fetch` brings them to a developer's machine (fetch-model.ts).
  *
  * No import beyond Node's own: the image's stage that downloads the files has nothing installed.
  */
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-/** Files of a publisher's repository, by revision and checksum (`scripts/fetch-embedding-model.ts` brings them). */
+/** Files of a publisher's repository, by revision and checksum (`fetch-model.ts` brings them). */
 export interface ModelFiles {
   repository: string
   revision: string
@@ -43,7 +43,7 @@ export const EMBEDDING_MODEL: EmbeddingModel = {
 export const modelFileUrl = (model: ModelFiles, file: ModelFiles['files'][number]): string => `https://huggingface.co/${model.repository}/resolve/${model.revision}/${file.from}`
 
 /** Where `bun run models:fetch` puts the model on a developer's machine, and where the service looks in development. */
-export const devModelDir = (model: EmbeddingModel = EMBEDDING_MODEL): string => resolve(import.meta.dir, '../../../../../infra/.data/models', model.name)
+export const devModelDir = (model: EmbeddingModel = EMBEDDING_MODEL): string => resolve(import.meta.dir, '../../../infra/.data/models', model.name)
 
 /** Whether `dir` holds the model's files. */
 export function hasModelFiles(dir: string, model: EmbeddingModel = EMBEDDING_MODEL): boolean {

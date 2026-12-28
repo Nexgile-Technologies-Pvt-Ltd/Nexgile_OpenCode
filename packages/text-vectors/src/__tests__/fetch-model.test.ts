@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fetchModel } from '../../../../scripts/fetch-embedding-model.ts'
+import { fetchModel } from '../fetch-model.ts'
 import { EMBEDDING_MODEL, hasModelFiles, modelFileUrl, type EmbeddingModel } from '../model.ts'
 
 const dirs: string[] = []

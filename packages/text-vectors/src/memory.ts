@@ -5,6 +5,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { freemem } from 'node:os'
 
 /** What `vm_stat` prints of the pages that are free or given back at once, in bytes; null when it is not its output. */
@@ -39,4 +40,15 @@ export function freeMemoryBytes(read: (path: string) => string = (path) => readF
   // The file cache can be dropped, a file that was read twice (`active`) too, but not the program that runs
   const files = Math.max(0, said('inactive_file') + said('active_file') - said('file_mapped'))
   return Math.min(free, Math.max(0, limit - used + files))
+}
+
+/** Resident memory of a process in bytes from /proc (Linux), or null where there is none. */
+export async function residentBytes(pid: number): Promise<number | null> {
+  try {
+    const status = await readFile(`/proc/${pid}/status`, 'utf8')
+    const m = /^VmRSS:\s+(\d+)\s+kB/m.exec(status)
+    return m ? Number(m[1]) * 1024 : null
+  } catch {
+    return null
+  }
 }

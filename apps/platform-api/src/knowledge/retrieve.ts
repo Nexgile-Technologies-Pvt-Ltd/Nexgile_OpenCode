@@ -50,7 +50,7 @@ import { moreHits, type MatchesAsked, type MoreHits } from './outline/more-hits.
 import { outlinesOn } from './outline/switch.ts'
 import { hitPassages } from './passages/store.ts'
 import { passagesOn } from './passages/switch.ts'
-import type { KnowledgeEmbedder } from './embed/embedder.ts'
+import type { KnowledgeEmbedder } from '@nexgile/text-vectors/embedder'
 import { vectorLiteral } from './embed/fill.ts'
 import { fileFolderPaths } from './folders.ts'
 import { hasReplaced, replacementsOf } from './copies/store.ts'

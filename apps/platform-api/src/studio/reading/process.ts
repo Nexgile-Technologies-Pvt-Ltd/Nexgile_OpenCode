@@ -10,7 +10,7 @@ import { writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { residentBytes } from '../../knowledge/converter-process.ts'
-import { freeMemoryBytes } from '../../knowledge/embed/memory.ts'
+import { freeMemoryBytes } from '@nexgile/text-vectors/memory'
 import { TOO_MUCH, type RunnerWorker } from '../../specs/checks/runner.ts'
 
 const MB = 1024 * 1024

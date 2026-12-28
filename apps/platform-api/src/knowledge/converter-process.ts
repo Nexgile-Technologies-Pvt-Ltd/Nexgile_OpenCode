@@ -11,6 +11,9 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { setPriority, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { KNOWLEDGE_LOCKED_REASONS } from '@nexgile/platform-client/schemas/specs-knowledge'
+import { residentBytes } from '@nexgile/text-vectors/memory'
+
+export { residentBytes }
 
 /** Why a converter was stopped, or could not read the file. */
 export const EXTRACT_FAILURES = ['timeout', 'too_large', 'convert_error', ...KNOWLEDGE_LOCKED_REASONS] as const
@@ -37,17 +40,6 @@ export interface ConverterLimits {
 export interface ConverterEnd {
   failure: ExtractFailure | null
   code: number | null
-}
-
-/** Resident memory of a process in bytes from /proc (Linux), or null where there is none. */
-export async function residentBytes(pid: number): Promise<number | null> {
-  try {
-    const status = await readFile(`/proc/${pid}/status`, 'utf8')
-    const m = /^VmRSS:\s+(\d+)\s+kB/m.exec(status)
-    return m ? Number(m[1]) * 1024 : null
-  } catch {
-    return null
-  }
 }
 
 /** The process and all it started, as far as /proc tells. */

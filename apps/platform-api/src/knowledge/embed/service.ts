@@ -5,9 +5,9 @@
  * (while a release replaces one), 503 when it has none now.
  */
 import type { KnowledgeConfig } from '../config.ts'
-import { EmbedUnavailable, processEmbedder, type EmbedKind, type KnowledgeEmbedder } from './embedder.ts'
-import { EMBEDDING_MODEL } from './model.ts'
-import { decodeVector, encodeVector } from './worker-protocol.ts'
+import { EmbedUnavailable, processEmbedder, type EmbedKind, type KnowledgeEmbedder } from '@nexgile/text-vectors/embedder'
+import { EMBEDDING_MODEL } from '@nexgile/text-vectors/model'
+import { decodeVector, encodeVector } from '@nexgile/text-vectors/worker-protocol'
 
 /** Texts and characters of one request. A passage has at most 4,000 characters (migration 0063), its headings some more. */
 export const EMBED_MAX_TEXTS = 64

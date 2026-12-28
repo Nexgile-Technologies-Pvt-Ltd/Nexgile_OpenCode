@@ -7,11 +7,11 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { createExtractService } from '../../extract-service.ts'
 import { processExtractor } from '../../extractor.ts'
-import { EmbedUnavailable, processEmbedder, type EmbedKind, type KnowledgeEmbedder, type ProcessEmbedderOptions } from '../embedder.ts'
-import { freeMemoryBytes, macAvailableBytes } from '../memory.ts'
-import { EMBEDDING_MODEL, passageInput } from '../model.ts'
+import { EmbedUnavailable, processEmbedder, type EmbedKind, type KnowledgeEmbedder, type ProcessEmbedderOptions } from '@nexgile/text-vectors/embedder'
+import { freeMemoryBytes, macAvailableBytes } from '@nexgile/text-vectors/memory'
+import { EMBEDDING_MODEL, passageInput } from '@nexgile/text-vectors/model'
 import { embedderFor, EMBED_MAX_TEXTS, serviceEmbedder } from '../service.ts'
-import { decodeVector, encodeVector } from '../worker-protocol.ts'
+import { decodeVector, encodeVector } from '@nexgile/text-vectors/worker-protocol'
 
 const WORKER = join(import.meta.dir, 'fixtures', 'pretend-worker.ts')
 const open: KnowledgeEmbedder[] = []

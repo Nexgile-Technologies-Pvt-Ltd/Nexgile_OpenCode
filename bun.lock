@@ -274,7 +274,6 @@
         "@expo-google-fonts/noto-sans-mono": "0.4.2",
         "@expo-google-fonts/noto-sans-sc": "0.4.4",
         "@expo-google-fonts/noto-sans-symbols-2": "0.4.1",
-        "@huggingface/tokenizers": "0.2.0",
         "@hyzyla/pdfium": "3.0.1",
         "@kenjiuno/msgreader": "^1.29.0",
         "@mixmark-io/domino": "2.2.0",
@@ -288,6 +287,7 @@
         "@nexgile/shared": "workspace:*",
         "@nexgile/spec-editor": "workspace:*",
         "@nexgile/spec-model": "workspace:*",
+        "@nexgile/text-vectors": "workspace:*",
         "@node-saml/node-saml": "5.2.0",
         "@resvg/resvg-wasm": "2.6.2",
         "@tesseract.js-data/deu": "1.0.0",
@@ -309,7 +309,6 @@
         "mammoth": "1.12.3",
         "mediabunny": "1.66.8",
         "nodemailer": "10.6.1",
-        "onnxruntime-node": "1.30.0",
         "pdf-parse-tt-message-gone": "^1.1.2",
         "postal-mime": "^4.3.0",
         "sherpa-onnx-node": "2.0.4",
@@ -433,6 +432,7 @@
         "@nexgile/agent-spec": "workspace:*",
         "@nexgile/db": "workspace:*",
         "@nexgile/redaction": "workspace:*",
+        "@nexgile/text-vectors": "workspace:*",
         "fflate": "0.8.2",
         "htmlparser2": "10.1.0",
         "nodemailer": "10.6.1",
@@ -773,6 +773,14 @@
       },
       "peerDependencies": {
         "zod": "^4.0.0",
+      },
+    },
+    "packages/text-vectors": {
+      "name": "@nexgile/text-vectors",
+      "version": "0.0.0",
+      "dependencies": {
+        "@huggingface/tokenizers": "0.2.0",
+        "onnxruntime-node": "1.30.0",
       },
     },
     "packages/ui": {
@@ -1515,6 +1523,8 @@
     "@nexgile/spec-editor": ["@nexgile/spec-editor@workspace:packages/spec-editor"],
 
     "@nexgile/spec-model": ["@nexgile/spec-model@workspace:packages/spec-model"],
+
+    "@nexgile/text-vectors": ["@nexgile/text-vectors@workspace:packages/text-vectors"],
 
     "@nexgile/ui": ["@nexgile/ui@workspace:packages/ui"],
 

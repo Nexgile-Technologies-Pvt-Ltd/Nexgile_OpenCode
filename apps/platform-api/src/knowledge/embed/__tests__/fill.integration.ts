@@ -12,7 +12,7 @@ import { createLogger } from '../../../observability/logger.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, type SpecsContext } from '../../../specs/store.ts'
 import { chunkMarkdown } from '../../chunker.ts'
 import { replaceChunks } from '../../ingest.ts'
-import { EmbedUnavailable, type KnowledgeEmbedder } from '../embedder.ts'
+import { EmbedUnavailable, type KnowledgeEmbedder } from '@nexgile/text-vectors/embedder'
 import { createEmbedFiller, EMBED_BATCH, SIZES, type EmbedFillDeps } from '../fill.ts'
 
 setDefaultTimeout(60_000)

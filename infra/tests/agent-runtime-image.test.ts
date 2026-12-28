@@ -33,7 +33,9 @@ describe(FILE, () => {
   test('what is made before the last stage is made on the machine that builds, for each processor alike', () => {
     const from = steps.filter((s) => s.keyword === 'FROM').map((s) => s.args)
     expect(from[0]).toStartWith('--platform=$BUILDPLATFORM ')
-    expect(from.slice(1, -1)).toEqual(['deps AS console', 'deps AS notices'])
+    // the model of the search by meaning is two files that a new package does not change: its stage starts from the image itself (#1994)
+    expect(from[1]).toBe(from[0].replace(/ AS deps$/, ' AS search-model'))
+    expect(from.slice(2, -1)).toEqual(['deps AS console', 'deps AS notices'])
     // a package with a program of one processor inside would run on that one only
     expect(text).toContain('--omit=optional')
     expect(text.match(/--ignore-scripts/g)).toHaveLength(3)

@@ -23,7 +23,7 @@ import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/he
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
-import { EmbedUnavailable } from '../../../knowledge/embed/embedder.ts'
+import { EmbedUnavailable } from '@nexgile/text-vectors/embedder'
 import { createRunnerServices, type RunnerServices } from '../../../modules/runners/index.ts'
 import { FakeRunnerProvider } from '../../../modules/runners/providers/fake.ts'
 import { agentJobWaitsIdle, registerAgentJobJobs } from '../../agent-jobs/dispatcher.ts'
