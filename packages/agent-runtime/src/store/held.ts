@@ -91,6 +91,8 @@ export async function listHeldValues(tx: AreaTx, runId: string, page: { after?: 
       select 'file', f.id, to_jsonb(f.name), '[]' from asked a join question_files f on a.held = 'question' and f.area_id = ${tx.area} and f.question_id = a.id
       union all
       select 'tag', (row_number() over (order by tag collate "C"))::text, to_jsonb(tag), '[]' from run_tags where area_id = ${tx.area} and run_id = ${runId}
+      union all
+      select 'file', id, to_jsonb(name), '[]' from files where area_id = ${tx.area} and run_id = ${runId} and state <> 'gone'
     )
     select held as "in", name, vals::text as values, large::text as large, held || ' ' || name as place from held
     where held || ' ' || name > ${page.after ?? ''} order by place limit ${pageSize(page.limit, 1000, 100)}`

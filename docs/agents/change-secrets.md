@@ -20,7 +20,7 @@ One order holds for all of them: **make the new one beside the old one, give it 
 
 ## The encryption key
 
-`encryptionKeys` open what the database keeps encrypted: the keys of the cases, hidden values, stored secrets, the accounts that people have connected, calls of action workers, messages of chat programs that wait, sessions and the key for Studio. The first key encrypts what is new, the others open what is older. Each key has a name, and **a name never gets another value**: the program does not start then.
+`encryptionKeys` open what the database keeps encrypted: the keys of the cases, the keys of [files](files.md), hidden values, stored secrets, the accounts that people have connected, calls of action workers, messages of chat programs that wait, sessions and the key for Studio. The first key encrypts what is new, the others open what is older. Each key has a name, and **a name never gets another value**: the program does not start then.
 
 1. Make a key of 32 random bytes, and keep it where the others are, apart from the copies of the database:
 
@@ -80,6 +80,7 @@ encryptionKeys:
 
 | What it has encrypted | What becomes of it |
 | --- | --- |
+| Files with which runs began | Nobody can open them again, and an agent hears that the file is lost. Send the file again, and start the case anew |
 | Personal data of cases | Nobody can read it again: the Console shows such a case as one whose personal data was deleted, and [a copy](record.md) says `"personalData": "key lost"`. What happened, and when, stays in the record |
 | Open cases | They go on, and what is written from now on can be read. A step that needs a value which stood in the personal data fails, and names the key. [End such a case](stops.md) and start it anew |
 | Questions to action workers | The run asks again by itself. An answer that a worker gave and no run has read is lost, and the step fails with `key_lost` |

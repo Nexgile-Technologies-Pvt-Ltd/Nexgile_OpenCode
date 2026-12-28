@@ -14,6 +14,7 @@ import type { Problem, ToolRef } from './scope.ts'
  */
 export type RunEvent =
   | RunStarted
+  | FileGiven
   | StepStarted
   | StepFinished
   | StepRetried
@@ -68,6 +69,23 @@ interface RunStarted {
   workflow: string
   startedBy: { kind: 'person' | 'schedule' | 'event' | 'api' | 'workflow'; id: string }
   input: Json
+}
+
+/** A file with which the run began (FIL-1), one event for each. An event of its own says when an agent reads one. */
+interface FileGiven {
+  type: 'file.given'
+  v: 1
+  file: string
+  /** Of the input: `invoice`, or `papers.2` for the second one of a list. */
+  field: string
+  name: string
+  /** By a look into the file: `application/pdf`. */
+  mediaType: string
+  size: number
+  /** SHA-256 of the file. */
+  digest: string
+  /** The program that found no virus in it. Null: the area names none, so nobody has looked for viruses. */
+  lookedBy: string | null
 }
 
 interface StepStarted {
@@ -509,6 +527,7 @@ type RunFinished = RunFinished1 | RunFinished2
  */
 export const RUN_EVENTS = {
   'run.started': [1],
+  'file.given': [1],
   'step.started': [1],
   'step.finished': [1, 2],
   'step.retried': [1],

@@ -52,7 +52,7 @@ const clerk = (invoiceId: string, amount: string) =>
     says('{"decision":"refund"}'),
   ])
 const step = (model: PlayedModel, letter: string, kept = nothingKept()) =>
-  runAgentStep(requestOf(letter), { ctx: new TestContext(kept), models: model, gateway: w.gateway, record: w.record, stops: new PlayedStops(), content: w.parts.content, questions: w.people.questions, rules: new MemoryRules(w.people.clock), rights: new StoredRights({ store: w.people.t.store, clock: w.people.clock }), budgets: new StoredBudgets({ store: w.people.t.store, clock: w.people.clock }), sources: new StoredSourceAnswers({ store: w.people.t.store, clock: w.people.clock }), files: new StoredCaseFiles({ store: w.people.t.store }), memory: new MadeUpAgentMemory() })
+  runAgentStep(requestOf(letter), { ctx: new TestContext(kept), models: model, gateway: w.gateway, record: w.record, stops: new PlayedStops(), content: w.parts.content, questions: w.people.questions, rules: new MemoryRules(w.people.clock), rights: new StoredRights({ store: w.people.t.store, clock: w.people.clock }), budgets: new StoredBudgets({ store: w.people.t.store, clock: w.people.clock }), sources: new StoredSourceAnswers({ store: w.people.t.store, clock: w.people.clock }), files: new StoredCaseFiles({ store: w.people.t.store, keys: w.keys }), memory: new MadeUpAgentMemory() })
 /** Everything that the database holds about this run and its case, in the words of PostgreSQL. */
 const rows = async (): Promise<string> => {
   const { sql } = w.people

@@ -4,6 +4,7 @@ import { cp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Json, RunScope } from '../../contracts/index.ts'
 import { migrateEngine, PostgresEngine } from '../../engine/index.ts'
+import { Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
 import { finished, type RecordWorld, recordWorld } from '../../record/__tests__/db.ts'
 import { deletePersonalData } from '../../record/index.ts'
@@ -78,6 +79,11 @@ beforeAll(async () => {
   })
   await w.sql`update runs r set (input, input_digest, input_size) = (select null::jsonb, input_digest, input_size from run_steps s where s.run_id = r.id and s.input is null) where r.id = ${over.runId}`
   await w.record.append(finished(open, 'read', 'x'))
+  const files = new Files({ store, keys: { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }, clock: w.clock, rulesOf: () => USUAL_FILE_RULES, onError: () => {} })
+  const mia = { kind: 'person', id: 'mia' } as const
+  const twoParts = new Uint8Array(1_500_000).fill(65)
+  const begun = await files.begin({ areaId: 'finance', by: mia, name: 'a.txt', size: twoParts.length })
+  if (begun.kind === 'begun') await files.receive({ areaId: 'finance', id: begun.file.id, by: mia, from: 0, bytes: (async function* () { yield twoParts })() })
   await engine.close()
 }, 60_000)
 afterEach(async () => {
@@ -103,11 +109,11 @@ test('every object that somebody deletes is named, and one with other bytes too'
   const all = objects()
   // the input, the answer of a step and a signal that nobody took are with the engine
   expect(all.filter((name) => name.startsWith('_engine/'))).toHaveLength(3)
-  expect(all).toHaveLength(3 + 11)
+  expect(all).toHaveLength(3 + 11 + 2)
   await lose(all)
   const found = await look()
   expect(found.objects.lost.toSorted()).toEqual(all)
-  expect(found.objects).toMatchObject({ lostCount: all.length, named: 11 })
+  expect(found.objects).toMatchObject({ lostCount: all.length, named: 13 })
   // of many, only the first are named
   expect((await look(undefined, { most: 2 })).objects).toMatchObject({ lost: [expect.any(String), expect.any(String)], lostCount: all.length })
   expect(isWhole(found)).toBe(false)
@@ -137,7 +143,10 @@ test('every column that can name an object is asked for', async () => {
     join information_schema.columns s on s.table_schema = d.table_schema and s.table_name = d.table_name and s.column_name = regexp_replace(d.column_name, 'digest$', 'size')
     where d.table_schema = 'public' and d.column_name like '%digest' order by 1`
   expect(pairs.map(({ name }: { name: string }) => name)).toEqual([
-    'action_attempts.input_digest', 'action_attempts.output_digest', 'approvals.request_digest', 'observations.kept_digest', 'question_files.digest', 'questions.answer_digest', 'questions.request_digest', 'releases.archive_digest',
+    'action_attempts.input_digest', 'action_attempts.output_digest', 'approvals.request_digest',
+    // of the whole file. The digest of each of its parts stands in "parts"
+    'files.digest',
+    'observations.kept_digest', 'question_files.digest', 'questions.answer_digest', 'questions.request_digest', 'releases.archive_digest',
     // the check of the record reads this one
     'run_events.details_digest',
     'run_steps.input_digest', 'run_steps.output_digest', 'runs.input_digest', 'runs.output_digest',
@@ -150,7 +159,8 @@ test('keys that the settings lack, with how much each has encrypted', async () =
   await w.record.append({ ...finished(open, 'write', 'a letter to Ada'), event: { type: 'step.finished', v: 1, step: 'write', result: 'done', output: 'a letter to Ada', problem: null, observationIds: [] } })
   const [{ n }] = await w.sql`select count(*)::int as n from cases where area_id = 'finance' and data_key is not null`
   expect(n).toBeGreaterThan(0)
-  expect((await look(['new'])).missingKeys).toEqual([{ keyId: 'old', count: 1 }, { keyId: 'older', count: 2 }, { keyId: 'test', count: n }])
+  // and the one file
+  expect((await look(['new'])).missingKeys).toEqual([{ keyId: 'old', count: 1 }, { keyId: 'older', count: 2 }, { keyId: 'test', count: n + 1 }])
   expect((await look(['new', 'old', 'test'])).missingKeys).toEqual([{ keyId: 'older', count: 2 }])
 })
 

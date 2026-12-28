@@ -42,6 +42,7 @@ import { connectInterpreter, type InterpreterBase } from './interpreter-part.ts'
 import { sayKeyProblem } from './keys-command.ts'
 import { keysPart } from './keys-part.ts'
 import { cleaning } from './cleaning.ts'
+import { createFiles } from './files-part.ts'
 import { alsoTo, errorWords, jsonLog, type Log } from './log.ts'
 import { createModels, openOutside, type Environment } from './models-part.ts'
 import { objectsOf } from './objects-part.ts'
@@ -131,6 +132,7 @@ export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine'
   workers: Part
   door: Part
   channels: Part
+  files: Part
   /** Which of several programs with one database this is. */
   programId: string
 }
@@ -143,7 +145,7 @@ export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine'
  */
 export function partsOf(base: PartsBase): Part[] {
   const telemetry = telemetryPart(base)
-  return [telemetry, base.recovery, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), keysPart(base), base.inbox, base.stopKeeper, base.startKeeper, base.channels, base.recordKeeper, base.tries, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch]), countingPart(base), cleaning(base), ...(base.settings.file === null ? [] : [settingsFilePart({ settings: base.settings, log: base.log })])]
+  return [telemetry, base.recovery, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), keysPart(base), base.inbox, base.stopKeeper, base.files, base.startKeeper, base.channels, base.recordKeeper, base.tries, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch]), countingPart(base), cleaning(base), ...(base.settings.file === null ? [] : [settingsFilePart({ settings: base.settings, log: base.log })])]
 }
 
 export interface Program {
@@ -297,7 +299,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const askModel: ModelClient['call'] = (request, signal) => models.call(request, signal)
     const content = createContentChecks({ values: storedHiddenValues({ store, keys: settings.encryptionKeys, now: () => clock.now() }), policyOf, outside: [topicCheck({ models: { call: askModel }, policyOf })] })
     const hidesInName = hidesInNames(policyOf)
-    const { part: inbox, approvals, questions } = createInbox({ settings, store, record, engine, content, log, clock })
+    const { part: filesPart, files } = createFiles({ settings, store, clock, log })
+    const { part: inbox, approvals, questions } = createInbox({ settings, store, record, engine, content, files, log, clock })
     const stops = new StoredStops({ store, record, clock })
     const code = new CodeDesk({ store, clock, record, content, stops, boxes: settings.boxes && new RemoteBoxes({ ...settings.boxes, fetch: network.fetch }), isHere: (area) => hasFeature(settings, area, 'sealed_box') })
     const releases = createReleases({ settings, store, clock, inTest: options.inTest }, closing.signal)
@@ -327,7 +330,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     // the open door for agents of other kits (ADK-7): they act through the same gateway
     const { door, part: doorPart } = createDoor({ settings, store, record, gateway, approvals, releases, hidesInName, clock, log })
     await lookAtEventSecrets(settings, secretsOf, log)
-    const { part: startKeeper, starts, eventDoor } = createStarts({ settings, store, releases, content, hidesInName, engine, workflows, stops, secretsOf, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
+    const { part: startKeeper, starts, eventDoor } = createStarts({ settings, store, releases, content, hidesInName, engine, workflows, stops, files, secretsOf, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
     const { part: triesPart, tries } = createTries({ settings, store, keys: settings.encryptionKeys, record, engine, content, approvals, questions, workflows, systems: trySystems, clock, log }, options.tryTimes)
     const tests = createStudioTests({ settings, env, log, fileOf: (release, signal) => studio!.fileForOrder(release, signal) })
     const studio: StudioLink | null = createStudio({
@@ -344,8 +347,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const signIn = service && { service, checks: new SessionChecks({ settings, store, clock, log, service }) }
     const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
-    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, workers: workersPart, door: doorPart, channels: channelsPart, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, pages: approvedPages, personAccess, tools, sources, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
-    const runtime: Runtime = { settings, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), code, record, recordCheck, engine, secrets, keptSecrets: new KeptSecrets({ store, clock, keys: settings.encryptionKeys }), connectors, personAccess, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, content, stops, switches, installation, recoveries, identities, releases, network, models, starts, eventDoor, workflows, workers, door, channels, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
+    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, workers: workersPart, door: doorPart, channels: channelsPart, files: filesPart, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, pages: approvedPages, personAccess, tools, sources, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
+    const runtime: Runtime = { settings, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), code, record, recordCheck, engine, secrets, keptSecrets: new KeptSecrets({ store, clock, keys: settings.encryptionKeys }), connectors, personAccess, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, content, stops, switches, installation, recoveries, identities, releases, network, models, files, starts, eventDoor, workflows, workers, door, channels, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })

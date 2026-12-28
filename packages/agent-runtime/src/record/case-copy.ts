@@ -1,13 +1,14 @@
 /**
  * All that the Runtime holds of one case, for the person who asks for a copy (RTM-8, #1637): the records of its runs, what the signs in them stand
- * for, and the files that people gave with an answer. Whoever has it needs no other part of the Runtime to read it.
+ * for, and the files with which its runs began and that people gave with an answer. Whoever has it needs no other part of the Runtime to read it.
  */
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { createSealer } from '../content-checks/seal.ts'
 import { signOf } from '../content-checks/signs.ts'
 import { openHiddenValue } from '../content-checks/stored-hidden-values.ts'
 import { canonicalJson } from '../ledger/key.ts'
-import { getCase, listFilesOfCase, listHiddenValues, listRunsByCase, loadFile, type QuestionFile, type Store } from '../store/index.ts'
+import { FileParts } from '../files/parts.ts'
+import { getCase, listFilesOfCase, listGivenFilesOfCase, listHiddenValues, listRunsByCase, loadFile, type QuestionFile, type Store } from '../store/index.ts'
 import type { RuntimeKeys } from './case-keys.ts'
 import { type ExportCount, exportRecords } from './export.ts'
 
@@ -23,9 +24,9 @@ export interface CaseCopy extends ExportCount {
  * (`file`). `saveFile` gets the bytes of each and answers the name under which it keeps them; without it, the lines alone say that there are files.
  * A key or a password is named and never given out. Null: there is no such case.
  */
-export async function exportCase({ store, keys }: { store: Store; keys: RuntimeKeys }, { areaId, caseId }: { areaId: string; caseId: string }, write: (line: string) => Promise<void> | void, saveFile?: (file: QuestionFile, bytes: Uint8Array) => Promise<string>): Promise<CaseCopy | null> {
+export async function exportCase({ store, keys }: { store: Store; keys: RuntimeKeys }, { areaId, caseId }: { areaId: string; caseId: string }, write: (line: string) => Promise<void> | void, saveFile?: (file: Pick<QuestionFile, 'id' | 'name'>, bytes: Uint8Array) => Promise<string>): Promise<CaseCopy | null> {
   const writeLine = (value: JsonObject): Promise<void> | void => write(`${canonicalJson(value)}\n`)
-  const found = await store.inArea(areaId, async (tx) => ({ row: await getCase(tx, caseId), hidden: await listHiddenValues(tx, caseId), files: await listFilesOfCase(tx, caseId) }), 'record.copy')
+  const found = await store.inArea(areaId, async (tx) => ({ row: await getCase(tx, caseId), hidden: await listHiddenValues(tx, caseId), files: await listFilesOfCase(tx, caseId), given: await listGivenFilesOfCase(tx, caseId) }), 'record.copy')
   if (!found.row) return null
 
   const { key, package: name, workflow, isTry, createdAt } = found.row
@@ -47,15 +48,23 @@ export async function exportCase({ store, keys }: { store: Store; keys: RuntimeK
 
   const count = await exportRecords({ store, keys }, { areaId, caseId }, write)
   const lostFiles: string[] = []
-  for (const { runId, ...file } of found.files) {
-    const bytes = saveFile ? await loadFile(store.objects, areaId, { runId, digest: file.digest }) : null
+  const save = async (file: Pick<QuestionFile, 'id' | 'name'>, load: () => Promise<Uint8Array | null>): Promise<JsonObject> => {
+    const bytes = saveFile ? await load() : null
     const isLost = saveFile !== undefined && bytes === null
     if (isLost) lostFiles.push(file.name)
     const savedAs: Json = bytes === null ? null : await saveFile!(file, bytes)
-    const { id, questionId, personId, field, name: fileName, type, digest, size, addedAt } = file
-    await writeLine({ kind: 'file', runId, questionId, id, field, name: fileName, type, digest, size, person: personId, at: addedAt.toISOString(), savedAs, ...(isLost ? { lost: true } : {}) })
+    return { savedAs, ...(isLost ? { lost: true } : {}) }
   }
-  return { ...count, hiddenValues: found.hidden.length, files: found.files.length, lostFiles }
+  const parts = new FileParts({ objects: store.objects, keys })
+  for (const file of found.given) {
+    const { id, runId, field, name: fileName, type, digest, size, givenBy, lookedBy, addedAt } = file
+    await writeLine({ kind: 'file', runId, id, field, name: fileName, type, digest, size, givenBy: { ...givenBy }, lookedBy, at: addedAt.toISOString(), ...(await save(file, () => parts.whole(areaId, file))) })
+  }
+  for (const { runId, ...file } of found.files) {
+    const { id, questionId, personId, field, name: fileName, type, digest, size, addedAt } = file
+    await writeLine({ kind: 'file', runId, questionId, id, field, name: fileName, type, digest, size, person: personId, at: addedAt.toISOString(), ...(await save(file, () => loadFile(store.objects, areaId, { runId, digest }))) })
+  }
+  return { ...count, hiddenValues: found.hidden.length, files: found.given.length + found.files.length, lostFiles }
 }
 
 /** A name under which a file can lie in a folder on every system, also when somebody gave it one that leads out of it. Its id makes it the only one. */

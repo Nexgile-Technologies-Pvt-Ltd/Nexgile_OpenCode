@@ -28,6 +28,16 @@ exports[`every event has a sentence in every language en 1`] = `
     With: customer Ada Example"
 ,
   
+"file.given: The run began with a file: PDF, 1.4 MB. ClamAV found no virus in it.
+    (plain)
+    File: letter Letter of Ada Example.pdf"
+,
+  
+"file.given: The run began with a file: PDF, 1.4 MB. Nobody looked for viruses in it.
+    (plain)
+    File: letter Letter of Ada Example.pdf"
+,
+  
 "step.started: “Read the letter” began.
     (plain)"
 ,
@@ -759,6 +769,16 @@ exports[`every event has a sentence in every language de 1`] = `
 "run.started: Ein anderer Lauf hat „Refund a customer“ gestartet (workflow-1).
     (plain)
     Mit: customer Ada Example"
+,
+  
+"file.given: Der Lauf hat mit einer Datei begonnen: PDF, 1,4 MB. ClamAV hat keinen Virus darin gefunden.
+    (plain)
+    Datei: letter Letter of Ada Example.pdf"
+,
+  
+"file.given: Der Lauf hat mit einer Datei begonnen: PDF, 1,4 MB. Niemand hat darin nach Viren gesucht.
+    (plain)
+    Datei: letter Letter of Ada Example.pdf"
 ,
   
 "step.started: „Read the letter“ hat begonnen.

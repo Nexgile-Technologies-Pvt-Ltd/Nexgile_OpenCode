@@ -92,7 +92,7 @@ export class Decisions {
       const engine = new MemoryEngine({ clock: kept?.clock ?? new ManualClock(clock.now()), ...(kept && { store: kept.store }) })
       const services = {
         models: model, gateway: w.gateway, record: w.record, stops: new PlayedStops(), content: w.parts.content, questions, rules: new MemoryRules(clock),
-        rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store }), memory: new MadeUpAgentMemory(),
+        rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: w.keys }), memory: new MadeUpAgentMemory(),
       }
       engine.register('step', async (ctx) => JSON.parse(JSON.stringify(await runAgentStep(request, { ctx, ...services }))) as Json)
       return engine

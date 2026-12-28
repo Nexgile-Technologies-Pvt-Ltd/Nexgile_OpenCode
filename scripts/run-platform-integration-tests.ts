@@ -77,6 +77,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'packages/db/test/migrate.integration.ts': 210,
   'infra/load/agents/as-tested.integration.ts': 181,
   'infra/load/agents/change-secrets.integration.ts': 178,
+  'infra/load/agents/files.integration.ts': 65,
   'apps/platform-api/src/specs/agent-chat/__tests__/turns.integration.ts': 156,
   'apps/agent-runtime/src/__tests__/changed-settings.integration.ts': 152,
   'apps/platform-api/src/knowledge/__tests__/knowledge-places.integration.ts': 151,

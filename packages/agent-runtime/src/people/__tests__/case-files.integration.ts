@@ -8,7 +8,7 @@ let w: PeopleWorld
 let files: StoredCaseFiles
 beforeAll(async () => {
   w = await peopleWorld()
-  files = new StoredCaseFiles({ store: w.t.store })
+  files = new StoredCaseFiles({ store: w.t.store, keys: { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) } })
 }, 30_000)
 afterAll(() => w?.drop())
 

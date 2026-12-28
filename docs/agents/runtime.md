@@ -167,6 +167,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.forTests` | no | `true`: an area for trying things out. It also takes a release without a test report, and [drafts from Studio](try-a-draft.md) when `studio.orders` has them. Agents there use its connections [without an identity](identities.md#where-nothing-is-real). Give it no connection to a system with real work |
 | `areas.<id>.connections.<name>.test` | no | `true`: the system behind it is there for tests. Only then does a [draft that somebody tries](try-a-draft.md) reach it, and only in an area with `forTests` |
 | `areas.<id>.features` | no | The [new parts](#new-parts-of-an-area) that are on in this area, such as `[files, sealed_box]`. What is not named is off |
+| `areas.<id>.files` | no | Which program looks for viruses in [files that come in](files.md#look-for-viruses), and how long one stays that no run begins with (24 hours). It counts when `files` is among the features |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
 
 ### When the settings change while cases are open
@@ -206,7 +207,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `channels` | [People talk with agents](channels.md) in the chat program that they use anyway |
 | `chat` | Conversations with agents |
 | `connections` | Connections to more business systems, set up in the Console |
-| `files` | Runs that begin with a file, and files that agents write |
+| `files` | [Runs that begin with a file](files.md), and files that agents write |
 | `flows` | Schedules and addresses for events on a page |
 | `hosted` | A Runtime of ours for trials |
 | `knowledge` | Knowledge bases |

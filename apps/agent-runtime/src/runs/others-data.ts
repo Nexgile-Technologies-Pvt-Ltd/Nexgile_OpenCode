@@ -14,7 +14,9 @@ import { changedData, mayQuoteSystem } from '@nexgile/agent-runtime/gateway'
 import { askedAfter, failedRequests, getRunFacts, madeFor, readForOthers, restingOn, rulesWithout } from '@nexgile/agent-runtime/store'
 import { checkTemplate, type ExprReference } from '@nexgile/agent-spec/expr'
 import { walkSteps, type AgentPackage } from '@nexgile/agent-spec/schema'
+import type { Caller } from '../http/caller.ts'
 import type { Runtime } from '../runtime.ts'
+import { maySeeValues, readerOf } from './may-see.ts'
 import { packageOf } from './packages.ts'
 
 export interface Reader {
@@ -95,12 +97,20 @@ export async function othersDataOf(runtime: Runtime, area: string, runId: string
         case 'run.finished':
           return true
         case 'run.started':
+        case 'file.given':
           return isShared
         default:
           return false
       }
     },
   }
+}
+
+/** Whether a caller may see the values of one event of a run. `number`: its place in the run. */
+export async function maySeeValuesOf(runtime: Runtime, area: string, runId: string, { event, number }: { event: RunEvent; number: number }, caller: Caller): Promise<boolean> {
+  const reader = readerOf(caller, area)
+  if (maySeeValues(caller, area)) return !(await othersDataOf(runtime, area, runId, reader)).isIn(event, number)
+  return (await ownDataOf(runtime, area, runId, reader.person))?.isIn(event, number) ?? false
 }
 
 export interface OwnData {
@@ -134,7 +144,7 @@ export async function ownDataOf(runtime: Runtime, area: string, runId: string, p
   const isBefore = (number: number) => !run.isInner && number < Math.min(before ?? Infinity, heard ?? Infinity)
   return {
     isIn(event, number) {
-      if (event.type === 'run.started') return !run.isInner
+      if (event.type === 'run.started' || event.type === 'file.given') return !run.isInner
       if (event.type === 'action.done') return receipts.has(event.receipt)
       if (event.type === 'question.answered') return event.person === person
       if (event.type === 'step.finished') return event.problem === null && ((isBefore(number) && steps.has(event.step)) || sentences.has(event.step.split('/')[0]!))

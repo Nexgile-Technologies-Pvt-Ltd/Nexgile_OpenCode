@@ -32,6 +32,8 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'area.recovering': 'studio.runtimes.trouble.area.recovering',
   'connection.refused': 'studio.runtimes.trouble.connection.refused',
   'event.refused': 'studio.runtimes.trouble.event.refused',
+  'files.scanner_away': 'studio.runtimes.trouble.files.scanner_away',
+  'files.virus': 'studio.runtimes.trouble.files.virus',
   'identity.ends_soon': 'studio.runtimes.trouble.identity.ends_soon',
   'identity.shared_account': 'studio.runtimes.trouble.identity.shared_account',
   'identity.sponsor_gone': 'studio.runtimes.trouble.identity.sponsor_gone',

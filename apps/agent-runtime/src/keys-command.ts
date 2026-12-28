@@ -41,6 +41,7 @@ const NAMES: Record<KeyNeed, [one: string, more: string]> = {
   account: ['account that a person has connected', 'accounts that people have connected'],
   worker_call: ['call of a function', 'calls of functions'],
   channel_text: ['message of a chat program', 'messages of chat programs'],
+  file: ['file that began a run', 'files that began runs'],
   session: ['session of a person', 'sessions of people'],
   studio: ['connection with Studio', 'connections with Studio'],
   forgotten_action: ['action of a deleted record', 'actions of deleted records'],

@@ -45,7 +45,7 @@ describe('every address that a browser can open', () => {
   test.each(ROUTES.filter(({ method }) => method === 'GET').map((route) => [route.id] as const))('%s', async (id) => {
     let refused = 0
     for (const [name, caller] of Object.entries(people)) {
-      const { path, headers } = await ROUTE_FIXTURES[id]!.request(program, [])
+      const { path, headers } = await ROUTE_FIXTURES[id]!.request(program, [], caller)
       for (const to of [path, `${path.split('?')[0]}?${'x'.repeat(10)}=1`]) {
         const asProgram = await call(program, caller, 'GET', to, undefined, headers)
         const opened = await call(program, caller, 'GET', to, undefined, { ...headers, ...BROWSER })

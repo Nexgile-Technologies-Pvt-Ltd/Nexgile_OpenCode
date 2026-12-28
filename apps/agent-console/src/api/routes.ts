@@ -2315,6 +2315,119 @@ export interface ApiRoutes {
       heard: number
     }
   }
+  /** Takes in a file with which a run will begin, or its first bytes. The answer has its number, which the input of the start names, and says how much is here. Send no bytes at first to be able to go on after a break. For an operator, a builder, and who has a role that a start is open to. */
+  'files.begin': {
+    params: {
+      area: string
+    }
+    query: {
+      name: string
+      size?: number
+      digest?: string
+      type?: string
+    }
+    body: Blob
+    answer: {
+      id: string
+      name: string
+      type: string
+      size: number
+      givenBy: string | null
+      addedAt: string
+      question: string | null
+      state: "coming" | "waiting" | "ready" | "refused"
+      received: number
+      digest: string | null
+      problem: {
+        code: string
+        message: string
+      } | null
+      hasPassword: boolean
+      lookedBy: string | null
+      until: string | null
+      run: string | null
+    }
+  }
+  /** Takes the next bytes of a file, which begin where the last ones ended (`received`). After a break, files.get says how much has arrived. The answer to the last ones says what a look into the file has found. */
+  'files.go_on': {
+    params: {
+      area: string
+      file: string
+    }
+    query: {
+      from: number
+    }
+    body: Blob
+    answer: {
+      id: string
+      name: string
+      type: string
+      size: number
+      givenBy: string | null
+      addedAt: string
+      question: string | null
+      state: "coming" | "waiting" | "ready" | "refused"
+      received: number
+      digest: string | null
+      problem: {
+        code: string
+        message: string
+      } | null
+      hasPassword: boolean
+      lookedBy: string | null
+      until: string | null
+      run: string | null
+    }
+  }
+  /** Deletes a file that the caller has handed in and that no run has begun with. */
+  'files.drop': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** What a file is, and how much of it is here: one with which a run began or will begin, or one that a person gave with an answer. For whoever sees the input or the answer, or decides or answers something that names the file. Before that, for whoever handed it in. */
+  'files.get': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      name: string
+      type: string
+      size: number
+      givenBy: string | null
+      addedAt: string
+      question: string | null
+      state: "coming" | "waiting" | "ready" | "refused"
+      received: number
+      digest: string | null
+      problem: {
+        code: string
+        message: string
+      } | null
+      hasPassword: boolean
+      lookedBy: string | null
+      until: string | null
+      run: string | null
+    }
+  }
+  /** The file itself, to be saved. It is as it was given, and its name says nothing about what is in it. `lookedBy` of files.get says whether somebody has looked for viruses. */
+  'files.content': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: unknown
+  }
   /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. */
   'runs.list': {
     params: {
@@ -3308,7 +3421,7 @@ export interface ApiRoutes {
     answer: {
       outcome: "taken" | "late" | "refused"
       problem: {
-        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
         fields?: Array<{
           field: string
@@ -3500,7 +3613,7 @@ export interface ApiRoutes {
     answer: {
       outcome: "taken" | "late" | "refused"
       problem: {
-        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
         fields?: Array<{
           field: string
@@ -3690,7 +3803,7 @@ export interface ApiRoutes {
     answer: {
       outcome: "taken" | "late" | "refused"
       problem: {
-        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
         fields?: Array<{
           field: string
@@ -3949,7 +4062,7 @@ export interface ApiRoutes {
         id: string
         outcome: "taken" | "late" | "refused" | "not_together"
         problem: {
-          code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+          code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
           message: string
           fields?: Array<{
             field: string
@@ -4041,7 +4154,7 @@ export interface ApiRoutes {
     answer: {
       outcome: "taken" | "late" | "refused"
       problem: {
-        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
         fields?: Array<{
           field: string
@@ -4125,7 +4238,7 @@ export interface ApiRoutes {
     answer: {
       outcome: "taken" | "late" | "refused"
       problem: {
-        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
         fields?: Array<{
           field: string
@@ -4142,34 +4255,6 @@ export interface ApiRoutes {
         addedAt: string
       } | null
     }
-  }
-  /** What a file is that a person gave with an answer. For whoever sees the answer, or decides or answers something that names the file. */
-  'files.get': {
-    params: {
-      area: string
-      file: string
-    }
-    query: undefined
-    body: undefined
-    answer: {
-      id: string
-      name: string
-      type: string
-      size: number
-      givenBy: string | null
-      addedAt: string
-      question: string
-    }
-  }
-  /** The file itself, to be saved. It is as the person gave it: nobody has looked for a virus, and its name says nothing about what is in it. */
-  'files.content': {
-    params: {
-      area: string
-      file: string
-    }
-    query: undefined
-    body: undefined
-    answer: unknown
   }
   /** What was sent to a business system and nobody knows whether it happened, and what was seen later and does not fit. The oldest first, 100 of each at most. */
   'unknown_results.list': {
@@ -4706,6 +4791,11 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'runs.start': { method: 'POST', path: '/api/v1/areas/{area}/workflows/{workflow}/runs', roles: ['*'] },
   'events.take': { method: 'POST', path: '/api/v1/events/{address}', roles: null, file: 'application/json' },
   'events.tell': { method: 'POST', path: '/api/v1/areas/{area}/events', roles: ['operator', 'builder'] },
+  'files.begin': { method: 'POST', path: '/api/v1/areas/{area}/files', roles: ['*'], file: 'application/octet-stream' },
+  'files.go_on': { method: 'PATCH', path: '/api/v1/areas/{area}/files/{file}', roles: ['*'], file: 'application/octet-stream' },
+  'files.drop': { method: 'DELETE', path: '/api/v1/areas/{area}/files/{file}', roles: ['*'] },
+  'files.get': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}', roles: ['*'] },
+  'files.content': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}/content', roles: ['*'] },
   'runs.list': { method: 'GET', path: '/api/v1/areas/{area}/runs', roles: ['*'] },
   'runs.get': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}', roles: ['*'] },
   'runs.events': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/events', roles: ['*'] },
@@ -4737,8 +4827,6 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'questions.get': { method: 'GET', path: '/api/v1/areas/{area}/questions/{question}', roles: ['*'] },
   'questions.answer': { method: 'POST', path: '/api/v1/areas/{area}/questions/{question}/answer', roles: ['*'] },
   'questions.add_file': { method: 'POST', path: '/api/v1/areas/{area}/questions/{question}/files', roles: ['*'], file: 'application/octet-stream' },
-  'files.get': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}', roles: ['*'] },
-  'files.content': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}/content', roles: ['*'] },
   'unknown_results.list': { method: 'GET', path: '/api/v1/areas/{area}/unknown-results', roles: ['operator', 'auditor'] },
   'unknown_results.get': { method: 'GET', path: '/api/v1/areas/{area}/unknown-results/{attempt}', roles: ['operator', 'auditor'] },
   'unknown_results.answer': { method: 'POST', path: '/api/v1/areas/{area}/unknown-results/{attempt}/answer', roles: ['operator'] },

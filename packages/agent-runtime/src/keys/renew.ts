@@ -12,8 +12,8 @@ import { CannotDecrypt, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../
 import { openSecret, sealSecret, type SealedPlace, type SealedSecret } from '../secrets/stored.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import {
-  type AdminTx, type AreaTx, type CallPart, type EncryptedChannelText, getStudioLink, type KeyUse, listAreas, putAccount, putCaseKeys, putChannelText, putEncryptedCall, putEncryptedSessions, putHiddenValues, putStoredSecret, renewStudioKey, type Store,
-  takeAccounts, takeCaseKeys, takeChannelTexts, takeEncryptedCalls, takeEncryptedSessions, takeHiddenValues, takeStoredSecrets,
+  type AdminTx, type AreaTx, type CallPart, type EncryptedChannelText, getStudioLink, type KeyUse, listAreas, putAccount, putCaseKeys, putChannelText, putEncryptedCall, putEncryptedSessions, putFileKey, putHiddenValues, putStoredSecret, renewStudioKey, type Store,
+  takeAccounts, takeCaseKeys, takeChannelTexts, takeEncryptedCalls, takeEncryptedSessions, takeFileKeys, takeHiddenValues, takeStoredSecrets,
 } from '../store/index.ts'
 
 export interface RenewOptions {
@@ -108,6 +108,11 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
     await inArea(areaId, 'channel_text', (tx, after: Pick<EncryptedChannelText, 'what' | 'id'> | null) => takeChannelTexts(tx, { ...from, after }), {
       cursor: ({ what, id }) => ({ what, id }), id: ({ what, id }) => `${what} ${id}`, put: each(putChannelText),
       anew: (row) => ({ ...row, ...anew([row.what, areaId, row.id], row) }),
+    })
+    // the bytes stay as they are: only the key that opens them is encrypted anew
+    await inArea(areaId, 'file', (tx, after: string | null) => takeFileKeys(tx, { ...from, after: after ?? '' }), {
+      cursor: ({ id }) => id, id: ({ id }) => id, put: each(putFileKey),
+      anew: (row) => ({ ...row, ...anew(['file', areaId, row.id], row) }),
     })
   }
 

@@ -2,6 +2,7 @@
 import type { Clock, ContentChecks, DurableEngine } from '@nexgile/agent-runtime/contracts'
 import { fileMailer, InboxClockwork, PostgresApprovals, PostgresQuestions, smtpMailer, type Mailer, type PeopleDeps, type RecordInTx } from '@nexgile/agent-runtime/people'
 import type { Store } from '@nexgile/agent-runtime/store'
+import type { FileDesk } from './files-part.ts'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { MailSettings, Settings } from './settings.ts'
@@ -14,9 +15,10 @@ export interface Inbox {
 
 const mailerOf = (mail: MailSettings): Mailer => (mail.kind === 'folder' ? fileMailer(mail.folder) : smtpMailer(mail))
 
-export function createInbox(base: { settings: Settings; store: Store; record: RecordInTx; engine: Pick<DurableEngine, 'signal'>; content: ContentChecks; log: Log; clock: Clock }): Inbox {
-  const { settings, store, record, engine, content, log, clock } = base
-  const deps: PeopleDeps & { clock: Clock } = { store, record, engine, content, clock, log }
+export function createInbox(base: { settings: Settings; store: Store; record: RecordInTx; engine: Pick<DurableEngine, 'signal'>; content: ContentChecks; files: FileDesk; log: Log; clock: Clock }): Inbox {
+  const { settings, store, record, engine, content, files, log, clock } = base
+  const looksIntoFiles: PeopleDeps['looksIntoFiles'] = (areaId) => (files.isOn(areaId) ? ({ person, ...file }) => files.lookAt(areaId, { ...file, by: { kind: 'person', id: person } }) : null)
+  const deps: PeopleDeps & { clock: Clock } = { store, record, engine, content, clock, log, looksIntoFiles }
   return { approvals: new PostgresApprovals(deps), questions: new PostgresQuestions(deps), part: inboxPart(deps, settings, log) }
 }
 

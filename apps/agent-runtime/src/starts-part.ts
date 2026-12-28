@@ -4,6 +4,7 @@ import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { EventDoor, type EventDoorOptions, Schedules, type SchedulesOptions, StartKeeper, Starts, type StartsOptions } from '@nexgile/agent-runtime/triggers'
+import type { FileDesk } from './files-part.ts'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
 import type { Part } from './parts.ts'
@@ -18,13 +19,14 @@ export interface StartsBase {
   engine: PostgresEngine
   workflows: Pick<Workflows, 'cancel'>
   stops: SchedulesOptions['stops']
+  files: FileDesk
   secretsOf: EventDoorOptions['secretsOf']
   clock: Clock
   log: Log
   onNew?: StartsOptions['onNew']
 }
 
-export function createStarts({ settings, store, releases, content, hidesInName, engine, workflows, stops, secretsOf, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; eventDoor: EventDoor } {
+export function createStarts({ settings, store, releases, content, hidesInName, engine, workflows, stops, files, secretsOf, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; eventDoor: EventDoor } {
   const isTest = settings.development !== null
   const keeper = new StartKeeper({ store, engine, clock, log, isTest, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), openAnswers: () => starts.openAnswers })
   const stopped = new AbortController()
@@ -36,6 +38,7 @@ export function createStarts({ settings, store, releases, content, hidesInName, 
     hidesInName,
     keys: settings.encryptionKeys,
     clock,
+    files,
     // While the program stops, the engine takes nothing. The next program finds what was written down
     onReady: (start) => void (stopped.signal.aborted || keeper.give(start)),
     onWaits: () => keeper.wake(),

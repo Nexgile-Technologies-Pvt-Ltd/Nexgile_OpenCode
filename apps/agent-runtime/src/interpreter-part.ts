@@ -54,7 +54,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
   const events = new StoredEventWaits({ store, engine, clock, content: base.content, keys: base.settings.encryptionKeys })
   const runs = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals })
   const functions = new WorkerFunctions({ exchange: base.workers, facts: base.facts, stops: base.stops, isTest: base.settings.development !== null })
-  const files = new StoredCaseFiles({ store })
+  const files = new StoredCaseFiles({ store, keys: base.settings.encryptionKeys })
   const services: InterpreterServices = {
     ...base,
     functions: base.around?.functions(functions) ?? functions,

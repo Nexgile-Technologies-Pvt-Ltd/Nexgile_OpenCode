@@ -1,5 +1,6 @@
 import { DEFAULT_CONTENT_POLICY } from '@nexgile/agent-runtime/content-checks'
 import { describe, expect, test } from 'bun:test'
+import { USUAL_FILES } from '../files-settings.ts'
 import type { RuntimeKeys } from '@nexgile/agent-runtime/record'
 import { pathAfter } from '../sign-in/attempts.ts'
 import type { AreaSettings } from '../settings.ts'
@@ -50,8 +51,8 @@ test('the page after the sign-in is always one of this Runtime', () => {
 describe('roles from the settings', () => {
   const none = { groups: [], people: [] }
   const areas: AreaSettings[] = [
-    { id: 'finance', name: 'Finance', timeZone: 'UTC', recordDays: null, observationDays: 90, pageOwners: [], content: DEFAULT_CONTENT_POLICY, connections: [], events: [], releasesFolder: null, documentsFolder: null, confirmWithinDays: 14, doorRequestsPerMinute: 300, forTests: false, features: [], roles: { administrator: { groups: ['it'], people: ['Ada@Acme.test'] }, approver: { ...none, groups: ['leads', 'it'] } } },
-    { id: 'sales', name: 'Sales', timeZone: 'UTC', recordDays: null, observationDays: 90, pageOwners: [], content: DEFAULT_CONTENT_POLICY, connections: [], events: [], releasesFolder: null, documentsFolder: null, confirmWithinDays: 14, doorRequestsPerMinute: 300, forTests: false, features: [], roles: { approver: { ...none, groups: ['Leads'] } } },
+    { id: 'finance', name: 'Finance', timeZone: 'UTC', recordDays: null, observationDays: 90, pageOwners: [], content: DEFAULT_CONTENT_POLICY, connections: [], events: [], releasesFolder: null, documentsFolder: null, confirmWithinDays: 14, doorRequestsPerMinute: 300, forTests: false, files: USUAL_FILES, features: [], roles: { administrator: { groups: ['it'], people: ['Ada@Acme.test'] }, approver: { ...none, groups: ['leads', 'it'] } } },
+    { id: 'sales', name: 'Sales', timeZone: 'UTC', recordDays: null, observationDays: 90, pageOwners: [], content: DEFAULT_CONTENT_POLICY, connections: [], events: [], releasesFolder: null, documentsFolder: null, confirmWithinDays: 14, doorRequestsPerMinute: 300, forTests: false, files: USUAL_FILES, features: [], roles: { approver: { ...none, groups: ['Leads'] } } },
   ]
 
   test('groups count as they are written, addresses in any case, and each role comes once', () => {

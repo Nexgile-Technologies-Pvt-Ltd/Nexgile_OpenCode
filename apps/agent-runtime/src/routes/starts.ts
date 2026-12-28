@@ -9,7 +9,7 @@ import { actorOf, type Caller, keyCaller } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
-import { rolesOf, seesAllRuns } from '../runs/may-see.ts'
+import { MAY_START, rolesOf, seesAllRuns } from '../runs/may-see.ts'
 import { workflowTitles } from '../runs/workflow-titles.ts'
 
 const CODES: Record<StartRefusal, HttpErrorCode> = {
@@ -27,9 +27,10 @@ const CODES: Record<StartRefusal, HttpErrorCode> = {
   no_json: 'bad_request',
   other_input: 'conflict',
   busy: 'unavailable',
+  files_wait: 'unavailable',
 }
 
-export const refusedStart = ({ reason, message, fields }: StartRefused): HttpError => new HttpError(CODES[reason], message, { reason, ...(fields ? { fields } : {}) })
+export const refusedStart = ({ reason, message, fields }: StartRefused): HttpError => new HttpError(CODES[reason], message, { reason, ...(fields ? { fields } : {}), ...(reason === 'files_wait' ? { headers: { 'retry-after': '10' } } : {}) })
 
 /** The name that a caller gives to a request, so that it can send it again after an answer that did not arrive. */
 function idempotencyKey(request: Request): string | undefined {
@@ -40,8 +41,6 @@ function idempotencyKey(request: Request): string | undefined {
 }
 
 const Started = z.object({ runId: Id, /** False: the case had this run already, and nothing was started. */ isNew: z.boolean() })
-
-const MAY_START = ['operator', 'builder'] as const
 
 /** Which starts a caller may use. Null: every one. The others are open to a person by a role that the start itself names (`open_to`), never to an access key. */
 function openFor(caller: Caller, area: string): readonly string[] | null {

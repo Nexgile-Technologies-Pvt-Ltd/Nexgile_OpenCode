@@ -1,0 +1,202 @@
+/**
+ * Files that somebody hands in to begin a run with (FIL-1). The bytes lie in the object store, encrypted, in the parts in which they came
+ * (`../files`). Here are the rows: who gave a file, how much of it has arrived, what a look into it found, and the run that began with it.
+ */
+import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+
+/** `coming`: parts of it are here. `waiting`: all of it is, and nobody has looked at it yet. `gone`: only its bytes are left, and they go next. */
+export type FileState = 'coming' | 'waiting' | 'ready' | 'refused' | 'gone'
+/** Who gave it: a person, a program with an access key, or an event that came to a start. */
+export type FileGiver = { kind: 'person' | 'api' | 'event'; id: string }
+/**
+ * `virus`: the program for viruses found one. `two_kinds`: it is one kind of file for one program, and another kind for the next one. `changed`: it is not the
+ * file that its sender named with a digest. `not_looked_at`: nobody could look for viruses, and the area takes no file without. `not_taken`: that program refuses
+ * it. `lost`: the object store does not have what arrived.
+ */
+export type FileRefusal = 'virus' | 'two_kinds' | 'changed' | 'not_looked_at' | 'not_taken' | 'lost'
+
+export interface FilePart {
+  name: string
+  size: number
+}
+
+export interface FileRow {
+  id: string
+  state: FileState
+  name: string
+  type: string
+  size: number
+  received: number
+  digest: string | null
+  hasPassword: boolean
+  parts: FilePart[]
+  dataKey: { ciphertext: Uint8Array; keyId: string } | null
+  givenBy: FileGiver
+  why: FileRefusal | null
+  /** What the program for viruses calls what it found. */
+  finding: string | null
+  /** The program that looked for viruses. Null: nobody did. */
+  lookedBy: string | null
+  addedAt: Date
+  /** An unused one goes then. Null: a run has begun with it. */
+  until: Date | null
+  runId: string | null
+  caseId: string | null
+  /** Of the input of its run, such as `invoice` or `papers.2`. */
+  field: string | null
+}
+
+interface Row extends Omit<FileRow, 'parts' | 'dataKey' | 'givenBy'> {
+  parts: string
+  dataKey: Uint8Array | null
+  keyId: string | null
+  givenAs: FileGiver['kind']
+  giver: string
+}
+const fromRow = ({ parts, dataKey, keyId, givenAs, giver, ...row }: Row): FileRow => ({
+  ...row,
+  parts: (JSON.parse(parts) as Array<[string, number]>).map(([name, size]) => ({ name, size })),
+  dataKey: dataKey && keyId !== null ? { ciphertext: new Uint8Array(dataKey), keyId } : null,
+  givenBy: { kind: givenAs, id: giver },
+})
+
+const columnsOf = (tx: AreaTx) => partOf(tx)`
+  id, state, name, type, size::float8 as size, received::float8 as received, digest, has_password as "hasPassword", parts::text as parts, data_key as "dataKey", key_id as "keyId",
+  given_as as "givenAs", given_by as giver, why, finding, looked_by as "lookedBy", added_at as "addedAt", until, run_id as "runId", case_id as "caseId", field`
+
+export interface NewFile extends Pick<FileRow, 'id' | 'name' | 'type' | 'size' | 'digest' | 'givenBy' | 'addedAt'> {
+  dataKey: NonNullable<FileRow['dataKey']>
+  until: Date
+}
+
+/** What one giver may have here that no run has begun with. */
+export interface MostUnused {
+  files: number
+  bytes: number
+}
+
+/** False: the giver has too many unused files here already. */
+export async function addFile(tx: AreaTx, f: NewFile, most: MostUnused): Promise<boolean> {
+  const sql = sqlOf(tx)
+  // one after the other, or many at the same moment would all still fit
+  await sql`select pg_advisory_xact_lock(hashtextextended(${`files:${tx.area}:${f.givenBy.id}`}, 0))`
+  const [held] = await sql<{ files: number; bytes: number }>`
+    select count(*)::int as files, coalesce(sum(size), 0)::float8 as bytes from files where area_id = ${tx.area} and given_by = ${f.givenBy.id} and run_id is null and state in ('coming', 'waiting', 'ready')`
+  if (held!.files >= most.files || held!.bytes + f.size > most.bytes) return false
+  await sql`
+    insert into files (area_id, id, state, name, type, size, digest, data_key, key_id, given_as, given_by, added_at, until)
+    values (${tx.area}, ${f.id}, 'coming', ${f.name}, ${f.type}, ${f.size}, ${f.digest}, ${f.dataKey.ciphertext}, ${f.dataKey.keyId}, ${f.givenBy.kind}, ${f.givenBy.id}, ${f.addedAt}, ${f.until})`
+  return true
+}
+
+/** Not one that is gone. */
+export async function getFile(tx: AreaTx, id: string): Promise<FileRow | null> {
+  const row = one(await sqlOf(tx)<Row>`select ${columnsOf(tx)} from files where area_id = ${tx.area} and id = ${id} and state <> 'gone'`)
+  return row && fromRow(row)
+}
+
+export async function getFiles(tx: AreaTx, ids: readonly string[]): Promise<Map<string, FileRow>> {
+  if (ids.length === 0) return new Map()
+  const rows = await sqlOf(tx)<Row>`select ${columnsOf(tx)} from files where area_id = ${tx.area} and id in (select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)) and state <> 'gone'`
+  return new Map(rows.map((row) => [row.id, fromRow(row)]))
+}
+
+/** The next part, which begins where the last one ended. Null: it does not begin there any more, because somebody else sends the file too. */
+export async function addFilePart(tx: AreaTx, { id, from, part, until }: { id: string; from: number; part: FilePart; until: Date }): Promise<FileRow | null> {
+  const row = one(await sqlOf(tx)<Row>`
+    update files set parts = parts || ${JSON.stringify([[part.name, part.size]])}::text::jsonb, received = received + ${part.size}, state = case when received + ${part.size} = size then 'waiting' else state end, until = ${until}
+    where area_id = ${tx.area} and id = ${id} and state = 'coming' and received = ${from} and received + ${part.size} <= size
+    returning ${columnsOf(tx)}`)
+  return row && fromRow(row)
+}
+
+/** The file ends with what is here: its sender could not say how large it is. Null: it is over already, or empty. */
+export async function endFile(tx: AreaTx, id: string): Promise<FileRow | null> {
+  const row = one(await sqlOf(tx)<Row>`update files set size = received, state = 'waiting' where area_id = ${tx.area} and id = ${id} and state = 'coming' and received > 0 returning ${columnsOf(tx)}`)
+  return row && fromRow(row)
+}
+
+/** Takes the look at a file until `busyUntil`. Null: somebody else has it, or there is nothing to look at. */
+export async function takeLook(tx: AreaTx, id: string, now: Date, busyUntil: Date): Promise<FileRow | null> {
+  const row = one(await sqlOf(tx)<Row>`
+    update files set busy_until = ${busyUntil} where area_id = ${tx.area} and id = ${id} and state = 'waiting' and (busy_until is null or busy_until <= ${now}) returning ${columnsOf(tx)}`)
+  return row && fromRow(row)
+}
+
+/** False: the look is not ours any more, or the file is not there any more. */
+export async function keepLook(tx: AreaTx, id: string, busyUntil: Date): Promise<boolean> {
+  return (await sqlOf(tx)`update files set busy_until = ${busyUntil} where area_id = ${tx.area} and id = ${id} and state = 'waiting' returning id`).length > 0
+}
+
+/** Nobody could look now. The next one who asks for the file tries it again. */
+export async function letGoOfLook(tx: AreaTx, id: string): Promise<void> {
+  await sqlOf(tx)`update files set busy_until = null where area_id = ${tx.area} and id = ${id} and state = 'waiting'`
+}
+
+export type FileFound = { digest: string | null; type: string; hasPassword: boolean; lookedBy: string | null; at: Date } & ({ state: 'ready' } | { state: 'refused'; why: FileRefusal; finding: string | null })
+
+/** What the look found. A refused file keeps its row for the sender, and loses its bytes and the key to them. Null: somebody else has ended it. */
+export async function endLook(tx: AreaTx, id: string, found: FileFound): Promise<FileRow | null> {
+  const [why, finding] = found.state === 'refused' ? [found.why, found.finding] : [null, null]
+  const row = one(await sqlOf(tx)<Row>`
+    update files set state = ${found.state}, digest = ${found.digest}, type = ${found.type}, has_password = ${found.hasPassword}, looked_by = ${found.lookedBy}, looked_at = ${found.at}, busy_until = null, why = ${why}, finding = ${finding},
+      parts = case when ${found.state} = 'refused' then '[]'::jsonb else parts end, data_key = case when ${found.state} = 'refused' then null else data_key end, key_id = case when ${found.state} = 'refused' then null else key_id end
+    where area_id = ${tx.area} and id = ${id} and state = 'waiting' returning ${columnsOf(tx)}`)
+  return row && fromRow(row)
+}
+
+/** From now on the files belong to this run and to its case. False: one of them is not there any more, or another run has begun with it. */
+export async function giveFilesToRun(tx: AreaTx, files: ReadonlyArray<{ id: string; field: string }>, { runId, caseId }: { runId: string; caseId: string }): Promise<boolean> {
+  if (files.length === 0) return true
+  const rows = await sqlOf(tx)`
+    update files f set run_id = ${runId}, case_id = ${caseId}, field = n.field, until = null
+    from jsonb_to_recordset(${JSON.stringify(files)}::text::jsonb) as n (id text, field text)
+    where f.area_id = ${tx.area} and f.id = n.id and f.state = 'ready' and f.run_id is null returning f.id`
+  return rows.length === files.length
+}
+
+/** The files with which the runs of a case began, the oldest first. */
+export async function listFilesOfRuns(tx: AreaTx, runIds: readonly string[]): Promise<FileRow[]> {
+  return all(await sqlOf(tx)<Row>`
+    select ${columnsOf(tx)} from files where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)) and state <> 'gone' order by added_at, id`).map(fromRow)
+}
+
+/** The files with which the runs of a case began, the oldest first. */
+export async function listGivenFilesOfCase(tx: AreaTx, caseId: string): Promise<FileRow[]> {
+  return all(await sqlOf(tx)<Row>`
+    select ${columnsOf(tx)} from files where area_id = ${tx.area} and run_id in (select id from runs where area_id = ${tx.area} and case_id = ${caseId}) and state <> 'gone' order by added_at, id`).map(fromRow)
+}
+
+/** Nobody can use an unused file from now on. False: there is no such file, or a run has begun with it. */
+export async function dropFile(tx: AreaTx, id: string): Promise<boolean> {
+  return (await sqlOf(tx)`update files set state = 'gone', name = '[deleted]', digest = null, data_key = null, key_id = null, finding = null where area_id = ${tx.area} and id = ${id} and run_id is null and state <> 'gone' returning id`).length > 0
+}
+
+/** The same for those whose time is over. How many. */
+export async function dropOldFiles(tx: AreaTx, now: Date): Promise<number> {
+  return (await sqlOf(tx)`update files set state = 'gone', name = '[deleted]', digest = null, data_key = null, key_id = null, finding = null where area_id = ${tx.area} and until <= ${now} and run_id is null and state <> 'gone' returning id`).length
+}
+
+/** Files whose bytes have to go, after the file `after`. */
+export async function listGoneFiles(tx: AreaTx, page: { after?: string; limit?: number } = {}): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`select id from files where area_id = ${tx.area} and state = 'gone' and id > ${page.after ?? ''} order by id limit ${pageSize(page.limit, 1000, 200)}`
+  return rows.map(({ id }) => id)
+}
+
+/** The keys of files that one of these keys has encrypted, in the order of the files. */
+export async function takeFileKeys(tx: AreaTx, { keys, limit, after }: { keys: readonly string[]; limit: number; after: string }): Promise<Array<{ id: string; ciphertext: Uint8Array; keyId: string }>> {
+  const rows = await sqlOf(tx)<{ id: string; ciphertext: Uint8Array; keyId: string }>`
+    select id, data_key as ciphertext, key_id as "keyId" from files where area_id = ${tx.area} and id > ${after} and key_id in (select jsonb_array_elements_text(${JSON.stringify(keys)}::text::jsonb))
+    order by id limit ${limit} for update skip locked`
+  return rows.map((row) => ({ ...row, ciphertext: new Uint8Array(row.ciphertext) }))
+}
+
+/** In place of the one that `takeFileKeys` gave in this transaction. */
+export async function putFileKey(tx: AreaTx, { id, ciphertext, keyId }: { id: string; ciphertext: Uint8Array; keyId: string }): Promise<void> {
+  await sqlOf(tx)`update files set data_key = ${ciphertext}, key_id = ${keyId} where area_id = ${tx.area} and id = ${id} and data_key is not null`
+}
+
+/** After its bytes have gone. */
+export async function forgetFile(tx: AreaTx, id: string): Promise<void> {
+  await sqlOf(tx)`delete from files where area_id = ${tx.area} and id = ${id} and state = 'gone'`
+}

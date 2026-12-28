@@ -1,0 +1,135 @@
+# Files
+
+A run can begin with a file: an invoice as a PDF, a photo of a damaged parcel, a table. The file comes in first and gets a number. The Runtime looks into it, and then a start names the number in its input. An agent [reads its text](agent-step.md#a-file-in-the-input), and a person can open it wherever the case names it.
+
+This is a [new part of an area](runtime.md#new-parts-of-an-area): it is there when the settings of the area have `features: [files]`. Without it, there is nothing at the addresses for handing in files, and a field with `format: file` takes any text, as before.
+
+The code is `packages/agent-runtime/src/files`, and the routes stand in `apps/agent-runtime/src/routes/files.ts`.
+
+## A field for a file
+
+```yaml
+input:
+  type: object
+  properties:
+    invoice: { type: string, format: file, title: Invoice, types: [application/pdf, "image/*"], max_bytes: 10000000 }
+    papers: { type: array, maxItems: 30, items: { type: string, format: file } }
+  required: [invoice]
+```
+
+| In the field | Meaning |
+| --- | --- |
+| `types` | The kinds that are taken, as media types; `image/*` takes every picture. Without it, every file that holds no program is taken |
+| `max_bytes` | The largest file. Without it 25 MB, and never more than 50 MB |
+
+What a file is, the Runtime finds in its content. Neither its name nor what the sender says about it counts: a program that is called `invoice.pdf` is refused as a program, and a PDF without an ending is a PDF. A drawing (SVG) and a web page can hold a program, so `image/*` does not take a drawing; name `image/svg+xml` when you want one. A file that is two kinds at once, such as a PDF that is a ZIP too, is always refused, because two programs would read two different things in it.
+
+## Hand in a file
+
+```sh
+FILE=$(curl -X POST "$RUNTIME/api/v1/areas/finance/files?name=invoice.pdf" \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/octet-stream" --data-binary @invoice.pdf | jq -r .id)
+curl -X POST "$RUNTIME/api/v1/areas/finance/workflows/refund/runs" \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d "{ \"input\": { \"invoice\": \"$FILE\" } }"
+```
+
+Who may start something in the area may hand in files: an operator, a builder, and a person with a role that [a start is open to](starts.md#for-people-who-are-no-operators). A file belongs to who handed it in. Nobody else can begin a run with it, and nobody else hears that it is there.
+
+| Request, below `/api/v1/areas/<area>/files` | What it does |
+| --- | --- |
+| `POST ?name=…` | Takes in a file, or its first bytes. The body is the file itself. `size` is that of the whole file, when not all of it comes at once, and `digest` its SHA-256: when something else arrives, it is refused |
+| `PATCH /<file>?from=…` | Takes the bytes that begin at this place |
+| `GET /<file>` | What the file is, and how much of it is here |
+| `GET /<file>/content` | The file itself, to be saved |
+| `DELETE /<file>` | Deletes a file that no run has begun with |
+
+**Over a line that breaks.** Begin with `size` and no bytes, and send the file in pieces. Everything that has arrived stays, also when the line breaks in the middle of a piece or the program stops. `GET` says as `received` how much is here, and `PATCH` goes on there. A piece that is sent twice is no harm; one that leaves a gap is refused with `other_place`, and the answer says where to go on.
+
+The answer to the last bytes waits up to ten seconds for the look into the file:
+
+| Field | Meaning |
+| --- | --- |
+| `id` | The number for the input of the start |
+| `state` | `coming`: not all of it is here. `waiting`: all of it is here, and nobody has looked into it yet. `ready`: a run can begin with it. `refused`: nobody gets it, and its bytes are deleted |
+| `type` | What it is, by its content |
+| `problem` | Why it was refused: `virus`, `two_kinds`, `changed` (another digest than you said), `not_looked_at`, `not_taken` (the program for viruses does not take it) or `lost`, each with a sentence |
+| `hasPassword` | A password is needed to open it. It is taken all the same; an agent cannot read it, and says so |
+| `lookedBy` | The program that found no virus in it. Null: nobody has looked for viruses |
+| `until` | When it is deleted if no run begins with it. Null: a run has |
+
+| `error.reason` | Status | What to do |
+| --- | --- | --- |
+| `file_empty`, `file_name` | 400 | Send a file with something in it, under a name that is one |
+| `file_too_large` | 413 | It has more than 50 MB. Send less |
+| `more_than_said` | 400 | More bytes came than `size` said. Begin with a new file |
+| `other_place` | 409 | Go on at `received` |
+| `too_many_files` | 429 | You have 200 files or 2 GB here that no run has begun with. Start the runs, or delete some |
+| `file_used` | 409 | A run has begun with it, so it belongs to its case now |
+| `file_not_ready` | 409 | Nobody has looked into it yet, or it was refused |
+| `file_lost` | 404 | Its bytes are not in the object store any more. Whoever runs the Runtime can look in the backup |
+
+## What a start says about its files
+
+A start with a file that does not fit is refused like every [wrong input](starts.md#a-person-or-a-program-over-the-api): `input_wrong` with the field, a sentence, and one of these codes.
+
+| `code` | Why |
+| --- | --- |
+| `file_unknown` | You gave no such file here, or its time is over |
+| `file_not_whole` | Not all of its bytes are here |
+| `file_refused` | The look into it found something; the sentence says what |
+| `file_used` | Another run has begun with it. A file begins one run: send it again for another one |
+| `file_kind` | By its content it is of a kind that the field does not take |
+| `file_too_large` | It is larger than `max_bytes` |
+
+While a file waits for the program that looks for viruses, the start is answered with 503 and `files_wait`. Send it again after the seconds in `Retry-After`. The same start again, with the same `Idempotency-Key`, gives the same run.
+
+## Look for viruses
+
+The Runtime knows no viruses. It asks the program of your company that does, for every file that somebody hands in and for every file in an answer:
+
+```yaml
+areas:
+  finance:
+    features: [files]
+    files:
+      viruses:
+        clamd: tcp://clamav.example.com:3310   # or unix:///run/clamav/clamd.ctl
+        # icap: icap://scan.example.com:1344/avscan
+        whileAway: wait
+      keepUnusedHours: 24
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `clamd` | [ClamAV](https://docs.clamav.net), over its own protocol. Its `StreamMaxLength` has to be at least 50 MB, or it does not take large files |
+| `icap` | Any other program that speaks ICAP (RFC 3507), as most products for companies do. The address has the name of its service, `icaps://` for a line with a certificate |
+| `name` | What people read as its name, such as "Virus check of IT". Without it "ClamAV" or "ICAP" |
+| `whileAway` | While the program gives no answer, files `wait` for it, or it is said at once that they are refused (`refuse`). **No file goes on without a look, whatever stands here** |
+| `keepUnusedHours` | So long a file stays that no run has begun with: 1 to 720, 24 without it |
+
+Without `viruses` nobody looks, and every page and every answer about a file says so. The program is asked once at the start of the Runtime; when it does not answer, the log says `virus_scanner_away`.
+
+A file with a virus is refused, its bytes are deleted, and no agent and no person gets it. The [list of what has to be repaired](runtime.md#what-an-operator-has-to-repair) has it as `files.virus`, and the record of the area says who handed it in, its digest and what was found. While the program is away, the list has `files.scanner_away`.
+
+**What this cannot do.** Such a program finds what it knows. A new virus, and one inside a file with a password, passes. The Runtime opens no file on the machine of a person: it gives it to be saved, as bytes, and shows none of it in a page of its own.
+
+## Files in an answer
+
+When the area has this part on, a file that a person gives [with an answer](approvals.md#questions) is looked into in the same way: its kind by its content, and viruses. `file_refused` and `file_not_looked_at` say that it was not taken.
+
+## Who can open a file
+
+- Until a run begins with it: who handed it in.
+- Afterwards: who sees [what the run began with](database.md#who-reads-what-was-read), whoever has to decide or answer something that names the file, and an access key that sees the runs of the area.
+
+The record of the run has `file.given` for each file, behind its beginning: the field, the name, the kind, the size, the SHA-256 and the program that looked for viruses. So it can be shown later that the file in your archive is the one with which the run began.
+
+## Where the bytes lie, and how long
+
+In the object store, in parts of 1 MB, each encrypted with a key of the file. That key lies in the database, encrypted with the [encryption key](change-secrets.md#the-encryption-key) of the Runtime. So whoever has the object store alone, or the database alone, reads nothing.
+
+A file with which a run began stays as long as the run. When [the personal data of the case is deleted](record.md#delete-the-personal-data-of-one-case), its bytes, its name and its SHA-256 go too. The record keeps that there was a file, of which kind and how large.
+
+## How many at once
+
+Files are taken in and given out as they come and never lie whole in the memory. Measured with the real program: 50 files of 25 MB at the same moment took 200 MB of memory more, and all were there and looked into after 8 seconds. Of each program, twelve senders are heard at the same time and four files are looked into; the others wait for their turn. When the program was killed twelve times while 50 files came in and runs began with them, no file was lost or damaged, and each case had one run.

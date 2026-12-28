@@ -76,6 +76,7 @@ describe('the events of a run', () => {
       case 'question.asked':
       case 'question.answered':
       case 'content.checked':
+      case 'file.given':
       case 'run.stopped':
       case 'run.continued':
       case 'run.finished':

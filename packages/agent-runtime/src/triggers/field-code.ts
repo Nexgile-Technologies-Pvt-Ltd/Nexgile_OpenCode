@@ -3,6 +3,7 @@
  * says it in its own words, and has the limits from the form.
  */
 import { compareDecimals, type DataProblem, type DataSchema } from '@nexgile/agent-spec/schema'
+import type { FileFieldCode } from '../files/index.ts'
 
 /** The words are part of the API, and the same as those of an answer to a question where they mean the same. */
 export type FieldCode =
@@ -17,6 +18,7 @@ export type FieldCode =
   | 'not_possible'
   /** The value was right. The area hides it, and the workflow cannot work with the sign that stands there now. */
   | 'hidden'
+  | FileFieldCode
 
 export function fieldCode(schema: DataSchema, input: unknown, { path, code }: DataProblem): FieldCode {
   if (code === 'missing' || code === 'unknown_field') return code

@@ -3,6 +3,7 @@ import type { PersonNeed } from '@nexgile/agent-spec/changes'
 import type { AgentPackage, ObjectData } from '@nexgile/agent-spec/schema'
 import type { HidesInName } from '../content-checks/index.ts'
 import type { Clock, ContentChecks, JsonObject } from '../contracts/index.ts'
+import type { Files } from '../files/index.ts'
 import type { RunStart } from '../interpreter/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import type { Store, TriggerKind } from '../store/index.ts'
@@ -34,6 +35,8 @@ export type StartRefusal =
   | 'other_input'
   /** The releases change all the time, or a colleague of this request does. */
   | 'busy'
+  /** The program that looks for viruses is away, or not done yet, and no run begins with a file that nobody has looked at. */
+  | 'files_wait'
 
 export interface StartRefused {
   kind: 'refused'
@@ -119,6 +122,8 @@ export interface StartsOptions {
   /** The keys of the Runtime, for the digest of an input or of a name that holds something hidden. */
   keys: RuntimeKeys
   clock: Pick<Clock, 'now'>
+  /** What people and programs hand in to begin a run with (FIL-1), and the areas that take it. Elsewhere a field for a file takes any text, as before. */
+  files?: Pick<Files, 'whenAllLookedAt'> & { isOn(areaId: string): boolean }
   /** A run may begin now. Its rows are written, so nothing is lost when this is never called: the keeper finds it. */
   onReady(start: RunStart): void
   /** A start waits in line. */

@@ -1,0 +1,70 @@
+/** The files with which runs begin (FIL-1): the service that takes them in, and the part that deletes those that no run has begun with. */
+import { pause } from '@nexgile/agent-runtime/clock'
+import type { Clock } from '@nexgile/agent-runtime/contracts'
+import { type FileRules, Files, ScannerAway, USUAL_FILE_RULES } from '@nexgile/agent-runtime/files'
+import { listAreas, type Store } from '@nexgile/agent-runtime/store'
+import { hasFeature } from './features.ts'
+import { rulesOf } from './files-settings.ts'
+import { errorWords, type Log } from './log.ts'
+import type { Part } from './parts.ts'
+import type { Settings } from './settings.ts'
+
+/** How often the unused ones are looked for. One goes at most so much later than the settings say. */
+const EVERY_MS = 3_600_000
+
+/** The service of all areas, and which of them take files. */
+export type FileDesk = Files & {
+  isOn(areaId: string): boolean
+  /** Who looks for viruses in the files of an area. Null: nobody does. */
+  lookedBy(areaId: string): string | null
+}
+
+export function createFiles({ settings, store, clock, log }: { settings: Pick<Settings, 'areas' | 'encryptionKeys'>; store: Store; clock: Clock; log: Log }): { part: Part; files: FileDesk } {
+  const rules = new Map<string, FileRules>(settings.areas.map(({ id, files }) => [id, rulesOf(files)]))
+  const rulesIn = (areaId: string): FileRules => rules.get(areaId) ?? USUAL_FILE_RULES
+  const files = Object.assign(new Files({ store, clock, keys: settings.encryptionKeys, rulesOf: rulesIn, onError: (error, { areaId, id }) => log.error('file_look_failed', { area: areaId, file: id, ...errorWords(error) }) }), {
+    isOn: (areaId: string) => hasFeature(settings, areaId, 'files'),
+    lookedBy: (areaId: string) => rulesIn(areaId).scanner?.name ?? null,
+  })
+  const stopped = new AbortController()
+  let work = Promise.resolve()
+
+  /** An operator hears at the start, and not with the first file, that the program for viruses is not there. */
+  const lookAtScanners = async (): Promise<void> => {
+    for (const { id } of settings.areas) {
+      const { scanner } = rulesIn(id)
+      if (!scanner || !files.isOn(id)) continue
+      await scanner.check(stopped.signal).catch((err: unknown) => {
+        if (stopped.signal.aborted) return
+        log.warn('virus_scanner_away', { area: id, scanner: scanner.name, why: err instanceof ScannerAway ? err.message : String(err) })
+      })
+    }
+  }
+  const clean = async (): Promise<void> => {
+    const { signal } = stopped
+    while (!signal.aborted) {
+      try {
+        let count = 0
+        // also in an area that takes no more files, and in a closed one: what is there already has an end too
+        for (const { id } of await store.asAdministrator((tx) => listAreas(tx), 'files.clean')) count += await files.cleanUp(id)
+        if (count > 0) log.info('unused_files_deleted', { count })
+      } catch (err) {
+        log.error('files_cleaning_failed', errorWords(err))
+      }
+      await pause(clock, EVERY_MS, signal).catch(() => {})
+    }
+  }
+  return {
+    files,
+    part: {
+      name: 'files',
+      start: async () => {
+        work = Promise.all([lookAtScanners(), clean()]).then(() => {})
+      },
+      stop: async () => {
+        stopped.abort()
+        await Promise.all([work, files.stop()])
+      },
+    },
+  }
+}

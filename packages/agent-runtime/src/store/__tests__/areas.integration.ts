@@ -522,6 +522,24 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addQuestionFile: { call: (tx) => store.addQuestionFile(tx, fileOf('new')), answer: 'refused' },
   listQuestionFiles: { call: (tx) => store.listQuestionFiles(tx, 'question'), answer: [] },
   getQuestionFile: { call: (tx) => store.getQuestionFile(tx, 'letter'), answer: null },
+  addFile: { call: (tx) => store.addFile(tx, givenFile(FILE.new), { files: 1, bytes: 10 }), answer: true },
+  getFile: { call: async (tx) => [await store.getFile(tx, FILE.coming), await store.getFile(tx, FILE.given)], answer: [null, null] },
+  getFiles: { call: (tx) => store.getFiles(tx, [FILE.coming, FILE.given]), answer: new Map() },
+  addFilePart: { call: (tx) => store.addFilePart(tx, { id: FILE.coming, from: 0, part: { name: 'b'.repeat(64), size: 1 }, until: at }), answer: null },
+  endFile: { call: (tx) => store.endFile(tx, FILE.coming), answer: null },
+  takeLook: { call: (tx) => store.takeLook(tx, FILE.waiting, new Date('2030-01-01'), new Date('2031-01-01')), answer: null },
+  keepLook: { call: (tx) => store.keepLook(tx, FILE.waiting, new Date('2031-01-01')), answer: false },
+  letGoOfLook: { call: (tx) => store.letGoOfLook(tx, FILE.waiting), answer: undefined },
+  endLook: { call: (tx) => store.endLook(tx, FILE.waiting, { state: 'refused', why: 'virus', finding: 'x', ...LOOKED }), answer: null },
+  giveFilesToRun: { call: (tx, ids) => store.giveFilesToRun(tx, [{ id: FILE.ready, field: 'invoice' }], ids), answer: false },
+  listFilesOfRuns: { call: (tx, ids) => store.listFilesOfRuns(tx, [ids.runId]), answer: [] },
+  listGivenFilesOfCase: { call: (tx, ids) => store.listGivenFilesOfCase(tx, ids.caseId), answer: [] },
+  dropFile: { call: (tx) => store.dropFile(tx, FILE.ready), answer: false },
+  dropOldFiles: { call: (tx) => store.dropOldFiles(tx, new Date('2040-01-01')), answer: 0 },
+  listGoneFiles: { call: (tx) => store.listGoneFiles(tx), answer: [] },
+  takeFileKeys: { call: (tx) => store.takeFileKeys(tx, { ...OLD_KEY, after: '' }), answer: [] },
+  putFileKey: { call: (tx) => store.putFileKey(tx, { id: FILE.ready, ...OTHER }), answer: undefined },
+  forgetFile: { call: (tx) => store.forgetFile(tx, FILE.gone), answer: undefined },
   listNamingFile: { call: (tx, ids) => store.listNamingFile(tx, { id: 'letter', caseId: ids.caseId, questionId: 'none' }), answer: { approvals: [], questions: [] } },
   addDecision: { call: (tx) => store.addDecision(tx, decisionOn('approval', 'new', 'no')), answer: 'refused' },
   listDecisions: { call: (tx) => store.listDecisions(tx, 'given'), answer: [] },
@@ -708,6 +726,10 @@ const WAITS: store.InboxTimes = { askedAt: at, remindAt: at, deadlineAt: at, rem
 const approvalIn = (runId: string, id: string): store.NewApproval => ({ ...WAITS, id, runId, requestKey: 'refund/1', digest: id, rule: 'r', title: 't', effect: 'final', amount: null, request: { inline: {} }, role: 'operator', standIn: null, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], retries: 0 })
 const questionIn = (runId: string, id: string): store.NewQuestion => ({ ...WAITS, id, runId, requestKey: 'ask', title: 't', request: { inline: {} }, role: 'operator', toPeople: null, standIn: null, about: null })
 const fileOf = (id: string): store.QuestionFile => ({ id, questionId: 'question', personId: PERSON, field: 'photo', name: 'a.jpg', type: 'image/jpeg', digest: 'a'.repeat(64), size: 1, addedAt: at })
+const fileNumber = (n: number) => `file-0190a1b2-0000-7000-8000-00000000000${n}`
+const FILE = { coming: fileNumber(1), waiting: fileNumber(2), ready: fileNumber(3), given: fileNumber(4), gone: fileNumber(5), new: fileNumber(6) }
+const givenFile = (id: string): store.NewFile => ({ id, name: 'a.jpg', type: 'image/jpeg', size: 1, digest: null, givenBy: { kind: 'person', id: PERSON }, addedAt: at, until: new Date('2030-01-01'), dataKey: SEALED })
+const LOOKED = { digest: 'a'.repeat(64), type: 'image/jpeg', hasPassword: false, lookedBy: null, at }
 const decisionOn = (approvalId: string, id: string, answer: 'yes' | 'no'): store.NewDecision => ({ id, approvalId, person: PERSON, answer, reason: 'r', wanted: null, role: 'operator', ownReason: null, saw: 's', seenDigest: 'x', asStandIn: false, at })
 
 let t: TestStore
@@ -790,6 +812,13 @@ beforeAll(async () => {
     await store.endSignal(tx, 'approval', 'used')
     await store.addQuestion(tx, questionIn(runId, 'question'))
     await store.addQuestionFile(tx, fileOf('file'))
+    for (const id of [FILE.coming, FILE.waiting, FILE.ready, FILE.given, FILE.gone]) {
+      await store.addFile(tx, givenFile(id), { files: 9, bytes: 100 })
+      if (id !== FILE.coming) await store.addFilePart(tx, { id, from: 0, part: { name: 'b'.repeat(64), size: 1 }, until: new Date('2030-01-01') })
+      if (id !== FILE.coming && id !== FILE.waiting) await store.endLook(tx, id, { state: 'ready', ...LOOKED })
+    }
+    await store.giveFilesToRun(tx, [{ id: FILE.given, field: 'photo' }], { runId, caseId: 'c' })
+    await store.dropFile(tx, FILE.gone)
     // somebody who has no role any more, in every sense: what is theirs would be deleted, and only in their own area
     await store.putPersonAccess(tx, { connection: 'service-desk', personId: GONE, sealed: SEALED, at })
     await store.putPersonAccess(tx, { ...ACCESS, sealed: SEALED, at })
@@ -865,7 +894,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null where id = 'finance'`
-      for (const table of ['run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['files', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -966,8 +995,8 @@ describe('no function reaches a row of another area', () => {
       const ofChannels = [store.listChannels(tx), store.listLinksOfGone(tx), store.listWhoIsWho(tx, { kinds: ['teams'], personId: GONE }), store.takeChannelTexts(tx, { ...OLD_KEY, after: { what: 'channel_message', id: '' } })]
       expect((await Promise.all(ofChannels)).map((list) => list.length)).toEqual([1, 1, 1, 1])
       expect([(await store.getChannelOffer(tx, { tokenHash: 'offer of sales' }, at))?.id, (await store.getChannelTalk(tx, THERE))?.conversation, (await store.findHeldEvent(tx, THERE))?.id]).toEqual(['offer', 'talk', 'held-event'])
-      expect(await store.listNamedObjects(tx, { after: '', limit: 10 })).toHaveLength(4)
-      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 2 }, { keyId: 'k1', use: 'channel_text', count: 3 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'secret', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
+      expect(await store.listNamedObjects(tx, { after: '', limit: 10 })).toHaveLength(4 + 3)
+      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 2 }, { keyId: 'k1', use: 'channel_text', count: 3 }, { keyId: 'k1', use: 'file', count: 4 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'secret', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
       expect(await store.readStudioArea(tx)).toEqual({ open: 1, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       // nobody but a person can look at this server, so its age says nothing
       await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { sign_in: { person: { client_id: 'x' } } }, secret: 'desk-key', by: 'p', at })
@@ -984,6 +1013,8 @@ describe('no function reaches a row of another area', () => {
       expect((await store.getApproval(tx, 'used'))?.state).toBe('used')
       const [file] = await store.listQuestionFiles(tx, 'question')
       expect(await store.getQuestionFile(tx, file!.id)).toMatchObject({ ...file, runId: ids.runId, caseId: ids.caseId })
+      expect([(await store.getFile(tx, FILE.coming))?.state, (await store.getFiles(tx, [FILE.waiting, FILE.ready, FILE.gone])).size, await store.listGoneFiles(tx), (await store.takeFileKeys(tx, { ...OLD_KEY, after: '' })).length]).toEqual(['coming', 2, [FILE.gone], 4])
+      expect([await store.listFilesOfRuns(tx, [ids.runId]), await store.listGivenFilesOfCase(tx, ids.caseId)].map((list) => list.map(({ id }) => id))).toEqual([[FILE.given], [FILE.given]])
       expect((await store.getPersonAccess(tx, 'service-desk', PERSON))?.sealed).toEqual(SEALED)
       expect(await store.listAccessQuestionsOfGone(tx)).toEqual([])
       expect(await store.deleteAccessOfGone(tx)).toEqual([{ connection: 'service-desk', personId: GONE }])

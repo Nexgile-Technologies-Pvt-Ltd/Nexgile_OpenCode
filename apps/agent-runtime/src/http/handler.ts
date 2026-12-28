@@ -5,7 +5,7 @@ import type { ConsoleFiles } from '../console.ts'
 import { hasFeature } from '../features.ts'
 import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
-import { MAX_BODY, type Places, readFile, readJson } from './body.ts'
+import { MAX_BODY, type Places, readFile, readJson, readPieces } from './body.ts'
 import { authorize, type Caller } from './caller.ts'
 import { errorPage, isOpenedByPerson } from './error-page.ts'
 import { HTTP_ERRORS, HttpError, httpError } from './errors.ts'
@@ -97,6 +97,7 @@ function admit(route: Route, runtime: Runtime, caller: Caller, area: string): vo
   authorize({ ...route, who: { kind: 'any_role' } }, caller, area)
   throw nothingHere()
 }
+const NO_PIECES: AsyncIterable<Uint8Array> = { [Symbol.asyncIterator]: async function* () {} }
 
 async function answerRoute(route: Route, request: Request, runtime: Runtime, requestId: string, caller: Caller, rawParams: Record<string, string>, url: URL): Promise<Response> {
   let decoded: Record<string, string>
@@ -120,6 +121,7 @@ async function answerRoute(route: Route, request: Request, runtime: Runtime, req
       query: check(route.query, Object.fromEntries(url.searchParams), 'query'),
       body: route.body ? check(route.body, await readJson(request, route.maxBody ?? MAX_BODY, places), 'body', route.anyText !== undefined) : undefined,
       file: route.file ? await readFile(request, route.file, places) : new Uint8Array(),
+      pieces: route.pieces ? readPieces(request, route.pieces, places) : NO_PIECES,
     }
     const result = await route.handle(ctx as Parameters<Route['handle']>[0])
     if (route.answer === null) return new Response(null, { status: 204 })

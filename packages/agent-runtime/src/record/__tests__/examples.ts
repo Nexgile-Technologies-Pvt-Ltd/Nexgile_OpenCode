@@ -8,6 +8,7 @@ const at = '2026-12-04T10:30:00.000Z'
 
 export const EXAMPLES: readonly RunEvent[] = [
   { type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind: 'person', id: 'person-1' }, input: { customer: 'Ada Example', order: 4711, amounts: [12.5, 0], note: null } },
+  { type: 'file.given', v: 1, file: 'file-1', field: 'papers.2', name: 'Invoice of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-of-ada', lookedBy: 'ClamAV' },
   { type: 'step.started', v: 1, step: 'check-order', kind: 'agent' },
   { type: 'step.finished', v: 1, step: 'check-order', result: 'failed', output: 'Ada Example has asked twice', problem, observationIds: ['observation-1'] },
   { type: 'step.finished', v: 2, step: 'check-order', result: 'failed', output: 'Ada Example has asked twice', problem: said, observationIds: ['observation-1'] },

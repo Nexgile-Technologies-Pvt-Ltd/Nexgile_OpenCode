@@ -24,6 +24,7 @@ import { checkSwitches, connectionsSchema, type ConnectionSettings } from './con
 import { DOOR_REQUESTS_PER_MINUTE } from './door-limit.ts'
 import { eventsSchema, type EventSecrets } from './event-secrets.ts'
 import { isFeature, notAFeature, type AreaFeature } from './features.ts'
+import { filesSchema, type FilesSettings } from './files-settings.ts'
 
 export const DEFAULT_PORT = 4150
 /** Two weeks: longer than most holidays of an owner, and short enough that a wrong limit is not used for a quarter. */
@@ -64,6 +65,8 @@ export interface AreaSettings {
   forTests: boolean
   /** The new parts that are on here. */
   features: AreaFeature[]
+  /** Of the files with which runs begin. They count where the feature `files` is on. */
+  files: FilesSettings
   /** By role: one of the five of the Runtime, or a role that a package names. */
   roles: Record<string, RoleHolders>
 }
@@ -437,6 +440,7 @@ function schemas({ folder, env }: SettingsSource) {
       .refine((names) => new Set(names).size === names.length, 'has the same name twice')
       .nullish()
       .transform((v): AreaFeature[] => (v ?? []).toSorted()),
+    files: filesSchema,
     roles: z.record(z.string(), holders),
   }).superRefine(checkSwitches)
 

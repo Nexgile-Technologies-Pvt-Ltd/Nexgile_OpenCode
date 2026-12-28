@@ -50,22 +50,26 @@ const whoWords = (who: Who): string => {
   return `Needs ${needs}.${who.people ? ' Not with an access key.' : ''}`
 }
 
+/** What a route takes as bytes, in one piece or as they come. */
+const bytesOf = ({ file, pieces }: Route) => file ?? pieces
+
 function errorsOf(route: Route): HttpErrorCode[] {
-  const { who, params, query, body, file } = route
+  const { who, params, query, body } = route
   const codes: HttpErrorCode[] = []
   if (params || query || body) codes.push('bad_request')
   if (who.kind !== 'anyone') codes.push('not_signed_in')
   if (who.kind === 'roles' || who.kind === 'any_role') codes.push('forbidden', 'not_found')
   // the key of a worker or of an agent of another kit opens nothing else, and a session does nothing for another site
   if (who.kind === 'worker' || who.kind === 'outside_agent' || who.kind === 'signed_in') codes.push('forbidden')
-  if (body || file) codes.push('too_large', 'wrong_type')
+  if (body || bytesOf(route)) codes.push('too_large', 'wrong_type')
   return [...codes, ...(route.errors ?? []), 'internal', 'unavailable']
 }
 
 export function openApi(routes: readonly Route[]): JsonSchema {
   const paths: Record<string, Record<string, JsonSchema>> = {}
   for (const route of routes) {
-    const { id, method, path, who, summary, answer, body, file } = route
+    const { id, method, path, who, summary, answer, body } = route
+    const file = bytesOf(route)
     const names = path.split('/').filter((part) => part.startsWith(':')).map((part) => part.slice(1))
     const responses: Record<string, JsonSchema> = {}
     if (answer === null) responses['204'] = { description: 'Done' }

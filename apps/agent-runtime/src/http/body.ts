@@ -30,11 +30,56 @@ export async function readBody(request: Request, max: number, places: Places): P
   return new Uint8Array(Buffer.concat(chunks, size))
 }
 
-/** The bytes of a file that a route takes as they are. */
-export async function readFile(request: Request, { type, max }: { type: string | readonly string[]; max: number }, places: Places): Promise<Uint8Array> {
+function assertType(request: Request, type: string | readonly string[]): void {
   const types = [type].flat()
   if (!types.includes((request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase())) throw new HttpError('wrong_type', `Send the body as ${types.join(' or ')}.`)
+}
+
+/** The bytes of a file that a route takes as they are. */
+export async function readFile(request: Request, { type, max }: { type: string | readonly string[]; max: number }, places: Places): Promise<Uint8Array> {
+  assertType(request, type)
   return readBody(request, max, places)
+}
+
+/** A sender that is slower than this gives its place to somebody else until its next bytes are here. */
+const SLOW_MS = 1000
+
+/** The same, piece by piece. Whoever reads them sees an error when the connection ends before the last one. */
+export function readPieces(request: Request, { type, max }: { type: string; max: number }, places: Places): AsyncIterable<Uint8Array> {
+  // nothing has no type
+  if (request.body) assertType(request, type)
+  const tooLarge = () => new HttpError('too_large', `The request is larger than ${max} bytes.`)
+  if (Number(request.headers.get('content-length') ?? 0) > max) throw tooLarge()
+  const needsPlace = isLarge(request, max)
+  return {
+    async *[Symbol.asyncIterator]() {
+      const reader = request.body?.getReader()
+      if (!reader) return
+      let end: (() => void) | null = null
+      const giveBack = () => {
+        end?.()
+        end = null
+      }
+      places.push(giveBack)
+      try {
+        for (let size = 0; ; ) {
+          if (needsPlace) end ??= await coming.turn()
+          const slow = setTimeout(giveBack, SLOW_MS)
+          const piece = await reader.read().catch(() => {
+            throw new HttpError('bad_request', 'The connection ended before all bytes were here.', { reason: 'line_broken' })
+          }).finally(() => clearTimeout(slow))
+          if (piece.done) return
+          size += piece.value.byteLength
+          // the length can be missing or wrong
+          if (size > max) throw tooLarge()
+          yield piece.value
+        }
+      } finally {
+        giveBack()
+        await reader.cancel().catch(() => {})
+      }
+    },
+  }
 }
 
 export async function readJson(request: Request, max: number, places: Places): Promise<unknown> {

@@ -9,8 +9,10 @@ import { ROLES } from '@nexgile/agent-runtime/store'
 import { workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { addKey, addPerson, call, type TestCaller } from '../src/__tests__/callers.ts'
 import { activate, ordersIn } from '../src/__tests__/orders.ts'
+import { madeUpChannels } from '../src/__tests__/made-up-channels.ts'
 import { ROUTE_FIXTURES } from '../src/__tests__/route-fixtures.ts'
-import { createInstallation, type TestInstallation } from '../src/__tests__/test-program.ts'
+import { AREA_FEATURES } from '../src/features.ts'
+import { createInstallation, type TestInstallation, withFeatures } from '../src/__tests__/test-program.ts'
 import type { Program } from '../src/program.ts'
 import { ROUTES } from '../src/routes/index.ts'
 
@@ -23,15 +25,16 @@ let neighbour: TestCaller
 let neighbourKey: TestCaller
 
 beforeAll(async () => {
-  t = await createInstallation()
-  program = await t.start()
+  t = await createInstallation(withFeatures(...AREA_FEATURES))
+  program = await t.start({ channels: madeUpChannels() })
   mighty = await addPerson(program, 'mighty', { finance: [...ROLES] })
   neighbour = await addPerson(program, 'neighbour', { sales: [...ROLES] })
   neighbourKey = await addKey(program, 'sales', 'operator')
 }, 60_000)
 afterAll(() => t?.drop())
 
-const changing = ROUTES.filter(({ method }) => method !== 'GET')
+// a message of a chat program without a proof is refused as well, and counted for the operators: channels.integration.ts
+const changing = ROUTES.filter(({ method, id }) => method !== 'GET' && id !== 'channels.take')
 
 /**
  * What stands in the tables that a route can change. Two looks are the same when nobody has changed anything. Left out are tables that the

@@ -1,0 +1,313 @@
+/**
+ * Files that begin a run (FIL-1). A file comes in first, in parts, and gets a number. The Runtime looks into it, and only then a start can name it.
+ * docs/agents/files.md is the page.
+ *
+ * - Repeat: a part that is there already is not taken twice: whoever sends one again hears how much has arrived. A look is done once.
+ * - Restart: what has arrived stays. A look that nobody ended is done again 30 seconds later.
+ * - Loss of the line: the bytes that came through stay, and the sender goes on behind them.
+ */
+import { AtOnce } from '../clock/index.ts'
+import type { Clock } from '../contracts/index.ts'
+import { addAreaEvent, type RuntimeKeys } from '../record/index.ts'
+import {
+  addFile, addFilePart, addTrouble, type AreaActor, type AreaTx, dropFile, dropOldFiles, endFile, endLook, type FileFound, type FileGiver, type FileRow, getFile, getFiles, keepLook, letGoOfLook, settleTroubles, type Store, takeLook,
+} from '../store/index.ts'
+import { folderOfFile, forgetGoneFiles, forgetOne } from './gone.ts'
+import { FILE_ID, type FilePlace } from './in-input.ts'
+import { lookInto } from './look.ts'
+import { fileName } from './name.ts'
+import { FileLost, FileParts, newFileKey, PART_BYTES } from './parts.ts'
+import { type FileRules, MOST_OF_A_FILE, MOST_UNUSED } from './rules.ts'
+import { ScannerAway } from './viruses/index.ts'
+
+/** The words are part of the API, so they never change. */
+export type FileProblem =
+  | 'file_empty'
+  | 'file_too_large'
+  | 'file_name'
+  /** The sender has too many unused files here. */
+  | 'too_many_files'
+  /** Nobody gave this caller such a file, or its time is over. */
+  | 'file_unknown'
+  /** The bytes do not go on where the last ones ended. */
+  | 'other_place'
+  /** More bytes came than the sender said at the beginning. */
+  | 'more_than_said'
+  /** A run has begun with it. */
+  | 'file_used'
+
+export interface FileRefused {
+  kind: 'refused'
+  reason: FileProblem
+  message: string
+  /** How many bytes of the file are here. */
+  received?: number
+}
+
+export interface FilesOptions {
+  store: Store
+  keys: RuntimeKeys
+  clock: Pick<Clock, 'now'>
+  rulesOf(areaId: string): FileRules
+  /** A look that broke for a reason that is none of the file. */
+  onError(error: unknown, file: { areaId: string; id: string }): void
+}
+
+export interface NewComer {
+  areaId: string
+  by: FileGiver
+  name: string
+  /** What its sender says about it. It counts for nothing, and stands there until the Runtime has looked. */
+  type?: string
+  size: number
+  /** SHA-256 of the whole file, when the sender has it. Another file than that is refused. */
+  digest?: string
+}
+
+const LEASE_MS = 30_000
+const AGAIN_MS = 10_000
+/** Looks at the same moment. Each has two parts of a file in the memory, and what the program for viruses takes at once. */
+const looking = new AtOnce(4)
+
+export class Files {
+  private readonly parts: FileParts
+  /** The looks of this program. */
+  private readonly looks = new Map<string, Promise<void>>()
+  private readonly stopped = new AbortController()
+
+  constructor(private readonly options: FilesOptions) {
+    this.parts = new FileParts({ objects: options.store.objects, keys: options.keys })
+  }
+
+  /** Makes room for a file. Its bytes come with `receive`. */
+  async begin({ areaId, by, name: given, type, size, digest }: NewComer): Promise<{ kind: 'begun'; file: FileRow } | FileRefused> {
+    const { store, keys, clock } = this.options
+    if (size === 0) return refused('file_empty', 'This file is empty. Choose the file again.')
+    if (size > MOST_OF_A_FILE) return refused('file_too_large', `This file is larger than ${MOST_OF_A_FILE / 1024 / 1024} MB, and nothing takes such a file here.`)
+    const name = fileName(given)
+    if (name === null) return refused('file_name', 'This file has no name that can be saved. Rename it, and choose it again.')
+    const id = `file-${Bun.randomUUIDv7()}`
+    const at = clock.now()
+    const file = await store.inArea(areaId, async (tx) => {
+      const row = { id, name, type: safeType(type), size, digest: digest ?? null, givenBy: by, addedAt: at, dataKey: newFileKey(keys, areaId, id), until: this.until(areaId, at) }
+      return (await addFile(tx, row, MOST_UNUSED)) ? getFile(tx, id) : null
+    }, 'files.begin')
+    return file ? { kind: 'begun', file } : refused('too_many_files', `You have ${MOST_UNUSED.files} files here, or ${MOST_UNUSED.bytes / 1024 / 1024 / 1024} GB, that no run has begun with. Start the runs, or delete some of the files.`)
+  }
+
+  /**
+   * Takes the bytes that begin at `from`. When the line breaks, what came through is kept, and the error of `bytes` goes on to the caller.
+   * `isEnd`: the file ends here, whatever its sender said about its size.
+   */
+  async receive({ areaId, id, by, from, bytes, isEnd = false }: { areaId: string; id: string; by: FileGiver; from: number; bytes: AsyncIterable<Uint8Array>; isEnd?: boolean }): Promise<{ kind: 'received'; file: FileRow } | FileRefused> {
+    const { store, clock } = this.options
+    const found = await this.get(areaId, id, by)
+    if (found === null) return UNKNOWN
+    // the last part came through, and only the answer to it was lost
+    if (found.state !== 'coming') return from <= found.received ? { kind: 'received', file: found } : otherPlace(found)
+    if (from !== found.received) return otherPlace(found)
+    let file = found
+    let problem: FileRefused | null = null
+
+    const save = async (part: Uint8Array): Promise<boolean> => {
+      const written = await this.parts.write(areaId, file, file.received, part)
+      const next = await store.inArea(areaId, (tx) => addFilePart(tx, { id, from: file.received, part: written, until: this.until(areaId, clock.now()) }), 'files.part')
+      if (next) {
+        file = next
+        return true
+      }
+      // somebody else sends the same file, or it was deleted meanwhile. The part that no row names goes with the folder of the file
+      const now = await this.get(areaId, id, by)
+      problem = now === null ? UNKNOWN : otherPlace(now)
+      return false
+    }
+
+    let part = new Uint8Array(Math.min(PART_BYTES, file.size - file.received))
+    let filled = 0
+    try {
+      for await (let piece of bytes) {
+        while (piece.length > 0) {
+          if (part.length === 0) return refused('more_than_said', `More bytes came than the ${file.size} that were said at the beginning. Begin with a new file.`, file.received)
+          const taken = piece.subarray(0, part.length - filled)
+          part.set(taken, filled)
+          filled += taken.length
+          piece = piece.subarray(taken.length)
+          if (filled < part.length) continue
+          if (!(await save(part))) return problem!
+          part = new Uint8Array(Math.min(PART_BYTES, file.size - file.received))
+          filled = 0
+        }
+      }
+    } catch (error) {
+      if (filled > 0) await save(part.subarray(0, filled))
+      throw error
+    }
+    if (filled > 0 && !(await save(part.subarray(0, filled)))) return problem!
+    if (isEnd && file.state === 'coming') {
+      if (file.received === 0) {
+        await this.drop(areaId, id, by)
+        return refused('file_empty', 'This file is empty. Choose the file again.')
+      }
+      file = (await store.inArea(areaId, (tx) => endFile(tx, id), 'files.end')) ?? file
+    }
+    return { kind: 'received', file }
+  }
+
+  /** Only for who gave it. */
+  async get(areaId: string, id: string, by: FileGiver): Promise<FileRow | null> {
+    if (!FILE_ID.test(id)) return null
+    const file = await this.options.store.inArea(areaId, (tx) => getFile(tx, id), 'files.get')
+    return file && isOf(file, by) ? file : null
+  }
+
+  /** The same, after somebody has looked at it, or after `patienceMs`. */
+  async whenLookedAt(areaId: string, file: FileRow, patienceMs: number): Promise<FileRow> {
+    if (file.state !== 'waiting') return file
+    const look = this.look(areaId, file.id)
+    let timer: Timer | undefined
+    await Promise.race([look, new Promise((resolve) => (timer = setTimeout(resolve, patienceMs)))])
+    clearTimeout(timer)
+    return (await this.options.store.inArea(areaId, (tx) => getFile(tx, file.id), 'files.get')) ?? file
+  }
+
+  /** Those of `ids` that this one gave, each after a look, also those that a run has begun with. `patienceMs`: for all of them together. */
+  async whenAllLookedAt(areaId: string, ids: readonly string[], by: FileGiver, patienceMs: number): Promise<Map<string, FileRow>> {
+    const files = await this.of(areaId, ids, by)
+    return new Map(await Promise.all([...files].map(async ([id, file]) => [id, await this.whenLookedAt(areaId, file, patienceMs)] as const)))
+  }
+
+  async of(areaId: string, ids: readonly string[], by: FileGiver): Promise<Map<string, FileRow>> {
+    const wanted = [...new Set(ids)].filter((id) => FILE_ID.test(id))
+    if (wanted.length === 0) return new Map()
+    const files = await this.options.store.inArea(areaId, (tx) => getFiles(tx, wanted), 'files.get')
+    return new Map([...files].filter(([, file]) => isOf(file, by)))
+  }
+
+  /** Deletes a file that no run has begun with. */
+  async drop(areaId: string, id: string, by: FileGiver): Promise<{ kind: 'dropped' } | FileRefused> {
+    const file = await this.get(areaId, id, by)
+    if (file === null) return UNKNOWN
+    const { store } = this.options
+    if (!(await store.inArea(areaId, (tx) => dropFile(tx, id), 'files.drop'))) return refused('file_used', 'A run has begun with this file, so it belongs to its case now.')
+    await forgetOne(store, areaId, id)
+    return { kind: 'dropped' }
+  }
+
+  /**
+   * A look at a file that is whole in the memory, such as one that somebody gives with an answer. Nothing of it is kept here. Throws `ScannerAway`
+   * when the area names a program for viruses, and that gives no answer.
+   */
+  async lookAt(areaId: string, { id, name, bytes, by }: { id: string; name: string; bytes: Uint8Array; by: FileGiver }): Promise<FileFound> {
+    const { store, clock, rulesOf } = this.options
+    const { scanner } = rulesOf(areaId)
+    const end = await looking.turn()
+    try {
+      const places = { size: bytes.length, read: async (from: number, to: number) => bytes.subarray(from, to) }
+      const found = await lookInto({ id, name, said: null, places, bytes: async function* () { yield bytes } }, scanner, () => clock.now(), this.stopped.signal)
+      if (isVirus(found)) await store.inArea(areaId, (tx) => tellOfVirus(tx, clock, { id, by, scanner: scanner!.name }, found), 'files.look')
+      return found
+    } finally {
+      end()
+    }
+  }
+
+  /** The bytes, one part after the other. Throws `FileLost`. */
+  read(areaId: string, file: Pick<FileRow, 'id' | 'parts' | 'size' | 'dataKey'>, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
+    return this.parts.read(areaId, file, signal)
+  }
+
+  /** The whole file. Null: its bytes are lost. */
+  whole(areaId: string, file: Pick<FileRow, 'id' | 'parts' | 'size' | 'dataKey' | 'digest'>): Promise<Uint8Array | null> {
+    return this.parts.whole(areaId, file)
+  }
+
+  /** Deletes what nobody has used in its time, and the bytes of what is gone. How many. */
+  async cleanUp(areaId: string): Promise<number> {
+    const { store, clock } = this.options
+    await store.inArea(areaId, (tx) => dropOldFiles(tx, clock.now()), 'files.old')
+    return forgetGoneFiles(store, areaId)
+  }
+
+  async stop(): Promise<void> {
+    this.stopped.abort(new Error('The program stops.'))
+    await Promise.all(this.looks.values())
+  }
+
+  private until(areaId: string, at: Date): Date {
+    return new Date(at.getTime() + this.options.rulesOf(areaId).keepUnusedMs)
+  }
+
+  /** Resolves when the look is over, and also when it came to nothing: whoever asks for the file the next time begins it again. */
+  private look(areaId: string, id: string): Promise<void> {
+    const key = `${areaId} ${id}`
+    const going = this.looks.get(key)
+    if (going) return going
+    const look = this.lookOnce(areaId, id)
+      .catch((error: unknown) => {
+        if (!this.stopped.signal.aborted) this.options.onError(error, { areaId, id })
+      })
+      .finally(() => this.looks.delete(key))
+    this.looks.set(key, look)
+    return look
+  }
+
+  private async lookOnce(areaId: string, id: string): Promise<void> {
+    const end = await looking.turn()
+    try {
+      const { store, clock, rulesOf } = this.options
+      const lease = () => new Date(clock.now().getTime() + LEASE_MS)
+      const file = await store.inArea(areaId, (tx) => takeLook(tx, id, clock.now(), lease()), 'files.look')
+      if (file === null) return
+      const { scanner, whenAway } = rulesOf(areaId)
+      const lost = new AbortController()
+      const holding = setInterval(() => {
+        store.inArea(areaId, (tx) => keepLook(tx, id, lease()), 'files.look').then((isOurs) => isOurs || lost.abort(new Error('The file is gone.')), () => {})
+      }, AGAIN_MS)
+      try {
+        const signal = AbortSignal.any([this.stopped.signal, lost.signal])
+        const found = await lookInto({ id, name: file.name, said: file.digest, places: this.parts.readable(areaId, file), bytes: () => this.parts.read(areaId, file, signal) }, scanner, () => clock.now(), signal)
+        await store.inArea(areaId, async (tx) => {
+          const done = await endLook(tx, id, found)
+          if (scanner) await settleTroubles(tx, SCANNER_AWAY, [], clock.now())
+          if (done !== null && isVirus(found)) await tellOfVirus(tx, clock, { id, by: file.givenBy, scanner: scanner!.name }, found)
+        }, 'files.look')
+        if (found.state === 'refused') await store.objects.deleteUnder(folderOfFile(areaId, id))
+      } catch (error) {
+        if (error instanceof FileLost) await store.inArea(areaId, (tx) => endLook(tx, id, nothingSeen(file, 'lost', clock.now())), 'files.look')
+        else if (error instanceof ScannerAway) {
+          await store.inArea(areaId, async (tx) => {
+            if (whenAway === 'refuse') await endLook(tx, id, nothingSeen(file, 'not_looked_at', clock.now()))
+            else await letGoOfLook(tx, id)
+            await settleTroubles(tx, SCANNER_AWAY, [{ about: {}, message: `The program that looks for viruses (${scanner!.name}) gives no answer: ${error.message} ${whenAway === 'refuse' ? 'Files are refused until it does.' : 'Files wait until it does.'}` }], clock.now())
+          }, 'files.look')
+          if (whenAway === 'refuse') await store.objects.deleteUnder(folderOfFile(areaId, id))
+        } else {
+          await store.inArea(areaId, (tx) => letGoOfLook(tx, id), 'files.look')
+          throw error
+        }
+      } finally {
+        clearInterval(holding)
+      }
+    } finally {
+      end()
+    }
+  }
+}
+
+const SCANNER_AWAY = 'files.scanner_away'
+
+type Virus = Extract<FileFound, { state: 'refused' }>
+const isVirus = (found: FileFound): found is Virus => found.state === 'refused' && found.why === 'virus'
+/** The operators hear of it, and the record of the area says it. */
+async function tellOfVirus(tx: AreaTx, clock: Pick<Clock, 'now'>, { id, by, scanner }: { id: string; by: FileGiver; scanner: string }, { digest, finding, lookedBy }: Virus): Promise<void> {
+  await addTrouble(tx, { code: 'files.virus', about: { file: id }, message: `${scanner} found "${finding}" in a file that somebody handed in. No agent has seen it, and nobody can open it.`, at: clock.now() })
+  await addAreaEvent(tx, clock, { type: 'file.refused', v: 1, actor: actorOf(by), details: { file: id, why: 'virus', digest, found: finding, lookedBy } })
+}
+
+const refused = (reason: FileProblem, message: string, received?: number): FileRefused => ({ kind: 'refused', reason, message, ...(received !== undefined && { received }) })
+const UNKNOWN = refused('file_unknown', 'You gave no such file here, or its time is over.')
+const otherPlace = ({ received }: FileRow): FileRefused => refused('other_place', `${received} bytes of this file are here. Go on behind them.`, received)
+const isOf = ({ givenBy }: FileRow, by: FileGiver): boolean => givenBy.kind === by.kind && givenBy.id === by.id
+const actorOf = ({ kind, id }: FileGiver): AreaActor => (kind === 'person' ? { kind, id } : kind === 'api' ? { kind: 'access_key', id } : { kind: 'system' })
+const safeType = (type = ''): string => (/^[\w.+-]{1,100}\/[\w.+-]{1,100}$/.test(type) ? type.toLowerCase() : 'application/octet-stream')
+const nothingSeen = ({ type, digest }: FileRow, why: 'lost' | 'not_looked_at', at: Date) => ({ state: 'refused' as const, why, finding: null, digest, type, hasPassword: false, lookedBy: null, at })

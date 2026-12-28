@@ -8,10 +8,11 @@
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { activateRelease, addRunView, addTrouble, beginRecoveries, getActiveRelease, getRelease, listPeopleFor, markRecoveryTold, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
-import { addKey, addPerson } from './callers.ts'
+import { addKey, addPerson, type TestCaller } from './callers.ts'
 import { approvalOf, approvedPage, document, nameIn, sourceAnswer } from './approved-page.ts'
 import { changedSource, CONFIRMED } from './changed-source.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
+import { fileOfRun, handedIn } from './handed-in.ts'
 import { askApproval, askQuestion, letterGiven, unknownResult } from './inbox-things.ts'
 import { recordedRun } from './recorded-run.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
@@ -32,10 +33,11 @@ export interface RouteFixture {
   saysNo?: true | 'to_all'
   /** The call ends the session that it comes with. */
   endsSession?: true
-  /** `roles`: those of the caller in the area `finance`. */
-  request(program: Program, roles: readonly string[]): Promise<{ path: string; body?: unknown; headers?: Record<string, string> }>
+  /** `roles`: those of the caller in the area `finance`. `caller`: for what is only theirs, such as a file that they have handed in. Without one, it is somebody's. */
+  request(program: Program, roles: readonly string[], caller?: TestCaller): Promise<{ path: string; body?: unknown; headers?: Record<string, string> }>
 }
 
+const BYTES = new Blob(['Dear all'], { type: 'application/octet-stream' })
 const at = (path: string) => async () => ({ path })
 const lastDay = ({ runtime }: Program) => new Date(runtime.clock.now().getTime() + 30 * 86_400_000).toISOString().slice(0, 10)
 const EVERY_ROLE: readonly Role[] = ['builder', 'approver', 'operator', 'auditor', 'administrator']
@@ -354,8 +356,12 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'questions.get': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}` }) },
   'questions.answer': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}/answer`, body: { answer: { address: 'new' } } }) },
   'questions.add_file': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}/files?field=letter&name=letter.txt&type=text/plain`, body: new Blob(['Dear all'], { type: 'application/octet-stream' }) }) },
-  'files.get': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/files/${await letterGiven(program)}` }) },
-  'files.content': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/files/${await letterGiven(program)}/content` }) },
+  // others may hand in a file too when a start is open to a role of theirs, and whoever is asked something that names a file sees it: files.integration.ts, given-file.integration.ts
+  'files.begin': { who: 'any_role', status: 201, onlyFor: ['operator', 'builder'], saysNo: true, request: async () => ({ path: '/api/v1/areas/finance/files?name=letter.txt', body: BYTES }) },
+  'files.go_on': { who: 'any_role', status: 200, onlyFor: ['operator', 'builder'], saysNo: true, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller, null)).id}?from=0`, body: BYTES }) },
+  'files.drop': { who: 'any_role', status: 204, onlyFor: ['operator', 'builder'], saysNo: true, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller)).id}` }) },
+  'files.get': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${await fileOfRun(program)}` }) },
+  'files.content': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${await fileOfRun(program)}/content` }) },
   'worker.next': { who: 'worker', status: 200, request: async () => ({ path: '/api/v1/worker/next', body: { worker: 'w-1', connection: WORKER_CONNECTION, functions: [OFFERED], waitSeconds: 0 } }) },
   // a worker whose ticket nobody knows hears so in the answer: it goes on with its work
   'worker.alive': { who: 'worker', status: 200, request: async () => ({ path: '/api/v1/worker/calls/wkt_nothing/alive', body: {} }) },

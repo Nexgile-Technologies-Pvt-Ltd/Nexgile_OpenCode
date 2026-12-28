@@ -86,18 +86,27 @@ export function encrypt(key: Uint8Array, place: string, clear: Uint8Array): Uint
   const nonce = randomBytes(NONCE_BYTES)
   const cipher = createCipheriv('aes-256-gcm', key, nonce)
   cipher.setAAD(Buffer.from(place))
-  const encrypted = Buffer.concat([cipher.update(clear), cipher.final()])
-  return Buffer.concat([Buffer.from([FORM]), nonce, encrypted, cipher.getAuthTag()])
+  // only once more in the memory: parts of files are large, and there are many of them
+  const all = Buffer.allocUnsafeSlow(1 + NONCE_BYTES + clear.length + TAG_BYTES)
+  all[0] = FORM
+  all.set(nonce, 1)
+  all.set(cipher.update(clear), 1 + NONCE_BYTES)
+  cipher.final()
+  all.set(cipher.getAuthTag(), all.length - TAG_BYTES)
+  return all
 }
 
 export function decrypt(key: Uint8Array, place: string, bytes: Uint8Array): Uint8Array {
-  const all = Buffer.from(bytes)
+  const all = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   if (all.length < 1 + NONCE_BYTES + TAG_BYTES || all[0] !== FORM) throw new CannotDecrypt('These bytes are not in a form that this version can open')
   const decipher = createDecipheriv('aes-256-gcm', key, all.subarray(1, 1 + NONCE_BYTES))
   decipher.setAAD(Buffer.from(place))
   decipher.setAuthTag(all.subarray(all.length - TAG_BYTES))
   try {
-    return Buffer.concat([decipher.update(all.subarray(1 + NONCE_BYTES, all.length - TAG_BYTES)), decipher.final()])
+    const clear = decipher.update(all.subarray(1 + NONCE_BYTES, all.length - TAG_BYTES))
+    // it holds nothing with this cipher, and throws when somebody changed something
+    decipher.final()
+    return clear
   } catch {
     throw new CannotDecrypt('These bytes were changed, or belong to another place or another key')
   }

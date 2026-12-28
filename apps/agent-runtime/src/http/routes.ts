@@ -40,6 +40,8 @@ export interface RouteContext<Params = Record<string, string>, Query = unknown, 
   body: Body
   /** What was sent to a route with `file`. For every other route it is empty. */
   file: Uint8Array
+  /** The same for a route with `pieces`, as it comes in. */
+  pieces: AsyncIterable<Uint8Array>
 }
 
 export interface OwnAnswer {
@@ -78,6 +80,8 @@ export interface Route {
   maxBody?: number
   /** In place of `body`: the route takes the bytes of a file, of this type, or one of these, and no more than `max`. */
   file?: { type: string | readonly string[]; max: number }
+  /** In place of `file`: the route reads the bytes while they come in, so that a large file is never whole in the memory. */
+  pieces?: { type: string; max: number }
   /** What it answers as JSON; what the schema does not name is never sent. Null: nothing (204). `own`: the route makes the whole answer, which the text describes. */
   answer: z.ZodType | OwnAnswer | null
   /** Errors of its own, beside those that its parts bring. */
@@ -128,7 +132,7 @@ export function routeProblems(routes: readonly Route[]): string[] {
     shapes.set(shape, id)
     const inArea = /^\/api\/v1\/areas\/:area(?:\/|$)/.test(path)
     if (path.includes(':area') !== inArea) say('names its area in another place than /api/v1/areas/:area')
-    if (route.body && route.file) say('takes JSON and a file')
+    if ([route.body, route.file, route.pieces].filter(Boolean).length > 1) say('takes its body in two ways')
     if (route.anyText !== undefined && ((!route.body && !route.params) || route.anyText.trim() === '')) say('takes any text without a place for it or without a word about it')
     if (route.feature !== undefined && !AREA_FEATURES.includes(route.feature)) say(`belongs to "${route.feature}", which is no switch of an area`)
     if (route.feature !== undefined && !inArea) say('belongs to a switch of an area, but has no area in its path')

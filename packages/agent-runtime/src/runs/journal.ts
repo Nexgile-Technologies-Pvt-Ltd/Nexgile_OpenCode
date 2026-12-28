@@ -6,10 +6,11 @@
  * the run is over. A step that is done again after a stop of the process writes nothing new: what is there counts.
  */
 import { type Actor, type Clock, type Json, type JsonObject, type Problem, recordedProblem, type RunEvent, type RunScope } from '../contracts/index.ts'
+import { eventOfFile, fileIdsIn } from '../files/index.ts'
 import type { InnerRuns, Journal, RunEnding, RunResult, RunStart, StepEnding, StepName } from '../interpreter/index.ts'
 import type { StoredRunRecord } from '../record/index.ts'
 import {
-  type AreaTx, deleteEventWaits, deleteStoppedRuns, endStep, FINAL_RUN_STATES, getRun, getRunEvent, getStep, type HeldRun, holdRun, type Kept, listOpenSteps, madeSaveable, moveRun, moveStep, restsOfRun, type RunError, type RunState, settleRunState, startStep,
+  type AreaTx, deleteEventWaits, deleteStoppedRuns, endStep, FINAL_RUN_STATES, getRun, getRunEvent, getStep, type HeldRun, holdRun, type Kept, listFilesOfRuns, listOpenSteps, madeSaveable, moveRun, moveStep, restsOfRun, type RunError, type RunState, settleRunState, startStep,
   type Store,
 } from '../store/index.ts'
 
@@ -38,6 +39,12 @@ export class StoredJournal implements Journal {
     await this.write(scope, 'begin', async tx => {
       await moveRun(tx, scope.runId, { from: ['queued'], to: 'running', at: this.now() })
       await this.tell(tx, scope, 'run.started', actor, { type: 'run.started', v: 1, workflow, startedBy, input })
+      // most runs have none, and nobody asks the database for them
+      const ids = fileIdsIn(input)
+      const files = ids.length === 0 ? [] : await listFilesOfRuns(tx, [scope.runId])
+      for (const file of files.toSorted((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))) {
+        await this.tell(tx, scope, `file.given:${file.id}`, file.givenBy.kind === 'person' ? { kind: 'person', id: file.givenBy.id } : SYSTEM, eventOfFile(file))
+      }
     })
   }
 

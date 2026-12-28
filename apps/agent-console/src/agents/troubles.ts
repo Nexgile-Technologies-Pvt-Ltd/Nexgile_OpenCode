@@ -9,6 +9,8 @@ export const TROUBLES = [
   'area.recovering',
   'connection.refused',
   'event.refused',
+  'files.scanner_away',
+  'files.virus',
   'identity.ends_soon',
   'identity.shared_account',
   'identity.sponsor_gone',

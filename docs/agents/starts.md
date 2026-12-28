@@ -97,10 +97,15 @@ The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case
 | `release_revoked`, `release_unusable` | 409 | An operator has to look at the release |
 | `other_input` | 409 | Take a new `Idempotency-Key` |
 | `busy` | 503 | Send it again |
+| `files_wait` | 503 | Nobody has looked into [its files](files.md#what-a-start-says-about-its-files) yet. Send it again after the seconds in `Retry-After` |
 
 Each of `error.fields` has its way in the input as `field` (`customer.id`, `letters.0.text`), a sentence as `message`, and a word for programs as `code`: `missing`, `unknown_field`, `wrong_kind`, `not_an_option`, `too_small`, `too_large`, `too_short`, `too_long`, `not_possible` (it is written in a way that its format does not know) or `hidden` (the value was right, the area hides it, and the workflow cannot take the sign that stands there now).
 
 What a program sent wrong, in a request or in an event, is also in the [list of what an operator has to repair](runtime.md#what-an-operator-has-to-repair), as `start.refused` with the names of the fields and never a value. Equal refusals are one entry with a number.
+
+### With a file
+
+A field with `format: file` takes a file that came in before: hand it in, and name its number in the input. [Files](files.md) has the requests, what is refused and who looks for viruses.
 
 ## An event of another system
 

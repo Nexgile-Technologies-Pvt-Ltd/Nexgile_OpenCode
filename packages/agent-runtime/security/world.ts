@@ -134,7 +134,7 @@ export class World {
     const journal = new StoredJournal({ store, record, clock })
     this.services = {
       releases, record, journal, engine, clock, questions, approvals, stops, content, models, gateway,
-      rules: new StoredRulesInUse({ facts, releases, clock }), rights, budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }),
+      rules: new StoredRulesInUse({ facts, releases, clock }), rights, budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }),
       agents: {
         requestFor: (input) => agentRequests({ dollarsFor: dollarsFor(this.models) }).requestFor(input),
         budgetOf: (budget) => agentRequests({ dollarsFor: dollarsFor(this.models) }).budgetOf(budget),

@@ -35089,6 +35089,8 @@
   "studio.runtimes.trouble.area.recovering": "Actions wait after a restore",
   "studio.runtimes.trouble.connection.refused": "A business system refuses the sign-in of its connection",
   "studio.runtimes.trouble.event.refused": "An event was refused",
+  "studio.runtimes.trouble.files.scanner_away": "Nobody looks for viruses in files at the moment",
+  "studio.runtimes.trouble.files.virus": "A virus was found in a file",
   "studio.runtimes.trouble.identity.ends_soon": "The last day of an agent comes",
   "studio.runtimes.trouble.identity.shared_account": "Several agents use one account",
   "studio.runtimes.trouble.identity.sponsor_gone": "The person who answers for an agent is gone",

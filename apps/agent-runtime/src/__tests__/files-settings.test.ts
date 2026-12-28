@@ -1,0 +1,44 @@
+/** What an area says about the files that come in (docs/agents/files.md): how long they stay, and which program looks for viruses. */
+import { expect, test } from 'bun:test'
+import { rulesOf, USUAL_FILES } from '../files-settings.ts'
+import { parseSettings, SettingsError } from '../settings.ts'
+import { ENV, SOUND } from './sound-settings.ts'
+
+const read = (files: string) => parseSettings(SOUND.replace(/^( {4})timeZone: /m, `$1files: ${files}\n$1timeZone: `), { folder: '/tmp', env: ENV }).areas[0]!.files
+function problemOf(files: string): string {
+  try {
+    read(files)
+  } catch (err) {
+    if (err instanceof SettingsError) return err.problems.map(({ field, message }) => `${field.replace(/^areas\.[^.]+\./, '')} ${message}`).join('\n')
+    throw err
+  }
+  return ''
+}
+
+test('nobody looks for viruses unless the settings name who does, and a file that no run begins with stays for a day', () => {
+  expect(parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.files).toEqual(USUAL_FILES)
+  for (const nothing of ['{}', '', 'null', '{ viruses: null }', '{ keepUnusedHours: 24 }']) expect([nothing, read(nothing)]).toEqual([nothing, { keepUnusedHours: 24, viruses: null }])
+  expect(rulesOf(USUAL_FILES)).toEqual({ keepUnusedMs: 86_400_000, scanner: null, whenAway: 'wait' })
+})
+
+test('a program for viruses speaks as ClamAV does, or ICAP', () => {
+  const programs: Array<[string, string, string]> = [['clamd', 'tcp://clamav.example.com:3310', 'ClamAV'], ['clamd', 'tcp://[::1]:3310', 'ClamAV'], ['clamd', 'unix:///run/clamav/clamd.ctl', 'ClamAV'], ['icap', 'icap://scan.example.com:1344/avscan', 'ICAP'], ['icap', 'icaps://scan.example.com/avscan', 'ICAP']]
+  for (const [kind, address, name] of programs) {
+    const files = read(`{ viruses: { ${kind}: "${address}", whileAway: refuse }, keepUnusedHours: 1 }`)
+    expect(files).toEqual({ keepUnusedHours: 1, viruses: { kind: kind as 'clamd', address, whileAway: 'refuse' } })
+    expect(rulesOf(files)).toMatchObject({ keepUnusedMs: 3_600_000, whenAway: 'refuse', scanner: { name } })
+    // people read the name that the company has for it
+    expect(rulesOf(read(`{ viruses: { ${kind}: "${address}", name: " Virus check of IT " } }`)).scanner!.name).toBe('Virus check of IT')
+  }
+  // files wait for it, unless the settings say something else
+  expect(read('{ viruses: { clamd: "tcp://clamav.example.com:3310" } }').viruses?.whileAway).toBe('wait')
+})
+
+test('what is wrong is told with its field', () => {
+  expect(problemOf('{ viruses: { clamd: "clamav.example.com:3310" } }')).toBe('files.viruses.clamd is not an address such as tcp://clamav.example.com:3310 or unix:///run/clamav/clamd.ctl')
+  for (const address of ['http://scan.example.com/avscan', 'icap://scan.example.com', 'icap://user:word@scan.example.com/avscan', 'scan']) expect(problemOf(`{ viruses: { icap: "${address}" } }`)).toStartWith('files.viruses.icap is not an address such as icap://')
+  for (const both of ['{}', '{ clamd: "tcp://a.example.com:1", icap: "icap://a.example.com/b" }']) expect(problemOf(`{ viruses: ${both} }`)).toBe('files.viruses needs "clamd" or "icap", and not both')
+  expect(problemOf('{ viruses: { clamd: "tcp://a.example.com:1", whileAway: let_through } }')).toBe('files.viruses.whileAway is "wait" or "refuse"')
+  for (const hours of ['0', '721', '1.5', '"a day"']) expect(problemOf(`{ keepUnusedHours: ${hours} }`)).toStartWith('files.keepUnusedHours ')
+  expect(problemOf('{ viruse: null }')).toContain('viruse')
+})

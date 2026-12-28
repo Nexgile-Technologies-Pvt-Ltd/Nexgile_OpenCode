@@ -6,6 +6,9 @@ import type { Reader } from './others-data.ts'
 /** Who sees the values of the cases of an area, but for those of `others-data.ts`. An approver sees those of what they decide, in the inbox. */
 export const VALUES_FOR: readonly Role[] = ['operator', 'auditor']
 
+/** Who may use every start of the area. Others use those that are open to a role of theirs (`open_to`). */
+export const MAY_START = ['operator', 'builder'] as const
+
 /** The roles in the area, also those that only a package names. */
 export function rolesOf(caller: Caller, area: string): ReadonlySet<string> {
   if (caller.kind === 'person') return caller.areas.get(area) ?? new Set()

@@ -27,6 +27,7 @@ describe('the table of routes', () => {
     ['the same path twice', [line(), line({ id: 'things.other', path: '/api/v1/areas/:area/things' })], 'has the path of things.list'],
     ['any text without a place for it', [line({ anyText: 'The route deals with it' })], 'takes any text without a place for it or without a word about it'],
     ['any text without a reason', [line({ method: 'POST', body: z.object({}), anyText: ' ' })], 'takes any text without a place for it or without a word about it'],
+    ['a body in two ways', [line({ method: 'POST', body: z.object({}), pieces: { type: 'application/octet-stream', max: 1 } })], 'takes its body in two ways'],
     ['a path that is none', [line({ path: '/api/v1/areas/:area/Things/' })], 'its path /api/v1/areas/:area/Things/ is not like'],
   ]
   test.each(wrong)('finds %s', (_, routes, says) => {

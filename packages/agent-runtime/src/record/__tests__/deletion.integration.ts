@@ -4,6 +4,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RunScope } from '../../contracts/index.ts'
+import { Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
 import {
   addApproval,
@@ -25,6 +26,7 @@ import {
   getArea,
   getCase,
   getRun,
+  giveFilesToRun,
   hideValues,
   holdBudget,
   holdMemory,
@@ -101,6 +103,17 @@ async function end(scope: RunScope): Promise<void> {
 }
 const claimOf = (scope: RunScope, order = scope.runId) => ({ scope, requestKey: 'refund/1', actionId: 'book-refund', key: [ADA, order], input: { to: ADA, text: LONG }, keyIsSent: true, limits: [] })
 
+/** A file for a run to begin with. */
+async function handedIn(areaId: string, bytes: Uint8Array): Promise<string> {
+  const files = new Files({ store: w.t.store, keys: w.keys, clock: w.clock, rulesOf: () => USUAL_FILE_RULES, onError: (error) => expect(error).toBeNull() })
+  const giver = { kind: 'person', id: 'sam' } as const
+  const begun = await files.begin({ areaId, by: giver, name: `${ADA}.txt`, size: bytes.length })
+  if (begun.kind === 'refused') throw new Error(begun.message)
+  const received = await files.receive({ areaId, id: begun.file.id, by: giver, from: 0, bytes: (async function* () { yield bytes })() })
+  if (received.kind === 'refused') throw new Error(received.message)
+  return (await files.whenLookedAt(areaId, received.file, 10_000)).id
+}
+
 /** A run that is over, with something in every table that holds what a run did. */
 async function fullRun(): Promise<RunScope> {
   const { store } = w.t
@@ -125,12 +138,14 @@ async function fullRun(): Promise<RunScope> {
 
   const file = new TextEncoder().encode(`a letter of ${ADA}`)
   await store.objects.put(`${areaId}/runs/${runId}/${sha256(file)}`, file)
+  const began = await handedIn(areaId, file)
   const letter = await store.keep(areaId, `runs/${runId}`, { mail: LONG })
   const times: InboxTimes = { askedAt: at, remindAt: at, deadlineAt: at, remindStandInAt: null, endsAt: at, lastStep: null, standInAskedAt: null }
   await store.inArea(areaId, async (tx) => {
     await putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at })
     await keepTriggerEvent(tx, { id: `event-${runId}`, triggerId: 'form', key: `mail of ${ADA} ${runId}`, digest: 'd', at })
     await endTriggerEvent(tx, `event-${runId}`, { runId, at })
+    await giveFilesToRun(tx, [{ id: began, field: 'letter' }], { runId, caseId })
     await addStart(tx, { runId, triggerId: 'form', forPerson: 'sam', accessKey: 'key-1', content: { found: [{ kind: 'email', rule: 'hide', count: 1, paths: ['/mail'] }] }, at, waits: false })
     await putRight(tx, caseId, 'invoice', { runId, step: 'read', agentId: 'reader', givenTo: 'clerk', givenStep: 'read/clerk/1' }, at)
     await holdBudget(tx, { runId, key: 'case' }, at)
@@ -184,6 +199,7 @@ const TABLES: Record<string, string> = {
   starts: 'x.run_id = $run',
   record_list_runs: 'x.run_id = $run',
   question_files: 'x.question_id in (select id from questions where run_id = $run)',
+  files: 'x.run_id = $run',
   access_questions: 'x.question_id in (select id from questions where run_id = $run)',
   recovery_questions: 'x.question_id in (select id from questions where run_id = $run)',
   decisions: 'x.approval_id in (select id from approvals where run_id = $run) or x.question_id in (select id from questions where run_id = $run)',
@@ -323,12 +339,14 @@ describe('the personal data of a case', () => {
     expect(JSON.parse(rows.runs![0]!)).toMatchObject({ subject: null, search_subject: null })
     expect(rows.hidden_values).toEqual([])
     expect(rows.question_files).toEqual([])
+    expect(rows.files).toEqual([])
     expect(rows.worker_calls).toEqual([])
     expect(rows.agent_memory_entries).toEqual([])
     expect(rows.run_tags).toEqual([])
     const files = await filesWith('Ada')
     expect(files.filter((file) => file.includes(scope.runId))).toEqual([])
     expect(await readdir(join(w.t.folder, 'finance', 'runs'))).toEqual([other.runId])
+    expect(await readdir(join(w.t.folder, 'finance', 'files'))).toHaveLength(1)
     expect(forgotten).toEqual([scope.runId])
     // who decided, what and when is still there
     expect(JSON.parse(rows.decisions![0]!)).toMatchObject({ person_id: 'sam', answer: 'no', reason: '[deleted]', role: 'operator' })
@@ -362,7 +380,7 @@ describe('the personal data of a case', () => {
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'worker_calls', 'agent_memory_entries', 'run_tags'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'worker_calls', 'agent_memory_entries', 'run_tags'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>
@@ -480,7 +498,7 @@ describe('the personal data of a case', () => {
 
     // the engine has not left the run yet: it waits, and the others go on
     const other = await fullRun()
-    await deletePersonalData({ ...options, store: broken, engine: { forget: async () => false } }, 'finance', other.caseId, by)
+    await deletePersonalData({ ...options, engine: { forget: async () => false } }, 'finance', other.caseId, by)
     expect(await store.inArea('finance', (tx) => listCleanUps(tx))).toHaveLength(2)
     isBroken = false
     expect(await cleanUp({ ...options, store: broken, engine: { forget: async (runId) => runId === scope.runId } }, 'finance')).toBe(1)

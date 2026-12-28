@@ -1,7 +1,10 @@
 /** Questions to a person on a real PostgreSQL (GTW-4): the `ask` step, what an approver asks back, and files in an answer. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Json, Question, QuestionRequest } from '../../contracts/index.ts'
-import { COLLECT_MS, FORM_LIMITS, InboxClockwork, type Mail, type Mailer, MOST_ASKED_BACK } from '../index.ts'
+import { Files, scannerAt, USUAL_FILE_RULES } from '../../files/index.ts'
+import { TEST_VIRUS, testClamd, type TestScanner } from '../../files/testing/index.ts'
+import { listTroubles } from '../../store/index.ts'
+import { COLLECT_MS, FORM_LIMITS, InboxClockwork, type Mail, type Mailer, MOST_ASKED_BACK, PostgresQuestions } from '../index.ts'
 import { HOUR, peopleWorld, reasonQuestion, refundRequest, type PeopleWorld } from './world.ts'
 
 let w: PeopleWorld
@@ -145,6 +148,48 @@ describe('a file in an answer', () => {
   test('a strange type is kept as bytes that nobody opens', async () => {
     const a = await asked()
     expect(await addFile(a.id, new Uint8Array(1), { type: 'text/html; charset="x"' })).toMatchObject({ file: { type: 'application/octet-stream' } })
+  })
+})
+
+describe('a file in an answer, in an area that looks into its files', () => {
+  const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52])
+  const PROGRAM = Uint8Array.from([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0])
+  let scanner: TestScanner
+  let looking: PostgresQuestions
+  beforeAll(async () => {
+    scanner = await testClamd()
+    const files = new Files({ store: w.t.store, keys: { current: 'k', keys: new Map([['k', new Uint8Array(32)]]) }, clock: w.clock, onError: (error) => { throw error }, rulesOf: () => ({ ...USUAL_FILE_RULES, scanner: scannerAt('clamd', scanner.address) }) })
+    looking = new PostgresQuestions({ ...w.deps, looksIntoFiles: (areaId) => (areaId === 'finance' ? ({ person, ...file }) => files.lookAt(areaId, { ...file, by: { kind: 'person', id: person } }) : null) })
+  })
+  afterAll(() => scanner?.close())
+  const add = async (bytes: Uint8Array, change: Partial<{ name: string; type: string }> = {}, details: QuestionRequest['details'] = { photo: { types: ['image/*'] } }) => {
+    const a = await asked({ details })
+    const added = await looking.addFile({ ...area, questionId: a.id, person: 'sam', field: 'photo', name: 'box.png', type: 'image/png', bytes, ...change })
+    return { added, code: codeOf(added), rows: [...(await w.sql`select type from question_files where question_id = ${a.id}`)], /** How many files lie in the store. */ kept: await w.t.store.objects.deleteUnder(`finance/runs/${a.runId}/`) }
+  }
+
+  test('its kind comes from its content, not from its name and not from what the browser says', async () => {
+    expect(await add(PNG, { name: 'box', type: 'application/x-made-up' })).toMatchObject({ code: 'taken', rows: [{ type: 'image/png' }], kept: 1 })
+    // a letter that is called a photo
+    expect(await add(new TextEncoder().encode('Dear Ada Example'), { name: 'box.png' })).toMatchObject({ code: 'file_kind', rows: [], kept: 0 })
+    // without a list of kinds everything is taken but what is dangerous
+    expect(await add(new TextEncoder().encode('Dear Ada Example'), { name: 'box.png' }, {})).toMatchObject({ code: 'taken', rows: [{ type: 'text/plain' }] })
+    expect(await add(PROGRAM, {}, {})).toMatchObject({ code: 'file_kind', rows: [], kept: 0 })
+  })
+
+  test('with a virus it is refused, nothing of it is kept, and the operators hear of it', async () => {
+    const bytes = Buffer.concat([PNG, TEST_VIRUS])
+    const { code, rows, kept, added } = await add(bytes)
+    expect({ code, rows, kept }).toEqual({ code: 'file_refused', rows: [], kept: 0 })
+    expect(JSON.stringify(added)).toContain('virus')
+    expect(await w.t.store.inArea('finance', tx => listTroubles(tx))).toContainEqual(expect.objectContaining({ code: 'files.virus' }))
+  })
+
+  test('while the program for viruses is away no file is taken, and afterwards it is', async () => {
+    scanner.says = 'stream: the list of viruses is missing ERROR\0'
+    expect(await add(PNG)).toMatchObject({ code: 'file_not_looked_at', rows: [], kept: 0 })
+    scanner.says = null
+    expect(await add(PNG)).toMatchObject({ code: 'taken' })
   })
 })
 

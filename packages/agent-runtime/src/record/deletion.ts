@@ -9,6 +9,7 @@
  */
 
 import type { Clock } from '../contracts/index.ts'
+import { forgetGoneFiles } from '../files/gone.ts'
 import { forgottenKeys } from '../ledger/forgotten.ts'
 import {
   type AreaActor,
@@ -161,7 +162,7 @@ export async function cleanUp({ store, clock, engine }: Pick<DeletionOptions, 's
   let count = 0
   for (let after = ''; ; ) {
     const due = await store.inArea(areaId, (tx) => listCleanUps(tx, { after }), 'record.clean-up')
-    if (due.length === 0) return count
+    if (due.length === 0) break
     for (const { runId, what } of due) {
       after = runId
       if (!(await engine.forget(runId))) continue
@@ -170,4 +171,6 @@ export async function cleanUp({ store, clock, engine }: Pick<DeletionOptions, 's
       if (await store.inArea(areaId, (tx) => endCleanUp(tx, runId, what), 'record.clean-up')) count++
     }
   }
+  await forgetGoneFiles(store, areaId)
+  return count
 }

@@ -3,7 +3,7 @@
  * one transaction of the area: they are there together or not at all.
  */
 import type { Actor, ContentChecks, DurableEngine, RunEvent, RunScope } from '../contracts/index.ts'
-import type { AreaTx, Store } from '../store/index.ts'
+import type { AreaTx, FileFound, Store } from '../store/index.ts'
 
 /** `StoredRunRecord` inside the transaction of the caller (RTM-8). When it rejects, nothing of the transaction holds. */
 export interface RecordInTx {
@@ -15,6 +15,9 @@ export interface PeopleLog {
   warn(event: string, details: Record<string, string | number | null>): void
 }
 
+/** Throws `ScannerAway` while nobody can look for viruses. */
+export type FileLook = (file: { id: string; name: string; bytes: Uint8Array; person: string }) => Promise<FileFound>
+
 export interface PeopleDeps {
   store: Store
   record: RecordInTx
@@ -23,6 +26,8 @@ export interface PeopleDeps {
   /** What a person answers is looked at before it is kept. */
   content: Pick<ContentChecks, 'check'>
   log: PeopleLog
+  /** Who looks into the files of an area before they are taken as an answer (FIL-1). Null: nobody does, and what the browser says about a file counts, as it did before. */
+  looksIntoFiles?(areaId: string): FileLook | null
 }
 
 /** The role of those who are told when nobody can decide. */

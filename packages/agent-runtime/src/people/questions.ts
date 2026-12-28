@@ -2,9 +2,11 @@
  * Questions to a person (GTW-4): the `ask` step, and what an approver asks back. The first answer that fits the form counts, and becomes the
  * output of the step.
  */
+import { takesType } from '@nexgile/agent-spec/file-kinds'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import type { Json, JsonObject, Question, QuestionRequest, Questions } from '../contracts/index.ts'
+import { fileName, ScannerAway, whyRefused } from '../files/index.ts'
 import {
   addDecision, addNotices, addQuestion, addQuestionFile, getQuestion, listQuestionFiles, listSameQuestions, lockInboxOfRun, sha256,
   type AreaTx, type PersonInArea, type QuestionFile, type QuestionRow,
@@ -141,27 +143,44 @@ export class PostgresQuestions implements Questions {
     const question = await this.deps.store.inArea(areaId, tx => getQuestion(tx, { id: questionId }), 'questions.get')
     if (question === null) return NOT_FOUND
     const { form, details = {} } = await askedIn(this.deps, areaId, question)
-    const look = async (tx: AreaTx, hold: 'no' | 'wait') => {
+    const lookInto = this.deps.looksIntoFiles?.(areaId) ?? null
+    /** `type` null: nobody has said yet what it is. */
+    const look = async (tx: AreaTx, hold: 'no' | 'wait', type: string | null) => {
       const row = (await getQuestion(tx, { id: questionId }, hold))!
       const may = await this.mayAnswer(tx, row, input.person)
       if (!may.may) return refused(may.why, MAY_NOT[may.why])
       if (row.state !== 'open') return { kind: 'late' as const }
       if (!isFileField(form as unknown as ObjectData, input.field)) return refused('unknown_field', 'The question has no such field for a file.')
       const { maxBytes, ...kinds } = detailsOf(details, input.field)
-      if (!takesKind(kinds, input.type)) return refused('file_kind', `This question does not take such a file, only ${kinds.types!.join(', ')}.`)
+      if (type !== null && !(lookInto ? takesType(kinds.types, type) : takesKind(kinds, type))) {
+        return refused('file_kind', kinds.types ? `This question does not take such a file, only ${kinds.types.join(', ')}.` : 'This file holds a program, and none is taken here.')
+      }
       if (maxBytes !== undefined && input.bytes.length > maxBytes) return refused('file_too_large', `This file is larger than ${maxBytes} bytes.`)
       return { kind: 'open' as const, row }
     }
     // Before the bytes are kept, and once more when they are: nobody without a right fills the store, and no row is about a closed question
-    const first = await this.deps.store.inArea(areaId, tx => look(tx, 'no'), 'questions.file')
+    const first = await this.deps.store.inArea(areaId, tx => look(tx, 'no', lookInto ? null : input.type), 'questions.file')
     if (first.kind !== 'open') return first
+    const id = `file-${Bun.randomUUIDv7()}`
+    let { type } = input
+    if (lookInto) {
+      const found = await lookInto({ id, name, bytes: input.bytes, person: input.person }).catch((error: unknown) => {
+        if (error instanceof ScannerAway) return null
+        throw error
+      })
+      if (found === null) return refused('file_not_looked_at', 'Nobody can look for viruses in this file at the moment, and none is taken without. Choose it again in a few minutes.')
+      if (found.state === 'refused') return refused('file_refused', whyRefused(found))
+      type = found.type
+      const second = await this.deps.store.inArea(areaId, tx => look(tx, 'no', type), 'questions.file')
+      if (second.kind !== 'open') return second
+    }
     const digest = sha256(input.bytes)
     await this.deps.store.objects.put(`${areaId}/runs/${first.row.runId}/${digest}`, input.bytes)
     return await this.deps.store.inArea(areaId, async tx => {
-      const now = await look(tx, 'wait')
+      const now = await look(tx, 'wait', type)
       if (now.kind !== 'open') return now
       const file: QuestionFile = {
-        id: `file-${Bun.randomUUIDv7()}`, questionId, personId: input.person, field: input.field, name, type: /^[\w.+-]+\/[\w.+-]+$/.test(input.type) ? input.type.toLowerCase() : 'application/octet-stream',
+        id, questionId, personId: input.person, field: input.field, name, type: /^[\w.+-]+\/[\w.+-]+$/.test(type) ? type.toLowerCase() : 'application/octet-stream',
         digest, size: input.bytes.length, addedAt: this.deps.clock.now(),
       }
       await addQuestionFile(tx, file)
@@ -177,12 +196,6 @@ export class PostgresQuestions implements Questions {
     if (may.may) return { may: true, role: may.role, person }
     return { may: false, why: may.why === 'not_yet' ? 'not_yet' : 'not_asked' }
   }
-}
-
-/** The last part of a path, without what a file system or a header would read as something else. */
-function fileName(given: string): string | null {
-  const name = given.split(/[/\\]/).at(-1)!.replace(/[\u0000-\u001f\u007f"]/g, '').trim()
-  return name === '' || name === '.' || name === '..' ? null : [...name].slice(0, FORM_LIMITS.fileName).join('')
 }
 
 const NOT_TAKEN = 'The rules of this area do not take what stands here, such as the number of a card.'

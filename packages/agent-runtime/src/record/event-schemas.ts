@@ -80,6 +80,20 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       input: personal(json),
     }),
   },
+  'file.given': {
+    1: z.strictObject({
+      type: z.literal('file.given'),
+      v: v1,
+      file: name,
+      field: name,
+      name: personal(words),
+      mediaType: name,
+      size: count,
+      // whoever has the file finds the case by it
+      digest: personal(name),
+      lookedBy: name.nullable(),
+    }),
+  },
   'step.started': { 1: z.strictObject({ type: z.literal('step.started'), v: v1, step: name, kind: name }) },
   'step.finished': {
     1: z.strictObject({

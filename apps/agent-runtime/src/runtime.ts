@@ -22,6 +22,7 @@ import type { EventDoor, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioLink } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange } from '@nexgile/agent-runtime/workers'
+import type { FileDesk } from './files-part.ts'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
 import type { Part } from './parts.ts'
@@ -77,6 +78,8 @@ export interface Runtime {
   readonly network: Network
   /** The models that the settings give each area. */
   readonly models: ModelClient
+  /** What people and programs hand in to begin a run with. */
+  readonly files: FileDesk
   /** The only way in which a run begins, unless a step of another run starts it. */
   readonly starts: Starts
   /** Where events of other systems show who sent them, and start runs. */

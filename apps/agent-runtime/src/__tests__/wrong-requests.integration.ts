@@ -89,8 +89,9 @@ beforeAll(async () => {
 })
 afterAll(() => t?.drop())
 
-async function send({ path, body, raw, headers }: Wrong | Good & { raw?: undefined }, { method, file }: Route, caller: TestCaller): Promise<{ status: number; text: string; ms: number }> {
+async function send({ path, body, raw, headers }: Wrong | Good & { raw?: undefined }, { method, file: whole, pieces }: Route, caller: TestCaller): Promise<{ status: number; text: string; ms: number }> {
   const began = performance.now()
+  const file = whole ?? pieces
   const type = raw !== undefined || (body !== undefined && !file) ? 'application/json' : [file?.type].flat()[0]
   const sent = raw ?? (body === undefined || body instanceof Blob ? body : body instanceof Uint8Array ? Uint8Array.from(body) : JSON.stringify(body))
   const response = await fetch(`${program.url}${path}`, { method, headers: { ...caller.headers, ...(type === undefined || method === 'GET' ? {} : { 'content-type': type }), ...headers }, body: sent, redirect: 'manual' })
@@ -110,7 +111,7 @@ describe('a wrong request', () => {
   test.each(ROUTES.filter(({ id }) => id !== 'sign_in.end').map((route) => [route.id, route] as const))('to %s', async (id, route) => {
     const fixture = ROUTE_FIXTURES[id]!
     const caller = fixture.who === 'anyone' || fixture.who === 'worker' || fixture.who === 'outside_agent' ? people[fixture.who] : people.person
-    const good = await fixture.request(program, ['approver'])
+    const good = await fixture.request(program, ['approver'], caller)
     const all = [...wrongRequests(route, good)]
     const bad: string[] = []
     /** Sends them, a few at the same time, and gives those that were refused for what they are. */

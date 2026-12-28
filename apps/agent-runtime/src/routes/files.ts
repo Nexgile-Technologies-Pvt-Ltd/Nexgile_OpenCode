@@ -1,0 +1,176 @@
+/** Files (FIL-1): what people and programs hand in to begin a run with, and every file of a case, to be seen and saved. docs/agents/files.md is the page. */
+import { FileLost, type FileProblem, type FileRefused, MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
+import { type FileGiver, type FileRow, loadFile } from '@nexgile/agent-runtime/store'
+import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
+import { z } from 'zod'
+import type { Caller } from '../http/caller.ts'
+import { HttpError, type HttpErrorCode } from '../http/errors.ts'
+import { Id } from '../http/fields.ts'
+import { route, type RouteContext } from '../http/routes.ts'
+import { type Found, GivenFile, givenFile, savedAs, viewOfFile } from '../inbox/given-file.ts'
+import { MAY_START, rolesOf, seesAllRuns } from '../runs/may-see.ts'
+import type { Runtime } from '../runtime.ts'
+
+const FILES = '/api/v1/areas/:area/files'
+const FilePath = z.object({ area: z.string(), file: Id })
+const BYTES = { type: 'application/octet-stream', max: MOST_OF_A_FILE }
+/** The answer to the last bytes of a file waits so long for the look into it, so that most senders do not have to ask again. */
+const PATIENCE_MS = 10_000
+
+const CODES: Record<FileProblem, HttpErrorCode> = {
+  file_empty: 'bad_request',
+  file_too_large: 'too_large',
+  file_name: 'bad_request',
+  too_many_files: 'too_many',
+  file_unknown: 'not_found',
+  other_place: 'conflict',
+  more_than_said: 'bad_request',
+  file_used: 'conflict',
+}
+export const refusedFile = ({ reason, message }: FileRefused): HttpError => new HttpError(CODES[reason], message, { reason })
+
+/** Who hands in a file, if they may start anything here at all. A file that nobody could begin a run with would only lie there. */
+export async function giverOf(runtime: Runtime, caller: Caller, area: string): Promise<FileGiver> {
+  const roles = rolesOf(caller, area)
+  if (caller.kind === 'nobody') throw new HttpError('not_signed_in', 'Sign in first, or send an access key.')
+  const may = MAY_START.some((role) => roles.has(role)) || (caller.kind === 'person' && (await runtime.store.inArea(area, (tx) => hasOpenStart(tx, roles), 'files.giver')))
+  // somebody with a role of a package alone does not hear what else there is in the area
+  if (!may && !seesAllRuns(caller, area)) throw new HttpError('not_found', 'There is no start here that is open to you.')
+  if (!may) throw new HttpError('forbidden', `This needs the role ${MAY_START.join(' or ')} in this area.`)
+  return { kind: caller.kind === 'person' ? 'person' : 'api', id: caller.id }
+}
+
+type Context = Pick<RouteContext<unknown>, 'runtime' | 'area' | 'caller'>
+
+async function fileOf({ runtime, area, caller }: Context, id: string): Promise<Found> {
+  const found = await givenFile(runtime, area, caller, id)
+  if (!found) throw new HttpError('not_found', 'This does not exist here, or it is not for you.')
+  return found
+}
+
+/** What became of the bytes that were sent. The last ones bring somebody to look into the file. */
+async function afterBytes({ runtime, area, pieces }: Context & { pieces: AsyncIterable<Uint8Array> }, by: FileGiver, id: string, from: number) {
+  const result = await runtime.files.receive({ areaId: area, id, by, from, bytes: pieces })
+  if (result.kind === 'refused') throw refusedFile(result)
+  return viewOfFile(runtime, area, { kind: 'start', file: await runtime.files.whenLookedAt(area, result.file, PATIENCE_MS) })
+}
+
+export const fileRoutes = [
+  route({
+    id: 'files.begin',
+    method: 'POST',
+    path: FILES,
+    who: { kind: 'any_role' },
+    feature: 'files',
+    summary: 'Takes in a file with which a run will begin, or its first bytes. The answer has its number, which the input of the start names, and says how much is here. Send no bytes at first to be able to go on after a break. For an operator, a builder, and who has a role that a start is open to.',
+    query: z.object({
+      name: z.string().min(1).max(1000),
+      /** Of the whole file, in bytes. Left out: the file is what comes with this request. */
+      size: z.coerce.number().int().min(0).optional(),
+      /** SHA-256 of the whole file, in hexadecimal. When something else arrives, the file is refused. */
+      digest: z.string().regex(/^[0-9a-fA-F]{64}$/, 'is not a SHA-256 in hexadecimal: 64 signs').transform((v) => v.toLowerCase()).optional(),
+      /** What the sender thinks it is. The Runtime looks for itself. */
+      type: z.string().max(200).optional(),
+    }),
+    pieces: BYTES,
+    answer: GivenFile,
+    status: 201,
+    errors: ['too_many'],
+    async handle(ctx) {
+      const { runtime, area, caller, request, query } = ctx
+      const by = await giverOf(runtime, caller, area)
+      const length = request.headers.get('content-length')
+      const size = query.size ?? (length === null ? null : Number(length))
+      if (size === null) throw new HttpError('bad_request', 'The query of the request is wrong: size: is missing, and the request does not say how long it is.', { fields: [{ field: 'size', message: 'is missing, and the request does not say how long it is' }] })
+      const begun = await runtime.files.begin({ areaId: area, by, ...query, size })
+      if (begun.kind === 'refused') throw refusedFile(begun)
+      return afterBytes(ctx, by, begun.file.id, 0)
+    },
+  }),
+  route({
+    id: 'files.go_on',
+    method: 'PATCH',
+    path: `${FILES}/:file`,
+    who: { kind: 'any_role' },
+    feature: 'files',
+    summary: 'Takes the next bytes of a file, which begin where the last ones ended (`received`). After a break, files.get says how much has arrived. The answer to the last ones says what a look into the file has found.',
+    params: FilePath,
+    query: z.object({ /** The place in the file at which these bytes begin. */ from: z.coerce.number().int().min(0) }),
+    pieces: BYTES,
+    answer: GivenFile,
+    errors: ['conflict'],
+    handle: async (ctx) => afterBytes(ctx, await giverOf(ctx.runtime, ctx.caller, ctx.area), ctx.params.file, ctx.query.from),
+  }),
+  route({
+    id: 'files.drop',
+    method: 'DELETE',
+    path: `${FILES}/:file`,
+    who: { kind: 'any_role' },
+    feature: 'files',
+    summary: 'Deletes a file that the caller has handed in and that no run has begun with.',
+    params: FilePath,
+    answer: null,
+    errors: ['conflict'],
+    async handle({ runtime, area, caller, params }) {
+      const result = await runtime.files.drop(area, params.file, await giverOf(runtime, caller, area))
+      if (result.kind === 'refused') throw refusedFile(result)
+    },
+  }),
+  route({
+    id: 'files.get',
+    method: 'GET',
+    path: `${FILES}/:file`,
+    who: { kind: 'any_role' },
+    summary: 'What a file is, and how much of it is here: one with which a run began or will begin, or one that a person gave with an answer. For whoever sees the input or the answer, or decides or answers something that names the file. Before that, for whoever handed it in.',
+    params: FilePath,
+    answer: GivenFile,
+    async handle(ctx) {
+      const { runtime, area } = ctx
+      const found = await fileOf(ctx, ctx.params.file)
+      // whoever asks for a file that waits brings somebody to look into it, also after a stop of the program
+      return viewOfFile(runtime, area, found.kind === 'start' ? { kind: 'start', file: await runtime.files.whenLookedAt(area, found.file, PATIENCE_MS) } : found)
+    },
+  }),
+  route({
+    id: 'files.content',
+    method: 'GET',
+    path: `${FILES}/:file/content`,
+    who: { kind: 'any_role' },
+    summary: 'The file itself, to be saved. It is as it was given, and its name says nothing about what is in it. `lookedBy` of files.get says whether somebody has looked for viruses.',
+    params: FilePath,
+    answer: { own: 'The bytes of the file, as `application/octet-stream` with its name' },
+    errors: ['conflict'],
+    async handle(ctx) {
+      const found = await fileOf(ctx, ctx.params.file)
+      const { name } = found.file
+      const body = found.kind === 'start' ? await contentOf(ctx, found.file) : await loadFile(ctx.runtime.store.objects, ctx.area, found.file)
+      if (body === null) {
+        ctx.runtime.log.error('given_file_lost', { area: ctx.area, run: found.file.runId, file: found.file.id })
+        throw new HttpError('not_found', 'This file is not there any more as it was given. Whoever runs the Runtime can look for it in the backup of its object store.', { reason: 'file_lost' })
+      }
+      return new Response(body as Uint8Array<ArrayBuffer> | ReadableStream, { headers: savedAs(name) })
+    },
+  }),
+]
+
+/** The bytes as they are read. Null: they are lost. When a later part is lost, the connection breaks, so that nobody takes the beginning for the whole. */
+async function contentOf({ runtime, area }: Context, file: FileRow): Promise<ReadableStream<Uint8Array> | null> {
+  // before somebody has looked into it, it goes to nobody, also not back
+  if (file.state !== 'ready') throw new HttpError('conflict', 'Nobody has looked into this file yet, or it was refused. Nobody gets it.', { reason: 'file_not_ready' })
+  const parts = runtime.files.read(area, file)
+  let next: IteratorResult<Uint8Array>
+  try {
+    next = await parts.next()
+  } catch (err) {
+    if (err instanceof FileLost) return null
+    throw err
+  }
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (next.done) return controller.close()
+      controller.enqueue(next.value)
+      next = await parts.next()
+    },
+    cancel: async () => void (await parts.return(undefined)),
+  }, { highWaterMark: 0 })
+}

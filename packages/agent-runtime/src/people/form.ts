@@ -14,7 +14,6 @@ export const FORM_LIMITS = {
   text: 20_000,
   /** Bytes of a file: 50 MB. */
   fileBytes: 50 * 1024 * 1024,
-  fileName: 200,
 } as const
 
 export type AnswerProblemCode = 'unknown_field' | 'missing' | 'wrong_kind' | 'not_an_option' | 'not_possible' | 'too_small' | 'too_large' | 'too_short' | 'too_long' | 'bad_character' | 'file_unknown' | 'not_taken'

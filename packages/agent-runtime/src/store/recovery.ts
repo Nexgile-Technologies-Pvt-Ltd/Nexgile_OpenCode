@@ -163,6 +163,7 @@ export async function listNamedObjects(tx: AreaTx, { after, limit }: { after: st
       union all select ${tx.area} || '/runs/' || run_id || '/' || request_digest, request_digest, request_size from questions where area_id = ${tx.area} and request is null and request_digest is not null
       union all select ${tx.area} || '/runs/' || run_id || '/' || answer_digest, answer_digest, answer_size from questions where area_id = ${tx.area} and answer is null and answer_digest is not null
       union all select ${tx.area} || '/runs/' || q.run_id || '/' || f.digest, f.digest, f.size from question_files f join questions q on q.area_id = f.area_id and q.id = f.question_id where f.area_id = ${tx.area}
+      union all select ${tx.area} || '/files/' || f.id || '/' || (p.part ->> 0), p.part ->> 0, null from files f cross join lateral jsonb_array_elements(f.parts) p (part) where f.area_id = ${tx.area} and f.state <> 'gone'
       union all select ${tx.area} || '/runs/' || run_id || '/observations/' || id || '/' || kept_digest, kept_digest, kept_size from observations where area_id = ${tx.area} and kept_digest is not null and deleted_at is null
       union all select ${tx.area} || '/releases/' || id || '/' || archive_digest, archive_digest, archive_size from releases where area_id = ${tx.area}
     ) named where object collate "C" > ${after} order by 1 limit ${pageSize(limit, 1000)}`

@@ -121,7 +121,7 @@ async function work(settings: RealWorkerSettings): Promise<void> {
     rights,
     content, stops, approvals, record, clock, log: { warn: () => {} },
   })
-  const services = { models, record, questions, content, stops, gateway, rules, rights, budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }) }
+  const services = { models, record, questions, content, stops, gateway, rules, rights, budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }) }
   const { requestFor } = agentRequests({ dollarsFor: dollarsFor(reading.settings) })
 
   engine.register(PROGRAM, async (ctx, input) => {

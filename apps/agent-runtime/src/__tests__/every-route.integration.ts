@@ -99,7 +99,7 @@ describe('every route', () => {
     const found: Record<string, number> = {}
     const right: Record<string, number> = {}
     for (const [name, kind] of entry.endsSession ? await everybody() : kinds) {
-      const { path, body, headers } = await entry.request(program, kind.roles)
+      const { path, body, headers } = await entry.request(program, kind.roles, kind.caller)
       const answer = await call(program, kind.caller, route.method, path, body, headers)
       found[name] = answer.status
       right[name] = wanted(entry, kind)

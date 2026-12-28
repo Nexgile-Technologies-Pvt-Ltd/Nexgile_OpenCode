@@ -3,7 +3,9 @@
  * of the case stand beside it (`facts`), so that a person without the right to them reads the same sentences.
  */
 import type { ContentFinding, Json, LeftOut, RunEvent } from '@nexgile/agent-runtime/contracts'
+import { kindName } from '../files/words.ts'
 import type { TextKey } from '../i18n/index.ts'
+import { sizeOf } from '../ui/FormField.tsx'
 import { goesBack } from './run-index.ts'
 import type { RunEventView } from './types.ts'
 import { nameIn } from './types.ts'
@@ -61,6 +63,11 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
         case 'workflow': return say('plain', sentence('runs.story.startedByWorkflow', { who: id, workflow }), input)
       }
       return missing(kind)
+    }
+    case 'file.given': {
+      const { field, name, mediaType, size, lookedBy } = event
+      const values = { kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }
+      return say('plain', lookedBy === null ? sentence('runs.story.fileNotLooked', values) : sentence('runs.story.fileGiven', { ...values, program: lookedBy }), fact('runs.fact.file', name === '' ? null : { [field]: name }))
     }
     case 'step.started':
       return say('plain', sentence('runs.story.stepStarted', { step: words.step(event.step) }))
