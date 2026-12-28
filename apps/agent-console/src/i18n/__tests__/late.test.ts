@@ -9,9 +9,9 @@ import { LATE, lateOf } from '../late.ts'
 const SRC = join(import.meta.dir, '../..')
 const PAGES = join(SRC, 'pages/index.ts')
 const texts = new Map<string, string>()
-/** A file without its comments. */
+/** A file without its comments. In `accept="image/*"` none begins. */
 function codeOf(file: string): string {
-  const text = texts.get(file) ?? readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')
+  const text = texts.get(file) ?? readFileSync(file, 'utf8').replace(/(?<!\w)\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')
   texts.set(file, text)
   return text
 }
