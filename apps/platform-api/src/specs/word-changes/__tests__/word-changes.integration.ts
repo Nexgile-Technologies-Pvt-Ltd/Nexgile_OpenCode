@@ -610,6 +610,22 @@ describe('words', () => {
     expect(await markdownOf(f.id)).toBe(f.markdown)
   })
 
+  test('a line that had to be kept whole does not go back over a suggestion of somebody else; a line of one kind of letters does', async () => {
+    const s = await scene()
+    const f = await feature(s, ['The **insurance** policy ends in May.', 'The insurance policy ends in June.'])
+    const id = await madeAll(s, exchange([{ from: 'insurance policy', to: 'contract' }]))
+    expect((await put(s, id)).rules).toEqual(count({ all: 2, changed: 2 }))
+    for (const [exact, text] of [['May', 'April'], ['June', 'July']] as const) {
+      const suggested = await app.call(P.second, 'POST', `${org()}/documents/${f.id}/suggestions`, { kind: 'replace', anchor: { quote: { exact } }, text })
+      expect([suggested.status, suggested.body?.error ?? null]).toEqual([201, null])
+    }
+    const undone = await back(s, id)
+    expect([undone.state, undone.rules, undone.reasons]).toEqual(['back', count({ all: 2, back: 1, kept: 1 }), [{ reason: 'in_the_way', rules: 1 }]])
+    expect((await rulesOf(s, f.id)).map((r) => r.text)).toEqual(['The contract ends in May.', 'The insurance policy ends in June.'])
+    const suggestions = await w.t.admin<{ status: string }[]>`select status from spec_suggestions where document_id = ${f.id}`
+    expect(suggestions.map((one) => one.status)).toEqual(['pending', 'pending'])
+  })
+
   test('wrong input is told at its field, and nothing is made', async () => {
     const s = await scene()
     await feature(s, ['The policy ends.'])
